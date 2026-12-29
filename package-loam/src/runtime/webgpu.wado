@@ -243,7 +243,7 @@ struct Places<affine T> {
     vacant: List<i32>,
 }
 
-impl<affine T: RefMut> Places<T> {
+impl<affine T> Places<T> {
     fn new() -> Places<T> {
         return Places { held: [], vacant: [] };
     }
@@ -2252,7 +2252,7 @@ impl WebGpuBackend {
         self.read = [];
         self.groups.get_mut(at).used = self.passes;
         if self.recording.is_empty() {
-            if let Some(p) = &self.profiler && p.timed.len() == PROFILED_DISPATCHES {
+            if self.profiler matches { Some(p) && p.timed.len() == PROFILED_DISPATCHES } {
                 self.read_profile();
             }
             let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
@@ -3681,9 +3681,12 @@ impl Holds for WebGpuBackend {
             self.dropped_idle_layouts(oldest);
         }
         for let at of 0..<self.groups.held.len() {
-            if let Some(g) = &self.groups.held[at]
-                && (g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped)) {
-                self.group_at.remove(g.key);
+            let stale = match &self.groups.held[at] {
+                Some(g) && (g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped)) => Option::Some(g.key),
+                _ => null,
+            };
+            if let Some(key) = stale {
+                self.group_at.remove(key);
                 self.groups.remove(at);
             }
         }

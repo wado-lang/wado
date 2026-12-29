@@ -249,7 +249,7 @@ impl Prepared {
             &self.carriers,
             &self.names,
             checked.counts,
-            |input, axis| `backend.extents_of(${input})[${axis}]`,
+            |input, axis| `backend.extents_of(&${input})[${axis}]`,
         );
         let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
         let mut plan = RowScope {};
@@ -503,7 +503,7 @@ global MODEL_TYPE: String = `${MODEL}<${BACKEND_PARAM}, ${SOURCE_PARAM}>`;
 
 /// What a model's pass does at a host step: fetch the experts a layer picks
 /// into its pools.
-global HOST_STEP: String = "&mut |step, read, weights| model.experts.fetched(backend, &model.source, step, read, weights)";
+global HOST_STEP: String = "&mut |backend, step, read, weights| model.experts.fetched(&mut backend, &model.source, step, &read, &mut weights)";
 
 /// The graph's initializers twice: `Weights` on the host as the graph holds
 /// them, and `Params`, which `build` reads, each a tensor of the graph.
@@ -562,7 +562,7 @@ fn emit_weights(
             w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
         }
         w.line("_ => unreachable(),");
-        w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
+        w.end_with("))).unwrap(), &mut backend).pools(&mut backend, &Unread {});");
     };
     let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
     ImplSpec::new("Weights").emit(&mut w, &mut |w| {
@@ -696,7 +696,7 @@ fn emit_constructor(
             _::Unplaced => unreachable(),
             File(file) => [
                 `the safetensors checkpoint ${file}`,
-                [wado`let header = read_headers(source, ["${file}"])?;`],
+                [wado`let header = read_headers(&source, ["${file}"])?;`],
             ],
             Shards(placed) => {
                 let mut shards: List<String> = [];
@@ -709,13 +709,13 @@ fn emit_constructor(
                 let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
                 [
                     `the shards of a safetensors checkpoint, by the file name its index gives each`,
-                    [`let header = read_headers(source, [${spelled.join(", ")}])?;`],
+                    [`let header = read_headers(&source, [${spelled.join(", ")}])?;`],
                 ];
             },
             InPlace(in_place) => {
                 let mut checks: List<String> = [];
                 for let [file, len] of in_place.lens.entries() {
-                    checks.push(wado`expect_len(source, "${file}", ${len})?;`);
+                    checks.push(wado`expect_len(&source, "${file}", ${len})?;`);
                 }
                 // A file the build did not read, as external data, must hold
                 // at least what the graph places in it.
@@ -726,7 +726,7 @@ fn emit_constructor(
                     }
                 }
                 for let [file, end] of ends.entries() {
-                    checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
+                    checks.push(wado`expect_holds(&source, "${file}", ${end})?;`);
                 }
                 [`${in_place.files().join(", ")} where the build found them`, checks];
             },
@@ -759,8 +759,8 @@ fn emit_constructor(
                         w.line(`${at} => ${bytes},`);
                     }
                     w.line("_ => unreachable(),");
-                    w.end_with("))?, budget, backend)?;");
-                    w.line("let pools = experts.pools(backend, source);");
+                    w.end_with("))?, budget, &mut backend)?;");
+                    w.line("let pools = experts.pools(&mut backend, &source);");
                 });
             } else {
                 null;
@@ -777,7 +777,7 @@ fn emit_constructor(
                 }
                 load.emit(
                     &mut w,
-                    &mut |w| w.line("return Result::Ok(Params::loaded(backend, source, Budget::Bytes(i64::MAX))?.0);"),
+                    &mut |w| w.line("return Result::Ok(Params::loaded(&mut backend, &source, Budget::Bytes(i64::MAX))?.0);"),
                 );
                 w.blank();
                 FnSpec::new("loaded")
@@ -802,7 +802,7 @@ fn emit_constructor(
                 [
                     ["source", SOURCE_PARAM],
                 ],
-                ["let [weights, experts] = Params::loaded(backend, &source, budget)?;"],
+                ["let [weights, experts] = Params::loaded(&mut backend, &source, budget)?;"],
             );
         }
         return;
@@ -821,7 +821,7 @@ fn emit_constructor(
     }
     block.emit(&mut w, &mut |w| {
         embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(&mut w, &mut |w| {
-            w.line("return Params::embedded_within(backend, Budget::Bytes(i64::MAX)).unwrap().0;");
+            w.line("return Params::embedded_within(&mut backend, Budget::Bytes(i64::MAX)).unwrap().0;");
         });
         w.blank();
         FnSpec::new("embedded_within")
@@ -838,8 +838,8 @@ fn emit_constructor(
                     &hosts,
                     false,
                     Option::Some(|w: &mut CodeWriter| {
-                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, backend)?;`);
-                        w.line("let pools = experts.pools(backend, &Unread {});");
+                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, &mut backend)?;`);
+                        w.line("let pools = experts.pools(&mut backend, &Unread {});");
                     }),
                 );
                 w.line("return Result::Ok([weights, experts]);");
@@ -851,7 +851,7 @@ fn emit_constructor(
         "the weights the graph carries",
         UNREAD,
         [],
-        ["let [weights, experts] = Params::embedded_within(backend, budget)?;", "let source = Unread {};"],
+        ["let [weights, experts] = Params::embedded_within(&mut backend, budget)?;", "let source = Unread {};"],
     );
 }
 
@@ -933,7 +933,7 @@ fn emit_held_call(
 ) {
     let error = if fallible { "LoadError" } else { "!" };
     let mutable = if pools matches { Some(_) } { "mut " } else { "" };
-    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(backend, &|at| Result::Ok(match at`);
+    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(&mut backend, &|at| Result::Ok(match at`);
     for let [at, vi] of held_initializers(&graph, &experts).into_iter().enumerate() {
         w.line(`${at} => ${hosts[vi.name]},`);
     }
@@ -943,7 +943,7 @@ fn emit_held_call(
         bound(&mut w);
         w.line("held.extend(&pools);");
     }
-    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(backend, &held, 0);`);
+    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(&backend, &held, 0);`);
 }
 
 /// The function holding the bytes of each weight the graph carries, by its
@@ -985,10 +985,10 @@ fn checkpoint_payload(e: &Expected, element: &ElementKind, placement: &Placement
         Shards(placed) => placed[e.tensor],
         InPlace(in_place) => {
             let range = in_place.ranges[e.tensor];
-            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
+            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(&source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
         },
     };
-    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(source, "${file}", &${expected_literal(&e)})?`;
+    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(&source, "${file}", &${expected_literal(&e)})?`;
 }
 
 /// Where the source `load` was given holds a tensor of experts: its file and
@@ -1088,19 +1088,19 @@ fn emit_compute(
     let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
     // `recorded` takes the branches where it takes the lengths.
     let [record, least] = if chosen.is_empty() {
-        [RECORDED, `${RECORDED}(recorder, &${LEAST_EXTENTS}())`];
+        [RECORDED, `${RECORDED}(&mut recorder, &${LEAST_EXTENTS}())`];
     } else {
         let unchosen: List<String> = chosen.into_iter().map(|c| `${c}: null`).collect();
         [
-            `|recorder, extents| ${RECORDED}(recorder, extents, &chosen)`,
-            `${RECORDED}(recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${unchosen.join(", ")} })`,
+            `|recorder, extents| ${RECORDED}(&mut recorder, &extents, &chosen)`,
+            `${RECORDED}(&mut recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${unchosen.join(", ")} })`,
         ];
     };
     let erased = arguments.erased();
     lines.push(
-        `let results = model.programs.run(backend, [${class.join(", ")}], &${record}, &mut || [${erased.join(
+        `let results = model.programs.run(&mut backend, [${class.join(", ")}], &${record}, &mut |backend| [${erased.join(
             ", ",
-        )}], &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`,
+        )}], &mut |backend| ${ERASED_WEIGHTS}, ${HOST_STEP});`,
     );
     let mut read_back = |tensor: &String, place: String| -> Result<String, EmitError> {
         let downloaded = `backend.download(&${place})`;
@@ -1115,7 +1115,7 @@ fn emit_compute(
         }
         if has_cache {
             lines.push(`let presents: ${CACHE}<${BACKEND_PARAM}> = ${cache_from_results(returned.len())};`);
-            fields.push(`cache: fitted_fields(backend, &presents, ${cache_fits})`);
+            fields.push(`cache: fitted_fields(&mut backend, &presents, ${cache_fits})`);
         }
         lines.push(`return ${OUTPUTS} { ${fields.join(", ")} };`);
         if has_cache {
@@ -1280,18 +1280,18 @@ fn prepared_entry(
     let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &lengths)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
-        lines.push("retain_fields(backend, cache);");
+        lines.push("retain_fields(&mut backend, &cache);");
     }
     lines.push("backend.begin();");
     for let vi of &taken {
         let ident = names.get(&vi.name);
-        let padded_to = `&resized(${ident}, ${capacities.spell_shape(&shapes[vi.name])?})`;
+        let padded_to = `&resized(&${ident}, ${capacities.spell_shape(&shapes[vi.name])?})`;
         lines.push(`let ${ident} = backend.upload(${padded_to});`);
     }
     // The cache at the capacities, both as the pass takes it and as it returns it.
     let cache_fits = fits_at_capacities(&crossing, &grown, &padded, &mut capacities)?;
     if has_cache {
-        lines.push(`let cache = fitted_fields(backend, cache, ${cache_fits});`);
+        lines.push(`let cache = fitted_fields(&mut backend, &cache, ${cache_fits});`);
     }
     // A capacity reads its length, and an unpadded symbol is its own capacity.
     symbols.use_what(&capacities);
@@ -1484,7 +1484,7 @@ fn emit_decode(
         Apart(a) => at_each_past(total, symbols.spell(&Poly::symbol(&a.past))?),
         _::Given | Room(_) => `[${total}]`,
     };
-    lines.push(`let decoding = Decoding::new(backend, sampling, ended, steps, ${at});`);
+    lines.push(`let decoding = Decoding::new(&mut backend, &sampling, ended, steps, ${at});`);
     lines.push("let sampler = sampling.sampler();");
     let mut class = entry.class;
     class.push("sampler.key()");
@@ -1494,15 +1494,15 @@ fn emit_decode(
     let erased = arguments.erased();
     let chosen_argument = if chooses { ", &chosen" } else { "" };
     lines.push(
-        `let results = model.programs.run(backend, [${class.join(
+        `let results = model.programs.run(&mut backend, [${class.join(
             ", ",
-        )}], &|recorder, extents| ${RECORDED_DECODED}(recorder, extents, &sampler${chosen_argument}), &mut || {`,
+        )}], &|recorder, extents| ${RECORDED_DECODED}(&mut recorder, &extents, &sampler${chosen_argument}), &mut |backend| {`,
     );
     lines.push(`    let mut all: List<Any<${BACKEND_PARAM}>> = [${erased.join(", ")}];`);
-    lines.push("    all.extend(&decoding.erased(backend));");
+    lines.push("    all.extend(&decoding.erased(&backend));");
     lines.push("    return all;");
-    lines.push(`}, &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`);
-    lines.push(`let tokens = typed::<${BACKEND_PARAM}, i64, [Slots, Picks]>(backend, &results[0]);`);
+    lines.push(`}, &mut |backend| ${ERASED_WEIGHTS}, ${HOST_STEP});`);
+    lines.push(`let tokens = typed::<${BACKEND_PARAM}, i64, [Slots, Picks]>(&backend, &results[0]);`);
     lines.push(
         `return ${DECODED_TYPE} { tokens: resized(&backend.download(&tokens), [rows, steps]), cache: ${cache_from_results(
             1,
@@ -1619,14 +1619,14 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
         let ident = names.get(&input);
         let typed = ParamSpec { name: ident, type: `&${tensor_type(&checked, &input)}` };
         place_params.push(typed);
-        compute_args.push(ident);
+        compute_args.push(`&${ident}`);
         if input == axes.ids {
             decode_args.push("&ids");
         } else if input == axes.mask {
             decode_args.push("&mask");
         } else {
             decode_params.push(typed);
-            decode_args.push(ident);
+            decode_args.push(`&${ident}`);
         }
     }
     let mask = names.get(&axes.mask);
@@ -1692,7 +1692,7 @@ returns.",
                     &mut |w| {
                         w.line("let held = RequestSlots::new(slots, capacity);");
                         w.line(
-                            `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
+                            `return ${REQUESTS} { cache: zeroed_fields(&mut backend, &[${empties.join(", ")}]), slots: held };`,
                         );
                     },
                 );
@@ -1700,15 +1700,15 @@ returns.",
             place.emit(
                 &mut w,
                 &mut |w| {
-                    w.line("retain_fields(backend, &self.cache);");
+                    w.line("retain_fields(&mut backend, &self.cache);");
                     w.line(
-                        `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model);`,
+                        `let passed = compute(&mut backend, ${compute_args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model);`,
                     );
                     w.line(`let past = ${mask}.extents[1] as i64;`);
                     w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
                     w.line("self.slots.placed(slot, past, token);");
-                    w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
+                    w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
+                    w.line(`self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
                         ", ",
                     )}], &at);`);
                     w.line("return token;");
@@ -1727,7 +1727,7 @@ returns.",
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
                     w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>();`);
                     w.line(
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model);`,
+                        `let decoded = ${DECODE_ROWS}(&mut backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model);`,
                     );
                     w.line("self.cache = decoded.cache;");
                     w.line("self.slots.advanced(&decoded.tokens, steps);");
@@ -1758,17 +1758,17 @@ fn emit_decoded(
     // before returned it.
     let mut start: List<String> = [];
     let mut carried: List<ProgramArgument> = [];
-    let mut build_arguments: List<String> = ["backend"];
+    let mut build_arguments: List<String> = ["&mut backend"];
     // Where the cache starts among what a step carries: past the inputs it carries.
     let mut first_cached = 0;
     for let a of arguments.taken {
         if a.crossed matches { _::Input } {
             decoded.add_param({ name: a.ident, type: `&${bk}::Tensor<${a.element}, ${a.axes}>` });
             if a.tensor != axes.ids && a.tensor != axes.mask {
-                build_arguments.push(a.ident);
+                build_arguments.push(`&${a.ident}`);
                 continue;
             }
-            start.push(a.erased_from(a.ident));
+            start.push(a.erased_from(`&${a.ident}`));
         } else if a.crossed matches { _::Cache } {
             start.push(a.erased_from(`&cache.${a.ident}`));
         } else {
@@ -1788,10 +1788,10 @@ fn emit_decoded(
     }
     if chooses {
         decoded.add_param({ name: "chosen", type: `&${CHOSEN}` });
-        build_arguments.push("chosen");
+        build_arguments.push("&chosen");
     }
     decoded.add_param({ name: "weights", type: `&${PARAMS_TYPE}` });
-    build_arguments.push("weights");
+    build_arguments.push("&weights");
     decoded.add_param({ name: "decoding", type: `&Decoding<${bk}>` });
     decoded.set_return_type(`[${bk}::Tensor<i64, [Slots, Picks]>, ${CACHE}<${bk}>]`).add_effect("_");
     decoded.set_doc(
@@ -1803,9 +1803,9 @@ fn emit_decoded(
         moved.push(
             if moves_a_step(&symbol, &axes.total, &grown)? {
                 if built.per_row {
-                    `${ident}: row_binary::<${bk}>(backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(backend, step))`;
+                    `${ident}: row_binary::<${bk}>(&mut backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(&mut backend, &step))`;
                 } else {
-                    `${ident}: backend.binary::<i64, []>(Binary::Add, &lengths.${ident}, step)`;
+                    `${ident}: backend.binary::<i64, []>(Binary::Add, &lengths.${ident}, &step)`;
                 }
             } else {
                 `${ident}: lengths.${ident}`;
@@ -1820,7 +1820,7 @@ fn emit_decoded(
         returned.push(if a.tensor == axes.ids {
             "Any::I64(backend.relabeled::<i64, [Slots, One], Untyped>(&next.token))";
         } else if a.tensor == axes.mask {
-            a.erased_from(`&opened::<${bk}, ${a.axes}>(backend, &${a.taken_from("state", k)}, &at)`);
+            a.erased_from(`&opened::<${bk}, ${a.axes}>(&mut backend, &${a.taken_from("state", k)}, &at)`);
         } else {
             a.erased_from(`&passed.cache.${a.ident}`);
         });
@@ -1830,27 +1830,27 @@ fn emit_decoded(
         &mut w,
         &mut |w| {
             w.line(`let mut start: List<Any<${bk}>> = [${start.join(", ")}];`);
-            w.line("start.extend(&decoding.carried(backend));");
-            w.begin("let last = backend.repeated(&decoding.steps, &start, &mut |step, state|");
-            w.line(`let held: ${CACHE}<${bk}> = restored_fields(backend, state, ${first_cached});`);
+            w.line("start.extend(&decoding.carried(&backend));");
+            w.begin("let last = backend.repeated(&decoding.steps, &start, &mut |backend, step, state|");
+            w.line(`let held: ${CACHE}<${bk}> = restored_fields(&backend, &state, ${first_cached});`);
             if !moved.is_empty() {
                 w.line(`let moved = ${LENGTHS}::<${bk}> { ${moved.join(", ")} };`);
             }
             w.line(`let passed = build(${build_arguments.join(", ")});`);
-            w.line(`let tokens = typed::<${bk}, i64, [Slots, Picks]>(backend, &state[${count}]);`);
-            w.line(`let finished = typed::<${bk}, bool, [Slots]>(backend, &state[${count + 1}]);`);
+            w.line(`let tokens = typed::<${bk}, i64, [Slots, Picks]>(&backend, &state[${count}]);`);
+            w.line(`let finished = typed::<${bk}, bool, [Slots]>(&backend, &state[${count + 1}]);`);
             w.line(
-                `let next = stepped::<${bk}, ${checked.elements[axes.logits]}, [${logits_axes}]>(backend, &${logits}, decoding, &tokens, &finished, step);`,
+                `let next = stepped::<${bk}, ${checked.elements[axes.logits]}, [${logits_axes}]>(&mut backend, &${logits}, &decoding, &tokens, &finished, &step);`,
             );
             w.line(
-                `let at = row_binary::<${bk}>(backend, Binary::Add, &decoding.position, &shared::<${bk}>(backend, step));`,
+                `let at = row_binary::<${bk}>(&mut backend, Binary::Add, &decoding.position, &shared::<${bk}>(&mut backend, &step));`,
             );
             w.line(`let mut returned: List<Any<${bk}>> = [${returned.join(", ")}];`);
-            w.line("returned.extend(&next.carried(backend));");
+            w.line("returned.extend(&next.carried(&backend));");
             w.line("return returned;");
             w.end_with(");");
             w.line(
-                `return [typed::<${bk}, i64, [Slots, Picks]>(backend, &last[${count}]), restored_fields(backend, &last, ${first_cached})];`,
+                `return [typed::<${bk}, i64, [Slots, Picks]>(&backend, &last[${count}]), restored_fields(&backend, &last, ${first_cached})];`,
             );
         },
     );
@@ -2010,7 +2010,7 @@ literals: what the fields before the pools hold.",
             .add_effect("_")
             .emit(&mut w, &mut |w| {
                 if kept.is_empty() {
-                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, load);`);
+                    w.line(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &load);`);
                     return;
                 }
                 w.begin(`return backend.kept_weights(&|recorder| ${least}, ${first}, ${count}, &|at| match at`);
@@ -2136,7 +2136,7 @@ fn erased_call(element: &ElementKind, axes: &String, place: &String) -> String {
 
 /// The `at`th of `list`, which holds an `Any` of `element`, under `axes`.
 fn typed_from(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
-    return `typed::<${BACKEND_PARAM}, ${element}, ${axes}>(backend, &${list}[${at}])`;
+    return `typed::<${BACKEND_PARAM}, ${element}, ${axes}>(&backend, &${list}[${at}])`;
 }
 
 /// The `at`th of `list` as `tensor`'s type.
@@ -2151,7 +2151,7 @@ fn erased_at(checked: &Checked, tensor: &String, place: String) -> String {
 
 /// The `Cache` the program's results hold from `first` on.
 fn cache_from_results(first: i32) -> String {
-    return `restored_fields(backend, &results, ${first})`;
+    return `restored_fields(&backend, &results, ${first})`;
 }
 
 /// What an entry's program takes, in the order `recorded` makes its
@@ -2203,7 +2203,7 @@ impl ProgramArguments {
 }
 
 /// The weights as the program takes them.
-global ERASED_WEIGHTS: String = "erased_fields(backend, &model.weights)";
+global ERASED_WEIGHTS: String = "erased_fields(&backend, &model.weights)";
 
 /// The case of `Any` holding an element of `element`.
 fn any_case(element: &ElementKind) -> String {
@@ -2320,13 +2320,13 @@ fn emit_recorded(
     ];
     let weights_at = arguments.weights_at(decoding);
     recorded.set_return_type("Recorded").emit(&mut w, &mut |w| {
-        let mut passing: List<String> = ["recorder"];
+        let mut passing: List<String> = ["&mut recorder"];
         for let [ident, parameter] of arguments.parameters(Crossed::Input) {
             w.line(`let ${ident} = ${parameter};`);
             passing.push(`&${ident}`);
         }
         if crossing.has_cache() {
-            w.line(`let cache: ${CACHE}<Recorder> = recorded_fields(recorder, extents, ${first_cache});`);
+            w.line(`let cache: ${CACHE}<Recorder> = recorded_fields(&mut recorder, &extents, ${first_cache});`);
             passing.push("&cache");
         }
         let mut lengths: List<String> = [];
@@ -2338,12 +2338,12 @@ fn emit_recorded(
             passing.push("&lengths");
         }
         if decoding {
-            w.line(`let decoding = Decoding::recorded(recorder, extents, ${first_weight}, sampler);`);
+            w.line(`let decoding = Decoding::recorded(&mut recorder, &extents, ${first_weight}, &sampler);`);
         }
         if chooses {
-            passing.push("chosen");
+            passing.push("&chosen");
         }
-        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(recorder, extents, ${weights_at});`);
+        w.line(`let weights: ${PARAMS}<Recorder> = recorded_fields(&mut recorder, &extents, ${weights_at});`);
         passing.push("&weights");
         if decoding {
             passing.push("&decoding");
@@ -2542,7 +2542,6 @@ fn emit_entry(
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
         exprs.values[vi.name] = ident;
-        exprs.borrowed.insert(vi.name);
         if !crossing.cached.contains(vi.name) {
             entry.add_param({ name: ident, type: `&${prepared_type(&checked, &vi.name)}` });
         }
@@ -2592,7 +2591,7 @@ fn emit_entry(
         &mut |w| {
             for let [past, _] of crossing.pairs {
                 let ident = names.get(&past);
-                w.line(`let ${ident} = &cache.${ident};`);
+                w.line(`let ${ident} = cache.${ident};`);
             }
             for let lines of [checks.held, checks.agreements, symbols.bindings(), owed, body] as List<List<String>> {
                 for let line of lines {
@@ -2674,7 +2673,7 @@ fn emit_cache(w: &mut CodeWriter, pairs: &List<[String, String]>, checked: &Chec
     let mut held = ImplSpec::new(`${CACHE}<${BACKEND_PARAM}>`);
     held.add_generic(GRAPH_BOUND);
     empty.set_return_type(`${CACHE}<${BACKEND_PARAM}>`).add_effect("_");
-    held.emit(&mut w, &mut |w| empty.emit(&mut w, &mut |w| w.line(`return zeroed_fields(backend, &[${empties.join(", ")}]);`)));
+    held.emit(&mut w, &mut |w| empty.emit(&mut w, &mut |w| w.line(`return zeroed_fields(&mut backend, &[${empties.join(", ")}]);`)));
 }
 
 /// The `i32` length `Cache::empty` gives an open axis of extent `p`, each
@@ -2836,9 +2835,6 @@ fn scope_body(
             _::Alias => {
                 let operand = operation.operands[0];
                 exprs.values[output] = exprs.values.get(operand).unwrap();
-                if exprs.borrowed.contains(operand) {
-                    exprs.borrowed.insert(output);
-                }
             },
             Branch(pair) => {
                 body.extend(&branch_block(&operation, &pair, &checked, &names, &mut exprs, &mut symbols)?);
@@ -2890,7 +2886,7 @@ fn lifted_call(
         _::Range => {
             let [start, _, delta] = settled(range_bounds(&operation.origin, &operation.operands, &checked.known));
             let axis = out.axes[0];
-            let call = `row_range::<${BACKEND_PARAM}, ${axis.name}>(backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
+            let call = `row_range::<${BACKEND_PARAM}, ${axis.name}>(&mut backend, &${symbols.row_lengths(&start)?}, ${symbols.spell_extent(
                 &axis.extent.poly(),
             )?}, &${symbols.row_lengths(&delta)?})`;
             return Result::Ok(Option::Some(from_i64(call, &checked.elements[output], &axis_list(&lifted_shape(&out)))));
@@ -2949,7 +2945,7 @@ fn reach_of_lengths(
     let rows = `[${symbols.spell_extent(&q.axes[0].extent.poly())?}]`;
     let wide = `backend.convert::<${checked.elements[lengths]}, i64, [${axes}]>(${exprs.reference(&lengths)})`;
     let flat = `backend.reshape::<i64, [${axes}], [Slots]>(&${wide}, ${rows})`;
-    let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(backend, 1 as i64, ${rows})`;
+    let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(&mut backend, 1 as i64, ${rows})`;
     return Result::Ok(`Option::Some(backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
 }
 
@@ -3003,7 +2999,7 @@ fn attention_call(
         ] as List<[String, String]> {
             let operand = as_axes(&past, &held);
             let read = if padded {
-                `fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, &${operand}, 2, ${room})`;
+                `fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(&mut backend, &${operand}, 2, ${room})`;
             } else {
                 operand;
             };
@@ -3079,7 +3075,7 @@ fn attention_call(
         && a.causal;
     let call = if is_ragged {
         let new_rows = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
-        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(backend, ${inputs}, ${options}, ${new_rows})`;
+        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(&mut backend, ${inputs}, ${options}, ${new_rows})`;
     } else {
         `backend.group_query_attention::<${turbofish.join(", ")}>(${inputs}, ${options})`;
     };
@@ -3129,16 +3125,17 @@ fn branch_block(
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
     let axes = axis_list(&checked.shapes[held]);
     let opening = match symbols.chosen_branch(&held) {
-        Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, &mut || {`,
-        null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut || {`,
+        Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(&mut backend, ${condition}, ${chosen}, &mut |backend, taken| {`,
+        null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut |backend, taken| {`,
     };
     let [then_rows, else_rows] = [
         exprs.rows.region(&results[0], 0),
         exprs.rows.region(&results[0], 1),
     ];
-    let mut lines: List<String> = [`let ${bound} = ${opening}`];
-    lines.extend(&indented(branch_lines(&results, &then_branch, then_rows, &checked, &names, &exprs, &mut symbols)?));
-    lines.push("}, &mut || {");
+    let then_lines = branch_lines(&results, &then_branch, then_rows, &checked, &names, &exprs, &mut symbols)?;
+    let mut lines: List<String> = [`let ${bound} = ${opening}`, "    if taken {"];
+    lines.extend(&indented(indented(then_lines)));
+    lines.push("    }");
     lines.extend(&indented(branch_lines(&results, &else_branch, else_rows, &checked, &names, &exprs, &mut symbols)?));
     lines.push("});");
     for let [i, output] of results.into_iter().enumerate() {
@@ -3186,7 +3183,7 @@ fn branch_lines(
 /// The operands around a region as the region, `within` its own scope and
 /// written as `rows` plans, reads them.
 fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &Operands) -> Operands {
-    let mut inner = Operands { values: exprs.values, borrowed: exprs.borrowed, rows };
+    let mut inner = Operands { values: exprs.values, rows };
     // A region checks against a copy of the shapes around it.
     for let [tensor, _] of exprs.values.entries() {
         let [Some(from), Some(to)] = [
@@ -3197,7 +3194,6 @@ fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &O
         };
         if axis_list(&from) != axis_list(&to) {
             inner.values[tensor] = lifted_to(&around.elements[tensor], &from, &to, &exprs.reference(&tensor));
-            inner.borrowed.remove(tensor);
         }
     }
     return inner;
@@ -3253,7 +3249,7 @@ fn loop_block(
     // The block binds the erased results under one name in each scan.
     let mut lines: List<String> = [
         `let [${bound.join(", ")}] = scan: {`,
-        `    let results = backend.scanned(&[${initial}], &[${sequences}], &[${stacked.join(", ")}], &mut |state, slices| {`,
+        `    let results = backend.scanned(&[${initial}], &[${sequences}], &[${stacked.join(", ")}], &mut |backend, state, slices| {`,
     ];
     lines.extend(&indented(indented(body)));
     lines.push("    });");
@@ -3266,7 +3262,7 @@ fn loop_block(
 /// axes `to` has beyond `from` lead, at extent 1.
 fn lifted_to(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${element}, [${axis_list(&from)}], [${axis_list(&to)}]`;
-    return `lifted::<${BACKEND_PARAM}, ${axes}>(backend, ${operand}, ${to.rank()})`;
+    return `lifted::<${BACKEND_PARAM}, ${axes}>(&mut backend, ${operand}, ${to.rank()})`;
 }
 
 fn indented(lines: List<String>) -> List<String> {
@@ -3368,7 +3364,7 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
                 }
                 let typed = `${checked.elements[tensor]}, [${axis_list(&shape)}]`;
                 return Result::Ok(
-                    `assembled::<${BACKEND_PARAM}, ${typed}>(backend, [${values.join(", ")}], ${extents})`,
+                    `assembled::<${BACKEND_PARAM}, ${typed}>(&mut backend, [${values.join(", ")}], ${extents})`,
                 );
             }
             // A symbol is an `i64`, which an int32 tensor narrows; stage 0
@@ -3488,7 +3484,7 @@ internal struct InputChecks {
 
 /// The extent of axis `axis` of `input`, which the backend holds.
 fn held_extent(input: &String, axis: i32) -> String {
-    return `backend.extents_of(${input})[${axis}]`;
+    return `backend.extents_of(&${input})[${axis}]`;
 }
 
 /// The checks of `graph`'s inputs, given how a run reads the extent of an
@@ -3528,9 +3524,9 @@ internal fn input_checks(
             }
         }
         let described = wado`"${vi.name}", [${axes.join(", ")}], ${stated}`;
-        checks.held.push(`refuse(extents_mismatch(&backend.extents_of(${ident}), ${described}));`);
+        checks.held.push(`refuse(extents_mismatch(&backend.extents_of(&${ident}), ${described}));`);
         if !cached.contains(vi.name) {
-            checks.host.push(`refuse(input_mismatch(${ident}, ${described}));`);
+            checks.host.push(`refuse(input_mismatch(&${ident}, ${described}));`);
         }
     }
     return checks;

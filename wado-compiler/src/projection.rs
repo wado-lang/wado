@@ -27,7 +27,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::logger::{Bail, ErrorSink};
 use crate::lower::plan::value_copy::reach::ClosureCaptures;
 use crate::lower::plan::value_copy::register_type_templates;
-use crate::name::{FunctionId, checked_name, projection_finish_name, projection_frame_name};
+use crate::name::{
+    FunctionId, checked_function_name, projection_finish_name, projection_frame_name,
+};
 use crate::tir::{
     FunctionRef, LetStorage, StructDef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt,
     TirStmtKind, TypeId,
@@ -65,13 +67,11 @@ pub fn expand_projections(flat: &mut FlatPackage, errors: &dyn ErrorSink) -> Res
         .iter()
         .filter_map(|(id, projection)| {
             let projection = projection.borrow();
-            let name = checked_name(&projection.name);
-            (name != projection.name).then(|| {
-                (
-                    FunctionId::from_module_source(&projection.module_source, name),
-                    id.clone(),
-                )
-            })
+            let name = checked_function_name(&projection.name)?;
+            Some((
+                FunctionId::from_module_source(&projection.module_source, &name),
+                id.clone(),
+            ))
         })
         .collect();
     let framed = frames(flat, &projections, &checked);

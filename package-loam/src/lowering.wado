@@ -176,31 +176,31 @@ impl Walk {
             return null;
         }
         self.taken.push(softmax);
-        let weighing = self.reader(&scores.results[0], multiplies)?;
-        let back = self.reader(&self.operation(weighing).results[0], transposes)?;
-        let merged = self.reader(&self.operation(back).results[0], reshapes)?;
+        let weighing = self.reader(scores.results[0], &multiplies)?;
+        let back = self.reader(self.operation(weighing).results[0], &transposes)?;
+        let merged = self.reader(self.operation(back).results[0], &reshapes)?;
         if !self.permutes(back, [0, 2, 1, 3]) {
             return null;
         }
         let mut hidden_by = scores.operands[0];
         let mut bias: Option<String> = null;
-        if let Some(add) = self.taking(&hidden_by, |o| o.op matches { Computed(Binary(_::Add)) }) {
+        if let Some(add) = self.taking(hidden_by, &|o| o.op matches { Computed(Binary(_::Add)) }) {
             bias = Option::Some(self.operation(add).operands[1]);
             hidden_by = self.operation(add).operands[0];
         }
-        let hiding = self.operation(self.taking(&hidden_by, |o| o.op matches { Computed(_::Select) })?).operands;
+        let hiding = self.operation(self.taking(hidden_by, &|o| o.op matches { Computed(_::Select) })?).operands;
         let [mask, scored] = [hiding[0], hiding[1]];
         let hidden = self.scalar(&hiding[2])?;
-        let scaling = self.taking(&scored, |o| o.op matches { Computed(Binary(_::Divide | _::Multiply)) })?;
+        let scaling = self.taking(scored, &|o| o.op matches { Computed(Binary(_::Divide | _::Multiply)) })?;
         let divides = self.operation(scaling).op matches { Computed(Binary(_::Divide)) };
         let scale = self.scalar(&self.operation(scaling).operands[1])?;
-        let product = self.taking(&self.operation(scaling).operands[0], multiplies)?;
+        let product = self.taking(self.operation(scaling).operands[0], &multiplies)?;
         let [queries, keys] = [
             self.operation(product).operands[0],
             self.operation(product).operands[1],
         ];
         let [query, heads, width] = self.split_heads(&queries, [0, 2, 1, 3])?;
-        let turned = self.taking(&keys, transposes)?;
+        let turned = self.taking(keys, &transposes)?;
         let [key_past, key, present_key] = self.keys(turned, heads, width)?;
         let present_value = self.operation(weighing).operands[1];
         let [value_past, value, value_heads, value_width] = self.present(&present_value)?;
@@ -282,7 +282,7 @@ impl Walk {
         if !self.permutes(turned, [0, 2, 3, 1]) {
             return null;
         }
-        let split = self.taking(&operand, reshapes)?;
+        let split = self.taking(operand, &reshapes)?;
         if self.head_split(split) != Option::Some([heads, width]) {
             return null;
         }
@@ -294,7 +294,7 @@ impl Walk {
     }
 
     /// The operation making `tensor` where it is `wanted`, past any alias.
-    fn taking(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
+    fn taking(&mut self, tensor: String, wanted: &fn(&CoreNode) -> bool) -> Option<i32> {
         let mut name = tensor;
         let mut passed: List<i32> = [];
         while let Some(at) = self.uses.maker(&name) {
@@ -314,7 +314,7 @@ impl Walk {
     }
 
     /// The one operation reading `tensor`, past any alias, where it is `wanted`.
-    fn reader(&mut self, tensor: &String, wanted: fn(&CoreNode) -> bool) -> Option<i32> {
+    fn reader(&mut self, tensor: String, wanted: &fn(&CoreNode) -> bool) -> Option<i32> {
         let mut name = tensor;
         loop {
             let at = self.uses.sole(&name)?;
@@ -342,11 +342,11 @@ impl Walk {
     /// The operand `tensor` holds turned by `perm` from `[batch, sequence,
     /// heads × width]`, with the heads and their width.
     fn split_heads(&mut self, tensor: &String, perm: List<i32>) -> Option<[String, i32, i32]> {
-        let turned = self.taking(&tensor, transposes)?;
+        let turned = self.taking(tensor, &transposes)?;
         if !self.permutes(turned, perm) {
             return null;
         }
-        let split = self.taking(&self.operation(turned).operands[0], reshapes)?;
+        let split = self.taking(self.operation(turned).operands[0], &reshapes)?;
         let [heads, width] = self.head_split(split)?;
         return Option::Some([self.operation(split).operands[0], heads, width]);
     }
@@ -359,7 +359,7 @@ impl Walk {
     /// What a present holds: the past it joins, where it joins one, then the
     /// new positions' operand, the heads and their width.
     fn present(&mut self, tensor: &String) -> Option<[Option<String>, String, i32, i32]> {
-        if let Some(join) = self.taking(&tensor, |o| o.op matches { Computed(Concat(_)) }) {
+        if let Some(join) = self.taking(tensor, &|o| o.op matches { Computed(Concat(_)) }) {
             let parts = self.operation(join).operands;
             if parts.len() != 2 || !self.operation(join).op matches { Computed(Concat(2)) } {
                 return null;
@@ -399,7 +399,7 @@ impl Walk {
         let mut starts = HashMap::<i32, Poly>::new();
         let mut extents = HashMap::<i32, Poly>::new();
         let mut tensor = mask;
-        while let Some(cut) = self.taking(&tensor, |o| o.op matches { Computed(Slice(_)) }) {
+        while let Some(cut) = self.taking(tensor, &|o| o.op matches { Computed(Slice(_)) }) {
             let operation = self.operation(cut);
             let Computed(Slice(cuts)) = operation.op else {
                 unreachable();

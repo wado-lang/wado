@@ -1036,7 +1036,12 @@ test "conditional runs the branch its predicate picks" {
             data: [p],
             extents: [1],
         });
-        return g.conditional(&pred, &mut || g.unary(Unary::Negate, &x), &mut || g.binary(Binary::Add, &x, &x)).value().data;
+        let picked = g.conditional(&pred, &mut |g, taken| if taken {
+            g.unary(Unary::Negate, &x)
+        } else {
+            g.binary(Binary::Add, &x, &x)
+        });
+        return picked.value().data;
     };
     assert pick(true) == [-1.0, -2.0] as List<f32>;
     assert pick(false) == [2.0, 4.0] as List<f32>;

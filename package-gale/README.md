@@ -127,11 +127,11 @@ left out.
 ```wado
 let result = arith::parse(input);
 let mut depth = 0;
-result.walk(
-    &mut |_kind, _start, _end| depth += 1,
-    &mut || depth -= 1,
-    &mut |_index, _kind, _start, _end| (),
-);
+result.walk(&mut |event| match event {
+    Open([_kind, _start, _end]) => depth += 1,
+    _::Close => depth -= 1,
+    Token([_index, _kind, _start, _end]) => (),
+});
 assert depth == 0;
 ```
 
@@ -306,7 +306,11 @@ use { parse, NodeKind } from "./Arith.g4"
 fn tree_of(text: &String) -> ReduceTree<NodeKind> {
     let p = parse(text).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
-    p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
+    p.walk(&mut |event| match event {
+        Open([kind, start, end]) => tree.open(kind, start, end),
+        _::Close => tree.close(),
+        Token([_, _, start, end]) => tree.leaf(start, end),
+    });
     return tree;
 }
 

@@ -205,8 +205,6 @@ internal struct GrownLength {
 /// What each tensor is called inside `build`, each a value the backend holds.
 internal struct Operands {
     internal values: HashMap<String, String> = HashMap::new(),
-    /// The tensors whose value is a reference already: `build`'s inputs.
-    internal borrowed: HashSet<String> = HashSet::new(),
     /// How the scope's nodes reading or computing what each row's lengths
     /// computed are written.
     internal rows: RowScope = RowScope {},
@@ -216,13 +214,11 @@ internal struct Operands {
 
 impl Operands {
     internal fn reference(&self, tensor: &String) -> String {
-        let named = self.values.get(tensor).unwrap();
-        return if self.borrowed.contains(tensor) { named } else { `&${named}` };
+        return `&${self.value(&tensor)}`;
     }
 
     internal fn value(&self, tensor: &String) -> String {
-        let named = self.values.get(tensor).unwrap();
-        return if self.borrowed.contains(tensor) { `*${named}` } else { named };
+        return self.values.get(tensor).unwrap();
     }
 }
 
@@ -476,7 +472,7 @@ impl Symbols {
         if self.per_row() && self.reads_lengths(&p) {
             return self.value(&p);
         }
-        return Result::Ok(`shared::<${BACKEND_PARAM}>(backend, &${self.value(&p)?})`);
+        return Result::Ok(`shared::<${BACKEND_PARAM}>(&mut backend, &${self.value(&p)?})`);
     }
 
     /// The length and the rows a length helper takes for `p` over an operand
@@ -606,9 +602,9 @@ impl Lowers for Symbols {
             _::Max => self.binary("Maximum", a, operands[1]),
             _::CeilDiv | _::FloorDiv => self.quotient(a, operands[1], op matches { _::CeilDiv }),
             _::FromEnd => if self.per_row() {
-                `row_from_end::<${BACKEND_PARAM}>(backend, &${a}, &${operands[1]})`;
+                `row_from_end::<${BACKEND_PARAM}>(&mut backend, &${a}, &${operands[1]})`;
             } else {
-                `from_end_indices::<${BACKEND_PARAM}, []>(backend, &${a}, &${operands[1]})`;
+                `from_end_indices::<${BACKEND_PARAM}, []>(&mut backend, &${a}, &${operands[1]})`;
             },
             // `a - 2^32 * floor((a + 2^31) / 2^32)`, as no tensor holds an `i32`.
             _::Wrap32 => {
@@ -626,29 +622,29 @@ impl Symbols {
     /// shares, where each row holds lengths of its own.
     fn held(&self, host: String) -> String {
         if self.per_row() {
-            return `shared::<${BACKEND_PARAM}>(backend, &${value_of(host)})`;
+            return `shared::<${BACKEND_PARAM}>(&mut backend, &${value_of(host)})`;
         }
         return value_of(host);
     }
 
     fn binary(&self, op: String, a: String, b: String) -> String {
         if self.per_row() {
-            return `row_binary::<${BACKEND_PARAM}>(backend, Binary::${op}, &${a}, &${b})`;
+            return `row_binary::<${BACKEND_PARAM}>(&mut backend, Binary::${op}, &${a}, &${b})`;
         }
         return `backend.binary::<i64, []>(Binary::${op}, &${a}, &${b})`;
     }
 
     fn quotient(&self, a: String, d: String, up: bool) -> String {
         if self.per_row() {
-            return `row_quotient::<${BACKEND_PARAM}>(backend, &${a}, &${d}, ${up})`;
+            return `row_quotient::<${BACKEND_PARAM}>(&mut backend, &${a}, &${d}, ${up})`;
         }
-        return `quotient::<${BACKEND_PARAM}, []>(backend, &${a}, &${d}, ${up})`;
+        return `quotient::<${BACKEND_PARAM}, []>(&mut backend, &${a}, &${d}, ${up})`;
     }
 }
 
 /// The `i64` the host computes as `host`, as a value of `[]`.
 fn value_of(host: String) -> String {
-    return `scalar::<${BACKEND_PARAM}, i64>(backend, ${host})`;
+    return `scalar::<${BACKEND_PARAM}, i64>(&mut backend, ${host})`;
 }
 
 /// The names of `shape`'s axes, as a turbofish lists them.

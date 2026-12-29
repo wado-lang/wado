@@ -74,24 +74,24 @@ fn prompt(i: i32) -> List<i64> {
 fn alone<affine Bk: Backend>(g: &mut Bk, model: &mut gpt2::Model<Bk>, prompted: List<i64>) -> List<i64> with _ {
     let sampling = Sampling {};
     let first = gpt2::compute(
-        g,
+        &mut g,
         &ids(prompted),
         &mask(prompted.len()),
         &branch(false),
-        &gpt2::Cache::empty(g, 1),
+        &gpt2::Cache::empty(&mut g, 1),
         0,
-        model,
+        &mut model,
     );
     let mut tokens = sampling.first_tokens(&first.logits, prompted.len() as i64);
     let next = gpt2::decode(
-        g,
+        &mut g,
         &ids(tokens),
         &mask(prompted.len() + 1),
         &branch(true),
         &first.cache,
         STEPS,
         &sampling,
-        model,
+        &mut model,
     );
     tokens.extend(&next.tokens.data);
     return tokens;
@@ -105,14 +105,14 @@ fn side_by_side<affine Bk: Backend>(
     slots: i32,
 ) -> [List<List<i64>>, u64] with (MonotonicClock, _) {
     let sampling = Sampling {};
-    let mut requests = gpt2::Requests::new(g, slots, CAPACITY);
+    let mut requests = gpt2::Requests::new(&mut g, slots, CAPACITY);
     let mut tokens: List<List<i64>> = [];
     for let slot of 0..<slots {
         let p = prompt(slot);
-        tokens.push([requests.place(g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, model)]);
+        tokens.push([requests.place(&mut g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, &mut model)]);
     }
     let started = MonotonicClock::now();
-    let next = requests.decode(g, &branch(true), STEPS, &sampling, model);
+    let next = requests.decode(&mut g, &branch(true), STEPS, &sampling, &mut model);
     let ended = MonotonicClock::now();
     for let slot of 0..<slots {
         tokens[slot].extend(&next.data[slot * STEPS..<(slot + 1) * STEPS].to_list());

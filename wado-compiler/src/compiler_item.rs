@@ -304,11 +304,6 @@ pub enum CompilerItem {
     /// `Member` — the sealed attr-reading face implemented by every
     /// `StructField<T, F>` member (WEP 2026-06-13).
     Member,
-    /// `Ref` — sealed marker for reference-identity types (GC references).
-    Ref,
-    /// `RefMut` — sealed marker for in-place-mutable reference types (`Ref`
-    /// minus the replace-on-assign ones: `variant` / `fn`).
-    RefMut,
     /// `Resource` — sealed marker every resource holds, affine or an extern
     /// handle.
     Resource,
@@ -932,8 +927,6 @@ impl CompilerItem {
         Self::ReflectNewtype,
         Self::ReflectTemplate,
         Self::Member,
-        Self::Ref,
-        Self::RefMut,
         Self::Resource,
         Self::AffineResource,
         Self::ExternHandle,
@@ -1262,8 +1255,6 @@ impl CompilerItem {
             Self::ReflectNewtype => "reflect_newtype",
             Self::ReflectTemplate => "reflect_template",
             Self::Member => "member",
-            Self::Ref => "ref",
-            Self::RefMut => "ref_mut",
             Self::Resource => "resource",
             Self::AffineResource => "affine_resource",
             Self::ExternHandle => "extern_handle",
@@ -1619,8 +1610,6 @@ impl CompilerItem {
             | Self::ReflectNewtype
             | Self::ReflectTemplate
             | Self::Member
-            | Self::Ref
-            | Self::RefMut
             | Self::Resource
             | Self::AffineResource
             | Self::ExternHandle
@@ -1980,8 +1969,6 @@ impl CompilerItem {
             | Self::ReflectNewtype
             | Self::ReflectTemplate
             | Self::Member
-            | Self::Ref
-            | Self::RefMut
             | Self::Resource
             | Self::AffineResource
             | Self::ExternHandle

@@ -396,8 +396,8 @@ fn step(
     let k: Tensor<f32, [Batch, Seq, Key]> = tensor([batch, seq, options.kv_heads * d], seed + 1);
     let v: Tensor<f32, [Batch, Seq, Key]> = tensor([batch, seq, options.kv_heads * d], seed + 2);
     let [cpu_cos, cpu_sin] = [
-        CpuTensor::Value(*cos),
-        CpuTensor::Value(*sin),
+        CpuTensor::Value(cos),
+        CpuTensor::Value(sin),
     ];
     let on_cpu = CpuBackend {}.group_query_attention::<f32, Batch, Seq, Query, Key, KvHead, Cache, Cache, Dim, Pos, Half, One, One, Seq, Query>(
         &AttentionInputs {
@@ -421,8 +421,8 @@ fn step(
         gpu.upload(&q),
         gpu.upload(&k),
         gpu.upload(&v),
-        gpu.upload(cos),
-        gpu.upload(sin),
+        gpu.upload(&cos),
+        gpu.upload(&sin),
     ];
     // An exporter reshapes the presents before they come back as the past,
     // which rewrites the strides of the axes of extent 1.

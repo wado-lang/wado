@@ -44,7 +44,7 @@ impl<affine Bk: Backend> Model<Bk> {
     /// `decoder_model_merged.onnx` the build read.
     pub fn load<affine Src: WeightSource>(backend: Bk, source: &Src) -> Result<Model<Bk>, LoadError> with _ {
         let mut on = move backend;
-        let held = gpt2::Model::new(gpt2::Params::load(&mut on, source)?);
+        let held = gpt2::Model::new(gpt2::Params::load(&mut on, &source)?);
         let cache = gpt2::Cache::empty(&mut on);
         return Ok(Model { backend: move on, model: held, seen: [], cache });
     }
@@ -70,8 +70,8 @@ impl<affine Bk: Backend> Model<Bk> {
     /// ids of the last call, only the new ones run, against the cached keys
     /// and values of the rest.
     pub fn next_token(&mut self, ids: &List<i32>) -> i32 with _ {
-        assert_readable(ids);
-        if !extends(&self.seen, ids) {
+        assert_readable(&ids);
+        if !extends(&self.seen, &ids) {
             self.forget();
         }
         let fresh: List<i64> = ids.into_iter().skip(self.seen.len()).map(|id| id as i64).collect();
@@ -96,7 +96,7 @@ impl<affine Bk: Backend> Model<Bk> {
             &mut self.model,
         );
         self.cache = passed.cache;
-        self.seen = *ids;
+        self.seen = ids;
         return passed.logits.data[0] as i32;
     }
 }
@@ -109,8 +109,8 @@ fn positions() -> i32 {
 
 fn assert_readable(ids: &List<i32>) {
     assert 1 <= ids.len() <= positions(), "the model reads 1 to positions() tokens";
-    for let id of ids {
-        assert 0 <= *id < gpt2::TransformerWteWeightMerged00::EXTENT, "every token id is in the vocabulary";
+    for let id of &ids {
+        assert 0 <= id < gpt2::TransformerWteWeightMerged00::EXTENT, "every token id is in the vocabulary";
     }
 }
 

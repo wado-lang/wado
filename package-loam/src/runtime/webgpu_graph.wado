@@ -805,12 +805,11 @@ impl Graph for WebGpuBackend {
     fn conditional<Axes, T>(
         &mut self,
         pred: &Placed<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut WebGpuBackend, bool) -> T with _,
     ) -> T with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let condition = self.host(&pred);
         assert condition.data.len() == 1, "a condition is one element";
-        return if condition.data[0] { then() } else { otherwise() };
+        return branch(&mut self, condition.data[0]);
     }
 
     /// The backend's attention kernels, and the decomposition where they
@@ -1583,7 +1582,7 @@ fn launched(
                 root,
                 &program.replays[root],
                 program.recorded.nodes[root].kind,
-                &mut || kernel_result(&mut g, &state.values, &program.recorded, &k),
+                &|g, values| kernel_result(&mut g, &values, &program.recorded, &k),
             ),
             Joined(ks) => {
                 let values = match joined_replayed(&mut g, &state.values, &program, &ks) {
@@ -1600,14 +1599,18 @@ fn launched(
                 root,
                 &program.replays[root],
                 program.recorded.nodes[root].kind,
-                &mut || paired_result(&mut g, &state.values, &program.recorded, &p),
+                &|g, values| paired_result(&mut g, &values, &program.recorded, &p),
             ),
             Case([id, first, second]) => {
                 let pred = bools(&state.values[program.recorded.nodes[id].operands[0]]);
                 let yielded = g.conditional::<Untyped, List<Any<WebGpuBackend>>>(
                     &pred,
-                    &mut || launched(&mut g, &mut state, &program, &first),
-                    &mut || launched(&mut g, &mut state, &program, &second),
+                    &mut |g, taken| {
+                        if taken {
+                            return launched(&mut g, &mut state, &program, &first);
+                        }
+                        return launched(&mut g, &mut state, &program, &second);
+                    },
                 );
                 for let [k, result] of first.results.into_iter().enumerate() {
                     state.values[result] = yielded[k];
@@ -1796,11 +1799,10 @@ fn rooted(
     root: i32,
     replay: &Replay,
     kind: ElementKind,
-    computed: &mut fn() -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder),
+    computed: &fn(&mut WebGpuBackend, &Values<WebGpuBackend>) -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder),
 ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let Some(views) = device_reads(&values, &replay.reads) else {
-        let value = computed();
-        values[root] = value;
+        values[root] = computed(&mut g, &values);
         return;
     };
     if let Some(out) = g.replayed(replay.key, &views) {
@@ -1808,7 +1810,7 @@ fn rooted(
         return;
     }
     g.tape();
-    let value = computed();
+    let value = computed(&mut g, &values);
     g.taped(replay.key, &views, on_device(&value), []);
     values[root] = value;
 }
@@ -1836,7 +1838,7 @@ fn apart(
         k.root,
         &kernel_replay(&mut g, &program.recorded, program.serial, &k),
         program.recorded.nodes[k.root].kind,
-        &mut || kernel_result(&mut g, &values, &program.recorded, &k),
+        &|g, values| kernel_result(&mut g, &values, &program.recorded, &k),
     );
     if let Some(p) = ks[0].prologue {
         alone(&p);

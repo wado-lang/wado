@@ -507,32 +507,11 @@ impl<affine W: Waitable> Server<W> {
 
     /// The client sent `bytes`, its last where `ended`.
     fn on_read(&mut self, at: i32, bytes: ByteList, ended: bool) with (Stream, StreamWritable, MonotonicClock) {
-        match &mut self.clients[at].stage {
+        let head = match &mut self.clients[at].stage {
             Head(head) => {
                 head.reader.push(&bytes);
-                match head.reader.next() {
-                    // RFC 9112 §9.6: a half-close "does not delimit a request
-                    // message, nor does it imply that the client is no longer
-                    // interested in a response".
-                    Ok(Some(request)) => {
-                        let rest = head.reader.rest();
-                        let id = self.clients[at].id;
-                        self.clients[at].stage = Stage::Deciding([request, rest]);
-                        self.events.push(ServerEvent::Connecting([id, request]));
-                        return;
-                    },
-                    Ok(_) && !ended => {
-                    },
-                    Ok(_) => {
-                        self.shut_down(at, null);
-                        return;
-                    },
-                    Err(refusal) => {
-                        let _ = self.write(at, refusal.response());
-                        self.shut_down(at, null);
-                        return;
-                    },
-                }
+                let found = head.reader.next();
+                Option::Some(found.map(&|request| request.map(&|request| [request, head.reader.rest()])));
             },
             // `pull` reads it, and reads on once it is read.
             Open(open) => {
@@ -540,7 +519,27 @@ impl<affine W: Waitable> Server<W> {
                 return;
             },
             Deciding(_) => unreachable(),
-            Closing(_) => {
+            Closing(_) => null,
+        };
+        match head {
+            // RFC 9112 §9.6: a half-close "does not delimit a request message,
+            // nor does it imply that the client is no longer interested in a
+            // response".
+            Some(Ok(Some([request, rest]))) => {
+                self.clients[at].stage = Stage::Deciding([request, rest]);
+                self.events.push(ServerEvent::Connecting([self.clients[at].id, request]));
+                return;
+            },
+            Some(Ok(_)) && ended => {
+                self.shut_down(at, null);
+                return;
+            },
+            Some(Err(refusal)) => {
+                let _ = self.write(at, refusal.response());
+                self.shut_down(at, null);
+                return;
+            },
+            Some(Ok(_)) | null => {
             },
         }
         if !ended {
@@ -737,21 +736,18 @@ impl<affine W: Waitable> Server<W> {
                 }
                 continue;
             }
-            match &mut self.clients[at].stage {
-                Head(_) => {
-                },
-                Open(_) => self.report(at, Closure {
+            let unreported = match &mut self.clients[at].stage {
+                Head(_) => null,
+                Open(_) => Option::Some(Closure {
                     code: ABNORMAL,
                     reason: "the client did not answer the Close",
                     clean: false,
                 }),
-                Closing(closing) => {
-                    if let Some(mut closure) = closing.unreported.take() {
-                        closure.clean = false;
-                        self.report(at, closure);
-                    }
-                },
+                Closing(closing) => closing.unreported.take().map(&|closure| Closure { ..closure, clean: false }),
                 Deciding(_) => unreachable(),
+            };
+            if let Some(closure) = unreported {
+                self.report(at, closure);
             }
             self.remove(at);
         }

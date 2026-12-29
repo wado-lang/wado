@@ -169,13 +169,16 @@ impl FutureWritable<Result<(), ErrorCode>> for MockStdin {
 
 fn read_mocked(stdin: MockStdin) -> Result<ByteList, ErrorCode> with (Stream, Future, FutureWritable) {
     let mut stdin = move stdin;
-    return with &mut stdin do {
-        let read = read_stdin();
-        while let Some(end) = stdin.ends.pop() {
+    let read = with &mut stdin do {
+        read_stdin();
+    };
+    let mut ends = builtin::replace(&mut stdin.ends, []);
+    with &mut stdin do {
+        while let Some(end) = ends.pop() {
             let _ = (move end).write(Ok(()));
         }
-        read;
     };
+    return read;
 }
 
 test "read_stdin reads stdin to its end, across chunks" {

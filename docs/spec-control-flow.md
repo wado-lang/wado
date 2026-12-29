@@ -224,8 +224,8 @@ still runs `update`, as in C.
 Each iteration has its own copy of the bindings `init` declares, as ECMA-262's
 `for (let …)` does. Before `update` runs, the next iteration's bindings are
 created holding the current values, and `update` and the next `cond` act on
-them. So a closure or a reference taken in one iteration keeps that iteration's
-binding, and later iterations do not change it:
+them. So a closure made in one iteration keeps that iteration's binding, and
+later iterations do not change it:
 
 <!-- {"fixture":"spec_control_flow_loops.wado"} -->
 
@@ -320,12 +320,9 @@ An operand that is an iterator is walked in place: each iteration calls
 `next()` on the operand itself, so the loop leaves it where it stopped. A
 temporary is walked as it is. A place, such as a variable, a field or an
 element, is advanced where it is, so it must be writable: rooted at a `let mut`
-binding, or reached through a `&mut`. Its subscripts and the reference it is
-reached through are read once, before the first iteration, so a body that
-reassigns them still advances the place the loop started on. A `&mut` to an
-iterator is walked at what it points to. An `IntoIterator` written for a
-reference, or one a newtype it points to inherits, comes first: the loop calls
-its `into_iter()` as for any other operand.
+binding, or lent by `&mut`. Its subscripts are read once, before the first
+iteration, so a body that reassigns them still advances the place the loop
+started on.
 
 An [affine](./spec-affine.md) operand whose type implements the prelude trait
 `ForOf` is walked through it instead. The loop passes the operand by value to
@@ -334,22 +331,18 @@ defaults that `next` declares. So the loop owns what it walks. A place is
 written `for let x of move xs`, each element moves into the binding, and leaving
 the loop early drops the elements it did not reach.
 `List<T>` and `Array<T>` implement `ForOf` for an affine `T`. `for let x of &xs`
-and `for let x of &mut xs` walk an affine list by reference and leave it with
-its owner.
+and `for let x of &mut xs` are lent an affine list and leave it with its owner.
 
 The binding is a copy of each element
 ([Value Semantics](./spec-memory.md#value-semantics)), so changing it does not
 change the collection.
 
 In `for let x of &xs` and `for let x of &mut xs`, each turn is lent one element
-until the turn ends. Where no `IntoIterator` answers for the reference, the
-loop walks an [`Indexed`](./spec-standard-traits.md#sequence-and-asslice) type
-by index, from 0 up to `len()`, through its `Index<i32>` or its `IndexMut<i32>`.
-`List`, `Array` and `Slice` are `Indexed`, and a map is not. `len()` is asked
-each turn, so the walk visits an element the body appends, and ends where a list
-the body shrinks now ends. Over elements replaced on assignment,
-`for let x of &mut xs` binds a
-[scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope).
+until the turn ends. The loop walks an
+[`Indexed`](./spec-standard-traits.md#sequence-and-asslice) type by index, from
+0 up to `len()`, through its `Index<i32>` or its `IndexMut<i32>`. `List`,
+`Array` and `Slice` are `Indexed`, and a map is not. A type that is both an
+iterator and `Indexed` is walked by index.
 
 `for let x of xs` over a sequence shares its storage as a
 [slice](./spec-types.md#slice-semantics) does. So which elements it visits once

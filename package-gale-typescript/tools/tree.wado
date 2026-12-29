@@ -33,9 +33,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
         println(to_string_tree(&result));
         if terminals_too {
             let mut terminals: List<String> = [];
-            result.walk(&mut |_, _, _| {
-            }, &mut || {
-            }, &mut |i, _, _, _| {
+            result.walk(&mut |event| if let Token([i, _, _, _]) = event {
                 let mut text = String::new();
                 result.tokens.push_token_text_escaped(&mut text, i);
                 terminals.push(text);

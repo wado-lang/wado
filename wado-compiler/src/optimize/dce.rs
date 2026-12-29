@@ -22,7 +22,8 @@ use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
 use crate::name::{MODULE_INIT_FUNCTION, retired_name};
 use crate::nir::{
-    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, struct_instance,
+    FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, builtin_type_args,
+    struct_instance,
 };
 use crate::nir_arena::{
     BlockId, BlockNode, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
@@ -833,9 +834,23 @@ impl DceWalker<'_> {
                 // Every expression has a result type that needs to stay alive.
                 self.add_type(body.exprs[e].type_id);
                 match &body.exprs[e].kind {
-                    ExprKind::Call { func_id, args, .. } => {
+                    ExprKind::Call {
+                        func_id,
+                        args,
+                        type_args,
+                        ceiling: _,
+                    } => {
                         self.analysis.callees.insert(*func_id);
                         let callee = callee_descriptor(self.descriptors, *func_id);
+                        // WIR build reads the type arguments of an intrinsic,
+                        // and no operand need hold a value of one.
+                        if callee.intrinsic().is_some() {
+                            let instance = (callee.monomorph_info.as_ref())
+                                .map(|info| info.method_type_args.as_slice());
+                            for &arg in builtin_type_args(type_args, instance) {
+                                self.add_type(arg);
+                            }
+                        }
                         // An element-copying builtin reaches its helper by the
                         // element type of its first operand's array, as WIR
                         // build reads it, not by a call edge.

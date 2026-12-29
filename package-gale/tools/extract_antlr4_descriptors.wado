@@ -114,8 +114,8 @@ struct ParsedDescriptor {
     /// generated parser exposes both `parse(input)` (an alias for the
     /// first parser rule) and `parse_<rule>(input)` for every parser
     /// rule, so the emitted Stage A drivers dispatch via
-    /// `t::parse_<start>(&input)` when this field is non-empty and via
-    /// `t::parse(&input)` otherwise. See `parse_call_for_start`.
+    /// `t::parse_<start>(input)` when this field is non-empty and via
+    /// `t::parse(input)` otherwise. See `parse_call_for_start`.
     start: String,
 }
 
@@ -957,9 +957,9 @@ fn emit_stage_b_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3: As
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line(`let actual = ${actual_expr(`${ns}::to_string_tree(&result)`, strip)};`);
-        w.line("let norm = normalize_tree(&expected);");
+        w.line("let norm = normalize_tree(expected);");
         // Backticks land in the generated source verbatim; the Wado compiler
         // there interprets them as a template string with `{actual}` etc.
         w.line("assert actual == norm;");
@@ -1008,9 +1008,9 @@ fn emit_stage_sub_b_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line(`let actual = ${actual_expr(wado`${ns}::to_string_subtree(&result, "${sub_rule}")`, strip)};`);
-        w.line("let norm = normalize_tree(&expected);");
+        w.line("let norm = normalize_tree(expected);");
         w.line("assert actual == norm;");
     });
 }
@@ -1049,7 +1049,7 @@ fn emit_stage_a_parse_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, 
     };
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
-        w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line("if !result.ok() {");
         w.indent();
         w.line("let d = result.diagnostics[0];");
@@ -1133,7 +1133,7 @@ fn emit_stage_c_output_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
-        w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line(`let actual = ${actual_expr("result.output", strip)};`);
         w.line("assert actual == expected;");
     });
@@ -1272,8 +1272,8 @@ fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
 /// Emit one descriptor's Stage A claim (c) chunk (parse-must-error).
 ///
 /// Inverts Stage A claim (b): instead of asserting `Ok`, asserts that
-/// `g::parse(&input)` (for Parser-type grammars) returns `Err`, or
-/// that `g::tokenize(&input)` (for Lexer-type grammars) produces at
+/// `g::parse(input)` (for Parser-type grammars) returns `Err`, or
+/// that `g::tokenize(input)` (for Lexer-type grammars) produces at
 /// least one `TokenKind::ERROR` token. ANTLR4 may report errors yet continue
 /// via error recovery and produce a tree — Gale does not (yet) do
 /// error recovery, so `Err` is the well-defined "Gale noticed the
@@ -1308,7 +1308,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         if is_lexer {
-            w.line(`let tokens = ${ns}::tokenize(&input);`);
+            w.line(`let tokens = ${ns}::tokenize(input);`);
             w.line("let mut has_err = false;");
             w.begin("for let mut i = 0; i < tokens.len(); i += 1");
             w.begin(`if tokens.kinds[i] == ${ns}::TokenKind::ERROR`);
@@ -1318,7 +1318,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             w.end();
             w.line("assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;");
         } else {
-            w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+            w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
             w.line("assert !result.ok(), `expected parse to fail but it succeeded`;");
         }
     });
@@ -1326,7 +1326,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
 
 /// Emit one descriptor's Stage A claim (d) chunk (tokens-equivalence).
 ///
-/// Runs `t::tokenize(&input)` and renders the result through
+/// Runs `t::tokenize(input)` and renders the result through
 /// `to_lexer_string` (defined in `runtime/tools.wado`, inlined into every
 /// generated module). The output is compared verbatim against the
 /// descriptor's `[output]` after `normalize_output_for_tokens` has
@@ -1359,7 +1359,7 @@ fn emit_stage_a_tokens_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
-        w.line(`let tokens = ${ns}::tokenize(&input);`);
+        w.line(`let tokens = ${ns}::tokenize(input);`);
         w.line(`let actual = ${ns}::to_lexer_string(&tokens, ${ns}::TokenKind::EOF);`);
         w.line("assert actual == expected;");
     });
@@ -2309,7 +2309,7 @@ fn emit_stage_b_oracle_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
     return emit_test_chunk(&spec, |w: &mut CodeWriter, ns: &String| {
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected_tree}";`);
-        w.line(`let result = ${ns}::${parse_call_for_start(start)}(&input);`);
+        w.line(`let result = ${ns}::${parse_call_for_start(start)}(input);`);
         w.line(`let actual = ${ns}::to_string_tree(&result);`);
         w.line("assert actual == expected;");
     });
@@ -2928,7 +2928,7 @@ test "emit_test_chunk: Todo triage decorates the test and wires the module's pat
     assert chunk.text.contains("#[TODO]");
     assert chunk.text.contains("// triage: flaky");
     assert chunk.text.contains("test \"stage_a_parse: Foo/Bar\"");
-    assert chunk.text.contains("t_Bar::parse_start(&input)");
+    assert chunk.text.contains("t_Bar::parse_start(input)");
     // Stage A parse needs no extra runtime import.
     assert !chunk.text.contains("normalize_tree");
     let chunks: List<TestChunk> = [chunk];
@@ -2942,7 +2942,7 @@ test "emit_test_chunk: each claim calls through its module's namespace" {
     let b = emit_stage_b_test_chunk("C", "M", "i", "", "(t)", false, &Triage::Pass, &module);
     assert b.tree_helpers.contains(&"normalize_tree");
     assert b.text.contains("test \"stage_b: C/M\"");
-    assert b.text.contains("t_N::parse(&input)");
+    assert b.text.contains("t_N::parse(input)");
 
     let lexer_err = emit_stage_a_err_test_chunk("C", "N", "i", "", true, &Triage::Pass, &module).text;
     assert lexer_err.contains("t_N::TokenKind::ERROR");
@@ -2984,8 +2984,8 @@ test "emit_category_test_file: one file carries many grammars" {
     ]);
     assert src.contains("use t_One from");
     assert src.contains("use t_Two from");
-    assert src.contains("t_One::parse(&input)");
-    assert src.contains("t_Two::parse(&input)");
+    assert src.contains("t_One::parse(input)");
+    assert src.contains("t_Two::parse(input)");
     assert count_lines_starting(src, "use { normalize_tree") == 1, "expected one tree_compare import";
 }
 

@@ -14,8 +14,8 @@ use layers from "./operators/QMoeLayers.onnx"
 /// How far each of `passes` passes on `device`, its pools holding 6 of the 8
 /// experts, sits from the same pass with every expert held.
 pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f32> with _ {
-    let mut held = layers::Model::embedded(device, Budget::Bytes(6 * QMOE_LAYERS_EXPERT_BYTES)).unwrap();
-    let mut whole = layers::Model::new(layers::Params::embedded(device));
+    let mut held = layers::Model::embedded(&mut device, Budget::Bytes(6 * QMOE_LAYERS_EXPERT_BYTES)).unwrap();
+    let mut whole = layers::Model::new(layers::Params::embedded(&mut device));
     let mut apart: List<f32> = [];
     for let pass of 0..<passes {
         let x = Tensor::<f32, [layers::X0, layers::X1]> {
@@ -24,8 +24,8 @@ pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f
         };
         let r = logits::<layers::R1>(pass);
         let q = logits::<layers::R11>(pass + 1);
-        let got = layers::compute(device, &x, &r, &q, &mut held);
-        let want = layers::compute(device, &x, &r, &q, &mut whole);
+        let got = layers::compute(&mut device, &x, &r, &q, &mut held);
+        let want = layers::compute(&mut device, &x, &r, &q, &mut whole);
         apart.push(deviation(&got.data, &want.data));
     }
     return apart;

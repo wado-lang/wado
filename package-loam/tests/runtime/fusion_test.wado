@@ -419,7 +419,7 @@ test "only a node that computes from an argument is launched" {
 fn tanh_loop(r: &mut Recorder) -> Recorded {
     let x = r.parameter::<f32, Untyped>([4]);
     let count = r.parameter::<i64, []>([]);
-    let last = r.repeated(&count, &[Any::F32(x)], &mut |_, state| {
+    let last = r.repeated(&count, &[Any::F32(x)], &mut |r, _, state| {
         let s = typed::<Recorder, f32, Untyped>(&r, &state[0]);
         return [Any::F32(r.unary(Unary::Tanh, &s))];
     });

@@ -1,18 +1,16 @@
 // A closure that writes an arm's binding is lent it, so storing the closure
-// where it outlives the arm is refused: a write it makes after the arm's store
-// back reaches no place.
+// where it outlives the arm is refused.
 
 test "a closure outliving the arm it captures" {
     let mut o: Option<i32> = Option::Some(1);
     let mut f: fn() = || {};
     if let Some(v) = &mut o {
-        f = || { *v += 10; };
+        f = || { v += 10; };
     }
     f();
 }
 
 __DATA__
 {
-    "test": {},
-    "compile_error": "scoped_place_closure_escapes_arm_rejected.wado:9:13: analysis error: cannot store, return or pass by value a closure that is lent `v`: it writes `v`"
+    "compile_error": ":8:13: analysis error: cannot store, return or pass by value a closure that is lent `v`: it writes `v`"
 }

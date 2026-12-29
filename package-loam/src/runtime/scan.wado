@@ -12,7 +12,7 @@ pub fn scanned_by_repeating<affine G: Graph>(
     initial: &List<Any<G>>,
     sequences: &List<Any<G>>,
     outputs: &List<[ElementKind, List<i32>]>,
-    body: &mut fn(&List<Any<G>>, &List<Any<G>>) -> List<Any<G>> with _,
+    body: &mut fn(&mut G, &List<Any<G>>, &List<Any<G>>) -> List<Any<G>> with _,
 ) -> List<Any<G>> with _ {
     let steps = steps_of(&g, &sequences);
     let states = initial.len();
@@ -24,9 +24,9 @@ pub fn scanned_by_repeating<affine G: Graph>(
         return carried;
     }
     let count = scalar(&mut g, steps as i64);
-    return g.repeated(&count, &carried, &mut |step, held| {
+    return g.repeated(&count, &carried, &mut |g, step, held| {
         let slices = slices_at(&mut g, &sequences, &step);
-        let returned = body(&held[0..<states].to_list(), &slices);
+        let returned = body(&mut g, &held[0..<states].to_list(), &slices);
         assert_stacks(&g, &outputs, &returned, states);
         let mut next = returned[0..<states].to_list();
         for let k of states..<held.len() {
@@ -42,7 +42,7 @@ pub fn scanned_on_host(
     initial: &List<Any<CpuBackend>>,
     sequences: &List<Any<CpuBackend>>,
     outputs: &List<[ElementKind, List<i32>]>,
-    body: &mut fn(&List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
+    body: &mut fn(&mut CpuBackend, &List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
 ) -> List<Any<CpuBackend>> with _ {
     let steps = steps_of(&cpu, &sequences);
     let states = initial.len();
@@ -54,7 +54,7 @@ pub fn scanned_on_host(
     for let at of 0..<steps {
         let step = scalar(&mut cpu, at as i64);
         let slices = slices_at(&mut cpu, &sequences, &step);
-        let returned = body(&state, &slices);
+        let returned = body(&mut cpu, &state, &slices);
         assert_stacks(&cpu, &outputs, &returned, states);
         let next = returned[0..<states].to_list();
         assert_carries(&cpu, &state, &next);

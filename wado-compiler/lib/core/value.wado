@@ -939,6 +939,14 @@ impl Deserializer for ValueDeserializer {
     }
 
     fn deserialize_any<affine V: Visitor>(&mut self, visitor: &mut V) -> Result<V::Value, DeserializeError> {
+        if self.value matches { List(_) } {
+            let seq = self.begin_seq()?;
+            return visitor.visit_seq(&mut self, seq);
+        }
+        if self.value matches { Object(_) } {
+            let map = self.object()?;
+            return visitor.visit_map(&mut self, map);
+        }
         return match &self.value {
             _::Null => visitor.visit_null(),
             Bool(b) => visitor.visit_bool(b),
@@ -949,14 +957,7 @@ impl Deserializer for ValueDeserializer {
             Float(f) => visitor.visit_f64(f),
             String(s) => visitor.visit_string(s),
             Bytes(b) => visitor.visit_bytes(b),
-            List(items) => {
-                let seq = ValueSeqAccess { items: items.as_slice(), index: 0 };
-                visitor.visit_seq(&mut self, seq);
-            },
-            Object(fields) => {
-                let map = object_access(&fields);
-                visitor.visit_map(&mut self, map);
-            },
+            List(_) | Object(_) => unreachable(),
             _::Undefined => visitor.visit_undefined(),
             Unknown(raw) => visitor.visit_unknown(raw),
         };

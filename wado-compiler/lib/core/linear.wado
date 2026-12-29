@@ -745,9 +745,13 @@ impl LinearBuffer {
     pub fn fill(&mut self, n: i32) -> bool with Stream
         contract n >= 0
     {
-        while self.len() < n && let Some(stream) = &self.source {
+        while self.len() < n && self.source matches { Some(_) } {
             self.make_room();
-            if self.bytes.read_more(&stream) != CopyResult::Completed {
+            let ended = match &self.source {
+                Some(stream) => self.bytes.read_more(&stream) != CopyResult::Completed,
+                null => unreachable(),
+            };
+            if ended {
                 self.source = null;
             }
         }

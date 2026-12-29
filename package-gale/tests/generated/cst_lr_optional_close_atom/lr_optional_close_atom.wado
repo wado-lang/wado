@@ -587,6 +587,12 @@ pub struct ParseResult {
     pub output: String = "",
 }
 
+pub variant TreeEvent {
+    Open([NodeKind, i32, i32]),
+    Close,
+    Token([i32, TokenKind, i32, i32]),
+}
+
 impl ParseResult {
     pub fn has_errors(&self) -> bool {
         return self.diagnostics.into_iter().any(&|d| d.is_error());
@@ -596,23 +602,18 @@ impl ParseResult {
         return !self.has_errors();
     }
 
-    pub fn walk(
-        &self,
-        open: &mut fn(NodeKind, i32, i32) with _,
-        close: &mut fn() with _,
-        token: &mut fn(i32, TokenKind, i32, i32) with _,
-    ) with _ {
+    pub fn walk(&self, visit: &mut fn(TreeEvent) with _) with _ {
         for let mut i = 0; i < self.cst.row_count(); i += 1 {
             match self.cst.tag[i] {
                 _::Open => {
                     let span = self.cst.span(i);
-                    open(self.cst.kind(i), span.start, span.end);
+                    visit(TreeEvent::Open([self.cst.kind(i), span.start, span.end]));
                 },
-                _::Close => close(),
+                _::Close => visit(TreeEvent::Close),
                 _::Tok => {
                     let t = self.cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                    visit(TreeEvent::Token([t, self.tokens.kind_at(t), span.start, span.end]));
                 },
                 _::Miss | _::Skip => {
                 },
@@ -1779,34 +1780,39 @@ impl AtnEdge {
     }
 }
 
-fn atn_merge_edges(
-    nodes: &AtnKeyLists<AtnEdge>,
+trait AtnMerger with () {
+    fn nodes(&self) -> &AtnKeyLists<AtnEdge>;
+    fn pending_edges(&mut self) -> &mut List<AtnEdge>;
+}
+
+fn atn_merge_edges<M: AtnMerger>(
+    stacks: &mut M,
     a: i32,
     b: i32,
-    merged: &mut List<AtnEdge>,
-    below_a: &mut fn(i32) -> i32,
-    below_b: &mut fn(i32) -> i32,
-    merge_below: &mut fn(i32, i32) -> i32,
+    below_a: &fn(&mut M, i32) -> i32,
+    below_b: &fn(&mut M, i32) -> i32,
+    merge_below: &fn(&mut M, i32, i32) -> i32,
 ) {
-    let sa = nodes.start[a];
-    let na = nodes.len[a];
-    let sb = nodes.start[b];
-    let nb = nodes.len[b];
-    let mut i = sa;
-    let mut j = sb;
-    while i < sa + na || j < sb + nb {
-        if j >= sb + nb || i < sa + na && nodes.keys[i].label() < nodes.keys[j].label() {
-            let edge = nodes.keys[i];
-            merged.push(edge.above(below_a(edge.parent())));
+    let mut i = stacks.nodes().start[a];
+    let mut j = stacks.nodes().start[b];
+    let end_a = i + stacks.nodes().len[a];
+    let end_b = j + stacks.nodes().len[b];
+    while i < end_a || j < end_b {
+        if j >= end_b || i < end_a && stacks.nodes().keys[i].label() < stacks.nodes().keys[j].label() {
+            let edge = stacks.nodes().keys[i];
+            let below = below_a(&mut stacks, edge.parent());
+            stacks.pending_edges().push(edge.above(below));
             i += 1;
-        } else if i >= sa + na || nodes.keys[j].label() < nodes.keys[i].label() {
-            let edge = nodes.keys[j];
-            merged.push(edge.above(below_b(edge.parent())));
+        } else if i >= end_a || stacks.nodes().keys[j].label() < stacks.nodes().keys[i].label() {
+            let edge = stacks.nodes().keys[j];
+            let below = below_b(&mut stacks, edge.parent());
+            stacks.pending_edges().push(edge.above(below));
             j += 1;
         } else {
-            let edge = nodes.keys[i];
-            let below = merge_below(edge.parent(), nodes.keys[j].parent());
-            merged.push(edge.above(below));
+            let edge = stacks.nodes().keys[i];
+            let other = stacks.nodes().keys[j];
+            let below = merge_below(&mut stacks, edge.parent(), other.parent());
+            stacks.pending_edges().push(edge.above(below));
             i += 1;
             j += 1;
         }
@@ -1821,6 +1827,16 @@ struct RealStacks {
     chain_floor: i32,
     chain_frames: List<i32>,
     chain_nodes: List<i32>,
+}
+
+impl AtnMerger for RealStacks {
+    fn nodes(&self) -> &AtnKeyLists<AtnEdge> {
+        yield &self.nodes;
+    }
+
+    fn pending_edges(&mut self) -> &mut List<AtnEdge> {
+        yield &mut self.pending_edges;
+    }
 }
 
 impl RealStacks {
@@ -1917,15 +1933,7 @@ impl RealStacks {
             return cached;
         }
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes,
-            a,
-            b,
-            &mut self.pending_edges,
-            &mut |x| x,
-            &mut |y| y,
-            &mut |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&mut self, a, b, &|_, x| x, &|_, y| y, &|real, x, y| real.merge(x, y));
         let id = self.nodes.intern_moved(&mut self.pending_edges, from);
         self.merge_cache[ck] = id;
         return id;
@@ -2028,6 +2036,16 @@ internal global ATN_NO_PREDS: AtnPreds = AtnPreds { met: [], own: [], failed: []
 
 internal fn atn_unasked(_label: i32) -> bool {
     return true;
+}
+
+impl AtnMerger for CtxArena {
+    fn nodes(&self) -> &AtnKeyLists<AtnEdge> {
+        yield &self.nodes;
+    }
+
+    fn pending_edges(&mut self) -> &mut List<AtnEdge> {
+        yield &mut self.pending_edges;
+    }
 }
 
 impl CtxArena {
@@ -2500,15 +2518,7 @@ impl CtxArena {
         }
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
-        atn_merge_edges(
-            &self.nodes,
-            a,
-            b,
-            &mut self.pending_edges,
-            &mut |x| x,
-            &mut |y| y,
-            &mut |x, y| self.merge(x, y),
-        );
+        atn_merge_edges(&mut self, a, b, &|_, x| x, &|_, y| y, &|stacks, x, y| stacks.merge(x, y));
         let id = self.intern_pending(from);
         match self.merge_reach(reads) {
             _::Anywhere => self.merge_cache[ck] = id,
@@ -2673,13 +2683,12 @@ impl CtxArena {
         let reads = self.merge_reads();
         let from = self.pending_edges.len();
         atn_merge_edges(
-            &self.nodes,
+            &mut self,
             x,
             y,
-            &mut self.pending_edges,
-            &mut |p| self.rebase(p, bx),
-            &mut |q| self.rebase(q, by),
-            &mut |p, q| self.merge_rebased(p, bx, q, by),
+            &|stacks, p| stacks.rebase(p, bx),
+            &|stacks, q| stacks.rebase(q, by),
+            &|stacks, p, q| stacks.merge_rebased(p, bx, q, by),
         );
         let id = self.intern_pending(from);
         if self.merge_reach(reads) matches { _::Anywhere } {

@@ -396,7 +396,7 @@ internal fn gen_alt_scan_fn<S: AsStrSlice>(
     let was_scan = ctx.cursor.set_in_scan_fn(true);
     let mut f = scan_fn_spec(name, &mut ctx);
     f.set_prunable();
-    emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
         let tail = scan_tail_call(&body, &mut ctx);
         let end = if tail matches { Some(_) } { body.elements.len() - 1 } else { body.elements.len() };
         if end > 0 {
@@ -454,9 +454,14 @@ fn scan_tail_call(body: &ScanBody, ctx: &mut EmitContext) -> Option<ScanRuleCall
 /// reference frame recorded.
 /// Every function the parser emits opens its frame (`begin_ref_frame`) before
 /// building any of its text, so `CodeWriter::prune` sees what each one reaches.
-fn emit_fn(w: &mut CodeWriter, ctx: &mut EmitContext, f: &FnSpec, body: &mut fn(&mut CodeWriter)) {
+fn emit_fn(
+    w: &mut CodeWriter,
+    ctx: &mut EmitContext,
+    f: &FnSpec,
+    body: &mut fn(&mut CodeWriter, &mut EmitContext),
+) {
     f.emit(&mut w, &mut |w| {
-        body(&mut w);
+        body(&mut w, &mut ctx);
         for let name of ctx.cursor.end_ref_frame().iter_value() {
             w.note(name);
         }
@@ -586,7 +591,7 @@ fn gen_scan_gate_scope_wrapper<S: AsStrSlice, S1: AsStrSlice>(
     let mut f = scan_fn_spec(name, &mut ctx);
     f.set_prunable();
     let slot = ctx.scan_gate_member(scope.field);
-    emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
         w.line(`let _gate_saved = ${slot};`);
         w.line(`${slot} = ${scope.value};`);
         w.line(`let _gate_end = ${inner}(&tokens, pos${scan_trailing_args(&ctx)});`);
@@ -680,7 +685,7 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
         &mut w,
         &mut ctx,
         &f,
-        &mut |w| {
+        &mut |w, ctx| {
             if let Simple(s) = &lowered_rule {
                 let scan_body = s.scan_body;
                 // A rule that cannot derive the empty string must not report a
@@ -740,7 +745,7 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
     }
 
     // scan_X_atom: the choice among the non-LR alternatives.
-    emit_fn(&mut w, &mut ctx, &scan_fn_spec(atom_name, &mut ctx), &mut |w| {
+    emit_fn(&mut w, &mut ctx, &scan_fn_spec(atom_name, &mut ctx), &mut |w, ctx| {
         if non_lr_indices.len() == 0 {
             w.line("return -1;");
         } else if non_lr_indices.len() == 1 {
@@ -785,7 +790,7 @@ fn gen_scan_lr_functions<S: AsStrSlice>(
         return;
     }
     ctx.cursor.begin_ref_frame();
-    emit_fn(&mut w, &mut ctx, &f2, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f2, &mut |w, ctx| {
         w.line(`let mut pos = ${atom_name}(&tokens, pos${scan_trailing_args(&ctx)});`);
         w.line("if pos < 0 { return -1; }");
         if atn_loop_dec >= 0 {
@@ -822,7 +827,7 @@ fn gen_scan_lr_cut_walk<S: AsStrSlice, S1: AsStrSlice>(
         &mut w,
         &mut ctx,
         &walk,
-        &mut |w| {
+        &mut |w, ctx| {
             w.line(`let pos = ${atom_name}(&tokens, pos${scan_trailing_args(&ctx)}, ${lr_loop_cont()});`);
             w.line("if pos < 0 { return -1; }");
             w.line(
@@ -846,7 +851,7 @@ fn gen_scan_lr_cut_walk<S: AsStrSlice, S1: AsStrSlice>(
         -1 - ctx.cursor.current_rule_index(),
     );
     ctx.cursor.begin_ref_frame();
-    emit_fn(&mut w, &mut ctx, &loop_walk, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &loop_walk, &mut |w, ctx| {
         w.line("let mut pos = pos;");
         gen_scan_gate_save(&mut w, &ctx, "start");
         w.line("let mut lr_bounds: List<i32> = [];");
@@ -903,7 +908,7 @@ fn gen_scan_memo_wrapper<S: AsStrSlice, S1: AsStrSlice>(
         &mut w,
         &mut ctx,
         &f,
-        &mut |w| {
+        &mut |w, ctx| {
             let gated = ctx.settings.emit_scan_gate();
             let gate = if gated { SCAN_GATE_HANDLE } else { "()" };
             let follow = if ctx.current_rule_reads_follow() { follow_forward_args() } else { "0" };
@@ -992,7 +997,7 @@ fn gen_scan_lr_suffix_helpers<S: AsStrSlice>(
         }
         // The suffix runs in lockstep with `alt.elements[1..]`; a self-reference
         // carries its baked `min_prec_arg` (`stamp_lr_self_ref_min_prec`).
-        emit_fn(&mut w, &mut ctx, &f, &mut |w| gen_scan_body_fn_tail(&mut w, &lr_alt.scan_suffix, &mut ctx));
+        emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| gen_scan_body_fn_tail(&mut w, &lr_alt.scan_suffix, &mut ctx));
         w.blank();
     }
 }
@@ -1028,7 +1033,7 @@ fn gen_lr_cont_fns<S: AsStrSlice>(
         // A gate ahead of the operand already ran in the parse that reached it.
         let from = rests[i].from;
         let gates: List<ScanGate> = body.gates.into_iter().filter(|g| g.before_index >= from).collect();
-        emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+        emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
             w.line("let mut pos = pos;");
             gen_scan_op_elements(&mut w, &body.elements, from, body.elements.len(), &mut ctx, "return -1;", &gates);
             w.line("return pos;");
@@ -1046,7 +1051,7 @@ fn gen_lr_cont_fns<S: AsStrSlice>(
         &mut w,
         &mut ctx,
         &f,
-        &mut |w| {
+        &mut |w, ctx| {
             w.line("let frame = lr_frame_at(lr_cont);");
             let state = scan_state_call_args("pos", &ctx);
             gen_scan_gate_save(&mut w, &ctx, "cont");
@@ -3033,7 +3038,7 @@ fn gen_parse_fn_simple_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &R
         &header,
         &mut ctx,
         fn_name,
-        &mut |w| gen_alt_body(&mut w, &header, &rule_alt_body(&lowered_rule, 0), 0, &header.after_action, &mut ctx),
+        &mut |w, ctx| gen_alt_body(&mut w, &header, &rule_alt_body(&lowered_rule, 0), 0, &header.after_action, &mut ctx),
     );
     w.blank();
 }
@@ -3045,13 +3050,13 @@ fn emit_rule_inner_fn<S: AsStrSlice>(
     rule: &RuleHeader,
     ctx: &mut EmitContext,
     fn_name: S,
-    body: &mut fn(&mut CodeWriter),
+    body: &mut fn(&mut CodeWriter, &mut EmitContext),
 ) {
     let mut f = parse_fn_spec(fn_name, &mut ctx);
     add_arg_params(&mut f, &ctx);
     set_rule_result_type(&mut f, rule_result_type_for(&ctx.current_rule_attrs(), &ctx));
     f.set_prunable();
-    emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
         if ctx.current_rule_emits_vals() {
             w.line(`let mut vals = ${vals_struct_name(&ctx.current_rule_attrs())} {};`);
         }
@@ -3066,23 +3071,28 @@ fn emit_rule_inner_fn<S: AsStrSlice>(
                 gen_prequel_action(&mut w, &a, rule.name, true, &mut ctx);
             }
         }
-        body(&mut w);
+        body(&mut w, &mut ctx);
     });
 }
 
 /// An alternative body's own function, which the rule's inner function hands
 /// its seeded `vals`, `body` written after the seed.
-fn emit_seeded_alt_fn(w: &mut CodeWriter, f: &mut FnSpec, ctx: &mut EmitContext, body: &mut fn(&mut CodeWriter)) {
+fn emit_seeded_alt_fn(
+    w: &mut CodeWriter,
+    f: &mut FnSpec,
+    ctx: &mut EmitContext,
+    body: &mut fn(&mut CodeWriter, &mut EmitContext),
+) {
     if ctx.cursor.lr_cont_in_atom() {
         add_lr_cont_param(&mut f);
     }
     set_rule_result_type(&mut f, rule_result_type_for(&ctx.current_rule_attrs(), &ctx));
-    emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
         if ctx.current_rule_emits_vals() {
             w.line("let mut vals = vals;");
         }
         emit_span_capture(&mut w, &ctx);
-        body(&mut w);
+        body(&mut w, &mut ctx);
     });
 }
 
@@ -3101,7 +3111,7 @@ fn gen_parse_fn_single_token<S: AsStrSlice>(
     gen_visibility_comment(&mut w, &rule.visibility);
     let mut f = parse_fn_spec(fn_name, &mut ctx);
     f.set_prunable();
-    emit_fn(&mut w, &mut ctx, &f, &mut |w| {
+    emit_fn(&mut w, &mut ctx, &f, &mut |w, ctx| {
         gen_rule_entry_sync(&mut w, &mut ctx);
         w.line(`let ${DISPATCH_KIND_LOCAL} = ${PARSER_HANDLE}.peek_kind();`);
         if rule.alts_labeled() {
@@ -3175,7 +3185,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
                         &mut w,
                         &mut f,
                         &mut ctx,
-                        &mut |w| gen_alt_body(
+                        &mut |w, ctx| gen_alt_body(
                             &mut w,
                             &header,
                             &rule_alt_body(&lowered_rule, alt_index),
@@ -3207,7 +3217,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
         // A non-greedy `??` inside the atom predicts against the rule's
         // invocation precedence (`atn_enters_cond` reads it).
         add_min_prec_param(&mut f);
-        emit_seeded_alt_fn(&mut w, &mut f, &mut ctx, &mut |w| {
+        emit_seeded_alt_fn(&mut w, &mut f, &mut ctx, &mut |w, ctx| {
             gen_rule_entry_sync(&mut w, &mut ctx);
             gen_rule_pick(&mut w, PickSide::Parse, &lowered_rule, &mut ctx, fn_name);
         });
@@ -3237,7 +3247,7 @@ fn gen_parse_fn_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rule, ct
         // no-viable path returns past it, as ANTLR4 skips `@after` on error.
         let after = if ctx.settings.emit_actions { header.after_action } else { null };
         let emits_vals = ctx.current_rule_emits_vals();
-        emit_rule_inner_fn(&mut w, &header, &mut ctx, fn_name, &mut |w| {
+        emit_rule_inner_fn(&mut w, &header, &mut ctx, fn_name, &mut |w, ctx| {
             gen_rule_entry_sync(&mut w, &mut ctx);
             if after matches { Some(_) } {
                 w.begin(if emits_vals { "vals = alt_done:" } else { "alt_done:" });
@@ -3907,7 +3917,7 @@ fn gen_lr_fn<S: AsStrSlice>(
         &mut w,
         &mut ctx,
         &f,
-        &mut |w| {
+        &mut |w, ctx| {
             let emits_vals = ctx.current_rule_emits_vals();
             let fsep = follow_sep(ctx.current_rule_reads_follow());
             w.line("let _cp = p.b.checkpoint();");

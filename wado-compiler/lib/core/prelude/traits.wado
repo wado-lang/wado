@@ -7,6 +7,7 @@ use { Option, Result } from "core:prelude/option.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { String, AsStrSlice } from "core:prelude/string.wado";
 use { ByteSlice } from "core:prelude/bytes.wado";
+use { Shared } from "core:prelude/shared.wado";
 use {
     Reflect,
     ReflectStruct,
@@ -39,9 +40,8 @@ pub affine trait Eq with () {
     fn eq(&self, other: &Self) -> bool;
 }
 
-/// Whether `a` and `b` point to one place, not merely to equal values. `==`
-/// on references compares the values.
-pub fn ref_eq<affine T>(a: &T, b: &T) -> bool {
+/// Whether `a` and `b` are one cell, not merely two that hold equal values.
+pub fn ref_eq<T>(a: &Shared<T>, b: &Shared<T>) -> bool {
     return builtin::ref_eq(&a, &b);
 }
 
@@ -125,21 +125,6 @@ pub affine trait Drop with () {
     fn drop(self);
 }
 
-/// Marker for reference-identity types: those whose value is a Wasm GC
-/// reference. Sealed and compiler-synthesized; user impls are rejected.
-/// See WEP 2026-01-20.
-#[compiler_item("ref")]
-pub trait Ref with () {
-}
-
-/// Marker for in-place-mutable reference types: `Ref` minus the replace-on-assign
-/// ones (`variant`, `fn`), hence its supertrait. A `&mut` to one of these writes
-/// through to the stored value. Sealed and compiler-synthesized; user impls are
-/// rejected. See WEP 2026-01-20.
-#[compiler_item("ref_mut")]
-pub trait RefMut: Ref with () {
-}
-
 /// Marker every resource holds, and nothing else. A resource names an object
 /// rather than holding a value, so a `&R` to one promises nothing about the
 /// object. Sealed and compiler-stated; user impls are rejected.
@@ -161,35 +146,39 @@ pub trait ExternHandle: Resource with () {
 }
 
 /// What every resource offers: a handle is the host's object, or backed by a
-/// value of the guest. Only a `RefMut` type backs one: a reference to any other
-/// is a cell, which carries neither the value's identity nor its type. See WEP:
-/// Guest-Backed Resources.
+/// value of the guest. See WEP: Guest-Backed Resources.
 pub affine trait Backing with () {
     /// A new handle holding `value`, which only the handle reaches from here
     /// on. Each call makes a handle equal to no other.
-    fn backed_by<T: RefMut>(value: T) -> Self;
+    fn backed_by<T>(value: T) -> Self;
 
     /// Whether this handle holds a `T`: false for the host's object, and for a
     /// handle holding a value of another type.
-    fn is_backed_by<T: RefMut>(&self) -> bool;
+    fn is_backed_by<T>(&self) -> bool;
 
     /// The value this handle holds, in place. It is `&mut` under `&self`
     /// because a resource is the object it names, not a place.
-    fn backing<T: RefMut>(&self) -> &mut T
+    fn backing<T>(&self) -> &mut T
         contract self.is_backed_by::<T>();
 }
 
+/// The object a backed handle holds. Each `T` has its own, which is how a
+/// handle tells what backs it.
+struct Backed<T> {
+    value: T,
+}
+
 impl<affine R: Resource> Backing for R {
-    fn backed_by<T: RefMut>(value: T) -> R {
-        return builtin::resource_backed_by::<R, T>(value);
+    fn backed_by<T>(value: T) -> R {
+        return builtin::resource_backed_by::<R, Backed<T>>(Backed { value });
     }
 
-    fn is_backed_by<T: RefMut>(&self) -> bool {
-        return builtin::resource_is_backed_by::<R, T>(&self);
+    fn is_backed_by<T>(&self) -> bool {
+        return builtin::resource_is_backed_by::<R, Backed<T>>(&self);
     }
 
-    fn backing<T: RefMut>(&self) -> &mut T {
-        yield &mut builtin::resource_backing::<R, T>(&self);
+    fn backing<T>(&self) -> &mut T {
+        yield &mut builtin::resource_backing::<R, Backed<T>>(&self).value;
     }
 }
 
@@ -551,7 +540,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
 /// first. A chain renders a link per instance: `7 as A as B`.
 impl<affine N: ReflectNewtype<Base = B>, affine B: Inspect> Inspect for N {
     fn inspect(&self, f: &mut Formatter) {
-        (&self as &B).inspect(&mut f);
+        B::inspect(&self as &B, &mut f);
         f.write_str(" as ");
         f.write_str(Reflect::<N>::decl_name());
     }

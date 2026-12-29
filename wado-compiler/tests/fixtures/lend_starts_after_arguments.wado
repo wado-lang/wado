@@ -1,0 +1,15 @@
+// A call's lends start once every argument is evaluated, so an assignment in
+// another argument to a place the call is lent by `&mut` is one it sees.
+
+fn add(a: &mut i32, b: i32) {
+    a += b;
+}
+
+test "assigning a lent place in another argument" {
+    let mut n = 0;
+    add(&mut n, b: {
+        n = 5;
+        1
+    });
+    assert n == 6;
+}

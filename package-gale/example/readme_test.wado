@@ -10,11 +10,11 @@ test "a walk closes every node it opens" {
     let input = "2 * (3 + 4)";
     let result = arith::parse(input);
     let mut depth = 0;
-    result.walk(
-        &mut |_kind, _start, _end| depth += 1,
-        &mut || depth -= 1,
-        &mut |_index, _kind, _start, _end| (),
-    );
+    result.walk(&mut |event| match event {
+        Open([_kind, _start, _end]) => depth += 1,
+        _::Close => depth -= 1,
+        Token([_index, _kind, _start, _end]) => (),
+    });
     assert depth == 0;
 }
 

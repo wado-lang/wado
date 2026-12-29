@@ -42,5 +42,9 @@ fn grammar() -> Grammar<NodeKind> {
 pub fn wado_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse(source);
     let error = result.diagnostics.first().map(&|d| `${d.message}`);
-    return decls(&path, &source, error, &|o, c, t| result.walk(&mut o, &mut c, &mut t), &grammar());
+    return decls(&path, &source, error, &|nodes| result.walk(&mut |event| match event {
+        Open([kind, _, _]) => nodes.open(kind),
+        _::Close => nodes.close(),
+        Token([_, _, start, end]) => nodes.token(start, end),
+    }), &grammar());
 }

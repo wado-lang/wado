@@ -69,17 +69,16 @@ test "a loop over `&mut it` advances it" {
 ```
 
 An adapter takes the iterator by value, so it takes a copy of a copyable one and
-leaves the iterator where it was. A `&mut` to an iterator is no iterator itself,
-and there is no `it.by_ref()`:
+leaves the iterator where it was. There is no `it.by_ref()`:
 
 <!-- {"fixture":"iterator_through_mut_reference.wado"} -->
 
 ```wado
 fn first_two<I: Iterator<Item = i32>>(it: &mut I) -> List<i32> with _ {
-    return (*it).take(2).collect();
+    return it.take(2).collect();
 }
 
-test "an adapter takes a copy, written `*it` through a `&mut I`" {
+test "an adapter takes a copy of what it is lent" {
     let mut r = (0..<5).into_iter();
     assert first_two(&mut r) == [0, 1];
     assert r.next() matches { Some(0) };
@@ -117,7 +116,7 @@ pub trait FromIterator with () {
 
 ### Collection Iterators
 
-A collection's iterator yields values, never references. To reach the elements
+A collection's iterator yields values. To reach the elements
 without copying them, loop over `&xs` or `&mut xs`, which
 [lends each element](./spec-control-flow.md#semantics).
 
@@ -412,16 +411,6 @@ trait keeps `Rhs` (see [Arithmetic Operator Traits](#arithmetic-operator-traits)
 Two types compare only after one converts to the other, as
 `tag == Tag::from(s)` does.
 
-Two references compare the values they point to, as in Rust. The prelude's
-`impl<T: Eq> Eq for &T` (and the same for `&mut T`) answers `&a == &b` with
-`a == b`, so `&T: Eq` holds wherever `T: Eq` does. `&mut` coerces to `&`, so a
-`&mut` operand compares with a `&` one on either side. To ask whether two
-references point to one place, call `ref_eq` (see
-[Reference Identity](./spec-memory.md#reference-identity)).
-
-A reference compared with a value is an error: nothing dereferences it, so
-`r == t` for `r: &String` is written `*r == t`.
-
 ### Ordering Enum
 
 <!-- {"source": "wado-compiler/lib/core/prelude/traits.wado"} -->
@@ -470,15 +459,7 @@ construction, since both come from one source
 A type may write both, so that `==` can answer faster than `cmp`, as a length
 check does for a `String`. Nothing proves or checks that such a pair agrees.
 
-A reference is `Ord` where its referent is: `&a < &b` answers `a < b`, for `&T`
-and `&mut T` alike. A [shared cell](./spec-memory.md#shared-cells) is neither
-`Eq` nor `Ord`.
-
-An ordered collection keyed by a reference (`TreeMap<&K, V>`) reads its keys
-through the references. A write to a key
-it holds changes the key's place in the order without moving it, and the
-collection then answers as if misordered. Nothing stops such a write; the
-caller does not make one.
+A [shared cell](./spec-memory.md#shared-cells) is neither `Eq` nor `Ord`.
 
 Rationale: [WEP: One Order per Type](./wep-2026-09-23-comparison-traits.md).
 
@@ -940,16 +921,15 @@ Rationale: [WEP: Lenient String Parsing](./wep-2026-06-22-lenient-from-str.md).
 
 ## AsStrSlice
 
-`AsStrSlice` is the conversion that lets one signature take an owned `String`, a
-reference to one, or a [`StrSlice`](./spec-types.md#string-views) view of one.
+`AsStrSlice` is the conversion that lets one signature take a `String` or a
+[`StrSlice`](./spec-types.md#string-views) view of one.
 It is declared `pub trait AsStrSlice: Display with ()`, and its one required
 method is `fn as_str_slice(&self) -> StrSlice`. The rest of the trait is default
 bodies over the view: `len`, `slice`, `chars`, `starts_with`, `find`, and so on.
 
-`String` and `StrSlice` implement it, and `impl<T: AsStrSlice> AsStrSlice for &T`
-passes a reference through. A parameter that only reads its text names
-`AsStrSlice` and takes it by value, so a call site passes a literal bare:
-`f("banana")`.
+`String` and `StrSlice` implement it. A parameter that only reads its text names
+`AsStrSlice` and takes it by value, so a call site passes a literal or a
+variable bare: `f("banana")`.
 
 `AsStrSlice` requires `Display`, so a template hole of the parameter's type
 renders as its text. It does not make the parameter comparable: a body generic
@@ -1003,14 +983,6 @@ Selection follows the same unique-or-error rule as a method call's argument
 lists (see
 [One Trait at Two Argument Lists](./spec-traits.md#one-trait-at-two-argument-lists)).
 `Neg` and `BitNot` are unary and take no argument.
-
-A pair of references has every operator its referents have and answers what
-they answer, so `&a + &b` is `a + b`. The prelude's blanket impls give `&T` and
-`&mut T` these operators, and they are the only operator impls a reference type
-has: an operator impl for one written anywhere else is an error. A reference
-paired with a value has no operator, so `r + 1` for `r: &i32` is written
-`*r + 1`, and an operator impl taking a reference as its operand
-(`impl Add<&Item> for Item`) is an error.
 
 The compiler supplies all of these for the integers, each with `Rhs = Self`, so
 a shift amount has the type of the value it shifts. For `f32` and `f64` it
@@ -1109,9 +1081,8 @@ whatever the element's type. A write into an element looks its key up once, so
 
 A write assigns into the element rather than over it, so every subscript the
 target passes through is written into: `o[i][j] = v` and `o[i][j].f = v` take
-`IndexMut` on `o`. A write that lands behind a `Shared` cell or a reference
-needs only `Index`, since every copy of one names the same object: on a
-`List<&mut P>`, `l[i].f = v` writes into the `P` the element refers to, and
+`IndexMut` on `o`. A write into a [shared cell](./spec-memory.md#shared-cells)
+needs only `Index`, since every copy of one is the same object:
 `l[i].cell.value.f = v` writes into the cell a field of the element holds.
 
 `IndexAssign` is apart from `IndexMut` because the container may hold no element
@@ -1151,32 +1122,6 @@ call's contract covers both reads, so marking both
 (`[c[i], c[j]] = [vouched c[j], vouched c[i]]`) runs it unchecked; marking
 one leaves it checked. Either way, the callee must state a contract.
 
-`Ref` and `RefMut` are sealed marker traits the compiler provides for every
-eligible type, and a user `impl Ref` or `impl RefMut` is a compile error:
-
-| Types                                                              | `Ref` | `RefMut` |
-| ------------------------------------------------------------------ | ----- | -------- |
-| `struct`, `List<T>`, `String`, tuples, maps, sets, `i128` / `u128` | yes   | yes      |
-| a `resource`, an affine `variant`, `&mut T`                        | yes   | yes      |
-| a copyable `variant`, `fn`, `&T`, `Shared<T>`                      | yes   | no       |
-| scalars, `enum`, `flags`                                           | no    | no       |
-| `()`, `!`                                                          | no    | no       |
-
-`Ref` holds for a type whose value `&T` can alias. `RefMut` holds for the `Ref`
-types mutated in place rather than replaced on assignment, which excludes a
-copyable `variant`, `fn`, a `&` reference and a
-[shared cell](./spec-memory.md#shared-cells). `Ref` is therefore `RefMut`'s
-supertrait, so a `T: RefMut` bound answers `T: Ref`. An affine value is never copied,
-so it is `RefMut` whatever its kind
-([References to a Value Replaced on Assignment](./spec-memory.md#references-to-a-value-replaced-on-assignment)).
-
-A newtype follows its base. Neither marker asks whether a value holds
-references: a `struct` with `&T` fields is `Ref`, and `i32` is not `Ref`,
-although `&i32` is.
-
-The markers do not restrict the `&` operator. `&nums[i]` on a `List<i32>` is
-legal, and under value semantics it is a reference to a copy.
-
 The standard containers implement, for every element type:
 
 | Container       | `Index` | `IndexMut` | `IndexAssign` | `IndexSwap` |
@@ -1210,15 +1155,12 @@ A destructuring assignment `[c[i], c[j]] = [c[j], c[i]]` is the call
 
 - The right side is a tuple literal whose two elements are the two targets, in
   the other order.
-- `c` is one path written twice: a local, a field path from a local, or a
-  dereference of one. A local a closure captures qualifies; a global does not.
+- `c` is one path written twice: a local or a field path from a local. A local a
+  closure captures qualifies; a global does not.
 - Each index is a literal, a constant, a local, a field path from a local, or
   arithmetic over them. An index read out of `c` (`c[c[0]]`, `c[c.k]`), or one
   reading a mutable global, does not qualify.
-- No index local is referenced or captured anywhere in the body.
-- No reference the path to `c` passes through is held where something else may
-  rebind it: in a `mut` local that is referenced or captured, or in a field
-  reached through a reference.
+- No index local is lent or captured anywhere in the body.
 - Reads of `c[i]` and `c[j]` select one key, and `c`'s type implements
   `IndexSwap` at it.
 

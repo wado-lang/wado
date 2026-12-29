@@ -41,15 +41,15 @@ pub fn stepped_tokens<affine Bk: Backend>(
     count: i32,
     sampling: &Sampling,
 ) -> List<i64> with _ {
-    let mut model = Model::new(Params::embedded(g));
+    let mut model = Model::new(Params::embedded(&mut g));
     let mut seen = prompt.len();
-    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count - 1, &mut model);
+    let first = compute(&mut g, &ids(prompt), &mask(seen), &Cache::empty(&mut g, 1), count - 1, &mut model);
     let mut tokens = sampling.first_tokens(&first.logits, seen as i64);
     let mut cache = first.cache;
     for let _ of 1..<count {
         seen += 1;
-        let next = compute(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, 0, &mut model);
-        tokens.push(returned(sampling, &tokens, sampling.first_tokens(&next.logits, seen as i64)[0]));
+        let next = compute(&mut g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, 0, &mut model);
+        tokens.push(returned(&sampling, &tokens, sampling.first_tokens(&next.logits, seen as i64)[0]));
         cache = next.cache;
     }
     return tokens;
@@ -63,15 +63,15 @@ pub fn decoded_tokens<affine Bk: Backend>(
     calls: List<i32>,
     sampling: &Sampling,
 ) -> List<i64> with _ {
-    let mut model = Model::new(Params::embedded(g));
+    let mut model = Model::new(Params::embedded(&mut g));
     let mut seen = prompt.len();
     let count = calls.into_iter().fold(0, &|sum, steps| sum + steps);
-    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count, &mut model);
+    let first = compute(&mut g, &ids(prompt), &mask(seen), &Cache::empty(&mut g, 1), count, &mut model);
     let mut tokens = sampling.first_tokens(&first.logits, seen as i64);
     let mut cache = first.cache;
     for let steps of calls {
         seen += 1;
-        let next = decode(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, steps, sampling, &mut model);
+        let next = decode(&mut g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, steps, &sampling, &mut model);
         tokens.extend(&next.tokens.data);
         cache = next.cache;
         seen += steps - 1;
@@ -92,8 +92,8 @@ pub fn requested_tokens<affine Bk: Backend>(
     sampling: &Sampling,
 ) -> List<List<i64>> with _ {
     assert count > 1 && (count - 1) % steps == 0, "a request ends at the end of a call";
-    let mut model = Model::new(Params::embedded(g));
-    let mut requests = Requests::new(g, slots, 16);
+    let mut model = Model::new(Params::embedded(&mut g));
+    let mut requests = Requests::new(&mut g, slots, 16);
     let mut tokens: List<List<i64>> = [];
     let mut held = List::<i32>::filled(slots, -1);
     let mut placed = 0;
@@ -101,13 +101,13 @@ pub fn requested_tokens<affine Bk: Backend>(
         for let slot of 0..<slots {
             if held[slot] < 0 && placed < prompts.len() {
                 let prompt = prompts[placed];
-                let first = requests.place(g, slot, &ids(prompt), &mask(prompt.len()), sampling, &mut model);
+                let first = requests.place(&mut g, slot, &ids(prompt), &mask(prompt.len()), &sampling, &mut model);
                 tokens.push([first]);
                 held[slot] = placed;
                 placed += 1;
             }
         }
-        let next = requests.decode(g, steps, sampling, &mut model);
+        let next = requests.decode(&mut g, steps, &sampling, &mut model);
         for let slot of 0..<slots {
             let request = held[slot];
             if request < 0 {
@@ -140,10 +140,10 @@ pub fn queued_prompts() -> List<List<i64>> {
 /// How many of the tokens of `queued_prompts` in `slots` slots differ from each
 /// prompt's run alone on `CpuBackend`.
 pub fn requests_apart<affine Bk: Backend>(g: &mut Bk, slots: i32, sampling: &Sampling) -> f32 with _ {
-    let requested = requested_tokens(g, queued_prompts(), slots, 7, 2, sampling);
+    let requested = requested_tokens(&mut g, queued_prompts(), slots, 7, 2, &sampling);
     let mut apart = 0 as f32;
     for let [i, prompt] of queued_prompts().into_iter().enumerate() {
-        apart += tokens_apart(&requested[i], &stepped_tokens(&mut CpuBackend {}, prompt, 7, sampling));
+        apart += tokens_apart(&requested[i], &stepped_tokens(&mut CpuBackend {}, prompt, 7, &sampling));
     }
     return apart;
 }
@@ -151,9 +151,9 @@ pub fn requests_apart<affine Bk: Backend>(g: &mut Bk, slots: i32, sampling: &Sam
 /// How many steps `decode` took from a three token past, where the prompt left
 /// its cache no room.
 pub fn steps_taken<affine Bk: Backend>(g: &mut Bk, steps: i32) -> i32 with _ {
-    let mut model = Model::new(Params::embedded(g));
-    let first = compute(g, &ids([1, 2]), &mask(2), &Cache::empty(g, 1), 0, &mut model);
-    return decode(g, &ids([3]), &mask(3), &first.cache, steps, &Sampling {}, &mut model).tokens.extents[1];
+    let mut model = Model::new(Params::embedded(&mut g));
+    let first = compute(&mut g, &ids([1, 2]), &mask(2), &Cache::empty(&mut g, 1), 0, &mut model);
+    return decode(&mut g, &ids([3]), &mask(3), &first.cache, steps, &Sampling {}, &mut model).tokens.extents[1];
 }
 
 /// A sampler of each kind a program tells apart.

@@ -812,10 +812,10 @@ impl Graph for PjrtBackend {
     fn conditional<Axes, T>(
         &mut self,
         pred: &Located<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut PjrtBackend, bool) -> T with _,
     ) -> T with (_, PjrtHost) {
-        return self.cpu.conditional(&self.on_cpu(&pred), &mut then, &mut otherwise);
+        let taken = self.cpu.conditional(&self.on_cpu(&pred), &mut |_, taken| taken);
+        return branch(&mut self, taken);
     }
 
     fn arg_max<E: Float, Axes>(&mut self, x: &Located<E, Axes>, axis: i32) -> Located<i64, Axes> with PjrtHost {

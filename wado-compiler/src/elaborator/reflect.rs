@@ -876,8 +876,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | OnBoundTrait::Serialize
             | OnBoundTrait::Deserialize
             | OnBoundTrait::Default
-            | OnBoundTrait::Ref
-            | OnBoundTrait::RefMut
             | OnBoundTrait::Inspect => return None,
         };
         declares.then_some(dispatch)
@@ -1641,8 +1639,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             | OnBoundTrait::Default
             | OnBoundTrait::Reflect
             | OnBoundTrait::ReflectNewtype
-            | OnBoundTrait::Ref
-            | OnBoundTrait::RefMut
             | OnBoundTrait::Inspect => return None,
         };
         if assoc_name != REFLECT_MEMBERS_ASSOC {

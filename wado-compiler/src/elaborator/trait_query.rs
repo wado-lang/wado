@@ -82,8 +82,6 @@ pub(super) enum OnBoundTrait {
     ReflectFlags,
     ReflectNewtype,
     ReflectTemplate,
-    Ref,
-    RefMut,
     Inspect,
 }
 
@@ -106,8 +104,6 @@ impl OnBoundTrait {
             Self::ReflectFlags => CompilerItem::ReflectFlags,
             Self::ReflectNewtype => CompilerItem::ReflectNewtype,
             Self::ReflectTemplate => CompilerItem::ReflectTemplate,
-            Self::Ref => CompilerItem::Ref,
-            Self::RefMut => CompilerItem::RefMut,
             Self::Inspect => CompilerItem::Inspect,
         }
     }
@@ -129,8 +125,6 @@ impl OnBoundTrait {
             CompilerItem::ReflectFlags => Self::ReflectFlags,
             CompilerItem::ReflectNewtype => Self::ReflectNewtype,
             CompilerItem::ReflectTemplate => Self::ReflectTemplate,
-            CompilerItem::Ref => Self::Ref,
-            CompilerItem::RefMut => Self::RefMut,
             CompilerItem::Inspect => Self::Inspect,
             _ => return None,
         };
@@ -167,8 +161,6 @@ impl OnBoundTrait {
             | Self::ReflectEnum
             | Self::ReflectFlags
             | Self::ReflectNewtype
-            | Self::Ref
-            | Self::RefMut
             | Self::Inspect => None,
         }
     }
@@ -1329,70 +1321,6 @@ impl TypeSystem {
         table.nominal_def(table.representation_head(type_id))
     }
 
-    /// The `Ref` marker's eligibility: whether a value of this type is a Wasm GC
-    /// reference (WEP 2026-01-20). A `Newtype` follows its base type.
-    pub(super) fn is_ref_identity(&self, resolved: &ResolvedType) -> bool {
-        let resource = self.type_table.borrow().resource_def_in(resolved);
-        if let Some(def) = resource {
-            // An affine resource is an object, its box (WEP: Affine Types).
-            return !self.type_table.borrow().is_unrestricted_resource(def);
-        }
-        match resolved {
-            // `i128` / `u128` are prelude structs, so they answer through the
-            // `Struct` arm rather than here.
-            ResolvedType::Primitive(_) => false,
-            ResolvedType::Struct { .. }
-            | ResolvedType::Variant { .. }
-            | ResolvedType::Tuple(_)
-            | ResolvedType::BuiltinArray(_)
-            | ResolvedType::Function { .. }
-            | ResolvedType::Ref(_)
-            | ResolvedType::MutRef(_) => true,
-            ResolvedType::Newtype { base_type, .. } => {
-                let base = self.type_table.borrow().get(*base_type).clone();
-                self.is_ref_identity(&base)
-            }
-            ResolvedType::Resource { .. } => unreachable!("a resource is answered above"),
-            ResolvedType::Enum { .. }
-            | ResolvedType::Flags { .. }
-            | ResolvedType::Unit
-            | ResolvedType::Never
-            | ResolvedType::Unknown
-            | ResolvedType::Error
-            | ResolvedType::TypeParam { .. }
-            | ResolvedType::AssocParam { .. }
-            | ResolvedType::TypePack { .. }
-            | ResolvedType::PackElement { .. }
-            | ResolvedType::InferVar(_)
-            | ResolvedType::PackVar { .. }
-            | ResolvedType::AssocTypeProjection { .. } => false,
-        }
-    }
-
-    /// The `RefMut` marker's eligibility: a `Ref` type whose value is mutated in
-    /// place rather than replaced on assign (WEP 2026-01-20). A copyable
-    /// `variant`, `fn`, a `&` and a cell are `Ref` but replaced on assign (WEP
-    /// 2026-06-13), so a `&mut` cannot write through them. An affine value is
-    /// never copied, so an `affine variant` and a `&mut` qualify, as every
-    /// other `Ref` type does. A `Newtype` follows its base.
-    pub(super) fn is_ref_mut_identity(&self, resolved: &ResolvedType) -> bool {
-        match resolved {
-            ResolvedType::Variant { def, .. } => self.type_table.borrow().is_affine_decl(*def),
-            ResolvedType::MutRef(_) => true,
-            ResolvedType::Function { .. } | ResolvedType::Ref(_) => false,
-            ResolvedType::Struct { def, .. }
-                if (self.type_table.borrow()).is_compiler_struct(*def, CompilerItem::Shared) =>
-            {
-                false
-            }
-            ResolvedType::Newtype { base_type, .. } => {
-                let base = self.type_table.borrow().get(*base_type).clone();
-                self.is_ref_mut_identity(&base)
-            }
-            _ => self.is_ref_identity(resolved),
-        }
-    }
-
     /// Whether a reference is denied `trait_`'s bound, which it otherwise
     /// inherits from its pointee by auto-deref at the call. `==` on a reference
     /// is identity, so `&T` is no `Ord`; and see below for the other rules.
@@ -1535,8 +1463,6 @@ impl TypeSystem {
             | OnBoundTrait::ReflectFlags
             | OnBoundTrait::ReflectNewtype
             | OnBoundTrait::ReflectTemplate
-            | OnBoundTrait::Ref
-            | OnBoundTrait::RefMut
             | OnBoundTrait::Inspect => None,
         }
     }

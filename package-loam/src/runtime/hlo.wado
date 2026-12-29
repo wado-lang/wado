@@ -285,9 +285,8 @@ pub struct Rotary<affine G: Graph, E: Float, Pos, Half> {
 }
 
 /// What runs a pass: it records the pass once per shape class and compiles
-/// it, and `compute` then runs the program it compiled. `RefMut`, so a model
-/// can lend the backend it holds.
-pub affine trait Backend: Graph + RefMut with _ {
+/// it, and `compute` then runs the program it compiled.
+pub affine trait Backend: Graph with _ {
     /// What [`Self::compiled`] makes of a recorded pass.
     type Program;
 
@@ -499,15 +498,14 @@ pub affine trait Graph: Holds with _ {
     ) -> Self::Tensor<E, Out>;
     /// StableHLO's `reverse` along each of `dims`.
     fn reverse<E: Element, Axes>(&mut self, x: &Self::Tensor<E, Axes>, dims: List<i32>) -> Self::Tensor<E, Axes>;
-    /// StableHLO's `case` over two branches: `then` where the one element of
-    /// `pred` is true, `otherwise` where it is false. Each branch adds its
-    /// operations through the graph it captured, which this call has set to
-    /// record into that branch.
+    /// StableHLO's `case` over two branches: `branch` given true where the one
+    /// element of `pred` is true, and false where it is false. It adds its
+    /// operations through the graph it is given, and a graph that records runs
+    /// it for both, true first, each into a region of its own.
     fn conditional<Axes, T>(
         &mut self,
         pred: &Self::Tensor<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut Self, bool) -> T with _,
     ) -> T with _;
 
     /// `x` as a result of the branch being built, each in the order the
@@ -516,25 +514,26 @@ pub affine trait Graph: Holds with _ {
         return x;
     }
 
-    /// `branch`, the one the host took, whose results are its own: nothing it
-    /// yields is a result of the region it is added to.
-    fn taken<T>(&mut self, branch: &mut fn() -> T with _) -> T with _ {
-        return branch();
+    /// `branch` given `chosen`, the one the host took, whose results are its own:
+    /// nothing it yields is a result of the region it is added to.
+    fn taken<T>(&mut self, chosen: bool, branch: &mut fn(&mut Self, bool) -> T with _) -> T with _ {
+        return branch(&mut self, chosen);
     }
 
     /// StableHLO's `while` over a count: `body` run `count` times, each given
     /// which run it is, from 0, and what the run before returned, the first
     /// `initial`, and what the last returned. `body` adds its operations through
-    /// the graph it captured, which this call has set to record into the loop.
+    /// the graph it is given.
     fn repeated(
         &mut self,
         count: &Self::Tensor<i64, []>,
         initial: &List<Any<Self>>,
-        body: &mut fn(&Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
+        body: &mut fn(&mut Self, &Self::Tensor<i64, []>, &List<Any<Self>>) -> List<Any<Self>> with _,
     ) -> List<Any<Self>> with _ {
         let mut state = initial;
         for let at of 0..<self.download(&count).data[0] {
-            let returned = body(&scalar(&mut self, at), &state);
+            let step = scalar(&mut self, at);
+            let returned = body(&mut self, &step, &state);
             assert_carries(&self, &state, &returned);
             state = returned;
         }
@@ -552,7 +551,7 @@ pub affine trait Graph: Holds with _ {
         initial: &List<Any<Self>>,
         sequences: &List<Any<Self>>,
         outputs: &List<[ElementKind, List<i32>]>,
-        body: &mut fn(&List<Any<Self>>, &List<Any<Self>>) -> List<Any<Self>> with _,
+        body: &mut fn(&mut Self, &List<Any<Self>>, &List<Any<Self>>) -> List<Any<Self>> with _,
     ) -> List<Any<Self>> with _ {
         return scanned_by_repeating(&mut self, &initial, &sequences, &outputs, &mut body);
     }
@@ -1181,20 +1180,18 @@ pub fn joined_at<affine G: Graph, E: Element, A, B, Out>(
     return written_at::<G, E, Out, B>(&mut g, &joined, &b, axis, &length, rows);
 }
 
-/// The branch `chosen` names, where the host took it, or `g`'s conditional on
-/// `pred`, which adds both. A branch's lengths may hold only where it is taken,
-/// so `g` adds both only at lengths that hold in each.
+/// `branch` given what `chosen` holds, where the host took it, or `g`'s
+/// conditional on `pred`, which adds both. A branch's lengths may hold only
+/// where it is taken, so `g` adds both only at lengths that hold in each.
 pub fn branched<affine G: Graph, Axes, T>(
     g: &mut G,
     pred: &G::Tensor<bool, Axes>,
     chosen: Option<bool>,
-    then: &mut fn() -> T with _,
-    otherwise: &mut fn() -> T with _,
+    branch: &mut fn(&mut G, bool) -> T with _,
 ) -> T with _ {
     return match chosen {
-        Some(true) => g.taken(&mut then),
-        Some(false) => g.taken(&mut otherwise),
-        null => g.conditional(&pred, &mut then, &mut otherwise),
+        Some(taken) => g.taken(taken, &mut branch),
+        null => g.conditional(&pred, &mut branch),
     };
 }
 
@@ -2241,7 +2238,7 @@ impl Graph for CpuBackend {
         initial: &List<Any<CpuBackend>>,
         sequences: &List<Any<CpuBackend>>,
         outputs: &List<[ElementKind, List<i32>]>,
-        body: &mut fn(&List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
+        body: &mut fn(&mut CpuBackend, &List<Any<CpuBackend>>, &List<Any<CpuBackend>>) -> List<Any<CpuBackend>> with _,
     ) -> List<Any<CpuBackend>> with _ {
         return scanned_on_host(&mut self, &initial, &sequences, &outputs, &mut body);
     }
@@ -2249,12 +2246,11 @@ impl Graph for CpuBackend {
     fn conditional<Axes, T>(
         &mut self,
         pred: &CpuTensor<bool, Axes>,
-        then: &mut fn() -> T with _,
-        otherwise: &mut fn() -> T with _,
+        branch: &mut fn(&mut CpuBackend, bool) -> T with _,
     ) -> T with _ {
         let pred = self.held(&pred);
         assert pred.data.len() == 1, "a condition is one element";
-        return if pred.data[0] { then() } else { otherwise() };
+        return branch(&mut self, pred.data[0]);
     }
 
     /// Each row of the weight dequantized once, as the decomposition rounds it,

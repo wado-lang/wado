@@ -25,7 +25,7 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
             walk.visit_item(item);
         }
         out.extend(walk.found.into_iter().map(|(what, span)| Diagnostic {
-            severity: Severity::Warning,
+            severity: Severity::Error,
             code: Code::MisplacedLend,
             message: match what {
                 What::Value(op) => format!(
@@ -112,18 +112,37 @@ fn arguments(expr: &Expr) -> Option<(AstId, &[Expr])> {
     }
 }
 
-fn lent_place(expr: &Expr) -> Option<(&'static str, &Expr, Span)> {
-    let Expr::Unary(unary) = expr else {
-        return None;
-    };
-    let op = match unary.op {
-        UnaryOp::Ref => "&",
-        UnaryOp::MutRef => "&mut",
-        UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move => {
-            return None;
+/// The marker of the lend `expr` is, and where it is written. A lend cast to
+/// one, `&x as &B`, lends the same place as a `B`.
+fn lend(expr: &Expr) -> Option<(&'static str, Span)> {
+    match expr {
+        Expr::Unary(unary) => match unary.op {
+            UnaryOp::Ref => Some(("&", unary.span)),
+            UnaryOp::MutRef => Some(("&mut", unary.span)),
+            UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move => {
+                None
+            }
+        },
+        Expr::Cast(cast) => {
+            lent_type(&cast.target_type)?;
+            lend(&cast.expr)
         }
-    };
-    Some((op, &unary.expr, unary.span))
+        _ => None,
+    }
+}
+
+impl Misplaced<'_> {
+    /// What the [`lend`] `expr` holds beside its marker.
+    fn visit_lent(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Unary(unary) => self.visit_expr(&unary.expr),
+            Expr::Cast(cast) => {
+                self.visit_lendable_type(&cast.target_type);
+                self.visit_lent(&cast.expr);
+            }
+            _ => unreachable!("a lend is a marked place or a cast of one"),
+        }
+    }
 }
 
 impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
@@ -144,14 +163,16 @@ impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
     }
 
     fn visit_expr(&mut self, expr: &Expr) {
-        if let Some((op, _, span)) = lent_place(expr) {
+        if let Some((op, span)) = lend(expr) {
             self.found.push((What::Value(op), span));
+            self.visit_lent(expr);
+            return;
         }
         if let Some((call, args)) = arguments(expr)
             && self.sem.binds_reference(call)
         {
-            let lent = args.iter().filter_map(lent_place);
-            (self.found).extend(lent.map(|(op, _, span)| (What::Argument(op), span)));
+            let lent = args.iter().filter_map(lend);
+            (self.found).extend(lent.map(|(op, span)| (What::Argument(op), span)));
         }
         walk_expr(self, expr);
     }
@@ -164,9 +185,10 @@ impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
     }
 
     fn visit_lendable_expr(&mut self, expr: &Expr) {
-        match lent_place(expr) {
-            Some((_, place, _)) => self.visit_expr(place),
-            None => self.visit_expr(expr),
+        if lend(expr).is_some() {
+            self.visit_lent(expr);
+        } else {
+            self.visit_expr(expr);
         }
     }
 

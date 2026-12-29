@@ -64,9 +64,15 @@ impl<T> Array<T> {
     }
 
     /// Copies `len` elements of `src` starting at `src_off` into self
-    /// starting at `dst`, as if through a buffer, so `src` may be `self`.
+    /// starting at `dst`.
     pub fn copy_from(&mut self, dst: i32, src: &Array<T>, src_off: i32, len: i32) {
         builtin::array_copy(&mut self, dst, &src, src_off, len);
+    }
+
+    /// Copies the `len` elements starting at `src_off` to `dst` on, as if
+    /// through a buffer, so the two runs may overlap.
+    pub fn copy_within(&mut self, dst: i32, src_off: i32, len: i32) {
+        builtin::array_copy(&mut self, dst, &self, src_off, len);
     }
 }
 

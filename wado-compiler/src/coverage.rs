@@ -1229,13 +1229,9 @@ fn enters_choice(stmt: &Stmt) -> bool {
 }
 
 /// Whether `call` is `builtin::<intrinsic>()`, with no argument and no
-/// turbofish. `builtin::` names `core:builtin` whatever the module declares, so
-/// the spelling identifies the callee.
+/// turbofish.
 fn is_builtin_call(call: &ast::CallExpr, intrinsic: Intrinsic) -> bool {
-    call.args.is_empty()
-        && call.type_args.is_empty()
-        && matches!(&call.callee, Expr::Ident(ident)
-            if ident.name.strip_prefix("builtin::") == Some(intrinsic.name()))
+    call.args.is_empty() && call.type_args.is_empty() && call.calls_builtin(intrinsic)
 }
 
 fn match_head_may_leave(m: &MatchExpr) -> bool {

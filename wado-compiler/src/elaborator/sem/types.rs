@@ -1350,8 +1350,7 @@ pub(crate) enum InPlaceWalk {
     /// Through the `&mut` taken of the place once, before the first turn.
     Held,
     /// By a `next` on the place itself, the reference it is reached through
-    /// read once: a variable, or a type that is not `RefMut`, whose `&mut`
-    /// lasts one turn.
+    /// read once: a variable, or a type replaced on assignment.
     EachTurn,
 }
 

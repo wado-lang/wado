@@ -2038,9 +2038,9 @@ internal fn assign_action_ids(grammar: &mut Grammar) {
     for let mut ni = 0; ni < grammar.named_actions.len(); ni += 1 {
         grammar.named_actions[ni].body.action_id = take_id(&mut next);
     }
-    for let mut oi = 0; oi < grammar.options.len(); oi += 1 {
-        if let Action(src) = &grammar.options[oi].value {
-            grammar.options[oi].value = OptionValue::Action(ActionSource { ..src, action_id: take_id(&mut next) });
+    for let option of &mut grammar.options {
+        if let Action(src) = &mut option.value {
+            src.action_id = take_id(&mut next);
         }
     }
 }

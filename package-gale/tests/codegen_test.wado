@@ -812,7 +812,11 @@ test "verify walks the mismatched parse's tree as byte spans, for the reducer" {
         source,
         "let p = parse(\"Z Z X\").unwrap_err().parse;
 let mut out = String::new();
-p.walk(&mut |kind, start, end| out.push_str(`(${kind} ${start}-${end} `), &mut || out.push_str(\") \"), &mut |_, _, start, end| out.push_str(`${start}-${end} `));
+p.walk(&mut |event| out.push_str(match event {
+    Open([kind, start, end]) => `(${kind} ${start}-${end} `,
+    _::Close => \") \",
+    Token([_, _, start, end]) => `${start}-${end} `,
+}));
 println(out);
 ",
     ).stdout;

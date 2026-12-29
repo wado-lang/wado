@@ -70,24 +70,24 @@ fn alone(
     sampling: &Sampling,
 ) -> List<i64> {
     let first = decoding::compute(
-        cpu,
+        &mut cpu,
         &ids(prompt),
         &mask(prompt.len()),
         &branch(false),
-        &decoding::Cache::empty(cpu, 1),
+        &decoding::Cache::empty(&mut cpu, 1),
         0,
-        model,
+        &mut model,
     );
     let mut tokens = sampling.first_tokens(&first.logits, prompt.len() as i64);
     let next = decoding::decode(
-        cpu,
+        &mut cpu,
         &ids(tokens),
         &mask(prompt.len() + 1),
         &branch(true),
         &first.cache,
         STEPS,
-        sampling,
-        model,
+        &sampling,
+        &mut model,
     );
     tokens.extend(&next.tokens.data);
     return tokens;

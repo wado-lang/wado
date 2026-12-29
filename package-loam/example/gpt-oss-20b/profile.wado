@@ -100,8 +100,8 @@ fn writes(
     // The writes after a batch of hundreds of MB wait while the host frees
     // its staging memory, so the smaller batch goes first.
     println("the scales of a slot of an expert's `gate_up_proj` written 32 times, then the slot:");
-    timed_writes(g, ElementKind::F16, [5760, 90], 32);
-    timed_writes(g, ElementKind::U8, [5760, 1440], 32);
+    timed_writes(&mut g, ElementKind::F16, [5760, 90], 32);
+    timed_writes(&mut g, ElementKind::U8, [5760, 1440], 32);
     timed_copies(5760 * 1440, 32);
 }
 
@@ -142,7 +142,7 @@ fn timed_writes(
     }
     let began = MonotonicClock::now();
     while let Some(row) = rows.pop() {
-        Backend::written(g, &mut pool, rows.len() % 2, move row);
+        Backend::written(&mut g, &mut pool, rows.len() % 2, move row);
     }
     let spent = (MonotonicClock::now() - began) as i64;
     let total = bytes as i64 * times as i64;
@@ -187,7 +187,7 @@ fn device_work(g: &WebGpuBackend) -> [i32, i32, i32, i32] {
 /// The device time of each kind of kernel.
 fn report(times: &List<KernelTime>, total: i64) with Stdout {
     let mut by_kind = HashMap::<String, [i32, i64]>::new();
-    for let t of times {
+    for let t of &times {
         let [dispatches, nanoseconds] = by_kind.get_or_insert(t.kernel, [0, 0 as i64]);
         by_kind[t.kernel] = [dispatches + t.dispatches, nanoseconds + t.nanoseconds];
     }

@@ -69,8 +69,8 @@ fn rust_rows(source: &String) -> List<Row> {
     if !result.diagnostics.is_empty() {
         return out;
     }
-    result.walk(
-        &mut |kind, start, end| {
+    result.walk(&mut |event| out.push(match event {
+        Open([kind, start, end]) => {
             let role = if kind == RustKind::item || kind == RustKind::associatedItem || kind == RustKind::externalItem {
                 Role::Definition;
             } else if kind == RustKind::outerAttribute {
@@ -78,18 +78,18 @@ fn rust_rows(source: &String) -> List<Row> {
             } else {
                 Role::Other;
             };
-            out.push(Row::Open([role, start, end]));
+            Row::Open([role, start, end]);
         },
-        &mut || out.push(Row::Close),
-        &mut |t, _, start, end| {
+        _::Close => Row::Close,
+        Token([t, _, start, end]) => {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
                 let kind = toks.trivia_kind_at(j);
                 let line_comment = kind == RustToken::LINE_COMMENT || kind == RustToken::OUTER_LINE_DOC;
                 push_trivia(&mut out, &source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
-            out.push(Row::Token([start, end]));
+            Row::Token([start, end]);
         },
-    );
+    }));
     return out;
 }
 
@@ -100,8 +100,8 @@ fn wado_rows(source: &String) -> List<Row> {
     if !result.diagnostics.is_empty() {
         return out;
     }
-    result.walk(
-        &mut |kind, start, end| {
+    result.walk(&mut |event| out.push(match event {
+        Open([kind, start, end]) => {
             let role = if kind == WadoKind::item
                 || kind == WadoKind::implMember
                 || kind == WadoKind::traitMember
@@ -112,17 +112,17 @@ fn wado_rows(source: &String) -> List<Row> {
             } else {
                 Role::Other;
             };
-            out.push(Row::Open([role, start, end]));
+            Row::Open([role, start, end]);
         },
-        &mut || out.push(Row::Close),
-        &mut |t, _, start, end| {
+        _::Close => Row::Close,
+        Token([t, _, start, end]) => {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
                 let line_comment = toks.trivia_kind_at(j) == WadoToken::LINE_COMMENT;
                 push_trivia(&mut out, &source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
-            out.push(Row::Token([start, end]));
+            Row::Token([start, end]);
         },
-    );
+    }));
     return out;
 }
 

@@ -233,12 +233,11 @@ impl Parser {
     fn parse(&mut self) -> Result<List<HighlightRule>, HighlightQueryError> {
         let mut rules: List<HighlightRule> = [];
         loop {
-            match &self.cur.tok {
+            match self.cur.tok {
                 _::Eof => {
                     break;
                 },
-                Str(s) => {
-                    let text = s;
+                Str(text) => {
                     self.advance()?;
                     let cap = self.expect_capture()?;
                     rules.push(HighlightRule {
@@ -267,7 +266,7 @@ impl Parser {
             },
         };
         self.advance()?;
-        match &self.cur.tok {
+        match self.cur.tok {
             _::RParen => {
                 self.advance()?;
                 let cap = self.expect_capture()?;
@@ -287,8 +286,7 @@ impl Parser {
                     capture: cap,
                 });
             },
-            Str(s) => {
-                let text = s;
+            Str(text) => {
                 self.advance()?;
                 let cap = self.expect_capture()?;
                 self.expect_rparen()?;

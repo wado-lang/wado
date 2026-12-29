@@ -43,7 +43,7 @@ impl<affine Bk: Backend> Model<Bk> {
     /// `model.onnx_data` beside the `model.onnx` the build read.
     pub fn load<affine Src: WeightSource>(backend: Bk, source: &Src) -> Result<Model<Bk>, LoadError> with _ {
         let mut on = move backend;
-        let model = gemma::Model::new(gemma::Params::load(&mut on, source)?);
+        let model = gemma::Model::new(gemma::Params::load(&mut on, &source)?);
         let cache = gemma::Cache::empty(&mut on);
         return Ok(Model { backend: move on, model, seen: [], cache });
     }
@@ -70,7 +70,7 @@ impl<affine Bk: Backend> Model<Bk> {
 
     /// The token the model ranks first after `ids`.
     pub fn next_token(&mut self, ids: &List<i32>) -> i32 with _ {
-        return self.next_tokens(ids, 1, &Sampling {})[0];
+        return self.next_tokens(&ids, 1, &Sampling {})[0];
     }
 
     /// `count` tokens after `ids`, picked as `sampling` says, the first of its
@@ -80,17 +80,17 @@ impl<affine Bk: Backend> Model<Bk> {
     /// read back. A pass over several reads its logits back for the first
     /// token, and leaves its cache room for `room` tokens after these.
     pub fn next_tokens(&mut self, ids: &List<i32>, count: i32, sampling: &Sampling, room: i32 = 0) -> List<i32> with _ {
-        assert_readable(ids);
+        assert_readable(&ids);
         if sampling.ended(&[ids[ids.len() - 1] as i64])[0] {
             return List::<i32>::filled(count, sampling.ends[0] as i32);
         }
-        if !extends(&self.seen, ids) {
+        if !extends(&self.seen, &ids) {
             self.forget();
         }
         let fresh: List<i64> = ids.into_iter().skip(self.seen.len()).map(|id| id as i64).collect();
-        let mut seen = *ids;
+        let mut seen = ids;
         if fresh.len() == 1 {
-            return self.decoded(&seen, fresh[0], count, sampling);
+            return self.decoded(&seen, fresh[0], count, &sampling);
         }
         let passed = gemma::compute(
             &mut self.backend,
@@ -108,7 +108,7 @@ impl<affine Bk: Backend> Model<Bk> {
         }
         seen.push(first as i32);
         let mut picked: List<i32> = [first as i32];
-        picked.extend(&self.decoded(&seen, first, count - 1, sampling));
+        picked.extend(&self.decoded(&seen, first, count - 1, &sampling));
         return picked;
     }
 
@@ -120,12 +120,12 @@ impl<affine Bk: Backend> Model<Bk> {
             &mask_of(ids.len()),
             &self.cache,
             count,
-            sampling,
+            &sampling,
             &mut self.model,
         );
         let tokens: List<i32> = decoded.tokens.data.into_iter().map(|id| id as i32).collect();
         self.cache = decoded.cache;
-        self.seen = *ids;
+        self.seen = ids;
         self.seen.extend(&tokens[0..<count - 1].to_list());
         return tokens;
     }
@@ -152,8 +152,8 @@ fn positions() -> i32 {
 
 fn assert_readable(ids: &List<i32>) {
     assert 1 <= ids.len() <= positions(), "the model reads 1 to positions() tokens";
-    for let id of ids {
-        assert 0 <= *id < gemma::Logits2::EXTENT, "every token id is in the vocabulary";
+    for let id of &ids {
+        assert 0 <= id < gemma::Logits2::EXTENT, "every token id is in the vocabulary";
     }
 }
 

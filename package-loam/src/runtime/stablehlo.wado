@@ -333,17 +333,19 @@ impl Writer {
                 }
             }
         }
-        let results = self.types_of(&self.recorded.body.results);
+        let body = self.recorded.body;
+        let results = self.types_of(&body.results);
         self.text.push_str(`module {\nfunc.func public @main(${parameters.join(", ")}) -> (${results}) {\n`);
         self.text.push_str(widened);
-        self.region(&self.recorded.body);
-        self.ended("func.return", &self.recorded.body);
+        self.region(&body);
+        self.ended("func.return", &body);
         self.text.push_str("}\n}\n");
     }
 
     fn region(&mut self, region: &Region) {
         for let id of region.nodes {
-            self.node(id, &self.recorded.nodes[id]);
+            let node = self.recorded.nodes[id];
+            self.node(id, &node);
         }
     }
 

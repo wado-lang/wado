@@ -262,15 +262,12 @@ pub enum Code {
     /// A read of a `&` that an assignment to its place left holding the old
     /// value.
     StaleReference,
-    /// A write a scoped `&mut` may store back over, at a place the syntax
-    /// cannot pin down.
-    LostWrite,
     /// A `use` of a module only a `wado` host the component is not built for
     /// links.
     UnportableImport,
-    /// A write a scoped `&mut` certainly stores back over: an assignment to its
-    /// place inside its scope, or two of one place lent to one call.
-    ScopedPlaceWrite,
+    /// A use of a variable that conflicts with a lend of a place in it, or a
+    /// write to what a guard tests.
+    LentPlaceUse,
 
     // Kiln errors
     /// A generator's `Options` struct uses a shape not supported by Kiln.
@@ -446,9 +443,8 @@ impl std::fmt::Display for Code {
             Code::UnusedMustUse => "UNUSED_MUST_USE",
             Code::FloatLiteralPattern => "FLOAT_LITERAL_PATTERN",
             Code::StaleReference => "STALE_REFERENCE",
-            Code::LostWrite => "LOST_WRITE",
             Code::UnportableImport => "UNPORTABLE_IMPORT",
-            Code::ScopedPlaceWrite => "SCOPED_PLACE_WRITE",
+            Code::LentPlaceUse => "LENT_PLACE_USE",
             Code::GeneratorOptionsUnsupported => "GENERATOR_OPTIONS_UNSUPPORTED",
             Code::GeneratorOptionsInvalid => "GENERATOR_OPTIONS_INVALID",
             Code::KilnStaleCache => "KILN_STALE_CACHE",

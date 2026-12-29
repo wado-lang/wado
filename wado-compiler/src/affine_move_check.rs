@@ -123,8 +123,8 @@ impl From<AffineMoveError> for Diagnostic {
             MoveError::SelfCopiedOutOfMutReference { method, receiver } => (
                 Code::ReceiverMismatch,
                 format!(
-                    "`{method}` takes `self` by value, and the receiver is `{receiver}`; \
-                     write `*` to copy what it points to"
+                    "`{method}` takes `self` by value, and the receiver is lent as `{receiver}`; \
+                     write it without the marker to copy it"
                 ),
             ),
             MoveError::CapturedMove { name } => (

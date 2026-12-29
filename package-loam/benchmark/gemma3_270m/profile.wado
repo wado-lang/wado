@@ -64,7 +64,7 @@ export fn run() with (Environment, Stdout, Preopens, Responder, Webgpu, Gpu, Gpu
 fn report(times: &List<KernelTime>) with Stdout {
     let mut total: i64 = 0;
     let mut by_kind = HashMap::<String, [i32, i64]>::new();
-    for let t of times {
+    for let t of &times {
         total += t.nanoseconds;
         let [dispatches, nanoseconds] = by_kind.get_or_insert(t.kernel, [0, 0 as i64]);
         by_kind[t.kernel] = [dispatches + t.dispatches, nanoseconds + t.nanoseconds];
@@ -79,7 +79,7 @@ fn report(times: &List<KernelTime>) with Stdout {
         println(`${kernel:<18} ${dispatches:>6} x ${nanoseconds / 1000:>8} us ${share(nanoseconds, total):>5.1}%`);
     }
     println("");
-    for let t of times {
+    for let t of &times {
         let [x, y, z] = t.groups;
         println(
             `${t.kernel:<18} ${`${x}x${y}x${z}`:<12} ${t.dispatches:>6} x ${t.nanoseconds / t.dispatches as i64 / 1000:>6} us ${share(

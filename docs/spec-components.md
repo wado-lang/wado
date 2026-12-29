@@ -46,14 +46,13 @@ boundary:
   `List<u16>`.
 - `Array<T>` and the newtypes over it (`ByteArray`). A `List<T>` crosses in its
   place.
-- A reference to anything but a resource, such as `&List<i32>`. A reference to
-  a resource crosses as a `borrow` handle
+- A parameter lent anything but a resource, such as `&List<i32>`. One lent a
+  resource crosses as a `borrow` handle
   ([Handles at the Boundary](#handles-at-the-boundary)).
-- A view: `Slice<T>`, `StrSlice`, the newtypes over them (`ByteSlice`), and any
-  struct with a field referencing what is not a resource.
+- A view: `Slice<T>`, `StrSlice` and the newtypes over them (`ByteSlice`).
 
-A reference and a view both point into storage they do not own; pass an owned
-value such as a `List<T>` or a `String` instead.
+A lent place and a view are both storage of another owner; pass a value such as
+a `List<T>` or a `String` instead.
 
 A signature that names one of them, anywhere within it, is a compile error at
 that parameter, or at the function's declaration for its result. This holds for
@@ -71,8 +70,7 @@ Rationale: [WEP: Half-Precision Primitives](./wep-2026-09-22-half-precision-prim
 A synchronous import takes a `list<T>` parameter, for `T` a number type
 (`u8`…`u64`, `s8`…`s64`, `f32`, `f64`), as a `&ListView<T>` from `core:linear`:
 a component's world function and an operation of an interface or a resource
-alike. The reference crosses as the `list<T>` it views. An
-argument converts to it from any `ListArg<T>`
+alike. The view crosses as the `list<T>` it shows. An argument converts to it from any `ListArg<T>`
 ([List View Arguments](./spec-functions.md#list-view-arguments)), so a
 `&LinearArray<T>` lends its own block, which the callee reads in place. A
 handler serving such an operation reads the view it is handed.
@@ -464,7 +462,7 @@ A `#[cm(...)]` resource may declare what may be done with its handle: `linearity
 
 An affine resource is move-only and carries a drop obligation (see [Affine Types](./spec-affine.md)). An unrestricted one owns nothing, so it is an ordinary copyable value. Assigning or passing one leaves the original usable, and nothing is dropped at the end of a scope.
 
-A resource names an object rather than holding a value. A copy of an unrestricted one, or a reference to either kind, names the same object, and an operation may change that object through `&self`. So `&R` to a resource promises nothing about the object, and no `mut` is needed to change it.
+A resource names an object rather than holding a value. A copy of an unrestricted one names the same object, as a lend of either kind does, and an operation may change that object through `&self`. So `&R` to a resource promises nothing about the object, and no `mut` is needed to change it.
 
 Every resource type implements `Resource`, a sealed marker the compiler states. An affine resource implements `AffineResource` too and an extern handle `ExternHandle`, and a bound on either implies `Resource`.
 
@@ -502,9 +500,10 @@ An extern resource is not a Component Model `resource`. Its operations are plain
 A handle of any resource is either an object of the host or backed by a value of the guest. Every resource type implements `Backing`:
 
 - `R::backed_by(value)` makes a new handle of type `R` holding `value`. The value is passed as any argument is, so the handle's is its own: no variable names it, and only the handle reaches it. An extern handle's class is `R`'s own.
-- `handle.backing::<T>()` is the value the handle holds, in place, as `Option<&mut T>`. It is `None` for an object of the host, and for a handle holding a value of another type. The reference is `&mut` whatever the handle is held in, since a resource is the object it names. An affine resource is passed by reference, since it cannot be copied.
+- `handle.is_backed_by::<T>()` says whether the handle holds a `T`. It is `false` for an object of the host, and for a handle holding a value of another type.
+- `handle.backing::<T>()` [lends](./spec-functions.md#projections) the value the handle holds, whose type `T` is by its contract. It lends by `&mut` however the handle was lent, since a resource is the object it names.
 
-The value's type is one a reference reaches in place, which the bound `T: RefMut` states: a struct, a tuple, a list, a string or a 128-bit integer. A scalar, a variant, a closure, a reference or an extern handle backs no handle.
+A value of any copyable type backs a handle.
 
 A backed handle is how a guest answers an import itself, as a handler in a test does. It is no object of the host's: where an affine one is handed to a host call, the call traps before the host sees it, and a real host rejects a backed extern handle. Its drop is in [Resources as Effects](./spec-effects.md#resources-as-effects).
 
@@ -525,13 +524,10 @@ struct Tag {
 test {
     let tag = Tag { name: "div", uses: 0 };
     let node: Node = Element::backed_by(tag);    // an upcast keeps the backing
-    let Some(back) = node.backing::<Tag>() else {
-        panic("a Tag backs the handle");
-    };
-    back.uses += 1;                              // `&mut`, through a handle no `mut` names
-    assert node.backing::<Tag>() matches { Some(t) && t.uses == 1 };
+    node.backing::<Tag>().uses += 1;             // written through a handle no `mut` names
+    assert node.backing::<Tag>().uses == 1;
     assert tag.uses == 0;                        // the handle holds its own value
-    assert node.backing::<String>() matches { null };
+    assert !node.is_backed_by::<String>();
     let copy = node;
     assert copy == node;                         // a copy is the same handle
     assert node != Element::backed_by(tag);      // each call makes another
@@ -544,8 +540,6 @@ A host that serves no web imports still runs the component. There, a call of one
 
 An `async` web import returns an [`AsyncCall<T>`](#async-imports) as any async import does. The host answers the call with a promise, and `wait` suspends until it settles. `cancel`, and dropping the call, stop the waiting and nothing else: the work behind a promise goes on. Such a call cannot join a `Selector`, and inserting one traps.
 
-An extern handle is a scalar where a reference is concerned. A `&Node` is a reference to a place holding the handle, as a `&i32` is to a place holding a number, and a `&mut` to a field or element holding one is the same error.
-
 ### Resource Ownership
 
 An affine resource follows [Affine Types](./spec-affine.md). A resource's `fn drop(self)` is its `Drop` impl, and an imported resource's ends the handle through the Component Model's `resource.drop`. Lowering a resource to the host as an `own`, as an argument, a result or what a stream or future write carries, moves it: the host owns the handle from then on.
@@ -557,8 +551,16 @@ An affine resource follows [Affine Types](./spec-affine.md). A resource's `fn dr
 | By-value `R` parameter or result                   | `own<R>`                            |
 | `&R` or `&mut R` parameter, `&self` or `&mut self` | `borrow<R>`                         |
 | Bare `self` receiver                               | `own<R>`, transferring the receiver |
+| `Borrow<R>` inside a record, an option or a list   | `borrow<R>`                         |
 
-Rationale: [WEP: Resource Ownership](./wep-2026-05-21-resource-ownership.md).
+A `&` is [no type](./spec-memory.md#where-a-lend-stands), so a `borrow<R>` that
+is not itself a parameter is a `Borrow<R>`. It is an ordinary copyable value
+holding the handle, made by `Borrow::of(&r)`, and owns nothing. The host traps
+on one whose resource is gone. One of a resource a guest value
+[backs](#backed-handles) cannot be made: `Borrow::of` traps.
+
+Rationale: [WEP: Resource Ownership](./wep-2026-05-21-resource-ownership.md) and
+[WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#borrowr).
 
 ### Resource Inheritance
 

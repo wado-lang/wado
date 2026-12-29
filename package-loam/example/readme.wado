@@ -10,5 +10,5 @@ use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onn
 fn infer(weights: Weights, x: &Tensor<f32, [Batch, In]>) -> Tensor<f32, [Batch, Out]> {
     let mut cpu = CpuBackend {};
     let mut model = Model::new(weights.params(&mut cpu));
-    return compute(&mut cpu, x, &mut model);
+    return compute(&mut cpu, &x, &mut model);
 }

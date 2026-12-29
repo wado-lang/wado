@@ -1409,8 +1409,6 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
         } = *self;
         for sealed_item in CompilerItem::REFLECT_KINDS.into_iter().chain([
             CompilerItem::Member,
-            CompilerItem::Ref,
-            CompilerItem::RefMut,
             CompilerItem::Resource,
             CompilerItem::AffineResource,
             CompilerItem::ExternHandle,

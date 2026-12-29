@@ -2072,11 +2072,12 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    /// The struct a value of the `RefMut` type `backing` is.
+    /// The struct a value of `backing` is: the prelude backs a handle by its
+    /// `Backed<T>` alone.
     pub(super) fn backing_struct(&self, backing: TypeId) -> WirTypeId {
         match self.wir_type(backing) {
             WirType::Ref { type_id, .. } => type_id,
-            other => panic!("a `RefMut` value is a struct, got {other:?}"),
+            other => panic!("what backs a handle is a struct, got {other:?}"),
         }
     }
 

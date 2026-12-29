@@ -274,7 +274,7 @@ fn by_picks<affine G: Graph, E: Float>(
     let picked_weights: G::Tensor<f32, [ExpertPicks, One]> = g.reshape(&weights, [count, 1]);
     let token_rows: G::Tensor<i64, [Picked, Hidden]> = g.iota(plane, 0);
     let zero = full::<G, f32, [Picked, Hidden]>(&mut g, 0.0, plane);
-    return summed(&mut g, &scalar(&mut g, count as i64), &zero, &mut |run| {
+    return summed(&mut g, &scalar(&mut g, count as i64), &zero, &mut |g, run| {
         let mut of = |t: &G::Tensor<i64, [ExpertPicks, One]>| -> G::Tensor<i64, [One]> {
             return g.reshape(&rows_at::<G, i64, ExpertPicks, One, One>(&mut g, &t, &run), [1]);
         };
@@ -319,7 +319,7 @@ fn by_experts<affine G: Graph, E: Float>(
     let [Some(count), Some(order)] = [held.count, held.order] else {
         panic("a mixture run by experts holds their order");
     };
-    return summed(&mut g, &count, &zero, &mut |run| {
+    return summed(&mut g, &count, &zero, &mut |g, run| {
         let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(&mut g, &order, &run), [1]);
         let out = expert_output(&mut g, &ffn, &held.slot_of(&mut g, &expert), &rows, &experts);
         let column = rows_at::<G, f32, Pool, Picked, One>(&mut g, &columns, &expert);
@@ -349,16 +349,17 @@ fn summed<affine G: Graph>(
     g: &mut G,
     runs: &G::Tensor<i64, []>,
     zero: &G::Tensor<f32, [Picked, Hidden]>,
-    added: &mut fn(&G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
+    added: &mut fn(&mut G, &G::Tensor<i64, [One]>) -> G::Tensor<f32, [Picked, Hidden]> with _,
 ) -> G::Tensor<f32, [Picked, Hidden]> with _ {
     let last = g.repeated(
         &runs,
         &([Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&zero))] as List<Any<G>>),
-        &mut |at, state| {
+        &mut |g, at, state| {
             let total = typed::<G, f32, [Picked, Hidden]>(&g, &state[0]);
             let run: G::Tensor<i64, [One]> = g.reshape(&at, [1]);
+            let more = added(&mut g, &run);
             return [
-                Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &added(&run)))),
+                Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &more))),
             ];
         },
     );

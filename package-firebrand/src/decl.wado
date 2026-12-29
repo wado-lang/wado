@@ -66,7 +66,7 @@ pub struct Grammar<K> {
 /// The nodes and tokens of one file's tree. Nodes are in order of their open
 /// rows: node `i`'s subtree is `i + 1 ..< close[i]`, and its tokens
 /// `first_tok[i] ..< end_tok[i]`.
-struct Nodes<K> {
+internal struct Nodes<K> {
     kind: List<K> = [],
     parent: List<i32> = [],
     close: List<i32> = [],
@@ -78,7 +78,7 @@ struct Nodes<K> {
 }
 
 impl<K> Nodes<K> {
-    fn open(&mut self, kind: K) {
+    internal fn open(&mut self, kind: K) {
         self.parent.push(if self.open.is_empty() { -1 } else { self.open[self.open.len() - 1] });
         self.open.push(self.kind.len());
         self.kind.push(kind);
@@ -87,13 +87,13 @@ impl<K> Nodes<K> {
         self.end_tok.push(-1);
     }
 
-    fn close(&mut self) {
+    internal fn close(&mut self) {
         let i = self.open.pop().expect("a close row follows its open row");
         self.close[i] = self.kind.len();
         self.end_tok[i] = self.tok_start.len();
     }
 
-    fn token(&mut self, start: i32, end: i32) {
+    internal fn token(&mut self, start: i32, end: i32) {
         self.tok_start.push(start);
         self.tok_end.push(end);
     }
@@ -119,21 +119,21 @@ struct Owner {
     names: List<String>,
 }
 
-/// The declarations of a file, from its first syntax error, if any, and its
-/// parse's `walk`: a signature read from a broken tree could be wrong, since
-/// recovery drops tokens.
-pub fn decls<K: Hash, T>(
+/// The declarations of a file, from its first syntax error, if any, and the
+/// nodes `walk` adds from its parse: a signature read from a broken tree could
+/// be wrong, since recovery drops tokens.
+internal fn decls<K: Hash>(
     path: &String,
     source: &String,
     error: Option<String>,
-    walk: &fn(&mut fn(K, i32, i32), &mut fn(), &mut fn(i32, T, i32, i32)),
+    walk: &fn(&mut Nodes<K>),
     grammar: &Grammar<K>,
 ) -> Result<List<Decl>, String> {
     if let Some(error) = error {
         return Err(error);
     }
     let mut nodes = Nodes::<K> {};
-    walk(&mut |kind, _, _| nodes.open(kind), &mut || nodes.close(), &mut |_, _, start, end| nodes.token(start, end));
+    walk(&mut nodes);
     return Ok(extract(&path, &source, &nodes, &grammar));
 }
 

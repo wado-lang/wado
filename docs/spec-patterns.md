@@ -524,39 +524,28 @@ assert doubled == 42;
 
 ## Match Ergonomics
 
-When the scrutinee of `if let`, `match`, or `matches` is a reference (`&T` or
-`&mut T`), patterns match against the type it points to, and payload bindings
-become references. Matching `&Option<T>` with `Some(x)` gives `x: &T`, not
-`x: T`, as Rust's match ergonomics (RFC 2005) do.
+When the scrutinee of `if let`, `while let`, `match`, or `matches` is
+[lent](./spec-memory.md#lending), each binding is lent the part it matches, for
+the arm. Under `&mut` a binding is written, and the write reaches the scrutinee.
+Without a marker, a binding holds a copy.
 
-Under a `&mut` scrutinee, a binding of a type written in place is a `&mut` to
-the object the place holds. A binding of a type replaced on assignment (a
-primitive, `enum`, `flags`, copyable `variant`, `fn` or `&` reference) is a
-[scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope): it holds the value for
-the arm, and a write through it reaches the scrutinee when the arm ends. An
-affine `variant` bound as a payload, a field or an element is a place of its
-own, so a replacement through the binding lands at once.
-
-> Not yet implemented: in a generic body, a binding of a type parameter is not
-> held for the arm. A mutation of what it holds lands, and replacing it whole
-> through the binding is an error. So is replacing an affine `variant` bound as
-> the scrutinee whole.
-
-A destructuring `let` or `for` binding takes references the same way, and so
-does a reference met below the top of a pattern. For a `for`, one turn of the
-loop is the arm, and a `let` has none, so it binds no scoped `&mut`:
-`for let [a, b] of &pairs` gives `a: &A`, and `[n, { x, .. }]` against
-`[i32, &Point]` gives `x: &i32`.
-
-<!-- {"fixture":"spec_control_flow_conditionals.wado"} -->
+<!-- {"fixture":"spec_patterns_lent_scrutinee.wado"} -->
 
 ```wado
-let opt: Option<i32> = Option::<i32>::Some(42);
-let ro = &opt;
-if let Some(x) = ro {       // ro: &Option<i32>, x: &i32
-    assert *x == 42;        // dereference to use the value
+let mut opt = Option::Some(42);
+if let Some(x) = &mut opt {
+    x += 1;                 // `x` is the payload of `opt`
 }
+assert opt == Option::Some(43);
 ```
+
+One turn of a `for` is such an arm: `for let [a, b] of &pairs` lends `a` and `b`
+until the turn ends.
+
+> Not yet implemented: in a generic body, replacing a binding of a type
+> parameter whole under `&mut` is an error. So is replacing an affine `variant`
+> bound as the scrutinee whole. A `for` whose pattern binds a part of a type
+> replaced on assignment, such as an `i32`, under `&mut` is an error too.
 
 ## Type Patterns
 

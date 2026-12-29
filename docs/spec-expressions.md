@@ -82,64 +82,15 @@ let xs: List<i32> = [1, 2, 3];
 xs[0] = 9;       // Error: the store roots at an immutable binding
 ```
 
-A write through a `&mut T` is what that reference grants, so the binding
-holding one needs no `mut` of its own.
-
-A `&T` grants reading alone, to every place reached through it. A store, a
-`&mut`, or a `&mut self` call on a place reached through a `&` is an error, even
-where the path goes on through a `&mut` stored behind the `&`:
-
-<!-- {"fixture":"spec_mutability_store_through_shared_ref.wado"} -->
-
-```wado
-fn touch(h: &Holder) {
-    h.r.f = 2;   // Error: `h.r` is reached through `&Holder`
-}
-```
+A name [lent](./spec-memory.md#lending) by `&mut` is written without a `mut` of
+its own. One lent by `&` is only read, and so is every place reached through it.
+A store, a `&mut` or a `&mut self` call there is an error:
 
 <!-- {"fixture":"spec_mutability_mut_ref_through_shared_ref.wado"} -->
 
 ```wado
 fn inner(p: &Pair) -> &mut Inner {
     yield &mut p.inner;   // Error: `p.inner` is reached through `&Pair`
-}
-```
-
-For the same reason, a `&mut T` read through a `&` is a `&T`, as `*` on a
-`&&mut T` is:
-
-<!-- {"fixture":"spec_mutability_mut_read_through_shared_ref.wado"} -->
-
-```wado
-fn target(h: &Holder) -> &mut S {
-    yield h.r;   // Error: `h.r` is a `&S` here
-}
-```
-
-A newtype over a `&mut T` reads as the `&T` it wraps:
-
-<!-- {"fixture":"error_newtype_mut_read_through_shared_ref.wado"} -->
-
-```wado
-fn poke(holder: &Holder) {
-    let x = holder.h;
-    x.f = 2;   // Error: `holder.h` is a `&S` here
-}
-```
-
-A generic body that copies a `T` out from behind a `&` is never handed a
-`&mut`, since a type parameter takes one only where it is declared `affine`
-([Writable References](./spec-memory.md#writable-references)):
-
-<!-- {"fixture":"error_generic_call_hands_back_mut_through_shared.wado"} -->
-
-```wado
-fn first<T>(xs: &List<T>) -> T {
-    return xs[0];
-}
-
-fn poke(xs: &List<&mut S>) {
-    first(xs).f = 2;   // Error: `T = &mut S` behind a `&`
 }
 ```
 
@@ -154,10 +105,6 @@ fn poke(xs: &List<Element>) {
     rename(&mut s[0]);   // Error: `Slice<Element>` is read-only
 }
 ```
-
-A value holding a `&mut` is not copied out from behind a `&` either: it is
-affine, and no affine value
-[moves out of a reference](./spec-affine.md#no-move-out-of-a-reference).
 
 ## Deferred Initialization
 

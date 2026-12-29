@@ -24,13 +24,13 @@ impl OperatorCase for SVMRegressorLINEARCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorLINEARGraph::Model::new(SVMRegressorLINEARGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorLINEARGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorLINEARGraph::Model::new(SVMRegressorLINEARGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorLINEARGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorLINEARGraph::Params::embedded(cpu);
-        let output = SVMRegressorLINEARGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorLINEARGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorLINEARGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -54,13 +54,13 @@ impl OperatorCase for SVMRegressorPOLYCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorPOLYGraph::Model::new(SVMRegressorPOLYGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorPOLYGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorPOLYGraph::Model::new(SVMRegressorPOLYGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorPOLYGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorPOLYGraph::Params::embedded(cpu);
-        let output = SVMRegressorPOLYGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorPOLYGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorPOLYGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -84,13 +84,13 @@ impl OperatorCase for SVMRegressorRBFCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorRBFGraph::Model::new(SVMRegressorRBFGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorRBFGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorRBFGraph::Model::new(SVMRegressorRBFGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorRBFGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorRBFGraph::Params::embedded(cpu);
-        let output = SVMRegressorRBFGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorRBFGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorRBFGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -114,13 +114,13 @@ impl OperatorCase for SVMRegressorSIGMOIDCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorSIGMOIDGraph::Model::new(SVMRegressorSIGMOIDGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorSIGMOIDGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorSIGMOIDGraph::Model::new(SVMRegressorSIGMOIDGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorSIGMOIDGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorSIGMOIDGraph::Params::embedded(cpu);
-        let output = SVMRegressorSIGMOIDGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorSIGMOIDGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorSIGMOIDGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -144,13 +144,13 @@ impl OperatorCase for SVMRegressorOneClassCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorOneClassGraph::Model::new(SVMRegressorOneClassGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorOneClassGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorOneClassGraph::Model::new(SVMRegressorOneClassGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorOneClassGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorOneClassGraph::Params::embedded(cpu);
-        let output = SVMRegressorOneClassGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorOneClassGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorOneClassGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -174,13 +174,13 @@ impl OperatorCase for SVMRegressorPlainCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorPlainGraph::Model::new(SVMRegressorPlainGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorPlainGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorPlainGraph::Model::new(SVMRegressorPlainGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorPlainGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorPlainGraph::Params::embedded(cpu);
-        let output = SVMRegressorPlainGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorPlainGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorPlainGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -204,13 +204,13 @@ impl OperatorCase for SVMRegressorLOGISTICCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMRegressorLOGISTICGraph::Model::new(SVMRegressorLOGISTICGraph::Params::embedded(backend));
-        return Computed::floats(SVMRegressorLOGISTICGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMRegressorLOGISTICGraph::Model::new(SVMRegressorLOGISTICGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMRegressorLOGISTICGraph::Params::embedded(cpu);
-        let output = SVMRegressorLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMRegressorLOGISTICGraph::Params::embedded(&mut cpu);
+        let output = SVMRegressorLOGISTICGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -234,13 +234,13 @@ impl OperatorCase for SVMClassifierTwoLabelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierTwoLabelGraph::Model::new(SVMClassifierTwoLabelGraph::Params::embedded(backend));
-        return Computed::ints(SVMClassifierTwoLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMClassifierTwoLabelGraph::Model::new(SVMClassifierTwoLabelGraph::Params::embedded(&mut backend));
+        return Computed::ints(SVMClassifierTwoLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierTwoLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierTwoLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierTwoLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierTwoLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -264,13 +264,13 @@ impl OperatorCase for SVMClassifierTwoNONECase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierTwoNONEGraph::Model::new(SVMClassifierTwoNONEGraph::Params::embedded(backend));
-        return Computed::floats(SVMClassifierTwoNONEGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMClassifierTwoNONEGraph::Model::new(SVMClassifierTwoNONEGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMClassifierTwoNONEGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierTwoNONEGraph::Params::embedded(cpu);
-        let output = SVMClassifierTwoNONEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierTwoNONEGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierTwoNONEGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -295,14 +295,14 @@ impl OperatorCase for SVMClassifierTwoLOGISTICCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierTwoLOGISTICGraph::Model::new(SVMClassifierTwoLOGISTICGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(SVMClassifierTwoLOGISTICGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierTwoLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierTwoLOGISTICGraph::Params::embedded(cpu);
-        let output = SVMClassifierTwoLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierTwoLOGISTICGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierTwoLOGISTICGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -327,14 +327,14 @@ impl OperatorCase for SVMClassifierTwoSOFTMAXCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierTwoSOFTMAXGraph::Model::new(
-            SVMClassifierTwoSOFTMAXGraph::Params::embedded(backend),
+            SVMClassifierTwoSOFTMAXGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierTwoSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierTwoSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierTwoSOFTMAXGraph::Params::embedded(cpu);
-        let output = SVMClassifierTwoSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierTwoSOFTMAXGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierTwoSOFTMAXGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -359,14 +359,14 @@ impl OperatorCase for SVMClassifierThreeLabelCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierThreeLabelGraph::Model::new(
-            SVMClassifierThreeLabelGraph::Params::embedded(backend),
+            SVMClassifierThreeLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(SVMClassifierThreeLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::ints(SVMClassifierThreeLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -390,13 +390,13 @@ impl OperatorCase for SVMClassifierThreeNONECase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierThreeNONEGraph::Model::new(SVMClassifierThreeNONEGraph::Params::embedded(backend));
-        return Computed::floats(SVMClassifierThreeNONEGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMClassifierThreeNONEGraph::Model::new(SVMClassifierThreeNONEGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMClassifierThreeNONEGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeNONEGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeNONEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeNONEGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeNONEGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -421,14 +421,14 @@ impl OperatorCase for SVMClassifierThreeLOGISTICCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierThreeLOGISTICGraph::Model::new(SVMClassifierThreeLOGISTICGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(SVMClassifierThreeLOGISTICGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierThreeLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeLOGISTICGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeLOGISTICGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeLOGISTICGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeLOGISTICGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -453,14 +453,14 @@ impl OperatorCase for SVMClassifierThreeSOFTMAXCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierThreeSOFTMAXGraph::Model::new(SVMClassifierThreeSOFTMAXGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(SVMClassifierThreeSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierThreeSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeSOFTMAXGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeSOFTMAXGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeSOFTMAXGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -484,13 +484,13 @@ impl OperatorCase for SVMClassifierInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierInt64Graph::Model::new(SVMClassifierInt64Graph::Params::embedded(backend));
-        return Computed::floats(SVMClassifierInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = SVMClassifierInt64Graph::Model::new(SVMClassifierInt64Graph::Params::embedded(&mut backend));
+        return Computed::floats(SVMClassifierInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierInt64Graph::Params::embedded(cpu);
-        let output = SVMClassifierInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = SVMClassifierInt64Graph::Params::embedded(&mut cpu);
+        let output = SVMClassifierInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -515,14 +515,14 @@ impl OperatorCase for SVMClassifierTwoProbabilitiesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierTwoProbabilitiesGraph::Model::new(
-            SVMClassifierTwoProbabilitiesGraph::Params::embedded(backend),
+            SVMClassifierTwoProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierTwoProbabilitiesGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierTwoProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierTwoProbabilitiesGraph::Params::embedded(cpu);
-        let output = SVMClassifierTwoProbabilitiesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierTwoProbabilitiesGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierTwoProbabilitiesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -547,14 +547,14 @@ impl OperatorCase for SVMClassifierThreeProbabilitiesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierThreeProbabilitiesGraph::Model::new(
-            SVMClassifierThreeProbabilitiesGraph::Params::embedded(backend),
+            SVMClassifierThreeProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierThreeProbabilitiesGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierThreeProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeProbabilitiesGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeProbabilitiesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeProbabilitiesGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeProbabilitiesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -579,16 +579,16 @@ impl OperatorCase for SVMClassifierThreeProbabilitiesLabelCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierThreeProbabilitiesLabelGraph::Model::new(
-            SVMClassifierThreeProbabilitiesLabelGraph::Params::embedded(backend),
+            SVMClassifierThreeProbabilitiesLabelGraph::Params::embedded(&mut backend),
         );
         return Computed::ints(
-            SVMClassifierThreeProbabilitiesLabelGraph::compute(backend, &inputs.floats(0), &mut model),
+            SVMClassifierThreeProbabilitiesLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model),
         );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierThreeProbabilitiesLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierThreeProbabilitiesLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierThreeProbabilitiesLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierThreeProbabilitiesLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -612,13 +612,13 @@ impl OperatorCase for SVMClassifierFourLabelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierFourLabelGraph::Model::new(SVMClassifierFourLabelGraph::Params::embedded(backend));
-        return Computed::ints(SVMClassifierFourLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMClassifierFourLabelGraph::Model::new(SVMClassifierFourLabelGraph::Params::embedded(&mut backend));
+        return Computed::ints(SVMClassifierFourLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierFourLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierFourLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierFourLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierFourLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -642,13 +642,13 @@ impl OperatorCase for SVMClassifierFourNONECase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierFourNONEGraph::Model::new(SVMClassifierFourNONEGraph::Params::embedded(backend));
-        return Computed::floats(SVMClassifierFourNONEGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SVMClassifierFourNONEGraph::Model::new(SVMClassifierFourNONEGraph::Params::embedded(&mut backend));
+        return Computed::floats(SVMClassifierFourNONEGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierFourNONEGraph::Params::embedded(cpu);
-        let output = SVMClassifierFourNONEGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierFourNONEGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierFourNONEGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -673,14 +673,14 @@ impl OperatorCase for SVMClassifierFourProbabilitiesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierFourProbabilitiesGraph::Model::new(
-            SVMClassifierFourProbabilitiesGraph::Params::embedded(backend),
+            SVMClassifierFourProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierFourProbabilitiesGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierFourProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierFourProbabilitiesGraph::Params::embedded(cpu);
-        let output = SVMClassifierFourProbabilitiesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierFourProbabilitiesGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierFourProbabilitiesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -705,14 +705,14 @@ impl OperatorCase for SVMClassifierLinearTwoLabelCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierLinearTwoLabelGraph::Model::new(SVMClassifierLinearTwoLabelGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::ints(SVMClassifierLinearTwoLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::ints(SVMClassifierLinearTwoLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierLinearTwoLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierLinearTwoLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierLinearTwoLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierLinearTwoLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -737,14 +737,14 @@ impl OperatorCase for SVMClassifierLinearLabelCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierLinearLabelGraph::Model::new(SVMClassifierLinearLabelGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::ints(SVMClassifierLinearLabelGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::ints(SVMClassifierLinearLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierLinearLabelGraph::Params::embedded(cpu);
-        let output = SVMClassifierLinearLabelGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierLinearLabelGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierLinearLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -769,14 +769,14 @@ impl OperatorCase for SVMClassifierLinearSOFTMAXCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SVMClassifierLinearSOFTMAXGraph::Model::new(SVMClassifierLinearSOFTMAXGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(SVMClassifierLinearSOFTMAXGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierLinearSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SVMClassifierLinearSOFTMAXGraph::Params::embedded(cpu);
-        let output = SVMClassifierLinearSOFTMAXGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SVMClassifierLinearSOFTMAXGraph::Params::embedded(&mut cpu);
+        let output = SVMClassifierLinearSOFTMAXGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

@@ -372,7 +372,7 @@ of it, so working on part of a string does not copy it out. `StrSlice` and
 `String` compare in either order, and two views compare and order by their
 text.
 
-A signature takes a `String`, a reference to one, or a view of one alike through
+A signature takes a `String` or a view of one alike through
 [`AsStrSlice`](./spec-standard-traits.md#asstrslice).
 
 Rationale: [WEP: String Views](./wep-2026-09-13-string-slice.md).
@@ -558,7 +558,7 @@ fn list() {
 ```
 
 A slice compares, orders, displays, and inspects by its elements, not by the
-buffer it refers to.
+storage it shares.
 
 ### Bounds Checks
 
@@ -864,10 +864,8 @@ test {
 }
 ```
 
-A newtype implements every trait its base implements, and a reference to a
-newtype implements what the same reference to its base implements: an impl
-written for `&Wrap<A>` answers `&N` where `type N = Wrap<i32>`. It satisfies a bound
-the base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
+A newtype implements every trait its base implements. It satisfies a bound the
+base satisfies (`fn max<T: Ord>(a: T, b: T)` takes two `Meters`). `for-of`
 iterates it as it iterates the base, by value and through `&`, and `collect()`
 builds it wherever it builds the base (`let b: ByteList = s.bytes().collect()`).
 
@@ -897,72 +895,22 @@ test {
 A trait impl written for the newtype wins over the one it inherits from the
 base. See [The Order](./spec-traits.md#the-order).
 
-### A Newtype over a Reference
-
-A newtype whose base is a reference (`type H = &mut T`) is called as that
-reference is. A trait method is looked up on `H`, then on `&mut T`, then on `T`,
-and the first that answers is called. An impl written for `&mut T` is the
-newtype's base's, inherited as any newtype inherits from its base. The inherent
-methods are `T`'s.
-
-A method of `T` is the reference's own call, so nothing in its signature is
-substituted with the newtype. A method of `T` returning `T` returns a `T`, a
-copy, not an `H` onto the same place. A method taking `&mut self` needs every
-reference on the way to `T` to be `&mut`: through `type V = &T`, or through
-`&H`, it is an error, however the binding is declared.
-
-<!-- {"fixture":"newtype_over_mut_ref_inherits_trait_methods.wado"} -->
-
-```wado
-type Handle = &mut Counter;
-
-impl Name for Handle {
-    fn name(&self) -> String {
-        return "handle";
-    }
-}
-
-type Plain = &mut Counter;
-
-export fn run() with Stdout {
-    let mut c = Counter { n: 1 };
-    let d = Counter { n: 2 };
-    let h = &mut c as Handle;
-    assert h.bump(&d) == 3 && c.n == 3;   // writes through to `c`
-    let mut copy = h.snap();              // a `Counter`, not a `Handle`
-    copy.n = 100;
-    assert c.n == 3;
-
-    let mut e = Counter { n: 0 };
-    assert (&mut c as Handle).name() == "handle";   // its own impl first
-    assert (&mut e as Plain).name() == "counter";   // else `Counter`'s
-    println("ok");
-}
-```
-
 ### Casts
 
 `as` converts between a newtype and its base in both directions, between two
 newtypes over the same base, and through a chain of newtypes in one step. A
 generic newtype casts to and from its base instantiation.
 
-A cast to a reference takes a reference and converts its referent the same way:
-`&Meters as &f64`. `&mut T` may narrow to `&T`, never the reverse. A cast to
-anything else reads through its operand's references and converts what they
-point at, so `(&x) as i64` converts `x`.
-
 A cast between two types that share a base keeps the representation: a newtype
 and its base, two newtypes over one base, or a type and itself. Such a cast
 names the place its operand names. `&mut (c as i32)` lends `c` itself,
 `(c as i32) = 4` assigns `c`, and a field taken out of `(p as Pair)` moves that
-field of `p` alone. A cast of a reference whose referents share a base keeps
-the reference, so `&mut c as &mut i32` lends `c` itself too. Any other cast
-converts, and makes a value, as in Rust: `&mut (n as i64)` lends a temporary,
-and an assignment into one is an error.
+field of `p` alone. Any other cast converts, and makes a value, as in Rust:
+`&mut (n as i64)` lends a temporary, and an assignment into one is an error.
 
 > Not yet implemented: every cast makes a value. `&mut (c as i32)` lends a
 > temporary, an assignment into a cast is an error, and a field taken out of one
-> moves the whole operand.
+> moves the whole operand. `&mut c as &mut i32` lends `c` itself until then.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
 
@@ -988,7 +936,7 @@ not cast to `List<f64>`, and `Option<Meters>` does not cast to `Option<f64>`.
 A function type is the exception, since a function value is reused unchanged.
 `as` converts one function type to another when both take the same number of
 parameters and each parameter and the return type differ only by newtype steps,
-at the top, under a reference, or inside a function type that is otherwise
+at the top, under a `&` or `&mut`, or inside a function type that is otherwise
 identical. The cast may also add effects, never drop one. A function type casts to no other kind of type, and a type parameter
 is not known to be a function type, so `f as T` is an error.
 
@@ -1502,7 +1450,7 @@ Arithmetic on literals answers as a literal does (`Box { value: 1 << 32 }`), and
 so does a literal behind a field, method or subscript of a generic call's or
 constructor's result: in `pick(Box { value: x }, wrap(1).value)` the `1` is a
 `u64`, as it is with `Box { value: 1 }.value`, `wrap(1).get()` or `one(1)[0]`
-there. It waits the same way behind a reference, a tuple, a call that hands its
+there. It waits the same way behind a `&`, a tuple, a call that hands its
 argument back, or a constant tuple subscript. An operator on such a value is
 checked against the type the literal settles to, so with `big: i128`,
 `pick(Box { value: big }, -wrap(1).value)` negates an `i128`. A default that

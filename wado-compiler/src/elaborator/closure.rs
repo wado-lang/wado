@@ -13,7 +13,6 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::held_mut_ref::Holder;
 use super::item::reaches_location;
 use super::typecheck::LendHint;
 use super::types::{FunctionContext, LendTaken, TypeError};
@@ -212,11 +211,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 declared_return.or(diverged_into).unwrap_or(body_type)
             }
         };
-
-        for (param, (_, type_id)) in closure.params.iter().zip(&params) {
-            self.refuse_held_mut_ref(*type_id, Holder::Param, param.name_span);
-        }
-        self.refuse_held_mut_ref(return_type, Holder::Held("a returned value"), closure.span);
 
         let (captures, lent) = self.settle_captures(&closure_ctx, ctx);
         if let Some(lend) = &lent {

@@ -13,6 +13,7 @@ use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
@@ -2175,8 +2176,6 @@ pub mod lint {
     pub const FLOAT_LITERAL_PATTERN: &str = "float_literal_pattern";
     /// A read of a `&` that an assignment to its place left behind.
     pub const STALE_REFERENCE: &str = "stale_reference";
-    /// A write a scoped `&mut` may store back over.
-    pub const LOST_WRITE: &str = "lost_write";
     /// A `use` of a module only a `wado` host the component is not built for
     /// links.
     pub const UNPORTABLE_IMPORT: &str = "unportable_import";
@@ -4452,6 +4451,17 @@ pub struct CallExpr {
     /// Whether the original source had a trailing comma (for formatting purposes).
     pub has_trailing_comma: bool,
     pub span: Span,
+}
+
+impl CallExpr {
+    /// Whether this calls `builtin::<intrinsic>`. `builtin::` names
+    /// `core:builtin` whatever the module declares, so the spelling identifies
+    /// the callee.
+    #[must_use]
+    pub fn calls_builtin(&self, intrinsic: Intrinsic) -> bool {
+        matches!(&self.callee, Expr::Ident(ident)
+            if ident.name.strip_prefix("builtin::") == Some(intrinsic.name()))
+    }
 }
 
 #[derive(Debug, Clone)]

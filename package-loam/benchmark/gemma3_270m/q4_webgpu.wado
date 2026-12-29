@@ -38,7 +38,7 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
         return;
     };
     let mut model = Q4Model::load(move gpu).unwrap();
-    timed_by("gemma3-270m-quantized", &mut model, |m, ids| m.continued(ids, STEPS).0);
+    timed_by("gemma3-270m-quantized", &mut model, |m, ids| m.continued(&ids, STEPS).0);
 }
 
 impl<affine Bk: Backend> Generator for Q4Model<Bk> {
@@ -47,14 +47,14 @@ impl<affine Bk: Backend> Generator for Q4Model<Bk> {
     }
 
     fn step(&mut self, ids: &List<i32>) -> i32 with _ {
-        return self.continued(ids, 1).0[0];
+        return self.continued(&ids, 1).0[0];
     }
 
     fn encode(text: &String) -> List<i32> {
-        return Tokenizer::encode(text);
+        return Tokenizer::encode(&text);
     }
 
     fn decode(ids: &List<i32>) -> String {
-        return Tokenizer::decode(ids);
+        return Tokenizer::decode(&ids);
     }
 }

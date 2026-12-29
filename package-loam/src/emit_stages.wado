@@ -52,9 +52,9 @@ impl Part {
         return `${self.module}::compute(${given.join(", ")}, &mut model.${self.module})`;
     }
 
-    /// A reference to `value` of what the module returned as the local `passed`.
+    /// `value` of what the module returned as the local `passed`.
     fn returned(&self, passed: &String, value: &String) -> String {
-        return if self.returns > 1 { `&${passed}.${self.names.get(&value)}` } else { `&${passed}` };
+        return if self.returns > 1 { `${passed}.${self.names.get(&value)}` } else { passed };
     }
 }
 
@@ -237,14 +237,14 @@ impl BodyRun {
         return `${self.module}_${index}`;
     }
 
-    /// The argument that hands every run the operand `index`, which `spelled`
-    /// refers to. A tensor takes the axes of the body once, by a line of
-    /// `lines` ahead of the runs.
+    /// The argument that hands every run the operand `index`, held in the place
+    /// `spelled`. A tensor takes the axes of the body once, by a line of `lines`
+    /// ahead of the runs.
     fn given_whole(&self, index: i32, spelled: &String, is_holder: bool, lines: &mut List<String>) -> String {
         if is_holder {
-            return spelled;
+            return `&${spelled}`;
         }
-        lines.push(`let ${self.shared(index)} = renamed(${spelled});`);
+        lines.push(`let ${self.shared(index)} = renamed(&${spelled});`);
         return `&${self.shared(index)}`;
     }
 
@@ -286,7 +286,7 @@ fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
             .set_return_type(`${PARAMS}<${BACKEND_PARAM}>`)
             .add_effect("_")
             .emit(&mut w, &mut |w| w.line(
-                `return ${PARAMS} { ${each(|stage| `${stage}: ${stage}::${PARAMS}::embedded(backend)`)} };`,
+                `return ${PARAMS} { ${each(|stage| `${stage}: ${stage}::${PARAMS}::embedded(&mut backend)`)} };`,
             ));
     });
     w.blank();
@@ -318,7 +318,7 @@ fn emit_run(
         .add_generic(`affine ${BACKEND_PARAM}: Backend`)
         .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
         .add_effect("_");
-    // A reference to each value the entry holds.
+    // The place of each value the entry holds.
     let mut held = HashMap::<String, String>::new();
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
@@ -348,7 +348,7 @@ fn emit_run(
     for let tensor of literals_on_host(&graph, &stages) {
         let ident = names.get(&tensor);
         body.lines.push(`let ${ident} = ${constant_literal(&checked, &tensor)};`);
-        held[tensor] = `&${ident}`;
+        held[tensor] = ident;
     }
     for let [at, stage] of stages.into_iter().enumerate() {
         for let [i, operation] of stage.host.into_iter().enumerate() {
@@ -356,14 +356,14 @@ fn emit_run(
                 let part = parts[body_name(at, i)];
                 body.lines.extend(&mapped_lines(&operation, &mapping, &checked, &held, &names, &part));
                 for let result of operation.results {
-                    held[result] = `&${names.get(&result)}`;
+                    held[result] = names.get(&result);
                 }
                 continue;
             }
             if let Host(Looped(looping)) = operation.op {
                 body.runs(&operation, &looping, &checked, &held, &names, &parts[body_name(at, i)])?;
                 for let result of operation.results {
-                    held[result] = `&${names.get(&result)}`;
+                    held[result] = names.get(&result);
                     body.holds(&result)?;
                 }
                 continue;
@@ -372,16 +372,16 @@ fn emit_run(
             let ident = names.get(&result);
             let call = host_call(&operation, &checked, &held);
             body.lines.push(`let ${ident}: ${host_type(&checked, &result)} = ${call};`);
-            held[result] = `&${ident}`;
+            held[result] = ident;
             body.holds(&result)?;
         }
         let Some(program) = stage.program else {
             continue;
         };
-        let mut given: List<String> = ["backend"];
+        let mut given: List<String> = ["&mut backend"];
         for let vi of &program.graph.inputs {
             let passed = if checked.texts.contains(vi.name) { "outline" } else { "renamed" };
-            given.push(`&${passed}(${held[vi.name]})`);
+            given.push(`&${passed}(&${held[vi.name]})`);
         }
         let part = parts[stage_name(at)];
         body.lines.push(`let ${passed_name(at)} = ${part.call(&given)};`);
@@ -418,14 +418,14 @@ fn emit_run(
     return Result::Ok(());
 }
 
-/// A copy of the value `spelled` refers to, which `checked` holds as `name`. A
+/// A copy of the value in the place `spelled`, which `checked` holds as `name`. A
 /// tensor takes the axes of where it goes. So does a sequence the build knows no
 /// rank of, which is empty.
 fn copied(checked: &Checked, name: &String, spelled: &String) -> String {
     return match checked.holders.get(name) {
         Some({ form: _::Sequence, extents: null, .. }) => "[]",
-        Some(_) => `*${spelled}`,
-        null => `renamed(${spelled})`,
+        Some(_) => spelled,
+        null => `renamed(&${spelled})`,
     };
 }
 
@@ -440,17 +440,17 @@ fn mapped_lines(
     part: &Part,
 ) -> List<String> {
     let run = BodyRun { module: part.module };
-    let count = `(${held[operation.operands[0]]}).len()`;
+    let count = `${held[operation.operands[0]]}.len()`;
     let mut lines: List<String> = [];
-    let mut given: List<String> = ["backend"];
+    let mut given: List<String> = ["&mut backend"];
     for let [i, vi] of mapping.body.inputs.into_iter().enumerate() {
         let operand = operation.operands[i];
         let is_holder = checked.holders.contains_key(operand);
         if is_holder && vi.form matches { _::Tensor } {
             if i > 0 {
-                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
+                lines.push(wado`expect_samples("${operand}", ${held[operand]}.len(), ${count});`);
             }
-            given.push(`&renamed(&(${held[operand]})[${run.number()}])`);
+            given.push(`&renamed(&${held[operand]}[${run.number()}])`);
         } else {
             given.push(run.given_whole(i, &held[operand], is_holder, &mut lines));
         }
@@ -462,7 +462,7 @@ fn mapped_lines(
     lines.push(`    let ${run.returned()} = ${part.call(&given)};`);
     for let [i, result] of operation.results.into_iter().enumerate() {
         let returned = part.returned(&run.returned(), &mapping.body.outputs[i].name);
-        lines.push(`    ${names.get(&result)}.push(renamed(${returned}));`);
+        lines.push(`    ${names.get(&result)}.push(renamed(&${returned}));`);
     }
     lines.push("}");
     return lines;
@@ -548,7 +548,7 @@ impl Body {
         let run = BodyRun { module: part.module };
         let first_kept = 2;
         let first_shared = first_kept + looping.carried;
-        let mut given: List<String> = ["backend", `&scalar_of(${run.number()})`];
+        let mut given: List<String> = ["&mut backend", `&scalar_of(${run.number()})`];
         if looping.reads_condition {
             given.push(`&scalar_of(${run.going()})`);
         }
@@ -572,14 +572,14 @@ impl Body {
 
         let mut asked: List<String> = [];
         if operation.has_operand(0) {
-            asked.push(`${run.number()} < position_of(&renamed(${held[operation.operands[0]]}))`);
+            asked.push(`${run.number()} < position_of(&renamed(&${held[operation.operands[0]]}))`);
         }
         let is_kept = looping.stops || looping.reads_condition;
         if operation.has_operand(1) {
             asked.push(run.going());
         }
         if operation.has_operand(1) || is_kept {
-            let first = if operation.has_operand(1) { `(${held[operation.operands[1]]}).data[0]` } else { "true" };
+            let first = if operation.has_operand(1) { `${held[operation.operands[1]]}.data[0]` } else { "true" };
             self.lines.push(`let ${if is_kept { "mut " } else { "" }}${run.going()} = ${first};`);
         }
         self.lines.push(`let mut ${run.number()}: i64 = 0;`);
@@ -588,7 +588,7 @@ impl Body {
         let mut returned: List<String> = looping.body.outputs.into_iter().map(|vi| vi.name).collect();
         if is_kept {
             let condition = returned.remove(0);
-            self.lines.push(`    ${run.going()} = (${part.returned(&run.returned(), &condition)}).data[0];`);
+            self.lines.push(`    ${run.going()} = ${part.returned(&run.returned(), &condition)}.data[0];`);
         }
         for let [i, value] of returned.into_iter().enumerate() {
             let copy = copied(&part.checked, &value, &part.returned(&run.returned(), &value));
@@ -632,8 +632,8 @@ impl Body {
     }
 }
 
-/// The lines checking that each tensor of `h`, which `spelled` refers to and the
-/// graph names `value`, has the rank and the lengths the graph states. A map
+/// The lines checking that each tensor of `h`, held in the place `spelled` and
+/// named `value` by the graph, has the rank and the lengths the graph states. A map
 /// holds no tensor.
 fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
     let mut axes: List<String> = [];
@@ -646,22 +646,22 @@ fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
             -1;
         });
     }
-    let check = `refuse(input_mismatch(held, ${wado`"${value}"`}, [${axes.join(", ")}], ${stated}));`;
+    let check = `refuse(input_mismatch(&held, ${wado`"${value}"`}, [${axes.join(", ")}], ${stated}));`;
     return match h.form {
         _::Tensor => unreachable(),
-        _::Sequence => [`for let held of ${spelled} { ${check} }`],
-        _::Optional => [`if let Some(held) = ${spelled} { ${check} }`],
-        _::OptionalSequence => [`if let Some(all) = ${spelled} { for let held of all { ${check} } }`],
+        _::Sequence => [`for let held of &${spelled} { ${check} }`],
+        _::Optional => [`if let Some(held) = &${spelled} { ${check} }`],
+        _::OptionalSequence => [`if let Some(all) = &${spelled} { for let held of &all { ${check} } }`],
         Map(_) | Maps(_) => [],
     };
 }
 
-/// The call that computes `operation`, its operands as `held` spells them.
+/// The call that computes `operation`, its operands in the places `held` spells.
 fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, String>) -> String {
     let Host(op) = operation.op else {
         unreachable();
     };
-    let operand = |index: i32| held[operation.operands[index]];
+    let operand = |index: i32| `&${held[operation.operands[index]]}`;
     return match op {
         Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
         Length(at) => `counted_length(${operand(0)}, ${at})`,
@@ -670,7 +670,7 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
             `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
         },
         Image(format) => `image_decoded(${operand(0)}, PixelFormat::${format})`,
-        Texts(text) => text_call(&text, operation.operands.len(), operand),
+        Texts(text) => text_call(&text, &operation.operands.into_iter().map(|name| held[name]).collect()),
         Holders(on) => holder_call(&operation, &on, &checked, &held),
         Maps(on) => map_call(&on, &operand(0)),
         Mapped(_) | Looped(_) => unreachable(),
@@ -697,14 +697,15 @@ fn map_call(op: &MapOp, x: &String) -> String {
 
 /// The call that computes `op`, `operation`'s.
 fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &HashMap<String, String>) -> String {
-    let operand = |index: i32| held[operation.operands[index]];
+    let place = |index: i32| held[operation.operands[index]];
+    let operand = |index: i32| `&${place(index)}`;
     // A position the operation leaves out is `other`.
     let position = |index: i32, other: String| if operation.has_operand(index) {
         `position_of(${operand(index)})`;
     } else {
         other;
     };
-    let value = |index: i32| copied(&checked, &operation.operands[index], &operand(index));
+    let value = |index: i32| copied(&checked, &operation.operands[index], &place(index));
     return match &op {
         _::Listed => {
             let listed: List<String> = (0..<operation.operands.len()).into_iter().map(|i| value(i)).collect();
@@ -717,7 +718,7 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
             `tensors_chunked(${operand(0)}, ${axis}, ${position(1, "1")})`;
         },
         Slices(axis) => `tensors_unstacked(${operand(0)}, ${axis})`,
-        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})`,
+        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `${place(0)}.len() as i64`)})`,
         _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})`,
         At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))`,
         _::Count => `tensor_count(${operand(0)})`,
@@ -737,16 +738,16 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
     };
 }
 
-/// The call that computes `op` over the `count` operands `operand` spells.
-fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
+/// The call that computes `op` over its operands, in the places `operands` spells.
+fn text_call(op: &TextOp, operands: &List<String>) -> String {
     if let Held(held) = &op {
         return `Tensor { data: ${texts(&held.texts)}, extents: [${held.extents.join(", ")}] }`;
     }
-    let x = operand(0);
+    let x = `&${operands[0]}`;
     return match &op {
         Held(_) => unreachable(),
-        _::Join => `texts_joined(${x}, ${operand(1)})`,
-        _::Equal => `texts_equal(${x}, ${operand(1)})`,
+        _::Join => `texts_joined(${x}, &${operands[1]})`,
+        _::Equal => `texts_equal(${x}, &${operands[1]})`,
         Place(keys) => `places_among(${x}, ${key_list(&keys)})`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
@@ -766,7 +767,7 @@ fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
             `texts_tokenized(${x}, TokenRule::${tokens}, ${rows})`;
         },
         _::At => {
-            let held: List<String> = (1..<count).into_iter().map(|i| `(${operand(i)}).data`).collect();
+            let held: List<String> = operands.into_iter().skip(1).map(|place| `${place}.data`).collect();
             `texts_at(${x}, [${held.join(", ")}])`;
         },
         _::Rank => `texts_ranked(${x})`,

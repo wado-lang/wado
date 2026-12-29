@@ -859,8 +859,8 @@ fn forward_lr_cont_to_trailing_operands(atom: &mut MultiAltRule, lr_alts: &mut L
     for let mut a = 0; a < atom.alts.len(); a += 1 {
         forward_lr_cont_to_trailing_operand(&mut atom.alts[a].ops, &mut atom.scan_alts[a].elements, &rule_name);
     }
-    for let mut i = 0; i < lr_alts.len(); i += 1 {
-        forward_lr_cont_to_trailing_operand(&mut lr_alts[i].suffix.ops, &mut lr_alts[i].scan_suffix.elements, &rule_name);
+    for let alt of &mut lr_alts {
+        forward_lr_cont_to_trailing_operand(&mut alt.suffix.ops, &mut alt.scan_suffix.elements, &rule_name);
     }
 }
 

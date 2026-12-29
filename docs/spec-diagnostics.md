@@ -50,8 +50,7 @@ The lints are:
 | [`unused_variables`](#the-unused_variables-lint)           | a variable or parameter nothing reads                                           |
 | [`unused_must_use`](#the-unused_must_use-lint)             | a statement discarding a value of a `#[must_use]` type, such as a `Result`      |
 | [`unused_effects`](#the-unused_effects-lint)               | an entry of a `with` clause that nothing in the body needs                      |
-| [`stale_reference`](#the-stale_reference-lint)             | a read of a `&` that an assignment to its place left behind                     |
-| [`lost_write`](#the-lost_write-lint)                       | a write that a scoped `&mut` may overwrite when it stores back                  |
+| [`stale_reference`](#the-stale_reference-lint)             | a use of a closure or a slice after a write to what it was made from            |
 | [`unportable_import`](#the-unportable_import-lint)         | an import of a module the host the component is built for lacks                 |
 
 ## The `shadowed_name` Lint
@@ -618,26 +617,17 @@ Rationale: [WEP: Effect Edits](./wep-2026-12-05-effect-edits.md).
 
 ## The `stale_reference` Lint
 
-A `&P` of a type replaced on assignment
-[is a copy of the value](./spec-memory.md#-is-the-value), so an assignment to
-the place it was taken from leaves it holding the old value. The
-`stale_reference` lint warns at a read of such a reference after the
-assignment, and names the assignment.
-
-It reports where the compiler is certain: the reference, the assignment and the
-later read are in one body, and the type is known to be replaced on assignment.
-What a callee assigns stays silent. A body generic over the type is checked per
-instance, and the warning names the type argument that made the reference a
-copy: the body reads right for a `struct` and stale for an `i32`, and nothing
-in its source says so.
+The `stale_reference` lint warns at a use of a closure or a slice after a write
+to what it was made from, and names the write. The two and the write are in one
+body: what a callee writes stays silent.
 
 A closure [copies the variables it reads](./spec-functions.md#capture), so the
-lint also warns where a closure bound by a `let` is called or lent after such a
-variable was written. Every write counts, whatever the variable's type: an
-assignment to it or a part of it, a `&mut` of it such as a `&mut self` call
-takes, and a use of a closure that writes it. It warns as well where one call is
-passed both a closure that writes a variable and another that only reads it: the
-callee runs both, and the second keeps the value from before the call.
+lint warns where a closure bound by a `let` is called or lent after such a
+variable was written. Every write counts: an assignment to the variable or a
+part of it, a `&mut` of it such as a `&mut self` call takes, and a use of a
+closure that writes it. It warns as well where one call is passed both a closure
+that writes a variable and another that only reads it: the callee runs both, and
+the second keeps the value from before the call.
 
 <!-- {"fixture":"spec_diagnostics_stale_closure.wado"} -->
 
@@ -656,30 +646,8 @@ taken from. The lint warns where one bound by a `let` is read after a write to
 that sequence, since what it reads then is unspecified. As for a closure, every
 write counts.
 
-It also warns about a read of a place inside the scope of a
-[scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) of it, where one body
-shows both: the read sees the value from before the binding was written. It is
-no error, since a read ahead of any write through the binding is harmless.
-
 The lint is best effort and promises to find nothing, so no program is refused
 over it.
-
-Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
-
-## The `lost_write` Lint
-
-A [scoped `&mut`](./spec-memory.md#mut-lasts-for-a-scope) stores its value back
-when its scope ends, over whatever the place then holds. An assignment the
-compiler can place inside the scope is an error. The `lost_write` lint warns at
-a write it cannot place, which the store may overwrite:
-
-- one a callee makes;
-- one through a reference that may name the same object;
-- one to an element whose index may be the current one;
-- one of two `&mut` arguments of one call whose indexes may agree;
-- one in a closure, which may run inside the scope or after it ends.
-
-It is best effort, as `stale_reference` is.
 
 Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
 

@@ -24,13 +24,13 @@ impl OperatorCase for PackedAttentionCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(&mut backend));
+        return Computed::floats(PackedAttentionGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedAttentionGraph::Params::embedded(cpu);
-        let output = PackedAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PackedAttentionGraph::Params::embedded(&mut cpu);
+        let output = PackedAttentionGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -54,13 +54,13 @@ impl OperatorCase for PackedAttentionScaleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(&mut backend));
+        return Computed::floats(PackedAttentionScaleGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedAttentionScaleGraph::Params::embedded(cpu);
-        let output = PackedAttentionScaleGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PackedAttentionScaleGraph::Params::embedded(&mut cpu);
+        let output = PackedAttentionScaleGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -84,13 +84,13 @@ impl OperatorCase for PackedAttentionAddedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(&mut backend));
+        return Computed::floats(PackedAttentionAddedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedAttentionAddedGraph::Params::embedded(cpu);
-        let output = PackedAttentionAddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PackedAttentionAddedGraph::Params::embedded(&mut cpu);
+        let output = PackedAttentionAddedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -115,10 +115,10 @@ impl OperatorCase for PackedMultiHeadAttentionCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedMultiHeadAttentionGraph::Model::new(PackedMultiHeadAttentionGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(PackedMultiHeadAttentionGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -127,8 +127,8 @@ impl OperatorCase for PackedMultiHeadAttentionCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedMultiHeadAttentionGraph::Params::embedded(cpu);
-        let output = PackedMultiHeadAttentionGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedMultiHeadAttentionGraph::Params::embedded(&mut cpu);
+        let output = PackedMultiHeadAttentionGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -155,10 +155,10 @@ impl OperatorCase for PackedMultiHeadAttentionBiasCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedMultiHeadAttentionBiasGraph::Model::new(
-            PackedMultiHeadAttentionBiasGraph::Params::embedded(backend),
+            PackedMultiHeadAttentionBiasGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedMultiHeadAttentionBiasGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -167,8 +167,8 @@ impl OperatorCase for PackedMultiHeadAttentionBiasCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedMultiHeadAttentionBiasGraph::Params::embedded(cpu);
-        let output = PackedMultiHeadAttentionBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedMultiHeadAttentionBiasGraph::Params::embedded(&mut cpu);
+        let output = PackedMultiHeadAttentionBiasGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -195,10 +195,10 @@ impl OperatorCase for PackedMultiHeadAttentionFillCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedMultiHeadAttentionFillGraph::Model::new(
-            PackedMultiHeadAttentionFillGraph::Params::embedded(backend),
+            PackedMultiHeadAttentionFillGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedMultiHeadAttentionFillGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -207,8 +207,8 @@ impl OperatorCase for PackedMultiHeadAttentionFillCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedMultiHeadAttentionFillGraph::Params::embedded(cpu);
-        let output = PackedMultiHeadAttentionFillGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedMultiHeadAttentionFillGraph::Params::embedded(&mut cpu);
+        let output = PackedMultiHeadAttentionFillGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -235,14 +235,14 @@ impl OperatorCase for PackedMultiHeadAttentionPackedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedMultiHeadAttentionPackedGraph::Model::new(
-            PackedMultiHeadAttentionPackedGraph::Params::embedded(backend),
+            PackedMultiHeadAttentionPackedGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedMultiHeadAttentionPackedGraph::Params::embedded(cpu);
-        let output = PackedMultiHeadAttentionPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = PackedMultiHeadAttentionPackedGraph::Params::embedded(&mut cpu);
+        let output = PackedMultiHeadAttentionPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -266,9 +266,9 @@ impl OperatorCase for VarlenCausalConvCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = VarlenCausalConvGraph::Model::new(VarlenCausalConvGraph::Params::embedded(backend));
+        let mut model = VarlenCausalConvGraph::Model::new(VarlenCausalConvGraph::Params::embedded(&mut backend));
         return Computed::floats(VarlenCausalConvGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -276,9 +276,9 @@ impl OperatorCase for VarlenCausalConvCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvGraph::Params::embedded(cpu);
+        let params = VarlenCausalConvGraph::Params::embedded(&mut cpu);
         let output = VarlenCausalConvGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &params,
@@ -306,9 +306,9 @@ impl OperatorCase for VarlenCausalConvAllCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = VarlenCausalConvAllGraph::Model::new(VarlenCausalConvAllGraph::Params::embedded(backend));
+        let mut model = VarlenCausalConvAllGraph::Model::new(VarlenCausalConvAllGraph::Params::embedded(&mut backend));
         return Computed::floats(VarlenCausalConvAllGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -317,9 +317,9 @@ impl OperatorCase for VarlenCausalConvAllCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvAllGraph::Params::embedded(cpu);
+        let params = VarlenCausalConvAllGraph::Params::embedded(&mut cpu);
         let output = VarlenCausalConvAllGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -348,9 +348,9 @@ impl OperatorCase for VarlenCausalConvStateCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = VarlenCausalConvStateGraph::Model::new(VarlenCausalConvStateGraph::Params::embedded(backend));
+        let mut model = VarlenCausalConvStateGraph::Model::new(VarlenCausalConvStateGraph::Params::embedded(&mut backend));
         return Computed::floats(VarlenCausalConvStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -358,8 +358,8 @@ impl OperatorCase for VarlenCausalConvStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvStateGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+        let params = VarlenCausalConvStateGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
             1,
         )), &params);
         return Computed::floats(cpu.download(&output));
@@ -386,10 +386,10 @@ impl OperatorCase for VarlenCausalConvStateDilatedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvStateDilatedGraph::Model::new(
-            VarlenCausalConvStateDilatedGraph::Params::embedded(backend),
+            VarlenCausalConvStateDilatedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvStateDilatedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -397,8 +397,8 @@ impl OperatorCase for VarlenCausalConvStateDilatedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvStateDilatedGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvStateDilatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvStateDilatedGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvStateDilatedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));

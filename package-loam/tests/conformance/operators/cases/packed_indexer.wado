@@ -25,10 +25,10 @@ impl OperatorCase for PackedSparseAttentionIndexerCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerGraph::Model::new(
-            PackedSparseAttentionIndexerGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -42,8 +42,8 @@ impl OperatorCase for PackedSparseAttentionIndexerCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -72,10 +72,10 @@ impl OperatorCase for PackedSparseAttentionIndexerCountsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerCountsGraph::Model::new(
-            PackedSparseAttentionIndexerCountsGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerCountsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerCountsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -89,8 +89,8 @@ impl OperatorCase for PackedSparseAttentionIndexerCountsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerCountsGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerCountsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerCountsGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerCountsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -119,10 +119,10 @@ impl OperatorCase for PackedSparseAttentionIndexerKeyStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerKeyStateGraph::Model::new(
-            PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerKeyStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -136,8 +136,8 @@ impl OperatorCase for PackedSparseAttentionIndexerKeyStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerKeyStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerKeyStateGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerKeyStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -166,10 +166,10 @@ impl OperatorCase for PackedSparseAttentionIndexerBufferCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerBufferGraph::Model::new(
-            PackedSparseAttentionIndexerBufferGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerBufferGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerBufferGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -183,8 +183,8 @@ impl OperatorCase for PackedSparseAttentionIndexerBufferCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerBufferGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerBufferGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerBufferGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerBufferGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -213,10 +213,10 @@ impl OperatorCase for PackedSparseAttentionIndexerLengthsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerLengthsGraph::Model::new(
-            PackedSparseAttentionIndexerLengthsGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerLengthsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerLengthsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -230,8 +230,8 @@ impl OperatorCase for PackedSparseAttentionIndexerLengthsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerLengthsGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerLengthsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerLengthsGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerLengthsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -260,10 +260,10 @@ impl OperatorCase for PackedSparseAttentionIndexerStateUpdateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerStateUpdateGraph::Model::new(
-            PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerStateUpdateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -277,9 +277,9 @@ impl OperatorCase for PackedSparseAttentionIndexerStateUpdateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerStateUpdateGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerStateUpdateGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -314,10 +314,10 @@ impl OperatorCase for PackedSparseAttentionIndexerStateUpdateInactiveCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerStateUpdateInactiveGraph::Model::new(
-            PackedSparseAttentionIndexerStateUpdateInactiveGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerStateUpdateInactiveGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerStateUpdateInactiveGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -331,9 +331,9 @@ impl OperatorCase for PackedSparseAttentionIndexerStateUpdateInactiveCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerStateUpdateInactiveGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerStateUpdateInactiveGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerStateUpdateInactiveGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -368,10 +368,10 @@ impl OperatorCase for PackedSparseAttentionIndexerStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerStatusGraph::Model::new(
-            PackedSparseAttentionIndexerStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -385,8 +385,8 @@ impl OperatorCase for PackedSparseAttentionIndexerStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerStatusGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerStatusGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerStatusGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerStatusGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -415,10 +415,10 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerRefusedGraph::Model::new(
-            PackedSparseAttentionIndexerRefusedGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerRefusedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerRefusedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -432,8 +432,8 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerRefusedGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerRefusedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerRefusedGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerRefusedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -462,10 +462,10 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedKeyStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerRefusedKeyStateGraph::Model::new(
-            PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerRefusedKeyStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -479,9 +479,9 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedKeyStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerRefusedKeyStateGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerRefusedKeyStateGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -516,10 +516,10 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedLengthsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerRefusedLengthsGraph::Model::new(
-            PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerRefusedLengthsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -533,9 +533,9 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedLengthsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerRefusedLengthsGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerRefusedLengthsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -570,10 +570,10 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerRefusedStatusGraph::Model::new(
-            PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerRefusedStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -587,9 +587,9 @@ impl OperatorCase for PackedSparseAttentionIndexerRefusedStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerRefusedStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerRefusedStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -624,10 +624,10 @@ impl OperatorCase for PackedSparseAttentionIndexerOutOfRangeLengthsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerOutOfRangeLengthsGraph::Model::new(
-            PackedSparseAttentionIndexerOutOfRangeLengthsGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerOutOfRangeLengthsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerOutOfRangeLengthsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -641,9 +641,9 @@ impl OperatorCase for PackedSparseAttentionIndexerOutOfRangeLengthsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerOutOfRangeLengthsGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerOutOfRangeLengthsGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerOutOfRangeLengthsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -678,10 +678,10 @@ impl OperatorCase for PackedSparseAttentionIndexerOutOfRangeStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerOutOfRangeStatusGraph::Model::new(
-            PackedSparseAttentionIndexerOutOfRangeStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerOutOfRangeStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerOutOfRangeStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -695,9 +695,9 @@ impl OperatorCase for PackedSparseAttentionIndexerOutOfRangeStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerOutOfRangeStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerOutOfRangeStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerOutOfRangeStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -732,10 +732,10 @@ impl OperatorCase for PackedSparseAttentionIndexerMismatchedStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerMismatchedStatusGraph::Model::new(
-            PackedSparseAttentionIndexerMismatchedStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerMismatchedStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerMismatchedStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -749,9 +749,9 @@ impl OperatorCase for PackedSparseAttentionIndexerMismatchedStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerMismatchedStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerMismatchedStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerMismatchedStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -786,10 +786,10 @@ impl OperatorCase for PackedSparseAttentionIndexerLateBoundsStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerLateBoundsStatusGraph::Model::new(
-            PackedSparseAttentionIndexerLateBoundsStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerLateBoundsStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerLateBoundsStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -803,9 +803,9 @@ impl OperatorCase for PackedSparseAttentionIndexerLateBoundsStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerLateBoundsStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerLateBoundsStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerLateBoundsStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -840,10 +840,10 @@ impl OperatorCase for PackedSparseAttentionIndexerCrossedBoundsStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerCrossedBoundsStatusGraph::Model::new(
-            PackedSparseAttentionIndexerCrossedBoundsStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerCrossedBoundsStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerCrossedBoundsStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -857,9 +857,9 @@ impl OperatorCase for PackedSparseAttentionIndexerCrossedBoundsStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerCrossedBoundsStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerCrossedBoundsStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerCrossedBoundsStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -894,10 +894,10 @@ impl OperatorCase for PackedSparseAttentionIndexerShortBoundsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerShortBoundsGraph::Model::new(
-            PackedSparseAttentionIndexerShortBoundsGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerShortBoundsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerShortBoundsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -911,9 +911,9 @@ impl OperatorCase for PackedSparseAttentionIndexerShortBoundsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerShortBoundsGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerShortBoundsGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerShortBoundsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -948,10 +948,10 @@ impl OperatorCase for PackedSparseAttentionIndexerShortBoundsStatusCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerShortBoundsStatusGraph::Model::new(
-            PackedSparseAttentionIndexerShortBoundsStatusGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerShortBoundsStatusGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerShortBoundsStatusGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -965,9 +965,9 @@ impl OperatorCase for PackedSparseAttentionIndexerShortBoundsStatusCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerShortBoundsStatusGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerShortBoundsStatusGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerShortBoundsStatusGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -1002,10 +1002,10 @@ impl OperatorCase for PackedSparseAttentionIndexerTokensCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerTokensGraph::Model::new(
-            PackedSparseAttentionIndexerTokensGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerTokensGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerTokensGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -1019,8 +1019,8 @@ impl OperatorCase for PackedSparseAttentionIndexerTokensCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerTokensGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerTokensGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerTokensGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerTokensGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -1049,10 +1049,10 @@ impl OperatorCase for PackedSparseAttentionIndexerPackedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerPackedGraph::Model::new(
-            PackedSparseAttentionIndexerPackedGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerPackedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerPackedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -1065,8 +1065,8 @@ impl OperatorCase for PackedSparseAttentionIndexerPackedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerPackedGraph::Params::embedded(cpu);
-        let output = PackedSparseAttentionIndexerPackedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = PackedSparseAttentionIndexerPackedGraph::Params::embedded(&mut cpu);
+        let output = PackedSparseAttentionIndexerPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -1095,10 +1095,10 @@ impl OperatorCase for PackedSparseAttentionIndexerPackedHalfKeyStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Model::new(
-            PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(backend),
+            PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(PackedSparseAttentionIndexerPackedHalfKeyStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -1111,9 +1111,9 @@ impl OperatorCase for PackedSparseAttentionIndexerPackedHalfKeyStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(cpu);
+        let params = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::Params::embedded(&mut cpu);
         let output = PackedSparseAttentionIndexerPackedHalfKeyStateGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),

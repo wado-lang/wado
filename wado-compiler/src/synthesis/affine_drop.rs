@@ -22,7 +22,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    DROP_GLUE_PREFIX, Receiver, checked_name, drop_glue_name, is_contract_holder, minted_name,
+    DROP_GLUE_PREFIX, Receiver, checked_function_name, drop_glue_name, is_contract_holder,
+    minted_name,
 };
 use crate::package::Package;
 use crate::synthesis::cm_binding::resource_drop_call;
@@ -33,9 +34,9 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    FrameLocals, FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
+    FrameLocals, FunctionRef, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
+    TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
+    TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_ownership::held_elsewhere;
 use crate::tir_place::{
@@ -913,8 +914,6 @@ fn drop_impl_of(func: &TirFunction, tt: &TypeTable) -> Option<DefId> {
 /// Whether lowering copies `func` to each caller, so it owns no parameter: a
 /// trait's clause holder, clauses alone, or a function's `contract` clauses and
 /// a call handing every parameter to its `unchecked` twin, which owns them.
-/// An instance and its twin's are named by their templates, since an instance's
-/// own name spells its type arguments after the twin's suffix.
 fn copied_to_callers(func: &TirFunction) -> bool {
     if is_contract_holder(&func.name) {
         return true;
@@ -929,12 +928,7 @@ fn copied_to_callers(func: &TirFunction) -> bool {
     let TirExprKind::Call { func: callee, .. } = &call.kind else {
         return false;
     };
-    fn template<'n>(name: &'n str, mono: Option<&'n MonomorphInfo>) -> &'n str {
-        mono.map_or(name, |m| &m.generic_name)
-    }
-    let own = template(&func.name, func.monomorph_info.as_ref());
-    let called = template(&callee.name, callee.monomorph_info.as_ref());
-    called != own && checked_name(called) == own
+    checked_function_name(&callee.name).is_some_and(|checked| checked == func.name)
 }
 
 /// Cheap pre-check: does the body produce or bind any affine

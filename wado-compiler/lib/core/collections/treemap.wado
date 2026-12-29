@@ -159,7 +159,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             }
             let mut pos = -1 - found;
             if depth == self.height {
-                self.insert_slot(n, pos, e, &key);
+                self.insert_slot(n, pos, e, key);
                 return -1;
             }
             if self.lens[self.kids[n * NODE_KIDS + pos]] == NODE_CAP {
@@ -192,7 +192,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             n = self.kids[n * NODE_KIDS + pos];
             depth += 1;
         }
-        self.insert_slot(n, self.lens[n], e, &self.log.keys[e]);
+        self.insert_slot(n, self.lens[n], e, self.log.keys[e]);
     }
 
     /// A root, with room for one more entry.
@@ -222,13 +222,13 @@ impl<K: Ord, V> TreeMap<K, V> {
         return -1;
     }
 
-    fn insert_slot(&mut self, n: i32, pos: i32, e: i32, key: &K) {
+    fn insert_slot(&mut self, n: i32, pos: i32, e: i32, key: K) {
         let base = n * NODE_CAP;
         let len = self.lens[n];
-        self.slots.copy_from(base + pos + 1, &self.slots, base + pos, len - pos);
+        self.slots.copy_within(base + pos + 1, base + pos, len - pos);
         builtin::array_move(&mut self.nkeys, base + pos + 1, &self.nkeys, base + pos, len - pos);
         self.slots[base + pos] = e;
-        self.nkeys[base + pos] = key;
+        self.nkeys[base + pos] = move key;
         self.lens[n] = len + 1;
     }
 
@@ -240,21 +240,21 @@ impl<K: Ord, V> TreeMap<K, V> {
         let right = self.new_node();
         let c = self.kids[p * NODE_KIDS + i];
         let cb = c * NODE_CAP;
-        self.slots.copy_from(right * NODE_CAP, &self.slots, cb + half + 1, half);
+        self.slots.copy_within(right * NODE_CAP, cb + half + 1, half);
         builtin::array_move(&mut self.nkeys, right * NODE_CAP, &self.nkeys, cb + half + 1, half);
         if !leaf {
-            self.kids.copy_from(right * NODE_KIDS, &self.kids, c * NODE_KIDS + half + 1, half + 1);
+            self.kids.copy_within(right * NODE_KIDS, c * NODE_KIDS + half + 1, half + 1);
         }
         self.lens[c] = half;
         self.lens[right] = half;
         let pb = p * NODE_CAP;
         let plen = self.lens[p];
-        self.slots.copy_from(pb + i + 1, &self.slots, pb + i, plen - i);
+        self.slots.copy_within(pb + i + 1, pb + i, plen - i);
         builtin::array_move(&mut self.nkeys, pb + i + 1, &self.nkeys, pb + i, plen - i);
         self.slots[pb + i] = self.slots[cb + half];
         builtin::array_move(&mut self.nkeys, pb + i, &self.nkeys, cb + half, 1);
         let kb = p * NODE_KIDS;
-        self.kids.copy_from(kb + i + 2, &self.kids, kb + i + 1, plen - i);
+        self.kids.copy_within(kb + i + 2, kb + i + 1, plen - i);
         self.kids[kb + i + 1] = right;
         self.lens[p] = plen + 1;
     }

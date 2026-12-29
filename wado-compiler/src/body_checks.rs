@@ -1,5 +1,5 @@
 //! The checks every program passes before synthesis: effects, purity, affine
-//! moves, writes and scoped places. They read [`Semantics`] (the AST, its
+//! moves, writes and lends. They read [`Semantics`] (the AST, its
 //! recorded facts, and the TIR of every clean body, dead ones included), so
 //! they see every source function and share their logic with the LSP.
 //!
@@ -9,13 +9,13 @@
 use crate::Lints;
 use crate::affine_move_check::check_affine_moves_semantic;
 use crate::ast::Function;
-use crate::compiler_host::{CompilerHost, Diagnostic, Severity};
+use crate::compiler_host::{CompilerHost, Diagnostic};
 use crate::effect_check::{ReachedEffects, check_semantics};
+use crate::exclusive_lends::exclusive_lend_diagnostics;
 use crate::hashmap::IndexSet;
 use crate::lend_positions::lend_position_diagnostics;
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
-use crate::scoped_places::scoped_place_diagnostics;
 use crate::semantics::Semantics;
 use crate::tir::EffectRows;
 use crate::write_check::check_writes;
@@ -53,23 +53,22 @@ pub(crate) fn check_bodies<H: CompilerHost>(
         let _span = logger.span("effect-check/writes");
         check_writes(sem)
     };
-    let (scoped_errors, scoped_warnings): (Vec<_>, Vec<_>) = {
-        let _span = logger.span("effect-check/scoped_places");
-        scoped_place_diagnostics(sem, lints)
-            .into_iter()
-            .partition(|diag| diag.severity == Severity::Error)
+    let lends = {
+        let _span = logger.span("effect-check/lends");
+        let mut lends = lend_position_diagnostics(sem);
+        lends.extend(exclusive_lend_diagnostics(sem));
+        lends
     };
     let mut errors: Vec<Diagnostic> = writes.into_iter().map(Diagnostic::from).collect();
-    errors.extend(scoped_errors);
+    errors.extend(lends);
     errors.extend(effects.effects.into_iter().map(Diagnostic::from));
     errors.extend(effects.purity.into_iter().map(Diagnostic::from));
     errors.extend(moves.into_iter().map(Diagnostic::from));
-    let mut warnings = scoped_warnings;
-    warnings.extend(lend_position_diagnostics(sem));
-    warnings.extend(effects.unhandled.into_iter().map(Diagnostic::from));
     Findings {
         errors,
-        warnings,
+        warnings: (effects.unhandled.into_iter())
+            .map(Diagnostic::from)
+            .collect(),
         rows: effects.rows,
         reached: effects.reached,
         exported_host_interfaces: effects.exported_host_interfaces,

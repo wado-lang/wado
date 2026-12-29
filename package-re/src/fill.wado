@@ -195,7 +195,8 @@ internal fn mark_by_threads(table: &mut Table, index: i32, lookaround: &Lookarou
         let byte = program.direction.byte_at(text, pos);
         pos += step;
         threads.advance();
-        for let pc of &threads.current {
+        for let i of 0..<threads.current.len() {
+            let pc = threads.current[i];
             if let Byte([lo, hi]) = program.insts[pc] && byte >= lo && byte <= hi {
                 threads.add(&program, &table, pc + 1, pos);
             }

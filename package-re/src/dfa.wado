@@ -411,8 +411,8 @@ impl Dfa {
     /// Starts a thread of each body here, beside `trailing`, the threads of the
     /// bodies that got here.
     fn restart_bodies(&mut self, trailing: &mut List<i32>) {
-        for let body of &self.bodies {
-            self.close(body.from, 0, false, false, &mut trailing);
+        for let i of 0..<self.bodies.len() {
+            self.close(self.bodies[i].from, 0, false, false, &mut trailing);
         }
     }
 

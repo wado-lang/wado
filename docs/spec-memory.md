@@ -1,6 +1,6 @@
 # Memory Model
 
-A value is copied, and a reference shares one. Values are garbage-collected, so
+A value is copied, and `&` lends one. Values are garbage-collected, so
 a program writes no lifetimes and frees nothing. Beside them is linear memory,
 bytes a program reaches by address.
 
@@ -8,9 +8,9 @@ bytes a program reaches by address.
 
 Assignment, parameter passing, and return all perform a deep copy of the value. Primitives, structs, variants, `String`, and `List<T>` all follow this rule.
 
-The copy stops at a reference. A `&T`, wherever it appears, is copied as a reference, and the copy aliases the same value. So a `Slice<T>` or a `StrSlice`, which is a struct holding a reference to its backing array, shares its elements with the value it views. It stops at a [shared cell](#shared-cells) too: a copy of a cell is the same cell. A `&mut T` is not copied at all: it [moves](#writable-references).
+The copy stops at a [shared cell](#shared-cells): a copy of a cell is the same cell. A `Slice<T>` or a `StrSlice` is copied as the view it is, and [shares the storage](./spec-types.md#slice-semantics) of what it views.
 
-A resource is a handle to something the host owns, not a Wado value, so it is never deep-copied. A value of an [affine type](./spec-affine.md) is moved, never copied, and a reference to one names the value itself.
+A resource is a handle to something the host owns, not a Wado value, so it is never deep-copied. A value of an [affine type](./spec-affine.md) is moved, never copied.
 
 <!-- {"fixture":"spec_memory_copy.wado"} -->
 
@@ -23,13 +23,13 @@ b.x = 10;        // does not affect a
 assert a.x == 1;
 ```
 
-In-place mutation through a parameter binding (field writes, method calls, index writes) operates on the callee's local copy and is not visible to the caller. To allow callee-side mutation, pass a reference explicitly:
+In-place mutation through a parameter binding (field writes, method calls, index writes) operates on the callee's local copy and is not visible to the caller. To let the callee write the caller's value, [lend](#lending) it by `&mut`:
 
 <!-- {"fixture":"spec_memory_values.wado"} -->
 
 ```wado
 fn translate(p: &mut Point, dx: i32, dy: i32) {
-    p.x += dx;   // visible to caller (reference)
+    p.x += dx;   // visible to the caller, who lent `p`
     p.y += dy;
 }
 
@@ -40,18 +40,18 @@ test {
 }
 ```
 
-A write must land in storage a variable holds, directly or through a
-reference. A by-value call's result, or any other value no variable holds, is a
-temporary: a write into it would be discarded with it, so it is a compile error.
-`get().a = 1` is refused; `get_mut().a = 1` writes through the `&mut` that
-`get_mut` returns.
+A write must land in storage a variable holds. A by-value call's result, or any
+other value no variable holds, is a temporary: a write into it would be
+discarded with it, so it is a compile error. `get().a = 1` is refused;
+`get_mut().a = 1` writes the place the
+[projection](./spec-functions.md#projections) `get_mut` lends.
 
 These semantics are as-if. A program may rely on the value each expression
 denotes; it may not rely on the number of copies performed to produce it.
 
 A program never chooses where a value lives. There is no stack or heap to pick
 between. A value needs no annotation to outlive its scope, because the garbage
-collector keeps alive every value a reference can reach.
+collector keeps alive every value the program can reach.
 
 A closure that outlives the scope that declared it needs no rule of its own: it
 holds copies of what it captured. How a closure copies is in
@@ -63,327 +63,175 @@ two components never share a value's storage. A resource crosses as a handle
 
 Rationale: [WEP: Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md).
 
-## Reference Types
+## Lending
 
-A reference gives indirect access to a value. Unlike Rust, Wado has no borrow
-checker: the garbage collector keeps every referent alive, so a reference never
-dangles.
+`&place` and `&mut place` lend a place: what they are handed to works on the
+place itself, for as long as the syntax around them says. `&` lends it to be
+read, and `&mut` to be read and written. A lend is no value and has no type of
+its own, so there is nothing to store, no lifetime to write, and no reference
+that could dangle.
 
-### Basic Reference Syntax
+The spelling alone says what happens to a variable:
 
-<!-- {"fixture":"spec_memory_values.wado"} -->
+| Written              | Means                           |
+| -------------------- | ------------------------------- |
+| `f(x)`               | `f` receives a copy             |
+| `f(&x)`, `f(&mut x)` | `f` is lent `x`                 |
+| `f(move x)`          | `f` receives `x`, which is gone |
 
-```wado
-let x = 42;
-let r = &x;           // Immutable reference
-let v = *r;           // Dereference
-assert v == 42;
+### Where a Lend Stands
 
-let mut p = Point { x: 0, y: 0 };
-let mr = &mut p;      // Mutable reference
-mr.x = 10;            // Write through reference
-assert p.x == 10;
-```
+A lend is written where the syntax bounds how long it lasts:
 
-A reference is never null, and there is no arithmetic on it. A reference that
-may be absent is written `Option<&T>`.
+- An argument, for the call. The parameter is declared `&T` or `&mut T`, and its
+  default may be a lend too. A receiver leaves the marker out, and the method's
+  `&self` or `&mut self` says it.
+- The scrutinee of an `if let`, a `while let`, a `match` or a `matches`, for the
+  arm ([Match Ergonomics](./spec-patterns.md#match-ergonomics)). A `let … else`
+  and a destructuring `let` have no arm to end, and take a value.
+- The iterable of a `for`, for the loop
+  ([Semantics](./spec-control-flow.md#semantics)).
+- A handler in a `with`, for its body
+  ([Handlers](./spec-effects.md#handlers)).
+- What a [projection](./spec-functions.md#projections) yields, for the use the
+  caller makes of it. The projection's result is declared `&T` or `&mut T`.
 
-### Reference to Reference
+Anywhere else a `&` is an error, and so is a `&T` in a type: a variable, a
+field, an element, a type argument and a `return` hold values.
 
-References can be nested arbitrarily:
-
-<!-- {"fixture":"spec_memory_values.wado"} -->
-
-```wado
-let x = 42;
-let r = &x;           // &i32
-let rr = &r;          // &&i32
-let val = **rr;       // double dereference
-assert val == 42;
-```
-
-A reference is a value that assignment replaces, as a primitive is. So a write
-through a `&mut &T` makes the variable holding the reference refer elsewhere,
-and leaves the old referent alone:
-
-<!-- {"fixture":"ref_to_ref_rebinds_the_binding.wado"} -->
+<!-- {"fixture":"spec_memory_lend_kept_rejected.wado"} -->
 
 ```wado
-fn retarget(rr: &mut &i32, to: &i32) {
-    *rr = to;
-}
+struct Point { x: i32, y: i32 }
 
-test "a call rebinds the reference it is handed" {
-    let x = builtin::black_box(1);
-    let y = builtin::black_box(2);
-    let mut r = &x;
-    retarget(&mut r, &y);
-    assert *r == 2;
-    assert x == 1;
+export fn run() {
+    let p = Point { x: 1, y: 2 };
+    let r = &p;                      // Error: nothing bounds how long `r` lasts
+    let ps: List<&Point> = [];       // Error: a `&` is no type of its own
+    assert r.x == 1 && ps.is_empty();
 }
 ```
 
-### Automatic Coercion (`&mut` to `&`)
+State that has several holders is a [shared cell](#shared-cells). A closure
+that writes a variable is lent it, which bounds the closure as a lend is
+([Capture](./spec-functions.md#capture)).
 
-Mutable references automatically coerce to immutable references when needed:
+### A Lent Name Is the Place
 
-<!-- {"fixture":"spec_memory_values.wado"} -->
+A name that was lent a place has the place's type. There is no dereference, and
+`*` is no unary operator:
+
+<!-- {"fixture":"spec_memory_lending.wado"} -->
 
 ```wado
-fn read_value(r: &i32) -> i32 {
-    return *r;
+fn bump(n: &mut i32) {
+    n += 1;
+}
+
+fn bump_twice(n: &mut i32) {
+    bump(&mut n);     // lent on
+    bump(&mut n);
+}
+
+fn kept(p: &Point) -> Point {
+    return p;         // a copy
+}
+```
+
+The name is used as the variable it stands for would be, with less allowed:
+
+- Used plainly, it is copied.
+- It is lent on by `&`, and by `&mut` only where it was lent by `&mut`.
+- What was lent by `&` is
+  [not written](./spec-expressions.md#variable-mutability). That ends at a
+  [shared cell](#shared-cells), whose `value` is written whatever reached it.
+- It is [not moved](./spec-affine.md#no-move-out-of-what-is-lent), since it is
+  not the borrower's.
+
+A `&mut` stands where a `&` is taken:
+
+<!-- {"fixture":"spec_memory_lending.wado"} -->
+
+```wado
+fn read_value(n: &i32) -> i32 {
+    return n;
 }
 
 test {
     let mut x = 10;
-    assert read_value(&mut x) == 10;   // OK: &mut i32 coerces to &i32
+    assert read_value(&mut x) == 10;   // a `&mut` stands where a `&` is taken
 }
 ```
 
-### Writable References
+A value no variable holds may be lent, a literal or a call's result. A write to
+it is gone with it.
 
-A `&mut T` is [affine](./spec-affine.md): it moves and is never copied, and so
-is every type holding one. No affine value
-[moves out of a reference](./spec-affine.md#no-move-out-of-a-reference), so a
-`&mut T` is not read out of a `&&mut T`, nor is a struct holding one read out
-of a `&`. With the rule that
-[a `&T` grants reading alone](./spec-expressions.md#variable-mutability),
-nothing a `&T` reaches is written through it.
+These rules are the same for every type. A `&mut` of an `i32` is the variable,
+as a `&mut` of a `struct` is.
 
-That promise ends at a [shared cell](#shared-cells), and so at a closure holding
-one: calling a `&fn(…)` may write the cell.
+### A Place Written While It Is Lent
 
-Where the expected type is `&mut T`, a `&mut T` reached through a writable
-place is reborrowed: the position takes a second reference to the same
-referent, and the original stays usable. So a `&mut` parameter is handed to two
-calls in a row. The positions that state a type are a call's argument, a
-field's value in a struct literal, an element of a tuple or list literal, an
-assigned value, an annotated `let`'s value, a `return`'s value and the receiver
-of a method taking `self`. A scrutinee, the value of a `let` whose pattern
-destructures, and a `for`'s iterable reborrow too, since a pattern or a loop
-reaches through the `&mut` rather than taking it. The `&mut` an `if`, a `match`
-or a block yields is reborrowed where the expression is reborrowed, or where a
-field is read or written through it. A `let` without an annotation takes the
-`&mut` itself, so it is written `let b = move a;`, and `let b: &mut T = a;`
-reborrows it.
+A variable is reached by its name alone, so the source decides what may be done
+with it while a place in it is lent. While it is lent by `&mut`, nothing else
+uses the place, a part of it or what holds it. While it is lent by `&`, nothing
+writes one of them. Breaking the rule is a compile error:
 
-<!-- {"fixture":"mut_ref_affine_reborrow.wado"} -->
+<!-- {"fixture":"spec_memory_lend_exclusive_rejected.wado"} -->
 
 ```wado
-test "a &mut passed where one is expected is lent, not moved" {
-    let mut n = Counter { n: 0 };
-    let r = &mut n;
-    bump(r);
-    bump(r);
-    let mut c = Cursor { at: r };
-    bump_through(&mut c);
-    bump_through(&mut c);
-    assert n.n == 6;
+export fn run() {
+    let mut p = Point { x: 1, y: 2 };
+    add_to(&mut p, &p);              // Error: one place, lent twice
+
+    let mut found = Option::Some(p);
+    if let Some(q) = &mut found {
+        found = null;                // Error: `found` is lent until the arm ends
+        q.x = 1;
+    }
+
+    let mut xs: List<i32> = [1, 2];
+    for let x of &xs {
+        xs.push(x);                  // Error: `xs` is lent until the loop ends
+    }
 }
 ```
 
-A type parameter takes a `&mut F` only where it is declared `affine`; an
-unmarked one is lent a `&F` where that meets its bounds
-([Generic Code](./spec-affine.md#generic-code)).
+- A call's lends start once every argument is evaluated. So `f(&mut x, x)` hands
+  over a copy taken before, while `f(&mut x, &x)` and `f(&x, move x)` are
+  errors.
+- Two fields of one value are apart. Two elements are not, whatever their
+  indexes, since a [projection](./spec-functions.md#projections) is lent the
+  whole collection.
+- A write in an arm's guard to what the arm binds is an error. A guard only
+  tests the arm.
+- Calling or lending a closure uses the variables it is lent, so one call is not
+  lent two closures that write one variable.
 
-Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
-
-### Lending Local Variables
-
-A function whose result is a reference is a
-[projection](./spec-functions.md#projections). It may lend a local variable of
-its own:
-
-<!-- {"fixture":"spec_memory_values.wado"} -->
-
-```wado
-fn make_ref() -> &i32 {
-    let x = 42;
-    yield &x;  // OK in Wado (x is GC-managed and stays alive)
-}
-
-test {
-    let r = &make_ref();
-    assert *r == 42;
-}
-```
-
-### Multiple Mutable References
-
-Wado allows multiple mutable references to the same value:
-
-<!-- {"fixture":"spec_memory_values.wado"} -->
+<!-- {"fixture":"spec_memory_lending.wado"} -->
 
 ```wado
-let mut p = Point { x: 10, y: 0 };
-let r1 = &mut p;
-let r2 = &mut p;  // OK in Wado (no borrow checker)
+let mut line = Line { from: Point { x: 1, y: 2 }, to: Point { x: 3, y: 4 } };
+add_to(&mut line.from, &line.to);  // two fields are apart
+assert line.from.x == 4;
 
-r1.x = 20;
-r2.x = 30;
-assert p.x == 30;
+let mut x = 1;
+set(&mut x, x + 1);                // `x + 1` is evaluated before `x` is lent
+assert x == 2;
 ```
 
-A place may have any number of writers. The one limit is on two
-[scoped `&mut`](#mut-lasts-for-a-scope) of one place in one call.
+A [shared cell](#shared-cells) and a `global` are reached from anywhere, so a
+write may come by a route the source does not show. What happens then is
+unspecified: a read through the lend sees the value from before or after the
+write, a write through it may be lost or may win, and a projection may trap as
+it finishes. No value is ever malformed.
 
-### Reference Retention
+Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
 
-A function may keep a reference parameter past its return: it may store it in a
-global, or write it through a `&mut` parameter the caller still holds. It may
-also lend a place in a parameter's storage. Each is safe, because the
-referent is GC-managed and cannot dangle.
+### Declared Storage
 
-A function with a body declares nothing about what it keeps: that is inferred
-from the body. A function type carries no such declaration, and neither does a
-closure, so a function value is called the same way whatever the function
-keeps. Retention is not an effect either. It grants no authority and no handler
-intercepts it, so it has no place in a `with` clause.
-
-A declaration with no body has nothing to infer from, so it states what it
-keeps with [`#[storage(...)]`](./spec-attributes.md#storage).
-
-Rationale: [WEP: Value Semantics and Reference Retention](./wep-2026-01-12-value-semantics-and-retention.md).
-
-### References to a Value Replaced on Assignment
-
-A primitive, `enum`, `flags`, copyable `variant`, `fn`, `&` reference or
-[shared cell](#shared-cells) is replaced on assignment: it has no storage a
-reference could share, and it is not
-[`RefMut`](./spec-standard-traits.md#dispatch). A `struct`, a tuple, a
-`List` and a `String` are written in place, and a reference to one shares its
-storage.
-
-An affine value is never copied, a `&mut` and an affine `variant` included, so
-a reference to one names its place. A field, tuple element, payload or element
-holding an affine variant is a place of its own, so `&mut` of it is the slot
-itself. Replacing the value through the reference lands in the slot, and
-`opt.take()` on `h.slot` or on `list[i]` leaves `None` there.
-
-#### `&` Is the Value
-
-A `&P` of a type replaced on assignment is a copy of the value, taken where the
-`&` is written. That holds for a local, a field and an element alike. An
-assignment to the place afterwards does not reach the reference, and for a
-`variant` neither does a write to its payload. The lint
-[`stale_reference`](./spec-diagnostics.md#the-stale_reference-lint) warns about
-a read the assignment left behind.
-
-A generic body that holds a `&T` across an assignment to its place therefore
-answers by the kind of `T`: it reads the new value of a `struct` and the old
-value of an `i32`.
-
-#### `&mut` Lasts for a Scope
-
-A `&mut P` of a type replaced on assignment is taken only where the syntax
-fixes the point its value goes back to the place:
-
-- A call argument or a receiver: `f(&mut place)`, `place.take()`. The value is
-  copied in before the call and copied out after it.
-- The scrutinee of a pattern: `if let Some(p) = &mut place { … }`. A binding of
-  such a type holds the value for the arm, and the arm's end rebuilds what was
-  matched around it and stores that back
-  ([Match Ergonomics](./spec-patterns.md#match-ergonomics)).
-- A `for let v of &mut xs`, where one turn of the loop is the scope
-  ([Semantics](./spec-control-flow.md#semantics) says which operands).
-
-Binding one to a variable, storing one in a value and returning one are compile
-errors. A closure naming a scope's binding is lent it, so it
-[cannot be kept](./spec-functions.md#capture) either. A destructuring `let` and a `let … else`
-bind variables with no arm to end, so such a binding under a `&mut` scrutinee
-is an error too. State that outlives a scope is a [shared cell](#shared-cells).
-The rule is by type alone: a local, a field and an element take the same
-`&mut`.
-
-A generic body that only uses a `p: &mut T` takes every `T`. One that binds,
-stores or returns a `&mut T` needs `T: RefMut`. A `&mut self` method called on
-a reference field reaches the referent, so it takes no `&mut` of the field.
-
-A scope stores back at every exit, whether or not its binding was written: its
-end, a `return`, a `break`, a `continue` and a `?`. A trap is no exit: it
-stores nothing back, as it runs no [drop](./spec-affine.md#drop). So a write to
-the place by another route inside the scope is overwritten, and a read of the
-place there sees the value from before the binding was written.
-
-Where the loss is certain it is a compile error:
-
-- An assignment inside the scope, in the same body, to the scope's place, to a
-  place holding it or to a part of it.
-- A second scoped `&mut` of the same place in one call: `f(&mut x, &mut x)` has
-  two stores to one place and no order between them.
-- A `&mut` lend of `xs` or of a place holding it, as a `&mut self` receiver or
-  a `&mut` argument, or an assignment to it, inside `for let v of &mut xs`. It
-  may change the length, and the turn's store would land on another element.
-- A write in an arm's guard to a binding the arm holds. A guard only tests the
-  arm, and one that fails leaves the next arm matching what the place held.
-
-A generic body's scope stores back only for an instance replaced on
-assignment: one written in place holds the place's own object.
-
-A write the compiler cannot place warns under the lint
-[`lost_write`](./spec-diagnostics.md#the-lost_write-lint), and the read warns
-under `stale_reference`.
-
-Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
-
-### Reference Identity
-
-`==` and `!=` on two references compare the values they point to, as in Rust
-(see [Eq](./spec-standard-traits.md#eq---equality)). The prelude function
-`ref_eq(a: &T, b: &T) -> bool` compares identity instead: whether the two
-references point to one place. A place is where a value is stored: a variable,
-a field, an element.
-
-Identity is guaranteed in one direction only. Two references to one place are
-always `ref_eq` where its type is written in place or is affine: `&x` taken
-twice of one variable, or a reference and a copy of it. References to distinct
-places may also be `ref_eq`, because the copies value semantics promise are
-as-if: the implementation may store equal content once, by eliding a copy or by
-interning a constant `String` or `List`. Whether it does is
-[unspecified](./spec-overview.md#behavior-classes), so a `ref_eq` that is true
-only by such sharing is unpredictable. Java's `==` on strings behaves the same
-way.
-
-<!-- {"fixture": "spec_memory_ref_identity.wado"} -->
-
-```wado
-let mut xs: List<i32> = [1, 2, 3];
-let ys: List<i32> = [1, 2, 3];
-let zs = xs;
-assert &xs == &ys;              // equal values
-assert ref_eq(&xs, &xs);        // always
-ref_eq(&xs, &ys);               // false or true: the two may be stored once
-ref_eq(&xs, &zs);               // false or true: the copy may be elided
-```
-
-A `&` of a type replaced on assignment
-[is a copy of the value](#-is-the-value), so two such references are two
-places:
-
-<!-- {"fixture": "spec_memory_ref_identity.wado"} -->
-
-```wado
-let r = &xs[0];
-xs[0] = 9;
-assert *r == 1;
-ref_eq(&xs[0], &xs[0]);         // false or true: each `&` takes its own copy
-```
-
-An affine variant is the exception: its slot is a place, as
-[the previous section](#references-to-a-value-replaced-on-assignment) states.
-
-A closure's identity stays unobservable. `ref_eq` takes references only, and a
-`&` of a closure is a copy of it, as of any value replaced on assignment:
-
-<!-- {"fixture": "spec_memory_ref_identity.wado"} -->
-
-```wado
-let f = || 1;
-let g = f;
-ref_eq(&f, &f);                 // false or true: each `&` takes its own copy
-ref_eq(&f, &g);                 // false or true: two places holding one closure
-assert f() == g();
-```
+What a function with a body does with what it is lent is read from the body. A
+declaration with no body states it with
+[`#[storage(...)]`](./spec-attributes.md#storage).
 
 ## Shared Cells
 
@@ -428,9 +276,10 @@ A cell is `Default` where `T` is, and `${c:?}` writes what it holds, as
 
 Two cells have no `==` and no order, which could compare the cells or what they
 hold. The program says which: `a.value == b.value` compares what they hold, and
-`ref_eq(&a, &b)` asks whether they are one cell, whatever holds the `&`s. As for
-[any two references](#reference-identity), one cell is always `ref_eq`, and
-two cells may be.
+`ref_eq(&a, &b)` asks whether they are one cell. One cell is always `ref_eq`. Two
+cells may be, since the implementation may store equal content once: whether it
+does is [unspecified](./spec-overview.md#behavior-classes). `ref_eq` takes cells
+and nothing else, since only a cell has an identity.
 
 <!-- {"fixture": "shared_cell.wado"} -->
 
@@ -466,8 +315,8 @@ A method receiver is `&self`, `&mut self` or `self`:
 
 ```wado
 impl Point {
-    fn sum(&self) -> i32 { return self.x + self.y; }  // OK: immutable reference
-    fn reset(&mut self) { self.x = 0; self.y = 0; }   // OK: mutable reference
+    fn sum(&self) -> i32 { return self.x + self.y; }  // lent the receiver
+    fn reset(&mut self) { self.x = 0; self.y = 0; }   // lent it to be written
 }
 
 test {
@@ -478,8 +327,7 @@ test {
 }
 ```
 
-A by-value `self` is passed as any parameter is: copied, or [moved](./spec-affine.md#moves) when it is affine. `Option<i32>::unwrap` leaves its binding usable, and so does an iterator adapter: `it.take(2)` takes a copy of `it` and leaves `it` where it was. `(&mut it).take(2)` advances `it` itself, since a `&mut` to an iterator [is an iterator](./spec-standard-traits.md#iterator---core-iteration-trait).
-
+A by-value `self` is passed as any parameter is: copied, or [moved](./spec-affine.md#moves) when it is affine. `Option<i32>::unwrap` leaves its binding usable, and so does an iterator adapter: `it.take(2)` takes a copy of `it` and leaves `it` where it was.
 Every value of `Point` is copyable, so a by-value `self` on it copies the receiver at every call. The declaration warns ([`self_by_value`](./spec-diagnostics.md#the-self_by_value-lint)):
 
 <!-- {"fixture":"spec_memory_self_by_value.wado"} -->
@@ -496,7 +344,7 @@ export fn run() {
 }
 ```
 
-Called on a `&` to a copyable value, a by-value `self` takes a copy of what the reference points to:
+Called on a name that was lent a copyable value, by `&` or by `&mut`, a by-value `self` takes a copy as any plain use does:
 
 <!-- {"fixture":"self_by_value_through_reference_copies.wado"} -->
 
@@ -505,32 +353,14 @@ fn head(r: &Option<i32>) -> i32 {
     return r.unwrap();
 }
 
-test "the receiver is copied out of a shared reference" {
+test "the receiver is copied out of what was lent" {
     let o = Option::Some(1);
     assert head(&o) == 1;
     assert o matches { Some(1) };
 }
 ```
 
-Where a trait is implemented for the reference itself, the method called on a reference is that impl's, and its `self` is the reference. A blanket impl over a reference (`impl<T: Bound> Tr for &mut T`) answers a by-value `self` this way and leaves `&self` and `&mut self` methods to the referent.
-
-Otherwise a by-value `self` is not called on a `&mut`, nor on a reference to one at any depth (`&&mut T`): the call would act on a copy, where `&mut` says the caller meant the value itself. That is a compile error (`RECEIVER_MISMATCH`), and a written `*` asks for the copy.
-
-<!-- {"fixture":"self_by_value_through_dereference.wado"} -->
-
-```wado
-fn or_zero(o: &mut Option<i32>) -> i32 {
-    return (*o).unwrap_or(0);
-}
-
-test "a dereferenced receiver is copied" {
-    let mut o = Option::Some(1);
-    assert or_zero(&mut o) == 1;
-    assert o matches { Some(1) };
-}
-```
-
-An affine value is not read out of either reference: the call would [move it out](./spec-affine.md#no-move-out-of-a-reference).
+An affine value has no copy to take: the call would [move it out](./spec-affine.md#no-move-out-of-what-is-lent).
 
 Every impl of a trait's method takes the receiver the trait declares.
 
