@@ -102,8 +102,8 @@ edit nothing until this review is posted in the chat:
 2. The same for the description's first sentence.
 3. The sentences cut because they tell the session's story, or because a reader
    would skip them.
-4. Each of the user's decisions, and the sentence that states it. Reread the
-   user's messages to find them.
+4. Each of the user's decisions, and the sentence that states it with its
+   reason. Reread the user's messages to find them.
 
 ## Just before opening
 
@@ -119,10 +119,10 @@ reaches included, and the fuel benchmarks.
 ## After opening
 
 Read the title and description back with `gh pr view <N>`, after opening the
-PR and after each edit of either. Read what GitHub holds, not the draft: a
-reused `--body-file` posts whatever it last held. Check the text against this
-branch's diff and the user's decisions, later ones included, and correct a
-mismatch with `gh pr edit <N>`.
+PR, after each edit of either and after each later decision of the user. Read
+what GitHub holds, not the draft: a reused `--body-file` posts whatever it last
+held. Check the text against this branch's diff and the user's decisions, and
+correct a mismatch with `gh pr edit <N>`.
 
 Subscribe to the PR with `subscribe_pr_activity`. Handle every event it
 delivers; skipping one is a decision you state.
