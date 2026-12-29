@@ -64,8 +64,8 @@ of the output `X` before it: the checksum of `X` then `out`. -/
 theorem extend_from (fmt : Fmt) (X : ByteArray) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : Nat)
     (hp : bytes.block.ptr = Int32.ofNat P) (hs : s + out.size < 2 ^ 31) (hF1 : max out.size 256 < F)
     (hF2 : out.size / 16 + 2049 ≤ F) (mem : Mem) (hm : Holds (P + s) out 0 out.size mem) :
-    ∃ c, «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat s) (Int32.ofNat out.size) mem F =
-      .ok (chkOf fmt (X ++ out), { mem with cells := c }) := by
+    «core:deflate/extend_checksum» fmt (chkOf fmt X) bytes (Int32.ofNat s) (Int32.ofNat out.size) mem F =
+      .ok (chkOf fmt (X ++ out), mem) := by
   have hh := holds_placed hm
   cases fmt with
   | Raw => rfl
@@ -104,7 +104,7 @@ theorem extend_from (fmt : Fmt) (X : ByteArray) (bytes : Lin) (P s : Nat) (out :
 theorem chkOf_empty (fmt : Fmt) : chkOf fmt .empty = initChk fmt := by cases fmt <;> rfl
 
 /-- `extend_checksum` over the `out` a member wrote at `s`, from the checksum
-the member started from: the member's checksum, the cells aside. -/
+the member started from: the member's checksum. -/
 theorem extend_eq (fmt : Fmt) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : Nat)
     (hp : bytes.block.ptr = Int32.ofNat P) (hs : s + out.size < 2 ^ 31) (hF1 : max out.size 256 < F)
     (hF2 : out.size / 16 + 2049 ≤ F) (mem : Mem) (hm : Holds (P + s) out 0 out.size mem) :

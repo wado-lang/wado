@@ -458,11 +458,6 @@ def Cont (st : St) (Q : Nat) (mem : Mem) (pos b : Nat) : OB → Bool → Dec Uni
       (st.fixed = true → ∀ m, Words Q (lt.words 1) m → Words Q dt.dwords m → FixedTabs st st Q m) ∧
       k = (Zlib.Resume.codesRest lt.huff dt.huff >>= fun _ => afterB lb)
 
-/-- The tables read no cell. -/
-theorem Cont.recells {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
-    (c : Array Int) (h : Cont st Q mem pos b blk lb k) : Cont st Q { mem with cells := c } pos b blk lb k := by
-  cases blk <;> exact h
-
 /-- Where a stop on short input leaves the stream: its state `st`, as `Base`
 says and with the fixed tables where it says so, holds the bits from `pos`,
 the output is `out`, and on the input followed by any more, `run0` ends as the
@@ -472,13 +467,6 @@ def Stop (data : ByteArray) (a w : Nat) (run0 : Run) (Q : Nat) (st : St) (blk : 
   ∃ pos b k, st = seekIn st data a pos b ∧ Base st data a Q ∧ (st.fixed = true → FixedTabs st st Q mem) ∧
     FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ Cont st Q mem pos b blk lb k ∧
     ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
-
-/-- A stop reads no cell. -/
-theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
-    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
-    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
-  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
-  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
 
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
 still the state's, at a `Stop` where the input ran out; or at the byte boundary
