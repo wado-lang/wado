@@ -76,6 +76,20 @@ pub fn wado_in(dir: &Path) -> assert_cmd::Command {
     wado_process(dir).into()
 }
 
+/// Runs `git` in `dir`, committing as nobody in particular.
+pub fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?} failed");
+}
+
 pub use wado_host::sync::current_thread_runtime;
 
 /// A package `acme:{name}` at version 0.1.0 in `dir`, whose `wado.toml` goes

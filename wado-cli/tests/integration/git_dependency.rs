@@ -12,20 +12,7 @@ use std::process::Command;
 
 use wado_manifest::dependency::git_lock_id;
 
-use crate::common::{wado_in, write_app, write_library, write_package};
-
-fn git(dir: &Path, args: &[&str]) {
-    let status = Command::new("git")
-        .current_dir(dir)
-        .args(args)
-        .env("GIT_AUTHOR_NAME", "t")
-        .env("GIT_AUTHOR_EMAIL", "t@t")
-        .env("GIT_COMMITTER_NAME", "t")
-        .env("GIT_COMMITTER_EMAIL", "t@t")
-        .status()
-        .unwrap();
-    assert!(status.success(), "git {args:?} failed");
-}
+use crate::common::{git, wado_in, write_app, write_library, write_package};
 
 #[test]
 fn git_dependency_resolves_fetches_and_runs() {

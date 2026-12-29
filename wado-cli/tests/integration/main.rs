@@ -9,6 +9,7 @@
 
 mod common;
 
+mod affected;
 mod cli;
 mod cli_parse;
 mod coverage;

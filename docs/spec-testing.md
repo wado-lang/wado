@@ -297,6 +297,37 @@ arguments name are reported as one run, whichever packages they belong to.
 - A file argument is tested as given. `[test].exclude` and `[test].include` do
   not apply to it, and it compiles on its own whatever imports it.
 
+### What a Change Reaches
+
+`wado test --since <revision>` keeps, of the files a run would test, those in a
+package that a change reaches. The run must be in a
+[workspace](./spec-packages.md#workspaces) and in a git checkout.
+
+The change is every file that differs from the commit where the branch parted
+from `<revision>`. It includes what the working tree holds uncommitted, and
+untracked files git does not ignore.
+
+A change reaches a package under the workspace, a member or not, when:
+
+- A file of the package changed.
+- The package depends on one the change reaches, by a path source in any of its
+  dependency tables or by an [inline source](./spec-packages.md#inline-sources).
+- The `wado-workspace.toml` or the `wado.lock` of a workspace above the package
+  changed.
+- The package depends on a single file, or on a package that is gone. No
+  manifest says what lies behind either, so any change reaches it.
+
+A path [stays in its package](./spec-modules.md#paths-stay-in-their-package), so
+these cover everything the package's sources name. A file in no package may name
+any file, so any change reaches it.
+
+Two things that decide a test are not followed. One is a file outside the
+package that the test opens as it runs. The other is the `wado` binary, with the
+standard library it carries. After a change to either, run without `--since`.
+
+`wado workspace affected --since <revision>` prints the packages the change
+reaches, one per line, each as its path from the workspace's directory.
+
 ### The Directory a Test Reads
 
 A test reaches the filesystem through one preopened directory, `.`, which is the

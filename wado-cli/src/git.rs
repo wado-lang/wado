@@ -651,6 +651,42 @@ pub(crate) fn ignores(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// The files of `checkout` that differ from the commit where `HEAD` parted from
+/// `revision`, each relative to `checkout`: committed since, edited or deleted
+/// in the working tree, or untracked and not ignored.
+pub(crate) fn changed_since(checkout: &Path, revision: &str) -> Result<Vec<PathBuf>, String> {
+    let ask = |args: &[&str]| {
+        run_git(Some(checkout), args).map_err(|e| {
+            let reason = match e {
+                // What `run_git` calls any failure of git's, though none of
+                // these commands reaches a network.
+                ProviderError::NetworkError { message, .. } => message,
+                other => other.to_string(),
+            };
+            format!("cannot tell what changed since {revision}: {reason}")
+        })
+    };
+    let commit = format!("{revision}^{{commit}}");
+    let commit = ask(&["rev-parse", "--verify", "--end-of-options", &commit])?;
+    let parted = ask(&["merge-base", commit.trim(), "HEAD"]).map_err(|e| {
+        format!("{e}\n{revision} and HEAD share no commit here; a shallow clone may lack it")
+    })?;
+    let changed = ask(&[
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--no-relative",
+        "-z",
+        parted.trim(),
+    ])?;
+    let untracked = ask(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+    Ok(changed
+        .split_terminator('\0')
+        .chain(untracked.split_terminator('\0'))
+        .map(PathBuf::from)
+        .collect())
+}
+
 /// [`run_git`] for a command that reaches `remote` over the network.
 fn run_git_remote(
     remote: &str,

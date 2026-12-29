@@ -6,6 +6,7 @@
     clippy::needless_pass_by_value
 )]
 
+mod affected;
 pub mod args;
 mod batch_yields;
 pub mod build;
