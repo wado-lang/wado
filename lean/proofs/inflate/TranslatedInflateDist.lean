@@ -6,9 +6,9 @@ import TranslatedInflateDecode
 Section 3.2.7 lets a distance code be empty, or hold one code of one bit.
 `inflate_table` builds a one-bit root table for either, whose entries the
 other bit, or both, mark invalid. `small_lookup` says what the table gives for
-any bits, and that the spec's `Huffman.decode` reads no symbol where the table
-gives the invalid entry; `ddecode_in_returns` and `dfast_decode` say the same of
-the two decoders that read a distance table, complete or not.
+any bits, and that the spec's `Huffman.decode` fails with `invalidCode` where
+the table gives the invalid entry; `ddecode_in_returns` and `dfast_decode` say
+the same of the two decoders that read a distance table, complete or not.
 -/
 
 open Wado Translated Zlib Zlib.Canonical TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun
@@ -55,6 +55,14 @@ theorem Complete.dist {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array U
     have := (one_left _ a b).2; have := h.hzero; omega
   simp only [distWords, distRoot, show offOf (cntOf la lo n) 16 ≠ 0 by omega, hno, ↓reduceIte, and_self]
 
+/-- A complete code fails only where the input ends. -/
+theorem Complete.fails {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16}
+    (h : Complete ct R0 la lo n wa0) (data : ByteArray) (w : Nat) (s : Zlib.State) (e : Zlib.Error)
+    (st : Zlib.State) (herr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ s = .error e st) :
+    e = .truncated :=
+  decode_fails (lensOf la lo n) (by rw [← h.hzero]; exact lft_congr _ _ 15 (fun k a _ => blCount_eq la lo n k a))
+    data s e st herr
+
 theorem Small.root {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : Small la lo n wa0) (R0 : Nat) :
     distRoot R0 (cntOf la lo n) = 1 := by
   rcases h.2.2.2 with h0 | ⟨hone, hc1⟩
@@ -65,8 +73,8 @@ theorem lsb_one (data : ByteArray) (pos : Nat) : lsb data pos 1 = bitAt data pos
   simp [lsb]
 
 /-- What a table of one-bit codes gives for the bits `v`: the entry of the
-symbol the spec reads from `v`'s first bit, or the invalid entry where the spec
-reads none. -/
+symbol the spec reads from `v`'s first bit, or the invalid entry where that bit
+is an unused code, on which the spec fails with `invalidCode`. -/
 theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : Small la lo n wa0)
     (t : Table) (Q ts v F : Nat) (H : Mem → Prop)
     (hH : ∀ mem, H mem → Words Q (distWords R0 ts la lo n wa0) mem) (hp : t.block.ptr = Int32.ofNat Q)
@@ -76,12 +84,16 @@ theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) ∧
       Returns F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat (decEnt 2 1 1 s), Int32.ofNat 1) H) ∨
-    ((∀ (input out : ByteArray) (pos w x : Nat) (st : Zlib.State), lsb input pos 1 = v % 2 →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st) ∧
+    ((∀ (input out : ByteArray) (pos w : Nat), lsb input pos 1 = v % 2 → pos / 8 < input.size →
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .error .invalidCode ⟨pos + 1, out⟩) ∧
       Returns F («core:deflate/decode_entry» t (Int32.ofNat ts) (Int32.ofNat 1) (UInt64.ofNat v))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
   obtain ⟨hn, h32, hw, h0 | ⟨hone, hc1⟩⟩ := h
-  · refine .inr ⟨fun input out pos w x st _ => empty_decodes la lo n ((down_zero_iff _).2 h0) input out pos w x st,
+  · have hz : ∀ L, 1 ≤ L → L ≤ 15 → blCount (lensOf la lo n) L = 0 := fun L a b => by
+      rw [blCount_eq la lo n L a]
+      exact (down_spec _ 15).2 L (by rw [(down_zero_iff _).2 h0]; omega) b
+    refine .inr ⟨fun input out pos w _ hin =>
+        decode_dead _ (fun l a b => hz l (by omega) b) input pos out (by rw [hz 1 (by decide) (by decide)]; omega) hin,
       decode_entry_root t Q ts 1 v F _ H hH hp (by decide) hv 64 1 0 ?_ (.inr (by decide)) (by decide) (by decide)
         (by decide)⟩
     have : v % 2 ^ 1 < 2 := by simpa using Nat.mod_lt v (show 0 < 2 by decide)
@@ -89,7 +101,8 @@ theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     by_cases e : ts + v % 2 ^ 1 = ts + 1
     · simp only [e, ↓reduceIte, invalid]
     · simp only [show ts + v % 2 ^ 1 = ts by omega, ↓reduceIte, ite_self, invalid]
-  · obtain ⟨s, hs, hLs, htab, hdec0, hdec1⟩ := one_decodes la lo n R0 ts wa0 hn hw hone hc1
+  · obtain ⟨s, hs, hLs, htab, hdec0⟩ := one_decodes la lo n R0 ts wa0 hn hw hone hc1
+    have hz := (one_facts _ hone hc1).1
     have hf : ∀ j, distWords R0 ts la lo n wa0 j = if j = ts + 1 then some invalid else tabOf 2 R0 ts la lo n wa0 j := by
       intro j; simp only [distWords, hone, hc1, Nat.one_ne_zero, and_self, ↓reduceIte]
     by_cases hb : v % 2 = 0
@@ -98,14 +111,16 @@ theorem small_lookup {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
       have := decode_entry_root t Q ts 1 v F _ H hH hp (by decide) hv _ 1 _
         (by rw [hf, show ts + v % 2 ^ 1 = ts by simpa using hb]; simpa using htab) ho ho2 (by decide) hval
       simpa [decEnt] using this
-    · refine .inr ⟨fun input out pos w x st hl => hdec1 input out pos w x st (by rw [← lsb_one, hl]; omega), ?_⟩
+    · refine .inr ⟨fun input out pos w hl hin => decode_dead _
+          (fun l a b => by rw [blCount_eq la lo n l (by omega)]; exact hz l (by omega) b) input pos out
+          (by rw [blCount_eq la lo n 1 (by decide), hc1, ← lsb_one, hl]; omega) hin, ?_⟩
       exact decode_entry_root t Q ts 1 v F _ H hH hp (by decide) hv 64 1 0
         (by rw [hf, show ts + v % 2 ^ 1 = ts + 1 by simp; omega]; simp only [↓reduceIte, invalid]) (.inr (by decide))
         (by decide) (by decide) (by decide)
 
 /-- `inflate_fast`'s lookup from `m` bits of the buffer, at least 15: the
-entry of the symbol the spec reads there, or the invalid entry where it reads
-none. -/
+entry of the symbol the spec reads there, or the invalid entry where the spec
+fails on the first bit with `invalidCode`. -/
 theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
     (codes : Table) (data : ByteArray) (Q ts p m F w : Nat) (out : ByteArray) (H : Mem → Prop)
     (hH : ∀ mem, H mem → Words Q (distWords R0 ts la lo n wa0) mem) (hq : codes.block.ptr = Int32.ofNat Q)
@@ -116,7 +131,7 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s),
           Int32.ofNat (lensOf la lo n)[s]!) H) ∨
-    ((∀ x st, (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ ≠ .ok x st) ∧
+    ((Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨p, out⟩ = .error .invalidCode ⟨p + 1, out⟩ ∧
       Returns F («core:deflate/decode_entry» codes (Int32.ofNat ts) (Int32.ofNat (distRoot R0 (cntOf la lo n)))
           (UInt64.ofNat (lsb data p m)))
         (Int32.ofNat invalid, Int32.ofNat 1) H) := by
@@ -133,11 +148,12 @@ theorem dfast_decode {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UI
     · refine .inl ⟨s, hsn, by omega, by omega, ?_, ?_⟩ <;> rw [hL]
       · exact hdec data out p w h1 (by omega)
       · exact hy
-    · exact .inr ⟨fun x st => hno data out p w x st h1, hy⟩
+    · exact .inr ⟨hno data out p w h1 (by omega), hy⟩
 
 /-- `decode` over a distance table, on a piece of the input from byte `a`:
 where the spec reads a symbol, its entry and the cursor past its code; where
-the spec reads none, an error or the invalid entry. -/
+the input ends first, `TruncatedDeflateData`; where the spec reads an unused
+code, the invalid entry. -/
 theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16} (h : DistOk R0 la lo n wa0)
     (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P Q a ts pos b F w : Nat) (out : ByteArray)
     (H : Mem → Prop)
@@ -151,19 +167,17 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
         r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
           seekIn st data a (pos + (lensOf la lo n)[s]!)
             (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))) ∧
-      ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok s st') →
-        r.1 = .Err .TruncatedDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
+      (∀ e st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .error e st' →
+        (e = .truncated ∧ r.1 = .Err .TruncatedDeflateData) ∨
+          (e = .invalidCode ∧ r.1 = .Ok (Int32.ofNat invalid))) ∧
       ∃ p c, r.2 = seekIn st data a p c := by
   rcases h with hc | hs
   · obtain ⟨hW, hR⟩ := hc.dist ts
     simp only [hW] at hH
     rw [hR]
     refine ⟨_, decode_in_returns hc st data input P Q a ts pos b F w out H hH hp hq he hlo hf hF, fun s st' hok => ?_,
-      fun hno => ?_, ?_⟩
+      fun e st' herr => .inl ⟨hc.fails data w _ e st' herr, by rw [herr]⟩, ?_⟩
     · rw [hok]
-    · cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
-      | ok s st' => exact absurd hr (hno s st')
-      | error e _ => exact .inl rfl
     · split <;> exact ⟨_, _, rfl⟩
   rw [hs.root R0]
   have hHi := fun mem hm => (hH mem hm).1
@@ -174,14 +188,15 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
       (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat 1) H ∧
       ((∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧ ent = decEnt 2 1 1 s ∧ (1 ≤ m → pos / 8 < data.size →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩)) ∨
-       (ent = invalid ∧ (1 ≤ m → ∀ x st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok x st'))) := by
+       (ent = invalid ∧ (1 ≤ m → pos / 8 < data.size →
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = .error .invalidCode ⟨pos + 1, out⟩))) := by
     intro m hfm
     have hl : 1 ≤ m → lsb data pos 1 = lsb data pos m % 2 := fun h1 => by
       simpa using (lsb_mod data pos 1 m h1).symm
     rcases small_lookup hs st.codes Q ts (lsb data pos m) F H hHw hq (lsb_lt_pow data pos m 64 hfm.2.2.2) with
       ⟨s, hsn, hL, hdec, hy⟩ | ⟨hno, hy⟩
     · exact ⟨_, hy, .inl ⟨s, hsn, hL, rfl, fun h1 hin => hdec data out pos w (hl h1) hin⟩⟩
-    · exact ⟨_, hy, .inr ⟨rfl, fun h1 x st' => hno data out pos w x st' (hl h1)⟩⟩
+    · exact ⟨_, hy, .inr ⟨rfl, fun h1 hin => hno data out pos w (hl h1) hin⟩⟩
   have pass := fun m ret (hfm : FitsIn data a pos m) (hm : b ≤ m) ent
       (hy : Returns F («core:deflate/decode_entry» st.codes (Int32.ofNat ts)
       (Int32.ofNat 1) (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat 1) H) =>
@@ -196,8 +211,13 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
     have := pass 0 default ⟨hs31, ha, hw, hb⟩ (Nat.le_refl _) ent hy
     simp only [show ¬ 1 ≤ 0 by decide, show ¬ pos + (0 + 1) ≤ data.size * 8 by omega, ↓reduceIte] at this
     refine ⟨_, Returns.bind (loop_leaves (H := H) _ _ (fun _ => (seekIn st data a pos 0, default)) 0 F 1 _ rfl (by omega)
-      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Returns.pure _ _ _), fun s st' hok => ?_, fun _ => .inl rfl,
-      _, _, rfl⟩
+      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Returns.pure _ _ _), fun s st' hok => ?_,
+      fun e st' herr => .inl ⟨?_, rfl⟩, _, _, rfl⟩
+    rotate_left
+    · rw [show (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ = _ from
+        go_trunc _ 1 0 0 0 data ⟨pos, out⟩ (by decide) (by show ¬ pos / 8 < data.size; omega)] at herr
+      cases herr
+      rfl
     obtain ⟨-, hL1, -, -, -, hin'⟩ := decode_sound _ data pos out s st' hok
     omega
   obtain ⟨k, m, hk, hm1, hfm, hmb⟩ : ∃ k m, k ≤ 1 ∧ 1 ≤ m ∧ FitsIn data a pos m ∧ m = b + 8 * k ∧
@@ -211,7 +231,7 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
   simp only [hm1, ↓reduceIte] at hdone
   refine ⟨_, Returns.bind (loop_leaves (H := H) _ _ (fun i => (seekIn st data a pos (b + 8 * i), default)) k F 1
     (seekIn st data a (pos + 1) (m - 1), .Ok (Int32.ofNat ent)) (by simp) (by omega) (fun i hi => ?_)
-    (by rw [← hmb]; exact hdone)) (Returns.pure _ _ _), fun s st' hok => ?_, fun hno => ?_, _, _, rfl⟩
+    (by rw [← hmb]; exact hdone)) (Returns.pure _ _ _), fun s st' hok => ?_, fun e st' herr => ?_, _, _, rfl⟩
   · have hb0 := hkb (by omega)
     subst hb0
     obtain ⟨e0, hy0, -⟩ := entry 0 ⟨hs31, ha, hw, hb⟩
@@ -223,9 +243,13 @@ theorem ddecode_in_returns {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Ar
   · rcases hent with ⟨s', -, hL', rfl, hdec⟩ | ⟨-, hno⟩
     · obtain ⟨rfl, -⟩ := EStateM.Result.ok.inj ((hdec hm1 (by omega)).symm.trans hok)
       simp only [hL', show b + 8 * ((1 - b + 7) / 8) - 1 = m - 1 by omega]
-    · exact absurd hok (hno hm1 s st')
-  · rcases hent with ⟨s', -, -, -, hdec⟩ | ⟨rfl, -⟩
-    · exact absurd (hdec hm1 (by omega)) (hno _ _)
-    · exact .inr rfl
+    · rw [hno hm1 (by omega)] at hok
+      cases hok
+  · rcases hent with ⟨s', -, -, -, hdec⟩ | ⟨rfl, hno⟩
+    · rw [hdec hm1 (by omega)] at herr
+      cases herr
+    · rw [hno hm1 (by omega)] at herr
+      cases herr
+      exact .inr ⟨rfl, rfl⟩
 
 end TranslatedInflateDecode

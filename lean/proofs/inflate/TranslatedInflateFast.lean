@@ -428,7 +428,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   rotate_left
   · refine Reaches.bind_returns hdy (fun _ h => h) ?_
     cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
-    | ok r st' => exact absurd hdd (hno r st')
+    | ok r st' => exact absurd (hno.symm.trans hdd) (by intro h; cases h)
     | error e _ =>
       rw [Dec.bind_run, hdd]
       simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
