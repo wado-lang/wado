@@ -6,8 +6,8 @@
 #   exit 1      conflicts: the merged tree's OID, then one path per line
 #   any other   the check itself failed
 #
-# GitHub runs no custom merge driver, so it refuses a conflict in a recorded
-# baseline that the driver `mise run setup-git` configures would hide. The `-c`
+# GitHub runs no custom merge driver, so it refuses a conflict in a regenerated
+# file that the driver `mise run setup-git` configures would hide. The `-c`
 # replaces that driver with git's own text merge.
 set -e -o pipefail
 
