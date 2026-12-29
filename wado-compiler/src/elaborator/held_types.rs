@@ -139,54 +139,34 @@ impl<'a> HeldTypes<'a> {
                 work.push(part);
                 false
             });
-            let head = match table.get(id) {
-                ResolvedType::Primitive(primitive) => Head::Primitive(*primitive),
-                ResolvedType::Struct {
-                    def: StructDef::Anon(shape),
-                    ..
-                } => {
-                    let fields = table.anon_struct_fields(*shape);
-                    work.extend(fields.iter().map(|(_, ty)| *ty));
-                    continue;
+            let ty = table.get(id);
+            if let ResolvedType::AssocTypeProjection {
+                owning_trait,
+                assoc_name,
+                ..
+            } = ty
+            {
+                let names = self.projected.entry(*owning_trait).or_default();
+                if names.insert(assoc_name.clone()) {
+                    work.extend(self.bound_as(*owning_trait, assoc_name));
                 }
-                ResolvedType::AssocTypeProjection {
-                    owning_trait,
-                    assoc_name,
-                    ..
-                } => {
-                    let names = self.projected.entry(*owning_trait).or_default();
-                    if names.insert(assoc_name.clone()) {
-                        work.extend(self.bound_as(*owning_trait, assoc_name));
-                    }
-                    continue;
-                }
-                ResolvedType::Newtype { def, base_type, .. } => {
-                    work.push(*base_type);
-                    Head::Decl(*def)
-                }
-                ResolvedType::Struct {
-                    def: StructDef::Decl(def),
-                    ..
-                }
-                | ResolvedType::Variant { def, .. }
-                | ResolvedType::Enum { def }
-                | ResolvedType::Flags { def }
-                | ResolvedType::Resource { def, .. } => Head::Decl(*def),
-                ResolvedType::Unit
-                | ResolvedType::Never
-                | ResolvedType::Ref(_)
-                | ResolvedType::MutRef(_)
-                | ResolvedType::Function { .. }
-                | ResolvedType::TypeParam { .. }
-                | ResolvedType::InferVar(_)
-                | ResolvedType::TypePack { .. }
-                | ResolvedType::PackVar { .. }
-                | ResolvedType::PackElement { .. }
-                | ResolvedType::AssocParam(_)
-                | ResolvedType::Tuple(_)
-                | ResolvedType::BuiltinArray(_)
-                | ResolvedType::Unknown
-                | ResolvedType::Error => continue,
+            } else if let ResolvedType::Newtype { base_type, .. } = ty {
+                work.push(*base_type);
+            } else if let ResolvedType::Struct {
+                def: StructDef::Anon(shape),
+                ..
+            } = ty
+            {
+                let fields = table.anon_struct_fields(*shape);
+                work.extend(fields.iter().map(|(_, ty)| *ty));
+            }
+            let head = if let ResolvedType::Primitive(primitive) = ty {
+                Some(Head::Primitive(*primitive))
+            } else {
+                table.nominal_def(id).map(Head::Decl)
+            };
+            let Some(head) = head else {
+                continue;
             };
             if !self.heads.insert(head) {
                 continue;
