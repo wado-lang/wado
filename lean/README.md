@@ -231,8 +231,8 @@ toolchain that the libraries the task builds import, those included.
   what is left holds a whole window. `Keeps.prepend` states it as an equation.
   `blocks_grows`: a run ends, failing or not, with the output it started from
   and more. `Steps.Closed P` says `bind` keeps `P`, and `pure`, `throw` and
-  each step that reads or writes the state have it, and `Closed.blocks`, `Closed.rest` and
-  `Closed.codesRest` carry it to every run.
+  each step that reads or writes the state have it, and `Closed.blocks`,
+  `Closed.rest` and `Closed.codesRest` carry it to every run.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
