@@ -341,6 +341,90 @@ impl OperatorCase for GreedySearchInitCase {
     }
 }
 
+use SamplingGraph from "../Sampling.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SamplingCase {
+}
+
+impl OperatorCase for SamplingCase {
+    fn oracle() -> String {
+        return #include_str("../Sampling.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SamplingGraph::Model::new(SamplingGraph::Params::embedded(backend));
+        return Computed::ints(SamplingGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SamplingCase::computed(cpu, inputs);
+    }
+}
+
+use SamplingCustomGraph from "../SamplingCustom.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SamplingCustomCase {
+}
+
+impl OperatorCase for SamplingCustomCase {
+    fn oracle() -> String {
+        return #include_str("../SamplingCustom.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SamplingCustomGraph::Model::new(SamplingCustomGraph::Params::embedded(backend));
+        return Computed::ints(SamplingCustomGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SamplingCustomCase::computed(cpu, inputs);
+    }
+}
+
+use SamplingWeighedGraph from "../SamplingWeighed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SamplingWeighedCase {
+}
+
+impl OperatorCase for SamplingWeighedCase {
+    fn oracle() -> String {
+        return #include_str("../SamplingWeighed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SamplingWeighedGraph::Model::new(SamplingWeighedGraph::Params::embedded(backend));
+        return Computed::ints(SamplingWeighedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return SamplingWeighedCase::computed(cpu, inputs);
+    }
+}
+
 use BeamSearchDefaultsGraph from "../BeamSearchDefaults.onnx"
     with {
         type: "onnx",

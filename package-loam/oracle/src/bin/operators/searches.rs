@@ -3,7 +3,7 @@
 use loam_oracle::model::{Attr, Dim, FLOAT, INT32, INT64, node, value_info};
 
 use super::recurrence::region;
-use super::{Spec, T, encoded_searches, floats, i, int64, integers, ints, named, to};
+use super::{Spec, T, encoded_searches, f, floats, i, int64, integers, ints, named, to};
 
 /// How many tokens the decoder scores.
 pub(super) const VOCABULARY: i64 = 6;
@@ -14,6 +14,7 @@ const PAD: i64 = 0;
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     greedy_searches(add);
+    samplings(add);
     beam_searches(add);
     encoded_searches::cases(add);
 }
@@ -202,6 +203,52 @@ fn padded(spec: Spec) -> Spec {
         ("Along", int64(&[], &[1])),
     ];
     spec.by(&inits, nodes)
+}
+
+/// `Sampling` whose `top_p` leaves one token to draw, so that each is settled.
+fn samplings(add: &mut impl FnMut(&str, Spec)) {
+    let most = ("most", whole(&[1], &[9]));
+    let mut one_left =
+        |name: &str, rest: &str, more: &[(&'static str, T)], attrs: &[(&'static str, Attr)]| {
+            let spec = Asked {
+                op: "com.microsoft.Sampling",
+                seed: 2,
+                prompt: PROMPTS,
+                rest,
+                held: &[std::slice::from_ref(&most), more].concat(),
+                attrs: &[&[("top_p", f(0.01))], attrs].concat(),
+                at: 0,
+            };
+            add(name, padded(spec.spec()));
+        };
+    one_left("Sampling", "most", &[], &[]);
+    one_left(
+        "SamplingCustom",
+        "most",
+        &[],
+        &[
+            ("custom", i(1)),
+            ("min_tokens_to_keep", i(3)),
+            ("temperature", f(0.5)),
+        ],
+    );
+    one_left(
+        "SamplingWeighed",
+        "most least penalty barred _ mask _ own",
+        &[
+            ("least", whole(&[1], &[7])),
+            ("penalty", floats(&[1], &[1.7])),
+            ("barred", whole(&[6], &[1, 1, 0, 1, 1, 1])),
+            ("mask", whole(&[2, 3], &[0, 1, 1, 1, 0, 1])),
+            ("own", whole(&[1], &[3])),
+        ],
+        &[
+            ("min_tokens_to_keep", i(1)),
+            ("model_type", i(0)),
+            ("no_repeat_ngram_size", i(2)),
+            ("vocab_size", i(6)),
+        ],
+    );
 }
 
 fn greedy_searches(add: &mut impl FnMut(&str, Spec)) {

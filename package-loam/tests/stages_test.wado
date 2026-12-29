@@ -254,3 +254,20 @@ test "RemovePadding takes a count for each sequence" {
     ).unwrap_err();
     assert refused.contains("axis 0 of N must be axis 0 of X"), refused;
 }
+
+test "a node that draws random numbers is refused in a body whose runs nothing numbers" {
+    let refused = checked(
+        `g (seq(float[4]) S) => (seq(float[4]) Y) {
+        Y = SequenceMap<body = each (float[4] x) => (float[4] y) { y = RandomUniformLike(x) }>(S)
+    }`,
+    ).unwrap_err();
+    assert refused.contains("its body draws random numbers, and nothing numbers its runs"), refused;
+}
+
+test "a graph takes a seed where a node that draws states none" {
+    let entry = |graph: String| generated(&checked(graph).unwrap()).unwrap();
+    let drawing = entry("g (float[4] X) => (float[4] Y) { Y = RandomUniformLike(X) }");
+    assert drawing.contains("seed: u64 = DEFAULT_SEED"), drawing;
+    let stating = entry("g (float[4] X) => (float[4] Y) { Y = RandomUniformLike<seed = 1.0>(X) }");
+    assert !stating.contains("seed: u64"), stating;
+}

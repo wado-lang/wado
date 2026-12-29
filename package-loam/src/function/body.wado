@@ -855,8 +855,12 @@ impl FunctionBody {
         ]);
     }
 
-    /// The lists `parts` name, one after another.
+    /// The lists `parts` name, one after another. A scalar has no extents to
+    /// name, and `Concat` reads at least one operand.
     internal fn joined(&mut self, parts: List<String>) -> String {
+        if parts.is_empty() {
+            return self.ints([]);
+        }
         return self.node(_::Concat, parts, [int_holder("axis", 0)]);
     }
 
@@ -1366,6 +1370,12 @@ impl FunctionBody {
     /// The bits of `given`, read as `element`, which is as wide.
     internal fn bit_cast(&mut self, given: &String, element: ElementKind) -> String {
         return self.node(_::BitCast, [*given], [int_holder("to", element.number())]);
+    }
+
+    /// `x`, an int64, moved right by `by` bits, its sign in those it leaves.
+    internal fn shifted_right(&mut self, x: &String, by: i64) -> String {
+        let direction = string_holder("direction", "RIGHT");
+        return self.node(_::BitShift, [*x, self.whole(by)], [direction]);
     }
 
     /// The first `count` powers of `radix`, a list, from the zeroth.

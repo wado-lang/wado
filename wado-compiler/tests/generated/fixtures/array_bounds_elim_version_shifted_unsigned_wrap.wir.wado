@@ -74,21 +74,20 @@ global global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj
 fn "./array_bounds_elim_version_shifted_unsigned_wrap.wado/$cm_export__run"() {
     let c: u32;
     let ob: u32;
+    let total: i32;
     let n: u32;
     let len: u32;
     let i: u32;
     len = black_box(8);
     ob = black_box(-1);
     n = black_box(1);
+    total = 0;
     c = 0;
     if (ob <=u len) & (n <=u (len - ob)) {
         b1: block {
             l2: loop {
                 break_if b1 (builtin::i64_extend_i32_u(c) + 3_i64) >= builtin::i64_extend_i32_u(n);
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + c));
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1)));
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1)));
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1)));
+                total = (((total + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + c)) + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1))) + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1))) + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + local.tee c(c + 1));
                 c = c + 1;
                 continue l2;
             };
@@ -96,7 +95,7 @@ fn "./array_bounds_elim_version_shifted_unsigned_wrap.wado/$cm_export__run"() {
         b3: block {
             l4: loop {
                 break_if b3 c >=u n;
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + c));
+                total = total + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, ob + c);
                 c = c + 1;
                 continue l4;
             };
@@ -110,7 +109,7 @@ fn "./array_bounds_elim_version_shifted_unsigned_wrap.wado/$cm_export__run"() {
                     "core:rt/panic"(array.new_data<u8>("out of range"), 12);
                     unreachable;
                 }
-                drop(builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, i));
+                total = total + builtin::array_get_value<i32>(global:./array_bounds_elim_version_shifted_unsigned_wrap.wado::$const_obj_0, i);
                 c = c + 1;
                 continue l6;
             };

@@ -56,6 +56,7 @@ use cases from "wado-lang:loam/src/runtime/graph_cases.wado";
 use { deviation } from "wado-lang:loam/src/runtime/compare.wado";
 use { decoded_tokens, requests_apart, samplers, stepped_tokens, tokens_apart } from "./decoded.wado";
 use { experts_apart } from "./held_experts.wado";
+use { draws_apart } from "./random_draws.wado";
 use gated from "./gated.onnxtext"
     with {
         type: "onnxtext",
@@ -713,6 +714,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // `compute` begins a pass, so it runs where no earlier pass's tensor is read.
     for let [pass, off] of experts_apart(&mut gpu, 2).into_iter().enumerate() {
         println(`compiled experts held by half, pass ${pass} ${off}`);
+    }
+    for let [kind, off] of draws_apart(&mut gpu) {
+        println(`random numbers, ${kind} ${off}`);
     }
 
     // A graph in f16 keeps a matrix bf16 would round as f16s, two to a word:

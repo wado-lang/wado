@@ -48,6 +48,18 @@ test "GreedySearch reads the prompt by a decoder of its own" {
     agrees_on_cpu::<cases::GreedySearchInitCase>();
 }
 
+test "Sampling of one token left to draw" {
+    agrees_on_cpu::<cases::SamplingCase>();
+}
+
+test "Sampling by custom logic keeps no least count" {
+    agrees_on_cpu::<cases::SamplingCustomCase>();
+}
+
+test "Sampling weighs and bars tokens as a search does" {
+    agrees_on_cpu::<cases::SamplingWeighedCase>();
+}
+
 test "GreedySearch of a length the run is given" {
     agrees_on_cpu::<cases::GreedySearchFedCase>();
 }
