@@ -79,7 +79,8 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
     -- The pass rewinds to the symbol's start, where `Rel` holds.
     have hk1 : st' = _ := hk.1
     exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, ⟨by rw [hk1], hk.2⟩,
-      ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩, fun _ => ⟨pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
+      ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩,
+      fun _ => ⟨pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
   | ok ended st' =>
     obtain ⟨pos', out'⟩ := st'
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym

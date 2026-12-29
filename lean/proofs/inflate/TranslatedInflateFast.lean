@@ -152,7 +152,8 @@ theorem Rel.succ (h : Rel lt dt data w R s0 pos out) :
   exact ⟨f, hlt, hf⟩
 
 theorem Rel.next (h : Rel lt dt data w R s0 pos out) {st : Zlib.State}
-    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok false st) : Rel lt dt data w R s0 st.pos st.out := by
+    (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok false st) :
+    Rel lt dt data w R s0 st.pos st.out := by
   obtain ⟨f, hlt, hf⟩ := h.succ
   have := symbol_moves lt.lens dt.lens data w pos out false st hs
   rw [codes_symbol, hs] at hf
@@ -641,8 +642,8 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
             ⟨P, B, cap, hb, hc, by omega, hcB, hB31,
               Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hmvb, hO'⟩, hR.next hsym, rfl⟩
         · obtain ⟨x, rfl, hx, hx1, hO'⟩ := hq.2 (by omega)
-          exact ⟨_, bytes', out, hx, nofun, (hR.next hsym).full (by simp only; omega), hx1, P, B, cap, hb, hc, by omega, hcB,
-            hB31, hB4, hmvb, hO'⟩
+          exact ⟨_, bytes', out, hx, nofun, (hR.next hsym).full (by simp only; omega), hx1, P, B, cap, hb, hc,
+            by omega, hcB, hB31, hB4, hmvb, hO'⟩
       | true =>
         rw [hsym] at hq
         obtain ⟨rfl, c', m', hb', rfl, hO'⟩ := hq

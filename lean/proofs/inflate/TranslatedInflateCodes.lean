@@ -157,14 +157,6 @@ bit buffer, and the output `o` as it was. -/
 def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
   x.1 = { st with next := x.1.next, hold := x.1.hold, bits := x.1.bits } ∧ x.2 = o
 
-theorem Kept.codes {st : TranslatedInflateBits.State} {o : Output} {x : TranslatedInflateBits.State × Output}
-    (h : Kept st o x) : x.1.codes = st.codes :=
-  congrArg (·.codes) h.1
-
-theorem Kept.moved {st : TranslatedInflateBits.State} {o : Output} {x : TranslatedInflateBits.State × Output}
-    (h : Kept st o x) : x.1.«$moved» = st.«$moved» :=
-  congrArg (·.«$moved») h.1
-
 /-- What `inflate_symbol` leaves, by what the spec's `symbol` does, on the
 piece from byte `a`. -/
 def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (s mx P cap : Nat)

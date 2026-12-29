@@ -489,12 +489,10 @@ theorem codes_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
     subst hst
     exact ok_tail hR hn hp hfin (by rw [hspec]; exact hok) hB hf'' hlo'' hb'' hs'' mem (OutG.imp hO (hK mem))
   | Err e =>
-    obtain ⟨he, bytes'', out'', hk, hO, -⟩ := hq
-    have hc := hk.codes
-    have hm := hk.moved
-    obtain ⟨-, rfl⟩ := hk
+    obtain ⟨he, bytes'', out'', ⟨hk, rfl⟩, hO, -⟩ := hq
     simp only [tailC]
-    exact ⟨_, _, rfl, done_err (fun _ h => h.1) st' (hc.trans hB.hc) (hm.trans hB.hm) bytes'' out''
+    exact ⟨_, _, rfl, done_err (fun _ h => h.1) st' ((congrArg (·.codes) hk).trans hB.hc)
+      ((congrArg (·.«$moved») hk).trans hB.hm) bytes'' out''
       .Coded _ e (errOk_stage hR hn hp (by rw [hspec]; exact he)) hO⟩
 
 /-- A fixed block's codes stage and the pass's tail, from the tables
