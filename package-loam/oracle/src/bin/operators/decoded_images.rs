@@ -6,10 +6,11 @@ use loam_oracle::model::{FLOAT, INT64, Node, UINT8, node};
 use super::{Spec, floats, int64, ints, s, to};
 
 /// ONNX's own test image, its rows of 32 pixels, and files that hold it.
-const CHECKERBOARD: &str = include_str!("../../../../tests/images/checkerboard.rgb.hex");
-const BMP: &str = include_str!("../../../../tests/images/checkerboard.bmp.hex");
-const PNG: &str = include_str!("../../../../tests/images/checkerboard.png.hex");
-const PNM: &str = include_str!("../../../../tests/images/checkerboard.pnm.hex");
+const CHECKERBOARD: &str =
+    include_str!("../../../../../package-imager/tests/images/checkerboard.rgb.hex");
+const BMP: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.bmp.hex");
+const PNG: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.png.hex");
+const PNM: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.pnm.hex");
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let rgb = bytes(CHECKERBOARD);
