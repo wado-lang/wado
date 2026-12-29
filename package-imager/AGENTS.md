@@ -13,9 +13,10 @@ Imager decodes image files into memory, and encodes PNG. The
 - No file may make a decoder panic. A file that breaks its format, or is of a
   kind that is not supported, is an `ImageError`. An assertion or a contract
   states only what the package's own code owes.
-- A header may state any size. Allocate what it states only once the file is
-  seen to hold it, or a compressed form of it, and within the most pixels an
-  image has.
+- A header may state any size. Check what it states against the caller's limit
+  before allocating it, the image and everything else whose size the header
+  sets, and give `TooLarge` past it. After a change to what a decoder holds in
+  memory, decode an image of `DEFAULT_MAX_BYTES` and see that it fits.
 - A decoder writes each sample through `to_sample`, so it answers in 8 and in 16
   bits.
 - The rules come from the specification each module names, and a comment quotes

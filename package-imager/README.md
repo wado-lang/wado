@@ -76,5 +76,20 @@ function instead.
 - `Unsupported`: the file is of a kind that Imager does not decode, which the
   error names.
 
-An image that does not fit in memory traps. A few bytes can hold a blank image of
-up to 268 million pixels, so give a file you do not trust a memory of its own.
+- `TooLarge`: the image takes more bytes than the caller allows, or has more than
+  268 million pixels.
+
+## Size limit
+
+A few bytes can hold a blank image of any size, so every decoder takes a limit,
+`decode::<u8>(&file, max_bytes)`. It refuses a larger image by its header, before
+it makes anything of that size.
+
+`max_bytes` counts the samples of the image: width times height times channels,
+and twice that for `u16`. The default, `DEFAULT_MAX_BYTES`, is 256 MiB. What the
+file holds and the image leaves out counts as well where it is decoded, such as a
+component of no color, or the part of a tile outside the image.
+
+A decoder takes several times the bytes of the image while it runs. An image at
+the default limit fits in the 4 GiB that wasmtime gives a heap. State a lower
+limit where the host gives less, or it traps.

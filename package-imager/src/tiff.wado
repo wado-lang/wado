@@ -5,7 +5,7 @@
 //! opacity is kept.
 
 use { Format, decode } from "core:deflate";
-use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
+use { Color, FREE_SAMPLES, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 global IMAGE_WIDTH: i32 = 256;
@@ -33,12 +33,10 @@ global SAMPLE_FORMAT: i32 = 339;
 global ASSOCIATED_ALPHA: i64 = 1;
 global UNASSOCIATED_ALPHA: i64 = 2;
 
-/// The image of `file`, whose numbers are in `order`.
-internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder) -> Result<Image<S>, ImageError> {
+/// The image of `file`, whose numbers are in `order`, of `limit` samples at most.
+internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64) -> Result<Image<S>, ImageError> {
     let directory = Directory::first(file, order).ok_or(ImageError::Malformed)?;
-    let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?).ok_or(
-        ImageError::Malformed,
-    )?;
+    let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::<S>::read(&directory, layout.depth)?;
     // How many samples of a pixel its color takes. "By convention, extra
@@ -54,33 +52,43 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder) -> Result<I
     if layout.samples <= taken[taken.len() - 1] {
         return malformed();
     }
+    let is_gray = colors matches { _::Gray | _::Inverted };
+    let color = Color::of(is_gray, opacity matches { Some(_) });
+    area.check(color.channels(), limit)?;
     // The planes follow one another, each in as many pieces as the image.
     let covering = layout.across * layout.down;
     let mut unpacked: List<ByteList> = [];
     let planes: List<i32> = if layout.is_planar { taken } else { [0] };
+    // A tile may be larger than the image, and a pixel have samples that the
+    // image leaves out.
+    let pixels = if layout.is_tiled { covering as i64 * layout.size.pixels() as i64 } else { area.pixels() as i64 };
+    if pixels * (planes.len() * layout.interleaved()) as i64 > i64::max(limit, FREE_SAMPLES) {
+        return Result::Err(ImageError::TooLarge);
+    }
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
             unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count)?);
         }
     }
-    let is_gray = colors matches { _::Gray | _::Inverted };
-    let mut image = Image::<S>::over(area, Color::of(is_gray, opacity matches { Some(_) }));
+    let mut image = Image::<S>::over(area, color);
     let alpha_channel = image.color.channels() - 1;
     let most = (1 as i64 << layout.depth as i64) - 1;
-    for let [i, bytes] of unpacked.into_iter().enumerate() {
+    // By place, as `enumerate` copies what it walks.
+    for let i of 0..<unpacked.len() {
+        let bytes = &unpacked[i];
         let [plane, place] = [i / covering, i % covering];
         let [left, top] = [
             place % layout.across * layout.size.width(),
             place / layout.across * layout.size.height(),
         ];
         for let row of 0..<i32::min(layout.size.height(), area.height() - top) {
-            let numbers = layout.row(&bytes, row, order);
+            let numbers = layout.row(bytes, row, order);
             for let column of 0..<i32::min(layout.size.width(), area.width() - left) {
                 let to = image.index_of(left + column, top + row);
                 for let c of if layout.is_planar { plane..<plane + 1 } else { 0..<taken.len() } {
                     let from = if layout.is_planar { 0 } else { taken[c] };
-                    let number = numbers[column * layout.interleaved() + from];
+                    let number = numbers[column * layout.interleaved() + from] as i64;
                     if c == color_samples {
                         image.samples[to + alpha_channel] = to_sample::<S>(number, most);
                         continue;
@@ -196,12 +204,12 @@ impl Layout {
             return unsupported("a TIFF of more than 8 bytes a pixel");
         }
         let is_tiled = directory.entry(TILE_WIDTH) matches { Some(_) };
-        let size = (if is_tiled {
-            Area::of(directory.number(TILE_WIDTH, 0)?, directory.number(TILE_LENGTH, 0)?);
+        let size = if is_tiled {
+            Area::of(directory.number(TILE_WIDTH, 0)?, directory.number(TILE_LENGTH, 0)?)?;
         } else {
             let rows = directory.number(ROWS_PER_STRIP, area.height() as i64)?;
-            Area::of(area.width() as i64, i64::min(rows, area.height() as i64));
-        }).ok_or(ImageError::Malformed)?;
+            Area::of(area.width() as i64, i64::min(rows, area.height() as i64))?;
+        };
         let across = area.width().div_ceil(size.width());
         let down = area.height().div_ceil(size.height());
         let offsets = directory.numbers(if is_tiled { TILE_OFFSETS } else { STRIP_OFFSETS }, [])?;
@@ -244,22 +252,22 @@ impl Layout {
     }
 
     /// The samples of row `row` of a piece whose bytes are `bytes`.
-    fn row(&self, bytes: &ByteList, row: i32, order: ByteOrder) -> List<i64> {
+    fn row(&self, bytes: &ByteList, row: i32, order: ByteOrder) -> List<u16> {
         let from = row * self.row_bytes() as i32;
         let given = bytes.as_byte_slice();
         let step = self.interleaved();
-        let mut numbers = List::<i64>::with_capacity(self.size.width() * step);
+        let mut numbers = List::<u16>::with_capacity(self.size.width() * step);
         for let i of 0..<self.size.width() * step {
             let mut number = if self.depth == 16 {
-                order.number(&given, from + i * 2, 2);
+                order.number(&given, from + i * 2, 2) as i32;
             } else {
-                packed_number(&given, from, i, self.depth) as i64;
+                packed_number(&given, from, i, self.depth);
             };
             // "we can completely ignore the "overflow" bits".
             if self.is_predicted && i >= step {
-                number = number + numbers[i - step] & (1 as i64 << self.depth as i64) - 1;
+                number = number + numbers[i - step] as i32 & (1 << self.depth) - 1;
             }
-            numbers.push(number);
+            numbers.push(number as u16);
         }
         return numbers;
     }

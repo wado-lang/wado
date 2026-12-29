@@ -3,28 +3,32 @@
 //! number: "alpha in bits 31..24, red in bits 23..16, green in bits 15..8, and
 //! blue in bits 7..0".
 
-use { Color, Image } from "./image.wado";
+use { Color, Image, ImageError, malformed } from "./image.wado";
 use { Area } from "./numbers.wado";
 
-/// The image of a `VP8L` chunk, or null where the chunk breaks its format.
-internal fn read_lossless(chunk: &ByteSlice) -> Option<Image<u8>> {
+/// The image of a `VP8L` chunk, of `most` samples at most.
+internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
     // "1-byte signature 0x2f"
-    if chunk.get(0)? != 0x2F {
-        return null;
+    if chunk.get(0) != Option::Some(0x2F) {
+        return malformed();
     }
     let mut bits = LowBits::from(chunk, 1);
     let width = bits.read(14) + 1;
     let height = bits.read(14) + 1;
     let is_alpha_used = bits.read(1) == 1;
     if bits.read(3) != 0 {
-        return null;
+        return malformed();
     }
     let area = Area::of(width as i64, height as i64)?;
-    let pixels = read_stream(&mut bits, width, height)?;
+    area.check(3, most)?;
+    let pixels = read_stream(&mut bits, width, height).ok_or(ImageError::Malformed)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
-    let mut image = Image::<u8>::over(area, Color::of(false, has_alpha));
-    let channels = image.color.channels();
+    let color = Color::of(false, has_alpha);
+    let channels = color.channels();
+    // Only the pixels tell whether there is an opacity.
+    area.check(channels, most)?;
+    let mut image = Image::<u8>::over(area, color);
     for let [i, pixel] of pixels.into_iter().enumerate() {
         image.samples[i * channels] = (pixel >> 16 & 0xFF) as u8;
         image.samples[i * channels + 1] = (pixel >> 8 & 0xFF) as u8;
@@ -33,7 +37,7 @@ internal fn read_lossless(chunk: &ByteSlice) -> Option<Image<u8>> {
             image.samples[i * channels + 3] = (pixel >> 24) as u8;
         }
     }
-    return Option::Some(image);
+    return Result::Ok(image);
 }
 
 /// The opacity of each pixel of an image of `width` and `height` that an `ALPH`

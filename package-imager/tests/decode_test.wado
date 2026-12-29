@@ -36,6 +36,10 @@ fn is_damaged(file: &ByteList) -> bool {
     return decode::<u8>(file) matches { Err(_::Malformed) };
 }
 
+fn is_too_large(file: &ByteList) -> bool {
+    return decode::<u8>(file) matches { Err(_::TooLarge) };
+}
+
 fn is_unknown(file: &ByteList) -> bool {
     return decode::<u8>(file) matches { Err(_::UnknownFormat) };
 }
@@ -106,25 +110,26 @@ test "a header of more pixels than any image has holds none" {
         [2147483647, 2147483647],
         [30000, 30000],
     ] as List<[u32, u32]> {
-        assert is_damaged(&png({ size, depth: 8, color: 0 }, &b"\x00\x07"));
+        assert is_too_large(&png({ size, depth: 8, color: 0 }, &b"\x00\x07"));
     }
-    // 8 bytes a pixel pass an i32 one pixel past the most an image has.
-    assert is_damaged(&png({
-        size: [268435456, 1],
-        depth: 16,
-        color: 6,
-    }, &b"\x00\x07"));
-    assert is_damaged(&png({
-        size: [268435455, 1],
-        depth: 16,
-        color: 6,
-    }, &b"\x00\x07"));
+    // 8 bytes a pixel pass an i32 one pixel past the most an image has, whatever
+    // the limit.
+    let most = |width: u32| {
+        let file = png({
+            size: [width, 1],
+            depth: 16,
+            color: 6,
+        }, &b"\x00\x07");
+        return decode::<u8>(&file, i64::MAX);
+    };
+    assert most(268435456) matches { Err(_::TooLarge) };
+    assert most(268435455) matches { Err(_::Malformed) };
     // A run-length bitmap that draws nothing need not hold its pixels.
-    assert is_damaged(&bmp([26000, 26000], 8, 1, &table(256), &b"\x00\x01"));
+    assert is_too_large(&bmp([26000, 26000], 8, 1, &table(256), &b"\x00\x01"));
     // A raw bitmap of 900 million pixels, which it does hold.
     let mut pbm: ByteList = b"P4 30000 30000\n";
     pbm.extend(&ByteList::filled(3750 * 30000, 0));
-    assert is_damaged(&pbm);
+    assert is_too_large(&pbm);
 }
 
 // Netpbm
@@ -180,10 +185,11 @@ test "a comment runs to the end of its line, before the raster alone" {
 test "what a Netpbm file may not hold" {
     for let file of [
         b"P5 0 1 255\n", b"P5 1 1 0\n\x00", b"P5 1 1 65536\n\x00\x00", b"P5 1 1 100\n\x65", b"P2 1 1 100 101",
-        b"P1 1 1 2", b"P5 1 1 255", b"P5 999999999 999999999 255\n\x00", b"P5 99999999999999999999 1 255\n\x00",
+        b"P1 1 1 2", b"P5 1 1 255", b"P5 99999999999999999999 1 255\n\x00",
     ] as List<ByteList> {
         assert is_damaged(&file);
     }
+    assert is_too_large(&b"P5 999999999 999999999 255\n\x00");
 }
 
 // Windows bitmaps
@@ -310,7 +316,7 @@ test "what a bitmap file may not hold" {
     assert is_damaged(&bmp([1, 1], 2, 0, &table(4), &b"\x00\x00\x00\x00"));
     assert is_damaged(&bmp([1, 1], 24, 1, &[], &b"\x00\x00\x00\x00"));
     assert is_damaged(&bmp([0, 1], 24, 0, &[], &b"\x00\x00\x00\x00"));
-    assert is_damaged(&bmp([i32::MAX, i32::MIN], 32, 0, &[], &b"\x00\x00\x00\x00"));
+    assert is_too_large(&bmp([i32::MAX, i32::MIN], 32, 0, &[], &b"\x00\x00\x00\x00"));
 }
 
 // PNG
@@ -538,7 +544,7 @@ test "what a PNG file may not hold" {
         ..form,
         size: [0, 1],
     }, &b""));
-    assert is_damaged(&png({
+    assert is_too_large(&png({
         ..form,
         size: [4294967295, 4294967295],
     }, &b"\x00\x07"));
@@ -937,11 +943,10 @@ test "the predictor of a TIFF is of the compressions that take one" {
 test "a TIFF whose fields do not fit one another holds no image" {
     let data: ByteList = b"\x01\x02\x03\x04\x05\x06";
     for let field of [
-        // No width or height, more than the data has, and more than any image has.
+        // No width or height, and more than the data has.
         [256, 0],
         [257, 0],
         [257, 3],
-        [256, -1],
         // A strip past the end of the file, and fewer strips than rows.
         [273, 1000],
         [279, -1],
@@ -960,6 +965,17 @@ test "a TIFF whose fields do not fit one another holds no image" {
     ] as List<[i32, i32]> {
         assert is_damaged(&tiff(3, 2, &data, [field])), `${field:?}`;
     }
+    // More than any image has, and a tile of which the image is a corner.
+    assert is_too_large(&tiff(3, 2, &data, [
+        [256, -1],
+    ]));
+    let corner = tiff(3, 2, &data, [
+        [322, 16384],
+        [323, 16383],
+        [324, 8],
+        [325, 6],
+    ]);
+    assert decode::<u8>(&corner, 1 << 27) matches { Err(_::TooLarge) };
     // A directory past the end of the file.
     assert is_damaged(&b"II*\x00\xff\xff\xff\x7f");
 }
@@ -1262,8 +1278,7 @@ test "a JPEG 2000 that breaks its format has no image" {
     let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
     let parts = [tile_part(0, &b"", &data)] as List<ByteList>;
     // No pixel, a tile that starts beyond the image, more tiles than an index
-    // tells apart, more pixels than an image has, a component without a step, and
-    // no component.
+    // tells apart, a component without a step, and no component.
     let sizes = [
         sized(2, b"\x00\x00\x00\x00"),
         sized(26, b"\x00\x00\x00\x01"),
@@ -1271,13 +1286,39 @@ test "a JPEG 2000 that breaks its format has no image" {
             b"\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
             COLUMN_SIZE.slice(18, COLUMN_SIZE.len()).to_list() as ByteList,
         ]),
-        sized(2, b"\x7f\xff\xff\xff\x7f\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x7f\xff\xff\xff\x7f\xff\xff\xff"),
         sized(37, b"\x00"),
         sized(34, b"\x00\x00"),
     ] as List<ByteList>;
     for let [i, size] of sizes.into_iter().enumerate() {
         assert is_damaged(&codestream(&size, &COLUMN_CODING, parts)), `${i}`;
     }
+    // More pixels than an image has.
+    let huge = sized(
+        2,
+        b"\x7f\xff\xff\xff\x7f\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x7f\xff\xff\xff\x7f\xff\xff\xff",
+    );
+    assert is_too_large(&codestream(&huge, &COLUMN_CODING, parts));
+    // A precinct for each sample, which take far more memory than the samples.
+    let wide = sized(
+        2,
+        b"\x00\x00\x10\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x10\x00",
+    );
+    let tiny = joined([
+        COLUMN_CODING.slice(0, 9).to_list() as ByteList,
+        segment(0x52, &b"\x01\x00\x00\x01\x00\x01\x04\x04\x00\x01\x00\x11"),
+    ]);
+    assert is_too_large(&codestream(&wide, &tiny, parts));
+    // 65025 tiles of 255 components, whose samples are few.
+    let mut many = sized(
+        2,
+        b"\x00\x00\x00\xff\x00\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01",
+    );
+    many = many.slice(0, 34).to_list() as ByteList;
+    many.extend(&b"\x00\xff");
+    for let _ of 0..<255 {
+        many.extend(&b"\x07\xff\xff");
+    }
+    assert is_too_large(&codestream(&many, &COLUMN_CODING, parts));
     // Neither quantization nor coding style.
     assert is_damaged(&codestream(&COLUMN_SIZE, &b"", parts));
     // No tile, and one that is not of the image.

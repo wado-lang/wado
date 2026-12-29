@@ -3,46 +3,48 @@
 //! "Ancillary chunks may be ignored by a decoder."
 
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
-use { Color, Image, Sample, to_sample } from "./image.wado";
+use { Color, Image, ImageError, Sample, malformed, sample_bytes, to_sample } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
-/// The image of a file that begins with `PNG_SIGNATURE`, or null where the file
-/// breaks its format.
-internal fn read_png<S: Sample>(bytes: &ByteSlice) -> Option<Image<S>> {
-    let chunks = Chunks::of(bytes)?;
+/// The image of a file that begins with `PNG_SIGNATURE`, of `most` samples at
+/// most.
+internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+    let chunks = Chunks::of(bytes).ok_or(ImageError::Malformed)?;
     let header = PngHeader::of(&chunks.header)?;
-    let transparency = Transparency::of(&chunks, &header)?;
+    let transparency = Transparency::of(&chunks, &header).ok_or(ImageError::Malformed)?;
+    let is_gray = header.color matches { _::Gray | _::GrayAlpha };
+    let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
+    let color = Color::of(is_gray, has_alpha);
+    header.area.check(color.channels(), most)?;
     let passes = header.passes();
     let mut held = 0 as i64;
     for let pass of &passes {
         held += pass.bytes(&header);
     }
     if held > i32::MAX as i64 {
-        return null;
+        return Result::Err(ImageError::TooLarge);
     }
     let Ok(inflated) = decode(&chunks.image, Format::Zlib, held as i32) else {
-        return null;
+        return malformed();
     };
     let mut lines = inflated.output;
     if lines.len() as i64 != held {
-        return null;
+        return malformed();
     }
-    let is_gray = header.color matches { _::Gray | _::GrayAlpha };
-    let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
-    let mut image = Image::<S>::over(header.area, Color::of(is_gray, has_alpha));
+    let mut image = Image::<S>::over(header.area, color);
     let mut at = 0;
     for let pass of &passes {
         let stride = header.line_bytes(pass.width);
         for let row of 0..<pass.height {
-            reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0)?;
+            reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0).ok_or(ImageError::Malformed)?;
             let line = lines.as_byte_slice().slice(at + 1, at + 1 + stride);
-            draw(&mut image, &header, &chunks.palette, &transparency, pass, row, &line)?;
+            draw(&mut image, &header, &chunks.palette, &transparency, pass, row, &line).ok_or(ImageError::Malformed)?;
             at += 1 + stride;
         }
     }
-    return Option::Some(image);
+    return Result::Ok(image);
 }
 
 /// What a file's chunks hold.
@@ -136,9 +138,9 @@ struct PngHeader {
 }
 
 impl PngHeader {
-    fn of(data: &ByteSlice) -> Option<PngHeader> {
+    fn of(data: &ByteSlice) -> Result<PngHeader, ImageError> {
         if data.len() != 13 {
-            return null;
+            return malformed();
         }
         let depth = data[8] as i32;
         let color = match data[9] {
@@ -148,7 +150,7 @@ impl PngHeader {
             4 => ColorType::GrayAlpha,
             6 => ColorType::TruecolorAlpha,
             _ => {
-                return null;
+                return malformed();
             },
         };
         // "Allowed combinations of color type and bit depth"
@@ -159,9 +161,9 @@ impl PngHeader {
         };
         let is_known = data[10] == 0 && data[11] == 0 && data[12] <= 1;
         if !is_allowed || !is_known {
-            return null;
+            return malformed();
         }
-        return Option::Some(PngHeader {
+        return Result::Ok(PngHeader {
             area: Area::of(big_endian(data, 0, 4), big_endian(data, 4, 4))?,
             depth,
             color,
@@ -387,7 +389,7 @@ pub fn encode_png<S: Sample>(image: &Image<S>) -> ByteList
     contract image.width > 0 && image.height > 0
     contract image.samples.len() == image.width * image.height * image.color.channels()
 {
-    let sample_bytes = if S::most() == 255 { 1 } else { 2 };
+    let sample_bytes = sample_bytes::<S>();
     let mut header: ByteList = [];
     header.push_be(image.width as u32);
     header.push_be(image.height as u32);

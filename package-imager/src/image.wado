@@ -73,6 +73,16 @@ impl Sample for u16 {
     }
 }
 
+/// What a decoder makes beside the image counts against the limit too, but only
+/// past this many samples: a limit that an ordinary image just fits is not to
+/// refuse it for its tiles.
+internal global FREE_SAMPLES: i64 = 1 << 24;
+
+/// How many bytes an image stores a sample in.
+internal fn sample_bytes<S: Sample>() -> i32 {
+    return if S::most() == 255 { 1 } else { 2 };
+}
+
 /// `value`, of `0..=most`, as a sample. The PNG specification gives the most
 /// accurate scaling as "output = floor((input * MAXOUTSAMPLE / MAXINSAMPLE) +
 /// 0.5)", and the other formats leave theirs open.
@@ -146,6 +156,9 @@ pub variant ImageError {
     UnknownFormat,
     /// The file breaks its format, or ends early.
     Malformed,
+    /// The image takes more than the bytes the caller allows, or has more than
+    /// 268 million pixels.
+    TooLarge,
     /// The file may well keep its format, but is of a kind that the package does
     /// not decode: the kind, as a noun phrase.
     Unsupported(String),
@@ -156,6 +169,7 @@ impl Display for ImageError {
         match self {
             _::UnknownFormat => f.write_str("the file is of no known image format"),
             _::Malformed => f.write_str("the image file is damaged"),
+            _::TooLarge => f.write_str("the image is too large"),
             Unsupported(kind) => f.write_str(`the image is ${*kind}, which is not supported`),
         }
     }

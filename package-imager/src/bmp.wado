@@ -3,7 +3,7 @@
 //! `BITMAPINFOHEADER` or a later header that begins as that one does, then the
 //! colors and the pixels.
 
-use { Color, Image, Sample, to_sample } from "./image.wado";
+use { Color, Image, ImageError, Sample, malformed, to_sample } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 global FILE_HEADER: i32 = 14;
@@ -22,91 +22,112 @@ global RLE8: i64 = 1;
 global RLE4: i64 = 2;
 global BITFIELDS: i64 = 3;
 
-/// The image of a file that begins with `BM`, or null where the file breaks its
-/// format.
-internal fn read_bmp<S: Sample>(bytes: &ByteSlice) -> Option<Image<S>> {
+/// The image of a file that begins with `BM`, of `most` samples at most.
+internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
     if bytes.len() < FILE_HEADER + CORE_HEADER {
-        return null;
+        return malformed();
     }
     let header_size = unsigned(bytes, FILE_HEADER, 4);
     let is_core = header_size == CORE_HEADER as i64;
     if !is_core && header_size < INFO_HEADER as i64 || header_size > (bytes.len() - FILE_HEADER) as i64 {
-        return null;
+        return malformed();
     }
-    let colors_at = FILE_HEADER + header_size as i32;
+    // "If the height of the bitmap is positive, the bitmap is a bottom-up DIB
+    // and its origin is the lower-left corner. If the height is negative, the
+    // bitmap is a top-down DIB".
+    let [width, height, depth] = if is_core {
+        [
+            unsigned(bytes, 18, 2),
+            unsigned(bytes, 20, 2),
+            unsigned(bytes, 24, 2),
+        ];
+    } else {
+        [
+            unsigned(bytes, 18, 4),
+            signed(bytes, 22),
+            unsigned(bytes, 28, 2),
+        ];
+    };
+    let form = PixelForm {
+        area: Area::of(width, i64::abs(height))?,
+        depth: depth as i32,
+        is_top_down: height < 0,
+    };
+    let masks: List<i64> = if form.depth > 8 {
+        masks_of(bytes, header_size as i32, form.depth).ok_or(ImageError::Malformed)?;
+    } else {
+        [];
+    };
+    form.area.check(color_of(&masks).channels(), most)?;
+    return read_pixels::<S>(bytes, header_size as i32, &form, &masks).ok_or(ImageError::Malformed);
+}
+
+/// The color of the pixels that `masks` take apart, or of those that are places
+/// in a color table, which have none.
+fn color_of(masks: &List<i64>) -> Color {
+    return Color::of(false, masks.len() == 4);
+}
+
+/// "biCompression", which a `BITMAPCOREHEADER` lacks.
+fn compression_of(bytes: &ByteSlice, header_size: i32) -> i64 {
+    return if header_size == CORE_HEADER { RGB } else { unsigned(bytes, 30, 4) };
+}
+
+/// The image whose pixels are as `form` says, or null where the file breaks its
+/// format.
+fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm, masks: &List<i64>) -> Option<Image<S>> {
     let pixels_at = unsigned(bytes, 10, 4);
     if pixels_at > bytes.len() as i64 {
         return null;
     }
     let pixels = bytes.slice(pixels_at as i32, bytes.len());
-    if is_core {
-        let depth = unsigned(bytes, 24, 2) as i32;
-        let form = PixelForm {
-            area: Area::of(unsigned(bytes, 18, 2), unsigned(bytes, 20, 2))?,
-            depth,
-            is_top_down: false,
-        };
-        return if depth <= 8 {
-            indexed::<S>(&pixels, &form, &Colors { bytes: *bytes, at: colors_at, size: 3, count: 1 << depth as i64 });
-        } else {
-            direct::<S>(&pixels, &form, &masks_of(depth)?);
-        };
-    }
-    let depth = unsigned(bytes, 28, 2) as i32;
-    // "If the height of the bitmap is positive, the bitmap is a bottom-up DIB
-    // and its origin is the lower-left corner. If the height is negative, the
-    // bitmap is a top-down DIB".
-    let height = signed(bytes, 22);
-    let form = PixelForm {
-        area: Area::of(unsigned(bytes, 18, 4), i64::abs(height))?,
-        depth,
-        is_top_down: height < 0,
-    };
-    let compression = unsigned(bytes, 30, 4);
+    let depth = form.depth;
     if depth > 8 {
-        let masks = if compression == BITFIELDS && (depth == 16 || depth == 32) {
-            if bytes.len() < MASKS + 12 {
-                return null;
-            }
-            let mut stated: List<i64> = [
-                unsigned(bytes, MASKS, 4),
-                unsigned(bytes, MASKS + 4, 4),
-                unsigned(bytes, MASKS + 8, 4),
-            ];
-            // An empty mask says that there is no alpha.
-            if header_size >= V4_HEADER as i64 && unsigned(bytes, MASKS + 12, 4) != 0 {
-                stated.push(unsigned(bytes, MASKS + 12, 4));
-            }
-            stated;
-        } else if compression == RGB {
-            masks_of(depth)?;
-        } else {
-            return null;
-        };
-        return direct::<S>(&pixels, &form, &masks);
+        return direct::<S>(&pixels, form, masks);
     }
-    let used = unsigned(bytes, 46, 4);
+    let is_core = header_size == CORE_HEADER;
+    let used = if is_core { 0 } else { unsigned(bytes, 46, 4) };
     let colors = Colors {
         bytes: *bytes,
-        at: colors_at,
-        size: 4,
+        at: FILE_HEADER + header_size,
+        size: if is_core { 3 } else { 4 },
         count: if used == 0 { 1 << depth as i64 } else { used },
     };
+    let compression = compression_of(bytes, header_size);
     if compression == RGB {
-        return indexed::<S>(&pixels, &form, &colors);
+        return indexed::<S>(&pixels, form, &colors);
     }
     // "Top-down DIBs cannot be compressed."
     if !(compression == RLE8 && depth == 8 || compression == RLE4 && depth == 4) || form.is_top_down {
         return null;
     }
-    return colored::<S>(&run_lengths(&pixels, &form)?, &form, &colors);
+    return colored::<S>(&run_lengths(&pixels, form)?, form, &colors);
 }
 
-/// The masks an uncompressed bitmap of `depth` bits a pixel has where it states
-/// none: five bits a color for 16, "the value for blue is in the least
-/// significant five bits, followed by five bits each for green and red", and a
-/// byte each, blue first, for 24 and 32.
-fn masks_of(depth: i32) -> Option<List<i64>> {
+/// The masks of a bitmap of `depth` bits a pixel. One that states none has five
+/// bits a color for 16, "the value for blue is in the least significant five
+/// bits, followed by five bits each for green and red", and a byte each, blue
+/// first, for 24 and 32.
+fn masks_of(bytes: &ByteSlice, header_size: i32, depth: i32) -> Option<List<i64>> {
+    let compression = compression_of(bytes, header_size);
+    if compression == BITFIELDS && (depth == 16 || depth == 32) {
+        if bytes.len() < MASKS + 12 {
+            return null;
+        }
+        let mut stated: List<i64> = [
+            unsigned(bytes, MASKS, 4),
+            unsigned(bytes, MASKS + 4, 4),
+            unsigned(bytes, MASKS + 8, 4),
+        ];
+        // An empty mask says that there is no alpha.
+        if header_size >= V4_HEADER && unsigned(bytes, MASKS + 12, 4) != 0 {
+            stated.push(unsigned(bytes, MASKS + 12, 4));
+        }
+        return Option::Some(stated);
+    }
+    if compression != RGB {
+        return null;
+    }
     return match depth {
         16 => Option::Some([0x7C00, 0x03E0, 0x001F]),
         24 | 32 => Option::Some([0xFF0000, 0xFF00, 0xFF]),
@@ -142,7 +163,9 @@ impl PixelForm {
 }
 
 /// An image whose pixels are numbers, each sample the bits its mask has.
-fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>> {
+fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>>
+    contract form.depth % 8 == 0
+{
     let rows = form.rows(pixels)?;
     let mut samples = List::<S>::with_capacity(form.area.pixels() * stated.len());
     let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
@@ -158,7 +181,7 @@ fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -
     return Option::Some(Image::<S> {
         width: form.area.width(),
         height: form.area.height(),
-        color: Color::of(false, stated.len() == 4),
+        color: color_of(stated),
         samples,
     });
 }

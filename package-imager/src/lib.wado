@@ -4,11 +4,11 @@
 //! one format calls that format's function instead, and carries no decoder of
 //! another.
 //!
-//! A file that breaks its format gives an `ImageError`, never a panic. An image
-//! that does not fit in memory traps.
+//! A file that breaks its format gives an `ImageError`, never a panic, and so does
+//! one whose image takes more than `max_bytes`.
 
 use { read_bmp } from "./bmp.wado";
-use { Image, ImageError, Sample } from "./image.wado";
+use { Image, ImageError, Sample, sample_bytes } from "./image.wado";
 use { read_jpeg } from "./jpeg.wado";
 use { read_j2k, read_jp2 } from "./jpeg2000.wado";
 use { read_netpbm } from "./netpbm.wado";
@@ -68,16 +68,26 @@ fn is_marked(file: &ByteList, at: i32, mark: &ByteList) -> bool {
     return file.len() >= end && file.as_byte_slice().slice(at, end) == mark.as_byte_slice();
 }
 
+/// How many bytes an image may take where the caller states nothing. A blank
+/// JPEG 2000 of this size, which takes the most memory to decode, still fits in a
+/// heap of 4 GiB that a copying collector halves.
+pub global DEFAULT_MAX_BYTES: i64 = 256 << 20;
+
 /// The image `file` holds, each sample the nearest `S` to the file's.
-pub fn decode<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+///
+/// An image of more than `max_bytes` is an `ImageError::TooLarge`. The bytes are
+/// those of `Image::samples`. What the file holds and the image leaves out, such
+/// as a component of no color, counts as well where it is decoded. A decoder
+/// takes several times as much memory while it runs.
+pub fn decode<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     return match format_of(file).ok_or(ImageError::UnknownFormat)? {
-        _::Bmp => decode_bmp::<S>(file),
-        _::Jpeg => decode_jpeg::<S>(file),
-        _::Jpeg2000 => decode_jpeg2000::<S>(file),
-        _::Netpbm => decode_netpbm::<S>(file),
-        _::Png => decode_png::<S>(file),
-        _::Tiff => decode_tiff::<S>(file),
-        _::WebP => decode_webp::<S>(file),
+        _::Bmp => decode_bmp::<S>(file, max_bytes),
+        _::Jpeg => decode_jpeg::<S>(file, max_bytes),
+        _::Jpeg2000 => decode_jpeg2000::<S>(file, max_bytes),
+        _::Netpbm => decode_netpbm::<S>(file, max_bytes),
+        _::Png => decode_png::<S>(file, max_bytes),
+        _::Tiff => decode_tiff::<S>(file, max_bytes),
+        _::WebP => decode_webp::<S>(file, max_bytes),
     };
 }
 
@@ -85,41 +95,47 @@ fn expect(file: &ByteList, format: Format) -> Result<(), ImageError> {
     return if format_of(file) == Option::Some(format) { Result::Ok(()) } else { Result::Err(ImageError::UnknownFormat) };
 }
 
-pub fn decode_bmp<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+/// How many samples `max_bytes` hold.
+fn samples_in<S: Sample>(max_bytes: i64) -> i64 {
+    return max_bytes / sample_bytes::<S>() as i64;
+}
+
+pub fn decode_bmp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Bmp)?;
-    return read_bmp::<S>(&file.as_byte_slice()).ok_or(ImageError::Malformed);
+    return read_bmp::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
 }
 
-pub fn decode_jpeg<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_jpeg<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Jpeg)?;
-    return Result::Ok(read_jpeg(&file.as_byte_slice())?.convert::<S>());
+    return Result::Ok(read_jpeg(&file.as_byte_slice(), samples_in::<S>(max_bytes))?.convert::<S>());
 }
 
-pub fn decode_jpeg2000<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_jpeg2000<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Jpeg2000)?;
     let bytes = file.as_byte_slice();
-    return if is_marked(file, 0, &JP2_SIGNATURE) { read_jp2::<S>(&bytes) } else { read_j2k::<S>(&bytes) };
+    let most = samples_in::<S>(max_bytes);
+    return if is_marked(file, 0, &JP2_SIGNATURE) { read_jp2::<S>(&bytes, most) } else { read_j2k::<S>(&bytes, most) };
 }
 
 /// The first image of a PBM, PGM or PPM file, raw or plain.
-pub fn decode_netpbm<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_netpbm<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Netpbm)?;
-    return read_netpbm::<S>(&file.as_byte_slice()).ok_or(ImageError::Malformed);
+    return read_netpbm::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
 }
 
-pub fn decode_png<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_png<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Png)?;
-    return read_png::<S>(&file.as_byte_slice()).ok_or(ImageError::Malformed);
+    return read_png::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
 }
 
 /// The first image of a TIFF file.
-pub fn decode_tiff<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_tiff<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Tiff)?;
     let order = if is_marked(file, 0, &TIFF_LEAST_FIRST) { ByteOrder::LeastFirst } else { ByteOrder::MostFirst };
-    return read_tiff::<S>(&file.as_byte_slice(), order);
+    return read_tiff::<S>(&file.as_byte_slice(), order, samples_in::<S>(max_bytes));
 }
 
-pub fn decode_webp<S: Sample>(file: &ByteList) -> Result<Image<S>, ImageError> {
+pub fn decode_webp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::WebP)?;
-    return Result::Ok(read_webp(&file.as_byte_slice())?.convert::<S>());
+    return Result::Ok(read_webp(&file.as_byte_slice(), samples_in::<S>(max_bytes))?.convert::<S>());
 }

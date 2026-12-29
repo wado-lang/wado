@@ -78,6 +78,45 @@ pub struct CodingStyle {
     pub precincts: List<[i32, i32]>,
 }
 
+/// How many samples a precinct and a code-block count as. They take some hundred
+/// bytes each while the samples of the tile are in memory too, so each counts as
+/// a few times its bytes.
+global PRECINCT_WEIGHT: i64 = 8192;
+global BLOCK_WEIGHT: i64 = 256;
+
+impl CodingStyle {
+    /// The exponents of the width and the height of a precinct in resolution
+    /// level `r`, or null where the style states none.
+    fn precinct(&self, r: i32) -> Option<[i32, i32]> {
+        return if self.precincts.is_empty() { Option::Some([15, 15]) } else { self.precincts.get(r) };
+    }
+
+    /// How many samples the precincts and the code-blocks over `rect` count as.
+    /// The style may make them as small as a sample.
+    internal fn weight(&self, rect: &Rect) -> Option<i64> {
+        let mut sum = 0 as i64;
+        for let r of 0..=self.levels {
+            let level = 1 as i64 << (self.levels - r) as i64;
+            let reduced = rect.over(level, level);
+            if reduced.is_empty() {
+                continue;
+            }
+            let [across, down] = self.precinct(r)?;
+            // A code-block of a sub-band is over twice its size in the level.
+            let halved = (r > 0) as i32;
+            let precincts = reduced.cells(across, down);
+            let blocks = reduced.cells(
+                i32::min(self.block.0 + halved, across),
+                i32::min(self.block.1 + halved, down),
+            );
+            let bands = (if r == 0 { 1 } else { 3 }) as i64;
+            sum += precincts.width() as i64 * precincts.height() as i64 * PRECINCT_WEIGHT;
+            sum += blocks.width() as i64 * blocks.height() as i64 * BLOCK_WEIGHT * bands;
+        }
+        return Option::Some(sum);
+    }
+}
+
 /// The samples of a component in a tile, as its packets have them.
 pub struct TileComponent {
     pub rect: Rect,
@@ -148,7 +187,7 @@ impl TileComponent {
     internal fn of(rect: Rect, style: &CodingStyle) -> Option<TileComponent> {
         let mut resolutions: List<Resolution> = [];
         for let r of 0..=style.levels {
-            let precinct = if style.precincts.is_empty() { [15, 15] } else { style.precincts.get(r)? };
+            let precinct = style.precinct(r)?;
             if r > 0 && (precinct.0 == 0 || precinct.1 == 0) {
                 return null;
             }

@@ -6,8 +6,9 @@ use { Codestream, StreamComponent, decode_codestream } from "./jpeg2000_codestre
 use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
 
 /// The image of `file`, which is a JP2 file. "a conforming reader shall ignore
-/// all codestreams after the first", so nothing after that is read.
-internal fn read_jp2<S: Sample>(file: &ByteSlice) -> Result<Image<S>, ImageError> {
+/// all codestreams after the first", so nothing after that is read. The image has
+/// `most` samples at most.
+internal fn read_jp2<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
     let mut header: Option<List<FileBox>> = null;
     let mut at = 0;
     while at < file.len() {
@@ -17,16 +18,17 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice) -> Result<Image<S>, ImageError
         }
         if part.is(b"jp2c") {
             let boxes = header.ok_or(ImageError::Malformed)?;
-            return image_of::<S>(&decode_codestream(&part.content)?, &boxes);
+            return image_of::<S>(&decode_codestream(&part.content, most)?, &boxes, most);
         }
         at = part.end;
     }
     return malformed();
 }
 
-/// The image of the codestream `file`, of gray samples or of red, green and blue.
-internal fn read_j2k<S: Sample>(file: &ByteSlice) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file)?, &[]);
+/// The image of the codestream `file`, of gray samples or of red, green and blue,
+/// `most` at most.
+internal fn read_j2k<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+    return image_of::<S>(&decode_codestream(file, most)?, &[], most);
 }
 
 /// "I.4 Box definition".
@@ -88,7 +90,7 @@ enum ColorSpace {
     Ycc,
 }
 
-fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>) -> Result<Image<S>, ImageError> {
+fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64) -> Result<Image<S>, ImageError> {
     let space = space_of(boxes)?;
     let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
     let is_gray = match space {
@@ -104,9 +106,7 @@ fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>) -> Result
     if let Some(definition) = opacity {
         sources.push(channels.sources.get(definition.channel).ok_or(ImageError::Malformed)?);
     }
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) })).ok_or(
-        ImageError::Malformed,
-    )?;
+    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
     if space == ColorSpace::Ycc {
         let samples = &mut image.samples;
         for let mut i = 0; i < samples.len(); i += sources.len() {
@@ -119,14 +119,14 @@ fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>) -> Result
     return Result::Ok(image);
 }
 
-/// The image whose channels come from `sources`, or null where the file lacks
-/// one or its samples.
+/// The image whose channels come from `sources`, of `most` samples at most.
 fn drawn<S: Sample>(
     codestream: &Codestream,
     channels: &Channels<S>,
     sources: &List<[i32, Option<i32>]>,
     color: Color,
-) -> Option<Image<S>> {
+    most: i64,
+) -> Result<Image<S>, ImageError> {
     // "M = gcd{XRsizc, YRsizc | for all c, 0 ≤ c < Csiz}".
     let mut unit = 0 as i64;
     for let component of &codestream.components {
@@ -134,16 +134,17 @@ fn drawn<S: Sample>(
     }
     let rect = codestream.rect.over(unit, unit);
     let area = Area::of(rect.right - rect.left, rect.bottom - rect.top)?;
+    area.check(color.channels(), most)?;
     let mut image = Image::<S>::over(area, color);
     for let [channel, [component, column]] of sources.into_iter().enumerate() {
         if component >= codestream.components.len() {
-            return null;
+            return malformed();
         }
         let component = &codestream.components[component];
-        let samples = channels.samples(component, column)?;
+        let samples = channels.samples(component, column).ok_or(ImageError::Malformed)?;
         let width = component.rect.width();
         if samples.is_empty() {
-            return null;
+            return malformed();
         }
         // The sample at or before a pixel on the grid, or else the first.
         let columns: List<i32> = (0..<area.width())
@@ -157,7 +158,7 @@ fn drawn<S: Sample>(
             }
         }
     }
-    return Option::Some(image);
+    return Result::Ok(image);
 }
 
 /// Which sample of a component whose first is at `start` has the pixel at
@@ -310,7 +311,7 @@ impl<S: Sample> Channels<S> {
         };
         let values = self.palette?.get(column)?;
         for let sample of &component.samples {
-            samples.push(values.get(*sample)?);
+            samples.push(values.get(*sample as i32)?);
         }
         return Option::Some(samples);
     }

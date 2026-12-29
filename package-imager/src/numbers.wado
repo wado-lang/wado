@@ -1,10 +1,9 @@
 //! The size of an image, and how the formats store numbers.
 
-use { Sample } from "./image.wado";
+use { ImageError, Sample, malformed } from "./image.wado";
 
-/// More pixels than an image has, so a header that states more is damaged. The
-/// bytes of this many still count within an i32 at 8 a pixel, the most a format
-/// stores.
+/// The most pixels of an image, whatever limit the caller states. The bytes of
+/// this many still count within an i32 at 8 a pixel, the most a format stores.
 global MOST_PIXELS: i64 = (1 << 28) - 1;
 
 /// A width and a height a decoder may compute with, which `of` alone makes.
@@ -14,13 +13,26 @@ pub struct Area {
 }
 
 impl Area {
-    /// The area a file states, or null where it holds no pixel or more than
-    /// `MOST_PIXELS`.
-    internal fn of(width: i64, height: i64) -> Option<Area> {
-        if !(1 <= width <= MOST_PIXELS) || !(1 <= height <= MOST_PIXELS / width) {
-            return null;
+    /// The area a file states, which is to hold a pixel, and `MOST_PIXELS` at
+    /// most.
+    internal fn of(width: i64, height: i64) -> Result<Area, ImageError> {
+        if width <= 0 || height <= 0 {
+            return malformed();
         }
-        return Option::Some(Area { width: width as i32, height: height as i32 });
+        if width > MOST_PIXELS || height > MOST_PIXELS / width {
+            return Result::Err(ImageError::TooLarge);
+        }
+        return Result::Ok(Area { width: width as i32, height: height as i32 });
+    }
+
+    /// Whether a decoder may make `channels` samples for each pixel, where it may
+    /// make `most` for an image.
+    internal fn check(&self, channels: i32, most: i64) -> Result<(), ImageError> {
+        return if self.pixels() as i64 * channels as i64 > most {
+            Result::Err(ImageError::TooLarge);
+        } else {
+            Result::Ok(());
+        };
     }
 
     internal fn width(&self) -> i32 {

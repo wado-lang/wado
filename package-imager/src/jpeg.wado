@@ -23,8 +23,8 @@ global DRI: i32 = 0xDD;
 global DHP: i32 = 0xDE;
 global APP14: i32 = 0xEE;
 
-/// The image of a file that begins with an SOI marker.
-internal fn read_jpeg(bytes: &ByteSlice) -> Result<Image<u8>, ImageError> {
+/// The image of a file that begins with an SOI marker, of `most` samples at most.
+internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
     let mut tables = Tables {
         steps: List::filled(4, []),
         dc: List::filled(4, null),
@@ -85,7 +85,7 @@ internal fn read_jpeg(bytes: &ByteSlice) -> Result<Image<u8>, ImageError> {
                     if !frames.is_empty() {
                         return malformed();
                     }
-                    frames.push(Frame::of(&segment, code, bytes.len())?);
+                    frames.push(Frame::of(&segment, code, bytes.len(), most)?);
                 } else if code < RST0 || code == SOI || RST0 <= code <= RST7 {
                     return malformed();
                 }
@@ -210,8 +210,9 @@ struct Frame {
 }
 
 impl Frame {
-    /// The frame a header specifies, of a file of `file_bytes`.
-    fn of(segment: &ByteSlice, code: i32, file_bytes: i32) -> Result<Frame, ImageError> {
+    /// The frame a header specifies, of a file of `file_bytes` and an image of
+    /// `limit` samples at most.
+    fn of(segment: &ByteSlice, code: i32, file_bytes: i32, limit: i64) -> Result<Frame, ImageError> {
         if segment.len() < 6 {
             return malformed();
         }
@@ -225,15 +226,14 @@ impl Frame {
         if big_endian(segment, 1, 2) == 0 {
             return unsupported("a JPEG that states its height after its first scan");
         }
-        let area = Area::of(big_endian(segment, 3, 2) as i64, big_endian(segment, 1, 2) as i64).ok_or(
-            ImageError::Malformed,
-        )?;
+        let area = Area::of(big_endian(segment, 3, 2) as i64, big_endian(segment, 1, 2) as i64)?;
         if count == 4 {
             return unsupported("a JPEG of the colors CMYK");
         }
         if count != 1 && count != 3 {
             return malformed();
         }
+        area.check(count, limit)?;
         let mut names: List<[i32, i32]> = [];
         let mut factors: List<[i32, i32]> = [];
         let mut most = [1, 1];

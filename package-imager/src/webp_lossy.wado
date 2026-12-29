@@ -1,6 +1,6 @@
 //! The key frame of a WebP file's `VP8 ` chunk, as RFC 6386 defines it.
 
-use { Color, Image } from "./image.wado";
+use { Color, Image, ImageError, malformed } from "./image.wado";
 use { Area, ByteOrder, zigzag } from "./numbers.wado";
 use { Plane, PlaneAxis } from "./plane.wado";
 use { FilterKind, Smoothing, smooth } from "./webp_lossy_filter.wado";
@@ -25,33 +25,35 @@ use {
     spread_means,
 } from "./webp_lossy_prediction.wado";
 
-/// The image of a `VP8 ` chunk, or null where the chunk breaks its format.
-internal fn read_lossy(chunk: &ByteSlice) -> Option<Image<u8>> {
+/// The image of a `VP8 ` chunk, which is to have at most `most` samples once it
+/// has `channels` a pixel.
+internal fn read_lossy(chunk: &ByteSlice, channels: i32, most: i64) -> Result<Image<u8>, ImageError> {
     if chunk.len() < 10 {
-        return null;
+        return malformed();
     }
     // "0 for key frames", a version of "0 - 3", and "1 when current frame is
     // for display".
     let tag = ByteOrder::LeastFirst.number(chunk, 0, 3) as i32;
     let is_shown_key = tag & 0b1_1001 == 0b1_0000;
     if !is_shown_key || chunk.slice(3, 6) != b"\x9d\x01\x2a".as_byte_slice() {
-        return null;
+        return malformed();
     }
     // The two highest bits of each scale the image as a player shows it.
     let width = ByteOrder::LeastFirst.number(chunk, 6, 2) & 0x3FFF;
     let height = ByteOrder::LeastFirst.number(chunk, 8, 2) & 0x3FFF;
     let area = Area::of(width, height)?;
+    area.check(channels, most)?;
     let data = chunk.slice(10, chunk.len());
     let first_size = tag >> 5;
     if first_size > data.len() {
-        return null;
+        return malformed();
     }
     let mut bits = OddBits::over(data.slice(0, first_size));
     let header = FrameHeader::read(&mut bits);
-    let partitions = partitions_of(&data.slice(first_size, data.len()), header.partitions)?;
+    let partitions = partitions_of(&data.slice(first_size, data.len()), header.partitions).ok_or(ImageError::Malformed)?;
     let mut frame = Frame::of(area, header);
-    frame.decode(&mut bits, partitions)?;
-    return Option::Some(frame.image(area));
+    frame.decode(&mut bits, partitions).ok_or(ImageError::Malformed)?;
+    return Result::Ok(frame.image(area));
 }
 
 /// The data of the coefficients: the size of each partition but the last, "in 3

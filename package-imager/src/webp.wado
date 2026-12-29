@@ -5,8 +5,9 @@ use { ByteOrder } from "./numbers.wado";
 use { read_alpha, read_lossless } from "./webp_lossless.wado";
 use { read_lossy } from "./webp_lossy.wado";
 
-/// The image of `file`, which begins as a WebP file does.
-internal fn read_webp(file: &ByteSlice) -> Result<Image<u8>, ImageError> {
+/// The image of `file`, which begins as a WebP file does, of `most` samples at
+/// most.
+internal fn read_webp(file: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
     let mut alpha: Option<ByteSlice> = null;
     // The chunks follow "RIFF", the size of the file and "WEBP".
     let mut at = 12;
@@ -20,7 +21,7 @@ internal fn read_webp(file: &ByteSlice) -> Result<Image<u8>, ImageError> {
         let chunk = file.slice(start, end);
         let kind = file.slice(at, start - 4);
         if kind == b"VP8 ".as_byte_slice() {
-            let image = read_lossy(&chunk).ok_or(ImageError::Malformed)?;
+            let image = read_lossy(&chunk, if alpha matches { Some(_) } { 4 } else { 3 }, most)?;
             let Some(coded) = alpha else {
                 return Result::Ok(image);
             };
@@ -28,7 +29,7 @@ internal fn read_webp(file: &ByteSlice) -> Result<Image<u8>, ImageError> {
             return Result::Ok(with_alpha(&image, &alphas));
         }
         if kind == b"VP8L".as_byte_slice() {
-            return read_lossless(&chunk).ok_or(ImageError::Malformed);
+            return read_lossless(&chunk, most);
         }
         if kind == b"ALPH".as_byte_slice() {
             alpha = Option::Some(chunk);
