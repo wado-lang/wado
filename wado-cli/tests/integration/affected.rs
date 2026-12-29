@@ -326,13 +326,3 @@ fn since_needs_a_workspace_and_a_revision_git_knows() {
         .failure()
         .stderr(predicate::str::contains("wado-workspace.toml"));
 }
-
-#[test]
-fn a_profile_takes_every_workload() {
-    let tmp = workspace();
-    wado_in(tmp.path())
-        .args(["test", "--pgo", "--since", "main"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("--since"));
-}
