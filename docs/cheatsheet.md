@@ -399,7 +399,7 @@ let head = s.substr_bytes(0, s.floor_char_boundary(200));
 // String building
 let mut builder = String::with_capacity(20);
 let part: String = "Hello";
-builder.push_str(&part);
+builder.push_str(part);
 builder.push_str(", World!");
 
 // Iterating over characters

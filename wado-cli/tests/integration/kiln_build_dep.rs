@@ -839,7 +839,7 @@ export fn generate(req: Request) -> Result<Response, Error> with Stream {
     let origin = req.origin();
     let mut text = read_text(move req.primary.content).unwrap();
     for let input of move req.inputs {
-        text.push_str(&read_text(move input.content).unwrap());
+        text.push_str(read_text(move input.content).unwrap());
     }
     return Result::Ok(Response {
         files: [OutputFile { path: "out.wado", content: `${origin.header()}${text}`, is_entry: true }],

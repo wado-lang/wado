@@ -81,7 +81,7 @@ fn dump_nir_names_a_cell() {
     let root = tmp.path();
     fs::write(
         root.join("entry.wado"),
-        "fn read(n: &i32) -> i32 {\n    return *n;\n}\n\n\
+        "fn read(n: &i32) -> i32 {\n    return n;\n}\n\n\
          export fn run() {\n    assert read(&1) == 1;\n}\n",
     )
     .unwrap();
