@@ -49,8 +49,7 @@ struct Trickle {
 }
 
 impl Stream<u8> for Trickle {
-    fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
-        let _ = [this, into];
+    fn begin_read(&mut self, _this: &Stream<u8>, max: i32, _into: ReadInto) -> StartedRead<u8> {
         assert !self.open || self.at < self.content.len(), "a read waits on a writer with nothing more to send";
         self.largest = i32::max(self.largest, max);
         let end = i32::min(self.content.len(), self.at + i32::min(max, self.step));

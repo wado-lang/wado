@@ -238,10 +238,10 @@ impl grog::Message for Point {
         n += s.packed::<grog::Fixed32>(3, &self.tags);
         n += s.optional_message(5, &self.next);
         if let Some(PointChoice::Label(v)) = &self.choice {
-            n += s.scalar::<grog::Str>(7, v);
+            n += s.scalar::<grog::Str>(7, &v);
         }
         if let Some(PointChoice::Other(v)) = &self.choice {
-            n += s.message(8, v);
+            n += s.message(8, &v);
         }
         return n;
     }
@@ -252,10 +252,10 @@ impl grog::Message for Point {
         w.packed::<grog::Fixed32>(3, &self.tags);
         w.optional_message(5, &self.next);
         if let Some(PointChoice::Label(v)) = &self.choice {
-            w.scalar::<grog::Str>(7, v);
+            w.scalar::<grog::Str>(7, &v);
         }
         if let Some(PointChoice::Other(v)) = &self.choice {
-            w.message(8, v);
+            w.message(8, &v);
         }
         w.raw(&self.unknown_fields);
     }
@@ -287,7 +287,7 @@ impl grog::Message for Point {
             },
             8 => {
                 if let Some(PointChoice::Other(held)) = &mut self.choice {
-                    return r.message(held);
+                    return r.message(&mut held);
                 }
                 let mut v = Point {};
                 if !r.message(&mut v)? {
@@ -316,7 +316,7 @@ test "an open enum holds a number it does not declare" {
     Unrecognized(i32),
 }");
     assert out.contains("Color::DarkRed => -1,");
-    assert out.contains("Color::Unrecognized(n) => *n,");
+    assert out.contains("Color::Unrecognized(n) => n,");
     assert out.contains("-1 => Option::Some(Color::DarkRed),");
     assert out.contains("_ => Option::Some(Color::Unrecognized(number)),");
     assert out.contains("impl Eq for Color {");

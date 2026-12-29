@@ -2979,16 +2979,8 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                // The boxing pass (`lower::plan::boxing`) reads
-                // `TirFunction::address_taken_locals` to retag a referenced
-                // local's declaration to its box type, so that a write through
-                // the reference (`*slot = other_fn`) reaches the original
-                // slot. Unrecorded, the local stays unboxed and `&mut local`
-                // boxes a throwaway copy.
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Local { index, .. } = &inner.kind
-                {
-                    ctx.address_taken_locals.insert(*index);
+                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
+                    return reference_to(op, inner, recorded_type, span, ctx);
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -11428,6 +11420,47 @@ fn alternatives_holding(
         }
         _ => vec![(pattern.clone(), Vec::new())],
     }
+}
+
+/// The `&` or `&mut` of `place`. A block an assert capture put around a place
+/// it only notes the reach of ends in the reference instead: outside the block,
+/// the place would be a value the block made, dropped once the reference is
+/// used.
+fn reference_to(
+    op: TirUnaryOp,
+    mut place: TirExpr,
+    type_id: TypeId,
+    span: Span,
+    ctx: &mut FunctionContext,
+) -> TirExpr {
+    if let TirExprKind::Block(block) = &mut place.kind
+        && let Some(TirStmt {
+            kind: TirStmtKind::Expr(tail),
+            ..
+        }) = block.stmts.last_mut()
+        && !tail.marks().taken
+    {
+        let inner = std::mem::replace(tail, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+        *tail = reference_to(op, inner, type_id, span, ctx);
+        place.type_id = type_id;
+        return place;
+    }
+    // The boxing pass (`lower::plan::boxing`) reads
+    // `TirFunction::address_taken_locals` to retag a referenced local's
+    // declaration to its box type, so that a write through the reference
+    // reaches the original slot. Unrecorded, the local stays unboxed and
+    // `&mut local` boxes a throwaway copy.
+    if let TirExprKind::Local { index, .. } = &place.kind {
+        ctx.address_taken_locals.insert(*index);
+    }
+    TirExpr::new(
+        TirExprKind::Unary {
+            op,
+            expr: Box::new(place),
+        },
+        type_id,
+        span,
+    )
 }
 
 /// `read`, of a local reify bound ahead of its use, marked taken: the use

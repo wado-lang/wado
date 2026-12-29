@@ -266,7 +266,7 @@ fn impls_source(on: String, candidate: &Impl) -> String {
     let params = if list == OPEN { "<T: Named>" } else { "" };
     let say = `debug_println("${list}");`;
     // A function cannot be copied out of the reference `add` is lent.
-    let sum = if list.starts_with("fn(") { "quiet" } else { "*rhs" };
+    let sum = if list.starts_with("fn(") { "quiet" } else { "rhs" };
     return `impl${params} Take<${list}> for ${on} { fn take(&self, x: ${list}) -> ${list} { ${say} return x; } }
 impl${params} Make<${list}> for ${on} { fn make(x: ${list}) -> ${list} { ${say} return x; } }
 impl${params} Add<${list}> for ${on} { type Output = ${list}; fn add(&self, rhs: &${list}) -> ${list} { ${say} return ${sum}; } }
