@@ -76,8 +76,7 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
     (hlens : ∀ i, i ≤ n → off + wa[i]!.toNat < nl ∧ p.l i = la[off + wa[i]!.toNat]!.toNat) :
     Runs F (Wado.loop (enc t (start p cnt)) (passBody { repr := la, used := Int32.ofNat nl }
         (Int32.ofNat off) (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
-        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
-        (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
+        (Int32.ofNat mv) (sliceOf ba) (sliceOf ea) (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
       (0, enc t (run p cnt (n + 1))) (Tbl P N (fun _ => none) Fr) (Tbl P N (run p cnt (n + 1)).tab Fr) := by
   have hfull' : seqCode p.l (n + 1 - 1) + 1 = 2 ^ p.M := by simpa using hfull
   have hlast : p.l n = p.M := by simpa using h.last

@@ -13,8 +13,8 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
-    is_type_bridge, is_variant_tag_helper,
+    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_type_bridge,
+    is_variant_tag_helper,
 };
 use crate::nir_package::NirPackage;
 use crate::reflect_marker::{bridge_callee, is_marker_bridge};
@@ -56,11 +56,18 @@ pub(crate) fn minted_callee(func: &TirFunction) -> bool {
             .is_some_and(|from| !from.is_empty())
 }
 
+/// Whether `func` is what an operation's own body emits: what it does with no
+/// handler installed.
+fn is_operation_default(func: &TirFunction, type_table: &TypeTable) -> bool {
+    let defs = type_table.defs();
+    (func.def_id)
+        .and_then(|def| defs.parent(def))
+        .is_some_and(|owner| defs.kind(owner).is_effect())
+}
+
 /// The functions a phase calls with no TIR body naming them.
 pub(crate) struct Roots {
     wasm_modules: IndexSet<ModuleSource>,
-    /// The operations' dispatchers.
-    dispatchers: IndexSet<FunctionId>,
     /// [`COMPARED`] as the set an impl's receiver is tested against.
     compared: IndexSet<TypeHead>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
@@ -83,11 +90,6 @@ impl Roots {
                 .map(|name| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
             wasm_modules: flat.wasm_module_sources.keys().cloned().collect(),
-            dispatchers: flat
-                .handler_slots
-                .dispatchers()
-                .map(|(name, _)| FunctionId::from_module_source(&flat.entry_module_source, name))
-                .collect(),
             compared: COMPARED
                 .iter()
                 .map(|item| type_table.compiler_struct_fq_name(*item).head().clone())
@@ -136,8 +138,8 @@ impl Roots {
         let root = self.entry_point(func)
             || self.judged_whole.contains(&func.module_source)
             || (func.compiler_item.is_some() && func.method_info.is_none())
-            || is_effect_default(&func.name)
-            || self.dispatchers.contains(&function_key(func))
+            || is_operation_default(func, type_table)
+            || func.dispatched_slot().is_some()
             || func.module_source.is_core_builtin();
         if root {
             return Entry::Root;
@@ -298,15 +300,14 @@ fn reach(flat: &FlatPackage, judged_whole: IndexSet<ModuleSource>) -> IndexSet<F
         if !reached.insert(key.clone()) {
             continue;
         }
-        if key.module_source == flat.entry_module_source
-            && let Some(slot) = flat.handler_slots.read_by(&key.name)
+        let Some(func_rc) = bodies.get(&key) else {
+            continue;
+        };
+        if let Some(slot) = func_rc.borrow().dispatched_slot()
             && performed.insert(slot)
         {
             work.extend(installed.swap_remove(&slot).into_iter().flatten());
         }
-        let Some(func_rc) = bodies.get(&key) else {
-            continue;
-        };
         if let Some(body) = &func_rc.borrow().body {
             let mut named = Callees::new(&type_table);
             named.installed = Some(Vec::new());

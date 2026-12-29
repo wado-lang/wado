@@ -7,7 +7,9 @@
 // `cd -`, `pushd` and `popd` included, so `..` and a relative name reach the file
 // they mean. What the guard cannot evaluate, an expansion or a directory it lost
 // track of, is judged from the word's `vendor` on: the guard catches a command
-// aimed at the source, not one written to evade it. A directory is
+// aimed at the source, not one written to evade it. An inline program given to an
+// interpreter is judged by the vendored paths it spells, and a script file it runs
+// is not read. A directory is
 // a search root: naming one that holds forbidden source is denied unless the
 // command only lists it. Whether a path is a directory is read from its name
 // (no extension), since CI checks out no submodule. A search from above
@@ -132,6 +134,19 @@ function candidates({ value, raw }: Arg, shell: Shell): string[] {
   return words.flatMap((word) => (word === "" ? [] : (locate(word, raw, shell) ?? [])));
 }
 
+/** Commands whose arguments and input may hold a program that opens files. */
+const INTERPRETER = /^(python[\d.]*|perl|node|ruby)$/;
+
+/** The vendored paths an inline program spells, each taken as the repository's.
+ * `vendor/` alone is a prefix the program tests for, not a file it opens. */
+function programPaths({ name, args, redirects, bodies }: Command): string[] {
+  if (!INTERPRETER.test(name)) return [];
+  const texts = [...[...args, ...redirects].map(({ value }) => value), ...bodies];
+  return texts.flatMap((text) =>
+    [...text.matchAll(/(?<![\w.-])vendor\/[^\s'"`,;()]+/g)].map(([spelled]) => path.join(ROOT, spelled)),
+  );
+}
+
 /** Where the shell stands once `cmd` has run. */
 function entered({ name, args }: Command, shell: Shell): Shell {
   const target = args.at(-1);
@@ -164,7 +179,8 @@ export function denialReason(command: string, cwd: string = ROOT): string | null
   let shell: Shell = { dir: cwd, previous: null, stack: [] };
   for (const cmd of commands(command)) {
     const lists = onlyLists(cmd);
-    for (const target of [...cmd.args, ...cmd.redirects].flatMap((arg) => candidates(arg, shell))) {
+    const named = [...cmd.args, ...cmd.redirects].flatMap((arg) => candidates(arg, shell));
+    for (const target of [...named, ...programPaths(cmd)]) {
       const reason = judge(path.relative(ROOT, target), lists);
       if (reason) return reason;
     }

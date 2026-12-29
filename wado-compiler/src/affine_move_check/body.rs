@@ -163,7 +163,8 @@ fn judged(
         FunctionKind::ValueCopy { .. }
         | FunctionKind::UncheckedTwin { .. }
         | FunctionKind::ContractReport
-        | FunctionKind::FnCanonicalDispatch { .. } => None,
+        | FunctionKind::FnCanonicalDispatch { .. }
+        | FunctionKind::Dispatcher { .. } => None,
     }
 }
 

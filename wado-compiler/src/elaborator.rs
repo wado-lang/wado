@@ -1931,7 +1931,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Resolve each `interface` / `resource` declaration's operations in
         // its own frame, so a generic resource's methods see its type params
         // and `Self`.
-        self.sem.decls.resource_method_ids.clear();
         let decl_ops: Vec<(AstId, Vec<ast::GenericParam>, Vec<ast::Function>, bool)> = module
             .items
             .iter()
@@ -1947,21 +1946,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             })
             .collect();
         for (decl_id, type_params, methods, is_resource) in decl_ops {
-            let defs = std::sync::Arc::clone(self.tysys.resolutions.defs());
-            let owner = defs.def_at(decl_id);
+            let owner = self.tysys.def_at(decl_id);
             let ops = self.resolve_effect_ops(
                 owner,
                 &type_params,
                 &methods,
                 is_resource.then_some(owner),
             );
-            for method in &methods {
-                let op = defs.def_at(method.id);
-                self.sem
-                    .decls
-                    .resource_method_ids
-                    .insert((owner, method.name.clone()), op);
-            }
             self.sem.types.effect_ops.insert(decl_id, ops);
         }
 
