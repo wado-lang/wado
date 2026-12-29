@@ -85,7 +85,7 @@ mise run format          # format Rust, Markdown, and Wado files
 
 ## Tooling
 
-- Make every edit with the editing tools or with a tool that edits by what the syntax or semantics resolve, such as `wado-dev-tools rust-rename` and `rust-move` (the skills of those names). Never rewrite by text (`sed`, `awk`, a script), however bulk the change: a text match both hits where it was not aimed and misses what it should reach, and finding both costs more than the rewrite saved.
+- Make every edit with the editing tools or with a tool that edits by what the syntax or semantics resolve, such as `wado-dev-tools rust-rename` and `rust-move` (the skills of those names). Never rewrite files in bulk by text (`sed`, `awk`, `perl`, a Python script), however many sites the change has. A text match breaks code it was not aimed at and misses sites it should reach, and finding both costs more than the rewrite saved. These commands are fine for reading, searching and computing.
 - Run a long job in the background, one per invocation. Run one heavy job at a time; two starve each other.
 - A test job's timeout is 120 minutes.
 - `test`, `test-wado`, `test-stdlib`, `test-gale` and `test-fuel` refuse to start while another of the same is running (`test-e2e` counts as `test`, and `update-baselines` as `test-fuel`), naming the holder's pid — where `flock` exists; `tools/exclusive.sh` says so on stderr and runs unlocked where it does not. Abandoning a job does not stop it, so restarting after an edit means killing that pid first.
@@ -123,7 +123,7 @@ mise run format          # format Rust, Markdown, and Wado files
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
 - Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it.
-- Write a script or a tool in Wado and run it with `wado run`. An oracle, or a checker that only judges what a generator emitted, may be in another language.
+- Write a script or a tool the repository keeps in Wado and run it with `wado run`. An oracle, a checker that only judges what a generator emitted, or a throwaway script may be in another language.
 - A tool that edits hand-written source writes nothing by default: it prints what it would change, and `--apply` writes it. Git could undo a write, but a preview first is what a user expects of any tool. A generator that rewrites what it generates is not such a tool.
 - Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead.
 
