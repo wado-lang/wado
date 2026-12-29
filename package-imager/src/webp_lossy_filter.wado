@@ -56,38 +56,16 @@ internal fn smooth(planes: &mut List<Rebuilt>, kind: &FilterKind, blocks: &List<
             let at = planes[p].place(column * size, row * size);
             let stride = planes[p].stride;
             // The edges a step across crosses, then those a step down does.
-<<<<<<< HEAD
-            for let [step, along, is_outer] of [
-                [1, stride, column > 0],
-                [stride, 1, row > 0],
-            ] as List<[i32, i32, bool]> {
-                if is_outer {
-                    planes[p].smooth_edge(at, step, along, size, &outer, kind.is_simple, true);
-||||||| d3d07837a49
-            for let [step, along, is_outer] of [
-                [1, plane.stride, column > 0],
-                [plane.stride, 1, row > 0],
-            ] as List<[i32, i32, bool]> {
-                if is_outer {
-                    plane.smooth_edge(at, step, along, size, &outer, kind.is_simple, true);
-=======
             for let [is_across, step, is_first] of [
                 [true, 1, column == 0],
-                [false, plane.stride, row == 0],
+                [false, stride, row == 0],
             ] {
                 if !is_first {
-                    plane.smooth_edge(at, is_across, size, &outer);
->>>>>>> origin/main
+                    planes[p].smooth_edge(at, is_across, size, &outer);
                 }
                 if block.is_inside {
                     for let mut inside = 4; inside < size; inside += 4 {
-<<<<<<< HEAD
-                        planes[p].smooth_edge(at + inside * step, step, along, size, &inner, kind.is_simple, false);
-||||||| d3d07837a49
-                        plane.smooth_edge(at + inside * step, step, along, size, &inner, kind.is_simple, false);
-=======
-                        plane.smooth_edge(at + inside * step, is_across, size, &inner);
->>>>>>> origin/main
+                        planes[p].smooth_edge(at + inside * step, is_across, size, &inner);
                     }
                 }
             }

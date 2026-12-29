@@ -190,35 +190,11 @@ impl Rebuilt {
         }
     }
 
-<<<<<<< HEAD
-    /// Add to the subblock at `at` the inverse DCT of the 16 coefficients from
-    /// `from`.
-    internal fn add_residue(&mut self, at: i32, coefficients: &List<i32>, from: i32) {
-        let mut columns = List::<i32>::filled(16, 0);
-        for let i of 0..<4 {
-            let [a, b, c, d] = inverse_dct(&coefficients, from + i, 4);
-            columns[i] = a;
-            columns[4 + i] = b;
-            columns[8 + i] = c;
-            columns[12 + i] = d;
-||||||| d3d07837a49
-    /// Add to the subblock at `at` the inverse DCT of the 16 coefficients from
-    /// `from`.
-    internal fn add_residue(&mut self, at: i32, coefficients: &List<i32>, from: i32) {
-        let mut columns = List::<i32>::filled(16, 0);
-        for let i of 0..<4 {
-            let [a, b, c, d] = inverse_dct(coefficients, from + i, 4);
-            columns[i] = a;
-            columns[4 + i] = b;
-            columns[8 + i] = c;
-            columns[12 + i] = d;
-=======
     /// Add to the subblock at `at` the inverse DCT of block `block`.
     internal fn add_residue(&mut self, at: i32, coefficients: &Coefficients, block: i32) {
         let rows = coefficients.rows(block);
         if !((rows.0 | rows.1 | rows.2 | rows.3) as i8x16).any_true() {
             return;
->>>>>>> origin/main
         }
         let rows = turned(inverse_dct(turned(inverse_dct(rows))));
         let nearest = |row: i32x4| (row + i32x4::splat(4) >> 3) as i16x8;
@@ -306,59 +282,9 @@ fn inverse_dct(rows: Rows) -> Rows {
     return [a + d, b + c, b - c, a - d];
 }
 
-<<<<<<< HEAD
-/// The inverse Walsh-Hadamard transform of the block at `from`, whose values
-/// become the first coefficients of the 16 subblocks of luma.
-internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
-    let mut columns = List::<i32>::filled(16, 0);
-    for let i of 0..<4 {
-        let [a, b, c, d] = inverse_wht(&coefficients, from + i, 4);
-        columns[i] = a;
-        columns[4 + i] = b;
-        columns[8 + i] = c;
-        columns[12 + i] = d;
-    }
-    for let r of 0..<4 {
-        let [a, b, c, d] = inverse_wht(&columns, r * 4, 1);
-        for let [i, value] of ([a, b, c, d] as List<i32>).into_iter().enumerate() {
-            coefficients[(r * 4 + i) * 16] = value + 3 >> 3;
-        }
-    }
-}
-
-/// The inverse Walsh-Hadamard transform of the four values from `at`, `step`
-/// apart.
-fn inverse_wht(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
-    let [first, second, third, fourth] = [values[at], values[at + step], values[at + 2 * step], values[at + 3 * step]];
-||||||| d3d07837a49
-/// The inverse Walsh-Hadamard transform of the block at `from`, whose values
-/// become the first coefficients of the 16 subblocks of luma.
-internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
-    let mut columns = List::<i32>::filled(16, 0);
-    for let i of 0..<4 {
-        let [a, b, c, d] = inverse_wht(coefficients, from + i, 4);
-        columns[i] = a;
-        columns[4 + i] = b;
-        columns[8 + i] = c;
-        columns[12 + i] = d;
-    }
-    for let r of 0..<4 {
-        let [a, b, c, d] = inverse_wht(&columns, r * 4, 1);
-        for let [i, value] of ([a, b, c, d] as List<i32>).into_iter().enumerate() {
-            coefficients[(r * 4 + i) * 16] = value + 3 >> 3;
-        }
-    }
-}
-
-/// The inverse Walsh-Hadamard transform of the four values from `at`, `step`
-/// apart.
-fn inverse_wht(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
-    let [first, second, third, fourth] = [values[at], values[at + step], values[at + 2 * step], values[at + 3 * step]];
-=======
 /// The inverse Walsh-Hadamard transform of each column.
 fn inverse_wht(rows: Rows) -> Rows {
     let [first, second, third, fourth] = rows;
->>>>>>> origin/main
     let [a, b, c, d] = [first + fourth, second + third, second - third, first - fourth];
     return [a + b, c + d, a - b, d - c];
 }

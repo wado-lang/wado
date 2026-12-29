@@ -442,17 +442,7 @@ impl Frame {
                 };
                 self.rebuild(column, row, &modes, &coefficients);
                 if holds {
-<<<<<<< HEAD
-                    for let value of &mut coefficients {
-                        value = 0;
-                    }
-||||||| d3d07837a49
-                    for let value of &mut coefficients {
-                        *value = 0;
-                    }
-=======
                     coefficients.clear();
->>>>>>> origin/main
                 }
                 let is_split = modes.luma == B_PRED;
                 self.smoothings.push(Smoothing {
@@ -514,16 +504,8 @@ impl Frame {
         tokens: &mut OddBits,
         column: i32,
         has_means: bool,
-<<<<<<< HEAD
         segment: i32,
-        coefficients: &mut List<i32>,
-||||||| d3d07837a49
-        steps: &Steps,
-        coefficients: &mut List<i32>,
-=======
-        steps: &Steps,
         coefficients: &mut Coefficients,
->>>>>>> origin/main
     ) -> bool {
         let steps = self.header.segments[segment].steps;
         let mut holds = false;
@@ -537,16 +519,8 @@ impl Frame {
                 first,
                 context,
                 by,
-<<<<<<< HEAD
                 &mut coefficients,
-                block * 16,
-||||||| d3d07837a49
-                coefficients,
-                block * 16,
-=======
-                coefficients,
                 block,
->>>>>>> origin/main
             );
             self.held_above[above] = held as i32;
             self.held_left[down] = held as i32;
@@ -564,78 +538,20 @@ impl Frame {
             read(16 + i, 2, 0, plane + i % 2, plane + i / 2 % 2, steps.chroma);
         }
         if has_means && holds {
-<<<<<<< HEAD
-            spread_means(&mut coefficients, 24 * 16);
-||||||| d3d07837a49
-            spread_means(coefficients, 24 * 16);
-=======
             coefficients.spread_means();
->>>>>>> origin/main
         }
         return holds;
     }
 
     /// Predict a macroblock and add its coefficients' residue.
-<<<<<<< HEAD
-    fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &List<i32>) {
-        rebuild_luma(&mut self.planes[0], column * 16, row * 16, self.columns * 16, &modes, &coefficients);
-||||||| d3d07837a49
-    fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &List<i32>) {
-        let [x, y] = [column * 16, row * 16];
-        let luma = &mut self.planes[0];
-        if modes.luma != B_PRED {
-            luma.predict(x, y, 16, modes.luma);
-        }
-        let above_right = luma.above_right(x, y, self.columns * 16);
-        for let i of 0..<16 {
-            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == B_PRED {
-                let mut beyond = above_right;
-                if i % 4 < 3 {
-                    for let j of 0..<4 {
-                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
-                    }
-                }
-                luma.predict_subblock(at, modes.subblocks[i], &beyond);
-            }
-            luma.add_residue(at, coefficients, i * 16);
-        }
-=======
     fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &Coefficients) {
-        let [x, y] = [column * 16, row * 16];
-        let luma = &mut self.planes[0];
-        if modes.luma != B_PRED {
-            luma.predict(x, y, 16, modes.luma);
-        }
-        let above_right = luma.above_right(x, y, self.columns * 16);
-        for let i of 0..<16 {
-            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == B_PRED {
-                let mut beyond = above_right;
-                if i % 4 < 3 {
-                    for let j of 0..<4 {
-                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
-                    }
-                }
-                luma.predict_subblock(at, modes.subblocks[i], &beyond);
-            }
-            luma.add_residue(at, coefficients, i);
-        }
->>>>>>> origin/main
+        rebuild_luma(&mut self.planes[0], column * 16, row * 16, self.columns * 16, &modes, &coefficients);
         for let p of 1..<3 {
             let [x, y] = [column * 8, row * 8];
             self.planes[p].predict(x, y, 8, modes.chroma);
             for let i of 0..<4 {
-<<<<<<< HEAD
                 let at = self.planes[p].place(x + i % 2 * 4, y + i / 2 * 4);
-                self.planes[p].add_residue(at, &coefficients, (12 + p * 4 + i) * 16);
-||||||| d3d07837a49
-                let at = plane.place(x / 2 + i % 2 * 4, y / 2 + i / 2 * 4);
-                plane.add_residue(at, coefficients, (12 + p * 4 + i) * 16);
-=======
-                let at = plane.place(x / 2 + i % 2 * 4, y / 2 + i / 2 * 4);
-                plane.add_residue(at, coefficients, 12 + p * 4 + i);
->>>>>>> origin/main
+                self.planes[p].add_residue(at, &coefficients, 12 + p * 4 + i);
             }
         }
     }
@@ -661,10 +577,18 @@ impl Frame {
     }
 }
 
-<<<<<<< HEAD
+/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
+/// of 16 to 240 around 128.
+global STUDIO: LumaForm = LumaForm {
+    black: 16,
+    gain: 255.0 / 219.0,
+    blue: 1.772 * 255.0 / 224.0,
+    red: 1.402 * 255.0 / 224.0,
+};
+
 /// Predict the macroblock at `x` and `y` of `luma`, which is `width` samples
 /// across, and add its coefficients' residue.
-fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, coefficients: &List<i32>) {
+fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, coefficients: &Coefficients) {
     if modes.luma != B_PRED {
         luma.predict(x, y, 16, modes.luma);
     }
@@ -680,31 +604,13 @@ fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, c
             }
             luma.predict_subblock(at, modes.subblocks[i], &beyond);
         }
-        luma.add_residue(at, &coefficients, i * 16);
+        luma.add_residue(at, &coefficients, i);
     }
 }
-
-/// Read a block of kind `kind` into `coefficients` from `at`, each multiplied by
-/// its step of `by`, and return whether one is not 0. `context` counts the
-/// blocks beside it that have one.
-||||||| d3d07837a49
-/// Read a block of kind `kind` into `coefficients` from `at`, each multiplied by
-/// its step of `by`, and return whether one is not 0. `context` counts the
-/// blocks beside it that have one.
-=======
-/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
-/// of 16 to 240 around 128.
-global STUDIO: LumaForm = LumaForm {
-    black: 16,
-    gain: 255.0 / 219.0,
-    blue: 1.772 * 255.0 / 224.0,
-    red: 1.402 * 255.0 / 224.0,
-};
 
 /// Read block `block` of `coefficients`, of kind `kind`, each multiplied by its
 /// step of `by`, and return whether one is not 0. `context` counts the blocks
 /// beside it that have one.
->>>>>>> origin/main
 fn read_block(
     tokens: &mut OddBits,
     odds: &List<u8>,

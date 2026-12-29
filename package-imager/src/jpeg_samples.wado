@@ -97,10 +97,10 @@ fn invert(
     let [r4, r5, r6, r7] = turned(b.4, b.5, b.6, b.7);
     let l = inverse([l0, l1, l2, l3, l4, l5, l6, l7]);
     let r = inverse([r0, r1, r2, r3, r4, r5, r6, r7]);
-    put(samples, at, stride, row_of(l.0, r.0), row_of(l.1, r.1));
-    put(samples, at + stride * 2, stride, row_of(l.2, r.2), row_of(l.3, r.3));
-    put(samples, at + stride * 4, stride, row_of(l.4, r.4), row_of(l.5, r.5));
-    put(samples, at + stride * 6, stride, row_of(l.6, r.6), row_of(l.7, r.7));
+    put(&mut samples, at, stride, row_of(l.0, r.0), row_of(l.1, r.1));
+    put(&mut samples, at + stride * 2, stride, row_of(l.2, r.2), row_of(l.3, r.3));
+    put(&mut samples, at + stride * 4, stride, row_of(l.4, r.4), row_of(l.5, r.5));
+    put(&mut samples, at + stride * 6, stride, row_of(l.6, r.6), row_of(l.7, r.7));
 }
 
 /// The nearest whole numbers to a row of samples, 128 up from where the
