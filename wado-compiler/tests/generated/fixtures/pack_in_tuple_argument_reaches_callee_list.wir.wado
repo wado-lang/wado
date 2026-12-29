@@ -105,9 +105,9 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(38)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(39)
 
-type "functype//core:rt/core:rt/inspect_slot<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>>$sroa[value.v]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(40)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>,[i32]>$sroa[v.v]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(40)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>,[i32]>$sroa[v.v]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(41)
+type "functype//core:rt/core:rt/inspect_slot<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>>$sroa[value.v]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(41)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(42)
 
@@ -532,12 +532,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pack_i
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
-fn "core:rt/core:rt/inspect_slot<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>>$sroa[value.v]"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/traits.wado/./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B]>^core:prelude/traits.wado/Inspect::inspect$sroa[self.v]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>,[i32]>$sroa[v.v]"(v, f) {
     let $sroa_field_field_name_54: ref "core:prelude/string.wado//String";
     $sroa_field_field_name_54 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(118), used: 1 };
@@ -550,6 +544,12 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
     return;
+}
+
+fn "core:rt/core:rt/inspect_slot<./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B,./pack_in_tuple_argument_reaches_callee_list.wado/C]>>$sroa[value.v]"(value) {
+    let f: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/traits.wado/./pack_in_tuple_argument_reaches_callee_list.wado/Tag<[./pack_in_tuple_argument_reaches_callee_list.wado/A,./pack_in_tuple_argument_reaches_callee_list.wado/B]>^core:prelude/traits.wado/Inspect::inspect$sroa[self.v]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f.buf;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
