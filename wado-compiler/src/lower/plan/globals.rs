@@ -879,11 +879,7 @@ fn build_aggregator<'a>(
     init_stmts.push(cold_path_stmt(span));
 
     for step in steps {
-        init_stmts.push(call_init(
-            step.module_source.clone(),
-            &step.function,
-            span,
-        ));
+        init_stmts.push(call_init(step.module_source.clone(), &step.function, span));
     }
 
     let initialized = TirExpr::new(TirExprKind::BoolLiteral(true), TypeTable::BOOL, span);

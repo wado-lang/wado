@@ -825,7 +825,11 @@ impl PackageSources {
             .map(|member| reach(once(member), next))
             .collect();
         // The standard library's impls answer alike whoever loads them.
-        for (source, module) in load.modules.iter().filter(|(source, _)| source.is_program()) {
+        for (source, module) in load
+            .modules
+            .iter()
+            .filter(|(source, _)| source.is_program())
+        {
             let loaders = loaded.iter().filter(|loads| loads.contains(source)).count();
             if (1..loaded.len()).contains(&loaders) && module.has_impl_between_others() {
                 return Err(bail_with(

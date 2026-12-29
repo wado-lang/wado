@@ -43,6 +43,13 @@ fn append(path: &Path, text: &str) {
     fs::write(path, held + text).unwrap();
 }
 
+/// Keep the library longer than tests that grew, so they still compile
+/// together.
+fn lengthen_lib(dir: &TempDir) {
+    let more = LIB.replace("fn ", "fn other_");
+    append(&dir.path().join("lib.wado"), &more);
+}
+
 /// What `wado test` prints in `dir`, once it has succeeded or not as `passes`
 /// says.
 fn run(dir: &Path, passes: bool) -> String {
@@ -105,8 +112,7 @@ fn a_global_that_traps_fails_only_the_file_that_declares_it() {
     ]);
     let declaration = "\nglobal BAD: i32 = 1 / next(-1);\n";
     append(&dir.path().join("b_test.wado"), declaration);
-    // Longer than the declaration, so the two still compile together.
-    append(&dir.path().join("lib.wado"), &LIB.replace("fn ", "fn other_"));
+    lengthen_lib(&dir);
     let text = run(dir.path(), false);
     assert!(text.contains("1 passed, 1 failed"), "{text}");
     let again = run(dir.path(), false);
@@ -136,13 +142,16 @@ fn a_global_that_traps_fails_only_the_file_that_reads_it() {
 #[test]
 fn a_program_holds_many_files_of_many_tests() {
     let names: Vec<String> = (0..12).map(|i| format!("t{i}_test.wado")).collect();
-    let tests: Vec<(&str, &str)> = names.iter().map(|n| (&**n, "assert next(1) == 2;")).collect();
+    let tests: Vec<(&str, &str)> = names
+        .iter()
+        .map(|n| (&**n, "assert next(1) == 2;"))
+        .collect();
     let dir = package(&tests);
     let more = "\ntest \"next\" { assert next(2) == 3; }\n".repeat(11);
     for name in &names {
         append(&dir.path().join(name), &more);
     }
-    append(&dir.path().join("lib.wado"), &LIB.replace("fn ", "fn other_"));
+    lengthen_lib(&dir);
     let text = run_with(dir.path(), &["-p", "1"], true);
     assert!(text.contains("144 passed, 0 failed"), "{text}");
 }
@@ -150,9 +159,15 @@ fn a_program_holds_many_files_of_many_tests() {
 #[test]
 fn an_impl_in_one_file_changes_no_other() {
     let dir = package(&[
-        ("a_test.wado", "assert shown(&Point { x: 1 }) == \"general\";"),
+        (
+            "a_test.wado",
+            "assert shown(&Point { x: 1 }) == \"general\";",
+        ),
         ("b_test.wado", "assert shown(&Point { x: 1 }) == \"b\";"),
-        ("c_test.wado", "assert shown(&Point { x: 1 }) == \"general\";"),
+        (
+            "c_test.wado",
+            "assert shown(&Point { x: 1 }) == \"general\";",
+        ),
     ]);
     append(
         &dir.path().join("lib.wado"),

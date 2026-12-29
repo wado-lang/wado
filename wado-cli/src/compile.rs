@@ -572,7 +572,12 @@ pub(crate) async fn try_compile_tests(
     let modules: Vec<IndexSet<PathBuf>> = result
         .member_modules
         .iter()
-        .map(|loaded| loaded.iter().map(|path| absolute(&root.join(path))).collect())
+        .map(|loaded| {
+            loaded
+                .iter()
+                .map(|path| absolute(&root.join(path)))
+                .collect()
+        })
         .collect();
     Some(CompiledTests {
         wasm: result.wasm,
