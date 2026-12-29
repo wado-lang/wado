@@ -43,9 +43,16 @@ pub trait Sample with () {
     fn of(value: i64) -> Self;
 
     fn value(&self) -> i64;
+
+    /// Samples of 8 bits, each as the nearest of `Self`.
+    fn of_bytes(samples: List<u8>) -> List<Self>;
 }
 
 impl Sample for u8 {
+    fn of_bytes(samples: List<u8>) -> List<u8> {
+        return samples;
+    }
+
     fn most() -> i64 {
         return 255;
     }
@@ -60,6 +67,10 @@ impl Sample for u8 {
 }
 
 impl Sample for u16 {
+    fn of_bytes(samples: List<u8>) -> List<u16> {
+        return samples.into_iter().map(|sample| sample as u16 * 257).collect();
+    }
+
     fn most() -> i64 {
         return 65535;
     }
@@ -178,6 +189,16 @@ impl<S: Sample> Image<S> {
     }
 }
 
+impl Image<u8> {
+    /// The image a decoder of 8-bit samples made, in the samples the caller
+    /// asked for.
+    internal fn given<S: Sample>(self) -> Image<S> {
+        return Image::<S> { width: self.width, height: self.height, color: self.color, samples: S::of_bytes(
+            self.samples,
+        ) };
+    }
+}
+
 /// Why a file gives no image.
 pub variant ImageError {
     /// The file begins as none of the formats does, or not as the one asked for.
@@ -207,10 +228,10 @@ impl Error for ImageError {
 }
 
 /// The error of an image of the kind `kind` names.
-internal fn unsupported<T>(kind: String) -> Result<T, ImageError> {
+internal fn unsupported<affine T>(kind: String) -> Result<T, ImageError> {
     return Result::Err(ImageError::Unsupported(kind));
 }
 
-internal fn malformed<T>() -> Result<T, ImageError> {
+internal fn malformed<affine T>() -> Result<T, ImageError> {
     return Result::Err(ImageError::Malformed);
 }

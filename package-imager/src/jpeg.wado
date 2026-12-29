@@ -1,11 +1,13 @@
 //! JPEG files of 8-bit samples in Huffman codes, sequential or progressive, as
 //! ITU-T T.81 defines them, with the colors ITU-T T.872 gives each.
 
-use { Color, Image, ImageError, Work, malformed, unsupported } from "./image.wado";
+use { LinearArray } from "core:linear";
+use { Image, ImageError, Work, malformed, unsupported } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
-use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
-use { PlaneAxis } from "./plane.wado";
+use { LumaForm } from "./luma.wado";
+use { Area, ByteOrder } from "./numbers.wado";
+use { Plane, PlaneAxis, color_image, gray_image } from "./plane.wado";
 
 /// The second bytes of the markers the decoder reads.
 global SOF0: i32 = 0xC0;
@@ -44,7 +46,10 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
         let marker = marker_at(bytes, at).ok_or(ImageError::Malformed)?;
         at = marker.end;
         if marker.code == EOI {
-            return if frames.is_empty() { malformed() } else { frames[0].image(tables.is_rgb) };
+            let Some(frame) = frames.pop() else {
+                return malformed();
+            };
+            return (move frame).image(tables.is_rgb);
         }
         // Every other marker here begins a segment, whose length counts itself.
         if bytes.len() - at < 2 {
@@ -185,30 +190,29 @@ impl Coded {
         let mut intervals: List<ByteList> = [[]];
         let mut at = start;
         while at < bytes.len() {
-            let byte = bytes[at];
-            if byte == 0xFF {
-                let Some({ code, end }) = marker_at(bytes, at) else {
-                    break;
-                };
-                if RST0 <= code <= RST7 {
-                    intervals.push([]);
-                    at = end;
-                    continue;
-                }
-                if code != 0 {
-                    break;
-                }
-                // A zero byte is stuffed after a byte of data that is 0xFF.
-                at = end - 1;
+            let from = at;
+            while at < bytes.len() && bytes[at] != 0xFF {
+                at += 1;
             }
-            intervals[intervals.len() - 1].push(byte);
-            at += 1;
+            intervals[intervals.len() - 1].extend_from_slice(bytes.slice(from, at) as Slice<u8>);
+            let Some({ code, end }) = marker_at(bytes, at) else {
+                break;
+            };
+            if RST0 <= code <= RST7 {
+                intervals.push([]);
+            } else if code == 0 {
+                // A zero byte is stuffed after a byte of data that is 0xFF.
+                intervals[intervals.len() - 1].push(0xFF);
+            } else {
+                break;
+            }
+            at = end;
         }
         return Coded { intervals, end: at };
     }
 }
 
-struct Frame {
+affine struct Frame {
     area: Area,
     is_progressive: bool,
     /// `Ci` of each component, then `Tqi`.
@@ -270,16 +274,16 @@ impl Frame {
                 across: PlaneAxis::of(area.width(), across, most.0),
                 down: PlaneAxis::of(area.height(), down, most.1),
                 columns,
-                coefficients: [],
+                coefficients: LinearArray::<i16>::filled(0, 0),
                 steps: [],
             });
             // A block takes a bit at least, of its DC coefficient.
             if blocks / 8 > file_bytes {
                 return malformed();
             }
-            components[components.len() - 1].coefficients = List::filled(columns * rows * 64, 0);
+            components[components.len() - 1].coefficients = LinearArray::<i16>::filled(columns * rows * 64, 0);
         }
-        return Result::Ok(Frame { area, is_progressive: code == SOF2, names, components });
+        return Result::Ok(Frame { area, is_progressive: code == SOF2, names, components: move components });
     }
 
     /// Decode the scan of header `segment`, whose data is `intervals`.
@@ -389,33 +393,27 @@ impl Frame {
     }
 
     /// The image, whose every component is to have had a scan.
-    fn image(&self, is_rgb: bool) -> Result<Image<u8>, ImageError> {
-        if self.components.into_iter().any(&|c| c.steps.is_empty()) {
-            return malformed();
+    fn image(self, is_rgb: bool) -> Result<Image<u8>, ImageError> {
+        let Frame { area, components, .. } = move self;
+        let mut planes: List<Plane> = [];
+        for let c of move components {
+            if c.steps.is_empty() {
+                return malformed();
+            }
+            planes.push((move c).plane());
         }
-        let mut planes: List<ByteList> = [];
-        for let c of &self.components {
-            planes.push(c.plane().over(self.area));
-        }
-        if planes.len() == 1 {
-            return Result::Ok(Image::<u8> {
-                width: self.area.width(),
-                height: self.area.height(),
-                color: Color::Gray,
-                samples: planes[0] as List<u8>,
-            });
-        }
-        let mut image = Image::<u8>::over(self.area, Color::Rgb);
-        for let i of 0..<self.area.pixels() {
-            let given = [planes[0][i], planes[1][i], planes[2][i]];
-            let color = if is_rgb { given } else { rgb_of_ycbcr::<u8>(given.0, given.1, given.2) };
-            image.samples[i * 3] = color.0;
-            image.samples[i * 3 + 1] = color.1;
-            image.samples[i * 3 + 2] = color.2;
-        }
-        return Result::Ok(image);
+        let last = planes.pop().unwrap();
+        let Some(middle) = planes.pop() else {
+            return Result::Ok(gray_image(move last, area));
+        };
+        let form = if is_rgb { null } else { Option::Some(YCBCR) };
+        return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, area, form));
     }
 }
+
+/// "The inverse relationship for computing full scale 8-bit per colour channel
+/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871.
+global YCBCR: LumaForm = LumaForm { black: 0, gain: 1.0, blue: 1.772, red: 1.402 };
 
 /// A component of a scan.
 struct ScanPart {

@@ -1,0 +1,43 @@
+//! The colors of whole vectors, against the formula of a pixel alone.
+
+use { i8x16 } from "core:simd";
+use { LumaForm } from "../src/luma.wado";
+
+/// How far any color of `form` is from the formula's at the most, over every
+/// chroma and each of `lumas`.
+fn farthest(form: LumaForm, lumas: &List<i32>) -> f64 {
+    let weights = form.weights();
+    let mut most = 0.0;
+    for let luma of lumas {
+        for let u of 0..<256 {
+            for let v of 0..<256 {
+                let given = weights.colors(i8x16::splat(*luma), i8x16::splat(u), i8x16::splat(v));
+                let gray = (*luma - form.black) as f64 * form.gain;
+                let blue = (u - 128) as f64 * form.blue;
+                let red = (v - 128) as f64 * form.red;
+                let green = -(0.114 * blue + 0.299 * red) / 0.587;
+                let far = |color: i8x16, exact: f64| {
+                    return f64::abs(color.extract_lane_u(5) as f64 - f64::clamp(gray + exact, 0.0, 255.0));
+                };
+                most = f64::max(most, f64::max(far(given.0, red), f64::max(far(given.1, green), far(given.2, blue))));
+            }
+        }
+    }
+    return most;
+}
+
+// The nearest byte is a half away at the most. What is over comes of the
+// weights, each rounded to a multiple of 1/8192.
+
+#[timeout(seconds = 20)]
+test "the colors of a JPEG are the nearest" {
+    let form = LumaForm { black: 0, gain: 1.0, blue: 1.772, red: 1.402 };
+    // A luma of 0 or 255 clamps one side of the range each.
+    assert farthest(form, &[0, 128, 255]) < 0.52;
+}
+
+#[timeout(seconds = 20)]
+test "the colors of a WebP are the nearest" {
+    let form = LumaForm { black: 16, gain: 255.0 / 219.0, blue: 1.772 * 255.0 / 224.0, red: 1.402 * 255.0 / 224.0 };
+    assert farthest(form, &[0, 16, 100, 235, 255]) < 0.53;
+}
