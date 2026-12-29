@@ -16,16 +16,16 @@ namespace TranslatedInflateCodesRun
 
 /-- `inflate_codes`' result for the spec's result `R`, run from `s0`: the
 state and output where the spec ends, within `max`; or an error `ErrOk` allows,
-short input at a point from which `codesRest` on the input followed by any
-more ends as it does from `s0`. -/
+with `s0`'s output and more, and on short input at a point from which
+`codesRest` on the input followed by any more ends as it does from `s0`. -/
 def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (s0 : Zlib.State) : Unit' × TranslatedInflateBits.State × Output → Mem → Prop
   | (.Ok, st', o'), mem => ∃ pos out, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧
       ∃ b bytes, FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ st' = seekIn st data a pos b ∧
         o' = outWith o bytes (s + out.size) ∧ OutG base s pre S E Fr bytes out mem
-  | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
-      OutG base s pre S E Fr bytes out mem ∧
+  | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, (∃ x, out = s0.out ++ x) ∧
+      Kept st (outWith o bytes (s + out.size)) (st', o') ∧ OutG base s pre S E Fr bytes out mem ∧
       (e = .TruncatedDeflateData → ∃ pos b, FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
         st' = seekIn st data a pos b ∧ Rel lt dt data w R s0 pos out)
 
@@ -78,7 +78,7 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
     subst hx
     -- The pass rewinds to the symbol's start, where `Rel` holds.
     have hk1 : st' = _ := hk.1
-    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, ⟨by rw [hk1], hk.2⟩,
+    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, hR.2.2, ⟨by rw [hk1], hk.2⟩,
       ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩,
       fun _ => ⟨pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
   | ok ended st' =>
@@ -99,7 +99,8 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
         simp only at hx
         subst hx
         have hk1 : st' = _ := hk.1
-        exact ⟨_, mem, rfl, rfl, (hR.next hsym).full (by simp only; omega), bytes', out, ⟨by rw [hk1], hk.2⟩,
+        exact ⟨_, mem, rfl, rfl, (hR.next hsym).full (by simp only; omega), bytes', out, hR.2.2,
+          ⟨by rw [hk1], hk.2⟩,
           ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩, nofun⟩
     | true =>
       obtain ⟨rfl, b', hf', hlo', hb'', hr, hO'⟩ := hq
@@ -129,8 +130,8 @@ theorem codes_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s
     intro ⟨r1, st1, o1⟩ mem1 hq1
     cases r1 with
     | Err err =>
-      obtain ⟨hok, hne, bytes', out', hk, hO1⟩ := hq1
-      exact ⟨_, mem1, rfl, rfl, hok, bytes', out', hk, hO1, fun h => absurd h hne⟩
+      obtain ⟨hok, hne, bytes', out', hpx, hk, hO1⟩ := hq1
+      exact ⟨_, mem1, rfl, rfl, hok, bytes', out', hpx, hk, hO1, fun h => absurd h hne⟩
     | Ok ended =>
       obtain ⟨pos', b', out', bytes', hp, hf1, hlo1, hb1, rfl, rfl, hs1, hO1, hA, hB⟩ := hq1
       cases ended with
