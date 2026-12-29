@@ -14,12 +14,12 @@ global KINDS: List<ElementKind> = [
 ];
 
 /// The element type name the textual format spells for a `TensorProto.DataType`:
-/// the enum's own name in lower case, for the types up to `bfloat16`.
+/// the enum's own name in lower case, for the types up to `float8e4m3fn`.
 internal fn dtype_name(elem_type: i32) -> Option<String> {
     let Some(element) = onnx::TensorProtoDataType::from_number(elem_type) else {
         return null;
     };
-    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Bfloat16.number() {
+    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Float8e4m3fn.number() {
         return null;
     }
     return Option::Some(`${element}`.to_ascii_lowercase());
@@ -27,7 +27,7 @@ internal fn dtype_name(elem_type: i32) -> Option<String> {
 
 /// The `TensorProto.DataType` that `dtype_name` spells `dtype`.
 internal fn dtype_number(dtype: &String) -> i32 {
-    return (0..=onnx::TensorProtoDataType::Bfloat16.number())
+    return (0..=onnx::TensorProtoDataType::Float8e4m3fn.number())
         .into_iter()
         .find(&|n| dtype_name(n) == Option::Some(*dtype))
         .unwrap();
@@ -35,6 +35,17 @@ internal fn dtype_number(dtype: &String) -> i32 {
 
 /// ONNX's type name for a string, which no kernel holds.
 pub global TEXT_DTYPE: String = "string";
+
+/// ONNX's type name for the E4M3 float, which no kernel holds.
+pub global FLOAT8_DTYPE: String = "float8e4m3fn";
+
+/// The element whose bytes the payload of a tensor of `dtype` is.
+pub fn payload_kind(dtype: &String) -> Option<ElementKind> {
+    if *dtype == FLOAT8_DTYPE {
+        return Option::Some(ElementKind::U8);
+    }
+    return kind_of_dtype(dtype);
+}
 
 /// The element ONNX's type name `dtype` names, where a kernel holds one.
 pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {

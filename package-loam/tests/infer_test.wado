@@ -5103,6 +5103,15 @@ test "BifurcationDetector refuses n-grams of no tokens" {
     assert of("min_ngram_size = 4") == `${node}: n-grams of 4 to 3 tokens are none`;
 }
 
+test "SparseToDenseMatMul scales a product of integers by a whole number alone" {
+    let of = |attrs: String| y_axes(`g (sparse_tensor(int64[2, 3]) A, int64[3, N] B) => (int64[?, ?] Y) {
+        Y = com.microsoft.SparseToDenseMatMul <${attrs}> (A, B)
+    }`);
+    assert of("alpha = 3.0") matches { Ok(_) };
+    assert of("alpha = 0.5").unwrap_err() == "Y = com.microsoft.SparseToDenseMatMul: alpha 0.5 of integers is not a whole number";
+    assert of("transA = 1") matches { Err(_) };
+}
+
 test "MatMulBlockQuantizedFp4Weight refuses scales that do not fit its weight" {
     let of = |rows: i32, blocks: i32| y_axes(
         `g (float16[N, 10] A, uint8[3, 5] B, uint8[${rows}, ${blocks}] S, float[1] T) => (float16[?, ?] Y) {

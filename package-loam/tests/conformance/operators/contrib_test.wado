@@ -34,6 +34,12 @@ test "QuickGelu is a sigmoid gate, of an alpha of 1.702 by default" {
     agrees_on_cpu::<cases::QuickGeluDefaultAlphaCase>();
 }
 
+test "SparseToDenseMatMul multiplies by the dense matrix a sparse one stands for" {
+    agrees_on_cpu::<cases::SparseToDenseCase>();
+    agrees_on_cpu::<cases::SparseToDenseTransposedCase>();
+    agrees_on_cpu::<cases::SparseToDenseInt64Case>();
+}
+
 test "FusedMatMul transposes its operands' matrices and batches" {
     agrees_on_cpu::<cases::FusedMatMulCase>();
     agrees_on_cpu::<cases::FusedMatMulTransposedCase>();

@@ -102,6 +102,8 @@ impl Form {
     pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
         let of = self.typed("tensor");
         return match [*holder, *self] {
+            // The dense tensor it stands for, 0 wherever it lists no element.
+            ["sparse_tensor", _::Tensor] => Result::Ok(Form::Tensor),
             ["seq", _::Tensor] => Result::Ok(Form::Sequence),
             ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
             ["optional", _::Tensor] => Result::Ok(Form::Optional),

@@ -189,7 +189,8 @@ beside the roadmap and holds no item up.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
    - `Tokenizer`, of no string: the documentation gives `[0]` tokens of the
      shape `[0]`, a rank less than any other output, and Loam `[0, 0]`.
-   - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
+   - `GemmFloat8`, only of floats, though Loam holds the float 8 weight of
+     `MatMulBlockQuantizedFp8Weight` as its bits, with
      its `dtype` given, and without its `GELU`: the documentation says neither
      what an absent `dtype` means nor which of the two forms that is.
    - `GatherBlockQuantized`, over a table of bytes alone, quantized along its last
@@ -250,9 +251,15 @@ beside the roadmap and holds no item up.
      `cross_qk_layer_head`, `extra_decoding_ids` and the output `cross_qk`) and
      without `non_speech_probs`, of which the documentation does not say which
      token's scores they come from.
-   - The operators over a tensor no tensor of Loam holds, none of which it
-     lowers: `SparseToDenseMatMul` over a sparse one and
-     `MatMulBlockQuantizedFp8Weight` over a float 8.
+   - A float 8, only the E4M3 one that `MatMulBlockQuantizedFp8Weight` reads as
+     its weight, and not out of a safetensors checkpoint. Loam refuses any other
+     node that reads one, `Cast` and `DequantizeLinear` among them. The
+     documentation does not say how `a_scale` rounds: Loam takes a tie to the
+     even float and what is past the greatest to it, as ONNX's `Cast` does.
+   - A sparse tensor is held as the dense one it stands for, so its memory grows
+     with its shape, not with the elements it lists. `SparseToDenseMatMul`
+     scales a product of integers by a whole `alpha`, which onnxruntime
+     ignores, and refuses another.
 
    `NhwcConv` reads its channels last, by its name. Its documentation is
    `Conv`'s, which has them second, and no oracle here runs it.

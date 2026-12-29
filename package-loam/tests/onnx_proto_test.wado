@@ -4,6 +4,7 @@ use onnx from "../src/onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { HashMap } from "core:collections";
+use { constant } from "../src/fold.wado";
 use { Elements, Form, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use {
@@ -316,13 +317,15 @@ fn dimension(value: onnx::TensorShapeProtoDimensionValue) -> onnx::TensorShapePr
 }
 
 fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph<Node>, ReadError> {
-    let model = onnx::ModelProto {
-        graph: Option::Some(onnx::GraphProto {
-            name: Option::Some("weights"),
-            initializer: [weight],
-        }),
-    };
-    return read(grog::encode(&model));
+    return read_graph_of(onnx::GraphProto {
+        initializer: [weight],
+    });
+}
+
+/// `graph` under a name, which every graph has.
+fn read_graph_of(graph: onnx::GraphProto) -> Result<Graph<Node>, ReadError> {
+    let named = onnx::GraphProto { ..graph, name: Option::Some("weights") };
+    return read(grog::encode(&onnx::ModelProto { graph: Option::Some(named) }));
 }
 
 test "a rank-0 tensor is a scalar, as the textual reader reads one" {
@@ -802,4 +805,127 @@ test "an initializer of strings is a Constant ahead of the nodes" {
         dims: [3],
     }).unwrap_err().reason;
     assert short.starts_with("W: "), short;
+}
+
+/// A sparse float tensor `S` of 2 rows by 3 columns, whose elements `indices`,
+/// of the extents `dims`, place.
+fn sparse_pair(dims: List<i64>, indices: List<i64>) -> onnx::SparseTensorProto {
+    return onnx::SparseTensorProto {
+        values: Option::Some(onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Float),
+            name: Option::Some("S"),
+            float_data: [7.0, 8.0],
+        }),
+        indices: Option::Some(onnx::TensorProto { dims, data_type: typed(Int64), int64_data: indices }),
+        dims: [2, 3],
+    };
+}
+
+fn read_sparse(tensor: onnx::SparseTensorProto) -> Result<Graph<Node>, ReadError> {
+    return read_graph_of(onnx::GraphProto {
+        sparse_initializer: [tensor],
+    });
+}
+
+test "a sparse initializer is the dense tensor it stands for, by either form of its indices" {
+    let mut whole: ByteList = [];
+    for let v of [0.0, 0.0, 7.0, 8.0, 0.0, 0.0] as List<f32> {
+        whole.push_le(v);
+    }
+    for let tensor of [
+        sparse_pair([2, 2], [0, 2, 1, 0]),
+        sparse_pair([2], [2, 3]),
+    ] {
+        let g = read_sparse(tensor).unwrap();
+        assert g.initializers[0].name == "S" && g.initializers[0].dtype == "float";
+        assert g.initializers[0].data == Option::Some(whole);
+    }
+}
+
+test "a sparse tensor whose indices do not place its values names itself" {
+    let of = |dims: List<i64>, indices: List<i64>| read_sparse(sparse_pair(dims, indices)).unwrap_err().reason;
+    assert of([2, 2], [0, 3, 1, 0]) == "S: index 3 is outside axis 1 of 3";
+    assert of([2], [2, 6]) == "S: index 6 is outside axis 0 of 6";
+    assert of([3], [0, 1, 2]) == "S: 3 indices for 2 values of 1 axes each";
+}
+
+test "a Constant may hold a sparse tensor, and a value be of one" {
+    let of_text = read_text(
+        "<ir_version: 8, opset_import: [\"\" : 20]> g (sparse_tensor(float[2, N]) S) => (float[2, N] Y) { Y = Identity(S) }",
+    ).unwrap();
+    assert of_text.inputs[0].form matches { _::Tensor } && of_text.inputs[0].dtype == "float";
+    let attr = onnx::AttributeProto {
+        name: Option::Some("sparse_value"),
+        type: Option::Some(onnx::AttributeProtoAttributeType::SparseTensor),
+        sparse_tensor: Option::Some(sparse_pair([2], [2, 3])),
+    };
+    let node = onnx::NodeProto {
+        op_type: Option::Some("Constant"),
+        output: ["Y"],
+        attribute: [attr],
+    };
+    let model = onnx::ModelProto {
+        opset_import: [
+            onnx::OperatorSetIdProto {
+                domain: Option::Some(""),
+                version: Option::Some(20),
+            },
+        ],
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("g"),
+            node: [node],
+        }),
+    };
+    let known = constant(&read(grog::encode(&model)).unwrap().nodes[0]).unwrap();
+    assert known.extents == [2, 3];
+    assert known.elements == Elements::Floats([0.0, 0.0, 7.0, 8.0, 0.0, 0.0]);
+}
+
+test "a sparse tensor's values come out of the typed field of their element" {
+    let of = |values: onnx::TensorProto| {
+        let given = onnx::TensorProto {
+            ..values,
+            name: Option::Some("S"),
+            dims: [2],
+        };
+        let g = read_sparse(onnx::SparseTensorProto {
+            ..sparse_pair([2], [2, 3]),
+            values: Option::Some(given),
+        }).unwrap();
+        return g.constants["S"].elements;
+    };
+    let whole = Elements::Ints([0, 0, 7, -8, 0, 0]);
+    assert of(onnx::TensorProto {
+        data_type: typed(Int32),
+        int32_data: [7, -8],
+    }) == whole;
+    assert of(onnx::TensorProto {
+        data_type: typed(Int64),
+        int64_data: [7, -8],
+    }) == whole;
+    let unsigned = of(onnx::TensorProto {
+        data_type: typed(Uint32),
+        uint64_data: [7, 4294967295],
+    });
+    assert unsigned == Elements::Ints([0, 0, 7, 4294967295, 0, 0]);
+}
+
+test "a sparse tensor whose values are no list, or whose whole a list cannot hold, names itself" {
+    let matrix = onnx::TensorProto {
+        dims: [2, 3],
+        data_type: typed(Float),
+        name: Option::Some("S"),
+        float_data: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    };
+    let listed = onnx::SparseTensorProto {
+        ..sparse_pair([2], [2, 3]),
+        values: Option::Some(matrix),
+    };
+    assert read_sparse(listed).unwrap_err().reason == "S: the values of a sparse tensor are a list, and these have 2 axes";
+    let large = onnx::SparseTensorProto {
+        ..sparse_pair([2], [2, 3]),
+        dims: [32768, 32768],
+    };
+    assert read_sparse(large).unwrap_err().reason == "S: a sparse tensor of [32768, 32768] holds too many elements";
 }
