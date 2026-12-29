@@ -282,9 +282,9 @@ device runs whole.
 `GreedySearch`, `Sampling`, `BeamSearch` and `WhisperBeamSearch` are functions
 whose bodies hold such a loop. The decoder the model gives reads the prompt once
 ahead of the loop and one token in each run. An encoder before it runs once,
-ahead of the loop too. Their nodes are the model's own, so a body holds nodes of two
-kinds: the core ones the function writes, and those of a graph of the model's,
-which are expanded in turn.
+ahead of the loop too. Their nodes are the model's own, so a body holds nodes of
+two kinds: the core ones the function writes, and those of a graph of the
+model's, which are expanded in turn.
 
 ## Random Numbers
 
