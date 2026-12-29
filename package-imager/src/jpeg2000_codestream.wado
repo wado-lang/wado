@@ -450,6 +450,10 @@ fn read_coding(segment: &mut Reader, has_precincts: bool) -> Result<CodingStyle,
     });
 }
 
+/// The sub-bands of 32 decomposition levels, as many as "Lqcd", which is "4 to
+/// 197", has room for.
+global MOST_STEPS: i32 = 97;
+
 /// The "Quantization default values", of Table A.28.
 fn read_quantization(segment: &mut Reader) -> Result<Quantization, ImageError> {
     let style = segment.number(1)?;
@@ -459,6 +463,9 @@ fn read_quantization(segment: &mut Reader) -> Result<Quantization, ImageError> {
     }
     let mut steps: List<[i32, i32]> = [];
     while segment.left() > 0 {
+        if steps.len() == MOST_STEPS {
+            return malformed();
+        }
         steps.push(if kind == 0 {
             [segment.number(1)? >> 3, 0];
         } else {
@@ -713,6 +720,10 @@ impl StreamComponent {
     /// "clipping the value to the nearest value within the original dynamic
     /// range".
     fn put(&mut self, rect: &Rect, samples: &TileSamples) {
+        // Without a column there may still be 2³¹ rows, which no limit counts.
+        if rect.is_empty() {
+            return;
+        }
         let half = 1 << self.depth - 1;
         let stride = self.rect.width();
         let width = rect.width();

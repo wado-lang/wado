@@ -325,7 +325,8 @@ fn read_palette<S: Sample>(content: &ByteSlice) -> Result<List<List<S>>, ImageEr
     let entries = ByteOrder::MostFirst.number(content, 0, 2) as i32;
     let count = content[2] as i32;
     let mut at = 3 + count;
-    if at > content.len() {
+    // "NE" is "1 to 1024", and "NPC" "1 to 255".
+    if !(1 <= entries <= 1024) || count == 0 || at > content.len() {
         return malformed();
     }
     let mut columns = List::<List<S>>::filled(count, []);

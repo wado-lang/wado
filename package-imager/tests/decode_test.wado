@@ -1188,6 +1188,11 @@ test "a JP2 file of a palette" {
     let few = joined([b"\x00\x6d", palette.slice(2, palette.len() - 4).to_list() as ByteList]);
     assert is_damaged(&jp2([colors, file_box(b"pclr", &few), mapped]));
     assert is_damaged(&jp2([colors, mapped]));
+    // Of no entry, of no column, and of more than 1024 entries.
+    let gray = file_box(b"colr", &GRAYSCALE);
+    for let bad of [b"\x00\x00\x01\x07", b"\x00\x01\x00", joined([b"\x04\x01\x01\x07", ByteList::filled(1025, 0)])] as List<ByteList> {
+        assert is_damaged(&jp2([gray, file_box(b"pclr", &bad)]));
+    }
 }
 
 test "a channel of opacity is not a color" {

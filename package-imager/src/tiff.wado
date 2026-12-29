@@ -5,7 +5,7 @@
 //! opacity is kept.
 
 use { Format, InflateStream } from "core:deflate";
-use { Color, Image, ImageError, Sample, check_beside, malformed, to_sample, unsupported } from "./image.wado";
+use { Color, Image, ImageError, Sample, Work, check_beside, malformed, to_sample, unsupported } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 global IMAGE_WIDTH: i32 = 256;
@@ -63,10 +63,11 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     // image leaves out.
     let pixels = if layout.is_tiled { covering as i64 * layout.size.pixels() as i64 } else { area.pixels() as i64 };
     check_beside(pixels * (planes.len() * layout.interleaved()) as i64, limit)?;
+    let mut work = Work::of(limit);
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count)?);
+            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, &mut work)?);
         }
     }
     let mut image = Image::<S>::over(area, color);
@@ -273,7 +274,7 @@ impl Layout {
 
 impl Piece {
     /// The `count` bytes the piece holds once it is not compressed.
-    fn unpacked(&self, file: &ByteSlice, compression: i64, count: i64) -> Result<ByteList, ImageError> {
+    fn unpacked(&self, file: &ByteSlice, compression: i64, count: i64, work: &mut Work) -> Result<ByteList, ImageError> {
         if self.offset + self.count > file.len() as i64 {
             return malformed();
         }
@@ -302,6 +303,7 @@ impl Piece {
         // Some writers pad the last strip, and what is left over is not to stay
         // in memory: pieces may be many, and each hold all of the file.
         let is_whole = bytes.len() as i64 == count;
+        work.spend(bytes.len() as i64 - count)?;
         return Result::Ok(if is_whole { bytes } else { bytes.slice(0, count as i32).to_list() as ByteList });
     }
 }
