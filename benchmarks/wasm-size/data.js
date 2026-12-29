@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798500298899,
+  "lastUpdate": 1798502413233,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105041,6 +105041,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2391a1ee8f64364cf92ea68a2ba16b4a6fe7b708"
         },
         "date": 1798500298255,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f7ffc016923565841cab2f45d859af3391fca9a",
+          "message": "Merge pull request #3363 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): the spec's run on more input goes on from where a step on less ended",
+          "timestamp": "2026-12-29T08:40:22+09:00",
+          "tree_id": "b720428de2251d13ca1a4633dbec95bdf47dab9e",
+          "url": "https://github.com/wado-lang/wado/commit/7f7ffc016923565841cab2f45d859af3391fca9a"
+        },
+        "date": 1798502412039,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
