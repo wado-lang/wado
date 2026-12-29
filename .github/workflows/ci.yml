@@ -62,14 +62,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # What .github/scripts/release_pr.ts runs on.
-      - if: env.BASE_SHA
-        uses: actions/setup-node@v7.1.0
+      # What the scripts below run on.
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version: 26
-      # The queue tests the commit main then moves to, so main tests only what
-      # came around the queue. A change to what the Rust caches are keyed by
-      # runs everything, since only main saves those.
+      # Whether the merge queue's run for this commit leaves main anything to do.
       - id: queue
         if: github.event_name == 'push'
         env:
@@ -78,33 +75,13 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if ! git fetch --quiet --no-tags --depth=1 origin "$BEFORE_SHA"; then
-            echo "No usable base ref."
-            exit 0
-          fi
-          keyed="$(git diff --name-only "$BEFORE_SHA" HEAD | grep -E '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml)$' || true)"
-          if [ -n "$keyed" ]; then
-            echo "The Rust caches' keys change with:"
-            echo "$keyed"
-            exit 0
-          fi
-          runs="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id')"
-          for run in $runs; do
-            # The queue merges on this job, before its run is marked completed.
-            passed="$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
-              --jq 'any(.jobs[]; .name == "Test" and .conclusion == "success")')"
-            if [ "$passed" = true ]; then
-              echo "The merge queue passed this commit in run $run."
-              echo "run=$run" >> "$GITHUB_OUTPUT"
-              break
-            fi
-          done
+          node .github/scripts/queue_run.ts | tee -a "$GITHUB_OUTPUT"
       # Comparing two trees needs neither the history between them nor any
       # other commit, so the base is fetched alone. One that cannot be fetched
       # (a new branch, a force push) runs everything.
       - id: filter
         env:
-          BEFORE_SHA: ${{ github.event.before }}
+          PUSH_BASE_SHA: ${{ steps.queue.outputs.base }}
           QUEUE_RUN: ${{ steps.queue.outputs.run }}
         run: |
           set -euo pipefail
@@ -113,7 +90,7 @@ jobs:
             echo "exe=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base="${BASE_SHA:-$BEFORE_SHA}"
+          base="${BASE_SHA:-$PUSH_BASE_SHA}"
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -581,7 +558,7 @@ jobs:
 
   # What a run on main leaves behind besides its verdict, taken from the queue's
   # run for the same commit: the binaries eddy.yml runs, and the caches pull
-  # requests restore. A run that built nothing has none of it.
+  # requests restore.
   carry-build:
     name: Carry (build)
     needs: build-wado
@@ -608,20 +585,17 @@ jobs:
           set -euo pipefail
           names="$(gh api "repos/$REPO/actions/runs/$QUEUE_RUN/artifacts?per_page=100" --jq '[.artifacts[].name]')"
           echo "names=$names" >> "$GITHUB_OUTPUT"
-      - if: contains(fromJSON(steps.artifacts.outputs.names), 'prebuilt-wado')
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           name: prebuilt-wado
           run-id: ${{ env.QUEUE_RUN }}
           github-token: ${{ github.token }}
-      - if: contains(fromJSON(steps.artifacts.outputs.names), 'prebuilt-wado')
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: prebuilt-wado
           path: prebuilt-wado.tar
           if-no-files-found: error
-      - if: contains(fromJSON(steps.artifacts.outputs.names), 'target-handoff')
-        uses: ./.github/actions/target-handoff
+      - uses: ./.github/actions/target-handoff
         with:
           mode: carry
           run-id: ${{ env.QUEUE_RUN }}
@@ -630,7 +604,6 @@ jobs:
   carry-tests:
     name: Carry (${{ matrix.name }})
     needs: [build-wado, carry-build]
-    if: contains(fromJSON(needs.carry-build.outputs.artifacts), 'prebuilt-wado')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

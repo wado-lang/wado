@@ -66,6 +66,9 @@ jobs:
     name: Retry without a runner
     if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
+    # Two at once would both rerun it, and GitHub refuses the second.
+    concurrency:
+      group: sandbox-macos-retry
     timeout-minutes: 5
     permissions:
       actions: write
