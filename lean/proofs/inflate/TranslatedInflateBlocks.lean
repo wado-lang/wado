@@ -539,12 +539,15 @@ theorem storedHead_run (data : ByteArray) (w p : Nat) (out : ByteArray) (h : (p 
   simp only [ne_eq, Decidable.not_not] at hn
   simp [hn]
 
-/-- Bytes of a stored block the input holds, from a byte boundary. -/
-theorem copy_run (data : ByteArray) (w p L : Nat) (out : ByteArray) (h : p / 8 + L ≤ data.size) :
-    Zlib.Extend.copy L ⟨data, w⟩ ⟨p, out⟩ = .ok () ⟨p + L * 8, out ++ data.extract (p / 8) (p / 8 + L)⟩ := by
-  unfold Zlib.Extend.copy
-  simp only [Dec.bind_run, Dec.read_run, Dec.get_run, show ¬ p / 8 + L > data.size by omega, ↓reduceIte,
-    Dec.set_run]
+/-- `len` bytes of a stored block from byte `q`: what the input holds of them,
+then the failure where it ends first. -/
+theorem copy_spec (data : ByteArray) (w q len : Nat) (out : ByteArray) :
+    Zlib.Extend.copy len ⟨data, w⟩ ⟨q * 8, out⟩ =
+      if data.size < q + len then .error .truncated ⟨data.size * 8, out ++ data.extract q data.size⟩
+      else .ok () ⟨q * 8 + len * 8, out ++ data.extract q (q + len)⟩ := by
+  by_cases h : data.size < q + len <;>
+    simp [Zlib.Extend.copy, Dec.bind_run, Dec.read_run, Dec.get_run, Dec.set_run, Dec.throw_run,
+      show q * 8 / 8 = q by omega, h]
 
 /-- On the input followed by any more, `run0` goes on as what is left of a
 block, `m`, from `s`, then what its `BFINAL` `fin` says follows. -/
@@ -734,11 +737,7 @@ theorem copy_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zl
       (OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out)
       (Next data a Pi mi Q z o base s mx w pre E R run0 (f + 1)) := by
   have hq8 : q * 8 / 8 = q := by omega
-  have hspec : Zlib.Extend.copy len ⟨data, w⟩ ⟨q * 8, out⟩ =
-      if data.size < q + len then .error .truncated ⟨data.size * 8, out ++ data.extract q data.size⟩
-      else .ok () ⟨q * 8 + len * 8, out ++ data.extract q (q + len)⟩ := by
-    by_cases h3 : data.size < q + len <;>
-      simp [Zlib.Extend.copy, Dec.bind_run, Dec.read_run, Dec.get_run, Dec.set_run, Dec.throw_run, hq8, h3]
+  have hspec := copy_spec data w q len out
   rw [body_stored]
   simp only [seekIn_end, seekIn_next, hB.he, show (q * 8 + 0) / 8 = q by omega]
   rw [i32_sub _ _ (by omega), show data.size - a - (q - a) = data.size - q by omega,
@@ -793,8 +792,10 @@ theorem copy_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zl
     refine ⟨q * 8 + here * 8, 0, _, rfl, ⟨hs31, by omega, by omega, by omega⟩, by omega, by omega,
       ⟨len - here, i32_sub _ _ (by omega), by omega, rfl⟩, fun more => ?_⟩
     have hcopy := Zlib.Resume.copy_resume (k := fun _ => afterB (Int32.ofNat fin != 0)) (more := more)
-      (r := len - here) (copy_run data w (q * 8) here out (by omega))
-    rw [Nat.add_sub_cancel' (by omega : here ≤ len), hq8] at hcopy
+      (input := data) (w := w) (here := here) (r := len - here) (s := ⟨q * 8, out⟩)
+      (s' := ⟨q * 8 + here * 8, out ++ data.extract q (q + here)⟩)
+      (by simp only [copy_spec, show ¬ data.size < q + here by omega, ↓reduceIte])
+    rw [Nat.add_sub_cancel' (by omega : here ≤ len)] at hcopy
     rw [hres, after_afterB g.hfin]
     exact hcopy
   have hl : here = len := by omega
