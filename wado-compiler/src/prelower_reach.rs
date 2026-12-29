@@ -16,6 +16,7 @@ use crate::name::{
     FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
     is_type_bridge, is_variant_tag_helper,
 };
+use crate::nir::builtin_type_args;
 use crate::nir_package::NirPackage;
 use crate::reflect_marker::{bridge_callee, is_marker_bridge};
 use crate::tir::{
@@ -235,14 +236,15 @@ fn settled(head: TypeHead) -> Option<TypeHead> {
     }
 }
 
-/// Every type a value in `body` holds.
+/// Every type a value in `body` holds, or a call hands an intrinsic, which
+/// lays it out though no value need hold one.
 pub(crate) fn expr_types(body: &TirBlock) -> Vec<TypeId> {
     let mut types = Types(Vec::new());
     types.walk_block(body);
     types.0
 }
 
-/// Every type a value in `expr` holds.
+/// [`expr_types`] of `expr`.
 pub(crate) fn init_types(expr: &TirExpr) -> Vec<TypeId> {
     let mut types = Types(Vec::new());
     types.visit_expr(expr);
@@ -254,6 +256,14 @@ struct Types(Vec<TypeId>);
 impl TirRefVisitor for Types {
     fn visit_expr(&mut self, expr: &TirExpr) {
         self.0.push(expr.type_id);
+        if let TirExprKind::Call {
+            func, type_args, ..
+        } = &expr.kind
+            && func.intrinsic().is_some()
+        {
+            let instance = (func.monomorph_info.as_ref()).map(|info| &*info.method_type_args);
+            self.0.extend(builtin_type_args(type_args, instance));
+        }
         self.walk_expr(expr);
     }
 }
