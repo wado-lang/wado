@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798552183489,
+  "lastUpdate": 1798553745012,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105877,6 +105877,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/89a639b3bd33a4167bf01196b0871b3c1fe804c4"
         },
         "date": 1798552183156,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8f9b02f533bd530b61a49e9d66d63b8d4a73da4",
+          "message": "Merge pull request #3391 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a compressed-block stop keeps its Huffman tables, through decode_body",
+          "timestamp": "2026-12-29T22:33:01+09:00",
+          "tree_id": "3032046c1a9857d54fa311052bb8dec6cabf7000",
+          "url": "https://github.com/wado-lang/wado/commit/c8f9b02f533bd530b61a49e9d66d63b8d4a73da4"
+        },
+        "date": 1798553743831,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
