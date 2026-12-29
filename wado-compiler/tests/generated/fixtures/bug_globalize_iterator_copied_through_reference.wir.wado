@@ -75,11 +75,11 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./bug_globalize_iterator_copied_through_reference.wado/count" = fn() -> i32;  // TypeId(17)
 
-type "functype//./bug_globalize_iterator_copied_through_reference.wado/$template_segment$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(18)
+type "functype//./bug_globalize_iterator_copied_through_reference.wado/$hole_fmt$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93" = fn(i32, i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(18)
 
-type "functype//./bug_globalize_iterator_copied_through_reference.wado/$hole_fmt$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93" = fn(i32, i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(19)
+type "functype//./bug_globalize_iterator_copied_through_reference.wado/$cm_export__run" = fn();  // TypeId(19)
 
-type "functype//./bug_globalize_iterator_copied_through_reference.wado/$cm_export__run" = fn();  // TypeId(20)
+type "functype//./bug_globalize_iterator_copied_through_reference.wado/$template_segment$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(20)
 
 type "functype//./bug_globalize_iterator_copied_through_reference.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(21)
 
@@ -204,24 +204,6 @@ fn "./bug_globalize_iterator_copied_through_reference.wado/count"() {
     return n;
 }
 
-fn "./bug_globalize_iterator_copied_through_reference.wado/$template_segment$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if index == 3 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else if index == 4 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s2;
-    } else if @likely(index == 5) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r2;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./bug_globalize_iterator_copied_through_reference.wado/$hole_fmt$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93"($mv$t$h0, $mv$t$h1, index, f) {
     if index == 0 {
         "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"($mv$t$h0, f);
@@ -242,6 +224,24 @@ fn "./bug_globalize_iterator_copied_through_reference.wado/$cm_export__run"() {
         "./bug_globalize_iterator_copied_through_reference.wado/run$cold0"();
     }
     "wasi/task-return"(0);
+}
+
+fn "./bug_globalize_iterator_copied_through_reference.wado/$template_segment$./bug_globalize_iterator_copied_through_reference.wado/$tmpl$8db8629cb9c7db93"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if index == 3 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else if index == 4 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s2;
+    } else if @likely(index == 5) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r2;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./bug_globalize_iterator_copied_through_reference.wado/$value_copy$core:prelude/string.wado/String"(v) {

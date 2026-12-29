@@ -73,9 +73,9 @@ type "functype//./opt_sroa_unseen_referenced_twice.wado/show" = fn(ref "./opt_sr
 
 type "functype//./opt_sroa_unseen_referenced_twice.wado/f" = fn(i32, bool);  // TypeId(19)
 
-type "functype//./opt_sroa_unseen_referenced_twice.wado/$template_segment$./opt_sroa_unseen_referenced_twice.wado/$tmpl$82976a53828ad9fe" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(20)
+type "functype//./opt_sroa_unseen_referenced_twice.wado/$cm_export__run" = fn();  // TypeId(20)
 
-type "functype//./opt_sroa_unseen_referenced_twice.wado/$cm_export__run" = fn();  // TypeId(21)
+type "functype//./opt_sroa_unseen_referenced_twice.wado/$template_segment$./opt_sroa_unseen_referenced_twice.wado/$tmpl$82976a53828ad9fe" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(21)
 
 type "functype//./opt_sroa_unseen_referenced_twice.wado/$hole_fmt$./opt_sroa_unseen_referenced_twice.wado/$tmpl$82976a53828ad9fe$sroa[t.h0]" = fn(bool, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(22)
 
@@ -314,6 +314,15 @@ fn "./opt_sroa_unseen_referenced_twice.wado/f"(a, bad) with Stdout {
     "core:cli/println"(out_7.repr, out_7.used);
 }
 
+fn "./opt_sroa_unseen_referenced_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./opt_sroa_unseen_referenced_twice.wado/$cm_export__run"() {
+    "./opt_sroa_unseen_referenced_twice.wado/f"(black_box(1), black_box(1));
+    "wasi/task-return"(0);
+}
+
 fn "./opt_sroa_unseen_referenced_twice.wado/$template_segment$./opt_sroa_unseen_referenced_twice.wado/$tmpl$82976a53828ad9fe"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
         $mv$v$s0;
@@ -326,15 +335,6 @@ fn "./opt_sroa_unseen_referenced_twice.wado/$template_segment$./opt_sroa_unseen_
     } else {
         unreachable;
     });
-}
-
-fn "./opt_sroa_unseen_referenced_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "./opt_sroa_unseen_referenced_twice.wado/$cm_export__run"() {
-    "./opt_sroa_unseen_referenced_twice.wado/f"(black_box(1), black_box(1));
-    "wasi/task-return"(0);
 }
 
 fn "./opt_sroa_unseen_referenced_twice.wado/$hole_fmt$./opt_sroa_unseen_referenced_twice.wado/$tmpl$82976a53828ad9fe$sroa[t.h0]"(t, index, f) {

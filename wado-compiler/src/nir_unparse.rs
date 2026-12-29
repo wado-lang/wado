@@ -745,9 +745,10 @@ impl<'a> NirUnparser<'a> {
                 struct_type,
                 fields,
             } => {
-                let struct_name = match self.type_table.get(*struct_type) {
-                    ResolvedType::MutRef(_) => CELL_STRUCT.to_string(),
-                    _ => self.type_table.struct_type_mangled_name(*struct_type),
+                let struct_name = if self.type_table.is_reference(*struct_type) {
+                    CELL_STRUCT.to_string()
+                } else {
+                    self.type_table.struct_type_mangled_name(*struct_type)
                 };
                 let field_data: Vec<(String, Operand)> =
                     fields.iter().map(|f| (f.name.clone(), f.value)).collect();

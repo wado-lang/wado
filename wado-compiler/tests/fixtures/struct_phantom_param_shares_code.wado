@@ -1,6 +1,6 @@
-// A type parameter no value holds costs no code: the instances of `total` and
-// `held` that differ only in `Unit` are one function, `step` and `walk` that
-// call each other included. An instance that reads the parameter through a
+// A type parameter no value holds costs no code: the instances of `total` that
+// differ only in `U` are one function, and so are those of `step` and `walk`,
+// which call each other. An instance that reads the parameter through a
 // trait stays its own. `Model` and `Kind` reflect on a member of such a type.
 
 use { println, Stdout } from "core:cli";
@@ -70,10 +70,14 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "3m 7ft\nTagged { data: [1, 2] } Tagged { data: [3, 4] }\n3 7\n[Held::Nested([Held::Own(Tagged { data: [3, 4] })]), Held::Empty]\nModel { weight: Tagged { data: [5] }, n: 6 } false\nKind::One(Tagged { data: [8] }) Kind::Two\n",
-    "wir_expect:O2": ["/total<./struct_phantom_param_shares_code.wado/Meter>"],
+    "wir_expect:O2": [
+        "/total<./struct_phantom_param_shares_code.wado/Meter>",
+        "/walk<./struct_phantom_param_shares_code.wado/Foot>",
+        "/step<./struct_phantom_param_shares_code.wado/Meter>"
+    ],
     "wir_not_expect:O2": [
         "/total<./struct_phantom_param_shares_code.wado/Foot>",
-        "/walk<./struct_phantom_param_shares_code.wado/Foot>",
+        "/walk<./struct_phantom_param_shares_code.wado/Meter>",
         "/step<./struct_phantom_param_shares_code.wado/Foot>"
     ]
 }

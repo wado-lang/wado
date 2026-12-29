@@ -63,11 +63,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./retain_bounded_destination.wado/park" = fn(ref "./retain_bounded_destination.wado//Slot", ref "./retain_bounded_destination.wado//Bag");  // TypeId(17)
 
-type "functype//./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Bag$core:prelude/list.wado/List<core:prelude/string.wado/String>" = fn(ref "./retain_bounded_destination.wado//Bag", i32) -> ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";  // TypeId(18)
+type "functype//./retain_bounded_destination.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Slot$&./retain_bounded_destination.wado/Bag" = fn(ref "./retain_bounded_destination.wado//Slot", i32) -> ref "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>";  // TypeId(19)
+type "functype//./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Bag$core:prelude/list.wado/List<core:prelude/string.wado/String>" = fn(ref "./retain_bounded_destination.wado//Bag", i32) -> ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";  // TypeId(19)
 
-type "functype//./retain_bounded_destination.wado/$cm_export__run" = fn();  // TypeId(20)
+type "functype//./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Slot$&./retain_bounded_destination.wado/Bag" = fn(ref "./retain_bounded_destination.wado//Slot", i32) -> ref "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>";  // TypeId(20)
 
 type "functype//./retain_bounded_destination.wado/run$cold0" = fn(i32);  // TypeId(21)
 
@@ -204,22 +204,6 @@ fn "./retain_bounded_destination.wado/park"(slot, b) {
     slot.b = b;
 }
 
-fn "./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Bag$core:prelude/list.wado/List<core:prelude/string.wado/String>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" {
-        v.tags;
-    } else {
-        unreachable;
-    });
-}
-
-fn "./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Slot$&./retain_bounded_destination.wado/Bag"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>" {
-        struct.new "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>" { value: v.b };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./retain_bounded_destination.wado/$cm_export__run"() {
     let $sroa_kept_repr_60: ref "Array<./retain_bounded_destination.wado/Bag>";
     let $mv_used_2: i32;
@@ -264,6 +248,22 @@ tag_count(&seen): "), used: 19 }), "core:rt/core:rt/inspect_slot_value<i32>"($mv
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Bag$core:prelude/list.wado/List<core:prelude/string.wado/String>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" {
+        v.tags;
+    } else {
+        unreachable;
+    });
+}
+
+fn "./retain_bounded_destination.wado/$field_ref$./retain_bounded_destination.wado/Slot$&./retain_bounded_destination.wado/Bag"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>" {
+        struct.new "core:prelude//$Cell<./retain_bounded_destination.wado/Bag>" { value: v.b };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./retain_bounded_destination.wado/run$cold0"($v_7) {

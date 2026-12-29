@@ -54,9 +54,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./opt_large_seq_literal_compile.wado/$template_segment$./opt_large_seq_literal_compile.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./opt_large_seq_literal_compile.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./opt_large_seq_literal_compile.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./opt_large_seq_literal_compile.wado/$template_segment$./opt_large_seq_literal_compile.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./opt_large_seq_literal_compile.wado/$initialize_module" = fn();  // TypeId(16)
 
@@ -172,20 +172,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global mut global:./opt_large_seq_literal_compile.wado::G: ref null "core:prelude/list.wado//List<i32>" = ref.null none;
 global mut global:./opt_large_seq_literal_compile.wado::$modules_initialized: bool = 0;
 
-fn "./opt_large_seq_literal_compile.wado/$template_segment$./opt_large_seq_literal_compile.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
     let $index_2: i32;
     let s: i32;
@@ -207,20 +193,20 @@ fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
     $index_2 = 0;
     $licm_used_35 = $walked_1.used;
     $licm_repr_36 = $walked_1.repr;
-    b4: block {
-        l5: loop {
-            break_if b4 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_35);
+    b0: block {
+        l1: loop {
+            break_if b0 (builtin::i64_extend_i32_s($index_2) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_35);
             s = (((s + builtin::array_get_value<i32>($licm_repr_36, $index_2)) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1))) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1))) + builtin::array_get_value<i32>($licm_repr_36, local.tee $index_2($index_2 + 1));
             $index_2 = $index_2 + 1;
-            continue l5;
+            continue l1;
         };
     };
-    b6: block {
-        l7: loop {
-            break_if b6 $index_2 >= $licm_used_35;
+    b2: block {
+        l3: loop {
+            break_if b2 $index_2 >= $licm_used_35;
             s = s + builtin::array_get_value<i32>($licm_repr_36, $index_2);
             $index_2 = $index_2 + 1;
-            continue l7;
+            continue l3;
         };
     };
     if @unlikely(s != 498120) {
@@ -245,6 +231,20 @@ fn "./opt_large_seq_literal_compile.wado/$cm_export__run"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_large_seq_literal_compile.wado/$template_segment$./opt_large_seq_literal_compile.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_large_seq_literal_compile.wado/$initialize_module"() {

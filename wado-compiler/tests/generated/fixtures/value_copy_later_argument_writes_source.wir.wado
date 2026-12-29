@@ -98,9 +98,9 @@ type "functype//./value_copy_later_argument_writes_source.wado/count" = fn(ref A
 
 type "functype//./value_copy_later_argument_writes_source.wado/run" = fn();  // TypeId(30)
 
-type "functype//./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_later_argument_writes_source.wado//Pair", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(31)
+type "functype//./value_copy_later_argument_writes_source.wado/$cm_export__run" = fn();  // TypeId(31)
 
-type "functype//./value_copy_later_argument_writes_source.wado/$cm_export__run" = fn();  // TypeId(32)
+type "functype//./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_later_argument_writes_source.wado//Pair", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(32)
 
 type "functype//./value_copy_later_argument_writes_source.wado/$initialize_module" = fn();  // TypeId(33)
 
@@ -108,11 +108,11 @@ type "functype//./value_copy_later_argument_writes_source.wado/run$cold0" = fn(r
 
 type "functype//./value_copy_later_argument_writes_source.wado/$initialize_modules$cold0" = fn();  // TypeId(35)
 
-type "functype//./value_copy_later_argument_writes_source.wado/held_by_callee$sroa[p.a]" = fn(i32, ref null "./value_copy_later_argument_writes_source.wado//Holder") -> i32;  // TypeId(36)
+type "functype//./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$i32$sroa[v.a]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(36)
 
-type "functype//./value_copy_later_argument_writes_source.wado/items$sroa[p.s]" = fn(ref "core:prelude/list.wado//List<i32>") -> ref "core:prelude/list.wado//List<i32>";  // TypeId(37)
+type "functype//./value_copy_later_argument_writes_source.wado/held_by_callee$sroa[p.a]" = fn(i32, ref null "./value_copy_later_argument_writes_source.wado//Holder") -> i32;  // TypeId(37)
 
-type "functype//./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$i32$sroa[v.a]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(38)
+type "functype//./value_copy_later_argument_writes_source.wado/items$sroa[p.s]" = fn(ref "core:prelude/list.wado//List<i32>") -> ref "core:prelude/list.wado//List<i32>";  // TypeId(38)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(39)
 
@@ -208,9 +208,9 @@ type "functype//core:prelude/format.wado/&mut ./value_copy_later_argument_writes
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(85)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(86)
+type "functype//core:prelude/format.wado/&./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./value_copy_later_argument_writes_source.wado//Pair", ref "core:prelude/format.wado//Formatter");  // TypeId(86)
 
-type "functype//core:prelude/format.wado/&./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "./value_copy_later_argument_writes_source.wado//Pair", ref "core:prelude/format.wado//Formatter");  // TypeId(87)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(87)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(88)
 
@@ -517,14 +517,6 @@ two(UNHELD, then: { bump_a(if c { &mut UNHELD } else { picked.w }); UNHELD; }): 
     }
 }
 
-fn "./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<i32>" {
-        v.s;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./value_copy_later_argument_writes_source.wado/$cm_export__run"() {
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./value_copy_later_argument_writes_source.wado::$modules_initialized);
@@ -533,6 +525,14 @@ fn "./value_copy_later_argument_writes_source.wado/$cm_export__run"() {
     };
     "./value_copy_later_argument_writes_source.wado/run"();
     "wasi/task-return"(0);
+}
+
+fn "./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<i32>" {
+        v.s;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./value_copy_later_argument_writes_source.wado/$initialize_module"() {
@@ -562,6 +562,14 @@ fn "./value_copy_later_argument_writes_source.wado/$initialize_modules$cold0"() 
     global:./value_copy_later_argument_writes_source.wado::$modules_initialized = 1;
 }
 
+fn "./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$i32$sroa[v.a]"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: v };
+    } else {
+        unreachable;
+    });
+}
+
 fn "./value_copy_later_argument_writes_source.wado/held_by_callee$sroa[p.a]"(p, h) {
     let $ca_0: ref "./value_copy_later_argument_writes_source.wado//Pair";
     local.tee $ca_0(h.w).a = $ca_0.a + 1000;
@@ -570,14 +578,6 @@ fn "./value_copy_later_argument_writes_source.wado/held_by_callee$sroa[p.a]"(p, 
 
 fn "./value_copy_later_argument_writes_source.wado/items$sroa[p.s]"(p) {
     return p;
-}
-
-fn "./value_copy_later_argument_writes_source.wado/$field_ref$./value_copy_later_argument_writes_source.wado/Pair$i32$sroa[v.a]"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: v };
-    } else {
-        unreachable;
-    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -1202,16 +1202,16 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     };
 }
 
+fn "core:prelude/format.wado/&./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 });
+    "core:prelude/traits.wado/./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect"(self, f);
+}
+
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
     is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
-}
-
-fn "core:prelude/format.wado/&./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 });
-    "core:prelude/traits.wado/./value_copy_later_argument_writes_source.wado/Pair^core:prelude/traits.wado/Inspect::inspect"(self, f);
 }
 
 fn "closure/./value_copy_later_argument_writes_source.wado/$closure_wrapper_0"($env) {

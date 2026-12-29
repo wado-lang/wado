@@ -54,9 +54,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./opt_licm_mut_ref_field_alias_grow.wado/$template_segment$./opt_licm_mut_ref_field_alias_grow.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./opt_licm_mut_ref_field_alias_grow.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./opt_licm_mut_ref_field_alias_grow.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./opt_licm_mut_ref_field_alias_grow.wado/$template_segment$./opt_licm_mut_ref_field_alias_grow.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./opt_licm_mut_ref_field_alias_grow.wado/run$cold1" = fn(ref "core:prelude/list.wado//List<i32>", i32, i32);  // TypeId(16)
 
@@ -165,28 +165,14 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./opt_licm_mut_ref_field_alias_grow.wado/$template_segment$./opt_licm_mut_ref_field_alias_grow.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_licm_mut_ref_field_alias_grow.wado/$cm_export__run"() {
     let $sroa_a_xs_48: ref "core:prelude/list.wado//List<i32>";
     let used_25: i32;
     let $licm_repr_50: ref Array<i32>;
     $licm_repr_50 = local.tee $sroa_a_xs_48(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }).repr;
-    b4: block {
-        l5: loop {
-            break_if b4 $sroa_a_xs_48.used > 3;
+    b0: block {
+        l1: loop {
+            break_if b0 $sroa_a_xs_48.used > 3;
             if @unlikely(local.tee used_25($sroa_a_xs_48.used) >= builtin::array_len($licm_repr_50)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($sroa_a_xs_48);
@@ -194,7 +180,7 @@ fn "./opt_licm_mut_ref_field_alias_grow.wado/$cm_export__run"() {
             }
             builtin::array_set<i32>($licm_repr_50, used_25, -1);
             $sroa_a_xs_48.used = used_25 + 1;
-            continue l5;
+            continue l1;
         };
     };
     if @unlikely(3 >= local.tee used_25($sroa_a_xs_48.used)) {
@@ -214,6 +200,20 @@ fn "./opt_licm_mut_ref_field_alias_grow.wado/$cm_export__run"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_licm_mut_ref_field_alias_grow.wado/$template_segment$./opt_licm_mut_ref_field_alias_grow.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_licm_mut_ref_field_alias_grow.wado/run$cold1"($mv$a$xs, $mv$a$tag, $v_3) {

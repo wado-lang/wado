@@ -116,15 +116,13 @@ struct Code<'a> {
 }
 
 impl<'a> Code<'a> {
-    /// `None` for a function with no body, and for one something other than a
-    /// call finds: the host, or a pass that adds calls to it.
+    /// `None` for a function with no body, and for one the host calls.
     fn of(func: &'a NirFunction) -> Option<Self> {
-        let found = func.is_export
+        let hosted = func.is_export
             || func.is_cm_binding
             || func.is_cm_export
-            || func.export_name.is_some()
-            || func.optimizer_callee.is_some();
-        let body = func.body.as_ref().filter(|_| !found)?;
+            || func.export_name.is_some();
+        let body = func.body.as_ref().filter(|_| !hosted)?;
         Some(Self { func, body })
     }
 }
@@ -141,6 +139,7 @@ impl PartialEq for Code<'_> {
             && a.inline_hint == b.inline_hint
             && a.allocator_tag == b.allocator_tag
             && a.compiler_item == b.compiler_item
+            && a.optimizer_callee == b.optimizer_callee
             && a.kind == b.kind
             && a.return_abi == b.return_abi
             && *a.locals == *b.locals
