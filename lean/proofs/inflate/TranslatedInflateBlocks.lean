@@ -1144,25 +1144,6 @@ theorem decode_blocks_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F 
     · exact ⟨_, _, rfl, hD⟩
     · exact hD.elim
 
-/-- `decode_blocks`, on a stream `z` with no block in hand, decodes the blocks
-from `pos` in the piece of the input from byte `a`, as the spec's `blocks` does:
-to the byte boundary past the final block, or out on an error `ErrOk` allows,
-at a `Stop` from which the spec resumes on more input where it ran out. -/
-theorem decode_blocks_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib.Result Unit)
-    (hc : CapOk R s Lc) {st : St} {pos b : Nat} {out : ByteArray} {bytes : Arr} (z : IS)
-    (hst : z.state = seekIn st data a pos b) (hout : z.output = outWith o bytes (s + out.size))
-    (hblk : z.block = .None) (hB : Base st data a Q) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8)
-    (hs : s + out.size ≤ mx) (hR : blocks (data.size * 8 + 1) ⟨data, w⟩ ⟨pos, out⟩ = R) :
-    Reaches F («core:deflate/core:deflate/InflateStream::decode_blocks» z input)
-      (OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out)
-      (fun r mem => Done data a Pi mi Q z o base s mx w pre E R (restFrom data w ⟨pos, out⟩) out (1, (r.2, r.1))
-        mem) := by
-  have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
-  refine (decode_blocks_resumes L R hc z hst hout rfl (hB.of rfl rfl rfl rfl rfl) hf hlo hb hs ?_).mono
-    (fun _ h => ⟨OutG.imp h fun h => ⟨h.1, fun e => fixedTabs_seekIn data a pos b (h.2 e)⟩, by rw [hblk]; rfl⟩)
-    (fun _ _ h => h)
-  rw [← hR]; exact rest_blocks (by omega)
-
 end
 
 end TranslatedInflateBlocks
