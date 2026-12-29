@@ -35,7 +35,8 @@ git diff origin/main...HEAD -- $(tools/changed-sources.sh)
 ```
 
 The title and description come from that diff and the user's decisions
-(§ Description), and from nothing else in the session. `tools/changed-sources.sh` drops what `.gitattributes` marks
+(§ Description), and from nothing else in the session.
+`tools/changed-sources.sh` drops what `.gitattributes` marks
 `linguist-generated` or `linguist-vendored`, which is where a regenerated corpus
 or a fetched one would otherwise bury the change the PR is actually about. Say
 in the description that the generated output was regenerated, not what moved
