@@ -1,7 +1,7 @@
 # ONNX backend test data
 
-One larger model and its output from [onnx/onnx](https://github.com/onnx/onnx),
-licensed under the Apache License 2.0. Copied from
+Models and an output from [onnx/onnx](https://github.com/onnx/onnx), licensed
+under the Apache License 2.0. Copied from
 `onnx/backend/test/data/` at commit `718bf2eaa65ad7df49f1fb2dfc91e15f51a1ef92`,
 keeping the upstream directory layout, so a path here names the path there.
 
