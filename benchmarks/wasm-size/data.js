@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798514018517,
+  "lastUpdate": 1798522882074,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105349,6 +105349,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2cf5dc5a2bfb1cbcdc0a21444ca2f91a9d5acd3a"
         },
         "date": 1798514018157,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c96c08f85c91e802e8eb78bae1b3ee7439231e10",
+          "message": "Merge pull request #3374 from wado-lang/loam-remaining-forms\n\nfeat(loam): build language models whose key-value cache is quantized, sliding or shared",
+          "timestamp": "2026-12-29T14:16:25+09:00",
+          "tree_id": "b6151b0aa9c13358c4a1b1fc65ad3d7b0d29345a",
+          "url": "https://github.com/wado-lang/wado/commit/c96c08f85c91e802e8eb78bae1b3ee7439231e10"
+        },
+        "date": 1798522880876,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
