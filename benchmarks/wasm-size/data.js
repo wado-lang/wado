@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798536834283,
+  "lastUpdate": 1798540093133,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105657,6 +105657,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/328114280dcea50b531a03918f104ed5a472b35a"
         },
         "date": 1798536833473,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "806f5bea36049a9b2fe8a1a06500bffde1925e34",
+          "message": "Merge pull request #3385 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove inflate_codes stops on short input where the spec resumes",
+          "timestamp": "2026-12-29T19:05:14+09:00",
+          "tree_id": "0d3fb77cd2f8cc9525dfe64f96d011d9a1840eb1",
+          "url": "https://github.com/wado-lang/wado/commit/806f5bea36049a9b2fe8a1a06500bffde1925e34"
+        },
+        "date": 1798540092073,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
