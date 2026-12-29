@@ -319,15 +319,22 @@ theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L �
       hc (k + 1) (by omega) hk, lft]
     omega
 
+theorem lft_congr (c c' : Nat → Nat) : ∀ K, (∀ k, 1 ≤ k → k ≤ K → c k = c' k) → lft c K = lft c' K
+  | 0, _ => rfl
+  | K + 1, h => by
+    simp only [lft, lft_congr c c' K (fun k a b => h k a (by omega)), h (K + 1) (by omega) (Nat.le_refl _)]
+
 /-- What is left after length `k` is the slots past the last code of that
-length. -/
-theorem lft_blCount (lengths : Array Nat) (c : Nat → Nat) (hc : ∀ k, 1 ≤ k → blCount lengths k = c k) :
-    ∀ k, lft c k = 2 ^ k - ((firstCode (blCount lengths) k + blCount lengths k : Nat) : Int)
-  | 0 => by simp [lft, firstCode, blCount]
-  | k + 1 => by
-    rw [lft, lft_blCount lengths c hc k, ← hc (k + 1) (by omega), firstCode, Int.pow_succ]
-    push_cast
-    omega
+length, for counts with none of length 0. -/
+theorem lft_first (c : Nat → Nat) (h0 : c 0 = 0) :
+    ∀ k, lft c k = 2 ^ k - ((firstCode c k + c k : Nat) : Int) :=
+  lft_eq_sub c (fun k => firstCode c k + c k) (by simp [firstCode, h0]) (fun k => by simp only [firstCode]; omega)
+
+/-- `lft_first` for the counts of step 1. -/
+theorem lft_blCount (lengths : Array Nat) (c : Nat → Nat) (hc : ∀ k, 1 ≤ k → blCount lengths k = c k) (k : Nat) :
+    lft c k = 2 ^ k - ((firstCode (blCount lengths) k + blCount lengths k : Nat) : Int) := by
+  rw [← lft_congr (blCount lengths) c k (fun j a _ => hc j a)]
+  exact lft_first _ rfl k
 
 /-! ## Decoding reads the canonical codes -/
 
@@ -416,23 +423,11 @@ A code that leaves no bit string unused fails only where the input ends. One
 that leaves some unused fails on the last bit of an unused string, whatever
 follows it. -/
 
-theorem lft_congr (c c' : Nat → Nat) : ∀ K, (∀ k, 1 ≤ k → k ≤ K → c k = c' k) → lft c K = lft c' K
-  | 0, _ => rfl
-  | K + 1, h => by
-    simp only [lft, lft_congr c c' K (fun k a b => h k a (by omega)), h (K + 1) (by omega) (Nat.le_refl _)]
-
-/-- What is left after length `k`, in closed form for counts with none of
-length 0. -/
-theorem lft_first (c : Array Nat) (h0 : c[0]! = 0) :
-    ∀ k, lft (c[·]!) k = 2 ^ k - ((firstCode (c[·]!) k + c[k]! : Nat) : Int) :=
-  lft_eq_sub (c[·]!) (fun k => firstCode (c[·]!) k + c[k]!) (by simp [firstCode, h0])
-    (fun k => by simp only [firstCode]; omega)
-
 /-- With no bit string left unused, the strings of `len` bits that start a code
 run from the first code of length `len` to the last string. -/
 theorem reach_full (c : Array Nat) (h0 : c[0]! = 0) (hz : lft (c[·]!) maxBits = 0) :
     ∀ d, d ≤ maxBits → firstCode (c[·]!) (maxBits - d) + reachOf c (maxBits - d) = 2 ^ (maxBits - d) := by
-  have hl := lft_first c h0
+  have hl := lft_first (c[·]!) h0
   intro d
   induction d with
   | zero =>
@@ -481,7 +476,7 @@ theorem go_complete (h : Huffman) (input : ByteArray) (h0 : h.count[0]! = 0)
   | zero =>
     intro code index s e st _ hl hf hc _
     obtain rfl : len = maxBits + 1 := by omega
-    have h15 := lft_first h.count h0 maxBits
+    have h15 := lft_first (h.count[·]!) h0 maxBits
     rw [hz] at h15
     have hp : ((2 ^ maxBits : Nat) : Int) = 2 ^ maxBits := by norm_cast
     simp only [firstCode, Nat.pow_succ] at hf hc
