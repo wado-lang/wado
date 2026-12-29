@@ -84,7 +84,7 @@ fn live_slots(flat: &FlatPackage) -> Vec<u32> {
     let mut installed = Installed(IndexSet::default());
     for func in &flat.functions {
         let func = func.borrow();
-        if let Some(slot) = dispatched_slot(flat, &function_key(&func)) {
+        if let Some(slot) = func.dispatched_slot() {
             read.insert(slot);
         } else if let Some(body) = &func.body {
             installed.visit_block(body);
@@ -93,13 +93,6 @@ fn live_slots(flat: &FlatPackage) -> Vec<u32> {
     let mut live: Vec<u32> = read.intersection(&installed.0).copied().collect();
     live.sort_unstable();
     live
-}
-
-/// The slot `func` reads, if it is an operation's dispatcher.
-fn dispatched_slot(flat: &FlatPackage, func: &FunctionId) -> Option<u32> {
-    (func.module_source == flat.entry_module_source)
-        .then(|| flat.handler_slots.read_by(&func.name))
-        .flatten()
 }
 
 /// Leaves a program no handler answers with the bodies its contexts wrap.
@@ -289,12 +282,14 @@ impl Needs {
         let mut uncontexted: IndexSet<Node> = IndexSet::default();
         for func in &flat.functions {
             let func = func.borrow();
-            let key = function_key(&func);
-            let node = Node::Function(key.clone());
+            let node = Node::Function(function_key(&func));
             if let Some(HostEntry::During(entry)) = host_entry(flat, &func) {
                 entries.push((entry, node.clone()));
             }
-            if dispatched_slot(flat, &key).is_some_and(|slot| live.contains(&slot)) {
+            if func
+                .dispatched_slot()
+                .is_some_and(|slot| live.contains(&slot))
+            {
                 work.push(node.clone());
             }
             // `lower` writes an `index_assign` only for one a body names, and
@@ -495,7 +490,7 @@ impl Context {
         let mut fields: IndexMap<u32, (String, TypeId)> = live
             .iter()
             .map(|&slot| {
-                let slot_of = &flat.handler_slots.slots[slot as usize];
+                let slot_of = &flat.handler_slots[slot as usize];
                 (slot, (slot_of.label.clone(), slot_of.record))
             })
             .collect();

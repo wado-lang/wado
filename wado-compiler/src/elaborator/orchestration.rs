@@ -2415,11 +2415,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 for (ast_id, sig) in &sem.decls.method_sigs {
                     signatures.method_sigs.insert(*ast_id, sig.clone());
                 }
-                for (key, method_id) in &sem.decls.resource_method_ids {
-                    signatures
-                        .resource_method_ids
-                        .insert(key.clone(), *method_id);
-                }
                 for (ast_id, sig) in &sem.decls.trait_sigs {
                     signatures.trait_sigs.insert(*ast_id, sig.clone());
                 }
