@@ -300,8 +300,9 @@ impl Piece {
         if count > bytes.len() as i64 {
             return malformed();
         }
-        // Some writers pad the last strip, and what is left over is not to stay
-        // in memory: pieces may be many, and each hold all of the file.
+        // Some writers pad the last strip. What is left over is counted, as Deflate
+        // may make a byte a thousand, and does not stay in memory: pieces may be
+        // many, and each hold all of the file.
         let is_whole = bytes.len() as i64 == count;
         work.spend(bytes.len() as i64 - count)?;
         return Result::Ok(if is_whole { bytes } else { bytes.slice(0, count as i32).to_list() as ByteList });
