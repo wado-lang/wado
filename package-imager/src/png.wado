@@ -1,0 +1,460 @@
+//! PNG files, as the W3C's Portable Network Graphics (PNG) Specification
+//! defines them. Every ancillary chunk but `tRNS` is left out of the image:
+//! "Ancillary chunks may be ignored by a decoder."
+
+use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
+use { Color, Image, Sample, to_sample } from "./image.wado";
+use { Area, ByteOrder, packed_number } from "./numbers.wado";
+
+internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
+
+/// The image of a file that begins with `PNG_SIGNATURE`, or null where the file
+/// breaks its format.
+internal fn read_png<S: Sample>(bytes: &ByteSlice) -> Option<Image<S>> {
+    let chunks = Chunks::of(bytes)?;
+    let header = PngHeader::of(&chunks.header)?;
+    let transparency = Transparency::of(&chunks, &header)?;
+    let passes = header.passes();
+    let mut held = 0 as i64;
+    for let pass of &passes {
+        held += pass.bytes(&header);
+    }
+    if held > i32::MAX as i64 {
+        return null;
+    }
+    let Ok(inflated) = decode(&chunks.image, Format::Zlib, held as i32) else {
+        return null;
+    };
+    let mut lines = inflated.output;
+    if lines.len() as i64 != held {
+        return null;
+    }
+    let is_gray = header.color matches { _::Gray | _::GrayAlpha };
+    let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
+    let mut image = Image::<S>::over(header.area, Color::of(is_gray, has_alpha));
+    let mut at = 0;
+    for let pass of &passes {
+        let stride = header.line_bytes(pass.width);
+        for let row of 0..<pass.height {
+            reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0)?;
+            let line = lines.as_byte_slice().slice(at + 1, at + 1 + stride);
+            draw(&mut image, &header, &chunks.palette, &transparency, pass, row, &line)?;
+            at += 1 + stride;
+        }
+    }
+    return Option::Some(image);
+}
+
+/// What a file's chunks hold.
+struct Chunks {
+    header: ByteSlice,
+    palette: ByteSlice,
+    /// The `tRNS` chunk.
+    transparency: Option<ByteSlice>,
+    /// "The compressed datastream is then the concatenation of the contents of
+    /// the data fields of all the IDAT chunks".
+    image: ByteList,
+}
+
+impl Chunks {
+    /// "A valid PNG datastream shall begin with a PNG signature, immediately
+    /// followed by an IHDR chunk, then one or more IDAT chunks, and shall end
+    /// with an IEND chunk." Null where a chunk's CRC says it is damaged.
+    fn of(bytes: &ByteSlice) -> Option<Chunks> {
+        let none = bytes.slice(0, 0);
+        let mut chunks = Chunks { header: none, palette: none, transparency: null, image: [] };
+        let mut at = PNG_SIGNATURE.len();
+        loop {
+            // A length, a type and a CRC, of four bytes each.
+            let left = bytes.len() - at - 12;
+            if left < 0 {
+                return null;
+            }
+            let length = big_endian(bytes, at, 4);
+            if length > left as i64 {
+                return null;
+            }
+            let data_at = at + 8;
+            let end = data_at + length as i32;
+            // "a CRC calculated on the preceding bytes in the chunk, including
+            // the chunk type field and chunk data fields, but not including the
+            // length field"
+            let own_crc = crc32(crc32_init(), bytes.slice(at + 4, end), 0, end - at - 4);
+            if own_crc as i64 != big_endian(bytes, end, 4) {
+                return null;
+            }
+            let data = bytes.slice(data_at, end);
+            let kind = bytes.slice(at + 4, data_at).to_list() as ByteList;
+            let is_first = at == PNG_SIGNATURE.len();
+            if is_first != (kind == b"IHDR") {
+                return null;
+            }
+            if kind == b"IHDR" {
+                chunks.header = data;
+            } else if kind == b"PLTE" {
+                chunks.palette = data;
+            } else if kind == b"tRNS" {
+                chunks.transparency = Option::Some(data);
+            } else if kind == b"IDAT" {
+                chunks.image.extend(&(data.to_list() as ByteList));
+            } else if kind == b"IEND" {
+                return Option::Some(chunks);
+            } else if is_critical(&kind) {
+                return null;
+            }
+            at = end + 4;
+        }
+    }
+}
+
+/// Whether a decoder that does not know the chunk cannot show the image: bit 5
+/// of the first byte of its type is 0.
+fn is_critical(kind: &ByteList) -> bool {
+    return kind[0] & 0x20 == 0;
+}
+
+enum ColorType {
+    Gray,
+    Truecolor,
+    Indexed,
+    GrayAlpha,
+    TruecolorAlpha,
+}
+
+impl ColorType {
+    fn has_alpha(&self) -> bool {
+        return self matches { _::GrayAlpha | _::TruecolorAlpha };
+    }
+}
+
+struct PngHeader {
+    area: Area,
+    /// Bits a sample, or a place in the palette.
+    depth: i32,
+    color: ColorType,
+    is_interlaced: bool,
+}
+
+impl PngHeader {
+    fn of(data: &ByteSlice) -> Option<PngHeader> {
+        if data.len() != 13 {
+            return null;
+        }
+        let depth = data[8] as i32;
+        let color = match data[9] {
+            0 => ColorType::Gray,
+            2 => ColorType::Truecolor,
+            3 => ColorType::Indexed,
+            4 => ColorType::GrayAlpha,
+            6 => ColorType::TruecolorAlpha,
+            _ => {
+                return null;
+            },
+        };
+        // "Allowed combinations of color type and bit depth"
+        let is_allowed = match color {
+            _::Gray => depth matches { 1 | 2 | 4 | 8 | 16 },
+            _::Indexed => depth matches { 1 | 2 | 4 | 8 },
+            _::Truecolor | _::GrayAlpha | _::TruecolorAlpha => depth matches { 8 | 16 },
+        };
+        let is_known = data[10] == 0 && data[11] == 0 && data[12] <= 1;
+        if !is_allowed || !is_known {
+            return null;
+        }
+        return Option::Some(PngHeader {
+            area: Area::of(big_endian(data, 0, 4), big_endian(data, 4, 4))?,
+            depth,
+            color,
+            is_interlaced: data[12] == 1,
+        });
+    }
+
+    /// Samples a pixel, its alpha included.
+    fn channels(&self) -> i32 {
+        return match self.color {
+            _::Gray | _::Indexed => 1,
+            _::GrayAlpha => 2,
+            _::Truecolor => 3,
+            _::TruecolorAlpha => 4,
+        };
+    }
+
+    fn line_bytes(&self, width: i32) -> i32 {
+        return (width as i64 * (self.channels() * self.depth) as i64).div_ceil(8) as i32;
+    }
+
+    /// How far back a filter finds the pixel before: "or the byte immediately
+    /// before x, when the bit depth is less than 8".
+    fn pixel_bytes(&self) -> i32 {
+        return i32::max(self.channels() * self.depth / 8, 1);
+    }
+
+    /// The reduced images the file holds, in order.
+    fn passes(&self) -> List<Pass> {
+        if !self.is_interlaced {
+            return [Pass::of(self, 0, 0, 1, 1)];
+        }
+        // Where the pattern of interlace method 1 first has each number, and how
+        // far apart it repeats.
+        return [
+            Pass::of(self, 0, 0, 8, 8),
+            Pass::of(self, 4, 0, 8, 8),
+            Pass::of(self, 0, 4, 4, 8),
+            Pass::of(self, 2, 0, 4, 4),
+            Pass::of(self, 0, 2, 2, 4),
+            Pass::of(self, 1, 0, 2, 2),
+            Pass::of(self, 0, 1, 1, 2),
+        ];
+    }
+}
+
+/// What a file without an alpha channel says of the opacity of its pixels.
+variant Transparency {
+    Opaque,
+    /// The alpha of each place in the palette, or of the first of them: "the
+    /// alpha value for all remaining palette entries is assumed to be 255".
+    Palette(ByteList),
+    /// The one color that is transparent, by its samples.
+    Key(List<i64>),
+}
+
+impl Transparency {
+    /// Null where the palette or the `tRNS` chunk does not fit the color type.
+    fn of(chunks: &Chunks, header: &PngHeader) -> Option<Transparency> {
+        let entries = chunks.palette.len() / 3;
+        if header.color == ColorType::Indexed && (entries == 0 || chunks.palette.len() % 3 != 0) {
+            return null;
+        }
+        let Some(data) = chunks.transparency else {
+            return Option::Some(Transparency::Opaque);
+        };
+        if header.color == ColorType::Indexed {
+            // "The tRNS chunk shall not contain more alpha values than there are
+            // palette entries".
+            if data.len() > entries {
+                return null;
+            }
+            return Option::Some(Transparency::Palette(data.to_list() as ByteList));
+        }
+        // "A tRNS chunk shall not appear for color types 4 and 6".
+        if header.color.has_alpha() || data.len() != 2 * header.channels() {
+            return null;
+        }
+        // "decoders must mask the other bits to 0 before the value is used".
+        let mask = (1 << header.depth) as i64 - 1;
+        return Option::Some(
+            Transparency::Key((0..<header.channels()).into_iter().map(|i| big_endian(&data, i * 2, 2) & mask).collect()),
+        );
+    }
+}
+
+/// A reduced image: every `across`th pixel of every `down`th row, from `[x, y]`.
+struct Pass {
+    x: i32,
+    y: i32,
+    across: i32,
+    down: i32,
+    width: i32,
+    height: i32,
+}
+
+impl Pass {
+    fn of(header: &PngHeader, x: i32, y: i32, across: i32, down: i32) -> Pass {
+        let width = (header.area.width() - x).div_ceil(across);
+        let height = (header.area.height() - y).div_ceil(down);
+        // A pass of no column has no scanline either: "No filter type bytes are
+        // present in an empty pass."
+        return Pass { x, y, across, down, width, height: if width == 0 { 0 } else { height } };
+    }
+
+    /// How many bytes its scanlines take, each after its filter type.
+    fn bytes(&self, header: &PngHeader) -> i64 {
+        return (1 + header.line_bytes(self.width)) as i64 * self.height as i64;
+    }
+}
+
+/// Undo the filter of the scanline whose filter type is at `at`, `stride` bytes
+/// long, the one before it being undone already. Null where there is no such
+/// filter.
+fn reconstruct(lines: &mut ByteList, at: i32, stride: i32, pixel_bytes: i32, is_first: bool) -> Option<()> {
+    let filter = lines[at];
+    if filter > 4 {
+        return null;
+    }
+    if filter == 0 {
+        return Option::Some(());
+    }
+    for let i of 0..<stride {
+        let x = at + 1 + i;
+        let has_left = i >= pixel_bytes;
+        let left = if has_left { lines[x - pixel_bytes] as i32 } else { 0 };
+        let up = if is_first { 0 } else { lines[x - stride - 1] as i32 };
+        let corner = if has_left && !is_first { lines[x - stride - 1 - pixel_bytes] as i32 } else { 0 };
+        // "Unsigned arithmetic modulo 256 is used"
+        lines[x] = (lines[x] as i32 + predicted(filter as i32, left, up, corner) & 0xFF) as u8;
+    }
+    return Option::Some(());
+}
+
+/// What filter type `filter`, from 1, predicts a byte to be from those to its
+/// left, above it, and above that to its left.
+fn predicted(filter: i32, left: i32, up: i32, corner: i32) -> i32 {
+    return match filter {
+        1 => left,
+        2 => up,
+        3 => (left + up) / 2,
+        _ => paeth(left, up, corner),
+    };
+}
+
+/// `PaethPredictor`, which orders its comparisons so.
+fn paeth(a: i32, b: i32, c: i32) -> i32 {
+    let p = a + b - c;
+    let [pa, pb, pc] = [
+        i32::abs(p - a),
+        i32::abs(p - b),
+        i32::abs(p - c),
+    ];
+    return if pa <= pb && pa <= pc {
+        a;
+    } else if pb <= pc {
+        b;
+    } else {
+        c;
+    };
+}
+
+/// Draw scanline `row` of `pass` onto `image`, or null where it names a color
+/// past `palette`: "any out-of-range pixel value found in the image data is an
+/// error."
+fn draw<S: Sample>(
+    image: &mut Image<S>,
+    header: &PngHeader,
+    palette: &ByteSlice,
+    transparency: &Transparency,
+    pass: &Pass,
+    row: i32,
+    line: &ByteSlice,
+) -> Option<()> {
+    let y = pass.y + row * pass.down;
+    let most = (1 << header.depth) as i64 - 1;
+    let channels = header.channels();
+    for let i of 0..<pass.width {
+        let to = image.index_of(pass.x + i * pass.across, y);
+        if header.color == ColorType::Indexed {
+            let place = packed_number(line, 0, i, header.depth);
+            if place * 3 >= palette.len() {
+                return null;
+            }
+            for let channel of 0..<3 {
+                image.samples[to + channel] = to_sample::<S>(palette[place * 3 + channel] as i64, 255);
+            }
+            if let Palette(alphas) = transparency {
+                image.samples[to + 3] = to_sample::<S>(alphas.get(place).unwrap_or(255) as i64, 255);
+            }
+            continue;
+        }
+        // "Decoders have to postpone any sample depth rescaling until after the
+        // pixels have been tested for transparency."
+        let mut is_key = true;
+        for let channel of 0..<channels {
+            let place = i * channels + channel;
+            let number = if header.depth == 16 {
+                big_endian(line, place * 2, 2);
+            } else {
+                packed_number(line, 0, place, header.depth) as i64;
+            };
+            image.samples[to + channel] = to_sample::<S>(number, most);
+            if let Key(key) = transparency && key[channel] != number {
+                is_key = false;
+            }
+        }
+        if transparency matches { Key(_) } {
+            image.samples[to + channels] = S::of(if is_key { 0 } else { S::most() });
+        }
+    }
+    return Option::Some(());
+}
+
+/// "All integers that require more than one byte shall be in network byte
+/// order".
+fn big_endian(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
+    return ByteOrder::MostFirst.number(bytes, at, count);
+}
+
+/// `image` as a PNG file, which holds every sample as it is.
+pub fn encode_png<S: Sample>(image: &Image<S>) -> ByteList
+    contract image.width > 0 && image.height > 0
+    contract image.samples.len() == image.width * image.height * image.color.channels()
+{
+    let sample_bytes = if S::most() == 255 { 1 } else { 2 };
+    let mut header: ByteList = [];
+    header.push_be(image.width as u32);
+    header.push_be(image.height as u32);
+    let color_type = match image.color {
+        _::Gray => 0,
+        _::Rgb => 2,
+        _::GrayAlpha => 4,
+        _::Rgba => 6,
+    };
+    // The compression and the filter method there is one of, and no interlacing.
+    header.extend(&[8 * sample_bytes as u8, color_type as u8, 0, 0, 0]);
+
+    let per_row = image.width * image.color.channels();
+    let pixel_bytes = image.color.channels() * sample_bytes;
+    let mut lines = ByteList::with_capacity((per_row * sample_bytes + 1) * image.height);
+    let mut above = ByteList::filled(per_row * sample_bytes, 0);
+    for let y of 0..<image.height {
+        let mut row = ByteList::with_capacity(per_row * sample_bytes);
+        for let i of y * per_row..<(y + 1) * per_row {
+            let value = image.samples[i].value();
+            if sample_bytes == 2 {
+                row.push((value >> 8) as u8);
+            }
+            row.push((value & 0xFF) as u8);
+        }
+        lines.extend(&filtered(&row, &above, pixel_bytes));
+        above = row;
+    }
+
+    let mut file = PNG_SIGNATURE;
+    push_chunk(&mut file, b"IHDR", &header);
+    push_chunk(&mut file, b"IDAT", &compress(&lines, Format::Zlib, BEST_COMPRESSION));
+    push_chunk(&mut file, b"IEND", &[]);
+    return file;
+}
+
+/// The scanline `row`, which follows `above`, after its filter type: "select the
+/// filter that gives the smallest sum of absolute values of outputs. (Consider
+/// the output bytes as signed differences for this test.)"
+fn filtered(row: &ByteList, above: &ByteList, pixel_bytes: i32) -> ByteList {
+    let mut best: ByteList = [];
+    let mut least = i32::MAX;
+    for let filter of 0..=4 {
+        let mut line = ByteList::with_capacity(row.len() + 1);
+        line.push(filter as u8);
+        let mut sum = 0;
+        for let i of 0..<row.len() {
+            let has_left = i >= pixel_bytes;
+            let left = if has_left { row[i - pixel_bytes] as i32 } else { 0 };
+            let corner = if has_left { above[i - pixel_bytes] as i32 } else { 0 };
+            let guess = if filter == 0 { 0 } else { predicted(filter, left, above[i] as i32, corner) };
+            let difference = (row[i] as i32 - guess & 0xFF) as u8;
+            line.push(difference);
+            sum += i32::abs(difference as i8 as i32);
+        }
+        if sum < least {
+            least = sum;
+            best = line;
+        }
+    }
+    return best;
+}
+
+fn push_chunk(file: &mut ByteList, kind: ByteList, data: &ByteList) {
+    file.push_be(data.len() as u32);
+    let start = file.len();
+    file.extend(&kind);
+    file.extend(data);
+    file.push_be(crc32(crc32_init(), file.slice(start, file.len()), 0, file.len() - start));
+}
