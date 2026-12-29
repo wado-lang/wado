@@ -572,11 +572,11 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
     let mut texts: List<Node> = [];
-    let mut weights = graph.initializer;
+    let mut whole: List<onnx::TensorProto> = [];
     for let t of &graph.sparse_initializer {
-        weights.push(dense(t)?);
+        whole.push(dense(t)?);
     }
-    for let t of weights {
+    for let t of graph.initializer.into_iter().chain(whole.into_iter()) {
         let name = name_of(&t);
         let elem_type = t.data_type.unwrap_or(0);
         if let Some(held) = text_tensor(&t)? {

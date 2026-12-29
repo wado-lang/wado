@@ -317,13 +317,15 @@ fn dimension(value: onnx::TensorShapeProtoDimensionValue) -> onnx::TensorShapePr
 }
 
 fn read_initializer_of(weight: onnx::TensorProto) -> Result<Graph<Node>, ReadError> {
-    let model = onnx::ModelProto {
-        graph: Option::Some(onnx::GraphProto {
-            name: Option::Some("weights"),
-            initializer: [weight],
-        }),
-    };
-    return read(grog::encode(&model));
+    return read_graph_of(onnx::GraphProto {
+        initializer: [weight],
+    });
+}
+
+/// `graph` under a name, which every graph has.
+fn read_graph_of(graph: onnx::GraphProto) -> Result<Graph<Node>, ReadError> {
+    let named = onnx::GraphProto { ..graph, name: Option::Some("weights") };
+    return read(grog::encode(&onnx::ModelProto { graph: Option::Some(named) }));
 }
 
 test "a rank-0 tensor is a scalar, as the textual reader reads one" {
@@ -821,13 +823,9 @@ fn sparse_pair(dims: List<i64>, indices: List<i64>) -> onnx::SparseTensorProto {
 }
 
 fn read_sparse(tensor: onnx::SparseTensorProto) -> Result<Graph<Node>, ReadError> {
-    let model = onnx::ModelProto {
-        graph: Option::Some(onnx::GraphProto {
-            name: Option::Some("g"),
-            sparse_initializer: [tensor],
-        }),
-    };
-    return read(grog::encode(&model));
+    return read_graph_of(onnx::GraphProto {
+        sparse_initializer: [tensor],
+    });
 }
 
 test "a sparse initializer is the dense tensor it stands for, by either form of its indices" {
