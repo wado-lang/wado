@@ -206,7 +206,8 @@ pub(super) fn register_type_compiler_item<H: CompilerHost>(
 }
 
 /// Register a struct's `#[compiler_item(...)]` annotations: the declaration's
-/// and each field's, the field numbered by its position.
+/// and each field's, the field numbered by its position. The struct must hold
+/// the fields [`CompilerItem::layout`] lists where it lists them.
 pub(super) fn register_struct_compiler_items<H: CompilerHost>(
     type_table: &RefCell<TypeTable>,
     decl: &ast::StructDecl,
@@ -236,6 +237,20 @@ pub(super) fn register_struct_compiler_items<H: CompilerHost>(
                 owner: type_table.borrow().defs().def_at(decl.id),
                 field_index: field_index as u32,
             },
+        );
+    }
+
+    let type_table = type_table.borrow();
+    let owner = type_table.defs().def_at(decl.id);
+    let items = type_table.compiler_items();
+    for (field, index) in items
+        .type_item_of_decl(decl.id)
+        .map_or(&[][..], CompilerItem::layout)
+    {
+        assert!(
+            items.is_field(*field, owner, *index),
+            "`{field}` must mark field {index} of `{}`, where the compiler reads it",
+            decl.name
         );
     }
 }

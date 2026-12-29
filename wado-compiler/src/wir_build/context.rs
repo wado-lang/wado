@@ -11,7 +11,7 @@ use crate::name::{EXTERN_IMPORT_MODULE, ExternHostQuery, MangledName};
 use crate::canonical::CanonicalIntrinsic;
 use crate::module_source::ModuleSource;
 use crate::nir;
-use crate::nir::{FuncId, FuncRef, StructDecls};
+use crate::nir::{AggregateField, FuncId, FuncRef, StructDecls};
 use crate::nir_package::NirPackage;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
@@ -30,20 +30,23 @@ use crate::world_registry::WorldSurface;
 /// defined functions have already been registered with their `WirFuncId`.
 pub const DEFINED_FUNC_BASE: u32 = 0x8000_0000;
 
-/// The `$canonical_inspectable_base` vtable slot a `fn(..)^Inspect` stub reads.
-pub const CANONICAL_INSPECT_SLOT: &str = "inspect";
+/// The `$canonical_inspectable_base` vtable slot a `fn(..)^Inspect` stub reads,
+/// after the environment.
+const CANONICAL_INSPECT_SLOT: &str = "inspect";
+pub const CANONICAL_INSPECT: WirFieldIdx = WirFieldIdx::new(1);
 
 /// A canonical closure struct's environment, first in every layout.
-pub const CLOSURE_ENV_FIELD: &str = "env";
+const CLOSURE_ENV_FIELD: &str = "env";
+pub const CLOSURE_ENV: WirFieldIdx = WirFieldIdx::new(0);
 
 /// A canonical closure struct's function reference, last in every layout.
-pub const CLOSURE_FUNC_FIELD: &str = "func";
+const CLOSURE_FUNC_FIELD: &str = "func";
 
 /// A parameter a call site hands over field by field: `ParamAbi::MultiValue`.
 #[derive(Clone, Debug)]
 pub struct SplitParam {
-    /// `(field_name, type_id)` of each Wasm slot, in order.
-    pub fields: Vec<(String, TypeId)>,
+    /// The field in each Wasm slot, in order.
+    pub fields: Vec<AggregateField>,
     /// The fields are loaded off a reference at the call.
     pub through_ref: bool,
 }
@@ -168,16 +171,15 @@ pub struct WirContext<'a> {
     /// Value: the `WirFuncId` for the registered import.
     pub needed_canonicals: IndexMap<CanonicalIntrinsic, WirFuncId>,
 
-    /// Functions whose `return_abi` is `MultiValue`, and the per-result
-    /// `(field_name, type_id)` each returns in declaration order.
-    pub multi_value_return_funcs: IndexMap<FuncId, Vec<(String, TypeId)>>,
+    /// Functions whose `return_abi` is `MultiValue`, and the field each result
+    /// is.
+    pub multi_value_return_funcs: IndexMap<FuncId, Vec<AggregateField>>,
     /// Which parameter positions of a callee arrive as one Wasm slot per field.
     pub multi_value_param_funcs: IndexMap<FuncId, IndexMap<usize, SplitParam>>,
-    /// The NIR field names, `()` ones included, of each struct or tuple type
-    /// (by `WirTypeId::index`) whose Wasm fields leave out its `()` ones. A
-    /// NIR field index counts these; any other struct's Wasm fields match its
-    /// NIR fields one to one.
-    pub nir_field_names: IndexMap<u32, Vec<String>>,
+    /// Where each NIR field is, `None` for a `()` one, of each struct or tuple
+    /// type (by `WirTypeId::index`) whose Wasm fields leave out its `()` ones.
+    /// Any other struct's Wasm fields match its NIR fields one to one.
+    pub nir_field_places: IndexMap<u32, Vec<Option<WirFieldIdx>>>,
     /// Unresolved `Type^Trait::method` calls (unsatisfied trait bounds),
     /// collected rather than trapping; the driver reports them and bails.
     pub trait_bound_violations: Vec<TraitBoundViolation>,
@@ -233,20 +235,6 @@ pub struct ClosureWrapperFuncs {
     pub inspect: Option<WirFuncId>,
 }
 
-/// The `(field_name, type_id)` pairs a multi-value ABI records, in the
-/// declaration order both halves of it index by.
-fn abi_fields(names: &[String], types: &[TypeId]) -> Vec<(String, TypeId)> {
-    assert_eq!(
-        names.len(),
-        types.len(),
-        "[WIR] a multi-value ABI paired {} names with {} types; a short zip \
-         would pass fewer arguments than the signature declares",
-        names.len(),
-        types.len()
-    );
-    names.iter().cloned().zip(types.iter().copied()).collect()
-}
-
 impl<'a> WirContext<'a> {
     /// Create a new `WirContext` from a `NirPackage`.
     pub fn new(package: &'a NirPackage) -> Self {
@@ -262,7 +250,7 @@ impl<'a> WirContext<'a> {
 
         // Both maps are keyed by `FuncId`, which is the index a call site
         // already resolves its callee by. A name is not an identity.
-        let mut multi_value_return_funcs: IndexMap<FuncId, Vec<(String, TypeId)>> =
+        let mut multi_value_return_funcs: IndexMap<FuncId, Vec<AggregateField>> =
             IndexMap::default();
         let mut multi_value_param_funcs: IndexMap<FuncId, IndexMap<usize, SplitParam>> =
             IndexMap::default();
@@ -279,17 +267,12 @@ impl<'a> WirContext<'a> {
                     )
                 })
             };
-            if let nir::ReturnAbi::MultiValue {
-                result_types,
-                field_names,
-            } = &f.return_abi
-            {
-                multi_value_return_funcs.insert(id(), abi_fields(field_names, result_types));
+            if let nir::ReturnAbi::MultiValue { fields } = &f.return_abi {
+                multi_value_return_funcs.insert(id(), fields.clone());
             }
             for (param_idx, param) in f.params.iter().enumerate() {
                 let nir::ParamAbi::MultiValue {
-                    field_types,
-                    field_names,
+                    fields,
                     through_ref,
                 } = &param.param_abi
                 else {
@@ -298,7 +281,7 @@ impl<'a> WirContext<'a> {
                 multi_value_param_funcs.entry(id()).or_default().insert(
                     param_idx,
                     SplitParam {
-                        fields: abi_fields(field_names, field_types),
+                        fields: fields.clone(),
                         through_ref: *through_ref,
                     },
                 );
@@ -350,7 +333,7 @@ impl<'a> WirContext<'a> {
             needed_canonicals: IndexMap::default(),
             multi_value_return_funcs,
             multi_value_param_funcs,
-            nir_field_names: IndexMap::default(),
+            nir_field_places: IndexMap::default(),
             trait_bound_violations: Vec::new(),
             cm_import_violations: Vec::new(),
         }
@@ -417,6 +400,15 @@ impl<'a> WirContext<'a> {
                 "[WIR] a field of `{}` accessed, which is {other:?}",
                 id.fq()
             ),
+        }
+    }
+
+    /// Where the NIR field `index` of the struct `id` is, a field with a Wasm
+    /// representation.
+    pub fn nir_field(&self, id: &WirTypeId, index: u32) -> WirFieldIdx {
+        match self.nir_field_places.get(&id.index()) {
+            Some(places) => places[index as usize].expect("a `()` field is in no Wasm struct"),
+            None => WirFieldIdx::new(index),
         }
     }
 

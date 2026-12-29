@@ -11,19 +11,54 @@ use crate::nir::{FuncId, FuncRef, NirFunction};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::parallel::{Executor, lock};
-use crate::tir::{BuiltinDeclarations, DeclarationLookup};
+use crate::tir::{BuiltinDeclarations, DeclarationLookup, StructDef, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::{bare_promoted_local, collect_pattern_bindings, holds_reference};
 
 use cranelift_entity::EntityRef;
 
+/// What holds a field. Type arguments are left out: two instances alike in
+/// representation share one function, which reads both through either's type.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum Holder {
+    Struct(StructDef),
+    /// Any tuple. A tuple pattern does not say which it matches.
+    Tuple,
+    Cell,
+}
+
+impl Holder {
+    /// The holder of the fields read off a `ty`, through its references and
+    /// newtypes.
+    fn of(type_table: &TypeTable, ty: TypeId) -> Self {
+        let object = type_table.strip_handles(ty);
+        if type_table.cell_payload(object).is_some() {
+            Self::Cell
+        } else if let Some((def, _)) = type_table.struct_parts(object) {
+            Self::Struct(def)
+        } else {
+            assert!(
+                type_table.as_tuple(object).is_some(),
+                "a field is read off a struct, a tuple or a cell"
+            );
+            Self::Tuple
+        }
+    }
+}
+
+/// A field, by its holder and its index there.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct FieldKey {
+    holder: Holder,
+    index: u32,
+}
+
 /// A place a tainted value can come to rest, and so a set of reads to taint.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 enum Slot {
-    /// Every `_.name` read in the program. A name is one key however the
-    /// receiver is spelled, so no wrapper type hides a read from the scan.
-    Field(String),
+    /// Every read of the field in the program.
+    Field(FieldKey),
     /// One callee's parameter, tainted inside that callee's body alone.
     Param(FuncId, usize),
     /// One callee's result, tainted at every call of it.
@@ -67,10 +102,18 @@ impl<'a> SharedEscape<'a> {
         self.slot_ok(&Slot::Param(func_id, pos))
     }
 
-    /// Whether a constant written into a field called `name` may be shared by
-    /// every write: no write reaches it through a read of that field.
-    pub(super) fn field_shareable(&self, name: &str) -> bool {
-        self.slot_ok(&Slot::Field(name.to_string()))
+    /// Whether a constant written into the field at `index` of a `holder` may
+    /// be shared by every write: no write reaches it through a read of that
+    /// field.
+    pub(super) fn field_shareable(&self, holder: TypeId, index: u32) -> bool {
+        self.slot_ok(&Slot::Field(self.field(holder, index)))
+    }
+
+    fn field(&self, holder: TypeId, index: u32) -> FieldKey {
+        FieldKey {
+            holder: Holder::of(self.type_table, holder),
+            index,
+        }
     }
 
     /// Settled without holding the lock: a verdict another thread publishes
@@ -152,7 +195,7 @@ impl<'a> SharedEscape<'a> {
             return true;
         };
         let seed_field = match slot {
-            Slot::Field(name) => Some(name.as_str()),
+            Slot::Field(field) => Some(*field),
             Slot::Param(..) | Slot::Ret(_) => None,
         };
         let seed_call = match slot {
@@ -258,8 +301,11 @@ impl<'a> SharedEscape<'a> {
                 if taint.operand(*value) {
                     return match &body.exprs[*target].kind {
                         ExprKind::Local { index, .. } => taint.locals.contains(index),
-                        ExprKind::FieldAccess { field_name, .. } => {
-                            obligations.insert(Slot::Field(field_name.clone()));
+                        ExprKind::FieldAccess {
+                            expr, field_index, ..
+                        } => {
+                            let field = self.field(body.operand_type(*expr), *field_index);
+                            obligations.insert(Slot::Field(field));
                             true
                         }
                         _ => false,
@@ -267,10 +313,14 @@ impl<'a> SharedEscape<'a> {
                 }
                 true
             }
-            ExprKind::StructLiteral { fields, .. } => {
+            ExprKind::StructLiteral {
+                struct_type,
+                fields,
+                ..
+            } => {
                 for f in fields {
                     if taint.operand(f.value) {
-                        obligations.insert(Slot::Field(f.name.clone()));
+                        obligations.insert(Slot::Field(self.field(*struct_type, f.field_index)));
                     }
                 }
                 true
@@ -413,7 +463,7 @@ impl ArgClauses {
 struct Taint<'a> {
     body: &'a Body,
     type_table: &'a TypeTable,
-    seed_field: Option<&'a str>,
+    seed_field: Option<FieldKey>,
     seed_call: Option<FuncId>,
     locals: IndexSet<u32>,
     exprs: IndexSet<ExprId>,
@@ -469,9 +519,9 @@ impl Taint<'_> {
                 }
             }
             NodeRef::Pat(p) => {
-                if let Some(field) = self.seed_field {
-                    for_each_pattern_field(body, p, |name, sub| {
-                        if name == field {
+                if let Some(seed) = self.seed_field {
+                    for_each_pattern_field(body, self.type_table, p, |field, sub| {
+                        if field == seed {
                             collect_pattern_bindings(body, sub, &mut found_locals);
                         }
                     });
@@ -508,8 +558,13 @@ impl Taint<'_> {
         match &body.exprs[e].kind {
             ExprKind::Local { index, .. } => self.locals.contains(index),
             ExprKind::FieldAccess {
-                expr, field_name, ..
-            } => self.seed_field == Some(field_name.as_str()) || self.operand(*expr),
+                expr, field_index, ..
+            } => {
+                self.seed_field.is_some_and(|seed| {
+                    seed.index == *field_index
+                        && seed.holder == Holder::of(self.type_table, body.operand_type(*expr))
+                }) || self.operand(*expr)
+            }
             ExprKind::Index { expr, .. }
             | ExprKind::Cast { expr, .. }
             | ExprKind::Unary { expr, .. }
@@ -617,17 +672,29 @@ fn promoted_reference(body: &Body, type_table: &TypeTable, op: Operand) -> Promo
 /// Visits the fields `pat` reads, each with the sub-pattern it binds.
 /// Destructuring reads a field by naming or positioning it here, leaving no
 /// `ExprKind::FieldAccess` to match. A tuple's `..` only ever trails, so a
-/// position is its field's name.
-fn for_each_pattern_field(body: &Body, pat: PatId, mut visit: impl FnMut(&str, PatId)) {
+/// position is its field's index.
+fn for_each_pattern_field(
+    body: &Body,
+    type_table: &TypeTable,
+    pat: PatId,
+    mut visit: impl FnMut(FieldKey, PatId),
+) {
     match &body.pats[pat].kind {
-        PatKind::Struct { fields, .. } => {
+        PatKind::Struct {
+            struct_type,
+            fields,
+            ..
+        } => {
+            let holder = Holder::of(type_table, *struct_type);
             for field in fields {
-                visit(&field.field_name, field.pattern);
+                let index = field.field_index;
+                visit(FieldKey { holder, index }, field.pattern);
             }
         }
         PatKind::Tuple(elements, _) => {
-            for (position, &element) in elements.iter().enumerate() {
-                visit(&position.to_string(), element);
+            let holder = Holder::Tuple;
+            for (index, &element) in (0..).zip(elements) {
+                visit(FieldKey { holder, index }, element);
             }
         }
         _ => {}
@@ -637,9 +704,9 @@ fn for_each_pattern_field(body: &Body, pat: PatId, mut visit: impl FnMut(&str, P
 /// What one body can read, as the sets every seed question is asked against.
 #[derive(Default)]
 struct BodyCensus {
-    fields_read: IndexSet<String>,
-    /// A field read promoted to a value carries no name to match, so it counts
-    /// as a read of any field.
+    fields_read: IndexSet<FieldKey>,
+    /// A field read promoted to a value is not looked into, so it counts as a
+    /// read of any field.
     reads_unnamed_field: bool,
     callees: IndexSet<FuncId>,
 }
@@ -651,8 +718,13 @@ impl BodyCensus {
         body.for_each_reachable_node(|node| {
             match node {
                 NodeRef::Expr(e) => match &body.exprs[e].kind {
-                    ExprKind::FieldAccess { field_name, .. } => {
-                        census.fields_read.insert(field_name.clone());
+                    ExprKind::FieldAccess {
+                        expr, field_index, ..
+                    } => {
+                        census.fields_read.insert(FieldKey {
+                            holder: Holder::of(type_table, body.operand_type(*expr)),
+                            index: *field_index,
+                        });
                     }
                     ExprKind::Call { func_id, .. } => {
                         census.callees.insert(*func_id);
@@ -660,8 +732,8 @@ impl BodyCensus {
                     _ => {}
                 },
                 NodeRef::Pat(p) => {
-                    for_each_pattern_field(body, p, |name, _| {
-                        census.fields_read.insert(name.to_owned());
+                    for_each_pattern_field(body, type_table, p, |field, _| {
+                        census.fields_read.insert(field);
                     });
                 }
                 NodeRef::Stmt(_) | NodeRef::Block(_) => {}
@@ -683,7 +755,7 @@ impl BodyCensus {
 /// is left alone, so an unrelated one never refuses a query. Built up front:
 /// every slot would otherwise walk every function to ask it.
 struct Readers {
-    of_field: IndexMap<String, Vec<usize>>,
+    of_field: IndexMap<FieldKey, Vec<usize>>,
     /// The bodies a [`BodyCensus::reads_unnamed_field`] counts as reading any
     /// field.
     of_any_field: Vec<usize>,
@@ -726,10 +798,10 @@ impl Readers {
         match slot {
             Slot::Param(id, _) => vec![id.index()],
             Slot::Ret(id) => self.of_call.get(id).cloned().unwrap_or_default(),
-            Slot::Field(name) => {
+            Slot::Field(field) => {
                 let mut bodies: Vec<usize> = self
                     .of_field
-                    .get(name)
+                    .get(field)
                     .into_iter()
                     .flatten()
                     .chain(&self.of_any_field)

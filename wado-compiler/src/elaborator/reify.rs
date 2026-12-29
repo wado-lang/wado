@@ -103,7 +103,7 @@ use crate::tir::{
     impl_slot_end, reinterpret,
 };
 use crate::tir::{
-    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
+    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
     wrapped_reference,
@@ -1648,7 +1648,6 @@ impl<'a> Reify<'a> {
             export_name: extract_export_name_attr(&func.attrs),
             allocator_tag: extract_allocator_tag_attr(&func.attrs),
             kind: tir::FunctionKind::Regular,
-            return_abi: tir::ReturnAbi::Single,
         }
     }
 
@@ -1973,7 +1972,6 @@ impl<'a> Reify<'a> {
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,
-            return_abi: ReturnAbi::default(),
         };
 
         let tir_test = TirTest {

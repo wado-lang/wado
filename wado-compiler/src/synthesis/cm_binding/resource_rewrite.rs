@@ -41,6 +41,7 @@ use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, cm_item_of_type, cm_layout_i32,
     type_id_to_ast_type,
 };
+use crate::ast;
 use crate::ast::{GenericType, Visibility};
 use crate::component_model::{
     classify_future_payload, classify_stream_payload, cm_payload_type_from_type_id,
@@ -53,7 +54,6 @@ use crate::synthesis::cm_binding::lower::{
 use crate::synthesis::cm_binding::{
     PayloadsValidated, future_stream_payload_site, receiver_payload,
 };
-use crate::{ast, tir};
 
 /// CM async built-ins (`stream-read`, `stream-write`, `future-read`, …)
 /// pack their result as `(count << 4) | status`, with `-1` meaning BLOCKED.
@@ -1515,7 +1515,6 @@ fn binding_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

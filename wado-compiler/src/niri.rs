@@ -186,9 +186,9 @@ pub type GlobalEnv = IndexMap<GlobalKey, Lattice>;
 pub type MaterializingGlobals = IndexSet<GlobalKey>;
 
 /// Known constant field values of module-scope globals, keyed by global then
-/// field name. It knows fields no initializer shows — such as the length body
+/// field index. It knows fields no initializer shows — such as the length body
 /// globalization records for a hoisted sequence.
-pub type GlobalFieldEnv = IndexMap<GlobalKey, IndexMap<String, Value>>;
+pub type GlobalFieldEnv = IndexMap<GlobalKey, IndexMap<u32, Value>>;
 
 /// Ceiling on total CTFE work, charged per call entry, statement, and loop
 /// iteration. Reset per function so what one function spends cannot decide
@@ -925,11 +925,11 @@ impl<'a> Interpreter<'a> {
         std::mem::replace(&mut self.frame, state)
     }
 
-    fn global_field(&self, key: &GlobalKey, field_name: &str) -> Lattice {
+    fn global_field(&self, key: &GlobalKey, field_index: u32) -> Lattice {
         self.facts
             .global_fields
             .and_then(|m| m.get(key))
-            .and_then(|m| m.get(field_name))
+            .and_then(|m| m.get(&field_index))
             .cloned()
             .map_or(Lattice::Unevaluated, Lattice::Const)
     }

@@ -655,23 +655,22 @@ fn expand_slot_binds(
             )
         });
 
-        // Fresh locals for `W`'s result-vector fields, mapped by field name so
-        // `build_variant_replacement` can resolve each case struct's fields.
-        let mut field_map: IndexMap<String, WirLocalId> = IndexMap::default();
-        let mut sub_locals = Vec::with_capacity(cand.layout.field_names.len());
-        for (field_name, field_ty) in cand.layout.field_names.iter().zip(&cand.layout.field_types) {
-            let name = variant_return_field_local(field_name, locals.name(slot_local));
-            let local = locals.add(name, field_ty.clone());
-            field_map.insert(field_name.clone(), local);
-            sub_locals.push(Some(local));
-        }
-
-        // Expand the bind's locals: replace the single slot local with `W`'s
-        // result-vector locals.
-        bound.splice(cand.slot..=cand.slot, sub_locals);
+        // Fresh locals for `W`'s result-vector fields, which take the single
+        // slot local's place in the bind.
+        let slots: Vec<WirLocalId> = cand
+            .layout
+            .field_names
+            .iter()
+            .zip(&cand.layout.field_types)
+            .map(|(field_name, field_ty)| {
+                let name = variant_return_field_local(field_name, locals.name(slot_local));
+                locals.add(name, field_ty.clone())
+            })
+            .collect();
+        bound.splice(cand.slot..=cand.slot, slots.iter().copied().map(Some));
 
         let ivr = build_variant_replacement(
-            &field_map,
+            &slots,
             &cand.layout.variant_info,
             cand.variant_type_idx,
             types,

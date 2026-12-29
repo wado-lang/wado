@@ -740,22 +740,20 @@ pub enum ReturnAbi {
     #[default]
     Single,
     /// Multi-value Wasm return: each tuple element / struct field becomes a
-    /// separate Wasm result. Carries the per-element NIR type ids and field
-    /// names for WIR-build's signature emission and call-site split-local
-    /// generation. The function's NIR `return_type` is unchanged (it remains
-    /// the tuple / struct type) — only the WIR-level ABI shifts.
-    ///
-    /// For tuple returns, `field_names` is `["0", "1", ...]` (matching the
-    /// numeric field names tuple structs carry). For user-struct returns,
-    /// `field_names` is the struct's fields in declaration order.
-    MultiValue {
-        /// NIR types of each result, in declaration order.
-        result_types: Vec<TypeId>,
-        /// Field names matching the source aggregate's declaration order.
-        /// Used by WIR build to look up the right split local from a
-        /// `FieldAccess` access on a multi-value-bound temp.
-        field_names: Vec<String>,
-    },
+    /// separate Wasm result, in declaration order. The function's NIR
+    /// `return_type` is unchanged (it remains the tuple / struct type) — only
+    /// the WIR-level ABI shifts.
+    MultiValue { fields: Vec<AggregateField> },
+}
+
+/// A field of a tuple, a struct or a cell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AggregateField {
+    /// Its index among the aggregate's fields, which is what identifies it.
+    pub index: u32,
+    /// What a local holding it is named after.
+    pub name: String,
+    pub type_id: TypeId,
 }
 
 /// How a parameter arrives at the Wasm level. The mirror of [`ReturnAbi`]: Wasm
@@ -768,8 +766,7 @@ pub enum ParamAbi {
     /// One Wasm parameter per field, in declaration order. The NIR type and
     /// local index are unchanged; only the WIR-level ABI shifts.
     MultiValue {
-        field_types: Vec<TypeId>,
-        field_names: Vec<String>,
+        fields: Vec<AggregateField>,
         /// The parameter is a `&S`: its fields are loaded at the call, after
         /// every argument that runs code, as the callee would have read them.
         through_ref: bool,
@@ -1246,24 +1243,32 @@ impl StructFieldTypes {
     }
 }
 
-/// The field types and names of a tuple, a concrete struct type or a cell, in
-/// field order (what a field index counts, `()` fields included), and whether
-/// it is a struct or a cell. `None` for anything else.
-pub fn aggregate_field_info(
+/// The fields of a tuple, a concrete struct type or a cell, `()` ones
+/// included, each at its own index, and whether it is a struct or a cell.
+/// `None` for anything else.
+pub fn aggregate_fields(
     type_id: TypeId,
     type_table: &TypeTable,
     structs: &StructDecls<'_>,
-) -> Option<(Vec<TypeId>, Vec<String>, bool)> {
-    if let Some(elems) = type_table.as_tuple(type_id) {
-        let names: Vec<String> = (0..elems.len()).map(|i| i.to_string()).collect();
-        return Some((elems, names, false));
-    }
-    let (names, types) = structs
-        .object_fields(type_id, type_table)?
-        .into_iter()
-        .map(|(name, ty)| (name.to_string(), ty))
-        .unzip();
-    Some((types, names, true))
+) -> Option<(Vec<AggregateField>, bool)> {
+    let (named, is_struct): (Vec<(String, TypeId)>, bool) =
+        if let Some(elems) = type_table.as_tuple(type_id) {
+            let named = (elems.into_iter().enumerate()).map(|(i, ty)| (i.to_string(), ty));
+            (named.collect(), false)
+        } else {
+            let fields = structs.object_fields(type_id, type_table)?;
+            let named = fields.into_iter().map(|(name, ty)| (name.to_string(), ty));
+            (named.collect(), true)
+        };
+    let fields = (0..)
+        .zip(named)
+        .map(|(index, (name, type_id))| AggregateField {
+            index,
+            name,
+            type_id,
+        })
+        .collect();
+    Some((fields, is_struct))
 }
 
 #[derive(Debug, Clone)]

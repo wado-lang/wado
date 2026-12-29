@@ -57,7 +57,7 @@ impl FormatStdlibNames {
                 index,
             }
         };
-        assert_formatter_layout(type_table);
+        assert_formatter_complete(type_table);
         Self {
             formatter: items.struct_name(CompilerItem::Formatter).to_string(),
             alignment_cases: [
@@ -78,21 +78,21 @@ impl FormatStdlibNames {
     }
 }
 
-/// A field reordered on the Wado side would otherwise turn every `Formatter`
-/// literal built here into a silently wrong one.
-fn assert_formatter_layout(type_table: &TypeTable) {
+/// A `Formatter` literal built here sets the fields of [`FormatterField::ALL`].
+/// Registration placed each of them, so their number tells whether one is left
+/// out.
+fn assert_formatter_complete(type_table: &TypeTable) {
     let def = type_table.require_compiler_item_def(CompilerItem::Formatter);
     let defs = type_table.defs();
-    let declared: Vec<&str> = defs
+    let declared = defs
         .members(def)
         .iter()
         .filter(|m| defs.kind(**m) == DefKind::Field)
-        .map(|m| defs.name(*m))
-        .collect();
-    let expected: Vec<&str> = FormatterField::ALL.iter().map(|f| f.field_name()).collect();
+        .count();
     assert_eq!(
-        declared, expected,
-        "`Formatter`'s fields no longer match `FormatterField`"
+        declared,
+        FormatterField::ALL.len(),
+        "`Formatter` has a field `FormatterField` does not name"
     );
 }
 

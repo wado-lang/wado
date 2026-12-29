@@ -52,15 +52,6 @@ fn coerce_value_to_binding(
     }
 }
 
-/// The type of the field `name`, which a struct pattern names.
-fn field_type_of(fields: &[TirField], name: &str) -> TypeId {
-    fields
-        .iter()
-        .find(|f| f.name == name)
-        .expect("a struct pattern names a field of its struct")
-        .type_id
-}
-
 /// Package-level facts pattern lowering needs, gathered once so
 /// [`Lowering::lower_function`] can run inside the translator's per-function
 /// walk. Lowering rewrites `LetDestructure` / `IfLet` into `Let` + `Match`
@@ -468,7 +459,7 @@ impl<'a> PatternLowerer<'a> {
         (binding, test(self, value))
     }
 
-    /// The fields of the struct a struct pattern reads.
+    /// The fields of the struct a struct pattern reads, each at its own index.
     fn struct_fields_of(&self, type_id: TypeId, type_table: &TypeTable) -> Vec<TirField> {
         let (def, type_args) = type_table
             .struct_parts(type_id)
@@ -639,7 +630,7 @@ impl<'a> PatternLowerer<'a> {
                 let struct_fields = self.struct_fields_of(scrutinee_type, type_table);
 
                 for field in fields.iter_mut() {
-                    let field_type = field_type_of(&struct_fields, &field.field_name);
+                    let field_type = struct_fields[field.field_index as usize].type_id;
                     self.extract_refutable_sub_pattern(
                         &mut field.pattern,
                         field_type,
@@ -1032,7 +1023,7 @@ impl<'a> PatternLowerer<'a> {
 
                 let mut current = continuation;
                 for field in fields.iter().rev() {
-                    let field_type = field_type_of(&struct_fields, &field.field_name);
+                    let field_type = struct_fields[field.field_index as usize].type_id;
                     let field_access = TirExpr::new(
                         TirExprKind::FieldAccess {
                             expr: Box::new(read.clone()),
@@ -1578,7 +1569,7 @@ impl<'a> PatternLowerer<'a> {
         let struct_fields = self.struct_fields_of(matched, type_table);
 
         for field in fields {
-            let field_type = field_type_of(&struct_fields, &field.field_name);
+            let field_type = struct_fields[field.field_index as usize].type_id;
             let project = TirExpr::new(
                 TirExprKind::FieldAccess {
                     expr: Box::new(base.clone()),
