@@ -1,0 +1,79 @@
+//! From the coefficients of a JPEG's component to its samples.
+
+use { zigzag } from "./numbers.wado";
+use { Plane, PlaneAxis } from "./plane.wado";
+
+/// A component of the image: samples of its own at a size of its own.
+pub struct Component {
+    /// `Hi` and `Vi`: its samples are `across` of `most` of the image's width,
+    /// and `down` of `most` of its height, without those that only complete a
+    /// block.
+    pub across: PlaneAxis,
+    pub down: PlaneAxis,
+    /// How many blocks of 8 by 8 samples a row holds, those that only complete
+    /// an MCU among them.
+    pub columns: i32,
+    /// The quantized coefficients of each block, in zigzag order.
+    pub coefficients: List<i16>,
+    /// The quantization table, in zigzag order, once a scan has the component.
+    pub steps: List<i32>,
+}
+
+impl Component {
+    /// The samples of every block, `columns` blocks to a row.
+    internal fn plane(&self) -> Plane {
+        let stride = self.columns * 8;
+        let blocks = self.coefficients.len() / 64;
+        let mut samples = ByteList::filled(blocks * 64, 0);
+        for let block of 0..<blocks {
+            let at = block / self.columns * stride * 8 + block % self.columns * 8;
+            self.invert(block * 64, &mut samples, at, stride);
+        }
+        return Plane { samples, start: 0, stride, across: self.across, down: self.down };
+    }
+
+    /// The inverse DCT of the block of coefficients at `from`, into the rows of
+    /// `samples` from `at`, `stride` apart.
+    fn invert(&self, from: i32, samples: &mut ByteList, at: i32, stride: i32) {
+        // The transform of each column of coefficients that has any.
+        let mut columns = List::<f64>::filled(64, 0.0);
+        let mut held = List::<bool>::filled(8, false);
+        for let k of 0..<64 {
+            let quantized = self.coefficients[from + k];
+            if quantized == 0 {
+                continue;
+            }
+            let [v, u] = [ZIGZAG[k] / 8, ZIGZAG[k] % 8];
+            held[u] = true;
+            let value = (quantized as i32 * self.steps[k]) as f64;
+            for let y of 0..<8 {
+                columns[y * 8 + u] += COSINES[y * 8 + v] * value;
+            }
+        }
+        for let y of 0..<8 {
+            for let x of 0..<8 {
+                let mut sum = 128.5;
+                for let u of 0..<8 {
+                    if held[u] {
+                        sum += COSINES[x * 8 + u] * columns[y * 8 + u];
+                    }
+                }
+                samples[at + y * stride + x] = sum as u8;
+            }
+        }
+    }
+}
+
+/// `C_u / 2 * cos((2x + 1)uπ / 16)` at `x * 8 + u`, a factor of the transform
+/// along one axis.
+global COSINES: List<f64> = (0..<64)
+    .into_iter()
+    .map(|i| {
+        let [x, u] = [i / 8, i % 8];
+        let scale = if u == 0 { f64::sqrt(0.125) } else { 0.5 };
+        return scale * f64::cos(((2 * x + 1) * u) as f64 * f64::PI / 16.0);
+    })
+    .collect();
+
+/// Where each coefficient of the zigzag sequence is in a block, row by row.
+internal global ZIGZAG: List<i32> = zigzag(8);

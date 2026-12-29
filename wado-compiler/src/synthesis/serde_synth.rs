@@ -351,7 +351,6 @@ fn field_schema_method_fn(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

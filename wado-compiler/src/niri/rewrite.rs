@@ -12,7 +12,7 @@ use crate::nir_arena::{
     PackedData, PatId, PatKind, StmtId, StmtKind,
 };
 use crate::nir_value_graph::{Side, ValueKind, constant_kind, neutral_int};
-use crate::optimize::arena_query::{shed_marker_calls, unconditional_markers};
+use crate::optimize::arena_query::{seq_literal_field, shed_marker_calls, unconditional_markers};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -223,21 +223,7 @@ impl Interpreter<'_> {
 
     /// The backing array a sequence container literal is built over.
     fn seq_literal_backing<'b>(&self, body: &'b Body, e: ExprId) -> Option<&'b ExprKind> {
-        let ExprKind::StructLiteral {
-            struct_type,
-            fields,
-            ..
-        } = &body.exprs[e].kind
-        else {
-            return None;
-        };
-        if !self.type_table.is_seq_container(*struct_type) {
-            return None;
-        }
-        fields
-            .iter()
-            .find(|f| f.field_index == SeqField::Backing.index())?
-            .value
+        seq_literal_field(body, self.type_table, e, SeqField::Backing)?
             .as_expr()
             .map(|b| &body.exprs[b].kind)
     }
@@ -631,14 +617,14 @@ impl Interpreter<'_> {
         let ExprKind::FieldAccess {
             expr: inner,
             field_index,
-            field_name,
+            ..
         } = &body.exprs[e].kind
         else {
             return None;
         };
         let (inner, field_index) = (*inner, *field_index);
         if let Some(v) = self
-            .field_access_lattice(body, inner, field_index, field_name)
+            .field_access_lattice(body, inner, field_index)
             .as_const()
         {
             return Some(v);

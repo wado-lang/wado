@@ -62,8 +62,7 @@ impl LocalDefUse {
 }
 
 /// Build the call-site [`VariantReplacement`] for a variant whose result vector
-/// fields are bound to the locals in `field_map` (keyed by the layout's field
-/// names — `"discriminant"`, `"payload_N"` or `"caseN_payload_M"`).
+/// fields are bound to `slots`, in the vector's order.
 ///
 /// Maps each case struct's `(case_type_idx, field)` to the local carrying
 /// that field, and records which payload locals hold non-nullable refs (they
@@ -71,12 +70,12 @@ impl LocalDefUse {
 /// ([`rewrite_call_sites`]) and the nested-slot flattener
 /// ([`flatten_variant_slots`]), so both derive the exact same replacement.
 pub(super) fn build_variant_replacement(
-    field_map: &IndexMap<String, WirLocalId>,
+    slots: &[WirLocalId],
     vi: &VariantSroaInfo,
     variant_type_idx: u32,
     types: &[WirTypeDef],
 ) -> VariantReplacement {
-    let disc_local = field_map["discriminant"];
+    let disc_local = slots[0];
     let mut case_disc_values: IndexMap<u32, i32> = IndexMap::default();
     let mut field_to_local: IndexMap<(u32, WirFieldIdx), WirLocalId> = IndexMap::default();
 
@@ -91,20 +90,10 @@ pub(super) fn build_variant_replacement(
                     disc_local,
                 );
                 for payload_idx in 0..st.fields.len() - 1 {
-                    // For per-case layout, slot names are
-                    // "case{disc_val}_payload_{idx}"; for shared layout,
-                    // "payload_{idx}".
-                    let payload_name = if vi.case_slot_offsets.is_some() {
-                        format!("case{disc_val}_payload_{payload_idx}")
-                    } else {
-                        format!("payload_{payload_idx}")
-                    };
-                    if let Some(&sroa_local) = field_map.get(&payload_name) {
-                        field_to_local.insert(
-                            (*case_type_idx, WirFieldIdx::variant_payload(payload_idx)),
-                            sroa_local,
-                        );
-                    }
+                    field_to_local.insert(
+                        (*case_type_idx, WirFieldIdx::variant_payload(payload_idx)),
+                        slots[vi.payload_slot(disc_val, payload_idx)],
+                    );
                 }
             }
         }
@@ -134,16 +123,8 @@ pub(super) fn build_variant_replacement(
                         ..
                     }
                 );
-                if !is_non_nullable_ref {
-                    continue;
-                }
-                let payload_name = if vi.case_slot_offsets.is_some() {
-                    format!("case{disc_val_2}_payload_{payload_idx}")
-                } else {
-                    format!("payload_{payload_idx}")
-                };
-                if let Some(&sroa_local) = field_map.get(&payload_name) {
-                    ref_locals.insert(sroa_local);
+                if is_non_nullable_ref {
+                    ref_locals.insert(slots[vi.payload_slot(disc_val_2, payload_idx)]);
                 }
             }
         }

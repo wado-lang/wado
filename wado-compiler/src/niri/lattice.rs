@@ -131,10 +131,9 @@ impl Interpreter<'_> {
         body: &Body,
         inner: Operand,
         field_index: u32,
-        field_name: &str,
     ) -> Lattice {
         let receiver = if let Some(key) = self.global_receiver_key(body, inner) {
-            let known = self.global_field(&key, field_name);
+            let known = self.global_field(&key, field_index);
             if !matches!(known, Lattice::Unevaluated) {
                 return known;
             }
@@ -340,8 +339,8 @@ impl Interpreter<'_> {
             ExprKind::FieldAccess {
                 expr: inner,
                 field_index,
-                field_name,
-            } => self.field_access_lattice(body, *inner, *field_index, field_name),
+                ..
+            } => self.field_access_lattice(body, *inner, *field_index),
             ExprKind::StructLiteral { fields, .. } => self.aggregate_lattice(
                 body,
                 node.type_id,

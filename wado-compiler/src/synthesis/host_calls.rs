@@ -138,6 +138,7 @@ impl HostCalls {
         for (name, ty) in globals {
             flat.globals.push(TirGlobal {
                 name: name.to_string(),
+                def_id: None,
                 ty,
                 init: GlobalInit::Direct(TirExpr::new(TirExprKind::Null, ty, synth_span())),
                 param: None,

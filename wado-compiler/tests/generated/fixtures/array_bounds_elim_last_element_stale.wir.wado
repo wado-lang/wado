@@ -137,6 +137,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./array_bounds_elim_last_element_stale.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 20);
+
 fn "./array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
     let self_6: i32;
     let idx: i32;
@@ -156,7 +158,7 @@ fn "./array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
 }
 
 fn "./array_bounds_elim_last_element_stale.wado/$cm_export__run"() {
-    drop("./array_bounds_elim_last_element_stale.wado/last_after_pop"(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20), used: 2 }));
+    drop("./array_bounds_elim_last_element_stale.wado/last_after_pop"(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./array_bounds_elim_last_element_stale.wado::$const_obj_0, used: 2 }));
     "wasi/task-return"(0);
 }
 

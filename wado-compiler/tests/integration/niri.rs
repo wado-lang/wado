@@ -7934,7 +7934,7 @@ fn a_ref_global_alias_survives_the_body_growing_under_it() {
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
         [(
-            "width".to_string(),
+            0,
             Value::Int {
                 value: 7,
                 prim: PrimitiveType::I32,
@@ -8139,7 +8139,7 @@ fn a_ref_global_alias_rebound_by_a_later_let_does_not_vouch_for_it() {
     let mut fields = GlobalFieldEnv::default();
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
-        [("width".to_string(), int(7))].into_iter().collect(),
+        [(0, int(7))].into_iter().collect(),
     );
 
     let mut body = Body::empty();
@@ -8188,7 +8188,7 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
     let mut fields = GlobalFieldEnv::default();
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
-        [("width".to_string(), int(7))].into_iter().collect(),
+        [(0, int(7))].into_iter().collect(),
     );
 
     let mut body = Body::empty();

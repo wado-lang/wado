@@ -33,13 +33,13 @@ use super::common::{
 };
 use crate::ast::{NamePolicy, Visibility};
 use crate::defs::DefId;
+use crate::hashmap;
 use crate::name::{FqTraitName, MarkerBridge, eq_payload_local};
 use crate::synthesis::common;
 use crate::synthesis::common::{bool_lit, locals_from_params, option_some, unreachable_call};
 use crate::synthesis::template::{
     answering_link, blanket_dispatch_for, ref_blanket_call, trait_call_template,
 };
-use crate::{hashmap, tir};
 
 /// Snapshot of every `core:prelude/{traits,format}` symbol name that the
 /// trait-synthesis phase reaches for. Built once per pass through the
@@ -254,8 +254,6 @@ fn make_trait_method(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

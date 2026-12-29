@@ -1,0 +1,14 @@
+//! The ONNX node whose step the host runs, so that a step which cannot go on
+//! names it whatever helper it stopped in.
+
+global mut running: String = "a step of the host";
+
+/// Names the node whose step the host runs next.
+pub fn at_host_node(site: String) {
+    running = site;
+}
+
+/// Ends the run, since what the node was given breaks what `reason` states.
+pub fn stopped(reason: String) -> ! {
+    panic(`${running}: ${reason}`);
+}

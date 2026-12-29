@@ -89,6 +89,7 @@ use {
 } from "./function/gate.wado";
 use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
+    gather_block_quantized,
     gather_elements,
     gather_nd,
     reverse_sequence,
@@ -236,7 +237,7 @@ use {
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
-use { ElementKind } from "./runtime/tensor.wado";
+use { ElementKind, from_end } from "./runtime/tensor.wado";
 use { operator_form } from "./schema.wado";
 
 /// `node`, a function's, with each output `kept` does not hold left unnamed,
@@ -689,6 +690,7 @@ global PAST_CORE: List<Function> = [
     Function { op: _::MaxPool, needed: 1, stretched: [], write: max_pool },
     Function { op: _::Slice, needed: 3, stretched: [], write: slice_between },
     Function { op: _::ComMicrosoftGroupQueryAttention, needed: 1, stretched: [], write: grouped_attention },
+    Function { op: _::ComMicrosoftGatherBlockQuantized, needed: 3, stretched: [], write: gather_block_quantized },
     Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
     Function { op: _::ComMicrosoftQMoE, needed: 3, stretched: [], write: quantized_moe },
 ];
@@ -871,8 +873,8 @@ fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
 /// integer where the kernel takes a float alone, `Slice`'s bounds that the build
 /// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
 /// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
-/// the options `is_past_kernel` names of an attention and `is_past_experts` of a
-/// `QMoE`.
+/// what `is_past_kernel` names of an attention, `is_past_experts` of a `QMoE` and
+/// `is_past_table` of a `GatherBlockQuantized`.
 fn is_past_core(
     node: &Node,
     elements: &HashMap<String, ElementKind>,
@@ -889,11 +891,25 @@ fn is_past_core(
             || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
         _::ComMicrosoftGroupQueryAttention => is_past_kernel(node, known, extents),
         _::ComMicrosoftQMoE => is_past_experts(node),
+        _::ComMicrosoftGatherBlockQuantized => is_past_table(node, extents),
         _::ComMicrosoftMatMulNBits => node.has_operand(3)
             && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
             || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
         _ => false,
     };
+}
+
+/// Whether the table of a `GatherBlockQuantized` is not one of two axes gathered
+/// along the first and quantized along the last.
+fn is_past_table(node: &Node, extents: &HashMap<String, List<Extent>>) -> bool {
+    if !node.has_operand(0) {
+        return false;
+    }
+    let Some(table) = extents.get(node.inputs[0]) else {
+        return false;
+    };
+    let is_along = |name: String, axis: i64| node.int_attr(name) matches { Ok(a) && from_end(a, 2) == axis };
+    return table.len() != 2 || !is_along("gather_axis", 0) || !is_along("quantize_axis", 1);
 }
 
 /// Whether `node` has an operand `index` that only the run computes.

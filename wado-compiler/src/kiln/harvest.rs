@@ -7,16 +7,20 @@ use crate::ast::{ImportAttributes, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
-    ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing, disagreement,
+    ClauseFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
+    disagreement,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation};
-use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
+use crate::loader::{
+    LoadError, refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs,
+};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, relative_from, resolve_import_with_entry,
+    canonicalize_entry_point, decl_file_of, entry_dir_of, relative_from, resolve_import_with_entry,
     resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
+    leaves_package,
 };
 use crate::name::packaged_module_name;
 use crate::parse;
@@ -152,6 +156,7 @@ impl Harvest {
         let exported = |module: &str, package: &str, file: &str| {
             self.exported_file(host, module, package, file)
         };
+        let own_file = |module: &str, path: &str| self.check_own_file(host, module, path);
         // Keyed by the manifest too: a clause resolves its generator through
         // it, even where it names its files from the build's root.
         let mut by_package = IndexMap::<_, Vec<_>>::default();
@@ -175,7 +180,10 @@ impl Harvest {
         for ((_, package), modules) in by_package {
             let (collected, mut reported) = collect_inline_invocations(
                 modules,
-                &exported,
+                ClauseFiles {
+                    exported: &exported,
+                    own: &own_file,
+                },
                 manifest_root,
                 manifest_dir,
                 &package,
@@ -214,6 +222,32 @@ impl Harvest {
             .expect("a module's key ends in its path inside its package")
             .trim_end_matches('/');
         ClausePackage::new(relative_from(manifest_root, root), package.coordinate)
+    }
+
+    /// Hold the relative `path` the module keyed `module` names in a clause to
+    /// that module's package, as the loader holds an import. The path may name a
+    /// directory, so it lies in the package an entry of it would.
+    ///
+    /// # Errors
+    /// The loader's wording of a path that leaves the package.
+    fn check_own_file(
+        &self,
+        host: &impl PackageHost,
+        module: &str,
+        path: &str,
+    ) -> Result<(), String> {
+        let source = &self.sources[module];
+        let entry_dir = entry_dir_of(self.sources.get(&self.entry_key));
+        let file = resolve_relative_file(source, path, &entry_dir).map_err(|e| e.to_string())?;
+        let root_of = |file: &str| host.module_dir(file).package.map(|package| package.root);
+        let entry = format!("{}/entry", file.trim_end_matches('/'));
+        if leaves_package(source, &entry, root_of) {
+            return Err(LoadError::OutsidePackage {
+                path: path.to_string(),
+            }
+            .to_string());
+        }
+        Ok(())
     }
 
     /// The file `file` of the package `package` that the module keyed `module`
@@ -396,6 +430,16 @@ where
             else {
                 continue;
             };
+            // So is one that leaves the package.
+            if is_cwd_relative(import)
+                && child.file().is_some_and(|file| {
+                    interner
+                        .check_in_package(&source, import, &file, host)
+                        .is_err()
+                })
+            {
+                continue;
+            }
             let (child, child_key) = match child {
                 // A remote module is keyed by its URL, which is also how a
                 // clause path relative to it is spelled.

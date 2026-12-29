@@ -752,6 +752,7 @@ pub fn build_initialize_modules(flat: &mut FlatPackage, member_inits: &MemberIni
 
     flat.globals.push(TirGlobal {
         name: MODULES_INIT_FLAG.to_string(),
+        def_id: None,
         ty: TypeTable::BOOL,
         init: GlobalInit::Direct(TirExpr::new(
             TirExprKind::BoolLiteral(false),

@@ -1,0 +1,45 @@
+name: Merge queue
+
+# When `main` or an entry ahead changes, the queue deletes an entry's branch and
+# tests it again on a new one, but leaves the old run holding its runners. The
+# branch's name holds the commit it stands on, so no `concurrency` group spans
+# the two.
+on:
+  merge_group:
+
+permissions: {}
+
+jobs:
+  cancel-superseded:
+    name: Cancel superseded runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          # The runs first: the branch of a run started since is then listed.
+          runs="$(for status in queued in_progress; do
+            gh api "repos/$REPO/actions/runs?event=merge_group&status=$status&per_page=100" \
+              --jq '.workflow_runs[] | "\(.id) \(.head_branch)"'
+          done | sort -u)"
+          branches="$(gh api "repos/$REPO/git/matching-refs/heads/gh-readonly-queue" --jq '.[].ref | ltrimstr("refs/heads/")')"
+          # This run's own branch is there, unless the listing went wrong: every
+          # run would then look superseded.
+          if ! grep -qxF "$GITHUB_REF_NAME" <<< "$branches"; then
+            echo "::warning::$GITHUB_REF_NAME is not listed; cancelling nothing."
+            exit 0
+          fi
+          while read -r run branch; do
+            if [ -z "$run" ] || grep -qxF "$branch" <<< "$branches"; then
+              continue
+            fi
+            echo "Cancelling $run on $branch."
+            # It may have ended meanwhile, which is no failure.
+            gh api -X POST "repos/$REPO/actions/runs/$run/cancel" || echo "::warning::$run was not cancelled"
+          done <<< "$runs"

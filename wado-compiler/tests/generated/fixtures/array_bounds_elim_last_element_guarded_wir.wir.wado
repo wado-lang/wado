@@ -76,6 +76,7 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./array_bounds_elim_last_element_guarded_wir.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:./array_bounds_elim_last_element_guarded_wir.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(3, 7, 4);
 
 fn "./array_bounds_elim_last_element_guarded_wir.wado/top"($mv$stack$repr, $mv$stack$used) {
     if $mv$stack$used > 0 {
@@ -100,7 +101,7 @@ fn "./array_bounds_elim_last_element_guarded_wir.wado/$cm_export__run"() {
     let e: ref "core:prelude/list.wado//List<i32>";
     let $mv_arg_1: ref "core:prelude/list.wado//List<i32>";
     e = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
-    $sroa_t_h0_968 = "./array_bounds_elim_last_element_guarded_wir.wado/top"(local.tee $mv_arg_1(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 7, 4), used: 3 })).repr, $mv_arg_1.used);
+    $sroa_t_h0_968 = "./array_bounds_elim_last_element_guarded_wir.wado/top"(local.tee $mv_arg_1(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./array_bounds_elim_last_element_guarded_wir.wado::$const_obj_1, used: 3 })).repr, $mv_arg_1.used);
     $sroa_t_h1_969 = "./array_bounds_elim_last_element_guarded_wir.wado/top"(local.tee e(black_box(e)).repr, e.used);
     $sroa_out_repr_915 = builtin::array_new<u8>(33);
     $sroa_out_used_916 = 0;

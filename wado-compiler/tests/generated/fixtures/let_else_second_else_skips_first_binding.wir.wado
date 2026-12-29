@@ -141,9 +141,9 @@ type "functype//./let_else_second_else_skips_first_binding.wado/$cm_export__$tes
 
 type "functype//./let_else_second_else_skips_first_binding.wado/$value_copy$./let_else_second_else_skips_first_binding.wado/V" = fn(ref "./let_else_second_else_skips_first_binding.wado//V") -> ref "./let_else_second_else_skips_first_binding.wado//V";  // TypeId(34)
 
-type "functype//./let_else_second_else_skips_first_binding.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>" = fn(ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>") -> ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>";  // TypeId(35)
+type "functype//./let_else_second_else_skips_first_binding.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(35)
 
-type "functype//./let_else_second_else_skips_first_binding.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(36)
+type "functype//./let_else_second_else_skips_first_binding.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>" = fn(ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>") -> ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>";  // TypeId(36)
 
 type "functype//./let_else_second_else_skips_first_binding.wado/$test_0_a_non_object_overlay_replaces_an_object$cold0" = fn();  // TypeId(37)
 
@@ -356,6 +356,14 @@ fn "./let_else_second_else_skips_first_binding.wado/$value_copy$./let_else_secon
     });
 }
 
+fn "./let_else_second_else_skips_first_binding.wado/$value_copy$core:prelude/string.wado/String"(v) {
+    let $load_1: i32;
+    let $array_clone_src_1: ref Array<u8>;
+    let $array_clone_dst_2: ref Array<u8>;
+    $load_1 = v.used;
+    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
+}
+
 fn "./let_else_second_else_skips_first_binding.wado/$value_copy$core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>"(v) {
     let $array_clone_i_4: i32;
     let $array_clone_len_3: i32;
@@ -394,14 +402,6 @@ fn "./let_else_second_else_skips_first_binding.wado/$value_copy$core:collections
             continue l13;
         };
     }; $array_clone_dst_7, alive: builtin::array_copy<bool>(local.tee $array_clone_dst_12(builtin::array_new<bool>(local.tee $array_clone_len_3(builtin::array_len(local.tee $array_clone_src_11(v_1.alive))))), 0, $array_clone_src_11, 0, $array_clone_len_3); $array_clone_dst_12, count: v_1.count, size: v_1.size, deleted_count: v_1.deleted_count }, fps: builtin::array_copy<i32>(local.tee $array_clone_dst_15(builtin::array_new<i32>(local.tee $array_clone_len_3(builtin::array_len(local.tee $array_clone_src_14(v.fps))))), 0, $array_clone_src_14, 0, $array_clone_len_3); $array_clone_dst_15, table: builtin::array_copy<i32>(local.tee $array_clone_dst_15(builtin::array_new<i32>(local.tee $array_clone_len_3(builtin::array_len(local.tee $array_clone_src_14(v.table))))), 0, $array_clone_src_14, 0, $array_clone_len_3); $array_clone_dst_15, shift: v.shift, seed: struct.new "core:collections/hashmap.wado//HashSeed" { k0: local.tee v_2(v.seed).k0, k1: v_2.k1 } };
-}
-
-fn "./let_else_second_else_skips_first_binding.wado/$value_copy$core:prelude/string.wado/String"(v) {
-    let $load_1: i32;
-    let $array_clone_src_1: ref Array<u8>;
-    let $array_clone_dst_2: ref Array<u8>;
-    $load_1 = v.used;
-    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
 }
 
 fn "./let_else_second_else_skips_first_binding.wado/$test_0_a_non_object_overlay_replaces_an_object$cold0"() {
@@ -730,7 +730,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

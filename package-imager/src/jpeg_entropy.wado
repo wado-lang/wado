@@ -1,0 +1,267 @@
+//! The entropy-coded data of a JPEG: Huffman codes, as ITU-T T.81's Annexes C, F
+//! and G decode them into the coefficients of a block.
+
+/// The bits of a restart interval, without the byte stuffed after each `0xFF`.
+/// Past the last of them come zeroes, and `is_broken` holds.
+pub struct BitReader {
+    bytes: ByteList,
+    at: i32,
+    /// The next bits, the first the highest of `count`.
+    held: u64,
+    count: i32,
+    /// Whether the data ended early or spells no code, so what was read since
+    /// means nothing.
+    pub is_broken: bool,
+}
+
+impl BitReader {
+    internal fn over(bytes: ByteList) -> BitReader {
+        return BitReader { bytes, at: 0, held: 0, count: 0, is_broken: false };
+    }
+
+    /// The next 16 bits, which stay to be read.
+    fn peeked(&mut self) -> i32 {
+        while self.count < 16 {
+            let byte = if self.at < self.bytes.len() { self.bytes[self.at] } else { 0 };
+            self.held = self.held << 8 | byte as u64;
+            self.at += 1;
+            self.count += 8;
+        }
+        return (self.held >> (self.count - 16) as u64) as i32 & 0xFFFF;
+    }
+
+    fn skip(&mut self, count: i32) {
+        self.count -= count;
+        if self.at * 8 - self.count > self.bytes.len() * 8 {
+            self.is_broken = true;
+        }
+    }
+
+    /// `RECEIVE`: the next `count` bits, at most 16, as a number.
+    fn bits(&mut self, count: i32) -> i32 {
+        let value = self.peeked() >> 16 - count;
+        self.skip(count);
+        return value;
+    }
+
+    /// `EXTEND(RECEIVE(size), size)`: a number of `size` bits, of which the
+    /// lower half stands for the negative ones.
+    fn signed(&mut self, size: i32) -> i32 {
+        if size == 0 {
+            return 0;
+        }
+        let value = self.bits(size);
+        return if value < 1 << size - 1 { value - (1 << size) + 1 } else { value };
+    }
+
+    /// `DECODE`: the value of the next code of `table`.
+    fn symbol(&mut self, table: &HuffmanTable) -> i32 {
+        let entry = table.entries[self.peeked()] as i32;
+        if entry == 0 {
+            self.is_broken = true;
+            return 0;
+        }
+        self.skip(entry >> 8);
+        return entry & 0xFF;
+    }
+}
+
+/// A Huffman table, by the 16 bits a code begins.
+pub struct HuffmanTable {
+    /// The length of the code times 256, and its value, or 0 where no code
+    /// begins the bits.
+    entries: List<u16>,
+}
+
+impl HuffmanTable {
+    /// Of no code, for what a scan does not read.
+    internal fn unread() -> HuffmanTable {
+        return HuffmanTable { entries: [] };
+    }
+
+    /// The table a `DHT` specifies by how many codes it has of each length from
+    /// 1 to 16, and the value of each in order. Null where the codes of a length
+    /// are more than there is room for.
+    internal fn of(lengths: &ByteSlice, values: &ByteSlice) -> Option<HuffmanTable> {
+        let mut entries = List::<u16>::with_capacity(0x10000);
+        let mut place = 0;
+        for let [i, count] of lengths.into_iter().enumerate() {
+            // Codes are consecutive, and one of `length` bits begins as many
+            // entries as the bits after it spell.
+            let length = i + 1;
+            for let _ of 0..<count as i32 {
+                if entries.len() + (1 << 16 - length) > 0x10000 {
+                    return null;
+                }
+                for let _ of 0..<1 << 16 - length {
+                    entries.push((length << 8 | values[place] as i32) as u16);
+                }
+                place += 1;
+            }
+        }
+        entries.extend(&List::<u16>::filled(0x10000 - entries.len(), 0));
+        return Option::Some(HuffmanTable { entries });
+    }
+}
+
+/// The coefficients a scan codes, and which of their bits.
+pub struct Band {
+    /// The first and the last, in zigzag order: `Ss` and `Se`.
+    pub first: i32,
+    pub last: i32,
+    /// Whether an earlier scan coded their higher bits: `Ah` is not 0.
+    pub is_refined: bool,
+    /// How many of their lowest bits it leaves to a later scan: `Al`.
+    pub below: i32,
+}
+
+/// What the blocks of a restart interval carry from one to the next.
+pub struct Carried {
+    /// The last DC value of each component of the scan.
+    dc: List<i32>,
+    /// `EOBRUN`: how many blocks to come have no more to add to the band.
+    ended: i32,
+}
+
+impl Carried {
+    internal fn none(components: i32) -> Carried {
+        return Carried { dc: List::filled(components, 0), ended: 0 };
+    }
+
+    /// Decode what `band` holds of a block of scan component `component` into
+    /// its 64 coefficients at `at`, in zigzag order.
+    internal fn decode(
+        &mut self,
+        bits: &mut BitReader,
+        component: i32,
+        tables: &[HuffmanTable, HuffmanTable],
+        band: &Band,
+        coefficients: &mut List<i16>,
+        at: i32,
+    ) {
+        if band.first == 0 {
+            if band.is_refined {
+                coefficients[at] = (coefficients[at] as i32 | bits.bits(1) << band.below) as i16;
+            } else {
+                let size = bits.symbol(&tables.0);
+                if size > 15 {
+                    bits.is_broken = true;
+                    return;
+                }
+                self.dc[component] += bits.signed(size);
+                coefficients[at] = (self.dc[component] << band.below) as i16;
+            }
+        }
+        if band.last == 0 {
+            return;
+        }
+        let from = i32::max(band.first, 1);
+        if band.is_refined {
+            self.refine(bits, &tables.1, from, band, coefficients, at);
+        } else {
+            self.begin(bits, &tables.1, from, band, coefficients, at);
+        }
+    }
+
+    /// The first scan of a band, which a sequential JPEG's only one is.
+    fn begin(
+        &mut self,
+        bits: &mut BitReader,
+        table: &HuffmanTable,
+        from: i32,
+        band: &Band,
+        coefficients: &mut List<i16>,
+        at: i32,
+    ) {
+        if self.ended > 0 {
+            self.ended -= 1;
+            return;
+        }
+        let mut k = from;
+        while k <= band.last && !bits.is_broken {
+            let [zeroes, size] = split(bits.symbol(table));
+            if size == 0 {
+                if zeroes < 15 {
+                    self.ended = blocks_ended(bits, zeroes) - 1;
+                    return;
+                }
+                k += 16;
+                continue;
+            }
+            k += zeroes;
+            if k > band.last {
+                bits.is_broken = true;
+                return;
+            }
+            coefficients[at + k] = (bits.signed(size) << band.below) as i16;
+            k += 1;
+        }
+    }
+
+    /// A later scan of a band, one bit more of each coefficient. "Coefficients
+    /// with non-zero history (a non-zero value coded in a previous scan) are
+    /// skipped over when counting the zero coefficients", and each has a bit of
+    /// its own.
+    fn refine(
+        &mut self,
+        bits: &mut BitReader,
+        table: &HuffmanTable,
+        from: i32,
+        band: &Band,
+        coefficients: &mut List<i16>,
+        at: i32,
+    ) {
+        let one = 1 << band.below;
+        let mut k = from;
+        while k <= band.last && !bits.is_broken {
+            // How many zeroes stay so before `newly`, which takes the next.
+            let mut zeroes = band.last;
+            let mut newly = 0;
+            if self.ended == 0 {
+                let [run, size] = split(bits.symbol(table));
+                if size == 0 && run < 15 {
+                    self.ended = blocks_ended(bits, run);
+                } else {
+                    zeroes = run;
+                    // "A 0-bit codes a negative sign; a 1-bit codes a positive
+                    // sign."
+                    if size > 0 {
+                        newly = if bits.bits(1) == 1 { one } else { -one };
+                    }
+                }
+            }
+            while k <= band.last {
+                let held = coefficients[at + k] as i32;
+                if held != 0 {
+                    // "a 1-bit means that one shall be added to the (scaled)
+                    // decoded magnitude of the coefficient."
+                    if bits.bits(1) == 1 {
+                        coefficients[at + k] = (held + if held > 0 { one } else { -one }) as i16;
+                    }
+                } else if zeroes == 0 {
+                    coefficients[at + k] = newly as i16;
+                    k += 1;
+                    break;
+                } else {
+                    zeroes -= 1;
+                }
+                k += 1;
+            }
+        }
+        if self.ended > 0 {
+            self.ended -= 1;
+        }
+    }
+}
+
+/// An AC code's value, `RRRRSSSS`: a run of zeroes, then the size of the
+/// coefficient after it.
+fn split(value: i32) -> [i32, i32] {
+    return [value >> 4, value & 15];
+}
+
+/// How many blocks end at a code `EOBn`, this one among them. "EOBn code run
+/// length extensions" runs from `2^n` on, and `n` more bits say how far.
+fn blocks_ended(bits: &mut BitReader, n: i32) -> i32 {
+    return (1 << n) + bits.bits(n);
+}

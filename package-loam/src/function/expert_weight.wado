@@ -1,7 +1,6 @@
 //! The products of a mixture's experts, by weights of floats or of integer
 //! codes, as onnxruntime's `ContribOperators.md` defines each.
 
-use { is_block } from "../core.wado";
 use { AttrError, Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
@@ -102,12 +101,9 @@ impl WeightCodes {
         }
         let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
         let block = match decomposed.attr("block_size") {
-            Some(_) => Option::Some(decomposed.int_attr("block_size")?),
+            Some(_) => Option::Some(decomposed.block_attr()?),
             null => null,
         };
-        if let Some(size) = block && !is_block(size) {
-            return Result::Err(`${site}: block_size ${size} is not a power of 2 from 16`);
-        }
         let mut products: List<ExpertProduct> = [];
         for let [i, bits] of widths.into_iter().enumerate() {
             if !bits matches { 2 | 3 | 4 | 8 } {

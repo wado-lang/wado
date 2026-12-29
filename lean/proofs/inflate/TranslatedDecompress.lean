@@ -785,7 +785,7 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
   -- `omega` exceeds the recursion depth on these.
   have hF1 : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (show 2 ^ 27 + 33 ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
-  have hF3 : 2 * (data.size * 8 + 1) + 1 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  have hF3 : 2 * (data.size * 8 + 2) < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF4 : 2 ^ 31 < F := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hF
   have L : Loop (linAt p data.size) data 0 p data.size Q { o with start := Int32.ofNat acc.size } base acc.size mx Lc
       32768 F acc :=
@@ -929,7 +929,7 @@ theorem first_member {input : Bytes} {data : ByteArray} (hr : Rep input data) (f
   -- `omega` exceeds the recursion depth on these.
   have hF1 : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (show 2 ^ 27 + 33 ≤ 2 ^ 31 + data.size * 8 by omega) hF
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
-  have hF3 : 2 * (data.size * 8 + 1) + 1 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 16 by omega) hF16
+  have hF3 : 2 * (data.size * 8 + 2) < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 16 by omega) hF16
   have hF4 : 2 ^ 31 < F := Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hF
   have L : Loop (linAt p data.size) data 0 p data.size Q (newOut (clampMax mx)) fr3 0 (clampMax mx) Lc 32768 F
       .empty :=

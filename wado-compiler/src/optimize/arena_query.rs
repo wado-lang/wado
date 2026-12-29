@@ -13,6 +13,7 @@ use std::ops::ControlFlow;
 use cranelift_entity::EntityRef;
 
 use super::value_copy::mutation::{Witness, expr_witnesses};
+use crate::compiler_item::SeqField;
 use crate::hashmap;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
@@ -1304,12 +1305,36 @@ impl PureShape {
     }
 }
 
+/// What the `List` or `String` literal `e`, or a newtype's, holds in `field`.
+pub(crate) fn seq_literal_field(
+    body: &Body,
+    type_table: &TypeTable,
+    e: ExprId,
+    field: SeqField,
+) -> Option<Operand> {
+    let ExprKind::StructLiteral {
+        struct_type,
+        fields,
+        ..
+    } = &body.exprs[e].kind
+    else {
+        return None;
+    };
+    if !type_table.is_seq_container(type_table.representation_head(*struct_type)) {
+        return None;
+    }
+    fields
+        .iter()
+        .find(|f| f.field_index == field.index())
+        .map(|f| f.value)
+}
+
 /// What `S { f: v, .. }.f` at `field_access` projects, when the receiver is the
 /// literal itself and every other field is pure — so dropping the struct with it
 /// discards no side effect.
 pub(super) fn projected_const_field(body: &Body, field_access: ExprId) -> Option<Operand> {
     let ExprKind::FieldAccess {
-        expr, field_name, ..
+        expr, field_index, ..
     } = &body.exprs[field_access].kind
     else {
         return None;
@@ -1319,7 +1344,7 @@ pub(super) fn projected_const_field(body: &Body, field_access: ExprId) -> Option
     };
     let mut projected = None;
     for f in fields {
-        if f.name == *field_name {
+        if f.field_index == *field_index {
             projected = Some(f.value);
         } else if !is_pure_operand(body, f.value) {
             return None;

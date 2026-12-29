@@ -69,7 +69,8 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-global global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
+global global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(1);
+global global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
 
 fn "./opt_value_copy_referenced_scrutinee_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -86,8 +87,8 @@ fn "./opt_value_copy_referenced_scrutinee_field.wado/$cm_export__run"() {
     let arr: ref Array<u8>;
     let keep: ref "core:prelude/list.wado//List<i32>";
     let $match_scrut_0: ref null "core:prelude/list.wado//List<i32>";
-    keep = global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_0;
-    if ref.is_null(local.tee $match_scrut_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 })) == 0 {
+    keep = global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_1;
+    if ref.is_null(local.tee $match_scrut_0(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_value_copy_referenced_scrutinee_field.wado::$const_obj_0, used: 1 })) == 0 {
         keep = ref.as_non_null($match_scrut_0);
     } else {
     }

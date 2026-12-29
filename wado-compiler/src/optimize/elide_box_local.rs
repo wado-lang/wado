@@ -40,7 +40,7 @@ impl Rule for ElideBoxLocalRule {
         let stmts = engine.body.blocks[block].stmts.clone();
         let mut live = None;
         for i in 0..stmts.len() {
-            let Some((candidate, field_name, inner_mr)) = describe_candidate(
+            let Some((candidate, inner_mr)) = describe_candidate(
                 engine.body,
                 stmts[i],
                 &self.stats,
@@ -49,19 +49,11 @@ impl Rule for ElideBoxLocalRule {
             ) else {
                 continue;
             };
-            let Some(j) = find_use_site(
-                engine.body,
-                &stmts,
-                i + 1,
-                candidate,
-                &field_name,
-                &inner_mr,
-            ) else {
+            let Some(j) = find_use_site(engine.body, &stmts, i + 1, candidate, &inner_mr) else {
                 continue;
             };
             let inner_op = candidate_inner(engine.body, stmts[i]);
-            let Some(use_site) =
-                find_subst_target(engine.body, NodeRef::Stmt(stmts[j]), candidate, &field_name)
+            let Some(use_site) = find_subst_target(engine.body, NodeRef::Stmt(stmts[j]), candidate)
             else {
                 continue;
             };
@@ -109,29 +101,25 @@ fn candidate_inner(body: &Body, stmt: StmtId) -> Operand {
     fields[0].value
 }
 
-/// The leftmost `candidate.field_name` field-access expression reachable from
-/// `node`, in the same pre-order the old `substitute_node` replaced.
-fn find_subst_target(
-    body: &Body,
-    node: NodeRef,
-    candidate: u32,
-    field_name: &str,
-) -> Option<ExprId> {
+/// Whether `id` reads the one field of the local `candidate`.
+fn reads_field_of(body: &Body, id: ExprId, candidate: u32) -> bool {
+    matches!(&body.exprs[id].kind, ExprKind::FieldAccess { expr, .. }
+        if expr.as_expr().is_some_and(|read|
+            matches!(&body.exprs[read].kind, ExprKind::Local { index, .. } if *index == candidate)))
+}
+
+/// The leftmost read of `candidate`'s field reachable from `node`, in
+/// pre-order.
+fn find_subst_target(body: &Body, node: NodeRef, candidate: u32) -> Option<ExprId> {
     if let NodeRef::Expr(id) = node
-        && let ExprKind::FieldAccess {
-            expr: fa_inner,
-            field_name: fname,
-            ..
-        } = &body.exprs[id].kind
-        && fname == field_name
-        && fa_inner.as_expr().is_some_and(|fi| matches!(&body.exprs[fi].kind, ExprKind::Local { index, .. } if *index == candidate))
+        && reads_field_of(body, id, candidate)
     {
         return Some(id);
     }
     let mut kids = Vec::new();
     body.for_each_child(node, |c| kids.push(c));
     for c in kids {
-        if let Some(found) = find_subst_target(body, c, candidate, field_name) {
+        if let Some(found) = find_subst_target(body, c, candidate) {
             return Some(found);
         }
     }
@@ -145,8 +133,6 @@ struct LocalStats {
     total_reads: u32,
     /// Number of `FieldAccess { expr: Local{ index }, .. }` reads.
     fieldaccess_reads: u32,
-    /// Distinct field names seen in `FieldAccess` reads of this local.
-    field_names: IndexSet<String>,
     /// Number of `Let { local_index } | LetDestructure-binding |
     /// Assign target Local`.
     defs: u32,
@@ -155,10 +141,7 @@ struct LocalStats {
 impl LocalStats {
     /// Defined once and read once, through one field.
     fn read_once(&self) -> bool {
-        self.defs == 1
-            && self.fieldaccess_reads == 1
-            && self.total_reads == 1
-            && self.field_names.len() == 1
+        self.defs == 1 && self.fieldaccess_reads == 1 && self.total_reads == 1
     }
 }
 
@@ -206,13 +189,8 @@ fn stats_stmt(body: &Body, stmt: StmtId, stats: &mut IndexMap<u32, LocalStats>) 
 
 fn stats_expr(body: &Body, id: ExprId, stats: &mut IndexMap<u32, LocalStats>) {
     match &body.exprs[id].kind {
-        ExprKind::FieldAccess {
-            expr: inner,
-            field_name,
-            ..
-        } => {
+        ExprKind::FieldAccess { expr: inner, .. } => {
             let inner = *inner;
-            let field_name = field_name.clone();
             if let Some(ie) = inner.as_expr()
                 && let ExprKind::Local { index, .. } = &body.exprs[ie].kind
             {
@@ -220,7 +198,6 @@ fn stats_expr(body: &Body, id: ExprId, stats: &mut IndexMap<u32, LocalStats>) {
                 let s = stats.entry(index).or_default();
                 s.total_reads += 1;
                 s.fieldaccess_reads += 1;
-                s.field_names.insert(field_name);
             } else if let Some(ie) = inner.as_expr() {
                 stats_node(body, NodeRef::Expr(ie), stats);
             }
@@ -291,7 +268,7 @@ fn describe_candidate(
     stats: &IndexMap<u32, LocalStats>,
     live: &mut Option<IndexMap<u32, LocalStats>>,
     blacklist: &IndexSet<u32>,
-) -> Option<(u32, String, ModRef)> {
+) -> Option<(u32, ModRef)> {
     let StmtKind::Let {
         local_index,
         value: Some(value),
@@ -316,14 +293,15 @@ fn describe_candidate(
     // The pristine `stats` only prefilter: `ref_elim` substitutes a referent at
     // each use of its alias, so a read can appear after the snapshot.
     let live = live.get_or_insert_with(|| collect_local_stats(body));
-    let s = live.get(&local_index).filter(|s| s.read_once())?;
+    if !live.get(&local_index).is_some_and(LocalStats::read_once) {
+        return None;
+    }
     let inner_value = fields[0].value;
-    let field_name = s.field_names.iter().next().unwrap().clone();
     // A promoted-constant inner mods / refs nothing.
     let inner_mr = inner_value
         .as_expr()
         .map_or_else(ModRef::default, |e| ModRef::of_expr(body, e));
-    Some((local_index, field_name, inner_mr))
+    Some((local_index, inner_mr))
 }
 
 fn find_use_site(
@@ -331,12 +309,10 @@ fn find_use_site(
     stmts: &[StmtId],
     from: usize,
     candidate: u32,
-    field_name: &str,
     inner_mr: &ModRef,
 ) -> Option<usize> {
     let site = UseSite {
         candidate,
-        field_name,
         init: inner_mr,
     };
     let mut k = from;
@@ -377,11 +353,10 @@ enum LeftmostWalk {
     Blocked,
 }
 
-/// The `candidate.field_name` read the initializer moves to, and what the
+/// The local whose field read the initializer moves to, and what the
 /// initializer does.
 struct UseSite<'a> {
     candidate: u32,
-    field_name: &'a str,
     init: &'a ModRef,
 }
 
@@ -426,15 +401,7 @@ fn walk_expr_for_leftmost(body: &Body, expr: ExprId, site: &UseSite<'_>) -> Left
 }
 
 fn walk_expr_shape(body: &Body, expr: ExprId, site: &UseSite<'_>) -> LeftmostWalk {
-    if let ExprKind::FieldAccess {
-        expr: inner,
-        field_name: fname,
-        ..
-    } = &body.exprs[expr].kind
-        && fname == site.field_name
-        && let Some(ExprKind::Local { index, .. }) = inner.as_expr().map(|ie| &body.exprs[ie].kind)
-        && *index == site.candidate
-    {
+    if reads_field_of(body, expr, site.candidate) {
         return LeftmostWalk::Found;
     }
 
@@ -595,17 +562,6 @@ fn walk_children_observable(
     observable_propagate(walk_children_pure(body, children, site))
 }
 
-// -----------------------------------------------------------------------
-// Substitution at use site
-// -----------------------------------------------------------------------
-
-// Replace the single `FieldAccess(Local(candidate), field_name)` use with the
-// candidate's inner initializer, moving `inner`'s content into the field-access
-// node while keeping that node's `type_id` / `span` (downstream type registries
-// are keyed by the field-access node's `type_id`). The candidate has exactly
-// one such use (guaranteed by `fieldaccess_reads == 1` / `total_reads == 1`),
-// so the first pre-order match is the only one.
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,17 +574,12 @@ mod tests {
     use std::assert_matches;
 
     /// Build an expression into a fresh arena and run the leftmost walker on it.
-    fn leftmost(
-        build: impl FnOnce(&mut Body) -> ExprId,
-        candidate: u32,
-        field_name: &str,
-    ) -> LeftmostWalk {
+    fn leftmost(build: impl FnOnce(&mut Body) -> ExprId, candidate: u32) -> LeftmostWalk {
         let mut body = Body::empty();
         let id = build(&mut body);
         let init = ModRef::default();
         let site = UseSite {
             candidate,
-            field_name,
             init: &init,
         };
         walk_expr_for_leftmost(&body, id, &site)
@@ -720,7 +671,7 @@ mod tests {
             let i = int(b, 0);
             binary(b, NirBinaryOp::Add, f, i)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Found);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
     }
 
     /// Use site `arr[idx] + boxed.v` — `arr[idx]` is observable
@@ -741,7 +692,7 @@ mod tests {
             let f = field(b, l, "v");
             binary(b, NirBinaryOp::Add, idx, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Blocked);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
     }
 
     /// Use site `(other.f) + boxed.v` — non-target `FieldAccess` may
@@ -756,7 +707,7 @@ mod tests {
             let f = field(b, l7, "v");
             binary(b, NirBinaryOp::Add, other, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Blocked);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
     }
 
     /// Use site `(x as i32) + boxed.v` — every `Cast` is total, so the
@@ -770,7 +721,7 @@ mod tests {
             let f = field(b, l7, "v");
             binary(b, NirBinaryOp::Add, c, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Found);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
     }
 
     /// Use site `*p + boxed.v` — `Unary::Deref` may trap, observable.
@@ -783,7 +734,7 @@ mod tests {
             let f = field(b, l7, "v");
             binary(b, NirBinaryOp::Add, d, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Blocked);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
     }
 
     /// Use site `(a / b) + boxed.v` — `Binary::Div` may trap on zero
@@ -798,7 +749,7 @@ mod tests {
             let f = field(b, l7, "v");
             binary(b, NirBinaryOp::Add, div, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Blocked);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
     }
 
     /// Use site `boxed.v + arr[idx]` — observable on RIGHT side
@@ -815,7 +766,7 @@ mod tests {
             let idx = index(b, a1, a2);
             binary(b, NirBinaryOp::Add, f, idx)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Found);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
     }
 
     /// Use site `*boxed.v` — `FieldAccess` inside an observable op.
@@ -828,7 +779,7 @@ mod tests {
             let f = field(b, l7, "v");
             unary(b, NirUnaryOp::Deref, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Found);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
     }
 
     /// Use site `cond && boxed.v` — the right operand of `&&` is
@@ -842,6 +793,6 @@ mod tests {
             let f = field(b, l7, "v");
             binary(b, NirBinaryOp::And, l2, f)
         };
-        assert_matches!(leftmost(build, 7, "v"), LeftmostWalk::Blocked);
+        assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
     }
 }

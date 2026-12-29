@@ -11,11 +11,17 @@ description: >-
 
 inputs:
   mode:
-    description: "`restore` before the tests, or `save` after them."
+    description: "`restore` before the tests, `save` after them, or `carry` in place of them."
     required: true
   name:
     description: The suite's name, one cache each, as the suites write disjoint entries.
     required: true
+  run-id:
+    description: The merge queue's run that `carry` reads.
+    default: ""
+  github-token:
+    description: Token with which `carry` reads that run.
+    default: ""
 
 runs:
   using: composite
@@ -32,8 +38,40 @@ runs:
           ~/.cache/wado/test
         key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: wado-test-${{ inputs.name }}-
-    # No later run can restore what a merge group saves.
-    - if: inputs.mode == 'save' && github.event_name != 'merge_group'
+    # No later run can restore what a merge group saves, so it leaves an
+    # artifact instead, which main's run for the same commit carries into the
+    # cache. An archive, since an artifact keeps no modification time and roots
+    # its files at the directory they share.
+    - if: inputs.mode == 'save' && github.event_name == 'merge_group'
+      shell: bash
+      run: |
+        set -euo pipefail
+        {
+          find "$PWD" -path "$PWD/target" -prune -o \
+            -type d \( -path '*/build/test' -o -path '*/build/kiln' \) -prune -print0
+          if [ -d "$HOME/.cache/wado/test" ]; then
+            printf '%s\0' "$HOME/.cache/wado/test"
+          fi
+        } | tar -cPf "$RUNNER_TEMP/wado-test.tar.zst" --zstd --null -T -
+    - if: inputs.mode == 'save' && github.event_name == 'merge_group'
+      uses: actions/upload-artifact@v7
+      with:
+        name: wado-test-${{ inputs.name }}
+        path: ${{ runner.temp }}/wado-test.tar.zst
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+    - if: inputs.mode == 'carry'
+      uses: actions/download-artifact@v8
+      with:
+        name: wado-test-${{ inputs.name }}
+        path: ${{ runner.temp }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+    - if: inputs.mode == 'carry'
+      shell: bash
+      run: tar -xPf "$RUNNER_TEMP/wado-test.tar.zst" --zstd
+    - if: inputs.mode == 'carry' || (inputs.mode == 'save' && github.event_name != 'merge_group')
       uses: actions/cache/save@v6
       with:
         path: |

@@ -105,6 +105,8 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./opt_ref_elim_rebound_local.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(45, 49);
+global global:./opt_ref_elim_rebound_local.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(10, 20);
+global global:./opt_ref_elim_rebound_local.wado::$const_obj_2: ref Array<i32> = array.new_fixed<i32>(1, 2, 3);
 
 fn "./opt_ref_elim_rebound_local.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -122,7 +124,7 @@ fn "./opt_ref_elim_rebound_local.wado/$cm_export__run"() {
     let $match_scrut_0: ref "./opt_ref_elim_rebound_local.wado//Element";
     let $sroa_e2_3_67: ref null "./opt_ref_elim_rebound_local.wado//RepeatElement";
     t_70 = $inline_process_sroa_elem_value__2: block -> i32 {
-        if ref.test "./opt_ref_elim_rebound_local.wado//Element::Group"(local.tee $match_scrut_0(struct.new "./opt_ref_elim_rebound_local.wado//Element::Group" { discriminant: 1, payload_0: struct.new "./opt_ref_elim_rebound_local.wado//GroupElement" { alternatives: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 } } })) {
+        if ref.test "./opt_ref_elim_rebound_local.wado//Element::Group"(local.tee $match_scrut_0(struct.new "./opt_ref_elim_rebound_local.wado//Element::Group" { discriminant: 1, payload_0: struct.new "./opt_ref_elim_rebound_local.wado//GroupElement" { alternatives: struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_ref_elim_rebound_local.wado::$const_obj_2, used: 3 } } })) {
             break $inline_process_sroa_elem_value__2: (ref.cast "./opt_ref_elim_rebound_local.wado//Element::Group"($match_scrut_0).payload_0.alternatives.used * 10) + 1;
         } else {
         }
@@ -230,7 +232,7 @@ fn "./opt_ref_elim_rebound_local.wado/$cm_export__run"() {
         break $inline_core_prelude_string_wado_String__format___opt_ref_elim_rebound_local_wado__tmpl_fb51c04d54491732__i32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_32;
     };
     "core:cli/println"(out_73.repr, out_73.used);
-    $sroa_e2_3_67 = struct.new "./opt_ref_elim_rebound_local.wado//RepeatElement" { element: struct.new "./opt_ref_elim_rebound_local.wado//Element::Group" { discriminant: 1, payload_0: struct.new "./opt_ref_elim_rebound_local.wado//GroupElement" { alternatives: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20), used: 2 } } } };
+    $sroa_e2_3_67 = struct.new "./opt_ref_elim_rebound_local.wado//RepeatElement" { element: struct.new "./opt_ref_elim_rebound_local.wado//Element::Group" { discriminant: 1, payload_0: struct.new "./opt_ref_elim_rebound_local.wado//GroupElement" { alternatives: struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_ref_elim_rebound_local.wado::$const_obj_1, used: 2 } } } };
     t_70 = $inline_process_sroa_elem_value__3: block -> i32 {
         if ref.test "./opt_ref_elim_rebound_local.wado//Element::Group"(local.tee $match_scrut_0($sroa_e2_3_67.element)) {
             break $inline_process_sroa_elem_value__3: (ref.cast "./opt_ref_elim_rebound_local.wado//Element::Group"($match_scrut_0).payload_0.alternatives.used * 10) + 1;

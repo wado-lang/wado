@@ -830,7 +830,8 @@ async fn inline_index(
                 inline.name
             ));
         }
-        let dir = harvested.module_dir(&package_use.module).join(&inline.path);
+        // Folded as text: `..` after a symlinked directory climbs its spelling.
+        let dir = absolute(&harvested.module_dir(&package_use.module).join(&inline.path));
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
         bind(
             &mut index,
@@ -1276,7 +1277,7 @@ async fn prepare_kiln(
         return Ok(None);
     }
     // A nested generator's package is a dependency of the package whose lock
-    // pins the run, as a package a path reaches is.
+    // pins the run, as a path dependency is.
     let has_project = project.is_some();
     let nested_package = has_project && foreign;
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
