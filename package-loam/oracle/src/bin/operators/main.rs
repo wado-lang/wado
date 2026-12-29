@@ -85,6 +85,8 @@ use ort::memory::MemoryInfo;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor, TensorElementType, TensorValueType};
 
+use block_product::gathered;
+
 /// A graph input or initializer: its element type, its dims, and its elements,
 /// which a float input takes from `halves` where it names none.
 #[derive(Clone)]
@@ -1537,27 +1539,13 @@ fn qmoe_of(n: &Node, given: &[(String, Reals)]) -> Reals {
     }
 }
 
-/// `GatherBlockQuantized` of a table of 5 rows of `width` values in blocks of
-/// `block`, by indices counting from the end and past it.
+/// `gathered` of a table of 5 rows of `width` values of 4 bits in blocks of
+/// `block`.
 fn gather_blocks(width: i64, block: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
     let blocks = (width + block - 1) / block;
-    let mut inits = vec![
-        ("D", bytes(&[5, width / 2], 3)),
-        ("S", scales(&[5, blocks])),
-    ];
-    let mut operands = vec!["D", "I", "S"];
-    if zeros {
-        inits.push(("Z", bytes(&[5, (blocks + 1) / 2], 4)));
-        operands.push("Z");
-    }
-    let mut node_attrs = vec![("bits", i(4)), ("block_size", i(block))];
-    node_attrs.extend(attrs.iter().cloned());
-    Spec::new(
-        &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
-        one("com.microsoft.GatherBlockQuantized", &operands, &node_attrs),
-    )
-    .inits(&inits)
-    .microsoft()
+    let packed = [5, (blocks + 1) / 2];
+    let zeros: &[i64] = if zeros { &packed } else { &[] };
+    gathered(&[5, width / 2], [4, block], &[5, blocks], zeros, attrs)
 }
 
 /// The case `c` with its one node's attributes `names` left out, so the run

@@ -2062,10 +2062,6 @@ impl TypeTable {
     /// writes as `{ repr, used }`. Shape does not identify one: a struct over
     /// an array and an `i32` looks the same and means something else, so the
     /// answer comes from the registered item rather than the field positions.
-    ///
-    /// By declared name, as everywhere else the compiler asks this — a
-    /// monomorphized instance carries the instantiation's module, not the one
-    /// the generic was declared in.
     #[must_use]
     pub fn is_seq_container(&self, type_id: TypeId) -> bool {
         self.is_string(type_id) || self.is_list(type_id)

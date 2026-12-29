@@ -16,7 +16,6 @@ use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, indexed_local_name};
 use crate::rarity::Mark;
-use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
     StructDef, TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField, TirFunction,
@@ -1092,8 +1091,6 @@ pub fn make_synthetic_free_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

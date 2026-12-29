@@ -1,0 +1,12 @@
+use { o } from "./sub/spec_packages_outside/o.wado";   // error: the file lies in another package
+
+test {
+    assert o() == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "package_roots": [".", "sub/spec_packages_outside"],
+  "compile_error": ":1:16: analysis error: './sub/spec_packages_outside/o.wado' lies outside this package"
+}

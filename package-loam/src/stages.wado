@@ -88,8 +88,9 @@ fn counted(operation: &CoreNode) -> List<Counted> {
 
 /// Drops the operations of `graph` that no output reads, by an element or by a
 /// length, where the host computes one: what nobody reads would still end a
-/// program. What a dropped operation owes goes to one kept of the same ONNX
-/// node, whose condition it is. Whether it dropped any.
+/// program. What a dropped operation owes goes to the next one kept of the same
+/// ONNX node, whose condition it is, or to the one before where none follows.
+/// Whether it dropped any.
 pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     if !is_staged(&graph) {
         return false;
@@ -108,19 +109,39 @@ pub fn drop_unread(graph: &mut Graph<CoreNode>, checked: &Checked) -> bool {
     // What the operations dropped of an ONNX node owe, by the node's name. A
     // function's conditions are its last operation's, so they come first here.
     let mut left = HashMap::<String, List<Condition>>::new();
+    // Where `kept` holds the first operation of an ONNX node so far.
+    let mut next = HashMap::<String, i32>::new();
+    // The lengths counted from the operation at hand on, which it does not have.
+    let mut later = HashSet::<String>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
         let mut operation = graph.nodes[i];
         let node = operation.origin.name;
         let mut gives = operation.results;
         for let { symbol, .. } of counted(&operation) {
             gives.push(symbol);
+            later.insert(symbol);
         }
         if !gives.into_iter().any(&|g| needed.contains(g)) {
-            left.update(node, [], &|owed| owed.extend(&operation.owed));
+            if let Some(at) = next.get(node) {
+                kept[at].owed.extend(&operation.owed);
+                for let c of operation.owed {
+                    for let symbol of c.slack.symbols() {
+                        needed.insert(symbol);
+                    }
+                }
+            } else {
+                left.update(node, [], &|owed| owed.extend(&operation.owed));
+            }
             continue;
         }
-        operation.owed.extend(&left.get(node).unwrap_or([]));
+        // An operation is held to its conditions before it runs. One on a length
+        // counted later is of what is dropped alone.
+        let owed = left.get(node).unwrap_or([]);
+        operation.owed.extend(
+            &owed.into_iter().filter(|c| !c.slack.symbols().into_iter().any(&|s| later.contains(s))).collect(),
+        );
         left.remove(node);
+        next[node] = kept.len();
         for let read of [
             operation.reads(),
             symbols_read(&operation, &checked),

@@ -428,13 +428,20 @@ toolchain that the libraries the task builds import, those included.
   and the input's bytes in a block of their own (`Loop`), the translated
   `InflateStream::decode_blocks` of a stream with no block in hand decodes the
   blocks from bit `pos`, on a piece (`TranslatedInflateBits`, above), as the
-  spec's `blocks` does: to the byte boundary past
-  the final block, within `max`, or out on an error, and only where `ErrOk`
-  allows (`Done`). The bit buffer holds under 8 bits between blocks, which is
+  spec's `blocks` does: to the byte boundary past the final block, within
+  `max`, or out on an error, and only where `ErrOk` allows (`Done`). Where it
+  fails with `TruncatedDeflateData`, it stops at a point (`Stop`) whose block
+  in hand says how the spec goes on from there (`Cont`): from the next block's
+  header, through the bytes left of a stored block, or through a compressed
+  block by tables whose offsets and root widths the state's fields hold and
+  whose words the table block holds. On that input followed by any more, the
+  spec's `rest` from where the call started ends as that continuation does
+  from the stop. The bit buffer holds under 8 bits between blocks, which is
   what makes the count whole bytes: `inflate_fast` hands back whole bytes, and
   the slow path pulls one at a time.
   `TranslatedInflateStream.decode_body_runs` adds the member's checksum and
-  size over what the blocks wrote (`BodyDone`, `chkOf`).
+  size over what the blocks wrote (`BodyDone`, `chkOf`), and keeps the
+  `Stop` where the blocks ran out of input.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

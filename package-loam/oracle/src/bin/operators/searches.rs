@@ -128,11 +128,11 @@ impl Asked<'_> {
         let operands: Vec<&str> = std::iter::once("ids")
             .chain(self.rest.split(' ').map(|x| if x == "_" { "" } else { x }))
             .collect();
-        let given = ["S", "P"];
+        let given = ["S", "P", "E"];
         let read = if self.at == 0 {
             node("Cast", &["S"], &["Y"], &[to(INT64)])
         } else {
-            node("Identity", &["P"], &["Y"], &[])
+            node("Identity", &[given[self.at]], &["Y"], &[])
         };
         let own = [
             ("Table", drawn(self.seed)),
@@ -317,6 +317,24 @@ fn beam_searches(add: &mut impl FnMut(&str, Spec)) {
         ),
     );
     add("BeamSearchScores", asked(3, [3, 2], 1.0, &[], 1));
+    add("BeamSearchEveryScore", asked(3, [3, 2], 1.0, &[], 2));
+    add(
+        "BeamSearchEveryScoreEarly",
+        asked(3, [3, 3], 2.0, &early, 2),
+    );
+    add("BeamSearchEveryScoreShort", asked(4, [2, 2], 0.3, &[], 2));
+    add("BeamSearchEveryScoreStopped", {
+        // The first prompt is over after four steps, the second before it. Of
+        // what follows a prompt's end the documentation does not say.
+        let mut stopped = asked(6, [2, 1], 0.3, &early, 2);
+        stopped.nodes.pop();
+        stopped
+            .nodes
+            .push(node("Slice", &["E", "From", "To"], &["Y"], &[]));
+        let bounds = [("From", int64(&[2], &[0, 0])), ("To", int64(&[2], &[4, 1]))];
+        stopped.inits.extend(named(&bounds));
+        stopped
+    });
     add("BeamSearchLong", asked(3, [3, 3], 2.0, &[], 0));
     add("BeamSearchLongScores", asked(3, [3, 3], 2.0, &[], 1));
     add("BeamSearchShort", asked(4, [2, 2], 0.3, &[], 0));

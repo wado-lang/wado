@@ -297,6 +297,46 @@ fn opening_a_bundled_module_is_clean() {
     });
 }
 
+/// Editing a struct the compiler reads by field index passes through states it
+/// cannot read. Each is an error on the open document, never a crash.
+#[test]
+fn a_bundled_struct_laid_out_otherwise_is_an_error() {
+    let list = include_str!("../../wado-compiler/lib/core/prelude/list.wado");
+    let format = include_str!("../../wado-compiler/lib/core/prelude/format.wado");
+    let used = "    #[compiler_item(\"list_used\")]\n    used: i32,\n";
+    let repr = "    #[compiler_item(\"list_repr\")]\n    repr: Array<T>,\n";
+    let buf = "    pub buf: String,\n";
+    let edits = [
+        ("list", list, used, "    used: i32,\n", "`list_used`"),
+        ("list", list, used, "", "`list_used`"),
+        (
+            "list",
+            list,
+            repr,
+            "    first: i32,\n    #[compiler_item(\"list_repr\")]\n    repr: Array<T>,\n",
+            "`list_repr`",
+        ),
+        (
+            "format",
+            format,
+            buf,
+            "    pub buf: String,\n    pub extra: i32,\n",
+            "`extra`",
+        ),
+    ];
+    futures::executor::block_on(async {
+        for (module, source, from, to, names) in edits {
+            assert_eq!(source.matches(from).count(), 1, "{from:?} in {module}");
+            let path = format!("/work/wado-compiler/lib/core/prelude/{module}.wado");
+            let diags = diagnostics_for(&path, &source.replace(from, to)).await;
+            assert!(
+                errors(&diags).iter().any(|d| d.message.contains(names)),
+                "{from:?} edited to {to:?} must be an error naming {names}, got {diags:#?}"
+            );
+        }
+    });
+}
+
 /// The semantic checks are derived from `Semantics`, not from TIR, so they are
 /// the ones the LSP path can still run — and it must run every kind
 /// `Snapshot::semantic_diagnostics` assembles, not just the first. One row per

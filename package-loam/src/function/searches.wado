@@ -217,7 +217,7 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let going = unended(&mut body, &initial[1]);
     let count = rest(&mut body, &search, &prompt);
     initial.extend(&walk.states());
-    let last = body.looped(&count, &going, initial, decoders.decoder.opsets, &|body, states| {
+    let last = body.looped(&count, &going, initial, 0, decoders.decoder.opsets, &|body, states| {
         let mut own = walk.at(states[2..<states.len()].to_list());
         let next = picked(
             &mut body,
@@ -249,6 +249,24 @@ impl Ended {
     /// How many beams each prompt has, a list of one length.
     fn beams(&self, body: &mut FunctionBody) -> String {
         return body.extents(&self.scores, 1, null);
+    }
+}
+
+/// What one step of a beam search leaves.
+struct Stepped {
+    /// The sequences, and the sum of each.
+    written: String,
+    sums: String,
+    ended: Ended,
+    /// The sum each token would have given each beam, `[prompt, beam * token]`,
+    /// zeros where the prompt's search was over.
+    totals: String,
+}
+
+impl Stepped {
+    /// What the next step reads, in the order `searched_beams` carries it.
+    fn states(&self) -> List<String> {
+        return [self.written, self.sums, self.ended.scores, self.ended.tokens, self.ended.done];
     }
 }
 
@@ -288,8 +306,8 @@ impl Beams {
     }
 
     /// The state after the token `scores` picks for each of the sequences
-    /// `written`, of the sums `sums`: the sequences, their sums, and `ended`
-    /// with those that end here. The past of `walk` follows its sequences.
+    /// `written`, of the sums `sums`, with those that end here among `ended`.
+    /// The past of `walk` follows its sequences.
     fn stepped(
         &self,
         decomposed: &Decomposed,
@@ -300,8 +318,16 @@ impl Beams {
         ended: &Ended,
         walk: &mut TokenWalk,
         is_first: bool,
+<<<<<<< HEAD
     ) -> [String, String, Ended] {
         let count = ended.beams(&mut body);
+||||||| 8137d8d67e6
+    ) -> [String, String, Ended] {
+        let count = ended.beams(body);
+=======
+    ) -> Stepped {
+        let count = ended.beams(body);
+>>>>>>> origin/main
         let twice = body.binary(_::Mul, &count, &body.ints([2]));
         let never = body.constant(f32::NEG_INFINITY);
         let mut chances = log_softmaxed(&mut body, &scores, &body.ints([-1]));
@@ -357,9 +383,23 @@ impl Beams {
         let kept = body.first_sorted(&rank, &count, 1, false);
         let from = body.binary(_::Reshape, &body.gathered_at(&from, [row, kept], []), &body.ints([-1]));
         let token = body.binary(_::Reshape, &body.gathered_at(&token, [row, kept], []), &body.ints([-1, 1]));
+<<<<<<< HEAD
         walk.follow(&mut body, &from);
         let written = body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]);
         return [written, body.gathered_at(&summed, [row, kept], []), held];
+||||||| 8137d8d67e6
+        walk.follow(body, &from);
+        let written = body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]);
+        return [written, body.gathered_at(&summed, [row, kept], []), held];
+=======
+        walk.follow(body, &from);
+        return Stepped {
+            written: body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]),
+            sums: body.gathered_at(&summed, [row, kept], []),
+            ended: held,
+            totals: body.node(_::Where, [ended.done, body.constant(0.0), total], []),
+        };
+>>>>>>> origin/main
     }
 }
 
@@ -429,9 +469,6 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
         if processor != 0 {
             return Result::Err(`${site}: logits_processor is ${processor}, and only 0, none, is lowered`);
         }
-    }
-    if node.has_output(2) {
-        return Result::Err(`${site}: gives the scores of every token of every step, which is not lowered`);
     }
     if decomposed.known[4] matches { Some(_) } {
         let returned = decomposed.polys_of(4)?[0];
@@ -516,14 +553,30 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
         tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
         done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
     };
+<<<<<<< HEAD
     let [next, sums, ended] = beams.stepped(&shown, &mut body, scores, written, before, &none, &mut walk, true);
     let mut initial = [next, sums, ended.scores, ended.tokens, ended.done] as List<String>;
     let going = unended(&mut body, &ended.done);
     let left = rest(&mut body, &search, &written);
+||||||| 8137d8d67e6
+    let [next, sums, ended] = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
+    let mut initial = [next, sums, ended.scores, ended.tokens, ended.done] as List<String>;
+    let going = unended(body, &ended.done);
+    let left = rest(body, &search, &written);
+=======
+    let first = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
+    let mut initial = first.states();
+    let own_states = initial.len();
+    let going = unended(body, &first.ended.done);
+    let left = rest(body, &search, &written);
+>>>>>>> origin/main
     initial.extend(&walk.states());
-    let last = body.looped(&left, &going, initial, decoders.decoder.opsets, &|body, states| {
-        let mut own = walk.at(states[5..<states.len()].to_list());
+    let gives_totals = node.has_output(2);
+    let stacks = if gives_totals { 1 } else { 0 };
+    let last = body.looped(&left, &going, initial, stacks, decoders.decoder.opsets, &|body, states| {
+        let mut own = walk.at(states[own_states..<states.len()].to_list());
         let held = Ended { scores: states[2], tokens: states[3], done: states[4] };
+<<<<<<< HEAD
         let chances = own.advanced(&mut body, &decoders, &states[0]);
         let [grown, totals, kept] = beams.stepped(
             &shown,
@@ -543,7 +596,20 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
             kept.tokens,
             kept.done,
         ];
+||||||| 8137d8d67e6
+        let chances = own.advanced(body, &decoders, &states[0]);
+        let [grown, totals, kept] = beams.stepped(&shown, body, chances, states[0], states[1], &held, &mut own, false);
+        let mut gives: List<String> = [unended(body, &kept.done), grown, totals, kept.scores, kept.tokens, kept.done];
+=======
+        let chances = own.advanced(body, &decoders, &states[0]);
+        let step = beams.stepped(&shown, body, chances, states[0], states[1], &held, &mut own, false);
+        let mut gives: List<String> = [unended(body, &step.ended.done)];
+        gives.extend(&step.states());
+>>>>>>> origin/main
         gives.extend(&own.states());
+        if gives_totals {
+            gives.push(step.totals);
+        }
         return gives;
     });
 
@@ -567,16 +633,37 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
     // "Constrain to float tensors", of one type `T`: the penalties, the
     // temperature and the scores.
     let mut of_scores = ([5, 6, 14] as List<i32>).into_iter().filter(|i| node.has_operand(i));
-    let typed = if let Some(index) = of_scores.next() {
-        body.binary(_::CastLike, &scores_kept, &node.inputs[index]);
+    let element = if let Some(index) = of_scores.next() {
+        decomposed.element_of(index)?;
     } else {
         let logits = decoders.decoder.outputs[0];
-        let element = kind_of_dtype(&logits.dtype).ok_or(
+        kind_of_dtype(&logits.dtype).ok_or(
             `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
         )?;
-        body.cast_to(scores_kept, element);
     };
     body.output(body.cast_to(body.gathered_at(&best.tokens, [row, kept], []), ElementKind::I32), &node);
-    body.outputs_after(&node, [typed]);
+    let mut others = [body.cast_to(scores_kept, element)] as List<String>;
+    if gives_totals {
+        // "Shape is (max_length - sequence_length, batch_size, num_beams,
+        // vocab_size)". The documentation does not say what the steps after a
+        // search are, which are zeros here. For a prompt that ends before
+        // others, onnxruntime goes on from the first prompt's tokens, and once
+        // all have ended it leaves the output unwritten.
+        let stacked = last[last.len() - 1];
+        let missing = body.binary(_::Sub, &body.listed(left), &body.extents(&stacked, 0, Option::Some(1)));
+        let after = body.joined([missing, body.extents(&stacked, 1, null)]);
+        let every = body.node(_::Concat, [
+            body.binary(_::Unsqueeze, &first.totals, &body.ints([0])),
+            stacked,
+            body.binary(_::Expand, &body.constant(0.0), &after),
+        ], [int_holder("axis", 0)]);
+        let by_beam = [
+            body.extents(&every, 0, Option::Some(2)),
+            count,
+            body.ints([-1]),
+        ] as List<String>;
+        others.push(body.cast_to(body.shaped(&every, by_beam), element));
+    }
+    body.outputs_after(&node, others);
     return Result::Ok(());
 }

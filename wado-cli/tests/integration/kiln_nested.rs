@@ -104,7 +104,7 @@ fn a_generator_cycle_is_reported_naming_the_invocations() {
 
 /// A generator shipped as its own package names its dependencies in its own
 /// manifest, so a nested clause resolves against the generator's project rather
-/// than the consumer's. The consumer here declares no build-dependency at all.
+/// than the consumer's. The consumer here declares the outer generator alone.
 #[test]
 fn a_nested_clause_resolves_against_the_generators_own_package() {
     let project = fixture("kiln_nested_own_package");
@@ -221,15 +221,14 @@ fn a_packaged_nested_generator_is_one_for_every_consumer() {
     std::fs::create_dir_all(nested.join("src")).unwrap();
     std::fs::write(
         nested.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"deeper\"\nversion = \"0.1.0\"\n",
+        "[package]\nnamespace = \"acme\"\nname = \"deeper\"\nversion = \"0.1.0\"\n\n\
+         [build-dependencies]\n\"lib:outer\" = { path = \"../../outer\" }\n",
     )
     .unwrap();
     std::fs::write(nested.join("src/model.spec"), "a model\n").unwrap();
-    std::fs::write(
+    std::fs::copy(
+        project.path().join("src/main.wado"),
         nested.join("src/main.wado"),
-        std::fs::read_to_string(project.path().join("src/main.wado"))
-            .unwrap()
-            .replace("../outer/", "../../../outer/"),
     )
     .unwrap();
 
@@ -276,11 +275,6 @@ fn a_nested_generator_at_its_package_root_is_free_of_what_encloses_it() {
         "src/generator.wado",
         "generator.wado",
     );
-    edit(
-        &project.path().join("src/main.wado"),
-        "outer/src/generator.wado",
-        "outer/generator.wado",
-    );
 
     // The generator then holds the name of the module made for it.
     std::fs::write(outer.join("value.txt"), "#file.len()\n").unwrap();
@@ -314,7 +308,7 @@ fn a_consumer_follows_an_edit_past_the_generators_own_output_dir() {
     std::fs::write(outer.join("model.spec"), "a model\n").unwrap();
     for (path, module) in [
         ("outer/src/own_test.wado", "./generator.wado"),
-        ("src/main_test.wado", "../outer/src/generator.wado"),
+        ("src/main_test.wado", "lib:outer"),
     ] {
         std::fs::write(
             project.path().join(path),

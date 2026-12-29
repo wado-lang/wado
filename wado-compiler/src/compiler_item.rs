@@ -12,16 +12,15 @@ use crate::defs::DefId;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName};
+use crate::primitive::PrimitiveType;
 use crate::tir::TemplateId;
 
 /// The two fields of the `List` / `String` sequence containers, which share a
 /// `{ repr: array<T>, used: i32 }` layout: an owned backing array plus the
 /// count of valid elements (`used`, the value `len()` returns).
 ///
-/// Passes that construct or match these structs name the fields through
-/// [`SeqField::field_name`] instead of string literals, mirroring how
-/// [`CompilerItem`] insulates the Rust side from stdlib renames — renaming a
-/// container field on the Wado side is then a one-line change here.
+/// A field is identified by [`SeqField::index`], which [`CompilerItem::layout`]
+/// ties to the marked declaration. Its name is only what a dump prints.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SeqField {
     /// `repr` — the owned backing `array<T>`. Field index 0.
@@ -53,9 +52,7 @@ impl SeqField {
 
 /// The fields of `core:prelude/format::Formatter`, in declaration order.
 ///
-/// Template expansion builds a `Formatter` literal field by field; naming the
-/// fields here rather than in string literals makes a Wado-side rename a
-/// one-line change instead of a silent miscompile.
+/// Template expansion builds a `Formatter` literal of every one of them.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum FormatterField {
     Fill,
@@ -228,6 +225,25 @@ pub enum CompilerItem {
     /// `LinearArray`'s `len`, which the optimizer reads as a length: only
     /// `core:linear` writes it, and never a negative one.
     LinearArrayLen,
+
+    // ── Struct fields the compiler reads by index, listed by
+    // [`CompilerItem::layout`] ────────────────────────────────────────
+    ListRepr,
+    ListUsed,
+    StringRepr,
+    StringUsed,
+    FormatterFill,
+    FormatterAlign,
+    FormatterSignPlus,
+    FormatterAlternate,
+    FormatterZeroPad,
+    FormatterWidth,
+    FormatterPrecision,
+    FormatterIndent,
+    FormatterBuf,
+    ListViewPtr,
+    ListViewLen,
+    ListViewReleased,
 
     // ── Resources ─────────────────────────────────────────────────────
     /// `Future<T>` — the CM future handle a `future` type lowers to.
@@ -913,6 +929,22 @@ impl CompilerItem {
         Self::ListView,
         Self::LinearArray,
         Self::LinearArrayLen,
+        Self::ListRepr,
+        Self::ListUsed,
+        Self::StringRepr,
+        Self::StringUsed,
+        Self::FormatterFill,
+        Self::FormatterAlign,
+        Self::FormatterSignPlus,
+        Self::FormatterAlternate,
+        Self::FormatterZeroPad,
+        Self::FormatterWidth,
+        Self::FormatterPrecision,
+        Self::FormatterIndent,
+        Self::FormatterBuf,
+        Self::ListViewPtr,
+        Self::ListViewLen,
+        Self::ListViewReleased,
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
@@ -1241,6 +1273,22 @@ impl CompilerItem {
             Self::ListView => "list_view",
             Self::LinearArray => "linear_array",
             Self::LinearArrayLen => "linear_array_len",
+            Self::ListRepr => "list_repr",
+            Self::ListUsed => "list_used",
+            Self::StringRepr => "string_repr",
+            Self::StringUsed => "string_used",
+            Self::FormatterFill => "formatter_fill",
+            Self::FormatterAlign => "formatter_align",
+            Self::FormatterSignPlus => "formatter_sign_plus",
+            Self::FormatterAlternate => "formatter_alternate",
+            Self::FormatterZeroPad => "formatter_zero_pad",
+            Self::FormatterWidth => "formatter_width",
+            Self::FormatterPrecision => "formatter_precision",
+            Self::FormatterIndent => "formatter_indent",
+            Self::FormatterBuf => "formatter_buf",
+            Self::ListViewPtr => "list_view_ptr",
+            Self::ListViewLen => "list_view_len",
+            Self::ListViewReleased => "list_view_released",
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
@@ -1479,6 +1527,68 @@ impl CompilerItem {
         }
     }
 
+    /// The fields of the struct `self` the compiler reads by index, each with
+    /// the index it reads.
+    #[must_use]
+    pub const fn layout(self) -> &'static [(Self, u32)] {
+        const LIST: &[(CompilerItem, u32)] = &[
+            (CompilerItem::ListRepr, SeqField::Backing.index()),
+            (CompilerItem::ListUsed, SeqField::Len.index()),
+        ];
+        const STRING: &[(CompilerItem, u32)] = &[
+            (CompilerItem::StringRepr, SeqField::Backing.index()),
+            (CompilerItem::StringUsed, SeqField::Len.index()),
+        ];
+        const FORMATTER: &[(CompilerItem, u32)] = &[
+            (CompilerItem::FormatterFill, FormatterField::Fill.index()),
+            (CompilerItem::FormatterAlign, FormatterField::Align.index()),
+            (
+                CompilerItem::FormatterSignPlus,
+                FormatterField::SignPlus.index(),
+            ),
+            (
+                CompilerItem::FormatterAlternate,
+                FormatterField::Alternate.index(),
+            ),
+            (
+                CompilerItem::FormatterZeroPad,
+                FormatterField::ZeroPad.index(),
+            ),
+            (CompilerItem::FormatterWidth, FormatterField::Width.index()),
+            (
+                CompilerItem::FormatterPrecision,
+                FormatterField::Precision.index(),
+            ),
+            (
+                CompilerItem::FormatterIndent,
+                FormatterField::Indent.index(),
+            ),
+            (CompilerItem::FormatterBuf, FormatterField::Buf.index()),
+        ];
+        const LIST_VIEW: &[(CompilerItem, u32)] = &[
+            (CompilerItem::ListViewPtr, ListViewField::Ptr.index()),
+            (CompilerItem::ListViewLen, ListViewField::Len.index()),
+            (
+                CompilerItem::ListViewReleased,
+                ListViewField::Released.index(),
+            ),
+        ];
+        match self {
+            Self::List => LIST,
+            Self::String => STRING,
+            Self::Formatter => FORMATTER,
+            Self::ListView => LIST_VIEW,
+            _ => &[],
+        }
+    }
+
+    /// Whether the compiler writes literals of the struct `self`, which then
+    /// has no field but those of its [`Self::layout`].
+    #[must_use]
+    pub const fn is_built_by_field(self) -> bool {
+        matches!(self, Self::List | Self::String | Self::Formatter)
+    }
+
     /// Resolve a `#[compiler_item("...")]` attribute argument back to
     /// the typed variant. Returns `None` for unknown names; the
     /// caller emits a diagnostic.
@@ -1705,6 +1815,19 @@ impl CompilerItem {
             // The format module is part of `core:prelude` so its
             // structs / enums / traits / cases are always required.
             | Self::Formatter
+            | Self::ListRepr
+            | Self::ListUsed
+            | Self::StringRepr
+            | Self::StringUsed
+            | Self::FormatterFill
+            | Self::FormatterAlign
+            | Self::FormatterSignPlus
+            | Self::FormatterAlternate
+            | Self::FormatterZeroPad
+            | Self::FormatterWidth
+            | Self::FormatterPrecision
+            | Self::FormatterIndent
+            | Self::FormatterBuf
             | Self::Alignment
             | Self::AlignmentLeft
             | Self::AlignmentCenter
@@ -1724,7 +1847,13 @@ impl CompilerItem {
             Self::KilnRequest | Self::KilnNoOptions => generator_world,
             // Loaded only when a module imports `core:linear`, which every one
             // declaring a `&ListView<T>` parameter does.
-            Self::ListArg | Self::ListView | Self::LinearArray | Self::LinearArrayLen => false,
+            Self::ListArg
+            | Self::ListView
+            | Self::ListViewPtr
+            | Self::ListViewLen
+            | Self::ListViewReleased
+            | Self::LinearArray
+            | Self::LinearArrayLen => false,
             // Loaded only when a module imports `core:worker`.
             Self::WorkerEntryIndex
             | Self::WorkerRespond
@@ -1797,16 +1926,9 @@ impl CompilerItem {
     pub fn dispatched_by_synthesis(self) -> bool {
         matches!(
             self,
-            // Picked from a `${x:spec}` format specifier, which only
-            // `synthesis::template` reads.
-            Self::Display
-                | Self::Inspect
-                | Self::Binary
-                | Self::Octal
-                | Self::LowerHex
-                | Self::UpperHex
-                | Self::LowerExp
-                | Self::UpperExp
+            // Called by what a derived `Inspect`, an assertion's message and a
+            // closure's `Inspect` render.
+            Self::Inspect
                 // Implemented by `VariantCase`, `EnumCase`, `FlagsBit` and
                 // `StructField` for the calls `synthesis::reflect_bridge`
                 // mints. The sealed `Reflect*` faces need no entry: that pass
@@ -1817,6 +1939,26 @@ impl CompilerItem {
                 // Called at every argument converted to a `&ListView<T>`.
                 | Self::ListArg
         )
+    }
+
+    /// The primitive whose casts this function lowers, which only a program
+    /// holding a value of that type calls. `None` for any other item.
+    pub fn casts_primitive(self) -> Option<PrimitiveType> {
+        let to_bf16 = matches!(
+            self,
+            Self::Bf16FromF64
+                | Self::Bf16FromI64
+                | Self::Bf16FromU64
+                | Self::Bf16FromI128
+                | Self::Bf16FromU128
+        );
+        if to_bf16 || self == Self::Bf16Widen {
+            Some(PrimitiveType::Bf16)
+        } else if matches!(self, Self::F16Widen | Self::F16FromF64) {
+            Some(PrimitiveType::F16)
+        } else {
+            None
+        }
     }
 
     /// Whether what this item's function performs goes to the host past every
@@ -2107,7 +2249,23 @@ impl CompilerItem {
             | Self::DeserializeVariantDisc
             | Self::DeserializeVariantPayload
             | Self::DeserializeVariantEnd => CompilerItemKind::Method,
-            Self::LinearArrayLen => CompilerItemKind::Field,
+            Self::LinearArrayLen
+            | Self::ListRepr
+            | Self::ListUsed
+            | Self::StringRepr
+            | Self::StringUsed
+            | Self::FormatterFill
+            | Self::FormatterAlign
+            | Self::FormatterSignPlus
+            | Self::FormatterAlternate
+            | Self::FormatterZeroPad
+            | Self::FormatterWidth
+            | Self::FormatterPrecision
+            | Self::FormatterIndent
+            | Self::FormatterBuf
+            | Self::ListViewPtr
+            | Self::ListViewLen
+            | Self::ListViewReleased => CompilerItemKind::Field,
             Self::Tuple => CompilerItemKind::TupleFamily,
             Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {

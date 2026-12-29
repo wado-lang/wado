@@ -2,7 +2,7 @@
 //! writer reads it, and the nodes written so far.
 
 use { HashMap } from "core:collections";
-use { TextOp } from "../core.wado";
+use { TextOp, is_block } from "../core.wado";
 use { Named, index_checked, kind_of_number } from "../element.wado";
 use { Extent } from "../extent.wado";
 use { axis_indices, known_at_run_time, polys_of } from "../fold.wado";
@@ -315,6 +315,15 @@ impl Decomposed {
         return Result::Ok(count);
     }
 
+    /// The attribute `block_size`, how many codes of a weight share a scale.
+    internal fn block_attr(&mut self) -> Result<i64, String> {
+        let block = self.int_attr("block_size")?;
+        if !is_block(block) {
+            return Result::Err(`${self.node.site()}: block_size ${block} is not a power of 2 from 16`);
+        }
+        return Result::Ok(block);
+    }
+
     /// The `p` of a pool's norm, a float before opset 2.
     internal fn norm_order(&mut self) -> Result<f32, String> {
         let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };
@@ -518,6 +527,11 @@ internal fn string_holder(name: String, value: String) -> Attr {
         is_list: false,
         is_string: true,
     };
+}
+
+/// `count` names within `prefix`, each `what` and its number.
+fn numbered_names(prefix: &String, what: String, count: i32) -> List<String> {
+    return (0..<count).into_iter().map(|i| `${*prefix}/${what}_${i}`).collect();
 }
 
 internal fn ints_holder(name: String, values: &List<i64>) -> Attr {
@@ -1433,9 +1447,7 @@ impl FunctionBody {
         step: &fn(&mut FunctionBody, List<String>, List<String>) -> List<String>,
     ) -> List<String> {
         let prefix = `${self.prefix}/Scan_${self.steps.len()}`;
-        let named = |what: String, count: i32| -> List<String> {
-            return (0..<count).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
-        };
+        let named = |what: String, count: i32| numbered_names(&prefix, what, count);
         let [states, slices] = [
             named("state", initial.len()),
             named("slice", sequences.len()),
@@ -1462,39 +1474,42 @@ impl FunctionBody {
         return outputs;
     }
 
-    /// The last values of a loop of at most `count` runs, while `going` and then
-    /// the condition each run returns hold, from the values `initial`. `step`
-    /// writes a run from the values the last one left: the condition, then the
-    /// next values. The model's operators are of the versions `opsets` holds.
+    /// A loop of at most `count` runs, while `going` and then the condition each
+    /// run returns hold, from the values `initial`. `step` writes a run from the
+    /// values the last one left: the condition, the next values, then a slice of
+    /// each of its `stacks` outputs. The last values, then each output's slices
+    /// stacked. The model's operators are of the versions `opsets` holds.
     internal fn looped(
         &mut self,
         count: &String,
         going: &String,
         initial: List<String>,
+        stacks: i32,
         opsets: Opsets,
         step: &fn(&mut FunctionBody, List<String>) -> List<String>,
     ) -> List<String> {
         let prefix = `${self.prefix}/Loop_${self.steps.len()}`;
-        let named = |what: String| -> List<String> {
-            return (0..<initial.len()).into_iter().map(|i| `${prefix}/${what}_${i}`).collect();
-        };
+        let named = |what: String, count: i32| numbered_names(&prefix, what, count);
+        let states = named("state", initial.len());
         let mut inner = self.within(prefix);
-        let returned = step(&mut inner, named("state"));
-        assert returned.len() == initial.len() + 1, "a loop's body returns its condition and its values";
+        let returned = step(&mut inner, states);
+        assert returned.len() == 1 + initial.len() + stacks, "a loop's body returns its condition, its values and a slice of each output";
         let mut given: List<String> = [`${prefix}/number`, `${prefix}/going`];
-        given.extend(&named("state"));
+        given.extend(&states);
         let graph = inner.region(given, returned, opsets);
         let mut inputs: List<String> = [count, going];
         inputs.extend(&initial);
+        let mut outputs = named("last", initial.len());
+        outputs.extend(&named("stack", stacks));
         self.push(Node {
             op: _::Loop,
             inputs,
-            outputs: named("last"),
+            outputs,
             attrs: [
                 Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
             ],
         });
-        return named("last");
+        return outputs;
     }
 
     /// The body, none of it written yet, of a graph a node of this one runs.

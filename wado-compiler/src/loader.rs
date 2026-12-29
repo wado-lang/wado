@@ -93,6 +93,8 @@ pub enum LoadError {
     InvalidModulePath { path: String },
     /// A path no host reads the same way, for `reason`.
     RefusedPath { path: String, reason: PathError },
+    /// A relative path to a file outside the package of the module naming it.
+    OutsidePackage { path: String },
     /// A URL naming no file Wado fetches, for `reason`.
     InvalidRemoteUrl { url: String, reason: &'static str },
     /// A `with { integrity }` value that pins nothing.
@@ -250,6 +252,12 @@ impl std::fmt::Display for LoadError {
             LoadError::RefusedPath { path, reason } => {
                 write!(f, "invalid module path '{path}': {reason}")
             }
+            LoadError::OutsidePackage { path } => write!(
+                f,
+                "'{path}' lies outside this package, and a path names a file of its own \
+                 package; declare the package holding it as a dependency in `wado.toml`, and \
+                 name its library as '<package>' or a file it exports as '<package>/<file>'"
+            ),
             LoadError::RemoteIntegrity(error) => error.fmt(f),
             LoadError::InvalidIntegrity { message } => f.write_str(message),
             LoadError::DependencyUnresolved { name, reason } => {
@@ -456,6 +464,7 @@ impl LoadError {
             | LoadError::ExcludedDevDependency { .. }
             | LoadError::InvalidModulePath { .. }
             | LoadError::RefusedPath { .. }
+            | LoadError::OutsidePackage { .. }
             | LoadError::InvalidIncludePath { .. }
             | LoadError::InvalidRemoteUrl { .. }
             | LoadError::DependencyUnresolved { .. }
@@ -1927,10 +1936,10 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         self.check_stdlib_identities()?;
 
         // Collect and load files referenced by #include_str / #include_bytes
-        let included_files = {
-            let _span = self.logger.span("load/included_files");
-            self.load_included_files().await?
-        };
+        self.logger.span_start("load/included_files");
+        let included = self.load_included_files().await;
+        self.logger.span_end("load/included_files");
+        let included_files = included?;
 
         Ok(LoadResult {
             modules: self.loaded,
@@ -2029,6 +2038,9 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 if is_remote(&path) {
                     self.note_remote(&path, use_decl, from_module_source, &site)?;
                 }
+                self.interner
+                    .check_in_package(from_module_source, &use_decl.source, &path, self.host)
+                    .map_err(|error| error.at_path(site.at.clone()))?;
                 let asset = self.interner.wasm(&path, kind);
                 let asset = self.interner.locate(asset, self.host);
                 wasm_imports_out.push((asset, kind, site));
@@ -2476,6 +2488,14 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             path: import_source.to_string(),
             reason,
         })?;
+        if is_cwd_relative(import_source)
+            && resolved.is_user_authored()
+            && let ModuleSource::Local { path, .. } | ModuleSource::Dependency { path, .. } =
+                &resolved
+        {
+            self.interner
+                .check_in_package(from_module_source, import_source, path, self.host)?;
+        }
         let ModuleSource::Local { path, .. } = &resolved else {
             return Ok(resolved);
         };
@@ -2483,8 +2503,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             if !resolved.is_user_authored() {
                 return Ok(resolved);
             }
-            let path = path.to_string();
-            return Ok(self.interner.place(&path, self.host));
+            return Ok(self.interner.place(path, self.host));
         }
         // A dependency of a package a path reached first, placed in it.
         if self.interner.is_placed(path) {
@@ -2688,7 +2707,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     }
 
     /// Scan all loaded modules for `#include_str`/`#include_bytes` and load referenced files.
-    async fn load_included_files(&self) -> Result<IndexMap<[String; 2], Vec<u8>>, LoadError> {
+    async fn load_included_files(&mut self) -> Result<IndexMap<[String; 2], Vec<u8>>, LoadError> {
         // Collect (module_source, include_path) pairs. The map key stays the
         // module's `Display` (matching the elaborator's `included_files`
         // lookup), but the include path resolves against the module's real
@@ -2733,13 +2752,16 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     .get(ms_str)
                     .map_or(ms_str.as_str(), String::as_str);
                 resolve_include_path_impl(entry_module_source.as_deref(), module_path, include_path)
-                    .map_err(|reason| {
-                        LoadError::RefusedPath {
-                            path: include_path.clone(),
-                            reason,
-                        }
-                        .at_path(at.clone())
-                    })?
+                    .map_err(|reason| LoadError::RefusedPath {
+                        path: include_path.clone(),
+                        reason,
+                    })
+                    .and_then(|path| {
+                        self.interner
+                            .check_in_package(module_source, include_path, &path, self.host)
+                            .map(|()| path)
+                    })
+                    .map_err(|error| error.at_path(at.clone()))?
             } else {
                 return Err(LoadError::InvalidIncludePath {
                     path: include_path.clone(),

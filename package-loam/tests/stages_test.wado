@@ -115,6 +115,15 @@ test "what an operation of the host relies on is checked before it" {
     assert entry.find("refuse(unmet(").unwrap() < entry.find("texts_joined(").unwrap(), entry;
 }
 
+test "the host names the node whose step it runs, for the step to stop at" {
+    let model = checked(
+        `g (seq(float[2]) S, seq(float[2]) T, int64 At) => (float[2] Y, float[2] Z) { Y = SequenceAt(S, At) Z = SequenceAt(T, At) }`,
+    ).unwrap();
+    let entry = generated(&model).unwrap();
+    let second = entry.find("at_host_node(\"Z = SequenceAt\");").unwrap();
+    assert entry.find("at_host_node(\"Y = SequenceAt\");").unwrap() < entry.find("tensor_at(").unwrap() < second, entry;
+}
+
 test "a constant the host reads is spelled in the entry, not made by a program" {
     let model = checked(
         `g (seq(float[2]) S) => (float[2] Y) <int64 At = {-1}> { Y = SequenceAt(S, At) }`,

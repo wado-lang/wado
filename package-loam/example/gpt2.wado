@@ -12,12 +12,12 @@
 use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
 use { from_string } from "core:json";
 use { CpuBackend, Tensor } from "wado-lang:loam";
-use { Tokenizer } from "../tests/models/tiny-gpt2/tokenizer.json"
+use { Tokenizer } from "wado-lang:loam/tests/models/tiny-gpt2/tokenizer.json"
     with {
         type: "hf-tokenizer",
         generator: { module: "wado-lang:loam" },
     };
-use gpt2 from "../tests/models/tiny-gpt2/merged/model.onnx"
+use gpt2 from "wado-lang:loam/tests/models/tiny-gpt2/merged/model.onnx"
     with {
         type: "onnx",
         generator: {
@@ -132,7 +132,7 @@ struct Oracle {
 test "each prompt continues with the tokens onnxruntime picks greedily" {
     let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::embedded(&mut cpu));
-    let oracle = from_string::<Oracle>(#include_str("../tests/models/tiny-gpt2/generate.json")).unwrap();
+    let oracle = from_string::<Oracle>(#include_str("wado-lang:loam/tests/models/tiny-gpt2/generate.json")).unwrap();
     for let case of oracle.generate {
         assert Tokenizer::encode(&case.prompt) == case.ids;
         let mut want = case.ids;

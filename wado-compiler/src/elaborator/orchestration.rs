@@ -44,12 +44,13 @@ use crate::compiler_item::{CompilerItemKind, Resolved};
 use crate::component_model::SourceInterfaceBatch;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
+use crate::elaborator::held_types::Head;
 use crate::elaborator::infer_hole::InferHoleTable;
 use crate::elaborator::item::{
     register_enum_compiler_items, register_struct_compiler_items, register_trait_compiler_item,
     register_tuple_compiler_item, register_type_compiler_item, register_variant_compiler_items,
 };
-use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
+use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, TraitMethodImpls};
 use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
@@ -70,7 +71,8 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
-    Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
+    Rehydrate, is_building, is_snapshot_kind, kept_by, prune_globals, rehydrate_tir_module,
+    snapshot_sources,
 };
 use crate::symbol::SymbolKind;
 use crate::tir::{StructDef, TirFunction};
@@ -2601,13 +2603,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // later; computing it here lets the reified TIR be pruned to the live
         // set and the unused-diagnostics emitter read `dead_items`.
         {
-            let (direct, inherited) = spelled_references(state);
-            let dispatch = dispatched_callee_edges(state);
-            let references = References {
-                direct: &direct,
-                inherited: &inherited,
-                dispatch: &dispatch,
-            };
             let export_names: hashmap::IndexSet<String> = state
                 .world_registry
                 .all_export_names()
@@ -2616,7 +2611,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             state.liveness = liveness::compute(
                 modules,
                 &entry_module_source,
-                &references,
+                state,
                 &export_names,
                 &compiler_named_entities(&state.tysys),
                 &trait_method_impls(&state.tysys),
@@ -2717,6 +2712,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .into_iter()
                     .partition(|f| kept_by(prune_to, &f.borrow()));
                 reified.functions = kept;
+                prune_globals(&mut reified, prune_to);
                 unemitted.insert(module_source.clone(), dead);
                 result.insert(module_source.clone(), reified);
             }
@@ -2901,34 +2897,6 @@ fn is_snapshot_hit(snapshot: Option<&Semantics>, ms: &ModuleSource) -> bool {
     is_snapshot_kind(ms) && snapshot.is_some_and(|s| s.tir_modules.contains_key(ms))
 }
 
-/// The use→def edges the source spells: `direct` from each module's own
-/// bindings, `inherited` from a trait default body, which is walked — and so
-/// files its edges — once per inheriting impl.
-fn spelled_references(
-    state: &AnnotateState,
-) -> (
-    IndexMap<ast::AstId, ast::AstId>,
-    IndexMap<ast::AstId, IndexSet<ast::AstId>>,
-) {
-    let mut direct: IndexMap<ast::AstId, ast::AstId> = IndexMap::default();
-    for sem in state.module_semantics.values() {
-        for (use_id, def_key) in &sem.bindings.references {
-            direct.insert(*use_id, *def_key);
-        }
-    }
-    let mut inherited: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let inherit_sems = state
-        .module_semantics
-        .values()
-        .flat_map(|sem| sem.default_method_facts.values());
-    for sem in inherit_sems {
-        for (use_id, def_key) in &sem.bindings.references {
-            inherited.entry(*use_id).or_default().insert(*def_key);
-        }
-    }
-    (direct, inherited)
-}
-
 /// The sites whose name the body walk bound to `core:rt`'s `unreachable`. A
 /// local binder taking the name binds its own uses, which the resolver's
 /// declaration-only answer cannot tell.
@@ -2943,41 +2911,16 @@ pub(crate) fn rt_unreachable_calls(
     let Some(rt_unreachable) = symbols.lookup_in_module(&ModuleSource::rt(), "unreachable") else {
         return IndexSet::default();
     };
-    let (direct, inherited) = spelled_references(state);
-    let inherited = inherited
-        .into_iter()
-        .flat_map(|(site, defs)| defs.into_iter().map(move |def| (site, def)));
-    direct
-        .into_iter()
-        .chain(inherited)
-        .filter(|&(_, def)| def == rt_unreachable.defined_at)
-        .map(|(site, _)| site)
+    // A trait's default body is walked once per impl inheriting it.
+    (state.module_semantics.values())
+        .flat_map(|sem| {
+            let inherited = sem.default_method_facts.values().map(|walk| &walk.bindings);
+            std::iter::once(&sem.bindings).chain(inherited)
+        })
+        .flat_map(|bindings| &bindings.references)
+        .filter(|&(_, &def)| def == rt_unreachable.defined_at)
+        .map(|(&site, _)| site)
         .collect()
-}
-
-/// The callees a dispatch fact names, in a module's own walk or in one of its
-/// impls' inherited default methods.
-fn dispatched_callee_edges(state: &AnnotateState) -> IndexMap<ast::AstId, IndexSet<ast::AstId>> {
-    let defs = state.tysys.resolutions.defs();
-    let mut edges: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let walks = state.module_semantics.values().flat_map(|sem| {
-        std::iter::once(&sem.types)
-            .chain(sem.default_method_facts.values().map(|facts| &facts.types))
-    });
-    for types in walks {
-        for (use_id, def) in types.dispatched_callees() {
-            edges.entry(use_id).or_default().insert(defs.ast_id(def));
-        }
-        // A handler binding installs a whole block: the dispatch wrapper may
-        // route any of the effect's operations to it.
-        for (use_id, impl_def) in types.handler_impl_blocks() {
-            edges
-                .entry(use_id)
-                .or_default()
-                .extend(defs.members(impl_def).iter().map(|&m| defs.ast_id(m)));
-        }
-    }
-    edges
 }
 
 /// What no edge can reach because the compiler names it after `liveness`
@@ -3008,7 +2951,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
                     .functions
                     .entry(module_source.clone())
                     .or_default()
-                    .insert(name.clone());
+                    .insert(name.clone(), item.casts_primitive().map(Head::Primitive));
             }
             _ => {}
         }
@@ -3026,7 +2969,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
         {
             named
                 .synthesis_dispatched_impls
-                .insert(defs.ast_id(*impl_def));
+                .insert(defs.ast_id(*impl_def), Head::of_target(&header.target));
         }
     }
     named
@@ -3034,14 +2977,14 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
 
 /// Which impl methods one method stands for, where only monomorphization can
 /// say which block a call reaches. See the WEP's Liveness section.
-fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::AstId>> {
+fn trait_method_impls(tysys: &TypeSystem) -> TraitMethodImpls {
     let defs = tysys.resolutions.defs();
-    let mut stands_for: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let mut edge = |from: DefId, to: DefId| {
+    let mut stands_for = TraitMethodImpls::default();
+    let mut edge = |from: DefId, to: DefId, block: &ImplHeader| {
         stands_for
             .entry(defs.ast_id(from))
             .or_default()
-            .insert(defs.ast_id(to));
+            .insert(defs.ast_id(to), Head::of_target(&block.target));
     };
     let mut by_trait: IndexMap<DefId, Vec<&ImplHeader>> = IndexMap::default();
     for header in tysys.trait_env.impl_headers.values() {
@@ -3052,7 +2995,7 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         // monomorphization, so the trait's method stands for every impl's.
         for method in &header.methods {
             if let Some(declared) = method.answers {
-                edge(declared, method.def);
+                edge(declared, method.def, header);
             }
         }
         by_trait.entry(trait_).or_default().push(header);
@@ -3078,7 +3021,7 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
                     else {
                         continue;
                     };
-                    edge(method.def, yields_to.def);
+                    edge(method.def, yields_to.def, specific);
                 }
             }
         }

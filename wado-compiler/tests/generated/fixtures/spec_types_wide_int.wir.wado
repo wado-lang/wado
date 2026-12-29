@@ -143,9 +143,9 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(60)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(61)
+type "functype//core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]" = fn(u64, ref "core:prelude/string.wado//String");  // TypeId(61)
 
-type "functype//core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]" = fn(u64, ref "core:prelude/string.wado//String");  // TypeId(62)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(62)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(63)
 
@@ -650,7 +650,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:569"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -853,13 +853,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start, other.repr, 0, 1);
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(self, is_negative) {
-    if is_negative {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), 45);
-    } else {
-    }
-}
-
 fn "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"(self, f) {
     let digit_count_2: i32;
     let offset_3: i32;
@@ -867,6 +860,13 @@ fn "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]$specialized0$sro
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(f, 0);
     offset_3 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(f, digit_count_2);
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, offset_3, self, digit_count_2);
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(self, is_negative) {
+    if is_negative {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), 45);
+    } else {
+    }
 }
 
 export fn "./spec_types_wide_int.wado/$cm_export__$test_0_operators" as "$test_0_operators"

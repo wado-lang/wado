@@ -93,12 +93,13 @@ theorem extend_eq (fmt : Fmt) (bytes : Lin) (P s : Nat) (out : ByteArray) (F : N
 
 /-- How `decode_body` leaves: as `decode_blocks` does, with the member's
 checksum and size past its last block. -/
-def BodyDone (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx : Nat) (pre : ByteArray)
-    (E : List (Nat × Nat)) (R : Zlib.Result Unit) : RU × IS → Mem → Prop
+def BodyDone (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx w : Nat) (pre : ByteArray)
+    (E : List (Nat × Nat)) (R : Zlib.Result Unit) (run0 : Run) : RU × IS → Mem → Prop
   | (.Err e, z'), mem => ErrOk R s mx e ∧ ∃ st o' blk lb bytes out ck tot,
       z' = { withB z st o' blk lb with checksum := ck, total := tot } ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + out.size) ∧
-      OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem
+      OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem ∧
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem)
   | (.Ok, z'), mem => ∃ st pos b out bytes, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧ Base st data a Q ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = { withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + out.size)) .None true with
@@ -120,7 +121,7 @@ theorem decode_body_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) 
     (htot : z.total = 0) (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::decode_body» z input)
       (OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes .empty)
-      (BodyDone data a Pi mi Q z o base s mx pre E R) := by
+      (BodyDone data a Pi mi Q z o base s mx w pre E R (restFrom data w ⟨pos, .empty⟩)) := by
   have hmx := L.oq.hmx
   simp only [«core:deflate/core:deflate/InflateStream::decode_body»]
   refine Reaches.bind (decode_blocks_runs L R hc z hst (by rw [hout]; simp) hblk hB hf hlo hb (by simpa using hs)
@@ -136,14 +137,22 @@ theorem decode_body_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) 
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
     refine ⟨_, _, rfl, st', pos', b', out', bytes', hRo, hs', hB', hf', hlo', hb', ?_, hO⟩
     simp only [withB, outWith, htot, cast_i32_u32 _ (show out'.size < 2 ^ 31 by omega), UInt32.zero_add]
-  · obtain ⟨he, st', o', blk, lb, bytes', out', rfl, hc', hm', rfl, hO⟩ := hD
+  · obtain ⟨he, st', o', blk, lb, bytes', out', rfl, hc', hm', rfl, hO, hS⟩ := hD
     obtain ⟨P, B, cap, hp, -, hcap, hcB, hB31, -, -, -, hH⟩ := id hO
     have hlen : Int32.ofNat (s + out'.size) - Int32.ofNat s = Int32.ofNat out'.size := by
       rw [i32_sub _ _ (by omega), Nat.add_sub_cancel_left]
     have hx := extend_eq z.format bytes' P s out' F (by rw [hp]) (by omega) (by omega) (by omega) mem hH
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
+<<<<<<< HEAD
     exact ⟨_, _, rfl, he, st', _, blk, lb, bytes', out', _, _, rfl, hc', hm', rfl, hO⟩
+||||||| 8137d8d67e6
+    exact ⟨_, _, rfl, he, st', _, blk, lb, bytes', out', _, _, rfl, hc', hm', rfl,
+      OutG.recells (fun _ _ h => h) hO c⟩
+=======
+    exact ⟨_, _, rfl, he, st', _, blk, lb, bytes', out', _, _, rfl, hc', hm', rfl,
+      OutG.recells (fun _ _ h => h) hO c, fun h => (hS h).recells c⟩
+>>>>>>> origin/main
 
 end
 
@@ -475,7 +484,9 @@ theorem decode_whole_raw (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F p
     simp only [startAt, fr.hst, seekIn_zero]; exact seek_start st data t fr.hhold fr.hbits fr.hB.he
   refine loopN_step' (by omega)
     (S' := fun s' mem => ∃ z', s' = ({ z' with part := if z'.format == .Raw then .End else .Trailer }, default) ∧
-      BodyDone data 0 Pi mi Q (startAt z t data.size) o base s mx pre E (inflateRun data t) (.Ok, z') mem) ?_ ?_
+      BodyDone data 0 Pi mi Q (startAt z t data.size) o base s mx 32768 pre E (inflateRun data t)
+        (restFrom data 32768 ⟨t * 8, .empty⟩)
+        (.Ok, z') mem) ?_ ?_
   · rw [parts_body input (startAt z t data.size) default hpart]
     refine Reaches.bind (decode_body_runs L (inflateRun data t) hc (startAt z t data.size) hst fr.hout fr.hblk fr.hB
       ⟨hds, by omega, by omega, by omega⟩ (Nat.zero_le _) (by decide) hs rfl (by simp [startAt, fr.hck, fr.hfmt])
@@ -484,7 +495,7 @@ theorem decode_whole_raw (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F p
     rcases r with _ | e
     · exact ⟨_, mem, rfl, z', rfl, hD⟩
     · refine ⟨_, mem, rfl, ?_⟩
-      obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO⟩ := hD
+      obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO, -⟩ := hD
       refine ⟨rfl, ?_⟩
       have hp' : (withB (startAt z t data.size) st' (outWith o bytes' (s + out'.size)) blk lb).part = .Body := hpart
       dsimp only
@@ -821,12 +832,6 @@ section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx Lc F : Nat} {pre : ByteArray}
   {E : List (Nat × Nat)}
 
-/-- The frame around the output holds. -/
-theorem OutG.fr {base s : Nat} {pre : ByteArray} {S E : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
-    {out : ByteArray} {mem : Mem} (h : OutG base s pre S E Fr bytes out mem) : Fr mem := by
-  obtain ⟨_, _, _, -, -, -, -, -, -, -, ⟨-, -, -, hF, -⟩, -⟩ := h
-  exact hF
-
 /-- The loop's frame, with the window a zlib header declares. -/
 theorem loop_withWin {a : Nat} (L : Loop input data a Pi mi Q o base s mx Lc 32768 F pre) {w : Nat}
     (hw : w ≤ 32768) : Loop input data a Pi mi Q (withWin o (Int32.ofNat w)) base s mx Lc w F pre :=
@@ -894,7 +899,9 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
       refine loopN_step' (by omega) (S' := fun s' mem => ∃ z', s' = ({ z' with
           part := if z'.format == .Raw then .End else .Trailer }, default) ∧
         BodyDone data 0 Pi mi Q { zlibOpened (startAt z t data.size) w with part := .Body }
-          (withWin o (Int32.ofNat w)) base s mx pre E (inflateRun data (t + 2) w) (.Ok, z') mem) ?_ ?_
+          (withWin o (Int32.ofNat w)) base s mx w pre E (inflateRun data (t + 2) w)
+          (restFrom data w ⟨(t + 2) * 8, .empty⟩)
+          (.Ok, z') mem) ?_ ?_
       · rw [parts_body input _ default rfl]
         refine Reaches.bind (decode_body_runs L' (inflateRun data (t + 2) w) hc _ hst1
           (by simp only [zlibOpened, startAt, fr.hout]; rfl) fr.hblk fr.hB ⟨hds, by omega, by omega, by omega⟩
@@ -903,7 +910,7 @@ theorem decode_whole_zlib (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         rcases r with _ | e
         · exact ⟨_, mem, rfl, z', rfl, hD⟩
         · refine ⟨_, mem, rfl, ?_⟩
-          obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO⟩ := hD
+          obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO, -⟩ := hD
           refine ⟨rfl, ?_⟩
           dsimp only
           refine ⟨fun _ => ⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun e' he' =>

@@ -946,7 +946,6 @@ fn build_dispatch_wrapper_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Dispatcher { slot: plan.slot },
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

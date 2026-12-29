@@ -821,7 +821,7 @@ impl Translator<'_> {
             allocator_tag: func.allocator_tag.clone(),
             kind: convert_function_kind(&func.kind),
             scalarized_from: None,
-            return_abi: convert_return_abi(&func.return_abi),
+            return_abi: nir::ReturnAbi::Single,
         }
     }
 
@@ -3049,12 +3049,7 @@ impl FunctionTranslator<'_, '_> {
         self.base
             .struct_fields_map
             .get(&(string_head, Vec::new()))
-            .and_then(|fields| {
-                fields
-                    .iter()
-                    .find(|f| f.name == SeqField::Backing.field_name())
-            })
-            .map(|f| f.type_id)
+            .map(|fields| fields[SeqField::Backing.index() as usize].type_id)
             .expect("String struct (repr field) is always loaded")
     }
 
@@ -3523,19 +3518,6 @@ fn convert_inline_hint(hint: tir::InlineHint) -> nir::InlineHint {
         tir::InlineHint::Hint => nir::InlineHint::Hint,
         tir::InlineHint::Always => nir::InlineHint::Always,
         tir::InlineHint::Never => nir::InlineHint::Never,
-    }
-}
-
-fn convert_return_abi(abi: &tir::ReturnAbi) -> nir::ReturnAbi {
-    match abi {
-        tir::ReturnAbi::Single => nir::ReturnAbi::Single,
-        tir::ReturnAbi::MultiValue {
-            result_types,
-            field_names,
-        } => nir::ReturnAbi::MultiValue {
-            result_types: result_types.clone(),
-            field_names: field_names.clone(),
-        },
     }
 }
 

@@ -10,8 +10,8 @@ use { Benchmark } from "core:benchmark";
 use { measure } from "core:fuel";
 use { generate_from_g4, PredictionMode } from "wado-lang:gale/src/generate.wado";
 
-global RUST_LEXER: String = #include_str("../../package-gale-rust/assets/grammar/RustLexer.g4");
-global RUST_PARSER: String = #include_str("../../package-gale-rust/assets/grammar/RustParser.g4");
+global RUST_LEXER: String = #include_str("wado-lang:gale-rust/assets/grammar/RustLexer.g4");
+global RUST_PARSER: String = #include_str("wado-lang:gale-rust/assets/grammar/RustParser.g4");
 
 fn gen(inputs: &List<[String, String]>) -> i32 {
     match generate_from_g4(&inputs, PredictionMode::Longest) {
@@ -32,15 +32,15 @@ fn gen_rust() -> i32 {
 #[workload]
 test "workload" {
     assert gen(&[
-        ["SQLite.g4", #include_str("../../package-gale/tests/grammars/SQLite.g4")],
+        ["SQLite.g4", #include_str("wado-lang:gale/tests/grammars/SQLite.g4")],
     ]) > 0;
     assert gen(&[
-        ["TypeScriptLexer.g4", #include_str("../../package-gale-typescript/assets/grammar/TypeScriptLexer.g4")],
-        ["TypeScriptParser.g4", #include_str("../../package-gale-typescript/assets/grammar/TypeScriptParser.g4")],
+        ["TypeScriptLexer.g4", #include_str("wado-lang:gale-typescript/assets/grammar/TypeScriptLexer.g4")],
+        ["TypeScriptParser.g4", #include_str("wado-lang:gale-typescript/assets/grammar/TypeScriptParser.g4")],
     ]) > 0;
     assert gen(&[
-        ["css3Lexer.g4", #include_str("../../package-gale/tests/grammars/css3Lexer.g4")],
-        ["css3Parser.g4", #include_str("../../package-gale/tests/grammars/css3Parser.g4")],
+        ["css3Lexer.g4", #include_str("wado-lang:gale/tests/grammars/css3Lexer.g4")],
+        ["css3Parser.g4", #include_str("wado-lang:gale/tests/grammars/css3Parser.g4")],
     ]) > 0;
 }
 

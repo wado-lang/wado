@@ -1,5 +1,7 @@
 //! An image as every format decodes to it, and how the formats store numbers.
 
+use { stopped } from "../host_node.wado";
+
 /// More pixels than an image has, so a header that states more is damaged. The
 /// bytes of this many still count within an i32 at 8 a pixel, the most a format
 /// stores.
@@ -55,7 +57,7 @@ impl Raster {
 
 /// End the run over an image of the kind `kind` names.
 internal fn undecoded(kind: String) -> ! {
-    panic(`the image is ${kind}, which Loam does not decode yet`);
+    stopped(`the image is ${kind}, which Loam does not decode yet`);
 }
 
 /// `value`, of `0..=most`, as a sample of 8 bits. The PNG specification gives

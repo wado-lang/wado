@@ -9,7 +9,6 @@ use crate::compiler_item::CompilerItem;
 use crate::format_spec::{self, FormatKind};
 use crate::synthesis::template::interpolation_dispatch_type;
 use crate::tir::{ResolvedType, TypeId};
-use crate::token::Span;
 
 use super::Elaborator;
 use super::types::{FunctionContext, LendTaken, TypeError};
@@ -36,7 +35,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         let parts = self.resolve_template_parts(template, ctx, HoleUse::Rendered);
         for ((ty, spec), expr) in parts.holes.iter().zip(template.interpolations()) {
-            self.check_hole_format_trait(*ty, spec.as_deref(), expr.span());
+            self.check_hole_format_trait(*ty, spec.as_deref(), expr);
         }
         self.get_string_struct_type()
     }
@@ -71,18 +70,21 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         hole_type: TypeId,
         spec: Option<&str>,
-        span: Span,
+        hole: &ast::Expr,
     ) {
+        let span = hole.span();
         // A malformed spec is the parser's to report.
         let kind = match spec.map(format_spec::parse) {
             None => FormatKind::Display,
             Some(Ok(spec)) => spec.kind,
             Some(Err(_)) => return,
         };
+        let item = kind.trait_item();
+        let method = (self.tysys.type_table.borrow().compiler_items()).trait_method_def(item);
+        self.sem.types.body.hole_formats.insert(hole.id(), method);
         if kind == FormatKind::Inspect {
             return;
         }
-        let item = kind.trait_item();
         let receiver = interpolation_dispatch_type(
             hole_type,
             kind,

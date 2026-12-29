@@ -24,7 +24,8 @@ pub(super) const MAX_PER_CASE_RESULT_FIELDS: usize = 8;
 pub(super) struct VariantLayout {
     /// Field types of the result vector (`[i32, payload_types...]`).
     pub(super) field_types: Vec<WirType>,
-    /// Field names (`["discriminant", "payload_0" | "caseN_payload_M", ...]`).
+    /// What names the local each field is bound to
+    /// (`["discriminant", "payload_0" | "caseN_payload_M", ...]`).
     pub(super) field_names: Vec<String>,
     /// Per-case slot layout.
     pub(super) variant_info: VariantSroaInfo,
@@ -43,6 +44,17 @@ pub(super) struct VariantSroaInfo {
     /// within the payload portion (after the discriminant) for that case's payloads.
     /// `None` means this case uses shared (homogeneous) layout.
     pub(super) case_slot_offsets: Option<Vec<usize>>,
+}
+
+impl VariantSroaInfo {
+    /// Where the result vector holds payload `payload` of the case `case`.
+    pub(super) fn payload_slot(&self, case: usize, payload: usize) -> usize {
+        let offset = self
+            .case_slot_offsets
+            .as_ref()
+            .map_or(0, |offsets| offsets[case]);
+        1 + offset + payload
+    }
 }
 
 /// Returns true if a `WirType` is a valid Wasm value type for multi-value returns.
@@ -196,7 +208,7 @@ pub(super) fn pad_variant_fields(
     result_types: &[WirType],
     case_type_idx: u32,
 ) -> Vec<WirInstr> {
-    if let Some(ref offsets) = vi.case_slot_offsets {
+    if vi.case_slot_offsets.is_some() {
         // Per-case slot layout: each case has dedicated payload slots.
         // Find which case this is by matching case_type_idx.
         let disc_expr = fields[0].clone();
@@ -220,14 +232,10 @@ pub(super) fn pad_variant_fields(
 
         // Place this case's payloads in their dedicated slots
         if let Some(ci) = case_idx {
-            let offset = offsets[ci];
             for (pi, payload) in payload_exprs.into_iter().enumerate() {
-                let payload = if matches!(payload, WirInstr::Nop) {
-                    result_types[1 + offset + pi].default_value()
-                } else {
-                    payload
-                };
-                result[1 + offset + pi] = payload;
+                if !matches!(payload, WirInstr::Nop) {
+                    result[vi.payload_slot(ci, pi)] = payload;
+                }
             }
         }
         // else: unit case (no payloads), all defaults are correct

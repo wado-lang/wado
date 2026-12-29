@@ -1508,6 +1508,100 @@ impl OperatorCase for Fp4WeightDefaultBlockCase {
     }
 }
 
+use GatherBlocksOfThreeAxesGraph from "../GatherBlocksOfThreeAxes.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatherBlocksOfThreeAxesCase {
+}
+
+impl OperatorCase for GatherBlocksOfThreeAxesCase {
+    fn oracle() -> String {
+        return #include_str("../GatherBlocksOfThreeAxes.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatherBlocksOfThreeAxesGraph::Model::new(
+            GatherBlocksOfThreeAxesGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GatherBlocksOfThreeAxesGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatherBlocksOfThreeAxesGraph::Params::embedded(cpu);
+        let output = GatherBlocksOfThreeAxesGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatherBlocksOfFourAxesGraph from "../GatherBlocksOfFourAxes.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatherBlocksOfFourAxesCase {
+}
+
+impl OperatorCase for GatherBlocksOfFourAxesCase {
+    fn oracle() -> String {
+        return #include_str("../GatherBlocksOfFourAxes.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatherBlocksOfFourAxesGraph::Model::new(GatherBlocksOfFourAxesGraph::Params::embedded(backend));
+        return Computed::floats(GatherBlocksOfFourAxesGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatherBlocksOfFourAxesGraph::Params::embedded(cpu);
+        let output = GatherBlocksOfFourAxesGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GatherBlocksOfHalfScalesGraph from "../GatherBlocksOfHalfScales.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GatherBlocksOfHalfScalesCase {
+}
+
+impl OperatorCase for GatherBlocksOfHalfScalesCase {
+    fn oracle() -> String {
+        return #include_str("../GatherBlocksOfHalfScales.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GatherBlocksOfHalfScalesGraph::Model::new(GatherBlocksOfHalfScalesGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GatherBlocksOfHalfScalesGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GatherBlocksOfHalfScalesGraph::Params::embedded(cpu);
+        let output = GatherBlocksOfHalfScalesGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use MoEGraph from "../MoE.onnx"
     with {
         type: "onnx",

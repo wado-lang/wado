@@ -130,3 +130,12 @@ test "MatMulNBits by a weight of no element gives its bias" {
     agrees_on_cpu::<cases::NBitsOmittedCase>();
     agrees_on_cpu::<cases::NBitsOmittedBiasCase>();
 }
+
+test "GatherBlockQuantized of a table of more than two axes takes the rows of each entry" {
+    agrees_on_cpu::<cases::GatherBlocksOfThreeAxesCase>();
+    agrees_on_cpu::<cases::GatherBlocksOfFourAxesCase>();
+}
+
+test "GatherBlockQuantized gives halves by scales of halves" {
+    agrees_on_cpu::<cases::GatherBlocksOfHalfScalesCase>();
+}

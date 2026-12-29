@@ -117,6 +117,62 @@ internal fn torch_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
+/// `GatherBlockQuantized` of a table of more than two axes, as the kernel takes
+/// one of two: each of its first axis's entries is as many rows as the axes
+/// before the last make, and an index names them all.
+internal fn gather_block_quantized(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let rank = decomposed.extents_of(0)?.len();
+    let gathered = decomposed.axis_attr("gather_axis", rank)?;
+    let along = decomposed.axis_attr("quantize_axis", rank)?;
+    let last = rank - 1;
+    // "For uint8 data, the `gather_axis` must be 0", and "`gather_axis` and
+    // `quantize_axis` must differ". onnxruntime takes the last axis alone.
+    if gathered != 0 || along != last || last == 0 {
+        return Result::Err(
+            `${node.site()}: a table of bytes is gathered along its first axis and quantized along its last of two or more, not along ${gathered} and ${along} of ${rank}`,
+        );
+    }
+    let mut within: List<i64> = [];
+    for let axis of 1..<last {
+        within.push(decomposed.known_extent(0, axis)?);
+    }
+    let each = within.into_iter().fold(1 as i64, &|all, n| all * n);
+    let entries = decomposed.known_extent(0, 0)?;
+    let mut operands = node.inputs;
+    for let index of [0, 2, 3] as List<i32> {
+        if !node.has_operand(index) {
+            continue;
+        }
+        decomposed.ranked(index, rank)?;
+        for let axis of 0..<last {
+            decomposed.fitted([index, axis], [0, axis], _::Equal)?;
+        }
+        let row = body.extents(&node.inputs[index], last as i64, null);
+        operands[index] = body.shaped(&node.inputs[index], [body.ints([entries * each]), row]);
+    }
+
+    let given = decomposed.indices(body)?;
+    let count = body.whole(entries);
+    let place = body.from_start(&given, &count);
+    // One past the entries names rows past the table's, which read zeros too.
+    let is_held = body.binary(_::Equal, &place, &body.held_within(&place, &count));
+    let entry = body.node(_::Where, [is_held, place, count], []);
+    let first = body.binary(_::Mul, &body.binary(_::Unsqueeze, &entry, &body.ints([-1])), &body.whole(each));
+    operands[1] = body.binary(_::Add, &first, &body.counted_to(0, &body.ints([each])));
+    let rows = body.node(_::ComMicrosoftGatherBlockQuantized, operands, [
+        int_holder("bits", decomposed.int_attr("bits")?),
+        int_holder("block_size", decomposed.int_attr("block_size")?),
+    ]);
+    let y = body.shaped(&rows, [
+        body.unary(_::Shape, &given),
+        body.ints(within),
+        body.extents(&rows, -1, null),
+    ]);
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
 /// `ScatterElements`, and the `Scatter` before it: "the target coordinate is
 /// the entry's coordinate with the coordinate along `axis` replaced by the
 /// corresponding value in `indices`", each a position in the data flattened.

@@ -20,6 +20,10 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     let start = [("decoder_start_token_id", i(2))];
     add("BeamSearchEncoded", plain.asked("", &[], &start, 0));
     add("BeamSearchEncodedScores", plain.asked("", &[], &start, 1));
+    add(
+        "BeamSearchEncodedEveryScore",
+        plain.asked("", &[], &start, 2),
+    );
     add("BeamSearchEncodedStates", shown.asked("", &[], &start, 1));
     add("BeamSearchEncodedApart", apart.asked("", &[], &start, 1));
     let mask = ("open", whole(&[2, 3], &[1, 1, 0, 1, 0, 1]));
@@ -43,6 +47,10 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
         plain.asked("_ _ _ _ starts", &[starts], &[], 0),
     );
     add("WhisperBeamSearchCool", plain.asked(rest, &held, &start, 1));
+    add(
+        "WhisperBeamSearchCoolEveryScore",
+        plain.asked(rest, &held, &start, 2),
+    );
 }
 
 /// An encoder and a decoder of two layers of one head. Of the first layer the

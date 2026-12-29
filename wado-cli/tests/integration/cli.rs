@@ -1335,7 +1335,7 @@ fn test_a_file_outside_the_package_is_another_package() {
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(
         other.join("wado.toml"),
-        "[package]\nname = \"other\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\n",
+        "[package]\nname = \"other\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\nlib = \"o.wado\"\n",
     )
     .unwrap();
     std::fs::write(
@@ -1363,13 +1363,15 @@ fn test_a_file_outside_the_package_is_another_package() {
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
         app.join("wado.toml"),
-        "[package]\nname = \"app\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n",
+        "[package]\nname = \"app\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n\n\
+         [dependencies]\n\"wado:other\" = { path = \"../other\" }\n\
+         \"lib:loose\" = { path = \"../loose/s.wado\" }\n",
     )
     .unwrap();
     std::fs::write(
         app.join("lib.wado"),
-        "use { o } from \"../other/o.wado\";\n\
-         use { s } from \"../loose/s.wado\";\n\
+        "use { o } from \"wado:other\";\n\
+         use { s } from \"lib:loose\";\n\
          pub fn api() -> i32 { return o() + s(); }\n",
     )
     .unwrap();
@@ -1386,7 +1388,7 @@ fn test_a_file_outside_the_package_is_another_package() {
 
     std::fs::write(
         app.join("lib.wado"),
-        "use { o_internal } from \"../other/o.wado\";\n\
+        "use { o_internal } from \"wado:other\";\n\
          pub fn api() -> i32 { return o_internal(); }\n",
     )
     .unwrap();
@@ -1417,24 +1419,16 @@ fn test_a_relative_import_into_a_path_dependency_is_the_dependency() {
         "pub struct P { pub x: i32 }\npub fn make() -> P { return P { x: 1 }; }\n",
     )
     .unwrap();
-    let app = tmp.path().join("app");
-    std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-         [dependencies]\n\"lib:other\" = { path = \"../other\" }\n",
-    )
-    .unwrap();
-    std::fs::write(
-        app.join("main.wado"),
-        "use { P } from \"lib:other\";\n\
-         use { make } from \"../other/o.wado\";\n\
+        tmp.path().join("main.wado"),
+        "use { P } from \"lib:other\" with { path: \"./other\" };\n\
+         use { make } from \"./other/o.wado\";\n\
          export fn run() { let p: P = make(); assert p.x == 1; }\n",
     )
     .unwrap();
 
     wado()
-        .current_dir(&app)
+        .current_dir(tmp.path())
         .args(["check", "main.wado"])
         .assert()
         .success();
@@ -1452,7 +1446,7 @@ fn test_modules_in_no_package_share_one_scope() {
     )
     .unwrap();
     let ws = tmp.path().join("ws");
-    for dir in ["script", "lib", "app", "pkg"] {
+    for dir in ["script", "lib", "pkg"] {
         std::fs::create_dir_all(ws.join(dir)).unwrap();
     }
     std::fs::write(
@@ -1470,31 +1464,22 @@ fn test_modules_in_no_package_share_one_scope() {
         "use { x } from \"../lib/x.wado\";\npub fn s() -> i32 { return x(); }\n",
     )
     .unwrap();
-    for package in ["app", "pkg"] {
-        std::fs::write(
-            ws.join(package).join("wado.toml"),
-            format!("[package]\nname = \"{package}\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\n"),
-        )
-        .unwrap();
-    }
+    std::fs::write(
+        ws.join("pkg/wado.toml"),
+        "[package]\nname = \"pkg\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
     std::fs::write(
         ws.join("pkg/p.wado"),
         "internal fn p() -> i32 { return 2; }\n",
     )
     .unwrap();
-    std::fs::write(
-        ws.join("app/lib.wado"),
-        "use { s } from \"../script/s.wado\";\npub fn api() -> i32 { return s(); }\n",
-    )
-    .unwrap();
 
-    for (dir, file) in [("script", "s.wado"), ("app", "lib.wado")] {
-        wado()
-            .current_dir(ws.join(dir))
-            .args(["check", file])
-            .assert()
-            .success();
-    }
+    wado()
+        .current_dir(ws.join("script"))
+        .args(["check", "s.wado"])
+        .assert()
+        .success();
 
     std::fs::write(
         ws.join("script/s.wado"),
@@ -1569,42 +1554,6 @@ fn test_check_counts_a_re_exported_trait_default_body_as_used() {
 
     wado()
         .current_dir(dir)
-        .arg("check")
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("never used").not());
-}
-
-/// A file outside the package may import back into it, and what it calls there
-/// is used.
-#[test]
-fn test_check_counts_a_call_from_outside_the_package_as_used() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().join("pkg");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("wado.toml"),
-        "[package]\nname = \"pkg\"\nnamespace = \"wado\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("lib.wado"),
-        "use { go } from \"../shared.wado\";\npub fn api() -> i32 { return go(); }\n",
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("helper.wado"),
-        "pub fn helper() -> i32 { return 1; }\n",
-    )
-    .unwrap();
-    std::fs::write(
-        tmp.path().join("shared.wado"),
-        "use { helper } from \"./pkg/helper.wado\";\npub fn go() -> i32 { return helper(); }\n",
-    )
-    .unwrap();
-
-    wado()
-        .current_dir(&dir)
         .arg("check")
         .assert()
         .success()
@@ -2415,11 +2364,6 @@ fn test_test_reruns_a_passed_file_once_a_package_boundary_moves() {
     let app = tmp.path().join("app");
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
-    )
-    .unwrap();
-    std::fs::write(
         app.join("a_test.wado"),
         "use { o } from \"../other/o.wado\";\n\ntest \"one\" {\n    assert o() == 1;\n}\n",
     )
@@ -2463,11 +2407,6 @@ fn test_a_package_root_is_found_where_the_module_path_names() {
     std::fs::write(
         work.join("other/p.wado"),
         "internal fn base() -> i32 { return 1; }\n",
-    )
-    .unwrap();
-    std::fs::write(
-        pkgs.join("app/wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
     std::fs::write(

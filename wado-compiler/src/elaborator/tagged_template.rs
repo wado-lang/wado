@@ -91,7 +91,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 // An inadmissible hole's own error says what the trait check
                 // would say again.
                 if self.hole_type_admissible(ty, expr.span()) {
-                    self.check_hole_format_trait(ty, spec.as_deref(), expr.span());
+                    self.check_hole_format_trait(ty, spec.as_deref(), expr);
                 } else {
                     sound = false;
                 }

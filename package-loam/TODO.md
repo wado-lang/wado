@@ -167,7 +167,8 @@ beside the roadmap and holds no item up.
      only where a `total_sequence_length` that the build knows, symbolic or not,
      tells it from a cache that grows. The run stops at any other buffer.
    - `DynamicSparseAttention`, without the validation of `committed_length` and
-     `validation_status`. The documentation states no default for
+     `validation_status`, of which the documentation says neither what the
+     length is held to nor which error each code is. It states no default for
      `qk_norm_epsilon`, `attention_mode` or `selected_kv_source`, so a node that
      reads one gives it.
    - `PagedAttention`, without a cache of a 4- or 8-bit float, and
@@ -181,15 +182,17 @@ beside the roadmap and holds no item up.
      too, so their memory grows with the product of the two.
    - `SparseAttentionIndexer` and `PackedSparseAttentionIndexer`, only under the
      policy `qsa`: of `csa` the documentation does not say at which position a
-     compressed entry turns. The packed one, without its IndexShare interface.
+     compressed entry turns. The packed one, without its IndexShare interface, of
+     which it does not say what a refused request selects or captures on reuse.
    - `PackedMultiHeadAttention`, without a bias beside a packed query.
    - `Tokenizer`, of no string: the documentation gives `[0]` tokens of the
      shape `[0]`, a rank less than any other output, and Loam `[0, 0]`.
    - `GemmFloat8`, only of floats, since no tensor of Loam holds a float 8, with
      its `dtype` given, and without its `GELU`: the documentation says neither
      what an absent `dtype` means nor which of the two forms that is.
-   - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
-     quantized along its columns.
+   - `GatherBlockQuantized`, over a table of bytes alone, quantized along its last
+     axis: no tensor of Loam holds 4 bits or a small float, and onnxruntime
+     quantizes a table of bytes along no other axis.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `QMoE`, without a weight of 4- or 8-bit floats, a prepacked one, a sparse
@@ -235,8 +238,8 @@ beside the roadmap and holds no item up.
      runs it. The host runs the loop over the tokens of this and of the searches
      below, so the cache of each layer crosses to the device and back for each
      token.
-   - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor` and
-     without the output `scores`, the scores of every step. A decoder behind an
+   - `BeamSearch` and `WhisperBeamSearch`, only without a `logits_processor`, whose
+     values but 0 the documentation does not state. A decoder behind an
      encoder must read one token at a time, and one of `WhisperBeamSearch` not
      the encoder's last states: onnxruntime gives it zeros.
      `WhisperBeamSearch` is lowered only without an `attention_mask`, without

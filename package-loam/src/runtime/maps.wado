@@ -2,6 +2,7 @@
 //! device holds.
 
 use { HashMap } from "core:collections";
+use { stopped } from "./host_node.wado";
 use { Tensor } from "./tensor.wado";
 
 /// A map from `keys` to the columns of each row of `x`, or of its one row. The
@@ -9,7 +10,7 @@ use { Tensor } from "./tensor.wado";
 pub fn rows_zipped<K: Hash + Eq, In>(x: &Tensor<f32, In>, keys: List<K>) -> List<HashMap<K, f32>> {
     let columns = x.extents[x.extents.len() - 1];
     if columns != keys.len() {
-        panic(`rows of ${columns} columns are zipped with ${keys.len()} keys`);
+        stopped(`rows of ${columns} columns are zipped with ${keys.len()} keys`);
     }
     let rows = if x.extents.len() == 1 { 1 } else { x.extents[0] };
     let mut maps: List<HashMap<K, f32>> = [];
@@ -52,7 +53,13 @@ impl CastValue for f32 {
 
     fn of_text(v: &String) -> f32 {
         let Ok(number) = f32::from_str(v) else {
+<<<<<<< HEAD
             panic(`the value ${v} of a map is no number`);
+||||||| 8137d8d67e6
+            panic(`the value ${*v} of a map is no number`);
+=======
+            stopped(`the value ${*v} of a map is no number`);
+>>>>>>> origin/main
         };
         return number;
     }
@@ -69,7 +76,13 @@ impl CastValue for i64 {
 
     fn of_text(v: &String) -> i64 {
         let Ok(number) = i64::from_str(v) else {
+<<<<<<< HEAD
             panic(`the value ${v} of a map is no integer`);
+||||||| 8137d8d67e6
+            panic(`the value ${*v} of a map is no integer`);
+=======
+            stopped(`the value ${*v} of a map is no integer`);
+>>>>>>> origin/main
         };
         return number;
     }
@@ -121,7 +134,7 @@ pub fn map_placed<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>, length: i
     let mut data = List::<T>::filled(length, T::missing());
     for let [key, value] of x.entries() {
         if key < 0 {
-            panic(`the key ${key} of a map is no place in its row`);
+            stopped(`the key ${key} of a map is no place in its row`);
         }
         if key < length as i64 {
             data[key as i32] = value.cast_value::<T>();

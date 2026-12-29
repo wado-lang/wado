@@ -503,6 +503,124 @@ impl OperatorCase for BeamSearchScoresCase {
     }
 }
 
+use BeamSearchEveryScoreGraph from "../BeamSearchEveryScore.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEveryScoreCase {
+}
+
+impl OperatorCase for BeamSearchEveryScoreCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEveryScore.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEveryScoreGraph::Model::new(BeamSearchEveryScoreGraph::Params::embedded(backend));
+        return Computed::floats(BeamSearchEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEveryScoreCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEveryScoreEarlyGraph from "../BeamSearchEveryScoreEarly.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEveryScoreEarlyCase {
+}
+
+impl OperatorCase for BeamSearchEveryScoreEarlyCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEveryScoreEarly.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEveryScoreEarlyGraph::Model::new(BeamSearchEveryScoreEarlyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BeamSearchEveryScoreEarlyGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEveryScoreEarlyCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEveryScoreShortGraph from "../BeamSearchEveryScoreShort.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEveryScoreShortCase {
+}
+
+impl OperatorCase for BeamSearchEveryScoreShortCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEveryScoreShort.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEveryScoreShortGraph::Model::new(BeamSearchEveryScoreShortGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BeamSearchEveryScoreShortGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEveryScoreShortCase::computed(cpu, inputs);
+    }
+}
+
+use BeamSearchEveryScoreStoppedGraph from "../BeamSearchEveryScoreStopped.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEveryScoreStoppedCase {
+}
+
+impl OperatorCase for BeamSearchEveryScoreStoppedCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEveryScoreStopped.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEveryScoreStoppedGraph::Model::new(BeamSearchEveryScoreStoppedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BeamSearchEveryScoreStoppedGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEveryScoreStoppedCase::computed(cpu, inputs);
+    }
+}
+
 use BeamSearchLongGraph from "../BeamSearchLong.onnx"
     with {
         type: "onnx",
@@ -931,6 +1049,36 @@ impl OperatorCase for BeamSearchEncodedScoresCase {
     }
 }
 
+use BeamSearchEncodedEveryScoreGraph from "../BeamSearchEncodedEveryScore.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct BeamSearchEncodedEveryScoreCase {
+}
+
+impl OperatorCase for BeamSearchEncodedEveryScoreCase {
+    fn oracle() -> String {
+        return #include_str("../BeamSearchEncodedEveryScore.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = BeamSearchEncodedEveryScoreGraph::Model::new(BeamSearchEncodedEveryScoreGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(BeamSearchEncodedEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return BeamSearchEncodedEveryScoreCase::computed(cpu, inputs);
+    }
+}
+
 use BeamSearchEncodedStatesGraph from "../BeamSearchEncodedStates.onnx"
     with {
         type: "onnx",
@@ -1106,5 +1254,35 @@ impl OperatorCase for WhisperBeamSearchCoolCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return WhisperBeamSearchCoolCase::computed(&mut cpu, &inputs);
+    }
+}
+
+use WhisperBeamSearchCoolEveryScoreGraph from "../WhisperBeamSearchCoolEveryScore.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct WhisperBeamSearchCoolEveryScoreCase {
+}
+
+impl OperatorCase for WhisperBeamSearchCoolEveryScoreCase {
+    fn oracle() -> String {
+        return #include_str("../WhisperBeamSearchCoolEveryScore.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = WhisperBeamSearchCoolEveryScoreGraph::Model::new(
+            WhisperBeamSearchCoolEveryScoreGraph::Params::embedded(backend),
+        );
+        return Computed::floats(WhisperBeamSearchCoolEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return WhisperBeamSearchCoolEveryScoreCase::computed(cpu, inputs);
     }
 }

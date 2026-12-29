@@ -9,13 +9,13 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { Benchmark } from "core:benchmark";
 use { measure } from "core:fuel";
-use sqlite from "../../package-gale/tests/grammars/SQLite.g4"
+use sqlite from "wado-lang:gale/tests/grammars/SQLite.g4"
     with {
         generator: {
             module: "wado-lang:gale",
             options: { prediction: "longest" },
             inputs: [
-                { path: "../../package-gale/tests/grammars/SQLite.highlights.scm", type: "tree-sitter-highlights" },
+                { path: "wado-lang:gale/tests/grammars/SQLite.highlights.scm", type: "tree-sitter-highlights" },
             ],
         },
     };
@@ -27,13 +27,21 @@ test "smoke" {
 
 #[workload]
 test "workload" {
-    let html = sqlite::highlight(#include_str("../sqlite_parse/queries_sample.sql"));
+    let html = sqlite::highlight(#include_str("wado-lang:benchmark-sqlite-parse/queries_sample.sql"));
     assert html.contains("<span class=\"keyword\">SELECT</span>");
 }
 
 test "fuel" {
+<<<<<<< HEAD
     let sql = #include_str("../sqlite_parse/queries.sql");
     assert measure("gale/sqlite/highlight", &mut || sqlite::highlight(sql).len()) > 0;
+||||||| 8137d8d67e6
+    let sql = #include_str("../sqlite_parse/queries.sql");
+    assert measure("gale/sqlite/highlight", &mut || sqlite::highlight(&sql).len()) > 0;
+=======
+    let sql = #include_str("wado-lang:benchmark-sqlite-parse/queries.sql");
+    assert measure("gale/sqlite/highlight", &mut || sqlite::highlight(&sql).len()) > 0;
+>>>>>>> origin/main
 }
 
 export fn run() with (Stdout, MonotonicClock, Preopens) {
