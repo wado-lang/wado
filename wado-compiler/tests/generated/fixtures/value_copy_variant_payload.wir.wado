@@ -52,21 +52,21 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./value_copy_variant_payload.wado/$case_ref$./value_copy_variant_payload.wado/Wrapper$core:prelude/list.wado/List<i32>" = fn(ref "core:prelude//$Cell<./value_copy_variant_payload.wado/Wrapper>", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(14)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_0_option_copy_is_payload_independent" = fn();  // TypeId(14)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_0_option_copy_is_payload_independent" = fn();  // TypeId(15)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_1_variant_construction_copies_its_payload" = fn();  // TypeId(15)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_1_variant_construction_copies_its_payload" = fn();  // TypeId(16)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_2_user_variant_copy_is_payload_independent" = fn();  // TypeId(16)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_2_user_variant_copy_is_payload_independent" = fn();  // TypeId(17)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_3_user_variant_construction_copies_its_payload" = fn();  // TypeId(17)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_3_user_variant_construction_copies_its_payload" = fn();  // TypeId(18)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_4_unit_case_round_trips" = fn();  // TypeId(18)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_4_unit_case_round_trips" = fn();  // TypeId(19)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_5_result_payloads_copy_independently" = fn();  // TypeId(19)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_5_result_payloads_copy_independently" = fn();  // TypeId(20)
+type "functype//./value_copy_variant_payload.wado/$cm_export__$test_6_string_payload_copy_keeps_values_independent" = fn();  // TypeId(20)
 
-type "functype//./value_copy_variant_payload.wado/$cm_export__$test_6_string_payload_copy_keeps_values_independent" = fn();  // TypeId(21)
+type "functype//./value_copy_variant_payload.wado/$case_ref$./value_copy_variant_payload.wado/Wrapper$core:prelude/list.wado/List<i32>" = fn(ref "core:prelude//$Cell<./value_copy_variant_payload.wado/Wrapper>", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(21)
 
 type "functype//./value_copy_variant_payload.wado/$test_0_option_copy_is_payload_independent$cold0" = fn(i32);  // TypeId(22)
 
@@ -212,17 +212,6 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:./value_copy_variant_payload.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 108, 111);
-
-fn "./value_copy_variant_payload.wado/$case_ref$./value_copy_variant_payload.wado/Wrapper$core:prelude/list.wado/List<i32>"(v, index) {
-    if @unlikely(ref.is_null(v.value) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
-        ref.as_non_null(v.value);
-    } else {
-        unreachable;
-    });
-}
 
 fn "./value_copy_variant_payload.wado/$cm_export__$test_0_option_copy_is_payload_independent"() {
     let $load_1_26: i32;
@@ -383,9 +372,9 @@ fn "./value_copy_variant_payload.wado/$cm_export__$test_6_string_payload_copy_ke
             }
             i_18 = 0;
             $licm_repr_29 = v_3.repr;
-            b24: block {
-                l25: loop {
-                    break_if b24 (builtin::i64_extend_i32_s(i_18) + 3_i64) >= builtin::i64_extend_i32_s(a_end_13);
+            b22: block {
+                l23: loop {
+                    break_if b22 (builtin::i64_extend_i32_s(i_18) + 3_i64) >= builtin::i64_extend_i32_s(a_end_13);
                     if builtin::array_get_value<u8>($licm_repr_29, i_18) != builtin::array_get_value<u8>(global:./value_copy_variant_payload.wado::$const_obj_0, i_18) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
                     }
@@ -399,17 +388,17 @@ fn "./value_copy_variant_payload.wado/$cm_export__$test_6_string_payload_copy_ke
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
                     }
                     i_18 = i_18 + 1;
-                    continue l25;
+                    continue l23;
                 };
             };
-            b30: block {
-                l31: loop {
-                    break_if b30 i_18 >= a_end_13;
+            b28: block {
+                l29: loop {
+                    break_if b28 i_18 >= a_end_13;
                     if builtin::array_get_value<u8>($licm_repr_29, i_18) != builtin::array_get_value<u8>(global:./value_copy_variant_payload.wado::$const_obj_0, i_18) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
                     }
                     i_18 = i_18 + 1;
-                    continue l31;
+                    continue l29;
                 };
             };
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 1;
@@ -431,9 +420,9 @@ v: "), used: 141 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/string.wad
             }
             i_18 = 0;
             $licm_repr_29 = v_3.repr;
-            b36: block {
-                l37: loop {
-                    break_if b36 (builtin::i64_extend_i32_s(i_18) + 3_i64) >= builtin::i64_extend_i32_s(a_end_13);
+            b34: block {
+                l35: loop {
+                    break_if b34 (builtin::i64_extend_i32_s(i_18) + 3_i64) >= builtin::i64_extend_i32_s(a_end_13);
                     if builtin::array_get_value<u8>($licm_repr_29, i_18) != builtin::array_get_value<u8>(global:./value_copy_variant_payload.wado::$const_obj_0, i_18) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
@@ -447,17 +436,17 @@ v: "), used: 141 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/string.wad
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_18 = i_18 + 1;
-                    continue l37;
+                    continue l35;
                 };
             };
-            b42: block {
-                l43: loop {
-                    break_if b42 i_18 >= a_end_13;
+            b40: block {
+                l41: loop {
+                    break_if b40 i_18 >= a_end_13;
                     if builtin::array_get_value<u8>($licm_repr_29, i_18) != builtin::array_get_value<u8>(global:./value_copy_variant_payload.wado::$const_obj_0, i_18) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_18 = i_18 + 1;
-                    continue l43;
+                    continue l41;
                 };
             };
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 1;
@@ -472,6 +461,17 @@ v: "), used: 141 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/string.wad
     } else {
     }
     "wasi/task-return"(0);
+}
+
+fn "./value_copy_variant_payload.wado/$case_ref$./value_copy_variant_payload.wado/Wrapper$core:prelude/list.wado/List<i32>"(v, index) {
+    if @unlikely(ref.is_null(v.value) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
+        ref.as_non_null(v.value);
+    } else {
+        unreachable;
+    });
 }
 
 fn "./value_copy_variant_payload.wado/$test_0_option_copy_is_payload_independent$cold0"($v_2) {

@@ -51,9 +51,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./split_referenced_argument_local_rebound.wado/sum_plus" = fn(i32, i32, i32) -> i32;  // TypeId(13)
 
-type "functype//./split_referenced_argument_local_rebound.wado/$field_ref$./split_referenced_argument_local_rebound.wado/P2$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(14)
+type "functype//./split_referenced_argument_local_rebound.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./split_referenced_argument_local_rebound.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./split_referenced_argument_local_rebound.wado/$field_ref$./split_referenced_argument_local_rebound.wado/P2$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(15)
 
 type "functype//./split_referenced_argument_local_rebound.wado/run$cold0" = fn(i32, i32, i32);  // TypeId(16)
 
@@ -133,9 +133,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::ope
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(54)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(55)
+type "functype//core:prelude/format.wado/&./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(55)
 
-type "functype//core:prelude/format.wado/&./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(56)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(56)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(57)
 
@@ -170,16 +170,6 @@ fn "./split_referenced_argument_local_rebound.wado/sum_plus"($mv$p$a, $mv$p$b, n
     return ($mv$p$a + $mv$p$b) + n;
 }
 
-fn "./split_referenced_argument_local_rebound.wado/$field_ref$./split_referenced_argument_local_rebound.wado/P2$i32"($mv$v$a, $mv$v$b, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./split_referenced_argument_local_rebound.wado/$cm_export__run"() {
     let a: ref "./split_referenced_argument_local_rebound.wado//P2";
     let b: ref "./split_referenced_argument_local_rebound.wado//P2";
@@ -198,6 +188,16 @@ fn "./split_referenced_argument_local_rebound.wado/$cm_export__run"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./split_referenced_argument_local_rebound.wado/$field_ref$./split_referenced_argument_local_rebound.wado/P2$i32"($mv$v$a, $mv$v$b, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./split_referenced_argument_local_rebound.wado/run$cold0"($mv$r$a, $mv$r$b, $v_5) {
@@ -702,6 +702,11 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
     return self;
 }
 
+fn "core:prelude/format.wado/&./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"($mv$self$a, $mv$self$b, f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 });
+    "core:prelude/traits.wado/./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect"($mv$self$a, $mv$self$b, f);
+}
+
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
     let i: i32;
     i = 0;
@@ -713,11 +718,6 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
             continue l65;
         };
     };
-}
-
-fn "core:prelude/format.wado/&./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"($mv$self$a, $mv$self$b, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 });
-    "core:prelude/traits.wado/./split_referenced_argument_local_rebound.wado/P2^core:prelude/traits.wado/Inspect::inspect"($mv$self$a, $mv$self$b, f);
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {

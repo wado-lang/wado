@@ -76,6 +76,13 @@ test "MultiHeadLatentAttention writes each entry's rows after its own" {
     agrees_on_cpu::<cases::LatentAttentionPastPaddedPresentCase>();
 }
 
+test "MultiHeadLatentAttention writes its rows in a buffer" {
+    agrees_on_cpu::<cases::LatentAttentionSharedCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPresentCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPaddedCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPaddedPresentCase>();
+}
+
 test "MoE runs the experts of each token through its activation" {
     agrees_on_cpu::<cases::MoECase>();
     agrees_on_cpu::<cases::MoEGeluCase>();
@@ -93,6 +100,19 @@ test "MoE gates one half of a projection by the other" {
     agrees_on_cpu::<cases::MoESwigluLimitAfterCase>();
     agrees_on_cpu::<cases::MoESwigluApartCase>();
     agrees_on_cpu::<cases::MoEGegluCase>();
+}
+
+test "QMoE runs experts of integer codes past the form of its kernel" {
+    agrees_on_cpu::<cases::QMoeReluCase>();
+    agrees_on_cpu::<cases::QMoeGeluCase>();
+    agrees_on_cpu::<cases::QMoeSiluCase>();
+    agrees_on_cpu::<cases::QMoeIdentityCase>();
+    agrees_on_cpu::<cases::QMoeRouterWeightsCase>();
+    agrees_on_cpu::<cases::QMoeRouterWeightsAsGivenCase>();
+    agrees_on_cpu::<cases::QMoeSigmoidCase>();
+    agrees_on_cpu::<cases::QMoeWidthsCase>();
+    agrees_on_cpu::<cases::QMoeThreeBitsCase>();
+    agrees_on_cpu::<cases::QMoeApartCase>();
 }
 
 test "MatMulBlockQuantizedFp4Weight reads its weight in blocks" {

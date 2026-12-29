@@ -56,9 +56,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$core:prelude/string.wado/String" = fn(ref "./spec_modules_kiln_generator.wado//Options", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./spec_modules_kiln_generator.wado/$cm_export__$test_0" = fn();  // TypeId(14)
 
-type "functype//./spec_modules_kiln_generator.wado/$cm_export__$test_0" = fn();  // TypeId(15)
+type "functype//./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$core:prelude/string.wado/String" = fn(ref "./spec_modules_kiln_generator.wado//Options", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$bool$sroa[v.emit_comments]" = fn(bool, i32) -> ref "core:prelude//$Cell<bool>";  // TypeId(16)
 
@@ -216,14 +216,6 @@ global global:./spec_modules_kiln_generator.wado::$const_obj_1: ref Array<u8> = 
 global global:./spec_modules_kiln_generator.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(47, 47, 32);
 global global:./spec_modules_kiln_generator.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
 
-fn "./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$core:prelude/string.wado/String"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
-        v.namespace;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./spec_modules_kiln_generator.wado/$cm_export__$test_0"() {
     let start_597: i32;
     let n_592: i32;
@@ -321,9 +313,9 @@ fn "./spec_modules_kiln_generator.wado/$cm_export__$test_0"() {
         }
         start_597 = 0;
         $sroa_out_repr_1227 = $v_3.repr;
-        b7: block {
-            l8: loop {
-                break_if b7 (builtin::i64_extend_i32_s(start_597) + 3_i64) >= builtin::i64_extend_i32_s(n_592);
+        b6: block {
+            l7: loop {
+                break_if b6 (builtin::i64_extend_i32_s(start_597) + 3_i64) >= builtin::i64_extend_i32_s(n_592);
                 if builtin::array_get_value<u8>($sroa_out_repr_1227, start_597) != builtin::array_get_value<u8>(global:./spec_modules_kiln_generator.wado::$const_obj_0, start_597) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
@@ -337,17 +329,17 @@ fn "./spec_modules_kiln_generator.wado/$cm_export__$test_0"() {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 start_597 = start_597 + 1;
-                continue l8;
+                continue l7;
             };
         };
-        b13: block {
-            l14: loop {
-                break_if b13 start_597 >= n_592;
+        b12: block {
+            l13: loop {
+                break_if b12 start_597 >= n_592;
                 if builtin::array_get_value<u8>($sroa_out_repr_1227, start_597) != builtin::array_get_value<u8>(global:./spec_modules_kiln_generator.wado::$const_obj_0, start_597) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                 }
                 start_597 = start_597 + 1;
-                continue l14;
+                continue l13;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 1;
@@ -379,6 +371,14 @@ emit(&\"x\", &options) == \"// calc\\nx\": "), used: 39 }), $v_4_text, struct.ne
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$core:prelude/string.wado/String"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
+        v.namespace;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./spec_modules_kiln_generator.wado/$field_ref$./spec_modules_kiln_generator.wado/Options$bool$sroa[v.emit_comments]"(v, index) {

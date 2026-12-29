@@ -2167,6 +2167,44 @@ impl OperatorCase for RoiAlignBefore16Case {
     }
 }
 
+use RoiAlignEdgeGraph from "../RoiAlignEdge.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct RoiAlignEdgeCase {
+}
+
+impl OperatorCase for RoiAlignEdgeCase {
+    fn oracle() -> String {
+        return #include_str("../RoiAlignEdge.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = RoiAlignEdgeGraph::Model::new(RoiAlignEdgeGraph::Params::embedded(backend));
+        return Computed::floats(RoiAlignEdgeGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = RoiAlignEdgeGraph::Params::embedded(cpu);
+        let output = RoiAlignEdgeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.ints(2)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use RoiAlignAdaptiveGraph from "../RoiAlignAdaptive.onnx"
     with {
         type: "onnx",

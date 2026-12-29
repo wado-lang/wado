@@ -64,9 +64,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(14)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(15)
 
-type "functype//./wir_elide_struct_payload_box.wado/$case_ref$./wir_elide_struct_payload_box.wado/Token$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./wir_elide_struct_payload_box.wado/Token>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
+type "functype//./wir_elide_struct_payload_box.wado/$cm_export__$test_0_payload_box_elides" = fn();  // TypeId(16)
 
-type "functype//./wir_elide_struct_payload_box.wado/$cm_export__$test_0_payload_box_elides" = fn();  // TypeId(17)
+type "functype//./wir_elide_struct_payload_box.wado/$case_ref$./wir_elide_struct_payload_box.wado/Token$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./wir_elide_struct_payload_box.wado/Token>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(17)
 
 type "functype//./wir_elide_struct_payload_box.wado/$test_0_payload_box_elides$cold1" = fn(ref "./wir_elide_struct_payload_box.wado//Token", i32);  // TypeId(18)
 
@@ -189,17 +189,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:builtin::$shared$./wir_elide_struct_payload_box.wado//Token::Num$0: ref "./wir_elide_struct_payload_box.wado//Token::Num" = struct.new "./wir_elide_struct_payload_box.wado//Token::Num" { discriminant: 0, payload_0: 41 };
 
-fn "./wir_elide_struct_payload_box.wado/$case_ref$./wir_elide_struct_payload_box.wado/Token$core:prelude/string.wado/String"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
-        ref.cast "./wir_elide_struct_payload_box.wado//Token::Word"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./wir_elide_struct_payload_box.wado/$cm_export__$test_0_payload_box_elides"() {
     let t_0: ref "./wir_elide_struct_payload_box.wado//Token";
     let $v_1: i32;
@@ -217,6 +206,17 @@ fn "./wir_elide_struct_payload_box.wado/$cm_export__$test_0_payload_box_elides"(
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./wir_elide_struct_payload_box.wado/$case_ref$./wir_elide_struct_payload_box.wado/Token$core:prelude/string.wado/String"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
+        ref.cast "./wir_elide_struct_payload_box.wado//Token::Word"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./wir_elide_struct_payload_box.wado/$test_0_payload_box_elides$cold1"(t, $v_1) {

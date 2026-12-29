@@ -248,7 +248,7 @@ impl NirUnaryOp {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum NirLiteralPattern {
     /// Signed integer literal (covers i8, i16, i32, i64, i128)
     I128(i128),
@@ -758,7 +758,7 @@ pub struct AggregateField {
 
 /// How a parameter arrives at the Wasm level. The mirror of [`ReturnAbi`]: Wasm
 /// takes N parameters as freely as it returns N results.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ParamAbi {
     /// One Wasm parameter, of the NIR type as written.
     #[default]
@@ -979,7 +979,7 @@ impl NirFunction {
 /// `FunctionContext::locals` is the single source of truth, projected onto
 /// `NirFunction::locals` / `NirGlobal::locals` (keyed by Wasm local index) and
 /// onto a closure's `params + body_locals`, which do not overlap.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NirLocal {
     /// Source-level name of the binding (or a synthesised `$name` for
     /// elaborator-generated temporaries that have no surface syntax).
@@ -1048,7 +1048,7 @@ impl NirLocal {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NirParam {
     pub name: String,
     pub type_id: TypeId,
@@ -1102,6 +1102,8 @@ pub struct NirStruct {
     /// the shape it was built from. Carried down from `TirStruct` so a pass
     /// asking which struct this is does not have to find one by `name`.
     pub def: StructDef,
+    /// What `def` was instantiated with, as `ResolvedType::Struct` spells it.
+    pub type_args: Vec<TypeId>,
     pub name: String,
     pub module_source: ModuleSource,
     pub visibility: ast::Visibility,
@@ -1132,11 +1134,7 @@ impl NirStruct {
         if !self.type_params.is_empty() {
             return None;
         }
-        let args = self
-            .monomorph_info
-            .as_ref()
-            .map_or(&[][..], |m| &m.impl_type_args);
-        Some((self.def, args.to_vec()))
+        Some((self.def, self.type_args.clone()))
     }
 
     /// The fields in `field_index` order, which is how a struct literal lowers.

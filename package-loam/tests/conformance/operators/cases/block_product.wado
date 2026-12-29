@@ -1203,6 +1203,164 @@ impl OperatorCase for LatentAttentionPastPaddedPresentCase {
     }
 }
 
+use LatentAttentionSharedGraph from "../LatentAttentionShared.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedCase {
+}
+
+impl OperatorCase for LatentAttentionSharedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionShared.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedGraph::Model::new(LatentAttentionSharedGraph::Params::embedded(backend));
+        return Computed::floats(LatentAttentionSharedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPresentGraph from "../LatentAttentionSharedPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPresentCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPresentGraph::Model::new(
+            LatentAttentionSharedPresentGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionSharedPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPaddedGraph from "../LatentAttentionSharedPadded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPaddedCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPaddedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPadded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPaddedGraph::Model::new(LatentAttentionSharedPaddedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LatentAttentionSharedPaddedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPaddedGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPaddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPaddedPresentGraph from "../LatentAttentionSharedPaddedPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPaddedPresentCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPaddedPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPaddedPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPaddedPresentGraph::Model::new(
+            LatentAttentionSharedPaddedPresentGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionSharedPaddedPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPaddedPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPaddedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use Fp4WeightGraph from "../Fp4Weight.onnx"
     with {
         type: "onnx",
@@ -1744,6 +1902,345 @@ impl OperatorCase for MoERelu2Case {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoERelu2Graph::Params::embedded(cpu);
         let output = MoERelu2Graph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeReluGraph from "../QMoeRelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeReluCase {
+}
+
+impl OperatorCase for QMoeReluCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeRelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeReluGraph::Model::new(QMoeReluGraph::Params::embedded(backend));
+        return Computed::floats(QMoeReluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeReluGraph::Params::embedded(cpu);
+        let output = QMoeReluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeGeluGraph from "../QMoeGelu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeGeluCase {
+}
+
+impl OperatorCase for QMoeGeluCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeGelu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeGeluGraph::Model::new(QMoeGeluGraph::Params::embedded(backend));
+        return Computed::floats(QMoeGeluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeGeluGraph::Params::embedded(cpu);
+        let output = QMoeGeluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeSiluGraph from "../QMoeSilu.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeSiluCase {
+}
+
+impl OperatorCase for QMoeSiluCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeSilu.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeSiluGraph::Model::new(QMoeSiluGraph::Params::embedded(backend));
+        return Computed::floats(QMoeSiluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeSiluGraph::Params::embedded(cpu);
+        let output = QMoeSiluGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeIdentityGraph from "../QMoeIdentity.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeIdentityCase {
+}
+
+impl OperatorCase for QMoeIdentityCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeIdentity.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeIdentityGraph::Model::new(QMoeIdentityGraph::Params::embedded(backend));
+        return Computed::floats(QMoeIdentityGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeIdentityGraph::Params::embedded(cpu);
+        let output = QMoeIdentityGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeRouterWeightsGraph from "../QMoeRouterWeights.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeRouterWeightsCase {
+}
+
+impl OperatorCase for QMoeRouterWeightsCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeRouterWeights.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeRouterWeightsGraph::Model::new(QMoeRouterWeightsGraph::Params::embedded(backend));
+        return Computed::floats(QMoeRouterWeightsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeRouterWeightsGraph::Params::embedded(cpu);
+        let output = QMoeRouterWeightsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeRouterWeightsAsGivenGraph from "../QMoeRouterWeightsAsGiven.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeRouterWeightsAsGivenCase {
+}
+
+impl OperatorCase for QMoeRouterWeightsAsGivenCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeRouterWeightsAsGiven.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeRouterWeightsAsGivenGraph::Model::new(QMoeRouterWeightsAsGivenGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(QMoeRouterWeightsAsGivenGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeRouterWeightsAsGivenGraph::Params::embedded(cpu);
+        let output = QMoeRouterWeightsAsGivenGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeSigmoidGraph from "../QMoeSigmoid.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeSigmoidCase {
+}
+
+impl OperatorCase for QMoeSigmoidCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeSigmoid.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeSigmoidGraph::Model::new(QMoeSigmoidGraph::Params::embedded(backend));
+        return Computed::floats(QMoeSigmoidGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeSigmoidGraph::Params::embedded(cpu);
+        let output = QMoeSigmoidGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeWidthsGraph from "../QMoeWidths.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeWidthsCase {
+}
+
+impl OperatorCase for QMoeWidthsCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeWidths.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeWidthsGraph::Model::new(QMoeWidthsGraph::Params::embedded(backend));
+        return Computed::floats(QMoeWidthsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeWidthsGraph::Params::embedded(cpu);
+        let output = QMoeWidthsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeThreeBitsGraph from "../QMoeThreeBits.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeThreeBitsCase {
+}
+
+impl OperatorCase for QMoeThreeBitsCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeThreeBits.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeThreeBitsGraph::Model::new(QMoeThreeBitsGraph::Params::embedded(backend));
+        return Computed::floats(QMoeThreeBitsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeThreeBitsGraph::Params::embedded(cpu);
+        let output = QMoeThreeBitsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use QMoeApartGraph from "../QMoeApart.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct QMoeApartCase {
+}
+
+impl OperatorCase for QMoeApartCase {
+    fn oracle() -> String {
+        return #include_str("../QMoeApart.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = QMoeApartGraph::Model::new(QMoeApartGraph::Params::embedded(backend));
+        return Computed::floats(QMoeApartGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = QMoeApartGraph::Params::embedded(cpu);
+        let output = QMoeApartGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

@@ -381,8 +381,17 @@ test "a GroupQueryAttention refuses what its definition does not give" {
     );
     let site = "Y = com.microsoft.GroupQueryAttention";
     assert refused("", "P, P, L, T", ", S") == `${site}: names output_qk, which qk_output 0 does not give`;
-    assert refused(", sliding_window_cache = 1", "P, P, L, T", "") == `${site}: a windowed cache (sliding_window_cache) is not supported`;
-    assert refused(`, k_quant_type = "PER_TENSOR"`, "P, P, L, T", "") == `${site}: a quantized cache (k_quant_type) is not supported`;
+    assert refused(", sliding_window_cache = 1", "P, P, L, T", "") == `${site}: sliding_window_cache needs a cache and a local_window_size above 0`;
+    assert refused(", sliding_window_cache = 1, local_window_size = 4", "P, P, L, T", "") == `${site}: a windowed cache of 3 rows does not hold a window of 4`;
+    assert refused(", sliding_window_cache = 1, local_window_size = 2, qk_output = 1", "P, P, L, T", ", S") == `${site}: output_qk of a windowed cache is not compiled: the documentation does not say which position each of its columns is`;
+    assert refused(`, k_quant_type = "PER_TENSOR"`, "P, P, L, T", "") == `${site}: k_quant_type and k_scale do not go together`;
+    let quantized = |width: i32| refused(
+        `, k_quant_type = "PER_CHANNEL", v_quant_type = "PER_CHANNEL", kv_cache_bit_width = ${width}`,
+        `P, P, L, T, "", "", "", "", "", W, W`,
+        "",
+    );
+    assert quantized(2) == `${site}: kv_cache_bit_width 2 of a quantized cache is neither 4 nor 8`;
+    assert quantized(8) == `${site}: a cache of f32 and its quantization do not go together`;
     assert refused(", smooth_softmax = 1, causal = 0, local_window_size = 2", "P, P, L, T", "") == `${site}: local_window_size 2 is no window of a causal attention`;
     assert refused("", `P, "", L, T`, "") == `${site}: is given one of past_key and past_value, which go together`;
     assert refused("", `P, P, L, T, "", "", "", "", "", "", "", W`, "") == `${site}: is given one of q_norm_weight and k_norm_weight, which go together`;
@@ -531,8 +540,6 @@ test "QMoE gives each token back its hidden width" {
 test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from their packing" {
     let alpha = y_axes(experts("uint8[4, 64, 16] W1", ", activation_beta = 1.0")).unwrap_err();
     assert alpha == "Y = com.microsoft.QMoE: attribute activation_alpha is absent and the operator reads it";
-    let fusion = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("swiglu_fusion = 1", "swiglu_fusion = 2")).unwrap_err();
-    assert fusion == "Y = com.microsoft.QMoE: swiglu_fusion is not 1, which alone is supported";
     let k = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("k = 2", "k = 5")).unwrap_err();
     assert k == "Y = com.microsoft.QMoE: attribute k is 5, and there are 4 experts";
     let short = y_axes(experts("uint8[4, 64, 8] W1", SWIGLU)).unwrap_err();
@@ -543,16 +550,40 @@ test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from
             "(X, R, W1, S1, \"\", W2, S2, \"\", W3)",
         ),
     ).unwrap_err();
-    assert gate == "Y = com.microsoft.QMoE: operand 8 is given, and separate gate weights, router weights and scales of other formats are not supported";
+    assert gate == "Y = com.microsoft.QMoE: gives a third product, which only an unfused swiglu has";
 }
 
-test "QMoE routes by a softmax over the experts, unscaled, and refuses any other routing" {
+test "QMoE past its kernel refuses codes it does not read" {
+    let asked = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`)).unwrap_err();
+    let float = asked(", quant_type = \"fp8\"");
+    assert float == "Y = com.microsoft.QMoE: quant_type fp8 is not compiled: no tensor of Loam holds a float 8", float;
+    let device = asked(", weights_prepacked = 1");
+    assert device == "Y = com.microsoft.QMoE: a weight laid out for one device is not compiled", device;
+    let bits = asked(", fc2_expert_weight_bits = 5");
+    assert bits == "Y = com.microsoft.QMoE: codes of 5 bits are not of 2, 3, 4 or 8", bits;
+    let split = asked(", fc2_expert_weight_bits = 3");
+    assert split == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 3 bits", split;
+    let wide = asked(", fc2_expert_weight_bits = 8");
+    assert wide == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 8 bits", wide;
+    let third = asked(", fc3_expert_weight_bits = 8");
+    assert third == "Y = com.microsoft.QMoE: gives a third product a width other than the first's, which holds it", third;
+}
+
+test "QMoE keeps to its kernel where each product states the one width of its codes" {
+    let wide = y_axes(
+        experts("uint8[4, 64, 16] W1", `${SWIGLU}, fc1_expert_weight_bits = 8, fc2_expert_weight_bits = 8`),
+    ).unwrap_err();
+    assert wide == "Y = com.microsoft.QMoE: operand 2 is [4, 64, 16], and its packing makes it [4, 64, 32]", wide;
+}
+
+test "QMoE scales the weights of a sigmoid routing alone" {
     let routed = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`));
     assert routed(", routing_type = \"softmax\", routed_scaling_factor = 1.0").unwrap() == "T=T,X1=32";
-    let sigmoid = routed(", routing_type = \"sigmoid\"").unwrap_err();
-    assert sigmoid == "Y = com.microsoft.QMoE: routing_type sigmoid is not supported";
+    assert routed(", routing_type = \"sigmoid\", routed_scaling_factor = 2.5").unwrap() == "T=T,Y1=32";
     let scaled = routed(", routed_scaling_factor = 2.5").unwrap_err();
-    assert scaled == "Y = com.microsoft.QMoE: routed_scaling_factor 2.5 is not supported";
+    assert scaled == "Y = com.microsoft.QMoE: gives a softmax the routed_scaling_factor 2.5, which only a sigmoid takes", scaled;
+    let other = routed(", routing_type = \"hash\"").unwrap_err();
+    assert other == "Y = com.microsoft.QMoE: routing_type hash is not one it defines", other;
 }
 
 test "MatMulNBits packs 2, 4 or 8 bits in blocks of a power of two from 16" {
@@ -952,13 +983,6 @@ test "a reduction axis outside the operand stops the build" {
 test "a function short of the operands its body reads stops the build" {
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
-}
-
-test "a SkipSimplifiedLayerNormalization naming a training's output stops the build" {
-    let source = `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Y, float[2] M) {
-        Y, M = com.microsoft.SkipSimplifiedLayerNormalization(X, S, G)
-    }`;
-    assert refused(source) == "Y = com.microsoft.SkipSimplifiedLayerNormalization: names a mean or an inverse deviation, which only training reads";
 }
 
 test "a skip or a bias broadcasts to the input, and not the input to it" {
@@ -3008,7 +3032,7 @@ test "onnxruntime's Attention refuses a mask and a bias its tokens do not fit" {
     assert length == "Y = com.microsoft.Attention: axis 1 of O must be 3, and it is not", length;
     let batch = refused(attended("int32[1, 3]", masked, ""));
     assert batch == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", batch;
-    let ends = refused(attended("int32[8]", masked, ""));
+    let ends = refused(attended("int32[7]", masked, ""));
     assert ends == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", ends;
     let bias = refused(attended("float[1, 2, 1, 3]", `"", "", "", O`, ""));
     assert bias == "Y = com.microsoft.Attention: axis 2 of O must be axis 1 of X, and it is not", bias;
@@ -3106,14 +3130,11 @@ test "a zero point given as a Constant quantizes as an initializer does" {
     assert y_axes(source).unwrap() == "X0=2,X1=3";
 }
 
-test "a decoder's attention takes one token, and no buffer the past shares" {
-    let own = |length: i32, rest: String| refused(
-        `g (float[2, ${length}, 5] X, float[5, 12] W, float[12] B, float[2, 2, 2, 3, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y, R = com.microsoft.DecoderMaskedSelfAttention <num_heads = 2> (X, W, B, "", P, "", L ${rest}) }`,
+test "a decoder's attention takes one token, whose cache and row hold as many heads" {
+    let tokens = refused(
+        `g (float[2, 3, 5] X, float[5, 12] W, float[12] B, float[2, 2, 2, 3, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y, R = com.microsoft.DecoderMaskedSelfAttention <num_heads = 2> (X, W, B, "", P, "", L) }`,
     );
-    let tokens = own(3, "");
     assert tokens == "Y = com.microsoft.DecoderMaskedSelfAttention: axis 1 of X must be 1, and it is not", tokens;
-    let beams = own(1, ", L");
-    assert beams == "Y = com.microsoft.DecoderMaskedSelfAttention: beam_width, which a shared buffer reads, is not compiled", beams;
 
     let packed = |width: i32, past: String| `g (float[2, 1, ${width}] X, float[2, 2, 3, 2] K, float[2, 2, 3, 3] V) => (float[?, ?, ?] Y) { Y = com.microsoft.DecoderMaskedMultiHeadAttention <num_heads = 2> (X ${past}) }`;
     let past = `, "", "", "", "", K, V`;
@@ -3123,6 +3144,56 @@ test "a decoder's attention takes one token, and no buffer the past shares" {
     assert short == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 8 elements of the query are no Q, K and V of 4", short;
     let uneven = refused(packed(14, ""));
     assert uneven == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 14 elements of the query are no Q, K and V of 4", uneven;
+}
+
+test "an attention refuses a shared buffer it cannot read" {
+    let decoder = |attrs: String, rest: String, returned: String| refused(
+        `g (float[2, 1, 4] X, float[2, 2, 6, 2] P, int32[1] L, int32[1, 2, 6] C, int32[1, 3, 6] D) => (float[?, ?, ?] Y) { W = Constant <value = int32[1] {2}> () ${returned} = com.microsoft.DecoderMaskedMultiHeadAttention <num_heads = 2 ${attrs}> (X, X, X, "", "" ${rest}) }`,
+    )
+        .trim_prefix("Y = com.microsoft.DecoderMaskedMultiHeadAttention: ")
+        .to_string();
+    let share = ", past_present_share_buffer = 1";
+    let apart = decoder("", `, P, P, L, "", C`, "Y");
+    assert apart == "is given a cache_indirection, which only a shared buffer has a use for", apart;
+    let unknown = decoder(share, ", P, P", "Y");
+    assert unknown == "is not given how much of the shared buffer is past", unknown;
+    let several = decoder(share, ", P, P, L, W", "Y");
+    assert several == "is given several beams, and no cache_indirection to tell their tokens by", several;
+    let entries = decoder(share, ", P, P, L, W, D", "Y");
+    assert entries == "axis 0 of X must be 3, and it is not", entries;
+    let first = decoder(share, "", "Y, R");
+    assert first == "gives a present in the buffer of a past, and is given none", first;
+    let long = refused(
+        `g (float[2, 7, 4] X, float[2, 2, 6, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", "", "", P, P, L) }`,
+    );
+    assert long == "Y = com.microsoft.MultiHeadAttention: a buffer of 6 must hold the 7 keys, and it is not", long;
+}
+
+test "an attention holds the lengths a shared buffer gives where the build knows them" {
+    let shared = |past: String, mask: String, given: String| y_axes(
+        `g (float[2, 3, 4] X, float[2, 2, 6, 2] P, int32[2, ${mask}] M) => (float[?, ?, ?] Y) { ${past} Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", ${given}, "", P, P, L) }`,
+    );
+    let known = |past: i32| `L = Constant <value = int32[1] {${past}}> ()`;
+    assert shared(known(3), "6", "M").is_ok();
+    let full = shared(known(4), "6", `""`).unwrap_err();
+    assert full.ends_with("a buffer of 6 must hold the 7 keys, and it is not"), full;
+    let short = shared(known(2), "3", "M").unwrap_err();
+    assert short.ends_with("axis 1 of M must be 5, and it is not"), short;
+    // As a decoder's graph computes it, from the mask of the whole sequence.
+    let counted = `N = Shape <start = 1> (M) U = Constant <value = int64[1] {4}> () D = Sub (N, U) L = Cast <to = 6> (D)`;
+    let own = shared(counted, "T", "M").unwrap_err();
+    assert own.ends_with("axis 1 of M must be T - 1, and it is not"), own;
+}
+
+test "a MultiHeadAttention refuses a bias beside packed heads and a mask of five axes" {
+    let biased = refused(
+        `g (float[2, 3, 2, 3, 2] X, float[12] B) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, "", "", B) }`,
+    );
+    assert biased == "Y = com.microsoft.MultiHeadAttention: a bias of packed heads is not compiled", biased;
+    let masked = refused(
+        `g (float[2, 3, 4] X, int32[1, 1, 1, 3, 3] M) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", M) }`,
+    );
+    assert masked == "Y = com.microsoft.MultiHeadAttention: a mask has rank 1 to 4, and not 5", masked;
 }
 
 test "an AttentionResidual refuses sources and rows that do not fit" {
@@ -3160,6 +3231,25 @@ test "onnxruntime's CausalConvWithState keeps at most 8 states" {
     assert y_axes(source(8)).unwrap() == "X0=1,Y1=4,Y2=5";
     let over = refused(source(9));
     assert over == "Y = com.microsoft.CausalConvWithState: state_window 9 is not in [0, 8]", over;
+}
+
+test "onnxruntime's CausalConvWithState extends only rows of channels" {
+    let of = |attrs: String, results: String| -> String {
+        let refusal = refused(
+            `g (float[1, 5, 6] X) => (float[?, ?, ?] Y) <float[4, 1, 3] W> { ${results} = com.microsoft.CausalConvWithState <${attrs}> (X, W) }`,
+        );
+        return refusal.trim_prefix("Y = com.microsoft.CausalConvWithState: ").to_string();
+    };
+    let second = of("input_channels = 4", "Y, S");
+    assert second == "slices or captures an input whose channels are not last", second;
+    let window = of("channels_last = 1, input_channels = 4, state_window = 2", "Y, S");
+    assert window == "its extended attributes take an input of rank 3 and no state_window", window;
+    let past = of("channels_last = 1, input_channels = 4, input_channel_offset = 3", "Y, S");
+    assert past == "axis 2 of X must be at least 7, and it is not", past;
+    let few = of("channels_last = 1, input_channels = 3", "Y, S");
+    assert few == "reads 3 channels from 0, and the weight has 4", few;
+    let update = of("channels_last = 1, input_channels = 4", "Y, S, U");
+    assert update == "names U, which no capture fills", update;
 }
 
 test "a fused activation refuses a bias that is not one row" {
@@ -3397,8 +3487,8 @@ test "a search refuses an encoder, a decoder behind it and operands it does not 
     );
     let other = whisper("model_type = 1", "", "Y");
     assert other == "Y = com.microsoft.WhisperBeamSearch: model_type is 1, and must be 2", other;
-    let attention = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
-    assert attention == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", attention;
+    let scored = whisper("model_type = 2, decoder_output_cross_qk = 1", "", "Y");
+    assert scored == "Y = com.microsoft.WhisperBeamSearch: its decoder gives the scores of its attention, which is not lowered", scored;
     let mask = whisper("model_type = 2", `, "", "", "", "", X`, "Y");
     assert mask == "Y = com.microsoft.WhisperBeamSearch: attention_mask is not compiled", mask;
     let speech = whisper("model_type = 2, no_speech_token_id = 1", "", `Y, "", "", "", Q`);
@@ -3542,7 +3632,9 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
         `g (int64[8] I, int64[3] M, int64[4] V, int32[4] C, int32[3, 2] Q) => (int64[?, ?] Y) { Y = com.microsoft.VarlenNGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0${attrs}> (I, M, V, C${given}) }`,
     );
     let captured = packed(", state_update_capacity = 2", "");
-    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: captures the states after a prefix, which is not compiled", captured;
+    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: capture_count is given exactly where state_update_capacity is positive", captured;
+    let bare = packed("", `, "", "", "", "", "", C`);
+    assert bare == captured, bare;
     let segments = packed("", `, "", "", "", "", Q`);
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
@@ -3792,6 +3884,10 @@ test "a MultiHeadLatentAttention refuses channels past its rows" {
     assert past == "Y = com.microsoft.MultiHeadLatentAttention: channels 2 to 5 are not in a row of 4", past;
     let zero = latent("v_head_size = 3, v_offset = 1, scale = 0.0");
     assert zero == "Y = com.microsoft.MultiHeadLatentAttention: scale is 0, which a GroupQueryAttention reads as its default", zero;
+    let long = refused(
+        "g (float[2, 3, 8] Q, float[2, 4, 4] K, int32[2] L) => (float[?, ?, ?] Y) { T = Constant<value_int = 3>() Y = com.microsoft.MultiHeadLatentAttention <num_heads = 2, v_head_size = 3, scale = 0.5> (Q, K, \"\", L, T) }",
+    );
+    assert long == "Y = com.microsoft.MultiHeadLatentAttention: axis 1 of K must be axis 1 of Q, and it is not", long;
 }
 
 test "a MultiHeadLatentAttention takes a batch and a cache only the run knows" {
@@ -3826,9 +3922,35 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
     assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
-    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: channels 1 to 3 are not among the 2 of its state", cut_state;
+    let bare = convolved("state_slice_offset = 1, total_state_channels = 3", "3, 3, 2", "Y, S");
+    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no operand 9, which it needs", bare;
+    let own = convolved("total_state_channels = 3", "3, 2, 2", "Y, S");
+    assert own == "Y = com.microsoft.VarlenCausalConvWithState: axis 1 of P must be 3, and it is not", own;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
-    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
+    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names U, which no capture fills", captured;
+}
+
+test "a convolution moves only a kernel of two taps, and by deltas that fit" {
+    let moved = |taps: i32, attrs: String, given: String| -> String {
+        let refusal = refused(
+            `g (float[7, 2] X, float[2, 1, ${taps}] W, int32[4] C, float[3, 2, ${taps - 1}] P, float[7, 3, 2] D, float[7, 1] M) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState <${attrs}> (X, W, C, "", P, ""${given}) }`,
+        );
+        return refusal.trim_prefix("Y = com.microsoft.VarlenCausalConvWithState: ").to_string();
+    };
+    let both = ", D, M";
+    let alone = moved(2, "dilation = 1", ", D");
+    assert alone == "is given one of kernel_delta and previous_mask without the other", alone;
+    let wide = moved(3, "dilation = 1", both);
+    assert wide == "moves a kernel other than one of two taps a token apart", wide;
+    let activated = moved(2, "activation = \"silu\"", both);
+    assert activated == "moves its kernel and has a bias or an activation", activated;
+    let turned = moved(2, "delta_layout = \"rows\"", both);
+    assert turned == "delta_layout rows is not one it defines", turned;
+    let past = moved(2, "delta_offset = 2", both);
+    assert past == "axis 1 of D must be at least 4, and it is not", past;
+    let shared = moved(2, "group_size = 3", both);
+    assert shared == "group_size 3 does not divide 2 channels", shared;
 }
 
 test "packed operators take as many requests and tokens as the run gives" {
@@ -3864,7 +3986,7 @@ test "a BitCast keeps the width of an element" {
     assert unheld == "Y = BitCast: `to` is element type 21, which no kernel holds", unheld;
 }
 
-test "Pack and Unpack take one spelling of a code, over an axis the build knows" {
+test "Pack and Unpack take one spelling of a code" {
     let packed = |attrs: String| refused(`g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <${attrs}> (X) }`);
     let both = packed("bits = 2, radix = 3, group_size = 5");
     assert both == "Y = Pack: is given either bits, or both radix and group_size", both;
@@ -3872,8 +3994,6 @@ test "Pack and Unpack take one spelling of a code, over an axis the build knows"
     assert alone == "Y = Pack: is given either bits, or both radix and group_size", alone;
     let large = packed("radix = 2, group_size = 63");
     assert large == "Y = Pack: 2 to the power of 63 is more than i64 holds", large;
-    let run = packed("bits = 2, axis = 0");
-    assert run == "Y = Pack: only the run knows axis 0 of X, and the build reads it", run;
 
     let axes = y_axes("g (uint8[B, 7] X) => (uint8[B, N] Y) { Y = Pack <radix = 3, group_size = 5> (X) }");
     assert axes == Result::Ok("B=B,N=2"), `${axes:?}`;
@@ -3881,6 +4001,10 @@ test "Pack and Unpack take one spelling of a code, over an axis the build knows"
         "g (uint8[2] X) => (uint8[N] Y) <int64 C = {9}> { Y = Unpack <bits = 2> (X, C) }",
     );
     assert short == "Y = Unpack: axis 0 of X must be 3, and it is not", short;
+    let counted = y_axes(
+        "g (uint8[N] X, float[8] Z) => (uint8[M] Y) { P = Pack <bits = 2> (X) C = Shape <start = 0, end = 1> (X) D = Squeeze (C) Y = Unpack <bits = 2> (P, D) }",
+    );
+    assert counted matches { Ok(_) }, `${counted:?}`;
 }
 
 test "a packed weight is whole blocks of a format Loam reads" {
@@ -4015,7 +4139,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
 
 test "a GatedDeltaNet names an update only where it captures one" {
     let update = gated_delta_net("Y, L, U", "qk_l2_norm = 1", "Q, Q, V, \"\", D, D, S");
-    assert update == "Y = com.microsoft.GatedDeltaNet: names state_update, which no capture fills", update;
+    assert update == "Y = com.microsoft.GatedDeltaNet: names U, which no capture fills", update;
     let over = gated_delta_net("Y, L, U", "state_update_capacity = 9", "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
     assert over == "Y = com.microsoft.GatedDeltaNet: state_update_capacity 9 is not in [0, 8]", over;
 }
@@ -4099,7 +4223,7 @@ test "a DynamicSparseAttention refuses operands that do not go together" {
     let total = of(unit, "P, P", 6, "");
     assert total == "Y = com.microsoft.DynamicSparseAttention: total_sequence_length must be the past and the sequence, and it is not", total;
     let whole = of(unit, "B, B", 5, "");
-    assert whole == "Y = com.microsoft.DynamicSparseAttention: an int8 cache and its scales go together", whole;
+    assert whole == "Y = com.microsoft.DynamicSparseAttention: a cache of i8 and its quantization do not go together", whole;
     let offset = of("do_rotary = 1, rotary_offset = 4", "P, P", 5, ", C, C");
     assert offset == "Y = com.microsoft.DynamicSparseAttention: rotary_offset 4 is no multiple of 8", offset;
     let long = of("do_rotary = 1, rotary_offset = 8", "P, P", 5, ", C, C");
@@ -4147,13 +4271,13 @@ test "a DynamicSparseAttention takes lists of entries on an axis of their own" {
 test "a DynamicSparseAttention appends to a cache or writes into it as the build can tell" {
     let buffered = over_cache("R", "8", "F");
     assert buffered matches { Ok(_) }, `${buffered:?}`;
-    let either = `${over_cache("R", "L", "F").unwrap_err()}`;
-    assert either == "Y = com.microsoft.DynamicSparseAttention: the build cannot tell whether P is a buffer that holds the 5 of total_sequence_length, or the L keys before the sequence; `dims` can bind the axes", either;
+    let either = over_cache("R", "L", "F");
+    assert either matches { Ok(_) }, `${either:?}`;
 }
 
 /// The operands of a `PagedAttention` of N tokens of 3 requests, 4 heads of 8 in
 /// the query and 2 in the key, over B blocks of 16.
-global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
+global PAGED_OPERANDS: String = "float16[N, 32] Q, float16[N, 16] K, float16[B, 16, 2, 8] KC, float16[B, 16, 1, 8] LC, int8[B, 16, 2, 8] IC, float[8, 1, 2] SC, int32[4] O, int32[3] P, int32[3, G] T, float16[N, 8] D, float16[N, 24] R24, float[2, 64] DT, float16[8] W";
 
 /// The axes of `Y`, which a node `op` of `attrs` over `operands` names among
 /// its `outputs`, or the node `after` it.
@@ -4213,13 +4337,19 @@ test "a PagedAttention refuses a cache and operands that do not go together" {
     let wide = of(every, `${two}, v_head_size = 6`, plain);
     assert wide == "v_head_size 6 needs a LATENT cache, heads of 8 that hold it, and a scale", wide;
     let int8 = of(every, two, "Q, K, K, IC, IC, O, P, T");
-    assert int8 == "an int8 cache, its k_quant_type and its k_scale go together", int8;
+    assert int8 == "a cache of i8 and its quantization do not go together", int8;
     let packed = of(every, `${two}, k_cache_dtype = "int4"`, plain);
     assert packed == "k_cache_dtype is int4, and the cache holds float16", packed;
     let norm = of(every, two, `${plain}, "", "", "", "", W`);
     assert norm == "is given one of q_norm_weight and k_norm_weight", norm;
     let clip = of(every, `${two}, qk_clip = 1.0`, plain);
     assert clip == "qk_clip, rel_clip, v_rms_norm and log_scale_alpha need a rel_query", clip;
+    let turned = of(
+        every,
+        `${two}, k_quant_type = "PER_CHANNEL", v_quant_type = "PER_CHANNEL"`,
+        "Q, K, K, IC, IC, O, P, T, \"\", \"\", \"\", \"\", \"\", \"\", SC, SC",
+    );
+    assert turned == "axis 0 of SC must be 2, and it is not", turned;
     let relative = `${plain}, "", "", "", "", "", "", "", "", "", D, DT`;
     let capped = of(every, `${two}, softcap = 1.0`, relative);
     assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;

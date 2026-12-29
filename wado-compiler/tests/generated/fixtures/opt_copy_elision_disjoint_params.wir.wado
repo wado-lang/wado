@@ -57,9 +57,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./opt_copy_elision_disjoint_params.wado/$field_ref$./opt_copy_elision_disjoint_params.wado/Preds$core:prelude/list.wado/List<i32>" = fn(ref "./opt_copy_elision_disjoint_params.wado//Preds", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(15)
+type "functype//./opt_copy_elision_disjoint_params.wado/$cm_export__$test_0_a_copy_shares_what_only_its_own_parameter_reaches" = fn();  // TypeId(15)
 
-type "functype//./opt_copy_elision_disjoint_params.wado/$cm_export__$test_0_a_copy_shares_what_only_its_own_parameter_reaches" = fn();  // TypeId(16)
+type "functype//./opt_copy_elision_disjoint_params.wado/$field_ref$./opt_copy_elision_disjoint_params.wado/Preds$core:prelude/list.wado/List<i32>" = fn(ref "./opt_copy_elision_disjoint_params.wado//Preds", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(16)
 
 type "functype//./opt_copy_elision_disjoint_params.wado/start$sroa[&mut(d.keys)]" = fn(ref "core:prelude/list.wado//List<i32>", ref "core:prelude/list.wado//List<i32>", i32) -> i32;  // TypeId(17)
 
@@ -182,14 +182,6 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./opt_copy_elision_disjoint_params.wado/$field_ref$./opt_copy_elision_disjoint_params.wado/Preds$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
-        v.met;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_copy_elision_disjoint_params.wado/$cm_export__$test_0_a_copy_shares_what_only_its_own_parameter_reaches"() {
     let $v_1: i32;
     let $sroa_p_met_12: ref "core:prelude/list.wado//List<i32>";
@@ -203,6 +195,14 @@ walk(&mut d, &p, 7): "), used: 22 }), "core:rt/core:rt/inspect_slot_value<i32>"(
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_copy_elision_disjoint_params.wado/$field_ref$./opt_copy_elision_disjoint_params.wado/Preds$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
+        v.met;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_copy_elision_disjoint_params.wado/start$sroa[&mut(d.keys)]"(d, $mv$p$met, $mv$p$origin) {

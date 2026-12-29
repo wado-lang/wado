@@ -205,6 +205,15 @@ pub struct TypeParamId {
 }
 
 impl TypeParamId {
+    /// The parameter in slot `index` of `owner`.
+    #[must_use]
+    pub fn nth(owner: DefId, index: usize) -> Self {
+        Self {
+            owner,
+            index: u32::try_from(index).expect("a declaration's parameters fit u32"),
+        }
+    }
+
     /// A trait's `Self`, the first of its parameters.
     #[must_use]
     pub fn trait_self(trait_: DefId) -> Self {

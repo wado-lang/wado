@@ -46,9 +46,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./opt_multi_value_trait_method.wado/total" = fn(i32, i32) -> i32;  // TypeId(12)
 
-type "functype//./opt_multi_value_trait_method.wado/$field_ref$./opt_multi_value_trait_method.wado/Pair$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(13)
+type "functype//./opt_multi_value_trait_method.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//./opt_multi_value_trait_method.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./opt_multi_value_trait_method.wado/$field_ref$./opt_multi_value_trait_method.wado/Pair$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(14)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(15)
 
@@ -158,16 +158,6 @@ fn "./opt_multi_value_trait_method.wado/total"($mv$p$lo, $mv$p$hi) {
     return $mv$p$lo + $mv$p$hi;
 }
 
-fn "./opt_multi_value_trait_method.wado/$field_ref$./opt_multi_value_trait_method.wado/Pair$i32"($mv$v$lo, $mv$v$hi, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$lo };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$hi };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_multi_value_trait_method.wado/$cm_export__run"() {
     let $v_1: i32;
     let $sroa_p_lo_3: i32;
@@ -182,6 +172,16 @@ total(&p): "), used: 12 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), str
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_multi_value_trait_method.wado/$field_ref$./opt_multi_value_trait_method.wado/Pair$i32"($mv$v$lo, $mv$v$hi, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$lo };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$hi };
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

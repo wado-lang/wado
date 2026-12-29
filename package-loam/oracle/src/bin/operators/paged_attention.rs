@@ -2,7 +2,7 @@
 //! onnxruntime's CPU computes, so a definition written from their documentation
 //! judges them.
 
-use loam_oracle::model::{Attr, FLOAT16, INT8, Node};
+use loam_oracle::model::{Attr, FLOAT16, INT8, Node, UINT8};
 
 use super::definition::{
     Given, apart, asked, attended, defined_node, dot, number, placed, quantize, read,
@@ -142,10 +142,19 @@ impl Definition<'_> {
     }
 
     /// The cache operand `name` holds, with `rows` in the slot of each token, as
-    /// it is returned and as it is read.
+    /// it is returned and as it is read. An int4 is one half of a byte, the lower
+    /// one first.
     fn stored(&self, name: &str, rows: &Rows) -> [Rows; 2] {
-        let cache = self.get(name).expect("a cache is given");
-        let width = cache.dims[3] as usize;
+        let mut cache = self.get(name).expect("a cache is given");
+        let mut width = cache.dims[3] as usize;
+        let own_type = if name == "KC" { "k" } else { "v" };
+        let is_packed = text(self.n, &format!("{own_type}_cache_dtype"), "") == "int4";
+        if is_packed {
+            width *= 2;
+            let halves = |v: &f64| [v % 16.0, (v / 16.0).floor()];
+            let signed = |v: f64| if v < 8.0 { v } else { v - 16.0 };
+            cache.data = cache.data.iter().flat_map(halves).map(signed).collect();
+        }
         let mut present = split(&cache.data, self.groups, width);
         let own = self.get("M").map(|m| m.data);
         let steps = self.get(if name == "KC" { "KS" } else { "VS" }).map(|s| {
@@ -165,7 +174,8 @@ impl Definition<'_> {
                 present[slot][g] = row.iter().map(|v| rounded(*v, true)).collect();
                 if let Some(steps) = &steps {
                     present[slot][g].clone_from(row);
-                    quantize(&mut present[slot][g], &steps[g * width..]);
+                    let limit = if is_packed { 8.0 } else { 128.0 };
+                    quantize(&mut present[slot][g], &steps[g * width..], limit);
                 }
             }
         }
@@ -175,6 +185,12 @@ impl Definition<'_> {
                 for (v, s) in heads.iter_mut().flatten().zip(steps) {
                     *v *= s;
                 }
+            }
+        }
+        if is_packed {
+            let byte = |pair: &[f64]| pair[0].rem_euclid(16.0) + 16.0 * pair[1].rem_euclid(16.0);
+            for row in present.iter_mut().flatten() {
+                *row = row.chunks(2).map(byte).collect();
             }
         }
         [present, seen]
@@ -376,9 +392,18 @@ fn paged_exact(c: &Spec, given: &Named) -> Values {
         dims: vec![q.len() as i64, (data.len() / q.len()) as i64],
         data: data.into_iter().map(|v| rounded(v, is_half)).collect(),
     };
-    let cache = |rows: &Rows| Reals {
-        dims: vec![BLOCKS[0], BLOCKS[1], groups as i64, width as i64],
-        data: rows.iter().flatten().flatten().copied().collect(),
+    let cache = |rows: &Rows| {
+        let data: Vec<f64> = rows.iter().flatten().flatten().copied().collect();
+        let slots = BLOCKS[0] * BLOCKS[1] * groups as i64;
+        Reals {
+            dims: vec![
+                BLOCKS[0],
+                BLOCKS[1],
+                groups as i64,
+                data.len() as i64 / slots,
+            ],
+            data,
+        }
     };
     asked(
         n,
@@ -425,7 +450,7 @@ fn paged(op: &str, given: &Given, at: usize, attrs: &[(&'static str, Attr)]) -> 
     ];
     let held: Vec<(&str, i32)> = given
         .iter()
-        .filter(|(name, t)| halves.contains(name) && t.ty != INT8)
+        .filter(|(name, t)| halves.contains(name) && ![INT8, UINT8].contains(&t.ty))
         .map(|(name, _)| (*name, FLOAT16))
         .collect();
     narrowed(case, &held)
@@ -445,16 +470,28 @@ fn turning() -> [(&'static str, T); 4] {
 /// Caches of int8, the keys with a scale for each channel and the values with
 /// one for all, some of whose new elements saturate.
 fn whole() -> [(&'static str, T); 4] {
-    let held = |from: i64| {
-        let values: Vec<i64> = (0..192).map(|at| (at * 37 + from) % 256 - 128).collect();
-        integers(INT8, &[BLOCKS[0], BLOCKS[1], HEADS[1], 4], &values)
+    coded(INT8)
+}
+
+/// `whole`, or the same of int4 in a uint8.
+fn coded(ty: i32) -> [(&'static str, T); 4] {
+    let (width, least, unit) = if ty == UINT8 {
+        (2, 0, 64.0)
+    } else {
+        (4, -128, 1024.0)
     };
-    let steps: Vec<f64> = (1..=8).map(|at| f64::from(at) / 1024.0).collect();
+    let dims = [BLOCKS[0], BLOCKS[1], HEADS[1], width];
+    let held = |from: i64| {
+        let bytes = 0..dims.iter().product();
+        let values: Vec<i64> = bytes.map(|at| (at * 37 + from) % 256 + least).collect();
+        integers(ty, &dims, &values)
+    };
+    let steps: Vec<f64> = (1..=8).map(|at| f64::from(at) / unit).collect();
     [
         ("KC", held(0)),
         ("VC", held(5)),
         ("KS", floats(&[HEADS[1], 1, 4], &steps)),
-        ("VS", floats(&[1], &[1.0 / 128.0])),
+        ("VS", floats(&[1], &[8.0 / unit])),
     ]
 }
 
@@ -508,7 +545,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     paged_as("Turned", &turned, 0, &turn[..2]);
     paged_as("TurnedPresentKey", &turned, 1, &turn);
 
-    let int8 = with(given, &whole());
+    let int8 = with(given.clone(), &whole());
     let quantized = [
         ("k_quant_type", s("PER_CHANNEL")),
         ("v_quant_type", s("PER_TENSOR")),
@@ -516,6 +553,12 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     paged_as("Int8", &int8, 0, &quantized);
     paged_as("Int8PresentKey", &int8, 1, &quantized);
     paged_as("Int8PresentValue", &int8, 2, &quantized);
+    let int4 = with(given, &coded(UINT8));
+    let logical = [("k_cache_dtype", s("int4")), ("v_cache_dtype", s("int4"))];
+    let packed = [&quantized[..], &logical].concat();
+    paged_as("Int4", &int4, 0, &packed);
+    paged_as("Int4PresentKey", &int4, 1, &packed);
+    paged_as("Int4PresentValue", &int4, 2, &packed);
 
     let mut latent = tokens(8);
     latent.retain(|(name, _)| !["V", "VC"].contains(name));

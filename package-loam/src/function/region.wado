@@ -85,8 +85,9 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
         // A region of fewer samples than the longest repeats its last, which
         // the greatest is the same of, and a mean does not count.
         let own = body.binary(_::Min, &sample, &body.binary(_::Sub, &taken, &body.constant(1.0)));
-        let within = body.binary(_::Div, &body.binary(_::Add, &own, &half), &taken);
-        let along = body.binary(_::Div, &body.binary(_::Add, &bin, &within), &body.constant(count as f32));
+        // Divided once, so that a sample on the edge lands on it.
+        let place = body.binary(_::Add, &body.binary(_::Mul, &bin, &taken), &body.binary(_::Add, &own, &half));
+        let along = body.binary(_::Div, &place, &body.binary(_::Mul, &taken, &body.constant(count as f32)));
         let x = body.binary(_::Add, &start, &body.binary(_::Mul, &long, &along));
         // `[regions, rows, columns]`, of which each side varies along one.
         let x = body.binary(_::Unsqueeze, &x, &body.ints([2 - i as i64]));

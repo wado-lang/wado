@@ -368,6 +368,15 @@ impl Decomposed {
         return Result::Ok(self.numbers_of(index)?[0]);
     }
 
+    /// The number operand `index` holds, a scalar, or `null` where only the run
+    /// knows it.
+    internal fn constant_of(&self, index: i32) -> Result<Option<i64>, String> {
+        if self.known[index] matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(self.polys_of(index)?[0].as_constant());
+    }
+
     /// The floats operand `index` holds, which the build must know.
     internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
         let site = self.node.site();
@@ -386,6 +395,14 @@ impl Decomposed {
 
     internal fn int_attr(&mut self, name: String) -> Result<i64, String> {
         return self.noted(name, self.node.int_attr(name));
+    }
+
+    /// The attribute `name`, where the node carries it.
+    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
+        if self.attr(name) matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(Option::Some(self.int_attr(name)?));
     }
 
     /// The attribute `name`, where the node carries it.
@@ -471,6 +488,19 @@ internal struct Moments {
     internal mean: String,
     internal centered: String,
     internal inverse: String,
+}
+
+impl Moments {
+    /// The tensor these are of, standardized, scaled by `by.0` and shifted by
+    /// `by.1`, where there is one.
+    internal fn standardized(&self, body: &mut FunctionBody, by: [String, Option<String>]) -> String {
+        let y = body.binary(_::Mul, &body.binary(_::Mul, &self.centered, &self.inverse), &by.0);
+        return if let Some(shift) = by.1 {
+            body.binary(_::Add, &y, &shift);
+        } else {
+            y;
+        };
+    }
 }
 
 internal fn int_holder(name: String, value: i64) -> Attr {
@@ -983,6 +1013,12 @@ impl FunctionBody {
         ] as List<[i32, Option<i64>]>;
         let kept = self.cropped(y, axis, &sides);
         return self.filled_around(&kept, axis, &self.ints([counts.0, counts.1]), &sides, value);
+    }
+
+    /// The first `count` elements of `x` along `axis`, `value` after them where it
+    /// has fewer.
+    internal fn leading(&mut self, x: &String, axis: i32, count: i64, value: &String) -> String {
+        return self.sliced(&self.resized(x, axis, [0, count], value), axis, 0, count);
     }
 
     /// `y` with `value` around it along `axis`. Each of `sides`, the one before

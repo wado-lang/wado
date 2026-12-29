@@ -47,9 +47,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./value_copy_select_merges_operands.wado/$test_0" = fn();  // TypeId(12)
 
-type "functype//./value_copy_select_merges_operands.wado/$field_ref$./value_copy_select_merges_operands.wado/P$core:prelude/string.wado/String" = fn(ref "./value_copy_select_merges_operands.wado//P", i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
+type "functype//./value_copy_select_merges_operands.wado/$cm_export__$test_0" = fn();  // TypeId(13)
 
-type "functype//./value_copy_select_merges_operands.wado/$cm_export__$test_0" = fn();  // TypeId(14)
+type "functype//./value_copy_select_merges_operands.wado/$field_ref$./value_copy_select_merges_operands.wado/P$core:prelude/string.wado/String" = fn(ref "./value_copy_select_merges_operands.wado//P", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
 
 type "functype//./value_copy_select_merges_operands.wado/black_box_operand_written_after$sroa[x.a]" = fn(ref Array<u8>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
@@ -227,17 +227,17 @@ black_box_operand_written_after(p): "), used: 37 }), "core:rt/core:rt/inspect_sl
     }
 }
 
+fn "./value_copy_select_merges_operands.wado/$cm_export__$test_0"() {
+    "./value_copy_select_merges_operands.wado/$test_0"();
+    "wasi/task-return"(0);
+}
+
 fn "./value_copy_select_merges_operands.wado/$field_ref$./value_copy_select_merges_operands.wado/P$core:prelude/string.wado/String"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
         v.a;
     } else {
         unreachable;
     });
-}
-
-fn "./value_copy_select_merges_operands.wado/$cm_export__$test_0"() {
-    "./value_copy_select_merges_operands.wado/$test_0"();
-    "wasi/task-return"(0);
 }
 
 fn "./value_copy_select_merges_operands.wado/black_box_operand_written_after$sroa[x.a]"($mv$x$repr, $mv$x$used) {

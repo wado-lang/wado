@@ -125,7 +125,7 @@ def symEnt (ct s : Nat) : Nat × Nat :=
   else (dextArr[s]!.toNat, dbaseArr[s]!.toNat)
 
 theorem ent_sym (ct : Nat) (wa : Array UInt16) (i : Nat) (h19 : ct = 0 → wa[i]!.toNat < 19) :
-    entOf wa (selOf ct wa).2.1 (selOf ct wa).2.2 (selOf ct wa).1 i = symEnt ct wa[i]!.toNat := by
+    entOf wa (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1 i = symEnt ct wa[i]!.toNat := by
   simp only [entOf, selOf, symEnt]
   by_cases h0 : ct = 0
   · have := h19 h0; simp only [h0, ↓reduceIte, show wa[i]!.toNat + 1 < 20 by omega]
@@ -173,8 +173,7 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
   have hM := down_le (cntOf la lo n) 15
   have hb0 := (blk_spec (cntOf la lo n) 0 (by omega)).2.1
   obtain ⟨hC, hfull⟩ := blk_codes (cntOf la lo n) _ rfl hpos hc16 hok hzero
-    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
-      (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1)
+    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1)
     (rootOf R0 (cntOf la lo n)) ts
   obtain ⟨i, hi, hbi, hroot, hsub⟩ := run_decode hC hfull (by simp only [rootOf]; omega)
     (by simp only [rootOf]; omega) (cntOf la lo n) (blk_rem _ _ rfl hc16) b

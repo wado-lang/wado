@@ -4654,17 +4654,15 @@ fn splice_expr(caller: &mut Body, callee: &Body, id: ExprId, ctx: &InlineCtx) ->
         }
         ExprKind::StructLiteral {
             struct_type,
-            struct_name,
             fields,
         } => {
-            let (st, sn) = (*struct_type, struct_name.clone());
+            let struct_type = *struct_type;
             let field_data: Vec<(String, Operand, u32)> = fields
                 .iter()
                 .map(|f| (f.name.clone(), f.value, f.field_index))
                 .collect();
             ExprKind::StructLiteral {
-                struct_type: st,
-                struct_name: sn,
+                struct_type,
                 fields: field_data
                     .into_iter()
                     .map(|(name, value, field_index)| ArenaStructField {

@@ -50,6 +50,7 @@ mod load_reuse;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
+mod merge_instances;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
@@ -277,6 +278,11 @@ pub fn optimize(
     // which lets a constant string global promote to an eager Wasm constant.
     project.string_inline_max_bytes = string_inline_max_bytes(opt_level);
     census::report(&project, "post-lower");
+    if config.is_some() {
+        run_pass("nir/merge_instances", &mut project, profiler, |p| {
+            merge_instances::merge_instances(p)
+        });
+    }
     // One table for the whole of optimization: a descriptor names a function and
     // says nothing about its body, so clearing bodies leaves every entry current
     // and only an appended function needs a new one.

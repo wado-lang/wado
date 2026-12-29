@@ -286,12 +286,9 @@ fn attention(causal: i32) -> String {
     }`;
 }
 
-test "a causal attention keeps its lengths padded, and one that is not refuses them" {
-    assert judged(attention(1)) == ["S: padded", "P: padded", "T: padded"] as List<String>;
-    let refused = judged(attention(0));
-    assert refused.len() == 3;
-    for let j of refused {
-        assert j.ends_with("= com.microsoft.GroupQueryAttention: a non-causal attention reads every key"), j;
+test "an attention keeps its lengths padded, causal or not" {
+    for let causal of 0..<2 {
+        assert judged(attention(causal)) == ["S: padded", "P: padded", "T: padded"] as List<String>;
     }
 }
 

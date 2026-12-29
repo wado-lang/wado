@@ -83,9 +83,9 @@ type "functype//./value_copy_boxed_reference_param.wado/two_hops" = fn(ref "./va
 
 type "functype//./value_copy_boxed_reference_param.wado/len_across_push" = fn(ref "./value_copy_boxed_reference_param.wado//Rows") -> i32;  // TypeId(23)
 
-type "functype//./value_copy_boxed_reference_param.wado/$field_ref$./value_copy_boxed_reference_param.wado/Holder$&./value_copy_boxed_reference_param.wado/Point" = fn(ref "./value_copy_boxed_reference_param.wado//Holder", i32) -> ref "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>";  // TypeId(24)
+type "functype//./value_copy_boxed_reference_param.wado/$cm_export__run" = fn();  // TypeId(24)
 
-type "functype//./value_copy_boxed_reference_param.wado/$cm_export__run" = fn();  // TypeId(25)
+type "functype//./value_copy_boxed_reference_param.wado/$field_ref$./value_copy_boxed_reference_param.wado/Holder$&./value_copy_boxed_reference_param.wado/Point" = fn(ref "./value_copy_boxed_reference_param.wado//Holder", i32) -> ref "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>";  // TypeId(25)
 
 type "functype//./value_copy_boxed_reference_param.wado/run$cold0" = fn(i32);  // TypeId(26)
 
@@ -137,9 +137,9 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(49)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./value_copy_boxed_reference_param.wado/Holder>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(50)
 
-type "functype//core:rt/core:rt/inspect_slot<./value_copy_boxed_reference_param.wado/Point>$sroa[value.x]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(51)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./value_copy_boxed_reference_param.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(51)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./value_copy_boxed_reference_param.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(52)
+type "functype//core:rt/core:rt/inspect_slot<./value_copy_boxed_reference_param.wado/Point>$sroa[value.x]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(52)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./value_copy_boxed_reference_param.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(53)
 
@@ -175,9 +175,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::ope
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(69)
 
-type "functype//core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(70)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(70)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(71)
+type "functype//core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(71)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(72)
 
@@ -240,14 +240,6 @@ fn "./value_copy_boxed_reference_param.wado/len_across_push"(rows) {
     return $load_1;
 }
 
-fn "./value_copy_boxed_reference_param.wado/$field_ref$./value_copy_boxed_reference_param.wado/Holder$&./value_copy_boxed_reference_param.wado/Point"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>" {
-        struct.new "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>" { value: v.p };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./value_copy_boxed_reference_param.wado/$cm_export__run"() {
     let $v_1: i32;
     let u: ref "./value_copy_boxed_reference_param.wado//Point";
@@ -281,6 +273,14 @@ two_hops(&h, &mut t): "), used: 23 }), "core:rt/core:rt/inspect_slot_value<i32>"
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./value_copy_boxed_reference_param.wado/$field_ref$./value_copy_boxed_reference_param.wado/Holder$&./value_copy_boxed_reference_param.wado/Point"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>" {
+        struct.new "core:prelude//$Cell<./value_copy_boxed_reference_param.wado/Point>" { value: v.p };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./value_copy_boxed_reference_param.wado/run$cold0"($v_8) {
@@ -593,12 +593,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./value_
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
-fn "core:rt/core:rt/inspect_slot<./value_copy_boxed_reference_param.wado/Point>$sroa[value.x]"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./value_copy_boxed_reference_param.wado/Point,[i32]>$sroa[v.x]"(v, f) {
     let $sroa_field_field_name_54: ref "core:prelude/string.wado//String";
     $sroa_field_field_name_54 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
@@ -611,6 +605,12 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
     return;
+}
+
+fn "core:rt/core:rt/inspect_slot<./value_copy_boxed_reference_param.wado/Point>$sroa[value.x]"(value) {
+    let f: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f.buf;
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./value_copy_boxed_reference_param.wado/Point>$sroa[&mut(f.buf)]"(f) {
@@ -809,6 +809,19 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
     return self;
 }
 
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
+    let i: i32;
+    i = 0;
+    b67: block {
+        l68: loop {
+            break_if b67 i >= n;
+            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
+            i = i + 1;
+            continue l68;
+        };
+    };
+}
+
 fn "core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(self, f) {
     let $sroa_field_field_name_66: ref "core:prelude/string.wado//String";
     if f.alternate {
@@ -822,19 +835,6 @@ fn "core:prelude/traits.wado/./value_copy_boxed_reference_param.wado/Point^core:
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./value_copy_boxed_reference_param.wado/$field_ref$./value_copy_boxed_reference_param.wado/Point$i32$sroa[v.x]"(self, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
-}
-
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
-    let i: i32;
-    i = 0;
-    b68: block {
-        l69: loop {
-            break_if b68 i >= n;
-            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
-            i = i + 1;
-            continue l69;
-        };
-    };
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {

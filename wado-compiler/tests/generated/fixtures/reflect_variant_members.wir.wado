@@ -79,15 +79,15 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(18)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
-type "functype//./reflect_variant_members.wado/$case_ref$./reflect_variant_members.wado/Shape$[f64,f64]" = fn(ref "core:prelude//$Cell<./reflect_variant_members.wado/Shape>", i32) -> ref "tuple//[f64, f64]";  // TypeId(20)
+type "functype//./reflect_variant_members.wado/$cm_export__$test_0_holds_finds_the_live_case" = fn();  // TypeId(20)
 
-type "functype//./reflect_variant_members.wado/$cm_export__$test_0_holds_finds_the_live_case" = fn();  // TypeId(21)
+type "functype//./reflect_variant_members.wado/$cm_export__$test_1_extract_returns_the_typed_payload" = fn();  // TypeId(21)
 
-type "functype//./reflect_variant_members.wado/$cm_export__$test_1_extract_returns_the_typed_payload" = fn();  // TypeId(22)
+type "functype//./reflect_variant_members.wado/$cm_export__$test_2_construct_builds_each_case" = fn();  // TypeId(22)
 
-type "functype//./reflect_variant_members.wado/$cm_export__$test_2_construct_builds_each_case" = fn();  // TypeId(23)
+type "functype//./reflect_variant_members.wado/$cm_export__$test_trap_3_extract_on_a_non_live_case_traps" = fn();  // TypeId(23)
 
-type "functype//./reflect_variant_members.wado/$cm_export__$test_trap_3_extract_on_a_non_live_case_traps" = fn();  // TypeId(24)
+type "functype//./reflect_variant_members.wado/$case_ref$./reflect_variant_members.wado/Shape$[f64,f64]" = fn(ref "core:prelude//$Cell<./reflect_variant_members.wado/Shape>", i32) -> ref "tuple//[f64, f64]";  // TypeId(24)
 
 type "functype//./reflect_variant_members.wado/$test_1_extract_returns_the_typed_payload$cold0" = fn(ref "core:prelude/string.wado//String");  // TypeId(25)
 
@@ -280,17 +280,6 @@ global global:core:prelude/numeric.wado::$const_obj_3: ref Array<u8> = array.new
 global global:core:prelude/numeric.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(48, 46, 48);
 global global:core:builtin::$shared$tuple//[f64, f64]$0: ref "tuple//[f64, f64]" = struct.new "tuple//[f64, f64]" { 0: 3, 1: 4 };
 
-fn "./reflect_variant_members.wado/$case_ref$./reflect_variant_members.wado/Shape$[f64,f64]"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "tuple//[f64, f64]" {
-        ref.cast "./reflect_variant_members.wado//Shape::Rectangle"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./reflect_variant_members.wado/$cm_export__$test_0_holds_finds_the_live_case"() {
     "wasi/task-return"(0);
 }
@@ -315,9 +304,9 @@ fn "./reflect_variant_members.wado/$cm_export__$test_1_extract_returns_the_typed
         }
         i = 0;
         $licm_repr_56 = out_59.repr;
-        b4: block {
-            l5: loop {
-                break_if b4 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
+        b2: block {
+            l3: loop {
+                break_if b2 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
                 if builtin::array_get_value<u8>($licm_repr_56, i) != builtin::array_get_value<u8>(global:./reflect_variant_members.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_15: 0;
                 }
@@ -331,17 +320,17 @@ fn "./reflect_variant_members.wado/$cm_export__$test_1_extract_returns_the_typed
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_15: 0;
                 }
                 i = i + 1;
-                continue l5;
+                continue l3;
             };
         };
-        b10: block {
-            l11: loop {
-                break_if b10 i >= a_end;
+        b8: block {
+            l9: loop {
+                break_if b8 i >= a_end;
                 if builtin::array_get_value<u8>($licm_repr_56, i) != builtin::array_get_value<u8>(global:./reflect_variant_members.wado::$const_obj_0, i) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_15: 0;
                 }
                 i = i + 1;
-                continue l11;
+                continue l9;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_15: 1;
@@ -370,6 +359,17 @@ fn "./reflect_variant_members.wado/$cm_export__$test_2_construct_builds_each_cas
 
 fn "./reflect_variant_members.wado/$cm_export__$test_trap_3_extract_on_a_non_live_case_traps"() {
     unreachable;
+}
+
+fn "./reflect_variant_members.wado/$case_ref$./reflect_variant_members.wado/Shape$[f64,f64]"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "tuple//[f64, f64]" {
+        ref.cast "./reflect_variant_members.wado//Shape::Rectangle"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./reflect_variant_members.wado/$test_1_extract_returns_the_typed_payload$cold0"(out) {
