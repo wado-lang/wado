@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798574852191,
+  "lastUpdate": 1798576958391,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106229,6 +106229,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6774d12f74f2fc9388457f3e24a374b60481b3e4"
         },
         "date": 1798574851336,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f032ee2cb7e084d52343ce350dfd18b5f59b233",
+          "message": "Merge pull request #3387 from wado-lang/loam-float8\n\nfeat(loam): build models with sparse weights or 8-bit float weights",
+          "timestamp": "2026-12-29T19:27:10Z",
+          "tree_id": "fe79c2d38288eb689cc95483223f47a37d683aba",
+          "url": "https://github.com/wado-lang/wado/commit/9f032ee2cb7e084d52343ce350dfd18b5f59b233"
+        },
+        "date": 1798576957664,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
