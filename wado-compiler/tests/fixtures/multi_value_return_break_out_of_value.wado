@@ -22,3 +22,27 @@ test "a break out of a nested block value" {
     assert c == 3;
     assert d == 4;
 }
+
+// The value that breaks out can also be an `if` whose arms are the tuples, in a
+// branch that stands where another value is read. Both arms then return, but
+// the `if` itself ends reachable to Wasm validation, as the `break` did not.
+#[inline(never)]
+fn pick_arm(x: i32, y: i32) -> [i32, i32] {
+    return outer: {
+        let doubled = if x > 0 {
+            x * 2
+        } else {
+            break outer: if y > 0 { [1, y] } else { [2, x] };
+        };
+        [doubled, y]
+    };
+}
+
+test "a break with a branching value where an operand is read" {
+    let [a, b] = pick_arm(builtin::black_box(3), builtin::black_box(4));
+    assert a == 6 && b == 4;
+    let [c, d] = pick_arm(builtin::black_box(0), builtin::black_box(5));
+    assert c == 1 && d == 5;
+    let [e, f] = pick_arm(builtin::black_box(-1), builtin::black_box(0));
+    assert e == 2 && f == -1;
+}

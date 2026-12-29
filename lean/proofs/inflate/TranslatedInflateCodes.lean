@@ -342,8 +342,8 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       rw [Dec.bind_run]
       refine Reaches.bind_returns hdy (fun _ h => h) ?_
       cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
-      | error e _ =>
-        rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
+      | error e st1 =>
+        rcases hrno e st1 hdd with ⟨-, h1⟩ | ⟨-, h1⟩ <;> obtain ⟨r1, r2⟩ := rd <;>
           dsimp only at h1 hrs <;> subst h1 hrs
         · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
         · simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
