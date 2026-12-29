@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798553745012,
+  "lastUpdate": 1798557445542,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105921,6 +105921,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c8f9b02f533bd530b61a49e9d66d63b8d4a73da4"
         },
         "date": 1798553743831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7938a045485338ed260bc37817d3d184b9966210",
+          "message": "Merge pull request #3381 from wado-lang/gfx/fields-by-declaration\n\nrefactor(compiler): identify struct fields by declaration, not by name",
+          "timestamp": "2026-12-29T12:11:04Z",
+          "tree_id": "4c93f9cc418498bd32396ba16eb172b4064c5c28",
+          "url": "https://github.com/wado-lang/wado/commit/7938a045485338ed260bc37817d3d184b9966210"
+        },
+        "date": 1798557444664,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
