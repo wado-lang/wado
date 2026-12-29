@@ -2980,7 +2980,8 @@ impl<'a> Reify<'a> {
                 }
 
                 if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
-                    return reference_to(op, inner, recorded_type, span, ctx);
+                    let type_table = self.tysys.type_table.borrow();
+                    return reference_to(op, inner, recorded_type, span, &type_table, ctx);
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -11431,6 +11432,7 @@ fn reference_to(
     mut place: TirExpr,
     type_id: TypeId,
     span: Span,
+    type_table: &TypeTable,
     ctx: &mut FunctionContext,
 ) -> TirExpr {
     if let TirExprKind::Block(block) = &mut place.kind
@@ -11439,9 +11441,10 @@ fn reference_to(
             ..
         }) = block.stmts.last_mut()
         && !tail.marks().taken
+        && is_source_place(tail, type_table)
     {
         let inner = std::mem::replace(tail, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
-        *tail = reference_to(op, inner, type_id, span, ctx);
+        *tail = reference_to(op, inner, type_id, span, type_table, ctx);
         place.type_id = type_id;
         return place;
     }
