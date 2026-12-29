@@ -1346,7 +1346,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
         part := if z'.format == «core:deflate/Format».Raw then «core:deflate/Part».End else .Trailer },
         (default : RU)) ∧
       BodyDone data 0 Pi mi Q (hz (startAt z t data.size) i .Body w) o base s mx 32768 pre E (inflateRun data i)
-        ⟨i * 8, .empty⟩ (.Ok, z') mem)
+        (restFrom data 32768 ⟨i * 8, .empty⟩) (.Ok, z') mem)
       ?_ ?_)
     · rw [parts_body input _ default rfl]
       refine Reaches.bind (Reaches.mono (decode_body_runs L (inflateRun data i) (hc h i hH) _ hst1
