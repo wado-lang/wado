@@ -747,7 +747,7 @@ pub enum ReturnAbi {
 }
 
 /// A field of a tuple, a struct or a cell.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct AggregateField {
     /// Its index among the aggregate's fields, which is what identifies it.
     pub index: u32,
