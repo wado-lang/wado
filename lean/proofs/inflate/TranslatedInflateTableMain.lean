@@ -126,9 +126,7 @@ theorem sel_bounds (ct j : Nat) : (selOf ct).2.1[j]!.toNat < 256 ∧ (selOf ct).
   simp only [selOf]
   split
   · exact hd
-  · split
-    · exact hl
-    · exact hd
+  · split <;> assumption
 
 theorem sel_size (ct : Nat) : (selOf ct).2.1.size < 2 ^ 31 ∧ (selOf ct).2.2.size < 2 ^ 31 := by
   simp only [selOf]
@@ -355,7 +353,7 @@ macro "inflate_select " ct:term:max ", " codes:ident ", " lens:ident : tactic =>
   inflate_pick $lens, Int32.ofNat (enoughOf $ct)))
 
 set_option hygiene false in
-/-- What follows the bound `enough`,the same for each `codetype`: the
+/-- What follows the bound `enough`, the same for each `codetype`: the
 assertion, the main loop and the last entry's check. -/
 local macro "inflate_tail" : tactic => `(tactic| (
   refine runs_if_false ?_ ?_
