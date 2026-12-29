@@ -1,0 +1,51 @@
+//! A float 8 tensor, which Loam holds as its bits, a u8 for each element. Only
+//! an operand that an operator reads as such bits takes one.
+
+use { FLOAT8_DTYPE, Named } from "./element.wado";
+use { Graph, Node, ValueInfo } from "./graph.wado";
+use { ElementKind } from "./runtime/tensor.wado";
+
+/// Whether operand `index` of `node` is a float 8, which its lowering reads the
+/// bits of.
+fn reads_bits(node: &Node, index: i32) -> bool {
+    return node.op matches { _::ComMicrosoftMatMulBlockQuantizedFp8Weight } && index == 1;
+}
+
+/// `graph`, whose every input and weight of float 8s holds their bits.
+pub fn float8_as_bits(mut graph: Graph<Node>) -> Result<Graph<Node>, String> {
+    let nodes = graph.nodes;
+    for let vi of &mut graph.inputs {
+        hold_bits(vi, &nodes)?;
+    }
+    for let vi of &mut graph.initializers {
+        hold_bits(vi, &nodes)?;
+    }
+    return Result::Ok(graph);
+}
+
+fn hold_bits(vi: &mut ValueInfo, nodes: &List<Node>) -> Result<(), String> {
+    if vi.dtype != FLOAT8_DTYPE {
+        return Result::Ok(());
+    }
+    read_as_bits(&vi.name, nodes)?;
+    vi.dtype = ElementKind::U8.dtype();
+    return Result::Ok(());
+}
+
+/// Refused where one of `nodes`, or of the graphs they hold, reads `tensor` as
+/// anything but bits.
+fn read_as_bits(tensor: &String, nodes: &List<Node>) -> Result<(), String> {
+    for let node of nodes {
+        for let [index, operand] of node.inputs.into_iter().enumerate() {
+            if operand == *tensor && !reads_bits(node, index) {
+                return Result::Err(`${node.site()}: reads ${*tensor}, a ${FLOAT8_DTYPE}, which it is not lowered for`);
+            }
+        }
+        for let attr of node.attrs {
+            if let Some(body) = attr.graph {
+                read_as_bits(tensor, &body.nodes)?;
+            }
+        }
+    }
+    return Result::Ok(());
+}

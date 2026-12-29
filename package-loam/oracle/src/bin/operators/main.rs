@@ -76,8 +76,9 @@ use std::path::PathBuf;
 use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT16, INT32, INT64, Node, UINT8,
-    UINT16, UINT32, f32_tensor, model_proto, node, tensor_attr, tensor_proto, value_info,
+    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT8E4M3FN, FLOAT16, Graph, INT8, INT16, INT32, INT64,
+    Node, UINT8, UINT16, UINT32, f32_tensor, model_proto, node, tensor_attr, tensor_proto,
+    value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
@@ -3933,7 +3934,7 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .iter()
             .flat_map(|v| i32::try_from(*v).expect("an int32 element").to_le_bytes())
             .collect(),
-        UINT8 => values
+        UINT8 | FLOAT8E4M3FN => values
             .ints()
             .iter()
             .map(|v| u8::try_from(*v).expect("a uint8 element"))

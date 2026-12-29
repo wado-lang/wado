@@ -4,7 +4,9 @@
 
 use std::slice::from_ref;
 
-use loam_oracle::model::{Attr, BFLOAT16, BOOL, FLOAT, FLOAT16, INT32, Node, UINT8, node};
+use loam_oracle::model::{
+    Attr, BFLOAT16, BOOL, FLOAT, FLOAT8E4M3FN, FLOAT16, INT32, Node, UINT8, node,
+};
 
 use super::{
     Spec, T, bytes, f, float, floats, held_in, i, int64, integers, ints, one, over_halves, s,
@@ -20,6 +22,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     routed(add);
     latent(add);
     fp4_weights(add);
+    fp8_weights(add);
     gathered_tables(add);
 }
 
@@ -745,6 +748,97 @@ fn fp4_weights(add: &mut impl FnMut(&str, Spec)) {
     add(
         "Fp4WeightDefaultBlock",
         fp4(float(&[1, 20]), [20, 2, 16], FLOAT16, false, &[]),
+    );
+}
+
+/// `MatMulBlockQuantizedFp8Weight` by a weight of `n` rows of `k` codes, in
+/// blocks of `block`, over floats held in `element`, rounded to E4M3 in units of
+/// `unit` where it is given. onnxruntime computes it on CUDA alone, so it runs
+/// the product by the weight the documentation gives.
+fn fp8(
+    a: T,
+    [k, n, block]: [i64; 3],
+    element: i32,
+    unit: Option<f64>,
+    bias: bool,
+    attrs: &[(&str, Attr)],
+) -> Spec {
+    // Every exponent, of either sign, and no NaN.
+    let codes: Vec<u8> = (0..(k * n) as usize)
+        .map(|at| (at * 37 % 256) as u8)
+        .map(|code| if code & 127 > 96 { code - 48 } else { code })
+        .collect();
+    let blocks = (k + block - 1) / block;
+    let units = scales(&[n, blocks]);
+    let of_block = units.values.clone().expect("the scales are given");
+    let mut weight = vec![0.0; codes.len()];
+    for (at, code) in codes.iter().enumerate() {
+        let (row, column) = (at as i64 / k, at as i64 % k);
+        let unit = of_block.floats()[(row * blocks + column / block) as usize];
+        weight[(column * n + row) as usize] = e4m3(*code) * unit;
+    }
+    let spelled: Vec<i64> = codes.iter().map(|code| i64::from(*code)).collect();
+    let mut inits = vec![
+        ("B", integers(FLOAT8E4M3FN, &[n, k], &spelled)),
+        ("L", units),
+    ];
+    let mut held = vec![("W", floats(&[k, n], &weight))];
+    let mut inputs = vec![("A", a)];
+    let mut nodes = Vec::new();
+    let mut last = "WA";
+    if let Some(unit) = unit {
+        inits.push(("U", floats(&[], &[unit])));
+        held.push(("U", floats(&[], &[unit])));
+        nodes.extend([
+            node("Div", &["WA", "U"], &["D"], &[]),
+            node("Cast", &["D"], &["E"], &[to(FLOAT8E4M3FN)]),
+            node("Cast", &["E"], &["F"], &[to(FLOAT)]),
+            node("Mul", &["F", "U"], &["G"], &[]),
+        ]);
+        last = "G";
+    }
+    nodes.push(node("MatMul", &[last, "W"], &["P"], &[]));
+    last = "P";
+    if bias {
+        inputs.push(("C", float(&[n])));
+        nodes.push(node("Add", &["P", "WC"], &["Q"], &[]));
+        last = "Q";
+    }
+    nodes.push(node("Cast", &[last], &["R"], &[to(element)]));
+    nodes.push(node("Cast", &["R"], &["Y"], &[to(FLOAT)]));
+    let rounds = if unit.is_some() { "U" } else { "" };
+    let operands = ["A", "B", "L", rounds, if bias { "C" } else { "" }];
+    let given = operands.iter().rposition(|n| !n.is_empty()).unwrap_or(0) + 1;
+    let op = "com.microsoft.MatMulBlockQuantizedFp8Weight";
+    let case = Spec::new(&inputs, one(op, &operands[..given], attrs))
+        .inits(&inits)
+        // The first that casts a float 8.
+        .opset(19)
+        .microsoft();
+    held_in(case, |_| element, &held, &nodes)
+}
+
+fn fp8_weights(add: &mut impl FnMut(&str, Spec)) {
+    let blocks_of_4 = [("block_size", i(4))];
+    let sizes = [10, 3, 4];
+    let mut of = |name: &str, dims: &[i64], element, unit, bias| {
+        let case = fp8(float(dims), sizes, element, unit, bias, &blocks_of_4);
+        add(name, case);
+    };
+    of("Fp8Weight", &[2, 10], FLOAT16, None, false);
+    of("Fp8WeightBias", &[2, 2, 10], BFLOAT16, None, true);
+    // Past the greatest float of E4M3, and below its least normal one.
+    of("Fp8WeightRounded", &[2, 10], FLOAT16, Some(0.005), false);
+    of(
+        "Fp8WeightRoundedSmall",
+        &[2, 10],
+        FLOAT16,
+        Some(100.0),
+        true,
+    );
+    add(
+        "Fp8WeightDefaultBlock",
+        fp8(float(&[1, 130]), [130, 2, 128], FLOAT16, None, false, &[]),
     );
 }
 

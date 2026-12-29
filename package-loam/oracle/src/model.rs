@@ -21,6 +21,7 @@ pub const BOOL: i32 = 9;
 pub const FLOAT16: i32 = 10;
 pub const UINT32: i32 = 12;
 pub const BFLOAT16: i32 = 16;
+pub const FLOAT8E4M3FN: i32 = 17;
 
 /// An attribute's value, by the field `AttributeProto` holds it in. A float is
 /// held as written, and rounded to the f32 the model stores where it is encoded,
