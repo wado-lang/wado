@@ -335,7 +335,7 @@ def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (d
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩
 
 /-- Where the loop leaves: with an error where the spec fails too, short input
-only where the spec runs out of it; or with the `total` lengths the spec reads. -/
+where the spec runs out of it; or with the `total` lengths the spec reads. -/
 def LOut (st0 : State) (data : ByteArray) (a total : Nat) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) : Nat × (State × Int32 × Unit') → Prop
   | (e, (state, _, ret)) => (e = 1 ∧ state.codes = st0.codes ∧ state.«$moved» = st0.«$moved» ∧
