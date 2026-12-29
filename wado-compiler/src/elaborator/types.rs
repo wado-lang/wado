@@ -17,14 +17,14 @@ use crate::elaborator::reify::ReifyAssertCaptureContext;
 use crate::elaborator::sem::decls::ModuleDecls;
 use crate::elaborator::sem::types::{ClosureLend, LendReason};
 use crate::elaborator::trait_query::BoundUnmet;
-use crate::elaborator::typecheck::Dereference;
+use crate::elaborator::typecheck::LendHint;
 use crate::elaborator::tysys::TypeSystem;
 use crate::elaborator::yield_check::YieldFault;
 use crate::hashmap;
 use crate::missing_trait_message;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FqTraitName, FqTypeName, minted_name, unalias_namespace_member, written_param_name,
+    FqTraitName, FqTypeName, RefKind, minted_name, unalias_namespace_member, written_param_name,
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Denotes, Resolution, Resolutions};
@@ -498,8 +498,8 @@ pub enum ComponentLocalResource {
     Hostless(String),
 }
 
-/// What a diagnostic adds where a reference stands where its value is meant.
-pub(super) const DEREFERENCE_HINT: &str = "dereference the reference (`*r`) to use its value";
+/// What a diagnostic adds where a value is lent and its place takes the value.
+pub(super) const UNMARK_HINT: &str = "remove the `&` to use the value";
 
 /// Errors from the type resolution phase
 #[derive(Debug, Clone)]
@@ -508,7 +508,7 @@ pub enum TypeError {
     TypeMismatch {
         expected: String,
         found: String,
-        dereference: Dereference,
+        hint: LendHint,
         span: Span,
     },
 
@@ -1965,18 +1965,21 @@ impl TypeError {
             TypeError::TypeMismatch {
                 expected,
                 found,
-                dereference,
+                hint,
                 span,
             } => {
                 let mut message = format!("type mismatch: expected '{expected}', found '{found}'");
-                match dereference {
-                    Dereference::None => {}
-                    Dereference::Star => {
+                match hint {
+                    LendHint::None => {}
+                    LendHint::Unmark => {
                         message.push_str(": ");
-                        message.push_str(DEREFERENCE_HINT);
+                        message.push_str(UNMARK_HINT);
                     }
-                    Dereference::RemoveBorrow => {
-                        message.push_str(": remove the `&`, since the value is a reference already");
+                    LendHint::Mark(RefKind::ImmutableReference) => {
+                        message.push_str(": write `&` to lend it");
+                    }
+                    LendHint::Mark(RefKind::Mut) => {
+                        message.push_str(": write `&mut` to lend it");
                     }
                 }
                 (Code::TypeMismatch, message, *span)

@@ -12,7 +12,6 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::scope::BoundsOf;
 use super::trait_query::OnBoundTrait;
-use super::typecheck::Dereference;
 use super::types::{FunctionContext, StructClosure, TypeError};
 use super::tysys::TypeSystem;
 use crate::elaborator::sem::types::StaticMethodDispatch;
@@ -791,45 +790,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// Resolve and type-check the sole receiver of a value-reading reflection
+    /// Resolve and type-check the arguments of a value-reading reflection
     /// member (`ReflectVariant::discriminant` / `ReflectEnum::discriminant` /
-    /// `ReflectFlags::bits`): one argument whose type, refs peeled, is the
-    /// subject. Returns whether it is well-formed, emitting the diagnostic
-    /// otherwise.
-    fn check_reflect_fields_receiver(
+    /// `ReflectFlags::bits`): the subject, lent by `&`. Returns whether they
+    /// are well-formed, emitting the diagnostic otherwise.
+    fn check_reflect_receiver(
         &mut self,
         self_ty: TypeId,
-        self_name: &str,
         static_call: &ast::StaticMethodCallExpr,
         ctx: &mut FunctionContext,
     ) -> bool {
-        let ref_self_ty = self.tysys.type_table.borrow_mut().make_ref(self_ty);
-        let arg_types: Vec<TypeId> = static_call
-            .args
-            .iter()
-            .map(|arg| self.resolve_expr(arg, ctx, Some(ref_self_ty)))
-            .collect();
-        if arg_types.len() != 1 {
-            let _ = self.emit(TypeError::ArgumentCountMismatch {
-                expected: 1,
-                found: arg_types.len(),
-                span: static_call.span,
-            });
-            return false;
-        }
-        let arg_ty = arg_types[0];
-        let peeled = self.tysys.type_table.borrow().peel_spelled_refs(arg_ty);
-        if arg_ty != TypeTable::ERROR && peeled != self_ty {
-            let found = self.tysys.type_table.borrow().name(peeled);
-            let _ = self.emit(TypeError::TypeMismatch {
-                expected: self_name.to_string(),
-                found,
-                dereference: Dereference::UNKNOWN,
-                span: static_call.span,
-            });
-            return false;
-        }
-        true
+        let lent = self.tysys.type_table.borrow_mut().make_ref(self_ty);
+        self.check_reflect_args(&[lent], static_call, ctx)
     }
 
     /// Resolve a reflect call's arguments against the parameter types `params`.
@@ -1145,7 +1117,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let is_discriminant = method == methods.discriminant;
         let args_valid = if is_discriminant {
-            self.check_reflect_fields_receiver(self_ty, &self_name, static_call, ctx)
+            self.check_reflect_receiver(self_ty, static_call, ctx)
         } else {
             self.check_reflect_args(&[], static_call, ctx)
         };
@@ -1241,7 +1213,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         let args_valid = if is_discriminant {
-            self.check_reflect_fields_receiver(self_ty, type_param_name, static_call, ctx)
+            self.check_reflect_receiver(self_ty, static_call, ctx)
         } else {
             self.check_reflect_args(&[], static_call, ctx)
         };
@@ -1514,7 +1486,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             }
             self.scalar_members_return_ty(spec, self_ty, self_name, static_call)
         } else if *method == methods.value {
-            self.check_reflect_fields_receiver(self_ty, self_name, static_call, ctx)
+            self.check_reflect_receiver(self_ty, static_call, ctx)
                 .then_some(spec.value_type)
         } else if *method == methods.from {
             let arg_types: Vec<TypeId> = static_call

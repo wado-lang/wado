@@ -600,7 +600,7 @@ struct Echo {
 impl Log for Echo {
     fn event(&mut self, ignored: Event) with Log {
         self.count += 1;
-        with Log => move self do {
+        with Log => &mut self do {
             error(`again`);
         };
         resume ();

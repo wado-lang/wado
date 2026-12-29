@@ -380,7 +380,7 @@ impl<affine T> Index<i32> for List<T> {
     fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        yield builtin::array_get_ref(&self.repr, index);
+        yield &builtin::array_get_ref(&self.repr, index);
     }
 }
 
@@ -388,7 +388,7 @@ impl<affine T> IndexMut<i32> for List<T> {
     fn index_mut(&mut self, index: i32) -> &mut T
         contract 0 <= index < self.len()
     {
-        yield builtin::array_get_ref_mut(&mut self.repr, index);
+        yield &mut builtin::array_get_ref_mut(&mut self.repr, index);
     }
 }
 
@@ -432,14 +432,14 @@ impl<T> AsSlice for List<T> {
 
 impl<T: Eq> List<T> {
     pub fn contains(&self, value: &T) -> bool {
-        return self.as_slice().contains(value);
+        return self.as_slice().contains(&value);
     }
 }
 
 impl List<String> {
     /// Membership by text, so a view is looked up without a `to_string` copy.
     pub fn contains_str<S: AsStrSlice>(&self, value: S) -> bool {
-        for let s of self {
+        for let s of &self {
             if value.eq_str(s) {
                 return true;
             }
@@ -459,7 +459,7 @@ impl<T: Hash> Hash for List<T> {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
         h.write_u64(self.used as u64);
         for let i of 0..<self.used {
-            self.repr[i].hash(h);
+            self.repr[i].hash(&mut h);
         }
     }
 }
@@ -473,7 +473,7 @@ impl<T: Ord> Ord for List<T> {
 impl<T> List<T> {
     pub fn sorted_by(&self, cmp: &fn(&T, &T) -> Ordering with _) -> List<T> with _ {
         let mut copy = List { repr: builtin::array_clone_prefix(&self.repr, self.used), used: self.used };
-        copy.sort_by(cmp);
+        copy.sort_by(&cmp);
         return copy;
     }
 }
@@ -502,9 +502,11 @@ impl<affine T> List<T> {
                 for let mut k = start; k < end; k += 1 {
                     if i < mid {
                         if j < end {
-                            let a = builtin::array_get_ref(&self.repr, i);
-                            let b = builtin::array_get_ref(&self.repr, j);
-                            if let _::Greater = cmp(a, b) {
+                            let order = cmp(
+                                &builtin::array_get_ref(&self.repr, i),
+                                &builtin::array_get_ref(&self.repr, j),
+                            );
+                            if order matches { _::Greater } {
                                 builtin::array_move(&mut buf, k, &self.repr, j, 1);
                                 j += 1;
                             } else {
@@ -600,7 +602,7 @@ impl<T> IntoIterator for List<T> {
 impl<affine T: Ord> List<T> {
     pub fn sort(&mut self) {
         self.sort_by(&|a: &T, b: &T| {
-            return a.cmp(b);
+            return a.cmp(&b);
         });
     }
 }
@@ -619,7 +621,7 @@ impl<T: Display> List<T> {
         let mut f = Formatter::new(String::with_capacity(self.used * 8));
         for let mut i = 0; i < self.used; i += 1 {
             if i > 0 {
-                f.write_str(&separator);
+                f.write_str(separator);
             }
             let item = self.repr[i];
             item.fmt(&mut f);
@@ -659,13 +661,13 @@ impl<affine T> Default for List<T> {
 
 impl<affine T: Inspect> Inspect for List<T> {
     pub fn inspect(&self, f: &mut Formatter) {
-        write_seq_inspect(&self.repr, 0, self.used, f, true, f.resolved_seq_limit());
+        write_seq_inspect(&self.repr, 0, self.used, &mut f, true, f.resolved_seq_limit());
     }
 }
 
 impl<affine T: Inspect> Display for List<T> {
     pub fn fmt(&self, f: &mut Formatter) {
         // Display never applies the default cap; raw precision caps only if >= 0.
-        write_seq_inspect(&self.repr, 0, self.used, f, false, f.precision);
+        write_seq_inspect(&self.repr, 0, self.used, &mut f, false, f.precision);
     }
 }

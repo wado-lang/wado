@@ -3103,7 +3103,8 @@ impl<'a> Reify<'a> {
                     span,
                     &self.tysys.type_table.borrow(),
                 );
-                self.read_as_part(read, recorded_type)
+                let part = self.read_as_part(read, recorded_type);
+                deref_to_held(part, &self.tysys.type_table.borrow())
             }
             ast::Expr::WithHandler(with_expr) => {
                 self.reify_with_handler(with_expr, ctx, recorded_type)
@@ -6443,8 +6444,9 @@ impl<'a> Reify<'a> {
         recorded_type: TypeId,
         reify: impl FnOnce(&mut Self, TypeId) -> TirExpr,
     ) -> TirExpr {
-        let lends = self.tysys.call_lends(
+        let lends = self.tysys.lends(
             expr,
+            |id| self.ann_lent_name(id),
             |id| self.ann_method_dispatch(id)?.method_def,
             |id| self.ann_static_method_dispatch(id)?.method_def,
         );
@@ -8658,7 +8660,8 @@ impl<'a> Reify<'a> {
         //    the parent's `AstIdSpace` + counter, see
         //    `parse_interpolation_expr`.)
         if let Some(var_ref) = ctx.lookup_or_capture(&ident.name) {
-            return var_ref_expr(var_ref, &ident.name, ident.span);
+            let held = var_ref_expr(var_ref, &ident.name, ident.span);
+            return deref_to_held(held, &self.tysys.type_table.borrow());
         }
 
         // 2. Current-module global.
@@ -11204,7 +11207,6 @@ fn ast_unary_op_to_tir(op: ast::UnaryOp) -> TirUnaryOp {
         ast::UnaryOp::BitNot => TirUnaryOp::BitNot,
         ast::UnaryOp::Ref => TirUnaryOp::Ref,
         ast::UnaryOp::MutRef => TirUnaryOp::MutRef,
-        ast::UnaryOp::Deref => TirUnaryOp::Deref,
         ast::UnaryOp::Vouched => panic!("`vouched` is reified as its operand"),
         ast::UnaryOp::Move => panic!("`move` is reified as a move, not an operator"),
     }

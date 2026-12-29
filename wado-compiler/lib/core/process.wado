@@ -145,45 +145,45 @@ impl Command {
         let mut grants = self.grants.unwrap_or(types::Grants { read: [], write: [] });
         grants.read.extend(&read);
         grants.write.extend(&write);
-        return Command { ..*self, grants: Option::Some(grants) };
+        return Command { ..self, grants: Option::Some(grants) };
     }
 
     pub fn arg(&self, arg: String) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.args.push(arg);
         return command;
     }
 
     pub fn args(&self, args: List<String>) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.args.extend(&args);
         return command;
     }
 
     /// Set `key` in the child's environment, over what the host gives it.
     pub fn env(&self, key: String, value: String) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.env.push([key, value]);
         return command;
     }
 
     /// `spawn` hands the guest the child's stdin as `Child::stdin`.
     pub fn stdin_piped(&self) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.stdin = Stdio::Piped;
         return command;
     }
 
     /// `spawn` hands the guest the child's stdout as `Child::stdout`.
     pub fn stdout_piped(&self) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.stdout = Stdio::Piped;
         return command;
     }
 
     /// `spawn` hands the guest the child's stderr as `Child::stderr`.
     pub fn stderr_piped(&self) -> Command {
-        let mut command = *self;
+        let mut command = self;
         command.stderr = Stdio::Piped;
         return command;
     }
@@ -191,21 +191,21 @@ impl Command {
     /// The child reads the guest's own stdin, which the guest passes on only
     /// where it holds it.
     pub fn inherit_stdin(&self) -> Command with Stdin {
-        let mut command = *self;
+        let mut command = self;
         command.stdin = Stdio::Inherit;
         return command;
     }
 
     /// The child writes to the guest's own stdout.
     pub fn inherit_stdout(&self) -> Command with Stdout {
-        let mut command = *self;
+        let mut command = self;
         command.stdout = Stdio::Inherit;
         return command;
     }
 
     /// The child writes to the guest's own stderr.
     pub fn inherit_stderr(&self) -> Command with Stderr {
-        let mut command = *self;
+        let mut command = self;
         command.stderr = Stdio::Inherit;
         return command;
     }
@@ -222,7 +222,7 @@ impl Command {
     pub fn capture_limit(&self, bytes: i32) -> Command
         contract bytes >= 0
     {
-        let mut command = *self;
+        let mut command = self;
         command.capture_limit = bytes;
         return command;
     }
@@ -317,7 +317,7 @@ fn output_mode(stdio: Stdio) -> types::Output {
 }
 
 fn child_error(program: &String, kind: ProcessErrorKind) -> ProcessError {
-    return ProcessError { program: *program, kind };
+    return ProcessError { program: program, kind };
 }
 
 /// A running child.
@@ -487,7 +487,7 @@ fn capture(child: &mut Child, limit: i32) -> Captured with Process {
 
 fn keep_tail(bytes: &mut ByteList, limit: i32) {
     if bytes.len() > limit {
-        *bytes = bytes.split_off(bytes.len() - limit);
+        bytes = bytes.split_off(bytes.len() - limit);
     }
 }
 
@@ -549,37 +549,37 @@ pub trait CmdArg with () {
 
 impl CmdArg for String {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::One(*self);
+        return CmdArgs::One(self);
     }
 }
 
 impl CmdArg for List<String> {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::Each(*self);
+        return CmdArgs::Each(self);
     }
 }
 
 impl CmdArg for i32 {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::One(`${*self}`);
+        return CmdArgs::One(`${self}`);
     }
 }
 
 impl CmdArg for i64 {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::One(`${*self}`);
+        return CmdArgs::One(`${self}`);
     }
 }
 
 impl CmdArg for u32 {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::One(`${*self}`);
+        return CmdArgs::One(`${self}`);
     }
 }
 
 impl CmdArg for u64 {
     fn cmd_args(&self) -> CmdArgs {
-        return CmdArgs::One(`${*self}`);
+        return CmdArgs::One(`${self}`);
     }
 }
 

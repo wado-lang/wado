@@ -2472,7 +2472,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let mut type_params = decl_slots.clone();
             type_params.extend(method_slots);
 
-            let lends = method.written_lend();
+            let lends = method.lends();
             let return_type =
                 call_type(return_type, lends, &method_scope.tysys.type_table.borrow());
             methods.insert(

@@ -3214,17 +3214,9 @@ impl Function {
     }
 
     /// How a call of this function lends its result, where it is a projection:
-    /// a declared function whose return type is written as a `&` or `&mut`.
-    /// The compiler's own bodyless functions return a reference instead.
+    /// one whose return type is written as a `&` or `&mut`.
     #[must_use]
     pub fn lends(&self) -> Option<RefKind> {
-        self.body.as_ref().and(self.written_lend())
-    }
-
-    /// [`Self::lends`] for a trait's method, whose body the trait may leave to
-    /// each impl.
-    #[must_use]
-    pub fn written_lend(&self) -> Option<RefKind> {
         self.return_type.as_ref().and_then(RefKind::from_ast)
     }
 
@@ -4441,7 +4433,6 @@ pub enum UnaryOp {
     BitNot,
     Ref,
     MutRef,
-    Deref,
     /// `vouched call`: the caller vouches for the callee's contract, so only
     /// a build under `-f contract-checks` checks it. A marked subscript is
     /// [`IndexExpr::vouched`] instead.

@@ -917,7 +917,7 @@ test "get_or_insert inserts and returns when absent" {
 test "update writes the stored value in place, inserting a missing key first" {
     let mut counts: TreeMap<String, i32> = TreeMap::new();
     for let word of ["b", "a", "b"] as List<String> {
-        counts.update(word, 0, &|n| *n += 1);
+        counts.update(word, 0, &|n| n += 1);
     }
     assert counts["b"] == 2 && counts["a"] == 1;
 
@@ -936,12 +936,12 @@ test "update stores under the key wherever a closure reaching the map moved it" 
         map.value["a"] = 1;
         map.value.remove("d");
         map.value["b"] = 100;
-        *n += 10;
+        n += 10;
     });
     assert map.value["b"] == 12 && map.value.len() == 2;
     map.value.update("c", 0, &|n| {
         map.value.remove("c");
-        *n = 7;
+        n = 7;
     });
     assert !map.value.contains_key("c");
 }

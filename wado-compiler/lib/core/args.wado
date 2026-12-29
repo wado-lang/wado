@@ -103,7 +103,7 @@ impl Eq for ArgsError;
 
 impl Display for ArgsError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
     }
 }
 
@@ -264,7 +264,7 @@ impl ArgvDeserializer {
                 j += 1;
                 continue;
             }
-            let lo = vouched ArgvDeserializer::split_long(&t);
+            let lo = vouched ArgvDeserializer::split_long(t);
             if lo.folded != self.cur_name {
                 j += 1;
                 continue;
@@ -298,7 +298,7 @@ impl ArgvDeserializer {
         if let Ok(v) = T::from_str_lenient(&tok) {
             return Result::Ok(v);
         }
-        return Result::Err(self.invalid_value(&tok));
+        return Result::Err(self.invalid_value(tok));
     }
 }
 
@@ -339,7 +339,7 @@ impl DeserializeStruct<ArgvDeserializer> for ArgvStructAccess {
                     continue;
                 }
                 de.pos += 1;
-                let lo = vouched ArgvDeserializer::split_long(&tok);
+                let lo = vouched ArgvDeserializer::split_long(tok);
                 if lo.raw == "" {
                     return Result::Err(de.record(
                         ArgsErrorKind::UnknownOption,
@@ -375,7 +375,7 @@ impl DeserializeStruct<ArgvDeserializer> for ArgvStructAccess {
     }
 
     fn value<T: Deserialize>(&mut self, de: &mut ArgvDeserializer) -> Result<T, DeserializeError> {
-        return T::deserialize(de);
+        return T::deserialize(&mut de);
     }
 
     fn skip(&mut self, de: &mut ArgvDeserializer) -> Result<(), DeserializeError> {
@@ -400,7 +400,7 @@ impl DeserializeSeq<ArgvDeserializer> for ArgvSeqAccess {
             de.cur_written = written;
             de.forced = Option::Some(value);
             self.cursor += 1;
-            let v = T::deserialize(de)?;
+            let v = T::deserialize(&mut de)?;
             return Result::Ok(Option::Some(move v));
         }
         // A variadic positional stops at the next `--option` or end of input.
@@ -412,7 +412,7 @@ impl DeserializeSeq<ArgvDeserializer> for ArgvSeqAccess {
         if !de.after_dd && tok.starts_with("--") {
             return Result::Ok(null);
         }
-        let v = T::deserialize(de)?;
+        let v = T::deserialize(&mut de)?;
         return Result::Ok(Option::Some(move v));
     }
 
@@ -441,7 +441,7 @@ impl DeserializeVariant<ArgvDeserializer> for ArgvVariantAccess {
         de.unknown_case = null;
         // The payload parses from the tokens after the tag, continuing from the
         // shared deserializer state.
-        return T::deserialize(de);
+        return T::deserialize(&mut de);
     }
 
     fn is_unit(&mut self, de: &mut ArgvDeserializer) -> Result<bool, DeserializeError> {
@@ -617,7 +617,7 @@ impl ArgsError {
     /// This error, led by the `path` of the value whose read failed.
     fn at(&self, path: &String) -> ArgsError {
         if path.is_empty() {
-            return *self;
+            return self;
         }
         return ArgsError { kind: self.kind, message: `${path}: ${self.message}` };
     }

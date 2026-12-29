@@ -39,22 +39,10 @@ pub affine trait Eq with () {
     fn eq(&self, other: &Self) -> bool;
 }
 
-impl<T: Eq> Eq for &T {
-    pub fn eq(&self, other: &Self) -> bool {
-        return **self == **other;
-    }
-}
-
-impl<T: Eq> Eq for &mut T {
-    pub fn eq(&self, other: &Self) -> bool {
-        return **self == **other;
-    }
-}
-
 /// Whether `a` and `b` point to one place, not merely to equal values. `==`
 /// on references compares the values.
 pub fn ref_eq<affine T>(a: &T, b: &T) -> bool {
-    return builtin::ref_eq(a, b);
+    return builtin::ref_eq(&a, &b);
 }
 
 /// A total order over the type: what `<`, `sort`, `TreeMap` and a `T: Ord`
@@ -85,7 +73,7 @@ pub affine trait Hash: Eq with () {
 impl<T: ReflectStruct<FieldTypes = [..F]> + Eq, ..F: Hash> Hash for T {
     fn hash<H: Hasher>(&self, h: &mut H) {
         for let f of ReflectStruct::<T>::members() {
-            f.get_ref(self).hash(h);
+            f.get_ref(&self).hash(&mut h);
         }
     }
 }
@@ -95,10 +83,10 @@ impl<T: ReflectStruct<FieldTypes = [..F]> + Eq, ..F: Hash> Hash for T {
 impl<V: ReflectVariant<CasePayloads = [..P]> + Eq, ..P: Hash> Hash for V {
     fn hash<H: Hasher>(&self, h: &mut H) {
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) {
+            if case.holds(&self) {
                 h.write_u64(case.discriminant() as u64);
                 if !case.is_unit() {
-                    case.extract(self).hash(h);
+                    case.extract(&self).hash(&mut h);
                 }
                 return;
             }
@@ -109,13 +97,13 @@ impl<V: ReflectVariant<CasePayloads = [..P]> + Eq, ..P: Hash> Hash for V {
 
 impl<E: ReflectEnum + Eq> Hash for E {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(ReflectEnum::discriminant(self) as u64);
+        h.write_u64(ReflectEnum::discriminant(&self) as u64);
     }
 }
 
 impl<L: ReflectFlags + Eq> Hash for L {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(ReflectFlags::bits(self));
+        h.write_u64(ReflectFlags::bits(&self));
     }
 }
 
@@ -181,10 +169,14 @@ pub affine trait Backing with () {
     /// on. Each call makes a handle equal to no other.
     fn backed_by<T: RefMut>(value: T) -> Self;
 
-    /// The value this handle holds, in place: `None` for the host's object,
-    /// and for a handle holding a value of another type. It is `&mut` under
-    /// `&self` because a resource is the object it names, not a place.
-    fn backing<T: RefMut>(&self) -> Option<&mut T>;
+    /// Whether this handle holds a `T`: false for the host's object, and for a
+    /// handle holding a value of another type.
+    fn is_backed_by<T: RefMut>(&self) -> bool;
+
+    /// The value this handle holds, in place. It is `&mut` under `&self`
+    /// because a resource is the object it names, not a place.
+    fn backing<T: RefMut>(&self) -> &mut T
+        contract self.is_backed_by::<T>();
 }
 
 impl<affine R: Resource> Backing for R {
@@ -192,11 +184,12 @@ impl<affine R: Resource> Backing for R {
         return builtin::resource_backed_by::<R, T>(value);
     }
 
-    fn backing<T: RefMut>(&self) -> Option<&mut T> {
-        if builtin::resource_is_backed_by::<R, T>(self) {
-            return Option::Some(builtin::resource_backing::<R, T>(self));
-        }
-        return null;
+    fn is_backed_by<T: RefMut>(&self) -> bool {
+        return builtin::resource_is_backed_by::<R, T>(&self);
+    }
+
+    fn backing<T: RefMut>(&self) -> &mut T {
+        yield &mut builtin::resource_backing::<R, T>(&self);
     }
 }
 
@@ -366,213 +359,6 @@ pub trait Shr<Rhs = Self> with () {
     fn shr(&self, rhs: &Rhs) -> Self::Output;
 }
 
-// A pair of references has every operator its referents have, and answers
-// what they answer. These are the only operator impls a reference has.
-
-impl<T: Ord> Ord for &T {
-    pub fn cmp(&self, other: &Self) -> Ordering {
-        return (**self).cmp(&**other);
-    }
-}
-
-impl<T: Ord> Ord for &mut T {
-    pub fn cmp(&self, other: &Self) -> Ordering {
-        return (**self).cmp(&**other);
-    }
-}
-
-impl<T: Add<R>, R> Add<&R> for &T {
-    type Output = T::Output;
-
-    pub fn add(&self, rhs: &&R) -> T::Output {
-        return **self + **rhs;
-    }
-}
-
-impl<T: Add<R>, R> Add<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn add(&self, rhs: &&R) -> T::Output {
-        return **self + **rhs;
-    }
-}
-
-impl<T: Sub<R>, R> Sub<&R> for &T {
-    type Output = T::Output;
-
-    pub fn sub(&self, rhs: &&R) -> T::Output {
-        return **self - **rhs;
-    }
-}
-
-impl<T: Sub<R>, R> Sub<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn sub(&self, rhs: &&R) -> T::Output {
-        return **self - **rhs;
-    }
-}
-
-impl<T: Mul<R>, R> Mul<&R> for &T {
-    type Output = T::Output;
-
-    pub fn mul(&self, rhs: &&R) -> T::Output {
-        return **self * **rhs;
-    }
-}
-
-impl<T: Mul<R>, R> Mul<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn mul(&self, rhs: &&R) -> T::Output {
-        return **self * **rhs;
-    }
-}
-
-impl<T: Div<R>, R> Div<&R> for &T {
-    type Output = T::Output;
-
-    pub fn div(&self, rhs: &&R) -> T::Output {
-        return **self / **rhs;
-    }
-}
-
-impl<T: Div<R>, R> Div<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn div(&self, rhs: &&R) -> T::Output {
-        return **self / **rhs;
-    }
-}
-
-impl<T: Rem<R>, R> Rem<&R> for &T {
-    type Output = T::Output;
-
-    pub fn rem(&self, rhs: &&R) -> T::Output {
-        return **self % **rhs;
-    }
-}
-
-impl<T: Rem<R>, R> Rem<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn rem(&self, rhs: &&R) -> T::Output {
-        return **self % **rhs;
-    }
-}
-
-impl<T: BitAnd<R>, R> BitAnd<&R> for &T {
-    type Output = T::Output;
-
-    pub fn bitand(&self, rhs: &&R) -> T::Output {
-        return **self & **rhs;
-    }
-}
-
-impl<T: BitAnd<R>, R> BitAnd<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn bitand(&self, rhs: &&R) -> T::Output {
-        return **self & **rhs;
-    }
-}
-
-impl<T: BitOr<R>, R> BitOr<&R> for &T {
-    type Output = T::Output;
-
-    pub fn bitor(&self, rhs: &&R) -> T::Output {
-        return **self | **rhs;
-    }
-}
-
-impl<T: BitOr<R>, R> BitOr<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn bitor(&self, rhs: &&R) -> T::Output {
-        return **self | **rhs;
-    }
-}
-
-impl<T: BitXor<R>, R> BitXor<&R> for &T {
-    type Output = T::Output;
-
-    pub fn bitxor(&self, rhs: &&R) -> T::Output {
-        return **self ^ **rhs;
-    }
-}
-
-impl<T: BitXor<R>, R> BitXor<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn bitxor(&self, rhs: &&R) -> T::Output {
-        return **self ^ **rhs;
-    }
-}
-
-impl<T: Shl<R>, R> Shl<&R> for &T {
-    type Output = T::Output;
-
-    pub fn shl(&self, rhs: &&R) -> T::Output {
-        return **self << **rhs;
-    }
-}
-
-impl<T: Shl<R>, R> Shl<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn shl(&self, rhs: &&R) -> T::Output {
-        return **self << **rhs;
-    }
-}
-
-impl<T: Shr<R>, R> Shr<&R> for &T {
-    type Output = T::Output;
-
-    pub fn shr(&self, rhs: &&R) -> T::Output {
-        return **self >> **rhs;
-    }
-}
-
-impl<T: Shr<R>, R> Shr<&R> for &mut T {
-    type Output = T::Output;
-
-    pub fn shr(&self, rhs: &&R) -> T::Output {
-        return **self >> **rhs;
-    }
-}
-
-impl<T: Neg> Neg for &T {
-    type Output = T::Output;
-
-    pub fn neg(&self) -> T::Output {
-        return -**self;
-    }
-}
-
-impl<T: Neg> Neg for &mut T {
-    type Output = T::Output;
-
-    pub fn neg(&self) -> T::Output {
-        return -**self;
-    }
-}
-
-impl<T: BitNot> BitNot for &T {
-    type Output = T::Output;
-
-    pub fn bitnot(&self) -> T::Output {
-        return ~**self;
-    }
-}
-
-impl<T: BitNot> BitNot for &mut T {
-    type Output = T::Output;
-
-    pub fn bitnot(&self) -> T::Output {
-        return ~**self;
-    }
-}
-
 /// Trait for user-facing display formatting.
 /// Types implementing this trait can be formatted with `${x}` in template strings.
 /// All format traits write to a `Formatter`, which owns the text.
@@ -613,14 +399,14 @@ fn inspect_struct_alternate<affine S: ReflectStruct<FieldTypes = [..F]>, affine 
             has_secret = true;
         } else {
             if !wrote_field {
-                write_struct_head::<S>(f);
+                write_struct_head::<S>(&mut f);
                 f.open_brace("{");
                 wrote_field = true;
             }
             f.write_newline_indent();
-            f.write_str(&field.name());
+            f.write_str(field.name());
             f.write_str(": ");
-            field.get_ref(v).inspect(f);
+            field.get_ref(&v).inspect(&mut f);
             f.write_str(",");
         }
     }
@@ -632,7 +418,7 @@ fn inspect_struct_alternate<affine S: ReflectStruct<FieldTypes = [..F]>, affine 
         f.close_brace("}");
         return;
     }
-    write_struct_head::<S>(f);
+    write_struct_head::<S>(&mut f);
     if has_secret {
         f.write_str("{ .. }");
         return;
@@ -645,7 +431,7 @@ fn inspect_struct_alternate<affine S: ReflectStruct<FieldTypes = [..F]>, affine 
 fn write_struct_head<affine S: Reflect>(f: &mut Formatter) {
     let name = Reflect::<S>::decl_name();
     if !name.is_empty() {
-        f.write_str(&name);
+        f.write_str(name);
         f.write_str(" ");
     }
 }
@@ -653,10 +439,10 @@ fn write_struct_head<affine S: Reflect>(f: &mut Formatter) {
 impl<affine S: ReflectStruct<FieldTypes = [..F]>, affine ..F: Inspect> Inspect for S {
     fn inspect(&self, f: &mut Formatter) {
         if f.alternate {
-            inspect_struct_alternate(self, f);
+            inspect_struct_alternate(&self, &mut f);
             return;
         }
-        write_struct_head::<S>(f);
+        write_struct_head::<S>(&mut f);
         let mut wrote_field = false;
         let mut has_secret = false;
         for let field of ReflectStruct::<S>::members() {
@@ -669,9 +455,9 @@ impl<affine S: ReflectStruct<FieldTypes = [..F]>, affine ..F: Inspect> Inspect f
                     f.write_str("{ ");
                     wrote_field = true;
                 }
-                f.write_str(&field.name());
+                f.write_str(field.name());
                 f.write_str(": ");
-                field.get_ref(self).inspect(f);
+                field.get_ref(&self).inspect(&mut f);
             }
         }
         if wrote_field {
@@ -692,10 +478,10 @@ impl<affine S: ReflectStruct<FieldTypes = [..F]>, affine ..F: Inspect> Inspect f
 impl<E: ReflectEnum<Members = [..M]>, ..M> Inspect for E {
     fn inspect(&self, f: &mut Formatter) {
         for let case of ReflectEnum::<E>::members() {
-            if case.holds(self) {
-                f.write_str(&Reflect::<E>::decl_name());
+            if case.holds(&self) {
+                f.write_str(Reflect::<E>::decl_name());
                 f.write_str("::");
-                f.write_str(&case.name());
+                f.write_str(case.name());
             }
         }
     }
@@ -707,13 +493,13 @@ fn inspect_variant_payload<affine P: Inspect>(payload: &P, f: &mut Formatter) {
     if f.alternate {
         f.open_brace("(");
         f.write_newline_indent();
-        payload.inspect(f);
+        payload.inspect(&mut f);
         f.write_str(",");
         f.close_brace(")");
         return;
     }
     f.write_str("(");
-    payload.inspect(f);
+    payload.inspect(&mut f);
     f.write_str(")");
 }
 
@@ -722,12 +508,12 @@ fn inspect_variant_payload<affine P: Inspect>(payload: &P, f: &mut Formatter) {
 impl<affine V: ReflectVariant<CasePayloads = [..P]>, affine ..P: Inspect> Inspect for V {
     fn inspect(&self, f: &mut Formatter) {
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) {
-                f.write_str(&Reflect::<V>::decl_name());
+            if case.holds(&self) {
+                f.write_str(Reflect::<V>::decl_name());
                 f.write_str("::");
-                f.write_str(&case.name());
+                f.write_str(case.name());
                 if !case.is_unit() {
-                    inspect_variant_payload(&case.extract_ref(self), f);
+                    inspect_variant_payload(&case.extract_ref(&self), &mut f);
                 }
             }
         }
@@ -740,18 +526,18 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
     fn inspect(&self, f: &mut Formatter) {
         let mut wrote_bit = false;
         for let bit of ReflectFlags::<L>::members() {
-            if bit.is_set(self) {
+            if bit.is_set(&self) {
                 if wrote_bit {
                     f.write_str(" | ");
                 }
-                f.write_str(&Reflect::<L>::decl_name());
+                f.write_str(Reflect::<L>::decl_name());
                 f.write_str("::");
-                f.write_str(&bit.name());
+                f.write_str(bit.name());
                 wrote_bit = true;
             }
         }
         if !wrote_bit {
-            f.write_str(&Reflect::<L>::decl_name());
+            f.write_str(Reflect::<L>::decl_name());
             f.write_str("::none()");
         }
     }
@@ -765,9 +551,9 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Inspect for L {
 /// first. A chain renders a link per instance: `7 as A as B`.
 impl<affine N: ReflectNewtype<Base = B>, affine B: Inspect> Inspect for N {
     fn inspect(&self, f: &mut Formatter) {
-        (self as &B).inspect(f);
+        (&self as &B).inspect(&mut f);
         f.write_str(" as ");
-        f.write_str(&Reflect::<N>::decl_name());
+        f.write_str(Reflect::<N>::decl_name());
     }
 }
 
@@ -781,16 +567,16 @@ impl<T: ReflectTemplate<Holes = [..V]>, affine ..V: Inspect> Inspect for T {
         f.write_char_n('#', hashes);
         f.write_char('`');
         for let h of ReflectTemplate::<T>::members() {
-            f.write_str(h.raw(self));
+            f.write_str(h.raw(&self));
             f.write_str("${");
-            h.get_ref(self).inspect(f);
+            h.get_ref(&self).inspect(&mut f);
             if let Some(spec) = h.spec() {
                 f.write_char(':');
-                f.write_str(&spec);
+                f.write_str(spec);
             }
             f.write_char('}');
         }
-        f.write_str(ReflectTemplate::<T>::raw_tail(self));
+        f.write_str(ReflectTemplate::<T>::raw_tail(&self));
         f.write_char('`');
         f.write_char_n('#', hashes);
     }
@@ -877,7 +663,7 @@ impl ConvertError {
 
 impl Display for ConvertError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
     }
 }
 
@@ -921,7 +707,7 @@ impl LenientParseError {
 
 impl Display for LenientParseError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.reason);
+        f.write_str(self.reason);
     }
 }
 

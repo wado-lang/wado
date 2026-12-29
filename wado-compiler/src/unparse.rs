@@ -3539,7 +3539,6 @@ fn unary_op_str(op: UnaryOp) -> &'static str {
         UnaryOp::BitNot => "~",
         UnaryOp::Ref => "&",
         UnaryOp::MutRef => "&mut ",
-        UnaryOp::Deref => "*",
         UnaryOp::Vouched => "vouched ",
         UnaryOp::Move => "move ",
     }

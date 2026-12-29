@@ -4325,7 +4325,6 @@ impl<'a> PurityWalker<'a> {
                 self.declared_in_clause(written) && !self.sem.expr_reaches_mut_ref(written)
             }
             Expr::FieldAccess(_) | Expr::Index(_) => false,
-            Expr::Unary(unary) if unary.op == ast::UnaryOp::Deref => false,
             // A value the clause computed, which nothing outside it holds.
             _ => !self.sem.expr_reaches_mut_ref(written),
         };

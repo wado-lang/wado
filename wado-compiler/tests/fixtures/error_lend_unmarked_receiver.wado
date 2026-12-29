@@ -1,0 +1,45 @@
+// A receiver written as an argument is lent by `&`, whether the call names the
+// type, the trait, or a reflection trait of a type parameter. There is no
+// dereference to write in place of the name.
+enum Color { Red, Green }
+
+struct Square { side: i32 }
+
+trait Area {
+    fn area(&self) -> i32;
+    fn grow(&mut self);
+}
+
+impl Area for Square {
+    fn area(&self) -> i32 { return self.side * self.side; }
+    fn grow(&mut self) { self.side += 1; }
+}
+
+fn kind<T: ReflectEnum>(v: T) -> i32 {
+    return ReflectEnum::<T>::discriminant(v);
+}
+
+fn area_of<T: Area>(v: T) -> i32 {
+    return T::area(v);
+}
+
+fn bump(n: &mut i32) { n += 1; }
+
+export fn run() {
+    let mut square = Square { side: 2 };
+    let _ = kind(Color::Green) + area_of(square) + Area::area(square);
+    Square::grow(square);
+    let mut n = 1;
+    bump(n);
+}
+
+__DATA__
+{
+    "compile_error": "18:43: analysis error: type mismatch: expected '&T', found 'T': write `&` to lend it",
+    "compile_errors_contains": [
+        "type mismatch: expected '&T', found 'T': write `&` to lend it",
+        "'Area::area' takes '&self'; the receiver spells its own mode: 'Area::area(&value, …)'",
+        "'Square::grow' takes '&mut self'; the receiver spells its own mode: 'Square::grow(&mut value, …)'",
+        "type mismatch: expected '&mut i32', found 'i32': write `&mut` to lend it"
+    ]
+}

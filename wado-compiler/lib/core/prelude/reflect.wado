@@ -251,7 +251,7 @@ impl<affine T, affine P> VariantCase<T, P> {
 
     /// Whether `v`'s live case is this case.
     pub fn holds(&self, v: &T) -> bool {
-        return builtin::variant_tag(v) == self.index;
+        return builtin::variant_tag(&v) == self.index;
     }
 
     /// Builds this case around `payload`.
@@ -267,14 +267,14 @@ impl<affine T, affine P> VariantCase<T, P> {
     /// The payload of this case in `v`, by reference, so an affine payload is
     /// not copied. Traps unless `holds(v)`.
     pub fn extract_ref(&self, v: &T) -> &P {
-        yield builtin::variant_case_ref(v, self.index);
+        yield &builtin::variant_case_ref(&v, self.index);
     }
 }
 
 impl<affine T, P> VariantCase<T, P> {
     /// The payload of this case in `v`. Traps unless `holds(v)`.
     pub fn extract(&self, v: &T) -> P {
-        return builtin::variant_case_extract(v, self.index);
+        return builtin::variant_case_extract(&v, self.index);
     }
 }
 
@@ -312,7 +312,7 @@ impl<T: ReflectEnum> EnumCase<T> {
 
     /// Whether `v` is this case.
     pub fn holds(&self, v: &T) -> bool {
-        return ReflectEnum::<T>::discriminant(v) == self.discriminant;
+        return ReflectEnum::<T>::discriminant(&v) == self.discriminant;
     }
 
     /// The enum value for this case.
@@ -354,7 +354,7 @@ impl<T: ReflectFlags> FlagsBit<T> {
 
     /// Whether `v` has this bit set.
     pub fn is_set(&self, v: &T) -> bool {
-        return ReflectFlags::<T>::bits(v) & self.bit != 0;
+        return ReflectFlags::<T>::bits(&v) & self.bit != 0;
     }
 
     /// The flags value with only this bit set.
@@ -395,12 +395,12 @@ impl<T, affine V> TemplateHole<T, V> {
     /// The literal text in `t` between the previous hole (or the start) and
     /// this one, escapes processed.
     pub fn lit(&self, t: &T) -> StrSlice {
-        return builtin::template_segment(t, 2 * self.index).internal_view();
+        return builtin::template_segment(&t, 2 * self.index).internal_view();
     }
 
     /// `lit(t)` with escapes preserved: `\n` is a backslash and an `n`.
     pub fn raw(&self, t: &T) -> StrSlice {
-        return builtin::template_segment(t, 2 * self.index + 1).internal_view();
+        return builtin::template_segment(&t, 2 * self.index + 1).internal_view();
     }
 
     /// Whether the hole wrote a `:spec`.
@@ -416,21 +416,21 @@ impl<T, affine V> TemplateHole<T, V> {
     /// A reference to the hole's value in `t`, which copies nothing, so it
     /// reaches a hole of an affine type as well.
     pub fn get_ref(&self, t: &T) -> &V {
-        yield builtin::hole_ref(t, self.index);
+        yield &builtin::hole_ref(&t, self.index);
     }
 
     /// Renders the value through the trait method the specifier's type
     /// selects (`Display::fmt` when it names none), on a `Formatter` carrying
     /// the specifier's settings over `f`'s buffer.
     pub fn fmt(&self, t: &T, f: &mut Formatter) {
-        builtin::hole_fmt(t, self.index, f);
+        builtin::hole_fmt(&t, self.index, &mut f);
     }
 }
 
 impl<T, V> TemplateHole<T, V> {
     /// The hole's value in `t`.
     pub fn get(&self, t: &T) -> V {
-        return builtin::hole_get(t, self.index);
+        return builtin::hole_get(&t, self.index);
     }
 }
 
@@ -464,14 +464,14 @@ impl<affine T, affine F> StructField<T, F> {
 
     /// This field in `v`, by reference.
     pub fn get_ref(&self, v: &T) -> &F {
-        yield builtin::struct_field_ref(v, self.index);
+        yield &builtin::struct_field_ref(&v, self.index);
     }
 }
 
 impl<affine T, F> StructField<T, F> {
     /// The value of this field in `v`.
     pub fn get(&self, v: &T) -> F {
-        return builtin::struct_field_get(v, self.index);
+        return builtin::struct_field_get(&v, self.index);
     }
 }
 
@@ -498,10 +498,10 @@ impl<affine T, affine F> Member for StructField<T, F> {
 // cases directly, matching what the variant derive emits.
 
 internal fn inspect_option_string(v: &Option<String>, f: &mut Formatter) {
-    match v {
+    match &v {
         Option::Some(s) => {
             f.write_str("Option::Some(");
-            s.inspect(f);
+            s.inspect(&mut f);
             f.write_str(")");
         },
         Option::None => {
@@ -516,7 +516,7 @@ internal fn struct_open(f: &mut Formatter, name: String) {
         f.open_brace(name + " {");
         return;
     }
-    f.write_str(&name);
+    f.write_str(name);
     f.write_str(" { ");
 }
 
@@ -527,7 +527,7 @@ internal fn struct_field(f: &mut Formatter, name: String, first: bool) {
     } else if !first {
         f.write_str(", ");
     }
-    f.write_str(&name);
+    f.write_str(name);
     f.write_str(": ");
 }
 
@@ -549,101 +549,101 @@ internal fn struct_close(f: &mut Formatter) {
 
 impl<affine T, affine F> Inspect for StructField<T, F> {
     fn inspect(&self, f: &mut Formatter) {
-        struct_open(f, "StructField");
-        struct_field(f, "index", true);
-        self.index.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "field_name", false);
-        self.field_name.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "wire_override", false);
-        inspect_option_string(&self.wire_override, f);
-        struct_field_end(f);
-        struct_field(f, "has_default", false);
-        self.has_default.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "is_secret", false);
-        self.is_secret.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "doc", false);
-        inspect_option_string(&self.doc, f);
-        struct_field_end(f);
-        struct_close(f);
+        struct_open(&mut f, "StructField");
+        struct_field(&mut f, "index", true);
+        self.index.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "field_name", false);
+        self.field_name.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "wire_override", false);
+        inspect_option_string(&self.wire_override, &mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "has_default", false);
+        self.has_default.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "is_secret", false);
+        self.is_secret.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "doc", false);
+        inspect_option_string(&self.doc, &mut f);
+        struct_field_end(&mut f);
+        struct_close(&mut f);
     }
 }
 
 impl<affine T, affine P> Inspect for VariantCase<T, P> {
     fn inspect(&self, f: &mut Formatter) {
-        struct_open(f, "VariantCase");
-        struct_field(f, "index", true);
-        self.index.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "case_name", false);
-        self.case_name.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "wire_override", false);
-        inspect_option_string(&self.wire_override, f);
-        struct_field_end(f);
-        struct_field(f, "is_unit", false);
-        self.is_unit.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "doc", false);
-        inspect_option_string(&self.doc, f);
-        struct_field_end(f);
-        struct_close(f);
+        struct_open(&mut f, "VariantCase");
+        struct_field(&mut f, "index", true);
+        self.index.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "case_name", false);
+        self.case_name.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "wire_override", false);
+        inspect_option_string(&self.wire_override, &mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "is_unit", false);
+        self.is_unit.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "doc", false);
+        inspect_option_string(&self.doc, &mut f);
+        struct_field_end(&mut f);
+        struct_close(&mut f);
     }
 }
 
 impl<T: Inspect> Inspect for EnumCase<T> {
     fn inspect(&self, f: &mut Formatter) {
-        struct_open(f, "EnumCase");
-        struct_field(f, "discriminant", true);
-        self.discriminant.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "value", false);
-        self.value.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "case_name", false);
-        self.case_name.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "wire_override", false);
-        inspect_option_string(&self.wire_override, f);
-        struct_field_end(f);
-        struct_field(f, "doc", false);
-        inspect_option_string(&self.doc, f);
-        struct_field_end(f);
-        struct_close(f);
+        struct_open(&mut f, "EnumCase");
+        struct_field(&mut f, "discriminant", true);
+        self.discriminant.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "value", false);
+        self.value.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "case_name", false);
+        self.case_name.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "wire_override", false);
+        inspect_option_string(&self.wire_override, &mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "doc", false);
+        inspect_option_string(&self.doc, &mut f);
+        struct_field_end(&mut f);
+        struct_close(&mut f);
     }
 }
 
 impl<T: Inspect> Inspect for FlagsBit<T> {
     fn inspect(&self, f: &mut Formatter) {
-        struct_open(f, "FlagsBit");
-        struct_field(f, "bit", true);
-        self.bit.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "value", false);
-        self.value.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "member_name", false);
-        self.member_name.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "doc", false);
-        inspect_option_string(&self.doc, f);
-        struct_field_end(f);
-        struct_close(f);
+        struct_open(&mut f, "FlagsBit");
+        struct_field(&mut f, "bit", true);
+        self.bit.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "value", false);
+        self.value.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "member_name", false);
+        self.member_name.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "doc", false);
+        inspect_option_string(&self.doc, &mut f);
+        struct_field_end(&mut f);
+        struct_close(&mut f);
     }
 }
 
 impl<T, affine V> Inspect for TemplateHole<T, V> {
     fn inspect(&self, f: &mut Formatter) {
-        struct_open(f, "TemplateHole");
-        struct_field(f, "index", true);
-        self.index.inspect(f);
-        struct_field_end(f);
-        struct_field(f, "spec", false);
-        inspect_option_string(&self.spec, f);
-        struct_field_end(f);
-        struct_close(f);
+        struct_open(&mut f, "TemplateHole");
+        struct_field(&mut f, "index", true);
+        self.index.inspect(&mut f);
+        struct_field_end(&mut f);
+        struct_field(&mut f, "spec", false);
+        inspect_option_string(&self.spec, &mut f);
+        struct_field_end(&mut f);
+        struct_close(&mut f);
     }
 }

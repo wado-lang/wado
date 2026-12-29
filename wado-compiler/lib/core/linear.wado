@@ -365,7 +365,7 @@ impl LinearArray<u8> {
     {
         let mut array = LinearArray::<u8>::unwritten(expected);
         array.len = 0;
-        while array.read_more(stream) == CopyResult::Completed {
+        while array.read_more(&stream) == CopyResult::Completed {
         }
         return move array;
     }
@@ -378,7 +378,7 @@ impl LinearArray<u8> {
     {
         let mut array = LinearArray::<u8>::unwritten(len);
         array.len = 0;
-        while array.len < len && array.read_more(stream) == CopyResult::Completed {
+        while array.len < len && array.read_more(&stream) == CopyResult::Completed {
         }
         // A handler may give more items than a copy asked for.
         array.len = i32::min(array.len, len);
@@ -747,7 +747,7 @@ impl LinearBuffer {
     {
         while self.len() < n && let Some(stream) = &self.source {
             self.make_room();
-            if self.bytes.read_more(stream) != CopyResult::Completed {
+            if self.bytes.read_more(&stream) != CopyResult::Completed {
                 self.source = null;
             }
         }

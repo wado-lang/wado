@@ -95,7 +95,7 @@ pub struct Slice<T> {
 
 impl<T> Slice<T> {
     internal fn internal_new(repr: &Array<T>, start: i32, end: i32) -> Slice<T> {
-        return Slice { repr, start, end };
+        return Slice { repr: &repr, start, end };
     }
 
     /// Also the byte-length anchor for the synthesised `FieldSchema::lookup`
@@ -113,21 +113,21 @@ impl<T> Slice<T> {
         let s = i32::clamp(start, 0, len);
         let e = i32::clamp(end, s, len);
         return Slice {
-            repr: self.repr,
+            repr: &self.repr,
             start: self.start + s,
             end: self.start + e,
         };
     }
 
     pub fn iter_value(&self) -> SliceValueIter<T> {
-        return SliceValueIter::internal_new(self.repr, self.start, self.end);
+        return SliceValueIter::internal_new(&self.repr, self.start, self.end);
     }
 
     /// Overlapping windows of `size` consecutive elements.
     pub fn windows(&self, size: i32) -> SliceWindows<T>
         contract size > 0
     {
-        return SliceWindows { repr: self.repr, index: self.start, end: self.end, size };
+        return SliceWindows { repr: &self.repr, index: self.start, end: self.end, size };
     }
 
     /// Non-overlapping chunks of up to `size` elements; the last may be
@@ -135,14 +135,14 @@ impl<T> Slice<T> {
     pub fn chunks(&self, size: i32) -> SliceChunks<T>
         contract size > 0
     {
-        return SliceChunks { repr: self.repr, index: self.start, end: self.end, size };
+        return SliceChunks { repr: &self.repr, index: self.start, end: self.end, size };
     }
 
     pub fn to_array(&self) -> Array<T> {
         let len = self.end - self.start;
         let mut out: Array<T> = builtin::array_new(i32::max(len, 0));
         if len > 0 {
-            builtin::array_copy(&mut out, 0, self.repr, self.start, len);
+            builtin::array_copy(&mut out, 0, &self.repr, self.start, len);
         }
         return out;
     }
@@ -155,7 +155,7 @@ impl<T> Slice<T> {
     /// With `internal_start`, lets bulk-copy paths (`List::extend_from_slice`)
     /// `array_copy` straight from the view without a temporary.
     internal fn internal_repr(&self) -> &Array<T> {
-        yield self.repr;
+        yield &self.repr;
     }
 
     internal fn internal_start(&self) -> i32 {
@@ -179,14 +179,14 @@ impl<T> Sequence for Slice<T> {
 
 impl<T> AsSlice for Slice<T> {
     fn as_slice(&self) -> Slice<T> {
-        return *self;
+        return self;
     }
 }
 
 impl<T: Eq> Slice<T> {
     pub fn contains(&self, value: &T) -> bool {
         for let mut i = self.start; i < self.end; i += 1 {
-            if builtin::array_get_value(self.repr, i) == *value {
+            if builtin::array_get_value(&self.repr, i) == value {
                 return true;
             }
         }
@@ -205,7 +205,7 @@ impl<T> Index<i32> for Slice<T> {
     fn index(&self, index: i32) -> &T
         contract 0 <= index < self.len()
     {
-        yield builtin::array_get_ref(self.repr, self.start + index);
+        yield &builtin::array_get_ref(&self.repr, self.start + index);
     }
 }
 
@@ -231,25 +231,25 @@ impl<T> Index<RangeInclusive<i32>> for Slice<T> {
 
 impl<T: Eq> Eq for Slice<T> {
     pub fn eq(&self, other: &Self) -> bool {
-        return seq_eq(self.repr, self.start, self.end, other.repr, other.start, other.end);
+        return seq_eq(&self.repr, self.start, self.end, &other.repr, other.start, other.end);
     }
 }
 
 impl<T: Ord> Ord for Slice<T> {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        return seq_cmp(self.repr, self.start, self.end, other.repr, other.start, other.end);
+        return seq_cmp(&self.repr, self.start, self.end, &other.repr, other.start, other.end);
     }
 }
 
 impl<T: Inspect> Inspect for Slice<T> {
     pub fn inspect(&self, f: &mut Formatter) {
-        write_seq_inspect(self.repr, self.start, self.end, f, true, f.resolved_seq_limit());
+        write_seq_inspect(&self.repr, self.start, self.end, &mut f, true, f.resolved_seq_limit());
     }
 }
 
 impl<T: Inspect> Display for Slice<T> {
     pub fn fmt(&self, f: &mut Formatter) {
-        write_seq_inspect(self.repr, self.start, self.end, f, false, f.precision);
+        write_seq_inspect(&self.repr, self.start, self.end, &mut f, false, f.precision);
     }
 }
 
@@ -272,7 +272,7 @@ pub struct SliceValueIter<T> {
 
 impl<T> SliceValueIter<T> {
     internal fn internal_new(repr: &Array<T>, index: i32, end: i32) -> SliceValueIter<T> {
-        return SliceValueIter { repr, index, end };
+        return SliceValueIter { repr: &repr, index, end };
     }
 }
 
@@ -283,7 +283,7 @@ impl<T> Iterator for SliceValueIter<T> {
         if self.index >= self.end {
             return null;
         }
-        let item = builtin::array_get_value(self.repr, self.index);
+        let item = builtin::array_get_value(&self.repr, self.index);
         self.index += 1;
         return Option::Some(item);
     }
@@ -295,7 +295,7 @@ impl<T> SliceValueIter<T> {
         let remaining = i32::max(self.end - self.index, 0);
         let mut repr: Array<T> = builtin::array_new(remaining);
         if remaining > 0 {
-            builtin::array_copy(&mut repr, 0, self.repr, self.index, remaining);
+            builtin::array_copy(&mut repr, 0, &self.repr, self.index, remaining);
         }
         self.index = self.end;
         return List::internal_from_raw(repr, remaining);
@@ -319,7 +319,7 @@ impl<T> Iterator for SliceWindows<T> {
             return null;
         }
         let slice = Slice {
-            repr: self.repr,
+            repr: &self.repr,
             start: self.index,
             end: self.index + self.size,
         };
@@ -346,7 +346,7 @@ impl<T> Iterator for SliceChunks<T> {
         }
         let stop = self.index + i32::min(self.size, self.end - self.index);
         let slice = Slice {
-            repr: self.repr,
+            repr: &self.repr,
             start: self.index,
             end: stop,
         };

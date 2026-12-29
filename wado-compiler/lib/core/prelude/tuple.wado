@@ -27,9 +27,9 @@ fn inspect_tuple_alternate<affine ..T: Inspect>(t: &[..T], f: &mut Formatter) {
         return;
     }
     f.open_brace("[");
-    for let v of t {
+    for let v of &t {
         f.write_newline_indent();
-        v.inspect(f);
+        v.inspect(&mut f);
         f.write_str(",");
     }
     f.close_brace("]");
@@ -40,17 +40,17 @@ fn inspect_tuple_alternate<affine ..T: Inspect>(t: &[..T], f: &mut Formatter) {
 impl<affine ..T: Inspect> Inspect for [..T] {
     fn inspect(&self, f: &mut Formatter) {
         if f.alternate {
-            inspect_tuple_alternate(self, f);
+            inspect_tuple_alternate(&self, &mut f);
             return;
         }
         f.write_str("[");
         let mut first = true;
-        for let v of self {
+        for let v of &self {
             if !first {
                 f.write_str(", ");
             }
             first = false;
-            v.inspect(f);
+            v.inspect(&mut f);
         }
         f.write_str("]");
     }
@@ -59,7 +59,7 @@ impl<affine ..T: Inspect> Inspect for [..T] {
 /// Eq for tuples: element-wise equality.
 impl<..T: Eq> Eq for [..T] {
     fn eq(&self, other: &Self) -> bool {
-        for let [a, b] of [*self, *other].zip() {
+        for let [a, b] of [self, other].zip() {
             if a != b {
                 return false;
             }
@@ -72,8 +72,8 @@ impl<..T: Eq> Eq for [..T] {
 /// length is written.
 impl<..T: Hash> Hash for [..T] {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        for let v of *self {
-            v.hash(h);
+        for let v of self {
+            v.hash(&mut h);
         }
     }
 }
@@ -81,7 +81,7 @@ impl<..T: Hash> Hash for [..T] {
 /// Ord for tuples: lexicographic comparison.
 impl<..T: Ord> Ord for [..T] {
     fn cmp(&self, other: &Self) -> Ordering {
-        for let [a, b] of [*self, *other].zip() {
+        for let [a, b] of [self, other].zip() {
             let ord = a.cmp(&b);
             if ord != Ordering::Equal {
                 return ord;
@@ -99,9 +99,9 @@ fn display_tuple_alternate<..T: Display>(t: &[..T], f: &mut Formatter) {
         return;
     }
     f.open_brace("[");
-    for let v of *t {
+    for let v of t {
         f.write_newline_indent();
-        v.fmt(f);
+        v.fmt(&mut f);
         f.write_str(",");
     }
     f.close_brace("]");
@@ -111,17 +111,17 @@ fn display_tuple_alternate<..T: Display>(t: &[..T], f: &mut Formatter) {
 impl<..T: Display> Display for [..T] {
     fn fmt(&self, f: &mut Formatter) {
         if f.alternate {
-            display_tuple_alternate(self, f);
+            display_tuple_alternate(&self, &mut f);
             return;
         }
         f.write_str("[");
         let mut first = true;
-        for let v of *self {
+        for let v of self {
             if !first {
                 f.write_str(", ");
             }
             first = false;
-            v.fmt(f);
+            v.fmt(&mut f);
         }
         f.write_str("]");
     }

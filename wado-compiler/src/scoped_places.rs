@@ -9,7 +9,7 @@
 use crate::Lints;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Block, Condition, ConditionElement, Expr, Function, IfExpr,
-    IndexExpr, Literal, LiteralExpr, MatchExpr, Pattern, Stmt, UnaryOp, attrs_allow,
+    IndexExpr, Literal, LiteralExpr, MatchExpr, Pattern, Stmt, attrs_allow,
     inner_attrs_allow, lint, walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
@@ -224,7 +224,6 @@ impl Checker<'_> {
                 Some(place)
             }
             Expr::Index(index) => self.index_place(index),
-            Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
             _ => None,
         }
     }

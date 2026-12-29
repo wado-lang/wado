@@ -38,6 +38,9 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
                      projection returns; hold the value, or a `Shared` where it has several \
                      holders"
                 ),
+                What::Argument(op) => {
+                    format!("this parameter takes a value, so the argument is written without `{op}`")
+                }
             },
             span: Some(DiagnosticSpan::from_span(
                 &span,
@@ -51,6 +54,8 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
 enum What {
     Value(&'static str),
     Type(&'static str),
+    /// An argument of a parameter that takes a value of any type.
+    Argument(&'static str),
 }
 
 /// The lends of one module written where none goes.
@@ -95,6 +100,16 @@ fn lent_type(ty: &Type) -> Option<(&'static str, &Type)> {
     }
 }
 
+/// The call `expr` is, and its arguments.
+fn arguments(expr: &Expr) -> Option<(AstId, &[Expr])> {
+    match expr {
+        Expr::Call(call) => Some((call.id, &call.args)),
+        Expr::MethodCall(call) => Some((call.id, &call.args)),
+        Expr::StaticMethodCall(call) => Some((call.id, &call.args)),
+        _ => None,
+    }
+}
+
 fn lent_place(expr: &Expr) -> Option<(&'static str, &Expr, Span)> {
     let Expr::Unary(unary) = expr else {
         return None;
@@ -105,7 +120,6 @@ fn lent_place(expr: &Expr) -> Option<(&'static str, &Expr, Span)> {
         UnaryOp::Neg
         | UnaryOp::Not
         | UnaryOp::BitNot
-        | UnaryOp::Deref
         | UnaryOp::Vouched
         | UnaryOp::Move => return None,
     };
@@ -132,6 +146,12 @@ impl<'ast> AstVisitor<'ast> for Misplaced<'_> {
     fn visit_expr(&mut self, expr: &Expr) {
         if let Some((op, _, span)) = lent_place(expr) {
             self.found.push((What::Value(op), span));
+        }
+        if let Some((call, args)) = arguments(expr)
+            && self.sem.binds_reference(call)
+        {
+            let lent = args.iter().filter_map(lent_place);
+            (self.found).extend(lent.map(|(op, _, span)| (What::Argument(op), span)));
         }
         walk_expr(self, expr);
     }

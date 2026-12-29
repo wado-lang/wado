@@ -607,11 +607,11 @@ use { CodePointSet, PropertyNameError, fold, refused } from \"core:icu/code_poin
 
 impl CodePointSet for {ty} {{
     fn ranges(&self) -> List<[u32, u32]> {{
-        return Properties::{snake}_ranges(ReflectEnum::<{ty}>::discriminant(self) as u16);
+        return Properties::{snake}_ranges(ReflectEnum::<{ty}>::discriminant(&self) as u16);
     }}
 
     fn contains(&self, ch: char) -> bool {{
-        return Properties::{snake}_contains(ReflectEnum::<{ty}>::discriminant(self) as u16, ch);
+        return Properties::{snake}_contains(ReflectEnum::<{ty}>::discriminant(&self) as u16, ch);
     }}
 }}
 "
@@ -665,7 +665,7 @@ pub variant Property {
         };
         writeln!(
             out,
-            "    fn {method}(&self{params}) -> {ret} {{\n        return match *self {{"
+            "    fn {method}(&self{params}) -> {ret} {{\n        return match &self {{"
         )
         .unwrap();
         for property in properties {
@@ -690,7 +690,7 @@ impl {trait_name} for Property {{
     fn {method}<S: AsStrSlice>(s: S) -> Result<Property, PropertyNameError> {{
         let text = s.to_string();
         let Some([name, value]) = text.split_once(\"=\") else {{
-            return Ok(Property::BinaryProperty(BinaryProperty::{method}(&text)?));
+            return Ok(Property::BinaryProperty(BinaryProperty::{method}(text)?));
         }};
         return match {key} {{
 ",

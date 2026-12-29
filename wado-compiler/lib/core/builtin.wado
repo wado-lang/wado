@@ -59,11 +59,11 @@ pub fn i32_eqz(a: i32) -> i32;
 #[side_effect(none)]
 pub fn select<T>(cond: bool, if_true: T, if_false: T) -> T;
 
-/// Whether `a` and `b` are the same reference: `ref.eq`, which for a resource
-/// asks for one box.
+/// Whether `a` and `b` are the same place: `ref.eq`, which for a resource asks
+/// for one box.
 #[storage(none)]
 #[side_effect(none)]
-internal fn ref_eq<T: Ref>(a: T, b: T) -> bool;
+internal fn ref_eq<affine T>(a: &T, b: &T) -> bool;
 
 /// Whether a `T` is replaced on assignment rather than written in place. A
 /// scoped `&mut` of a type parameter stores back only where it is: an

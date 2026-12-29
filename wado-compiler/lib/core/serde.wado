@@ -124,7 +124,7 @@ global NON_SCALAR_KEY_MESSAGE: String = "a map key must be a scalar";
 
 impl Display for SerializeError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
     }
 }
 
@@ -174,11 +174,11 @@ impl DeserializeError {
     /// This error, reached through the element or entry `key`: a list's index,
     /// a map's key, written as `Inspect` writes it.
     pub fn within_item<K: Inspect>(&self, key: &K) -> DeserializeError {
-        return self.within(`[${*key:?}]`);
+        return self.within(`[${key:?}]`);
     }
 
     fn within(&self, step: String) -> DeserializeError {
-        let mut e = *self;
+        let mut e = self;
         e.path = if e.path.is_empty() || e.path.starts_with("[") { `${step}${e.path}` } else { `${step}.${e.path}` };
         return e;
     }
@@ -187,10 +187,10 @@ impl DeserializeError {
 impl Display for DeserializeError {
     fn fmt(&self, f: &mut Formatter) {
         if !self.path.is_empty() {
-            f.write_str(&self.path);
+            f.write_str(self.path);
             f.write_str(": ");
         }
-        f.write_str(&self.message);
+        f.write_str(self.message);
         if self.offset >= 0 {
             f.write_str(` at offset ${self.offset}`);
         }
@@ -248,7 +248,7 @@ impl DeserializeError {
     pub fn duplicate_field<K: Inspect>(key: &K) -> DeserializeError {
         return DeserializeError {
             kind: DeserializeErrorKind::DuplicateField,
-            message: `duplicate field: ${*key:?}`,
+            message: `duplicate field: ${key:?}`,
             offset: -1,
         };
     }
@@ -277,11 +277,11 @@ pub fn report_duplicate_field<K: Inspect>(policy: DuplicateFieldPolicy, key: &K)
     match policy {
         DuplicateFieldPolicy::Error => {
             builtin::cold_path();
-            return Result::Err(DeserializeError::duplicate_field(key));
+            return Result::Err(DeserializeError::duplicate_field(&key));
         },
         DuplicateFieldPolicy::Warn => {
             builtin::cold_path();
-            debug_eprintln(`warning: ${DeserializeError::duplicate_field(key)}`);
+            debug_eprintln(`warning: ${DeserializeError::duplicate_field(&key)}`);
         },
         DuplicateFieldPolicy::PassThru => {
         },
@@ -394,10 +394,10 @@ pub affine trait Serializer with () {
         let mut i = 0;
         while i < v.len() {
             let b = v[i];
-            seq.element(self, &b)?;
+            seq.element(&mut self, &b)?;
             i += 1;
         }
-        return seq.end(self);
+        return seq.end(&mut self);
     }
 
     fn serialize_null(&mut self) -> Result<(), SerializeError>;
@@ -639,11 +639,11 @@ pub affine trait Deserializer with () {
         let mut seq = self.begin_seq()?;
         let mut out: ByteList = [];
         loop {
-            let opt = seq.next_element(self)?;
+            let opt = seq.next_element(&mut self)?;
             if let Some(b) = opt {
                 out.push(b);
             } else {
-                seq.end(self)?;
+                seq.end(&mut self)?;
                 return Result::Ok(out);
             }
         }
@@ -690,7 +690,7 @@ pub affine trait Deserialize with () {
         d: &mut D,
         seq: &mut D::SeqAccess,
     ) -> Result<Self, DeserializeError> {
-        let opt = seq.next_element(d)?;
+        let opt = seq.next_element(&mut d)?;
         if let Some(v) = move opt {
             return Result::Ok(move v);
         }
@@ -700,73 +700,73 @@ pub affine trait Deserialize with () {
 
 impl Serialize for i8 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self as i32);
+        return s.serialize_i32(self as i32);
     }
 }
 
 impl Serialize for i16 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self as i32);
+        return s.serialize_i32(self as i32);
     }
 }
 
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 impl Serialize for i64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i64(*self);
+        return s.serialize_i64(self);
     }
 }
 
 impl Serialize for u8 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_u32(*self as u32);
+        return s.serialize_u32(self as u32);
     }
 }
 
 impl Serialize for u16 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_u32(*self as u32);
+        return s.serialize_u32(self as u32);
     }
 }
 
 impl Serialize for u32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_u32(*self);
+        return s.serialize_u32(self);
     }
 }
 
 impl Serialize for u64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_u64(*self);
+        return s.serialize_u64(self);
     }
 }
 
 impl Serialize for i128 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i128(*self);
+        return s.serialize_i128(self);
     }
 }
 
 impl Serialize for u128 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_u128(*self);
+        return s.serialize_u128(self);
     }
 }
 
 impl Serialize for f32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f32(*self);
+        return s.serialize_f32(self);
     }
 }
 
 impl Serialize for f64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f64(*self);
+        return s.serialize_f64(self);
     }
 }
 
@@ -775,25 +775,25 @@ impl Serialize for f64 {
 
 impl Serialize for f16 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f32(f32::from(*self));
+        return s.serialize_f32(f32::from(self));
     }
 }
 
 impl Serialize for bf16 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f32(f32::from(*self));
+        return s.serialize_f32(f32::from(self));
     }
 }
 
 impl Serialize for bool {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_bool(*self);
+        return s.serialize_bool(self);
     }
 }
 
 impl Serialize for char {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_char(*self);
+        return s.serialize_char(self);
     }
 }
 
@@ -805,7 +805,7 @@ impl Serialize for String {
 
 impl Serialize for StrSlice {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(*self);
+        return s.serialize_string(self);
     }
 }
 
@@ -820,8 +820,8 @@ impl Serialize for () {
 
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
-            return v.serialize(s);
+        if let Some(v) = &self {
+            return v.serialize(&mut s);
         }
         return s.serialize_null();
     }
@@ -830,10 +830,10 @@ impl<T: Serialize> Serialize for Option<T> {
 impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
-        for let item of self {
-            seq.element(s, item)?;
+        for let item of &self {
+            seq.element(&mut s, &item)?;
         }
-        return seq.end(s);
+        return seq.end(&mut s);
     }
 }
 
@@ -862,16 +862,16 @@ impl Serialize for ByteSlice {
 
 impl<T: Serialize, E: Serialize> Serialize for Result<T, E> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        match self {
+        match &self {
             Ok(v) => {
                 let mut var = s.begin_variant("Result", "Ok", 0)?;
-                var.payload(s, v)?;
-                return var.end(s);
+                var.payload(&mut s, &v)?;
+                return var.end(&mut s);
             },
             Err(v) => {
                 let mut var = s.begin_variant("Result", "Err", 1)?;
-                var.payload(s, v)?;
-                return var.end(s);
+                var.payload(&mut s, &v)?;
+                return var.end(&mut s);
             },
         }
     }
@@ -1005,7 +1005,7 @@ impl<T: Deserialize> Deserialize for Option<T> {
         if is_null {
             return Result::Ok(null);
         }
-        let v = T::deserialize(d)?;
+        let v = T::deserialize(&mut d)?;
         return Result::Ok(Option::Some(v));
     }
 }
@@ -1059,9 +1059,9 @@ impl Visitor for IgnoredAnyVisitor {
         d: &mut D,
         mut seq: D::SeqAccess,
     ) -> Result<IgnoredAny, DeserializeError> {
-        while let Some(_) = seq.next_element::<IgnoredAny>(d)? {
+        while let Some(_) = seq.next_element::<IgnoredAny>(&mut d)? {
         }
-        seq.end(d)?;
+        seq.end(&mut d)?;
         return Result::Ok(IgnoredAny {});
     }
 
@@ -1070,10 +1070,10 @@ impl Visitor for IgnoredAnyVisitor {
         d: &mut D,
         mut map: D::MapAccess,
     ) -> Result<IgnoredAny, DeserializeError> {
-        while let Some(_) = map.next_key::<IgnoredAny>(d)? {
-            let _ = map.next_value::<IgnoredAny>(d)?;
+        while let Some(_) = map.next_key::<IgnoredAny>(&mut d)? {
+            let _ = map.next_value::<IgnoredAny>(&mut d)?;
         }
-        map.end(d)?;
+        map.end(&mut d)?;
         return Result::Ok(IgnoredAny {});
     }
 }
@@ -1205,7 +1205,7 @@ pub struct TextKeySerializer {
 impl TextKeySerializer {
     fn display<T: Display>(&mut self, v: &T) -> Result<(), SerializeError> {
         let mut text = String::with_capacity(16);
-        text.push_display(v);
+        text.push_display(&v);
         self.text = text.as_str_slice();
         return Result::Ok(());
     }
@@ -1414,7 +1414,7 @@ impl<T: Deserialize> Deserialize for List<T> {
         let mut seq = d.begin_seq()?;
         // Peek at the first element before allocating backing storage, so an
         // empty array allocates none at all.
-        let first_opt = match seq.next_element(d) {
+        let first_opt = match seq.next_element(&mut d) {
             Ok(first) => first,
             Err(e) => {
                 builtin::cold_path();
@@ -1425,7 +1425,7 @@ impl<T: Deserialize> Deserialize for List<T> {
             let mut items: List<T> = List::with_capacity(2);
             items.push(first_elem);
             loop {
-                let next_opt = match seq.next_element(d) {
+                let next_opt = match seq.next_element(&mut d) {
                     Ok(next) => next,
                     Err(e) => {
                         builtin::cold_path();
@@ -1435,12 +1435,12 @@ impl<T: Deserialize> Deserialize for List<T> {
                 if let Some(item) = next_opt {
                     items.push(item);
                 } else {
-                    seq.end(d)?;
+                    seq.end(&mut d)?;
                     return Result::Ok(items);
                 }
             }
         } else {
-            seq.end(d)?;
+            seq.end(&mut d)?;
             return Result::Ok([] as List<T>);
         }
     }
@@ -1469,26 +1469,26 @@ impl Deserialize for ByteArray {
 impl<T: Deserialize, E: Deserialize> Deserialize for Result<T, E> {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Result<T, E>, DeserializeError> {
         let mut va = d.begin_variant("Result", 2)?;
-        let name = va.variant_name(d)?;
+        let name = va.variant_name(&mut d)?;
         if name == "Ok" {
-            let val = match va.payload(d) {
+            let val = match va.payload(&mut d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
                     return Result::Err(e.within_field("Ok"));
                 },
             };
-            va.end(d)?;
+            va.end(&mut d)?;
             return Result::Ok(Result::Ok(val));
         } else if name == "Err" {
-            let val = match va.payload(d) {
+            let val = match va.payload(&mut d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
                     return Result::Err(e.within_field("Err"));
                 },
             };
-            va.end(d)?;
+            va.end(&mut d)?;
             return Result::Ok(Result::Err(val));
         }
         return Result::Err(DeserializeError {
@@ -1521,8 +1521,8 @@ impl FieldSchema for NoFields {
 /// `Deserialize`: a struct guarding a field writes its own wire form.
 impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Serialize> Serialize for T {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let st = s.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
-        return write_fields(self, s, move st);
+        let st = s.begin_struct(Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
+        return write_fields(&self, &mut s, move st);
     }
 
     fn serialize_tagged<affine S: Serializer>(
@@ -1531,9 +1531,9 @@ impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Serialize> 
         tag: &String,
         case_name: &String,
     ) -> Result<(), SerializeError> {
-        let mut st = s.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len() + 1)?;
-        st.field(s, tag, case_name)?;
-        return write_fields(self, s, move st);
+        let mut st = s.begin_struct(Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len() + 1)?;
+        st.field(&mut s, tag, &case_name)?;
+        return write_fields(&self, &mut s, move st);
     }
 }
 
@@ -1546,9 +1546,9 @@ fn write_fields<T: ReflectStruct<FieldTypes = [..F]>, affine S: Serializer, ..F:
     let policy = Reflect::<T>::wire_name_policy();
     for let f of ReflectStruct::<T>::members() {
         let name = wire_name(&f, policy);
-        st.field(s, &name, &f.get(value))?;
+        st.field(&mut s, name, &f.get(&value))?;
     }
-    return st.end(s);
+    return st.end(&mut s);
 }
 
 /// Variant serialization derived over `ReflectVariant`: find the live case and
@@ -1558,25 +1558,25 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Serialize> Serialize for V {
         let policy = Reflect::<V>::wire_name_policy();
         let decl_name = Reflect::<V>::decl_name();
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) {
+            if case.holds(&self) {
                 let name = wire_name(&case, policy);
                 // A compile-time fact, so an untagged variant keeps none of this.
                 if let Some(tag) = ReflectVariant::<V>::wire_tag() {
                     if case.is_unit() {
-                        let mut st = s.begin_struct(&decl_name, 1)?;
-                        st.field(s, &tag, &name)?;
-                        return st.end(s);
+                        let mut st = s.begin_struct(decl_name, 1)?;
+                        st.field(&mut s, tag, &name)?;
+                        return st.end(&mut s);
                     }
-                    let payload = case.extract(self);
-                    return payload.serialize_tagged(s, &tag, &name);
+                    let payload = case.extract(&self);
+                    return payload.serialize_tagged(&mut s, &tag, &name);
                 }
                 if case.is_unit() {
-                    return s.serialize_unit_variant(&decl_name, &name, case.discriminant());
+                    return s.serialize_unit_variant(decl_name, name, case.discriminant());
                 }
-                let mut var = s.begin_variant(&decl_name, &name, case.discriminant())?;
-                let payload = case.extract(self);
-                var.payload(s, &payload)?;
-                return var.end(s);
+                let mut var = s.begin_variant(decl_name, name, case.discriminant())?;
+                let payload = case.extract(&self);
+                var.payload(&mut s, &payload)?;
+                return var.end(&mut s);
             }
         }
         unreachable();
@@ -1588,11 +1588,11 @@ impl<E: ReflectEnum<Members = [..M]>, ..M> Serialize for E {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let policy = Reflect::<E>::wire_name_policy();
         for let case of ReflectEnum::<E>::members() {
-            if case.holds(self) {
+            if case.holds(&self) {
                 let name = wire_name(&case, policy);
                 return s.serialize_unit_variant(
-                    &Reflect::<E>::decl_name(),
-                    &name,
+                    Reflect::<E>::decl_name(),
+                    name,
                     case.discriminant(),
                 );
             }
@@ -1609,18 +1609,18 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Serialize for L {
         let members = ReflectFlags::<L>::members();
         let mut count = 0;
         for let bit of members {
-            if bit.is_set(self) {
+            if bit.is_set(&self) {
                 count += 1;
             }
         }
         let mut seq = s.begin_seq(count)?;
         for let bit of members {
-            if bit.is_set(self) {
+            if bit.is_set(&self) {
                 let name = wire_name(&bit, policy);
-                seq.element(s, &name)?;
+                seq.element(&mut s, &name)?;
             }
         }
-        return seq.end(s);
+        return seq.end(&mut s);
     }
 }
 
@@ -1629,9 +1629,9 @@ impl<..T: Serialize> Serialize for [..T] {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len())?;
         for let v of self {
-            seq.element(s, v)?;
+            seq.element(&mut s, &v)?;
         }
-        return seq.end(s);
+        return seq.end(&mut s);
     }
 }
 
@@ -1645,10 +1645,10 @@ variant CaseKey {
 /// Read the incoming case key: the discriminant path first, the name path as
 /// the fallback.
 fn case_key<affine D: Deserializer>(d: &mut D, va: &mut D::VariantAccess) -> Result<CaseKey, DeserializeError> {
-    if let Ok(disc) = va.disc(d) {
+    if let Ok(disc) = va.disc(&mut d) {
         return Result::Ok(CaseKey::Disc(disc));
     }
-    let name = va.variant_name(d)?;
+    let name = va.variant_name(&mut d)?;
     return Result::Ok(CaseKey::Name(name));
 }
 
@@ -1667,12 +1667,12 @@ fn unknown_case_error(key: &CaseKey) -> DeserializeError {
 /// (`FieldInputs = [..F]`) can be built from its fields.
 impl<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + FieldSchema, ..F: Deserialize> Deserialize for T {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<T, DeserializeError> {
-        let sd = d.begin_struct(&Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
-        return read_fields(d, move sd);
+        let sd = d.begin_struct(Reflect::<T>::decl_name(), ReflectStruct::<T>::members().len())?;
+        return read_fields(&mut d, move sd);
     }
 
     fn deserialize_tagged<affine D: Deserializer>(d: &mut D, sd: D::StructAccess) -> Result<T, DeserializeError> {
-        return read_fields(d, move sd);
+        return read_fields(&mut d, move sd);
     }
 }
 
@@ -1689,7 +1689,7 @@ fn read_fields<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + Field
     // Starting empty is what makes a filled slot mean "the wire wrote
     // this", so a repeat needs no second record to detect.
     let mut slots = ReflectStruct::<T>::empty_slots();
-    while let Some(index) = sd.next_field::<T>(d)? {
+    while let Some(index) = sd.next_field::<T>(&mut d)? {
         let mut taken = false;
         for let [i, _] of slots.enumerate() {
             if i == index {
@@ -1699,7 +1699,7 @@ fn read_fields<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + Field
                         &wire_name(&members[i], policy),
                     )?;
                 }
-                let value: F = match sd.value(d) {
+                let value: F = match sd.value(&mut d) {
                     Ok(value) => value,
                     Err(e) => {
                         builtin::cold_path();
@@ -1711,10 +1711,10 @@ fn read_fields<T: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]> + Field
             }
         }
         if !taken {
-            sd.skip(d)?;
+            sd.skip(&mut d)?;
         }
     }
-    sd.end(d)?;
+    sd.end(&mut d)?;
     return Result::Ok(ReflectStruct::<T>::from_fields(
         [for let [i, slot] of slots.enumerate() { match slot {
             Some(value) => value,
@@ -1738,18 +1738,18 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
         let policy = Reflect::<V>::wire_name_policy();
         if let Some(tag) = ReflectVariant::<V>::wire_tag() {
             let on_duplicate = d.on_duplicate_field();
-            let mut sd = d.begin_struct(&Reflect::<V>::decl_name(), members.len())?;
-            let name = sd.tag(d, &tag, on_duplicate)?;
+            let mut sd = d.begin_struct(Reflect::<V>::decl_name(), members.len())?;
+            let name = sd.tag(&mut d, tag, on_duplicate)?;
             for let case of members {
                 if wire_name(&case, policy) == name {
                     if case.is_unit() {
-                        while let Some(_) = sd.next_field::<NoFields>(d)? {
-                            sd.skip(d)?;
+                        while let Some(_) = sd.next_field::<NoFields>(&mut d)? {
+                            sd.skip(&mut d)?;
                         }
-                        sd.end(d)?;
+                        sd.end(&mut d)?;
                         return Result::Ok(case.make());
                     }
-                    let payload = P::deserialize_tagged(d, move sd)?;
+                    let payload = P::deserialize_tagged(&mut d, move sd)?;
                     return Result::Ok(case.construct(payload));
                 }
             }
@@ -1760,29 +1760,29 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
                 path: tag,
             });
         }
-        let mut va = d.begin_variant(&Reflect::<V>::decl_name(), members.len())?;
-        let key = case_key(d, &mut va)?;
+        let mut va = d.begin_variant(Reflect::<V>::decl_name(), members.len())?;
+        let key = case_key(&mut d, &mut va)?;
         for let case of members {
             // `wire_name` resolves at the use site, where the member and the
             // policy are both compile-time facts and it folds to a literal.
             // Behind a helper taking the run-time key it would not.
             let matched = match &key {
-                CaseKey::Disc(d) => *d == case.discriminant(),
-                CaseKey::Name(n) => wire_name(&case, policy) == *n,
+                CaseKey::Disc(d) => d == case.discriminant(),
+                CaseKey::Name(n) => wire_name(&case, policy) == n,
             };
             if matched {
                 if case.is_unit() {
-                    va.end(d)?;
+                    va.end(&mut d)?;
                     return Result::Ok(case.make());
                 }
-                let payload: P = match va.payload(d) {
+                let payload: P = match va.payload(&mut d) {
                     Ok(payload) => payload,
                     Err(e) => {
                         builtin::cold_path();
                         return Result::Err(e.within_field(wire_name(&case, policy)));
                     },
                 };
-                va.end(d)?;
+                va.end(&mut d)?;
                 return Result::Ok(case.construct(payload));
             }
         }
@@ -1794,19 +1794,19 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Deserialize> Deserialize for 
 impl<E: ReflectEnum<Members = [..M]>, ..M> Deserialize for E {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<E, DeserializeError> {
         let members = ReflectEnum::<E>::members();
-        let mut va = d.begin_variant(&Reflect::<E>::decl_name(), members.len())?;
+        let mut va = d.begin_variant(Reflect::<E>::decl_name(), members.len())?;
         let policy = Reflect::<E>::wire_name_policy();
-        let key = case_key(d, &mut va)?;
+        let key = case_key(&mut d, &mut va)?;
         for let case of members {
             // `wire_name` resolves at the use site, where the member and the
             // policy are both compile-time facts and it folds to a literal.
             // Behind a helper taking the run-time key it would not.
             let matched = match &key {
-                CaseKey::Disc(d) => *d == case.discriminant(),
-                CaseKey::Name(n) => wire_name(&case, policy) == *n,
+                CaseKey::Disc(d) => d == case.discriminant(),
+                CaseKey::Name(n) => wire_name(&case, policy) == n,
             };
             if matched {
-                va.end(d)?;
+                va.end(&mut d)?;
                 return Result::Ok(case.make());
             }
         }
@@ -1822,7 +1822,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Deserialize for L {
         let mut seq = d.begin_seq()?;
         let mut raw: u64 = 0;
         loop {
-            let opt: Option<String> = seq.next_element(d)?;
+            let opt: Option<String> = seq.next_element(&mut d)?;
             if let Some(name) = opt {
                 let mut found = false;
                 for let bit of ReflectFlags::<L>::members() {
@@ -1839,7 +1839,7 @@ impl<L: ReflectFlags<Members = [..M]>, ..M> Deserialize for L {
                     });
                 }
             } else {
-                seq.end(d)?;
+                seq.end(&mut d)?;
                 return Result::Ok(ReflectFlags::<L>::from_bits(raw).expect("only members' bits were set"));
             }
         }
@@ -1862,8 +1862,8 @@ impl Deserialize for () {
 impl<..T: Deserialize> Deserialize for [..T] {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<[..T], DeserializeError> {
         let mut seq = d.begin_seq()?;
-        let tuple = [..T::deserialize_next_element_from_seq(d, &mut seq)?];
-        seq.end(d)?;
+        let tuple = [..T::deserialize_next_element_from_seq(&mut d, &mut seq)?];
+        seq.end(&mut d)?;
         return Result::Ok(tuple);
     }
 }

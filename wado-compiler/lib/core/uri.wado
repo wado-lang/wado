@@ -33,7 +33,7 @@ pub struct UriError {
 
 impl Display for UriError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.message);
+        f.write_str(self.message);
         f.write_str(` at offset ${self.offset}`);
     }
 }
@@ -66,7 +66,7 @@ impl Uri {
     /// `reference` resolved against this URI as its base (§5.2.2).
     pub fn resolve(&self, reference: &UriReference) -> Uri {
         let base = self.reference;
-        let mut t = *reference;
+        let mut t = reference;
         if reference.scheme matches { Some(_) } || reference.authority matches { Some(_) } {
             t.path = remove_dot_segments(&reference.path);
         } else if reference.path.is_empty() {
@@ -125,42 +125,42 @@ impl UriReference {
 
     /// This reference with no fragment.
     pub fn without_fragment(&self) -> UriReference {
-        return UriReference { ..*self, fragment: null };
+        return UriReference { ..self, fragment: null };
     }
 
     /// `path` appended to this base's path after its last segment (§5.2.3).
     fn merge(&self, path: &String) -> String {
         if self.authority matches { Some(_) } && self.path.is_empty() {
-            return `/${*path}`;
+            return `/${path}`;
         }
         if let Some(slash) = self.path.rfind("/") {
-            return `${self.path.substr_bytes(0, slash + 1)}${*path}`;
+            return `${self.path.substr_bytes(0, slash + 1)}${path}`;
         }
-        return *path;
+        return path;
     }
 }
 
 impl Serialize for Uri {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.reference.serialize(s);
+        return self.reference.serialize(&mut s);
     }
 }
 
 impl Deserialize for Uri {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Uri, DeserializeError> {
-        return read(d, "URI");
+        return read(&mut d, "URI");
     }
 }
 
 impl Serialize for UriReference {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(&self.to_string());
+        return s.serialize_string(self.to_string());
     }
 }
 
 impl Deserialize for UriReference {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<UriReference, DeserializeError> {
-        return read(d, "URI reference");
+        return read(&mut d, "URI reference");
     }
 }
 
@@ -174,7 +174,7 @@ fn read<T: FromStr<Err = UriError>, affine D: Deserializer>(d: &mut D, what: Str
 
 impl Display for Uri {
     fn fmt(&self, f: &mut Formatter) {
-        self.reference.fmt(f);
+        self.reference.fmt(&mut f);
     }
 }
 
@@ -189,7 +189,7 @@ impl Display for UriReference {
             f.write_str("//");
             f.write_str(authority);
         }
-        f.write_str(&self.path);
+        f.write_str(self.path);
         if let Some(query) = &self.query {
             f.write_str("?");
             f.write_str(query);

@@ -59,7 +59,7 @@ impl Utf8Error {
     /// start of the decoded buffer. A caller decoding a stream in pieces owes
     /// this, or it reports a position into a buffer its own caller never saw.
     pub fn rebased(&self, base: i32) -> Utf8Error {
-        return Utf8Error { ..*self, valid_up_to: base + self.valid_up_to };
+        return Utf8Error { ..self, valid_up_to: base + self.valid_up_to };
     }
 }
 
@@ -203,7 +203,7 @@ fn floor_boundary(repr: &Array<u8>, start: i32, len: i32, index: i32) -> i32
         builtin::cold_path();
         return len;
     }
-    return char_start_backward(repr, start + index) - start;
+    return char_start_backward(&repr, start + index) - start;
 }
 
 /// The nearest character boundary at or above `index`, counted from `start`;
@@ -280,7 +280,7 @@ pub struct String {
 /// Copy `len` bytes from offset `start` into a fresh `String` (bytes assumed valid UTF-8).
 fn substring(repr: &Array<u8>, start: i32, len: i32) -> String {
     let mut part: Array<u8> = builtin::array_new(len);
-    builtin::array_copy(&mut part, 0, repr, start, len);
+    builtin::array_copy(&mut part, 0, &repr, start, len);
     return String { repr: part, used: len };
 }
 
@@ -320,7 +320,7 @@ impl Iterator for StrCharIter {
         if self.byte_index >= self.used {
             return null;
         }
-        let [code, len] = decode_char_at(self.repr, self.byte_index);
+        let [code, len] = decode_char_at(&self.repr, self.byte_index);
         self.byte_index += len;
         return Option::Some(vouched char::from_u32(code));
     }
@@ -345,7 +345,7 @@ impl Iterator for StrCharIndicesIter {
             return null;
         }
         let idx = self.byte_index - self.base;
-        let [code, len] = decode_char_at(self.repr, self.byte_index);
+        let [code, len] = decode_char_at(&self.repr, self.byte_index);
         self.byte_index += len;
         return Option::Some([idx, vouched char::from_u32(code)]);
     }
@@ -373,14 +373,14 @@ impl Iterator for StrSplitIter {
         }
         let limit = self.used - self.sep_len;
         for let mut i = self.pos; i <= limit; i += 1 {
-            if self.sep_len > 0 && bytes_match_at(self.repr, i, self.sep_repr, self.sep_at, self.sep_len) {
-                let part = substring(self.repr, self.pos, i - self.pos);
+            if self.sep_len > 0 && bytes_match_at(&self.repr, i, &self.sep_repr, self.sep_at, self.sep_len) {
+                let part = substring(&self.repr, self.pos, i - self.pos);
                 self.pos = i + self.sep_len;
                 return Option::Some(part);
             }
         }
         self.finished = true;
-        return Option::Some(substring(self.repr, self.pos, self.used - self.pos));
+        return Option::Some(substring(&self.repr, self.pos, self.used - self.pos));
     }
 }
 
@@ -407,19 +407,19 @@ impl Iterator for StrSplitNIter {
         }
         if self.remaining <= 1 {
             self.finished = true;
-            return Option::Some(substring(self.repr, self.pos, self.used - self.pos));
+            return Option::Some(substring(&self.repr, self.pos, self.used - self.pos));
         }
         let limit = self.used - self.sep_len;
         for let mut i = self.pos; i <= limit; i += 1 {
-            if self.sep_len > 0 && bytes_match_at(self.repr, i, self.sep_repr, self.sep_at, self.sep_len) {
-                let part = substring(self.repr, self.pos, i - self.pos);
+            if self.sep_len > 0 && bytes_match_at(&self.repr, i, &self.sep_repr, self.sep_at, self.sep_len) {
+                let part = substring(&self.repr, self.pos, i - self.pos);
                 self.pos = i + self.sep_len;
                 self.remaining -= 1;
                 return Option::Some(part);
             }
         }
         self.finished = true;
-        return Option::Some(substring(self.repr, self.pos, self.used - self.pos));
+        return Option::Some(substring(&self.repr, self.pos, self.used - self.pos));
     }
 }
 
@@ -445,7 +445,7 @@ impl Iterator for StrSplitWhitespaceIter {
         while self.pos < self.used && !self.repr[self.pos].is_ascii_whitespace() {
             self.pos += 1;
         }
-        return Option::Some(substring(self.repr, start, self.pos - start));
+        return Option::Some(substring(&self.repr, start, self.pos - start));
     }
 }
 
@@ -473,12 +473,12 @@ impl Iterator for StrLinesIter {
         while self.pos < self.used {
             let b = self.repr[self.pos];
             if b == 0x0A {
-                let part = substring(self.repr, start, self.pos - start);
+                let part = substring(&self.repr, start, self.pos - start);
                 self.pos += 1;
                 return Option::Some(part);
             }
             if b == 0x0D {
-                let part = substring(self.repr, start, self.pos - start);
+                let part = substring(&self.repr, start, self.pos - start);
                 self.pos += 1;
                 if self.pos < self.used && self.repr[self.pos] == 0x0A {
                     self.pos += 1;
@@ -489,7 +489,7 @@ impl Iterator for StrLinesIter {
         }
         self.finished = true;
         if self.pos > start {
-            return Option::Some(substring(self.repr, start, self.pos - start));
+            return Option::Some(substring(&self.repr, start, self.pos - start));
         }
         return null;
     }
@@ -517,14 +517,14 @@ impl String {
         }
         let mut out = String::with_capacity(capacity);
         for let h of ReflectTemplate::<T>::members() {
-            out.push_str(&h.lit(&t));
+            out.push_str(h.lit(&t));
             // One per hole, so that no `fmt` changes the spec of the next, and
             // the default one folds.
             let mut f = Formatter::new(out);
             h.fmt(&t, &mut f);
             out = f.buf;
         }
-        out.push_str(&ReflectTemplate::<T>::tail(&t));
+        out.push_str(ReflectTemplate::<T>::tail(&t));
         return out;
     }
 
@@ -667,7 +667,7 @@ impl String {
     /// Append any `AsStrSlice` text to this one.
     #[compiler_item("string_push_str")]
     pub fn push_str<S: AsStrSlice>(&mut self, other: S) {
-        other.internal_append_to(self);
+        other.internal_append_to(&mut self);
     }
 
     /// Internal: the whole-string append, the shape the append fusion and the
@@ -689,7 +689,7 @@ impl String {
             return;
         }
         let start = self.internal_reserve_uninit(n);
-        builtin::array_copy(&mut self.repr, start, view.repr, view.start, n);
+        builtin::array_copy(&mut self.repr, start, &view.repr, view.start, n);
     }
 
     /// Append the bytes of any `AsByteSlice` source (`ByteList`, `ByteArray`,
@@ -904,7 +904,7 @@ impl String {
 
     /// Returns the byte index of the first character matching the predicate, or None.
     pub fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _ {
-        return self.as_str_slice().find_char(pred);
+        return self.as_str_slice().find_char(&pred);
     }
 
     /// Grow if needed and shift the bytes from `byte_index` onward right by `width`,
@@ -943,7 +943,7 @@ impl String {
             return;
         }
         self.make_gap(byte_index, s_len);
-        builtin::array_copy(&mut self.repr, byte_index, view.repr, view.start, s_len);
+        builtin::array_copy(&mut self.repr, byte_index, &view.repr, view.start, s_len);
     }
 
     /// Removes and returns the character at the given byte index.
@@ -1069,7 +1069,7 @@ impl String {
                 i += 2;
                 continue;
             }
-            let advance = String::utf8_sequence_len(bytes, i, len);
+            let advance = String::utf8_sequence_len(&bytes, i, len);
             if advance <= 0 {
                 builtin::cold_path();
                 // A short sequence ends the prefix; a malformed one is an
@@ -1090,7 +1090,7 @@ impl String {
             return Utf8Error::incomplete(prefix);
         }
         let start = -1 - prefix;
-        return Utf8Error::invalid(start, String::utf8_invalid_len(bytes, start));
+        return Utf8Error::invalid(start, String::utf8_invalid_len(&bytes, start));
     }
 
     /// Length (1–3) of the malformed sequence at `start`: how many of its bytes
@@ -1316,7 +1316,7 @@ impl StrSlice {
     /// Wrap a byte range already known to be on character boundaries
     /// (stdlib use only).
     internal fn internal_new(repr: &Array<u8>, start: i32, end: i32) -> StrSlice {
-        return StrSlice { repr, start, end };
+        return StrSlice { repr: &repr, start, end };
     }
 
     /// A view of `bytes`, already known to be valid UTF-8 (stdlib use only).
@@ -1348,27 +1348,27 @@ impl StrSlice {
     /// Returns true if `index`, counted from the view's start, is 0, `len()`,
     /// or the start of a character.
     pub fn is_char_boundary(&self, index: i32) -> bool {
-        return boundary_at(self.repr, self.start, self.len(), index);
+        return boundary_at(&self.repr, self.start, self.len(), index);
     }
 
     /// The largest character boundary `<= index`, or `len()` beyond it.
     pub fn floor_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return vouched floor_boundary(self.repr, self.start, self.len(), index);
+        return vouched floor_boundary(&self.repr, self.start, self.len(), index);
     }
 
     /// The smallest character boundary `>= index`, or `len()` beyond it.
     pub fn ceil_char_boundary(&self, index: i32) -> i32
         contract index >= 0
     {
-        return vouched ceil_boundary(self.repr, self.start, self.len(), index);
+        return vouched ceil_boundary(&self.repr, self.start, self.len(), index);
     }
 
     /// Byte end of the leading `char_count` characters, or `len()` when the
     /// view holds fewer.
     internal fn char_prefix_end(&self, char_count: i32) -> i32 {
-        return utf8_prefix_end(self.repr, self.start, self.len(), char_count);
+        return utf8_prefix_end(&self.repr, self.start, self.len(), char_count);
     }
 
     /// A sub-view over `[start, end)`, counted from this view's start.
@@ -1376,13 +1376,13 @@ impl StrSlice {
         contract 0 <= start <= end <= self.len()
         contract self.is_char_boundary(start) && self.is_char_boundary(end)
     {
-        return StrSlice { repr: self.repr, start: self.start + start, end: self.start + end };
+        return StrSlice { repr: &self.repr, start: self.start + start, end: self.start + end };
     }
 
     /// The backing array and this view's offset into it (stdlib use only):
     /// what a byte-at-a-time reader needs to index without a bounds check.
     internal fn internal_raw_bytes(&self) -> &Array<u8> {
-        yield self.repr;
+        yield &self.repr;
     }
 
     internal fn internal_byte_offset(&self) -> i32 {
@@ -1391,22 +1391,22 @@ impl StrSlice {
 
     /// The view's UTF-8 bytes.
     pub fn as_bytes(&self) -> ByteSlice {
-        return Slice::internal_new(self.repr, self.start, self.end) as ByteSlice;
+        return Slice::internal_new(&self.repr, self.start, self.end) as ByteSlice;
     }
 
     /// Returns an iterator over the Unicode scalar values (chars) of the view.
     pub fn chars(&self) -> StrCharIter {
-        return StrCharIter { repr: self.repr, used: self.end, byte_index: self.start };
+        return StrCharIter { repr: &self.repr, used: self.end, byte_index: self.start };
     }
 
     /// Returns an iterator over the UTF-8 bytes of the view.
     pub fn bytes(&self) -> StrUtf8ByteIter {
-        return StrUtf8ByteIter { repr: self.repr, used: self.end, index: self.start };
+        return StrUtf8ByteIter { repr: &self.repr, used: self.end, index: self.start };
     }
 
     /// Copy the view into an owned `String`.
     pub fn to_string(&self) -> String {
-        return substring(self.repr, self.start, self.len());
+        return substring(&self.repr, self.start, self.len());
     }
 
     /// Returns true if the view starts with `pat`.
@@ -1416,7 +1416,7 @@ impl StrSlice {
         if pat_len > self.len() {
             return false;
         }
-        return bytes_match_at(self.repr, self.start, p.repr, p.start, pat_len);
+        return bytes_match_at(&self.repr, self.start, &p.repr, p.start, pat_len);
     }
 
     /// Returns true if the view ends with `pat`.
@@ -1426,7 +1426,7 @@ impl StrSlice {
         if pat_len > self.len() {
             return false;
         }
-        return bytes_match_at(self.repr, self.end - pat_len, p.repr, p.start, pat_len);
+        return bytes_match_at(&self.repr, self.end - pat_len, &p.repr, p.start, pat_len);
     }
 
     /// Returns true if the view contains `pat`.
@@ -1453,7 +1453,7 @@ impl StrSlice {
             if at > last {
                 return null;
             }
-            if bytes_match_at(self.repr, at + 1, p.repr, p.start + 1, pat_len - 1) {
+            if bytes_match_at(&self.repr, at + 1, &p.repr, p.start + 1, pat_len - 1) {
                 return Option::Some(at - self.start);
             }
             at += 1;
@@ -1470,7 +1470,7 @@ impl StrSlice {
         }
         let mut i = self.len() - pat_len;
         while i >= 0 {
-            if bytes_match_at(self.repr, self.start + i, p.repr, p.start, pat_len) {
+            if bytes_match_at(&self.repr, self.start + i, &p.repr, p.start, pat_len) {
                 return Option::Some(i);
             }
             i -= 1;
@@ -1501,20 +1501,20 @@ impl StrSlice {
     /// The view with `prefix` removed from the front once, or the whole view
     /// when it does not start with `prefix`.
     pub fn trim_prefix<S: AsStrSlice>(&self, prefix: S) -> StrSlice {
-        return self.strip_prefix(prefix).unwrap_or(*self);
+        return self.strip_prefix(prefix).unwrap_or(self);
     }
 
     /// The view with `suffix` removed from the end once, or the whole view
     /// when it does not end with `suffix`.
     pub fn trim_suffix<S: AsStrSlice>(&self, suffix: S) -> StrSlice {
-        return self.strip_suffix(suffix).unwrap_or(*self);
+        return self.strip_suffix(suffix).unwrap_or(self);
     }
 
     /// Byte order against any text, the `cmp` a generic body cannot reach:
     /// `Ord` compares two `StrSlice`s, and a type parameter is neither.
     pub fn cmp_str<S: AsStrSlice>(&self, other: S) -> Ordering {
         let o = other.as_str_slice();
-        return seq_cmp(self.repr, self.start, self.end, o.repr, o.start, o.end);
+        return seq_cmp(&self.repr, self.start, self.end, &o.repr, o.start, o.end);
     }
 
     /// Byte equality against any text. `==` compares two `StrSlice`s; this
@@ -1555,7 +1555,7 @@ impl StrSlice {
         while start < self.end && self.repr[start].is_ascii_whitespace() {
             start += 1;
         }
-        return StrSlice { repr: self.repr, start, end: self.end };
+        return StrSlice { repr: &self.repr, start, end: self.end };
     }
 
     /// The view with trailing ASCII whitespace removed.
@@ -1564,7 +1564,7 @@ impl StrSlice {
         while end > self.start && self.repr[end - 1].is_ascii_whitespace() {
             end -= 1;
         }
-        return StrSlice { repr: self.repr, start: self.start, end };
+        return StrSlice { repr: &self.repr, start: self.start, end };
     }
 
     /// The view with leading and trailing ASCII whitespace removed.
@@ -1576,26 +1576,26 @@ impl StrSlice {
     pub fn trim_start(&self) -> StrSlice {
         let mut start = self.start;
         while start < self.end {
-            let [code, len] = decode_char_at(self.repr, start);
+            let [code, len] = decode_char_at(&self.repr, start);
             if !(vouched char::from_u32(code)).is_whitespace() {
                 break;
             }
             start += len;
         }
-        return StrSlice { repr: self.repr, start, end: self.end };
+        return StrSlice { repr: &self.repr, start, end: self.end };
     }
 
     /// The view with trailing Unicode whitespace removed.
     pub fn trim_end(&self) -> StrSlice {
         let mut end = self.end;
         while end > self.start {
-            let pos = char_start_backward(self.repr, end - 1);
-            if !(vouched char::from_u32(decode_char_at(self.repr, pos).0)).is_whitespace() {
+            let pos = char_start_backward(&self.repr, end - 1);
+            if !(vouched char::from_u32(decode_char_at(&self.repr, pos).0)).is_whitespace() {
                 break;
             }
             end = pos;
         }
-        return StrSlice { repr: self.repr, start: self.start, end };
+        return StrSlice { repr: &self.repr, start: self.start, end };
     }
 
     /// The view with leading and trailing Unicode whitespace removed.
@@ -1606,10 +1606,10 @@ impl StrSlice {
     pub fn split<P: AsStrSlice>(&self, sep: P) -> StrSplitIter {
         let s = sep.as_str_slice();
         return StrSplitIter {
-            repr: self.repr,
+            repr: &self.repr,
             used: self.end,
             pos: self.start,
-            sep_repr: s.repr,
+            sep_repr: &s.repr,
             sep_at: s.start,
             sep_len: s.len(),
             finished: false,
@@ -1619,10 +1619,10 @@ impl StrSlice {
     pub fn splitn<P: AsStrSlice>(&self, n: i32, sep: P) -> StrSplitNIter {
         let s = sep.as_str_slice();
         return StrSplitNIter {
-            repr: self.repr,
+            repr: &self.repr,
             used: self.end,
             pos: self.start,
-            sep_repr: s.repr,
+            sep_repr: &s.repr,
             sep_at: s.start,
             sep_len: s.len(),
             remaining: n,
@@ -1631,11 +1631,11 @@ impl StrSlice {
     }
 
     pub fn split_whitespace(&self) -> StrSplitWhitespaceIter {
-        return StrSplitWhitespaceIter { repr: self.repr, used: self.end, pos: self.start };
+        return StrSplitWhitespaceIter { repr: &self.repr, used: self.end, pos: self.start };
     }
 
     pub fn lines(&self) -> StrLinesIter {
-        return StrLinesIter { repr: self.repr, used: self.end, pos: self.start, finished: false };
+        return StrLinesIter { repr: &self.repr, used: self.end, pos: self.start, finished: false };
     }
 
     /// The parts either side of the first `sep`, or None when it does not
@@ -1667,7 +1667,7 @@ impl StrSlice {
     }
 
     pub fn char_indices(&self) -> StrCharIndicesIter {
-        return StrCharIndicesIter { repr: self.repr, used: self.end, byte_index: self.start, base: self.start };
+        return StrCharIndicesIter { repr: &self.repr, used: self.end, byte_index: self.start, base: self.start };
     }
 
     pub fn to_chars(&self) -> List<char> {
@@ -1682,7 +1682,7 @@ impl StrSlice {
     pub fn char_at_byte(&self, byte_index: i32) -> char
         contract 0 <= byte_index < self.len() && self.is_char_boundary(byte_index)
     {
-        return vouched char::from_u32(decode_char_at(self.repr, self.start + byte_index).0);
+        return vouched char::from_u32(decode_char_at(&self.repr, self.start + byte_index).0);
     }
 
     pub fn to_ascii_lowercase(&self) -> String {
@@ -1726,7 +1726,7 @@ impl StrSlice {
         }
         let mut result = String::with_capacity(len * n);
         for let mut r = 0; r < n; r += 1 {
-            result.push_str(*self);
+            result.push_str(self);
         }
         return result;
     }
@@ -1756,7 +1756,7 @@ impl StrSlice {
             }
             // A match starts with the pattern's lead byte, never inside a
             // character, so each run between matches is whole characters.
-            if bytes_match_at(self.repr, self.start + pos, pat.repr, pat.start, from_len) {
+            if bytes_match_at(&self.repr, self.start + pos, &pat.repr, pat.start, from_len) {
                 result.push_str(vouched self.slice(run_start, pos));
                 result.push_str(to);
                 pos += from_len;
@@ -1968,7 +1968,7 @@ pub trait AsStrSlice: Display with () {
     }
 
     fn find_char(&self, pred: &fn(char) -> bool with _) -> Option<i32> with _ {
-        return self.as_str_slice().find_char(pred);
+        return self.as_str_slice().find_char(&pred);
     }
 
     fn repeat(&self, n: i32) -> String {
@@ -1990,7 +1990,7 @@ impl AsStrSlice for String {
     }
 
     fn internal_append_to(&self, out: &mut String) {
-        out.internal_push_string(self);
+        out.internal_push_string(&self);
     }
 
     /// The byte accessors read the backing array directly. The default builds a
@@ -2004,63 +2004,19 @@ impl AsStrSlice for String {
     }
 
     fn byte_at(&self, index: i32) -> u8 {
-        return vouched String::byte_at(self, index);
+        return vouched String::byte_at(&self, index);
     }
 
     /// Already a `String`: the default would rebuild one byte by byte, which a
     /// per-field wire name pays on every serialization.
     fn to_string(&self) -> String {
-        return *self;
-    }
-}
-
-impl<T: AsStrSlice> AsStrSlice for &T {
-    fn as_str_slice(&self) -> StrSlice {
-        return (*self).as_str_slice();
-    }
-
-    fn internal_append_to(&self, out: &mut String) {
-        (*self).internal_append_to(out);
-    }
-
-    /// Forwarded, so a reference reaches `T`'s own overrides instead of the
-    /// defaults, which answer through a view built on every call.
-    fn len(&self) -> i32 {
-        return (*self).len();
-    }
-
-    fn is_empty(&self) -> bool {
-        return (*self).is_empty();
-    }
-
-    fn byte_at(&self, index: i32) -> u8 {
-        return vouched (*self).byte_at(index);
-    }
-
-    fn is_char_boundary(&self, index: i32) -> bool {
-        return (*self).is_char_boundary(index);
-    }
-
-    fn floor_char_boundary(&self, index: i32) -> i32 {
-        return vouched (*self).floor_char_boundary(index);
-    }
-
-    fn ceil_char_boundary(&self, index: i32) -> i32 {
-        return vouched (*self).ceil_char_boundary(index);
-    }
-
-    fn char_at_byte(&self, byte_index: i32) -> char {
-        return vouched (*self).char_at_byte(byte_index);
-    }
-
-    fn to_string(&self) -> String {
-        return (*self).to_string();
+        return self;
     }
 }
 
 impl AsStrSlice for StrSlice {
     fn as_str_slice(&self) -> StrSlice {
-        return *self;
+        return self;
     }
 }
 
@@ -2074,13 +2030,13 @@ impl From<String> for StrSlice {
 
 impl Eq for StrSlice {
     pub fn eq(&self, other: &Self) -> bool {
-        return seq_eq(self.repr, self.start, self.end, other.repr, other.start, other.end);
+        return seq_eq(&self.repr, self.start, self.end, &other.repr, other.start, other.end);
     }
 }
 
 impl Ord for StrSlice {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        return seq_cmp(self.repr, self.start, self.end, other.repr, other.start, other.end);
+        return seq_cmp(&self.repr, self.start, self.end, &other.repr, other.start, other.end);
     }
 }
 

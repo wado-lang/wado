@@ -693,11 +693,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let name = canonical.as_deref().unwrap_or(&id.name);
         let ctx = scope.ctx;
         if !name.contains("::") {
-            if let Some(local) = ctx.lookup(name) {
-                return self.class_of_type(local.type_id);
-            }
-            if let Some(outer) = ctx.outer_locals.get(name) {
-                return self.class_of_type(outer.type_id);
+            if let Some(binding) = ctx.binding(name) {
+                let held = binding.type_id;
+                return self.class_of_type(self.tysys.pointee_of(held).unwrap_or(held));
             }
             if let Some(&(ty, _)) = self.sem.decls.current_module_globals.get(name) {
                 return self.class_of_type(ty);
@@ -798,13 +796,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 } else {
                     tt.make_mut_ref(t)
                 })
-            }
-            ast::UnaryOp::Deref => {
-                let ArgClass::Exact(t) = operand else {
-                    return open;
-                };
-                let tt = self.tysys.type_table.borrow();
-                tt.referent(t).map_or(open, ArgClass::Exact)
             }
             // `!x` is bool-only: unlike `-x` / `~x` it dispatches to no trait.
             ast::UnaryOp::Not => {

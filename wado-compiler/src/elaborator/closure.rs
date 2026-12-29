@@ -15,7 +15,7 @@ use crate::type_table::TypeTable;
 use super::Elaborator;
 use super::held_mut_ref::Holder;
 use super::item::reaches_location;
-use super::typecheck::Dereference;
+use super::typecheck::LendHint;
 use super::types::{FunctionContext, LendTaken, TypeError};
 use super::tysys::TypeSystem;
 use crate::elaborator::sem::types::{
@@ -81,7 +81,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected,
                 found: format!("a closure of {} or more parameters", index + 1),
-                dereference: Dereference::UNKNOWN,
+                hint: LendHint::None,
                 span: param.name_span,
             });
             return TypeTable::ERROR;

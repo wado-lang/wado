@@ -178,6 +178,11 @@ macro_rules! with_body_facts {
             /// `Option<!>`, keyed by the value's [`AstId`]. Reify rebuilds the
             /// value as the slot's type where that holds an `Option<T>` there.
             ann_widenings => widenings: $crate::tir::TypeId,
+            /// How a name lends the place it stands for, where it was lent one: a
+            /// parameter, or what an arm, a loop or a closure binds. Keyed by the
+            /// [`crate::ast::IdentExpr`]'s [`AstId`], whose recorded type is the
+            /// place's.
+            ann_lent_name => lent_names: $crate::name::RefKind,
             /// Desugar-kind tag for each TIR-direct rewrite site (assert,
             /// matches, comparison chain, for-of, while, compound assignment),
             /// keyed by the enclosing AST node's [`AstId`]. See [`DesugarKind`].

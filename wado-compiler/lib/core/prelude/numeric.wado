@@ -148,13 +148,13 @@ internal fn write_decimal_digits(arr: &mut Array<u8>, offset: i32, val: u64, dig
         let q = t / 100;
         let pair = (t - q * 100) as i32;
         let tens = pair / 10;
-        builtin::array_set(arr, pos - 1, (b'0' + pair - tens * 10) as u8);
-        builtin::array_set(arr, pos - 2, (b'0' + tens) as u8);
+        builtin::array_set(&mut arr, pos - 1, (b'0' + pair - tens * 10) as u8);
+        builtin::array_set(&mut arr, pos - 2, (b'0' + tens) as u8);
         pos -= 2;
         t = q;
     }
     if pos > offset {
-        builtin::array_set(arr, offset, (b'0' + (t % 10) as i32) as u8);
+        builtin::array_set(&mut arr, offset, (b'0' + (t % 10) as i32) as u8);
     }
 }
 
@@ -304,7 +304,7 @@ fn write_u64_base_digits(
     let mask64 = mask as i64;
     let mut pos = offset + digit_count;
     if val_i64 == 0 {
-        builtin::array_set(arr, offset, b'0');
+        builtin::array_set(&mut arr, offset, b'0');
     } else {
         let mut temp: i64 = val_i64;
         while temp != 0 {
@@ -317,7 +317,7 @@ fn write_u64_base_digits(
             } else {
                 b'a' + digit - 10;
             };
-            builtin::array_set(arr, pos, ch as u8);
+            builtin::array_set(&mut arr, pos, ch as u8);
             // Unsigned right shift: use Wasm's i64.shr_u semantics
             // In Wado, >> on i64 is arithmetic shift. For unsigned shift we need:
             // (val as u64 >> bits) as i64
@@ -355,22 +355,22 @@ impl i8 {
 
     /// `self / rhs` rounded toward negative infinity. Traps where `/` does.
     pub fn div_floor(&self, rhs: i8) -> i8 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: an engine runs `/` and `%` as two
         // divisions. The shift is -1 where the signs differ, where `/` rounded
         // up, and a select of it costs no branch.
-        return if *self - q * rhs != 0 { q + ((*self ^ rhs) >> 7) } else { q };
+        return if self - q * rhs != 0 { q + ((self ^ rhs) >> 7) } else { q };
     }
 
     /// `self / rhs` rounded toward positive infinity. Traps where `/` does.
     pub fn div_ceil(&self, rhs: i8) -> i8 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // As `div_floor`: `/` rounded down where the signs are the same.
-        return if *self - q * rhs != 0 { q + 1 + ((*self ^ rhs) >> 7) } else { q };
+        return if self - q * rhs != 0 { q + 1 + ((self ^ rhs) >> 7) } else { q };
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        (*self as i32).fmt_decimal(f);
+        (self as i32).fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -431,70 +431,70 @@ impl u8 {
 
     /// The negation modulo 2^8: `0` for `0`, `MAX - self + 1` otherwise.
     pub fn wrapping_neg(&self) -> u8 {
-        return 0 - *self;
+        return 0 - self;
     }
 
     /// `self / rhs` rounded up. Traps where `/` does.
     pub fn div_ceil(&self, rhs: u8) -> u8 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: an engine runs `/` and `%` as two divisions.
-        return if *self - q * rhs != 0 { q + 1 } else { q };
+        return if self - q * rhs != 0 { q + 1 } else { q };
     }
 
     /// Returns true if the byte is an ASCII digit: 0-9.
     pub fn is_ascii_digit(&self) -> bool {
-        return (*self as char).is_ascii_digit();
+        return (self as char).is_ascii_digit();
     }
 
     /// Returns true if the byte is an ASCII letter: a-z or A-Z.
     pub fn is_ascii_alphabetic(&self) -> bool {
-        return (*self as char).is_ascii_alphabetic();
+        return (self as char).is_ascii_alphabetic();
     }
 
     /// Returns true if the byte is an ASCII letter or digit: a-z, A-Z, 0-9.
     pub fn is_ascii_alphanumeric(&self) -> bool {
-        return (*self as char).is_ascii_alphanumeric();
+        return (self as char).is_ascii_alphanumeric();
     }
 
     /// Returns true if the byte is an ASCII lowercase letter: a-z.
     pub fn is_ascii_lowercase(&self) -> bool {
-        return (*self as char).is_ascii_lowercase();
+        return (self as char).is_ascii_lowercase();
     }
 
     /// Returns true if the byte is an ASCII uppercase letter: A-Z.
     pub fn is_ascii_uppercase(&self) -> bool {
-        return (*self as char).is_ascii_uppercase();
+        return (self as char).is_ascii_uppercase();
     }
 
     /// Returns true if the byte is ASCII whitespace: SP, HT, LF, VT, FF, CR.
     pub fn is_ascii_whitespace(&self) -> bool {
-        return (*self as char).is_ascii_whitespace();
+        return (self as char).is_ascii_whitespace();
     }
 
     /// Returns true if the byte is a hexadecimal digit: 0-9, a-f, A-F.
     pub fn is_hexdigit(&self) -> bool {
-        return (*self as char).is_hexdigit();
+        return (self as char).is_hexdigit();
     }
 
     /// Converts an ASCII uppercase letter to lowercase, leaving every other
     /// byte unchanged.
     pub fn to_ascii_lowercase(&self) -> u8 {
-        return (*self as char).to_ascii_lowercase() as u8;
+        return (self as char).to_ascii_lowercase() as u8;
     }
 
     /// Converts an ASCII lowercase letter to uppercase, leaving every other
     /// byte unchanged.
     pub fn to_ascii_uppercase(&self) -> u8 {
-        return (*self as char).to_ascii_uppercase() as u8;
+        return (self as char).to_ascii_uppercase() as u8;
     }
 
     /// Checks that two bytes are an ASCII case-insensitive match.
     pub fn eq_ignore_ascii_case(&self, other: &u8) -> bool {
-        return (*self as char).eq_ignore_ascii_case(&(*other as char));
+        return (self as char).eq_ignore_ascii_case(&(other as char));
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        (*self as i32).fmt_decimal(f);
+        (self as i32).fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -559,19 +559,19 @@ impl i16 {
 
     /// `self / rhs` rounded toward negative infinity. Traps where `/` does.
     pub fn div_floor(&self, rhs: i16) -> i16 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // As `i8::div_floor`.
-        return if *self - q * rhs != 0 { q + ((*self ^ rhs) >> 15) } else { q };
+        return if self - q * rhs != 0 { q + ((self ^ rhs) >> 15) } else { q };
     }
 
     /// `self / rhs` rounded toward positive infinity. Traps where `/` does.
     pub fn div_ceil(&self, rhs: i16) -> i16 {
-        let q = *self / rhs;
-        return if *self - q * rhs != 0 { q + 1 + ((*self ^ rhs) >> 15) } else { q };
+        let q = self / rhs;
+        return if self - q * rhs != 0 { q + 1 + ((self ^ rhs) >> 15) } else { q };
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        (*self as i32).fmt_decimal(f);
+        (self as i32).fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -632,18 +632,18 @@ impl u16 {
 
     /// The negation modulo 2^16: `0` for `0`, `MAX - self + 1` otherwise.
     pub fn wrapping_neg(&self) -> u16 {
-        return 0 - *self;
+        return 0 - self;
     }
 
     /// `self / rhs` rounded up. Traps where `/` does.
     pub fn div_ceil(&self, rhs: u16) -> u16 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: an engine runs `/` and `%` as two divisions.
-        return if *self - q * rhs != 0 { q + 1 } else { q };
+        return if self - q * rhs != 0 { q + 1 } else { q };
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        (*self as i32).fmt_decimal(f);
+        (self as i32).fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -708,15 +708,15 @@ impl i32 {
 
     /// `self / rhs` rounded toward negative infinity. Traps where `/` does.
     pub fn div_floor(&self, rhs: i32) -> i32 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // As `i8::div_floor`.
-        return if *self - q * rhs != 0 { q + ((*self ^ rhs) >> 31) } else { q };
+        return if self - q * rhs != 0 { q + ((self ^ rhs) >> 31) } else { q };
     }
 
     /// `self / rhs` rounded toward positive infinity. Traps where `/` does.
     pub fn div_ceil(&self, rhs: i32) -> i32 {
-        let q = *self / rhs;
-        return if *self - q * rhs != 0 { q + 1 + ((*self ^ rhs) >> 31) } else { q };
+        let q = self / rhs;
+        return if self - q * rhs != 0 { q + 1 + ((self ^ rhs) >> 31) } else { q };
     }
 
     /// Counts the leading zeros in this integer.
@@ -735,15 +735,15 @@ impl i32 {
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        let is_negative = *self < 0;
-        let abs_val = i64::abs(*self as i64) as u64;
+        let is_negative = self < 0;
+        let abs_val = i64::abs(self as i64) as u64;
         let digit_count = count_digits_u64(abs_val);
         let offset = f.prepare_int_write(is_negative, "", digit_count);
         write_decimal_digits(&mut f.buf.internal_raw_bytes_mut(), offset, abs_val, digit_count);
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -804,25 +804,25 @@ impl u32 {
 
     /// The negation modulo 2^32: `0` for `0`, `MAX - self + 1` otherwise.
     pub fn wrapping_neg(&self) -> u32 {
-        return 0 - *self;
+        return 0 - self;
     }
 
     /// `self / rhs` rounded up. Traps where `/` does.
     pub fn div_ceil(&self, rhs: u32) -> u32 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: an engine runs `/` and `%` as two divisions.
-        return if *self - q * rhs != 0 { q + 1 } else { q };
+        return if self - q * rhs != 0 { q + 1 } else { q };
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        let value = *self as u64;
+        let value = self as u64;
         let digit_count = count_digits_u64(value);
         let offset = f.prepare_int_write(false, "", digit_count);
         write_decimal_digits(&mut f.buf.internal_raw_bytes_mut(), offset, value, digit_count);
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -887,15 +887,15 @@ impl i64 {
 
     /// `self / rhs` rounded toward negative infinity. Traps where `/` does.
     pub fn div_floor(&self, rhs: i64) -> i64 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // As `i8::div_floor`.
-        return if *self - q * rhs != 0 { q + ((*self ^ rhs) >> 63) } else { q };
+        return if self - q * rhs != 0 { q + ((self ^ rhs) >> 63) } else { q };
     }
 
     /// `self / rhs` rounded toward positive infinity. Traps where `/` does.
     pub fn div_ceil(&self, rhs: i64) -> i64 {
-        let q = *self / rhs;
-        return if *self - q * rhs != 0 { q + 1 + ((*self ^ rhs) >> 63) } else { q };
+        let q = self / rhs;
+        return if self - q * rhs != 0 { q + 1 + ((self ^ rhs) >> 63) } else { q };
     }
 
     /// Counts the leading zeros in this integer.
@@ -914,7 +914,7 @@ impl i64 {
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        let value = *self;
+        let value = self;
         let is_negative = value < 0;
         let abs_val = i64::abs(value) as u64;
         let digit_count = count_digits_u64(abs_val);
@@ -923,7 +923,7 @@ impl i64 {
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -982,26 +982,26 @@ impl u64 {
 
     /// The negation modulo 2^64: `0` for `0`, `MAX - self + 1` otherwise.
     pub fn wrapping_neg(&self) -> u64 {
-        return 0 - *self;
+        return 0 - self;
     }
 
     /// `self / rhs` rounded up. Traps where `/` does.
     pub fn div_ceil(&self, rhs: u64) -> u64 {
-        let q = *self / rhs;
+        let q = self / rhs;
         // `- q * rhs` rather than `% rhs`: an engine runs `/` and `%` as two divisions.
-        return if *self - q * rhs != 0 { q + 1 } else { q };
+        return if self - q * rhs != 0 { q + 1 } else { q };
     }
 
     fn fmt_decimal(&self, f: &mut Formatter) {
-        let digit_count = count_digits_u64(*self);
+        let digit_count = count_digits_u64(self);
         let offset = f.prepare_int_write(false, "", digit_count);
-        write_decimal_digits(&mut f.buf.internal_raw_bytes_mut(), offset, *self, digit_count);
+        write_decimal_digits(&mut f.buf.internal_raw_bytes_mut(), offset, self, digit_count);
     }
 
     /// `alt_prefix` is written only when the spec asked for the alternate form
     /// (`${x:#x}`); `prepare_int_write` drops it for a plain `${x:x}`.
     fn fmt_base(&self, f: &mut Formatter, base: i32, upper: bool, alt_prefix: String) {
-        let val_i64 = *self as i64;
+        let val_i64 = self as i64;
         let bits_per_digit = if base == 2 {
             1;
         } else if base == 8 {
@@ -1024,7 +1024,7 @@ impl u64 {
     }
 
     fn fmt_into(&self, f: &mut Formatter) {
-        self.fmt_decimal(f);
+        self.fmt_decimal(&mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -1067,10 +1067,10 @@ fn fmt_float_special(f: &mut Formatter, is_neg: bool, kind: SpecialKind, zero_re
     if kind matches { _::NaN } {
         f.buf.push_str("NaN");
     } else if kind matches { _::Inf } {
-        f.buf.push_str(&if is_neg { "-inf" } else { "inf" });
+        f.buf.push_str(if is_neg { "-inf" } else { "inf" });
     } else {
-        f.buf.push_str(&if is_neg { "-" } else { "" });
-        f.buf.push_str(&zero_repr);
+        f.buf.push_str(if is_neg { "-" } else { "" });
+        f.buf.push_str(zero_repr);
     }
     f.apply_padding(mark);
 }
@@ -1118,43 +1118,43 @@ impl f32 {
 
     fn fmt_into(&self, f: &mut Formatter) {
         if f.precision >= 0 {
-            self.fmt_fixed(f.precision, f);
+            self.fmt_fixed(f.precision, &mut f);
             return;
         }
-        let [is_special, is_neg, kind] = check_special(*self as f64);
+        let [is_special, is_neg, kind] = check_special(self as f64);
         if is_special {
-            fmt_float_special(f, is_neg, kind, "0");
+            fmt_float_special(&mut f, is_neg, kind, "0");
             return;
         }
-        let abs_f = f32::abs(*self);
+        let abs_f = f32::abs(self);
         let result = short32(abs_f);
         let d = result.digits;
         let p = result.exponent;
         let n_digits = result.n_digits;
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         write_decimal(&mut f.buf, d, p, n_digits);
         f.apply_padding(mark);
     }
 
     fn inspect_into(&self, f: &mut Formatter) {
         if f.precision >= 0 {
-            self.fmt_fixed(f.precision, f);
+            self.fmt_fixed(f.precision, &mut f);
             return;
         }
-        let [is_special, is_neg, kind] = check_special(*self as f64);
+        let [is_special, is_neg, kind] = check_special(self as f64);
         if is_special {
-            fmt_float_special(f, is_neg, kind, "0.0");
+            fmt_float_special(&mut f, is_neg, kind, "0.0");
             return;
         }
-        let abs_f = f32::abs(*self);
+        let abs_f = f32::abs(self);
         let result = short32(abs_f);
         let d = result.digits;
         let p = result.exponent;
         let n_digits = result.n_digits;
         let exp = p + n_digits - 1;
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         if exp < -4 || exp >= 16 {
             write_exp(&mut f.buf, d, p, n_digits, false);
         } else if p >= 0 {
@@ -1167,13 +1167,13 @@ impl f32 {
     }
 
     fn fmt_fixed(&self, precision: i32, f: &mut Formatter) {
-        let v64 = *self as f64;
-        v64.fmt_fixed(precision, f);
+        let v64 = self as f64;
+        v64.fmt_fixed(precision, &mut f);
     }
 
     fn fmt_exp(&self, precision: i32, upper: i32, f: &mut Formatter) {
-        let v64 = *self as f64;
-        v64.fmt_exp(precision, upper, f);
+        let v64 = self as f64;
+        v64.fmt_exp(precision, upper, &mut f);
     }
 
     pub fn to_string(&self) -> String {
@@ -1414,46 +1414,46 @@ impl f32 {
     }
 
     pub fn is_nan(&self) -> bool {
-        return builtin::f32_is_nan(*self);
+        return builtin::f32_is_nan(self);
     }
 
     /// IEEE 754's `==`: false when either is a NaN, where `==` holds for two.
     pub fn ieee754_eq(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_eq(*self, other);
+        return builtin::f32_ieee754_eq(self, other);
     }
 
     /// IEEE 754's `!=`: true when either is a NaN.
     pub fn ieee754_ne(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_ne(*self, other);
+        return builtin::f32_ieee754_ne(self, other);
     }
 
     /// IEEE 754's `<`: false when either is a NaN, where `<` orders NaN last.
     pub fn ieee754_lt(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_lt(*self, other);
+        return builtin::f32_ieee754_lt(self, other);
     }
 
     /// IEEE 754's `<=`: false when either is a NaN.
     pub fn ieee754_le(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_le(*self, other);
+        return builtin::f32_ieee754_le(self, other);
     }
 
     /// IEEE 754's `>`: false when either is a NaN.
     pub fn ieee754_gt(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_gt(*self, other);
+        return builtin::f32_ieee754_gt(self, other);
     }
 
     /// IEEE 754's `>=`: false when either is a NaN.
     pub fn ieee754_ge(&self, other: f32) -> bool {
-        return builtin::f32_ieee754_ge(*self, other);
+        return builtin::f32_ieee754_ge(self, other);
     }
 
     pub fn is_finite(&self) -> bool {
-        return *self - *self == 0.0;
+        return self - self == 0.0;
     }
 
     /// Reinterprets the bits of this f32 as a u32.
     pub fn to_bits(&self) -> u32 {
-        return builtin::i32_reinterpret_f32(*self) as u32;
+        return builtin::i32_reinterpret_f32(self) as u32;
     }
 
     /// Creates an f32 from its bit representation.
@@ -1519,13 +1519,13 @@ impl f64 {
 
     fn fmt_into(&self, f: &mut Formatter) {
         if f.precision >= 0 {
-            self.fmt_fixed(f.precision, f);
+            self.fmt_fixed(f.precision, &mut f);
             return;
         }
-        let value = *self;
+        let value = self;
         let [is_special, is_neg, kind] = check_special(value);
         if is_special {
-            fmt_float_special(f, is_neg, kind, "0");
+            fmt_float_special(&mut f, is_neg, kind, "0");
             return;
         }
         let abs_f = f64::abs(value);
@@ -1534,20 +1534,20 @@ impl f64 {
         let p = result.exponent;
         let n_digits = result.n_digits;
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         write_decimal(&mut f.buf, d, p, n_digits);
         f.apply_padding(mark);
     }
 
     fn inspect_into(&self, f: &mut Formatter) {
         if f.precision >= 0 {
-            self.fmt_fixed(f.precision, f);
+            self.fmt_fixed(f.precision, &mut f);
             return;
         }
-        let value = *self;
+        let value = self;
         let [is_special, is_neg, kind] = check_special(value);
         if is_special {
-            fmt_float_special(f, is_neg, kind, "0.0");
+            fmt_float_special(&mut f, is_neg, kind, "0.0");
             return;
         }
         let abs_f = f64::abs(value);
@@ -1557,7 +1557,7 @@ impl f64 {
         let n_digits = result.n_digits;
         let exp = p + n_digits - 1;
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         if exp < -4 || exp >= 16 {
             write_exp(&mut f.buf, d, p, n_digits, false);
         } else if p >= 0 {
@@ -1570,15 +1570,15 @@ impl f64 {
     }
 
     fn fmt_fixed(&self, precision: i32, f: &mut Formatter) {
-        let value = *self;
+        let value = self;
         let [is_special, is_neg, kind] = check_special(value);
         if is_special {
             if kind matches { _::NaN } || kind matches { _::Inf } {
-                fmt_float_special(f, is_neg, kind, "0");
+                fmt_float_special(&mut f, is_neg, kind, "0");
                 return;
             }
             let mark = f.mark();
-            fmt_float_sign(f, is_neg);
+            fmt_float_sign(&mut f, is_neg);
             f.buf.push_str("0");
             if precision > 0 {
                 f.buf.push_str(".");
@@ -1593,35 +1593,35 @@ impl f64 {
         let p = result.exponent;
         let n_digits = result.n_digits;
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         write_decimal_prec(&mut f.buf, d, p, n_digits, precision);
         f.apply_padding(mark);
     }
 
     fn fmt_exp(&self, precision: i32, upper: i32, f: &mut Formatter) {
-        let value = *self;
+        let value = self;
         let upper_bool = upper != 0;
         let [is_special, is_neg, kind] = check_special(value);
         if is_special {
             if kind matches { _::NaN } || kind matches { _::Inf } {
-                fmt_float_special(f, is_neg, kind, "0");
+                fmt_float_special(&mut f, is_neg, kind, "0");
                 return;
             }
             let mark = f.mark();
-            fmt_float_sign(f, is_neg);
+            fmt_float_sign(&mut f, is_neg);
             f.buf.push_str("0");
             if precision > 0 {
                 f.buf.push_str(".");
                 f.buf.append_byte_filled(b'0', precision);
             }
-            f.buf.push_str(&if upper_bool { "E" } else { "e" });
+            f.buf.push_str(if upper_bool { "E" } else { "e" });
             f.buf.push_str("0");
             f.apply_padding(mark);
             return;
         }
         let abs_f = f64::abs(value);
         let mark = f.mark();
-        fmt_float_sign(f, is_neg);
+        fmt_float_sign(&mut f, is_neg);
         if precision >= 0 {
             let total_digits = precision + 1;
             let clamped = if total_digits > 18 {
@@ -1884,46 +1884,46 @@ impl f64 {
     }
 
     pub fn is_nan(&self) -> bool {
-        return builtin::f64_is_nan(*self);
+        return builtin::f64_is_nan(self);
     }
 
     /// IEEE 754's `==`: false when either is a NaN, where `==` holds for two.
     pub fn ieee754_eq(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_eq(*self, other);
+        return builtin::f64_ieee754_eq(self, other);
     }
 
     /// IEEE 754's `!=`: true when either is a NaN.
     pub fn ieee754_ne(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_ne(*self, other);
+        return builtin::f64_ieee754_ne(self, other);
     }
 
     /// IEEE 754's `<`: false when either is a NaN, where `<` orders NaN last.
     pub fn ieee754_lt(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_lt(*self, other);
+        return builtin::f64_ieee754_lt(self, other);
     }
 
     /// IEEE 754's `<=`: false when either is a NaN.
     pub fn ieee754_le(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_le(*self, other);
+        return builtin::f64_ieee754_le(self, other);
     }
 
     /// IEEE 754's `>`: false when either is a NaN.
     pub fn ieee754_gt(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_gt(*self, other);
+        return builtin::f64_ieee754_gt(self, other);
     }
 
     /// IEEE 754's `>=`: false when either is a NaN.
     pub fn ieee754_ge(&self, other: f64) -> bool {
-        return builtin::f64_ieee754_ge(*self, other);
+        return builtin::f64_ieee754_ge(self, other);
     }
 
     pub fn is_finite(&self) -> bool {
-        return *self - *self == 0.0;
+        return self - self == 0.0;
     }
 
     /// Reinterprets the bits of this f64 as a u64.
     pub fn to_bits(&self) -> u64 {
-        return builtin::i64_reinterpret_f64(*self) as u64;
+        return builtin::i64_reinterpret_f64(self) as u64;
     }
 
     /// Creates an f64 from its bit representation.
@@ -1951,61 +1951,61 @@ impl LenientFromStr for f64 {
 
 impl Display for i8 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for u8 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for i16 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for u16 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for i32 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for u32 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for i64 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for u64 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for f32 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Display for f64 {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
@@ -2015,7 +2015,7 @@ impl Display for f64 {
 /// where the IEEE reading is the one wanted.
 impl Eq for v128 {
     pub fn eq(&self, other: &Self) -> bool {
-        return builtin::i8x16_all_true(builtin::i8x16_eq(*self, *other));
+        return builtin::i8x16_all_true(builtin::i8x16_eq(self, other));
     }
 }
 
@@ -2029,22 +2029,22 @@ impl Inspect for v128 {
             // A lane index is an immediate operand, so the sixteen are spelled
             // out rather than computed.
             let byte = (match i {
-                0 => builtin::i8x16_extract_lane_u(0, *self),
-                1 => builtin::i8x16_extract_lane_u(1, *self),
-                2 => builtin::i8x16_extract_lane_u(2, *self),
-                3 => builtin::i8x16_extract_lane_u(3, *self),
-                4 => builtin::i8x16_extract_lane_u(4, *self),
-                5 => builtin::i8x16_extract_lane_u(5, *self),
-                6 => builtin::i8x16_extract_lane_u(6, *self),
-                7 => builtin::i8x16_extract_lane_u(7, *self),
-                8 => builtin::i8x16_extract_lane_u(8, *self),
-                9 => builtin::i8x16_extract_lane_u(9, *self),
-                10 => builtin::i8x16_extract_lane_u(10, *self),
-                11 => builtin::i8x16_extract_lane_u(11, *self),
-                12 => builtin::i8x16_extract_lane_u(12, *self),
-                13 => builtin::i8x16_extract_lane_u(13, *self),
-                14 => builtin::i8x16_extract_lane_u(14, *self),
-                _ => builtin::i8x16_extract_lane_u(15, *self),
+                0 => builtin::i8x16_extract_lane_u(0, self),
+                1 => builtin::i8x16_extract_lane_u(1, self),
+                2 => builtin::i8x16_extract_lane_u(2, self),
+                3 => builtin::i8x16_extract_lane_u(3, self),
+                4 => builtin::i8x16_extract_lane_u(4, self),
+                5 => builtin::i8x16_extract_lane_u(5, self),
+                6 => builtin::i8x16_extract_lane_u(6, self),
+                7 => builtin::i8x16_extract_lane_u(7, self),
+                8 => builtin::i8x16_extract_lane_u(8, self),
+                9 => builtin::i8x16_extract_lane_u(9, self),
+                10 => builtin::i8x16_extract_lane_u(10, self),
+                11 => builtin::i8x16_extract_lane_u(11, self),
+                12 => builtin::i8x16_extract_lane_u(12, self),
+                13 => builtin::i8x16_extract_lane_u(13, self),
+                14 => builtin::i8x16_extract_lane_u(14, self),
+                _ => builtin::i8x16_extract_lane_u(15, self),
             }) as u8;
             f.write_str(`${byte:02x}`);
         }
@@ -2054,373 +2054,373 @@ impl Inspect for v128 {
 
 impl Inspect for i8 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for u8 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for i16 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for u16 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for i32 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for u32 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for i64 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for u64 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.fmt_into(f);
+        self.fmt_into(&mut f);
     }
 }
 
 impl Inspect for f32 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.inspect_into(f);
+        self.inspect_into(&mut f);
     }
 }
 
 impl Inspect for f64 {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.inspect_into(f);
+        self.inspect_into(&mut f);
     }
 }
 
 impl LowerExp for f32 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        self.fmt_exp(f.precision, 0, f);
+        self.fmt_exp(f.precision, 0, &mut f);
     }
 }
 
 impl UpperExp for f32 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        self.fmt_exp(f.precision, 1, f);
+        self.fmt_exp(f.precision, 1, &mut f);
     }
 }
 
 impl LowerExp for f64 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        self.fmt_exp(f.precision, 0, f);
+        self.fmt_exp(f.precision, 0, &mut f);
     }
 }
 
 impl UpperExp for f64 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        self.fmt_exp(f.precision, 1, f);
+        self.fmt_exp(f.precision, 1, &mut f);
     }
 }
 
 impl LowerExp for i8 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, false);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, false);
     }
 }
 
 impl UpperExp for i8 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, true);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, true);
     }
 }
 
 impl LowerExp for u8 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, false);
+        write_int_exp(&mut f, false, self as u64, false);
     }
 }
 
 impl UpperExp for u8 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, true);
+        write_int_exp(&mut f, false, self as u64, true);
     }
 }
 
 impl LowerExp for i16 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, false);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, false);
     }
 }
 
 impl UpperExp for i16 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, true);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, true);
     }
 }
 
 impl LowerExp for u16 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, false);
+        write_int_exp(&mut f, false, self as u64, false);
     }
 }
 
 impl UpperExp for u16 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, true);
+        write_int_exp(&mut f, false, self as u64, true);
     }
 }
 
 impl LowerExp for i32 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, false);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, false);
     }
 }
 
 impl UpperExp for i32 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self as i64) as u64, true);
+        write_int_exp(&mut f, self < 0, i64::abs(self as i64) as u64, true);
     }
 }
 
 impl LowerExp for u32 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, false);
+        write_int_exp(&mut f, false, self as u64, false);
     }
 }
 
 impl UpperExp for u32 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self as u64, true);
+        write_int_exp(&mut f, false, self as u64, true);
     }
 }
 
 impl LowerExp for i64 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self) as u64, false);
+        write_int_exp(&mut f, self < 0, i64::abs(self) as u64, false);
     }
 }
 
 impl UpperExp for i64 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, *self < 0, i64::abs(*self) as u64, true);
+        write_int_exp(&mut f, self < 0, i64::abs(self) as u64, true);
     }
 }
 
 impl LowerExp for u64 {
     pub fn fmt_lower_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self, false);
+        write_int_exp(&mut f, false, self, false);
     }
 }
 
 impl UpperExp for u64 {
     pub fn fmt_upper_exp(&self, f: &mut Formatter) {
-        write_int_exp(f, false, *self, true);
+        write_int_exp(&mut f, false, self, true);
     }
 }
 
 impl Binary for i8 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u8 as u64).fmt_base(f, 2, false, "0b");
+        (self as u8 as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for u8 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 2, false, "0b");
+        (self as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for i16 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u16 as u64).fmt_base(f, 2, false, "0b");
+        (self as u16 as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for u16 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 2, false, "0b");
+        (self as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for i32 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u32 as u64).fmt_base(f, 2, false, "0b");
+        (self as u32 as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for u32 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 2, false, "0b");
+        (self as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Binary for i64 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 2, false, "0b");
+        (self as u64).fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Octal for i8 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u8 as u64).fmt_base(f, 8, false, "0o");
+        (self as u8 as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for u8 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 8, false, "0o");
+        (self as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for i16 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u16 as u64).fmt_base(f, 8, false, "0o");
+        (self as u16 as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for u16 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 8, false, "0o");
+        (self as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for i32 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u32 as u64).fmt_base(f, 8, false, "0o");
+        (self as u32 as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for u32 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 8, false, "0o");
+        (self as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl Octal for i64 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 8, false, "0o");
+        (self as u64).fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl LowerHex for i8 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u8 as u64).fmt_base(f, 16, false, "0x");
+        (self as u8 as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for u8 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, false, "0x");
+        (self as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for i16 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u16 as u64).fmt_base(f, 16, false, "0x");
+        (self as u16 as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for u16 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, false, "0x");
+        (self as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for i32 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u32 as u64).fmt_base(f, 16, false, "0x");
+        (self as u32 as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for u32 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, false, "0x");
+        (self as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl LowerHex for i64 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, false, "0x");
+        (self as u64).fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl UpperHex for i8 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u8 as u64).fmt_base(f, 16, true, "0x");
+        (self as u8 as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for u8 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, true, "0x");
+        (self as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for i16 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u16 as u64).fmt_base(f, 16, true, "0x");
+        (self as u16 as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for u16 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, true, "0x");
+        (self as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for i32 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u32 as u64).fmt_base(f, 16, true, "0x");
+        (self as u32 as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for u32 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, true, "0x");
+        (self as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl UpperHex for i64 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        (*self as u64).fmt_base(f, 16, true, "0x");
+        (self as u64).fmt_base(&mut f, 16, true, "0x");
     }
 }
 
 impl Binary for u64 {
     pub fn fmt_binary(&self, f: &mut Formatter) {
-        self.fmt_base(f, 2, false, "0b");
+        self.fmt_base(&mut f, 2, false, "0b");
     }
 }
 
 impl Octal for u64 {
     pub fn fmt_octal(&self, f: &mut Formatter) {
-        self.fmt_base(f, 8, false, "0o");
+        self.fmt_base(&mut f, 8, false, "0o");
     }
 }
 
 impl LowerHex for u64 {
     pub fn fmt_lower_hex(&self, f: &mut Formatter) {
-        self.fmt_base(f, 16, false, "0x");
+        self.fmt_base(&mut f, 16, false, "0x");
     }
 }
 
 impl UpperHex for u64 {
     pub fn fmt_upper_hex(&self, f: &mut Formatter) {
-        self.fmt_base(f, 16, true, "0x");
+        self.fmt_base(&mut f, 16, true, "0x");
     }
 }
 
@@ -2428,61 +2428,61 @@ impl UpperHex for u64 {
 
 impl Eq for i8 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for u8 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for i16 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for u16 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for i32 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for u32 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for i64 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for u64 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for f32 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
 impl Eq for f64 {
     pub fn eq(&self, other: &Self) -> bool {
-        return *self == *other;
+        return self == other;
     }
 }
 
@@ -2490,10 +2490,10 @@ impl Eq for f64 {
 
 impl Ord for i8 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2502,10 +2502,10 @@ impl Ord for i8 {
 
 impl Ord for u8 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2514,10 +2514,10 @@ impl Ord for u8 {
 
 impl Ord for i16 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2526,10 +2526,10 @@ impl Ord for i16 {
 
 impl Ord for u16 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2538,10 +2538,10 @@ impl Ord for u16 {
 
 impl Ord for i32 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2550,10 +2550,10 @@ impl Ord for i32 {
 
 impl Ord for u32 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2562,10 +2562,10 @@ impl Ord for u32 {
 
 impl Ord for i64 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2574,10 +2574,10 @@ impl Ord for i64 {
 
 impl Ord for u64 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2588,10 +2588,10 @@ impl Ord for u64 {
 
 impl Ord for f32 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2600,10 +2600,10 @@ impl Ord for f32 {
 
 impl Ord for f64 {
     pub fn cmp(&self, other: &Self) -> Ordering {
-        if *self < *other {
+        if self < other {
             return Ordering::Less;
         }
-        if *self > *other {
+        if self > other {
             return Ordering::Greater;
         }
         return Ordering::Equal;
@@ -2612,49 +2612,49 @@ impl Ord for f64 {
 
 impl Hash for i8 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for u8 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for i16 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for u16 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for i32 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for u32 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for i64 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self as u64);
+        h.write_u64(self as u64);
     }
 }
 
 impl Hash for u64 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        h.write_u64(*self);
+        h.write_u64(self);
     }
 }
 
@@ -2662,7 +2662,7 @@ impl Hash for u64 {
 
 impl Hash for f32 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
-        (*self as f64).hash(h);
+        (self as f64).hash(&mut h);
     }
 }
 
@@ -2673,7 +2673,7 @@ impl Hash for f64 {
     pub fn hash<H: Hasher>(&self, h: &mut H) {
         let bits = if self.is_nan() {
             f64::NAN.to_bits();
-        } else if *self == 0.0 {
+        } else if self == 0.0 {
             0;
         } else {
             self.to_bits();

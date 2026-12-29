@@ -330,14 +330,14 @@ test "max of strings" {
 
 test "min_by and max_by" {
     let arr: List<i32> = [3, 1, 4, 1, 5];
-    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 1 };
-    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(b)) matches { Some(v) && v == 5 };
+    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(&b)) matches { Some(v) && v == 1 };
+    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(&b)) matches { Some(v) && v == 5 };
 }
 
 test "min_by and max_by of empty array" {
     let arr: List<i32> = [];
-    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(b)) matches { null };
-    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(b)) matches { null };
+    assert arr.iter_value().min_by(&|a: &i32, b: &i32| a.cmp(&b)) matches { null };
+    assert arr.iter_value().max_by(&|a: &i32, b: &i32| a.cmp(&b)) matches { null };
 }
 
 test "min_by_key and max_by_key" {

@@ -15,79 +15,79 @@ pub trait Step with () {
 
 impl Step for i8 {
     fn next_step(&self) -> Option<i8> {
-        if *self == i8::MAX {
+        if self == i8::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as i8);
+        return Option::Some(self + 1 as i8);
     }
 }
 
 impl Step for i16 {
     fn next_step(&self) -> Option<i16> {
-        if *self == i16::MAX {
+        if self == i16::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as i16);
+        return Option::Some(self + 1 as i16);
     }
 }
 
 impl Step for i32 {
     fn next_step(&self) -> Option<i32> {
-        if *self == i32::MAX {
+        if self == i32::MAX {
             return null;
         }
-        return Option::Some(*self + 1);
+        return Option::Some(self + 1);
     }
 }
 
 impl Step for i64 {
     fn next_step(&self) -> Option<i64> {
-        if *self == i64::MAX {
+        if self == i64::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as i64);
+        return Option::Some(self + 1 as i64);
     }
 }
 
 impl Step for u8 {
     fn next_step(&self) -> Option<u8> {
-        if *self == u8::MAX {
+        if self == u8::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as u8);
+        return Option::Some(self + 1 as u8);
     }
 }
 
 impl Step for u16 {
     fn next_step(&self) -> Option<u16> {
-        if *self == u16::MAX {
+        if self == u16::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as u16);
+        return Option::Some(self + 1 as u16);
     }
 }
 
 impl Step for u32 {
     fn next_step(&self) -> Option<u32> {
-        if *self == u32::MAX {
+        if self == u32::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as u32);
+        return Option::Some(self + 1 as u32);
     }
 }
 
 impl Step for u64 {
     fn next_step(&self) -> Option<u64> {
-        if *self == u64::MAX {
+        if self == u64::MAX {
             return null;
         }
-        return Option::Some(*self + 1 as u64);
+        return Option::Some(self + 1 as u64);
     }
 }
 
 impl Step for char {
     fn next_step(&self) -> Option<char> {
-        let code = match *self as u32 {
+        let code = match self as u32 {
             0xD7FF => 0xE000 as u32,
             0x10FFFF => {
                 return null;
@@ -190,7 +190,7 @@ impl<T: Step + Ord> Iterator for RangeInclusiveIter<T> {
 impl<T: Ord> RangeExclusive<T> {
     /// Returns true if the value is within [start, end).
     pub fn contains(&self, value: &T) -> bool {
-        return *value >= self.start && *value < self.end;
+        return value >= self.start && value < self.end;
     }
 
     /// Returns true if the range contains no elements.
@@ -202,7 +202,7 @@ impl<T: Ord> RangeExclusive<T> {
 impl<T: Ord> RangeInclusive<T> {
     /// Returns true if the value is within [start, end].
     pub fn contains(&self, value: &T) -> bool {
-        return *value >= self.start && *value <= self.end;
+        return value >= self.start && value <= self.end;
     }
 
     /// Returns true if the range contains no elements.
@@ -225,16 +225,16 @@ impl<T: Ord> Eq for RangeInclusive<T> {
 
 impl<T: Display + Ord> Display for RangeExclusive<T> {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.start.fmt(f);
+        self.start.fmt(&mut f);
         f.write_str("..<");
-        self.end.fmt(f);
+        self.end.fmt(&mut f);
     }
 }
 
 impl<T: Display + Ord> Display for RangeInclusive<T> {
     pub fn fmt(&self, f: &mut Formatter) {
-        self.start.fmt(f);
+        self.start.fmt(&mut f);
         f.write_str("..=");
-        self.end.fmt(f);
+        self.end.fmt(&mut f);
     }
 }

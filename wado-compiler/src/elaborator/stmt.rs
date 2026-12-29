@@ -3317,7 +3317,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     .get(&base.id())
                     .is_some_and(|&ty| self.tysys.type_table.borrow().names_elsewhere(ty))
             },
-            |call| self.call_lends(call).is_some(),
+            |root| self.lends(root).is_some(),
         )
     }
 

@@ -12,7 +12,6 @@ use crate::type_table::TypeTable;
 pub enum Step {
     Field,
     Index,
-    Deref,
 }
 
 /// The step `expr` takes and the expression it takes it over, or `None` where
@@ -21,32 +20,13 @@ pub fn step(expr: &Expr) -> Option<(Step, &Expr)> {
     match expr {
         Expr::FieldAccess(access) => Some((Step::Field, &access.expr)),
         Expr::Index(index) => Some((Step::Index, &index.expr)),
-        Expr::Unary(unary) if unary.op == UnaryOp::Deref => Some((Step::Deref, &unary.expr)),
         _ => None,
     }
 }
 
-/// What `expr` stands on past every step `passes` lets through.
-pub fn base_through(mut expr: &Expr, passes: impl Fn(Step) -> bool) -> &Expr {
-    while let Some((step, base)) = step(expr)
-        && passes(step)
-    {
-        expr = base;
-    }
-    expr
-}
-
-/// The expressions `expr` projects from, nearest first, past every step
-/// `passes` lets through.
-pub fn bases_through<'e>(
-    expr: &'e Expr,
-    passes: impl Fn(Step) -> bool,
-) -> impl Iterator<Item = &'e Expr> {
-    let base_of = move |at: &'e Expr| match step(at) {
-        Some((step, base)) if passes(step) => Some(base),
-        _ => None,
-    };
-    std::iter::successors(base_of(expr), move |&at| base_of(at))
+/// What `expr` stands on past every step.
+pub fn innermost(expr: &Expr) -> &Expr {
+    place_bases(expr).last().unwrap_or(expr)
 }
 
 /// The expression the storage `expr` reaches is reached through: its base
@@ -80,8 +60,8 @@ pub fn names_storage(
     lends: impl Fn(&Expr) -> bool,
 ) -> bool {
     let mut at = expr;
-    while let Some((step, base)) = step(at) {
-        if step == Step::Deref || names_elsewhere(base) {
+    while let Some((_, base)) = step(at) {
+        if names_elsewhere(base) {
             return true;
         }
         at = base;
@@ -91,9 +71,9 @@ pub fn names_storage(
 
 /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
 /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
-/// A dereference projects nothing: what it reaches is another place's.
 pub fn place_bases(target: &Expr) -> impl Iterator<Item = &Expr> {
-    bases_through(target, |step| step != Step::Deref)
+    let base_of = |at| step(at).map(|(_, base)| base);
+    std::iter::successors(base_of(target), move |&at| base_of(at))
 }
 
 /// A write into a place, by how it reaches the place.

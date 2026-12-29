@@ -35,7 +35,7 @@ use super::solver_bridge::Reach;
 use super::static_call::ReceiverId;
 use super::synth::ArgClass;
 use super::trait_query::{OnBoundTrait, SelfBinding};
-use super::typecheck::Dereference;
+use super::typecheck::LendHint;
 use super::types::{FunctionContext, MethodInfo, MethodOwner, TraitLookup, TypeError};
 use super::tysys::TypeSystem;
 use super::{AbstractSelection, Elaborator, WrittenHead};
@@ -2288,7 +2288,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let _ = self.emit(TypeError::TypeMismatch {
                 expected: self.receiver_display(spelled),
                 found: self.tysys.type_id_to_string(pointee),
-                dereference: Dereference::UNKNOWN,
+                hint: LendHint::None,
                 span: receiver_ast.span(),
             });
             return self.resolve_args_without_callee(rest, ctx);

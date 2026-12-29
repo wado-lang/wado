@@ -153,13 +153,13 @@ impl<K: Ord, V> TreeMap<K, V> {
         let mut n = self.root;
         let mut depth = 0;
         loop {
-            let found = self.search_node(n, key);
+            let found = self.search_node(n, &key);
             if found >= 0 {
                 return self.claim(n * NODE_CAP + found, e);
             }
             let mut pos = -1 - found;
             if depth == self.height {
-                self.insert_slot(n, pos, e, key);
+                self.insert_slot(n, pos, e, &key);
                 return -1;
             }
             if self.lens[self.kids[n * NODE_KIDS + pos]] == NODE_CAP {
@@ -228,7 +228,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         self.slots.copy_from(base + pos + 1, &self.slots, base + pos, len - pos);
         builtin::array_move(&mut self.nkeys, base + pos + 1, &self.nkeys, base + pos, len - pos);
         self.slots[base + pos] = e;
-        self.nkeys[base + pos] = *key;
+        self.nkeys[base + pos] = key;
         self.lens[n] = len + 1;
     }
 
@@ -389,7 +389,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         let len = self.lens[n];
         for let i of 0..<len {
             if depth < self.height {
-                self.collect_in_order(self.kids[n * NODE_KIDS + i], depth + 1, renumbered, out);
+                self.collect_in_order(self.kids[n * NODE_KIDS + i], depth + 1, &renumbered, &mut out);
             }
             let e = renumbered[self.slots[n * NODE_CAP + i]];
             if e >= 0 {
@@ -397,7 +397,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             }
         }
         if depth < self.height {
-            self.collect_in_order(self.kids[n * NODE_KIDS + len], depth + 1, renumbered, out);
+            self.collect_in_order(self.kids[n * NODE_KIDS + len], depth + 1, &renumbered, &mut out);
         }
     }
 
@@ -473,7 +473,7 @@ impl<V> TreeMap<String, V> {
             let mut hi = self.lens[n];
             while lo < hi {
                 let mid = lo + hi >> 1;
-                match key.cmp_str(&self.nkeys[base + mid]) {
+                match key.cmp_str(self.nkeys[base + mid]) {
                     Ordering::Less => hi = mid,
                     Ordering::Greater => lo = mid + 1,
                     Ordering::Equal => {
@@ -500,7 +500,7 @@ impl<K: Eq, V: Eq> Eq for TreeMap<K, V> {
 
 impl<K: Hash, V: Hash> Hash for TreeMap<K, V> {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        self.log.hash(h);
+        self.log.hash(&mut h);
     }
 }
 
@@ -530,7 +530,7 @@ impl<K: Ord, V> IndexMut<K> for TreeMap<K, V> {
         let index = self.log.found(self.find_index(key), &key);
         // Not `&mut self.log.values[index]`, which lends the array the log has
         // now: an insert during the use moves the values to another.
-        yield builtin::array_get_ref_mut(&mut self.log.values, index);
+        yield &mut builtin::array_get_ref_mut(&mut self.log.values, index);
     }
 }
 
@@ -672,7 +672,7 @@ impl<T: Ord> From<Array<T>> for TreeSet<T> {
 
 impl<K: Ord + Serialize, V: Serialize> Serialize for TreeMap<K, V> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.log.serialize_map(s);
+        return self.log.serialize_map(&mut s);
     }
 }
 
@@ -681,8 +681,8 @@ impl<K: Ord + Deserialize + Inspect, V: Deserialize> Deserialize for TreeMap<K, 
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = TreeMap::<K, V>::new();
-        while let Some(key) = map.next_key::<K>(d)? {
-            let val = match map.next_value::<V>(d) {
+        while let Some(key) = map.next_key::<K>(&mut d)? {
+            let val = match map.next_value::<V>(&mut d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
@@ -691,7 +691,7 @@ impl<K: Ord + Deserialize + Inspect, V: Deserialize> Deserialize for TreeMap<K, 
             };
             result.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end(d)?;
+        map.end(&mut d)?;
         return Result::Ok(result);
     }
 }
@@ -716,7 +716,7 @@ impl<K: Ord + Inspect, V> TreeMap<K, V> {
 
 impl<T: Ord + Serialize> Serialize for TreeSet<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return self.inner.log.serialize_keys(s);
+        return self.inner.log.serialize_keys(&mut s);
     }
 }
 
@@ -729,7 +729,7 @@ impl<T: Ord + Deserialize + Inspect> Deserialize for TreeSet<T> {
         // index an error names.
         let mut repeats = 0;
         loop {
-            let Some(element) = match seq.next_element::<T>(d) {
+            let Some(element) = match seq.next_element::<T>(&mut d) {
                 Ok(next) => next,
                 Err(e) => {
                     builtin::cold_path();
@@ -743,20 +743,20 @@ impl<T: Ord + Deserialize + Inspect> Deserialize for TreeSet<T> {
                 repeats += 1;
             }
         }
-        seq.end(d)?;
+        seq.end(&mut d)?;
         return Result::Ok(result);
     }
 }
 
 impl<K: Ord + Inspect, V: Inspect> Inspect for TreeMap<K, V> {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.log.inspect_as(f, false);
+        self.log.inspect_as(&mut f, false);
     }
 }
 
 impl<T: Inspect + Ord> Inspect for TreeSet<T> {
     pub fn inspect(&self, f: &mut Formatter) {
-        self.inner.log.inspect_as(f, true);
+        self.inner.log.inspect_as(&mut f, true);
     }
 }
 

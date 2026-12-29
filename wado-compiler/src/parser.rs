@@ -4578,12 +4578,21 @@ impl Parser {
             })));
         }
 
+        if self.check(&TokenKind::Star) {
+            let span = self.peek().span;
+            self.errors.push(self.error_at_span(
+                span,
+                "there is no dereference: a lent name is the place itself, so write it without `*`",
+            ));
+            self.advance();
+            return self.parse_unary_expr();
+        }
+
         // Logical `!` is handled at `parse_not_expr` (looser than `matches`),
         // not here — see the operator-precedence WEP.
         let op = match self.peek_kind() {
             TokenKind::Minus => Some(UnaryOp::Neg),
             TokenKind::Tilde => Some(UnaryOp::BitNot),
-            TokenKind::Star => Some(UnaryOp::Deref),
             TokenKind::Unchecked | TokenKind::Vouched => Some(UnaryOp::Vouched),
             TokenKind::Move => Some(UnaryOp::Move),
             _ => None,
@@ -8180,20 +8189,20 @@ mod tests {
         ret.value.clone().expect("return value")
     }
 
-    /// A value-producing scrutinee (`*x`, `x as T`, `a + b`, `flags & MASK`)
+    /// A value-producing scrutinee (`-x`, `x as T`, `a + b`, `flags & MASK`)
     /// binds into `matches` without parentheses: `matches` is looser than the
     /// unary, `as`, and binary operators.
     #[test]
     fn test_matches_binds_looser_than_value_operators() {
-        // `*x matches { P }` → `(*x) matches { P }`
-        let e = return_expr("fn r() -> bool { return *x matches { 0 }; }");
+        // `-x matches { P }` → `(-x) matches { P }`
+        let e = return_expr("fn r() -> bool { return -x matches { 0 }; }");
         let Expr::Matches(m) = e else {
             panic!("expected Matches at the top, got {e:?}");
         };
         assert_matches!(
             &m.expr,
-            Expr::Unary(u) if u.op == UnaryOp::Deref,
-            "scrutinee should be the deref"
+            Expr::Unary(u) if u.op == UnaryOp::Neg,
+            "scrutinee should be the negation"
         );
 
         // `x as i32 matches { P }`, `a + b matches { P }`, `f & M matches { P }`
