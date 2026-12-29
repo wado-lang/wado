@@ -551,7 +551,8 @@ impl Compiler {
     }
 
     /// An iteration a quantifier may skip, led by the split that skips it.
-    /// One that is `guarded`, its body matching empty, must consume something.
+    /// One that is `guarded`, as its body can match empty, must consume
+    /// something.
     fn optional_iteration(&mut self, body: &Node, guarded: bool) -> Result<(), PatternError> {
         self.push(Inst::Split([0, 0]))?;
         if !guarded {
