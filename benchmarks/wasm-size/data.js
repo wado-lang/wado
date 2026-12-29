@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798559089987,
+  "lastUpdate": 1798560385467,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106009,6 +106009,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2946493d9d2430d64df8543ee86e5b9c9adff265"
         },
         "date": 1798559089367,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5fe81bc7a815c75dc700bfb2bf1e25afdec2ae9a",
+          "message": "Merge pull request #3392 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(lean): let a stop on short input name any spec run it resumes",
+          "timestamp": "2026-12-30T00:35:11+09:00",
+          "tree_id": "62b8934fdbe87bc6b97273aad3bdb006ef733485",
+          "url": "https://github.com/wado-lang/wado/commit/5fe81bc7a815c75dc700bfb2bf1e25afdec2ae9a"
+        },
+        "date": 1798560385152,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
