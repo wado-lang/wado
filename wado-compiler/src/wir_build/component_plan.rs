@@ -420,12 +420,12 @@ mod tests {
         );
         assert_eq!(test_export_name("$test_todo_2"), "test-todo-2");
         // timeout tests
-        assert_eq!(test_export_name("$test_tm20_0_slow"), "test-tm20-0-slow");
+        assert_eq!(test_export_name("$test_tm20s_0_slow"), "test-tm20s-0-slow");
         assert_eq!(
-            test_export_name("$test_trap_tm5_0_panics"),
-            "test-trap-tm5-0-panics"
+            test_export_name("$test_trap_tm5s_0_panics"),
+            "test-trap-tm5s-0-panics"
         );
-        assert_eq!(test_export_name("$test_todo_tm30_1"), "test-todo-tm30-1");
+        assert_eq!(test_export_name("$test_todo_tm30s_1"), "test-todo-tm30s-1");
         // A capital in the test's string is lowercased, as a label requires
         assert_eq!(
             test_export_name("$test_4_parses_JSON_input"),

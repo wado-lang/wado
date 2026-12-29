@@ -73,7 +73,7 @@ pub fn check(
 }
 
 pub fn plan(flat: &mut FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor) -> LowerPlan {
-    let member_inits = in_span(profiler, "lower/globals", || globals::extract(flat));
+    let init_plan = in_span(profiler, "lower/globals", || globals::extract(flat));
     // The pre-lifting analyses share one graph: what follows rewrites bodies but
     // adds no function, so the callee sets do not move until closure lifting.
     // Nothing is specialized before closure lifting.
@@ -89,7 +89,7 @@ pub fn plan(flat: &mut FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor)
     // After lifting, so a fn-param specialization, a copy of its callee, is
     // moved into cells once.
     let box_plan = in_span(profiler, "lower/boxing", || boxing::prepare(flat));
-    globals::build_initialize_modules(flat, &member_inits);
+    globals::build_initialize_modules(flat, &init_plan);
     lift_mut::lift_mut_match_bindings(flat);
     let value_copy = value_copy::plan(
         flat,

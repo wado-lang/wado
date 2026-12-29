@@ -23,7 +23,7 @@ use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler};
 
 use crate::args::{self, CliExit};
-use crate::compile::{self, CompileFlags};
+use crate::compile::{self, CompileFlags, CompiledTests};
 use crate::compile_threads::CompileThreads;
 use crate::coverage_report::{
     CoverageFormats, CoverageOptions, CoverageRun, Measurement, Registration,
@@ -821,8 +821,8 @@ struct CompiledArtifact {
     /// Shared with the load that reads it.
     wasm: Arc<[u8]>,
     is_todo_module: bool,
-    /// What the compile read, where none of it is untracked.
-    reads: Option<Vec<Input>>,
+    /// What each file's outcome depends on, where none of it is untracked.
+    reads: Option<Vec<Vec<Input>>>,
     /// Its place in `PipelineBudget::files`, held until its load ends.
     _file_permit: OwnedSemaphorePermit,
 }
@@ -1035,7 +1035,7 @@ enum TestKind {
     Todo,
 }
 
-/// Parser for `test-(trap-|todo-)?(tm{N}-)?{index}(-{name})?` exports.
+/// Parser for `test-(trap-|todo-)?(tm{N}s-)?{index}(-{name})?` exports.
 /// Tolerant of two edges so a stray name doesn't drop a test from the
 /// run: malformed `tm…-` (e.g. `tmfoo-…`) falls into the index/name
 /// branch, and trailing-dash names (`test-0-`) render as `<test {index}>`.
@@ -1081,20 +1081,17 @@ fn parse_test_export(name: &str) -> Option<TestExportName> {
     })
 }
 
-/// Strip an optional `tm{N}-` segment, returning the timeout of `N` seconds
-/// (if any) and the remainder. A malformed `tm…` (no trailing dash, non-numeric
+/// Strip an optional `tm{N}s-` segment, returning the timeout of `N` seconds
+/// (if any) and the remainder. A malformed `tm…` (no trailing `s-`, non-numeric
 /// N) is treated as part of the name rather than a timeout.
 fn parse_timeout_segment(rest: &str) -> (Option<Duration>, &str) {
-    let Some(after_tm) = rest.strip_prefix("tm") else {
-        return (None, rest);
-    };
-    let Some(dash) = after_tm.find('-') else {
-        return (None, rest);
-    };
-    let Ok(seconds) = after_tm[..dash].parse::<u64>() else {
-        return (None, rest);
-    };
-    (Some(Duration::from_secs(seconds)), &after_tm[dash + 1..])
+    let split = rest
+        .strip_prefix("tm")
+        .and_then(|after| after.split_once("s-"));
+    match split.map(|(seconds, after)| (seconds.parse(), after)) {
+        Some((Ok(seconds), after)) => (Some(Duration::from_secs(seconds)), after),
+        Some((Err(_), _)) | None => (None, rest),
+    }
 }
 
 /// A `#![TODO]` module that failed to compile.
@@ -1195,32 +1192,38 @@ async fn compile_artifact(
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
-    let compile_result = if let [member] = &*bundle.members {
+    let compile_result = if let [path] = &*bundle.members {
         let cache = Some(Arc::clone(&scope));
-        compile::try_compile_with_run_cache(&member.path, &flags, cache, Some(&memory)).await
+        compile::try_compile_with_run_cache(path, &flags, cache, Some(&memory))
+            .await
+            .map(|result| CompiledTests {
+                wasm: result.wasm,
+                is_todo_module: result.is_todo_module,
+                reads: scope.reads().map(|reads| vec![reads]),
+            })
     } else {
-        let files: Vec<&Path> = bundle.members.iter().map(|m| Path::new(&m.path)).collect();
-        let compiled = compile::try_compile_tests(&files, &flags, Arc::clone(&scope), &memory);
-        let Some(result) = compiled.await else {
+        let files: Vec<&Path> = bundle.members.iter().map(Path::new).collect();
+        let compiled = compile::try_compile_tests(&files, &flags, scope, &memory);
+        let Some(compiled) = compiled.await else {
             observer.add_work(compile_start.elapsed());
             return CompileOutcome::Apart(bundle);
         };
-        Ok(result)
+        Ok(compiled)
     };
     let compile_duration = compile_start.elapsed();
     observer.add_work(compile_duration);
 
     let path = bundle.label().to_string();
     match compile_result {
-        Ok(result) => {
+        Ok(compiled) => {
             for member in &bundle.members {
-                reporter.on_compile(&member.path, CompileEvent::Ok, compile_duration);
+                reporter.on_compile(member, CompileEvent::Ok, compile_duration);
             }
             CompileOutcome::Compiled(CompiledArtifact {
                 bundle,
-                wasm: Arc::from(result.wasm),
-                is_todo_module: result.is_todo_module,
-                reads: scope.reads(),
+                wasm: Arc::from(compiled.wasm),
+                is_todo_module: compiled.is_todo_module,
+                reads: compiled.reads,
                 _file_permit: file_permit,
             })
         }
@@ -1346,7 +1349,7 @@ fn load_module(
                         )
                     });
                     tests.push(ParsedTest {
-                        path: members[member].path.clone(),
+                        path: members[member].clone(),
                         export_name: name.clone(),
                         parsed,
                         original_name: entry.original_name,
@@ -1364,28 +1367,31 @@ fn load_module(
                     let label = artifact.bundle.label();
                     Some((Arc::clone(run), run.register(label, &plans)?))
                 });
-            let files: Vec<LoadedFile> = artifact
-                .bundle
-                .members
+            let paths = artifact.bundle.members;
+            let reads: Vec<Option<Vec<Input>>> = match artifact.reads {
+                Some(reads) => reads.into_iter().map(Some).collect(),
+                None => vec![None; paths.len()],
+            };
+            let files: Vec<LoadedFile> = paths
                 .into_iter()
-                .map(|member| {
-                    let own: Vec<&ParsedTest> =
-                        tests.iter().filter(|t| t.path == member.path).collect();
-                    let cache_reads = match (&artifact.reads, deciding_import(&own, &interface)) {
+                .zip(reads)
+                .map(|(path, reads)| {
+                    let own: Vec<&ParsedTest> = tests.iter().filter(|t| t.path == path).collect();
+                    let cache_reads = match (reads, deciding_import(&own, &interface)) {
                         (None, _) => Err(Uncached::Untracked),
                         (Some(_), Some(name)) => Err(Uncached::Imports(name.to_string())),
-                        (Some(reads), None) => Ok(member.reads_of(reads)),
+                        (Some(reads), None) => Ok(reads),
                     };
                     reporter.on_load(
-                        &member.path,
+                        &path,
                         LoadEvent::Ok {
                             test_count: own.len(),
                         },
                         load_duration,
                     );
                     LoadedFile {
-                        path: member.path,
                         tests: own.len(),
+                        path,
                         cache_reads,
                     }
                 })
@@ -1403,10 +1409,10 @@ fn load_module(
             }
         }
         Err(e) => {
-            let failures = artifact.bundle.members.into_iter().map(|member| {
+            let failures = artifact.bundle.members.into_iter().map(|path| {
                 let detail = Some(e.clone());
-                reporter.on_load(&member.path, LoadEvent::Failed { detail }, load_duration);
-                LoadFailure { path: member.path }
+                reporter.on_load(&path, LoadEvent::Failed { detail }, load_duration);
+                LoadFailure { path }
             });
             LoadOutcome::LoadFailures(failures.collect())
         }
@@ -3003,9 +3009,9 @@ mod tests {
     #[test]
     fn parses_timeout() {
         let seconds = |n| Some(Duration::from_secs(n));
-        assert_eq!(parse("test-tm20-0-slow").timeout, seconds(20));
-        assert_eq!(parse("test-trap-tm5-0-panics").timeout, seconds(5));
-        assert_eq!(parse("test-todo-tm30-1").timeout, seconds(30));
+        assert_eq!(parse("test-tm20s-0-slow").timeout, seconds(20));
+        assert_eq!(parse("test-trap-tm5s-0-panics").timeout, seconds(5));
+        assert_eq!(parse("test-todo-tm30s-1").timeout, seconds(30));
         assert_eq!(parse("test-0-simple").timeout, None);
         assert_eq!(parse("test-trap-0-panics").timeout, None);
         assert_eq!(parse("test-todo-2").timeout, None);
@@ -3016,11 +3022,11 @@ mod tests {
         assert_eq!(parse("test-0-simple").display, "simple");
         assert_eq!(parse("test-trap-0-panics").display, "panics");
         assert_eq!(parse("test-todo-0-not-yet").display, "not_yet");
-        assert_eq!(parse("test-tm20-0-slow").display, "slow");
-        assert_eq!(parse("test-trap-tm5-0-panics").display, "panics");
+        assert_eq!(parse("test-tm20s-0-slow").display, "slow");
+        assert_eq!(parse("test-trap-tm5s-0-panics").display, "panics");
         assert_eq!(parse("test-1").display, "<test 1>");
         assert_eq!(parse("test-trap-3").display, "<test 3>");
-        assert_eq!(parse("test-todo-tm30-1").display, "<test 1>");
+        assert_eq!(parse("test-todo-tm30s-1").display, "<test 1>");
     }
 
     #[test]
@@ -3031,7 +3037,7 @@ mod tests {
 
     #[test]
     fn malformed_timeout_segment_is_kept_as_name() {
-        // `tm` not followed by digits-then-dash should fall through into the
+        // `tm` not followed by digits-then-`s-` should fall through into the
         // index/name branch instead of being silently swallowed as a timeout.
         let parsed = parse("test-tmfoo-0-x");
         assert_eq!(parsed.timeout, None);
@@ -3044,7 +3050,7 @@ mod tests {
         // string — fall back to the bare-index form.
         assert_eq!(parse("test-0-").display, "<test 0>");
         assert_eq!(parse("test-trap-3-").display, "<test 3>");
-        assert_eq!(parse("test-tm20-0-").display, "<test 0>");
+        assert_eq!(parse("test-tm20s-0-").display, "<test 0>");
     }
 
     fn discovered_names(dir: &Path) -> std::collections::BTreeSet<String> {

@@ -9,6 +9,7 @@
 //! program, a [`Bundle`], so what they share compiles once.
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,7 +18,6 @@ use wado_compiler::ast::Item;
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_compiler::module_path::try_normalize_module_path;
 use wado_compiler::module_source::ModuleSourceInterner;
-use wado_host::fingerprint::{Input, InputKey};
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute};
 use wado_manifest::DevDependencies;
 
@@ -37,6 +37,9 @@ struct Source {
     has_test: bool,
     /// It imports what a generator writes for it.
     runs_generator: bool,
+    /// It holds an impl that would answer files that do not load it, were they
+    /// compiled with one that does.
+    has_impl_between_others: bool,
     /// What it imports from its own package.
     imports: Vec<PathBuf>,
 }
@@ -90,6 +93,7 @@ impl Sources {
             is_todo: module.has_todo(),
             names_its_world: module.names_its_world(),
             has_test: module.items.iter().any(|i| matches!(i, Item::Test(_))),
+            has_impl_between_others: module.has_impl_between_others(),
             ..Source::default()
         };
         let dir = path.parent().expect("a file has a directory");
@@ -202,51 +206,25 @@ fn reach(from: usize, imports: &[Vec<usize>], reached: &mut [bool]) {
 
 /// Files compiled as one program, all of one package where there are several.
 pub(crate) struct Bundle {
-    pub(crate) members: Vec<BundleMember>,
-}
-
-pub(crate) struct BundleMember {
-    /// The file, as the run names it.
-    pub(crate) path: String,
-    /// The modules only other members load, by absolute path.
-    unread: IndexSet<PathBuf>,
-}
-
-impl BundleMember {
-    /// Of `reads`, what the bundle's compile read, those its own tests depend
-    /// on, so an edit to another member's file leaves its pass standing.
-    pub(crate) fn reads_of(&self, reads: &[Input]) -> Vec<Input> {
-        reads
-            .iter()
-            .filter(|read| match read.key() {
-                InputKey::File(path, _) => !self.unread.contains(&path),
-                InputKey::Env(_) => true,
-            })
-            .cloned()
-            .collect()
-    }
+    /// Each file, as the run names it.
+    pub(crate) members: Vec<String>,
 }
 
 impl Bundle {
     pub(crate) fn alone(path: String) -> Self {
         Self {
-            members: vec![BundleMember {
-                path,
-                unread: IndexSet::default(),
-            }],
+            members: vec![path],
         }
     }
 
     /// Each member compiled alone.
     pub(crate) fn apart(self) -> impl Iterator<Item = Self> {
-        self.members
-            .into_iter()
-            .map(|member| Self::alone(member.path))
+        self.members.into_iter().map(Self::alone)
     }
 
     /// The file the bundle goes by where one name must do.
     pub(crate) fn label(&self) -> &str {
-        &self.members[0].path
+        &self.members[0]
     }
 }
 
@@ -256,28 +234,44 @@ struct Candidate {
     loads: IndexSet<PathBuf>,
 }
 
-/// Split `paths` into the compiles that test them. The files of one package that
+/// What the files of one bundle have in common.
+#[derive(PartialEq, Eq, Hash)]
+struct Family {
+    package_root: PathBuf,
+    /// The modules with an impl that would answer a file that does not load
+    /// them. Each of the family loads all of these.
+    impls_between_others: BTreeSet<PathBuf>,
+}
+
+/// Split `paths` into the compiles that test them. The files of one family that
 /// spend most of their source on modules another of them loads too go into at
 /// most `jobs` bundles, so as many compile at once as before. The longest
 /// compiles come first, so none holds up the run's end: a test file that shares
 /// little, then the bundles, then a file with no `test` block.
 pub(crate) fn bundle(paths: &[String], jobs: usize, sources: &mut Sources) -> Vec<Bundle> {
     let mut alone = Vec::new();
-    let mut packages: IndexMap<PathBuf, Vec<Candidate>> = IndexMap::default();
+    let mut families: IndexMap<Family, Vec<Candidate>> = IndexMap::default();
     for path in paths {
         let dir = absolute(Path::new(path).parent().expect("a file has a directory"));
         match package_root(&dir, &Disk) {
-            Some(root) if sources.get(Path::new(path)).may_join() => {
+            Some(package_root) if sources.get(Path::new(path)).may_join() => {
                 let loads = sources.loaded_by(Path::new(path));
                 let path = path.clone();
-                let candidates = packages.entry(root).or_default();
+                let between_others = loads
+                    .iter()
+                    .filter(|module| sources.read[*module].has_impl_between_others);
+                let family = Family {
+                    package_root,
+                    impls_between_others: between_others.cloned().collect(),
+                };
+                let candidates = families.entry(family).or_default();
                 candidates.push(Candidate { path, loads });
             }
             _ => alone.push(Bundle::alone(path.clone())),
         }
     }
     let mut bundles = Vec::new();
-    for candidates in packages.into_values() {
+    for candidates in families.into_values() {
         let (sharing, apart) = split_sharing(candidates, sources);
         alone.extend(apart.into_iter().map(|c| Bundle::alone(c.path)));
         bundles.extend(spread(sharing, jobs, sources));
@@ -369,19 +363,12 @@ fn spread(mut candidates: Vec<Candidate>, jobs: usize, sources: &Sources) -> Vec
         *weight += own(&candidate);
         members.push(candidate);
     }
-    dealt.into_iter().map(|(_, m)| together(m)).collect()
-}
-
-fn together(members: Vec<Candidate>) -> Bundle {
-    let loaded: IndexSet<PathBuf> = members.iter().flat_map(|m| &m.loads).cloned().collect();
-    let members = members
+    dealt
         .into_iter()
-        .map(|member| BundleMember {
-            path: member.path,
-            unread: loaded.difference(&member.loads).cloned().collect(),
+        .map(|(_, members)| Bundle {
+            members: members.into_iter().map(|member| member.path).collect(),
         })
-        .collect();
-    Bundle { members }
+        .collect()
 }
 
 /// Where a compile entered at a file of one directory places what it imports.
@@ -432,8 +419,8 @@ mod tests {
             .map(|(path, _)| root.join(path).display().to_string())
             .collect();
         let mut sources = Sources::new(Arc::new(RunCache::new()));
-        let name = |member: &BundleMember| {
-            let path = Path::new(&member.path).strip_prefix(root).unwrap();
+        let name = |member: &String| {
+            let path = Path::new(member).strip_prefix(root).unwrap();
             path.display().to_string()
         };
         let mut split: Vec<Vec<String>> = bundle(&tests, jobs, &mut sources)
@@ -506,6 +493,32 @@ mod tests {
             [
                 vec!["a_test.wado", "b_test.wado", "c_test.wado"],
                 vec!["own_test.wado"]
+            ]
+        );
+    }
+
+    #[test]
+    fn files_compile_together_only_with_the_impls_each_loads() {
+        let ours = "impl Name for Lib {}";
+        let own = format!("{TEST} struct Mine {{}} impl Name for Mine {{}}");
+        let extending = format!("{TEST} {ours}");
+        let using = format!("{TEST} use _ from \"./impls.wado\";");
+        let long_lib = LIB.repeat(9);
+        let files = [
+            ("lib.wado", long_lib.as_str()),
+            ("impls.wado", ours),
+            ("a_test.wado", TEST),
+            ("b_test.wado", own.as_str()),
+            ("c_test.wado", extending.as_str()),
+            ("d_test.wado", using.as_str()),
+            ("e_test.wado", using.as_str()),
+        ];
+        assert_eq!(
+            split(&files, 1),
+            [
+                vec!["a_test.wado", "b_test.wado"],
+                vec!["c_test.wado"],
+                vec!["d_test.wado", "e_test.wado"]
             ]
         );
     }

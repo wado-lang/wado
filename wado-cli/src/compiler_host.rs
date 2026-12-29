@@ -706,7 +706,14 @@ impl FilesystemCompilerHost {
 
 impl CompilerHost for FilesystemCompilerHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        self.load_source_prefix(path, None).await
+        // Every module a compile reads passes here, which is how the run learns
+        // what tree it is describing.
+        let loaded = self.inner.load_source(path).await;
+        match &loaded {
+            Ok(bytes) => self.run.observe_module(&self.inner.file(path), bytes),
+            Err(e) => self.observe_failure(path, e),
+        }
+        loaded
     }
 
     /// Nothing read through the reader is recorded: the part of the file a
@@ -737,8 +744,7 @@ impl CompilerHost for FilesystemCompilerHost {
         path: &str,
         extent: Option<u64>,
     ) -> Result<Vec<u8>, SourceError> {
-        // Every module and asset a compile reads passes here, which is how the
-        // run learns what tree it is describing.
+        // And every asset and generator input here.
         let loaded = self.inner.load_source_prefix(path, extent).await;
         match &loaded {
             Ok(bytes) => self.run.observe(&self.inner.file(path), extent, bytes),
@@ -785,7 +791,7 @@ impl CompilerHost for FilesystemCompilerHost {
         let exists = self.inner.source_exists(path).await;
         // A present file is recorded whole, since the compile may never read it.
         if exists {
-            let _recorded = self.load_source(path).await;
+            let _recorded = self.load_source_prefix(path, None).await;
         } else {
             self.run.observe_absent(&self.inner.file(path));
         }

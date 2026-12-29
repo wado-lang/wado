@@ -38,11 +38,21 @@ fn package(tests: &[(&str, &str)]) -> TempDir {
     dir
 }
 
+fn append(path: &Path, text: &str) {
+    let held = fs::read_to_string(path).unwrap();
+    fs::write(path, held + text).unwrap();
+}
+
 /// What `wado test` prints in `dir`, once it has succeeded or not as `passes`
 /// says.
 fn run(dir: &Path, passes: bool) -> String {
+    run_with(dir, &[], passes)
+}
+
+fn run_with(dir: &Path, options: &[&str], passes: bool) -> String {
     let output = wado_in(dir)
         .args(["test", "--format", "verbose"])
+        .args(options)
         .output()
         .unwrap();
     let mut text = String::from_utf8(output.stdout).unwrap();
@@ -93,17 +103,109 @@ fn a_global_that_traps_fails_only_the_file_that_declares_it() {
         ("a_test.wado", "assert next(1) == 2;"),
         ("b_test.wado", "assert BAD == 0;"),
     ]);
-    let path = dir.path().join("b_test.wado");
-    let mut declaring = fs::read_to_string(&path).unwrap();
-    declaring.push_str("\nglobal BAD: i32 = 1 / next(-1);\n");
-    fs::write(&path, declaring).unwrap();
+    let declaration = "\nglobal BAD: i32 = 1 / next(-1);\n";
+    append(&dir.path().join("b_test.wado"), declaration);
     // Longer than the declaration, so the two still compile together.
-    let long = format!("{LIB}\n{}", LIB.replace("fn ", "fn other_"));
-    fs::write(dir.path().join("lib.wado"), long).unwrap();
+    append(&dir.path().join("lib.wado"), &LIB.replace("fn ", "fn other_"));
     let text = run(dir.path(), false);
     assert!(text.contains("1 passed, 1 failed"), "{text}");
     let again = run(dir.path(), false);
     assert!(has_line(&again, "Cached ./a_test.wado"), "{again}");
+}
+
+#[test]
+fn a_global_that_traps_fails_only_the_file_that_reads_it() {
+    let dir = package(&[
+        ("a_test.wado", "assert GOOD == 2;"),
+        ("b_test.wado", "assert BAD == 0;"),
+    ]);
+    let globals = "pub global GOOD: i32 = next(1);\npub global BAD: i32 = 1 / next(-1);\n";
+    append(&dir.path().join("lib.wado"), globals);
+    for (file, global) in [("a_test.wado", "GOOD"), ("b_test.wado", "BAD")] {
+        let import = format!("\nuse {{ {global} }} from \"./lib.wado\";\n");
+        append(&dir.path().join(file), &import);
+    }
+    let text = run(dir.path(), false);
+    assert!(text.contains("1 passed, 1 failed"), "{text}");
+    let again = run(dir.path(), false);
+    assert!(has_line(&again, "Cached ./a_test.wado"), "{again}");
+}
+
+/// Their export names stay apart where the digits of a file's number and a
+/// test's meet.
+#[test]
+fn a_program_holds_many_files_of_many_tests() {
+    let names: Vec<String> = (0..12).map(|i| format!("t{i}_test.wado")).collect();
+    let tests: Vec<(&str, &str)> = names.iter().map(|n| (&**n, "assert next(1) == 2;")).collect();
+    let dir = package(&tests);
+    let more = "\ntest \"next\" { assert next(2) == 3; }\n".repeat(11);
+    for name in &names {
+        append(&dir.path().join(name), &more);
+    }
+    append(&dir.path().join("lib.wado"), &LIB.replace("fn ", "fn other_"));
+    let text = run_with(dir.path(), &["-p", "1"], true);
+    assert!(text.contains("144 passed, 0 failed"), "{text}");
+}
+
+#[test]
+fn an_impl_in_one_file_changes_no_other() {
+    let dir = package(&[
+        ("a_test.wado", "assert shown(&Point { x: 1 }) == \"general\";"),
+        ("b_test.wado", "assert shown(&Point { x: 1 }) == \"b\";"),
+        ("c_test.wado", "assert shown(&Point { x: 1 }) == \"general\";"),
+    ]);
+    append(
+        &dir.path().join("lib.wado"),
+        "\
+pub struct Point {
+    pub x: i32,
+}
+
+pub trait Name with () {
+    fn name(&self) -> String;
+}
+
+impl<T: Eq> Name for T {
+    fn name(&self) -> String {
+        return \"general\";
+    }
+}
+
+pub fn shown<T: Name>(t: &T) -> String {
+    return t.name();
+}
+",
+    );
+    for file in ["a_test.wado", "b_test.wado", "c_test.wado"] {
+        let import = "\nuse { Name, Point, shown } from \"./lib.wado\";\n";
+        append(&dir.path().join(file), import);
+    }
+    append(
+        &dir.path().join("b_test.wado"),
+        "impl Name for Point { fn name(&self) -> String { return \"b\"; } }\n",
+    );
+    let text = run(dir.path(), true);
+    assert!(text.contains("3 passed, 0 failed"), "{text}");
+}
+
+#[test]
+fn an_edit_reruns_a_file_that_reads_a_module_as_text() {
+    let other = "pub fn three() -> i32 { return 3; }\n";
+    let len = other.len();
+    let reads_text = format!("assert #include_str(\"./other.wado\").len() == {len};");
+    let dir = package(&[
+        ("a_test.wado", &reads_text),
+        ("b_test.wado", "assert three() == next(2);"),
+    ]);
+    fs::write(dir.path().join("other.wado"), other).unwrap();
+    append(
+        &dir.path().join("b_test.wado"),
+        "\nuse { three } from \"./other.wado\";\n",
+    );
+    run(dir.path(), true);
+    append(&dir.path().join("other.wado"), "\n");
+    let edited = run(dir.path(), false);
+    assert!(edited.contains("1 passed, 1 failed"), "{edited}");
 }
 
 #[test]

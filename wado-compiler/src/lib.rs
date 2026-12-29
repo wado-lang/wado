@@ -295,6 +295,10 @@ pub struct CompileResult {
     /// Each region [`CompilerOptions::profile`] marked, as
     /// `module:line:column kind mark`.
     pub marked_regions: Vec<String>,
+    /// The package's modules each member of a [`compile_tests`] loads, itself
+    /// included, by the path the host read each from. Empty for any other
+    /// compile.
+    pub member_modules: Vec<IndexSet<String>>,
 }
 
 /// Report a compilation error the pipeline has no span for — it names the
@@ -802,6 +806,39 @@ impl PackageSources {
             .map_or(&[][..], Vec::as_slice);
         assert_eq!(members.len(), self.members.len(), "one module per member");
         members
+    }
+
+    /// The modules each member's own compile would load, of those `load`, this
+    /// package's, holds. An error where one program would not treat each member
+    /// as that compile does: an impl that only some of them load would answer
+    /// the others too.
+    fn loaded_by_member<H: CompilerHost>(
+        &self,
+        load: &loader::LoadResult,
+        logger: &Logger<'_, H>,
+    ) -> Result<Vec<IndexSet<ModuleSource>>, Bail> {
+        let next = |source: &ModuleSource| {
+            let imports = load.imports.get(source);
+            imports.into_iter().flatten().collect()
+        };
+        let loaded: Vec<IndexSet<ModuleSource>> = (self.member_modules(load).iter())
+            .map(|member| reach(once(member), next))
+            .collect();
+        // The standard library's impls answer alike whoever loads them.
+        for (source, module) in load.modules.iter().filter(|(source, _)| source.is_program()) {
+            let loaders = loaded.iter().filter(|loads| loads.contains(source)).count();
+            if (1..loaded.len()).contains(&loaders) && module.has_impl_between_others() {
+                return Err(bail_with(
+                    logger,
+                    Code::UnsupportedFeature,
+                    format!(
+                        "`{source}` holds an impl of a trait and for a type it does not declare, \
+                         so files that do not all load it cannot compile together"
+                    ),
+                ));
+            }
+        }
+        Ok(loaded)
     }
 
     /// What `load`, this package's, makes its members: the entries, those given
@@ -1889,6 +1926,17 @@ fn compile_after_load<H: CompilerHost>(
     let providers = std::mem::take(&mut options.providers);
     let retain_wir = options.retain_wir;
     let provided_import_fqs = providers.iter().map(|p| p.import_fq.clone()).collect();
+    let member_modules = match &options.package {
+        Some(PackageCompile::Tests(package)) => package
+            .loaded_by_member(&load_result, logger)?
+            .iter()
+            .map(|loaded| {
+                let local = loaded.iter().filter(|source| source.is_local());
+                local.map(ModuleSource::source_path).collect()
+            })
+            .collect(),
+        Some(PackageCompile::Judged(_)) | None => Vec::new(),
+    };
     let Built {
         nir,
         wir_package,
@@ -1940,6 +1988,7 @@ fn compile_after_load<H: CompilerHost>(
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
+        member_modules,
     })
 }
 

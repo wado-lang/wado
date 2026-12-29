@@ -13,6 +13,7 @@ use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
+use wado_compiler::hashmap::IndexSet;
 use wado_compiler::kiln::{
     ClausePackage, DeclaringModule, InvocationIndex, PackageUse, PackageUseSite,
 };
@@ -504,15 +505,25 @@ fn compiler_options(
     })
 }
 
+/// The tests of one file or several, compiled into one component.
+pub(crate) struct CompiledTests {
+    pub(crate) wasm: Vec<u8>,
+    /// It is the one file's, a `#![TODO]` module.
+    pub(crate) is_todo_module: bool,
+    /// What each file's outcome depends on, where none of it is untracked.
+    pub(crate) reads: Option<Vec<Vec<Input>>>,
+}
+
 /// Compile the tests of `files`, all of one package, into one component
-/// ([`wado_compiler::compile_tests`]). `None` where that fails, with nothing
-/// reported: compiling each file alone says which is at fault.
+/// ([`wado_compiler::compile_tests`]), recording reads in `run_cache`, a view
+/// of this compile's own. `None` where that fails, with nothing reported:
+/// compiling each file alone says which is at fault.
 pub(crate) async fn try_compile_tests(
     files: &[&Path],
     flags: &CompileFlags,
     run_cache: Arc<RunCache>,
     memory: &Arc<MemoryGate>,
-) -> Option<wado_compiler::CompileResult> {
+) -> Option<CompiledTests> {
     let project = flags.package.manifest(files[0], &*run_cache).ok()??;
     let root = &project.root;
     let members = files
@@ -528,7 +539,7 @@ pub(crate) async fn try_compile_tests(
         given_worlds: BTreeMap::new(),
     };
     let host = attach_manifest_and_component_deps(
-        base_host(root.clone(), flags, Some(run_cache)).holding_diagnostics(),
+        base_host(root.clone(), flags, Some(Arc::clone(&run_cache))).holding_diagnostics(),
         Some(&project),
         root,
         Acquisition::Build,
@@ -558,7 +569,16 @@ pub(crate) async fn try_compile_tests(
         .await
         .ok()?;
     host.print_held();
-    Some(result)
+    let modules: Vec<IndexSet<PathBuf>> = result
+        .member_modules
+        .iter()
+        .map(|loaded| loaded.iter().map(|path| absolute(&root.join(path))).collect())
+        .collect();
+    Some(CompiledTests {
+        wasm: result.wasm,
+        is_todo_module: false,
+        reads: run_cache.reads_by_member(&modules),
+    })
 }
 
 /// The profile a compile of the entry `path` applies: the one `wado test --pgo`
@@ -1155,7 +1175,7 @@ impl KilnRun {
 
 /// The modules Kiln walks have harvested, by their path from the package root.
 /// A walk passes over them: their clauses ran with the walk that reached them.
-pub(crate) type Settled = wado_compiler::hashmap::IndexSet<String>;
+pub(crate) type Settled = IndexSet<String>;
 
 /// Walk from `entry_file` past the modules in `settled`, which then holds
 /// those the walk reached, and into the outputs `redirects` names, acquiring
@@ -2219,8 +2239,17 @@ mod bundle_tests {
         let test = "test \"one\" { assert 1 + 1 == 2; }";
         assert_eq!(
             exported(test, test).await.unwrap(),
-            ["test-f0-0-one", "test-f1-0-one"]
+            ["test-f0m-0-one", "test-f1m-0-one"]
         );
+    }
+
+    #[tokio::test]
+    async fn an_impl_that_would_answer_a_file_not_loading_it_fails_them_all() {
+        let declaring = "pub trait T with () { fn t(&self); } pub struct S {} test {}";
+        let importing = "use { T, S } from \"./b.wado\"; test {}";
+        assert!(exported(importing, declaring).await.is_some());
+        let extending = format!("{importing} impl T for S {{ fn t(&self) {{}} }}");
+        assert_eq!(exported(&extending, declaring).await, None);
     }
 
     #[tokio::test]
