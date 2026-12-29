@@ -1,8 +1,9 @@
 //! The key frame of a WebP file's `VP8 ` chunk, as RFC 6386 defines it.
 
-use { Color, Image, ImageError, malformed } from "./image.wado";
+use { Image, ImageError, malformed } from "./image.wado";
+use { LumaForm } from "./luma.wado";
 use { Area, ByteOrder, zigzag } from "./numbers.wado";
-use { Plane, PlaneAxis } from "./plane.wado";
+use { Plane, PlaneAxis, color_image } from "./plane.wado";
 use { FilterKind, Smoothing, smooth } from "./webp_lossy_filter.wado";
 use { COEFFICIENT_ODDS, COEFFICIENT_UPDATE_ODDS, SUBBLOCK_MODE_ODDS } from "./webp_lossy_odds.wado";
 use {
@@ -17,12 +18,13 @@ use {
     B_VE_PRED,
     B_VL_PRED,
     B_VR_PRED,
+    Coefficients,
     DC_PRED,
     H_PRED,
+    MEANS,
     Rebuilt,
     TM_PRED,
     V_PRED,
-    spread_means,
 } from "./webp_lossy_prediction.wado";
 
 /// The image of a `VP8 ` chunk, which is to have at most `most` samples once it
@@ -53,7 +55,7 @@ internal fn read_lossy(chunk: &ByteSlice, channels: i32, most: i64) -> Result<Im
     let partitions = partitions_of(&data.slice(first_size, data.len()), header.partitions).ok_or(ImageError::Malformed)?;
     let mut frame = Frame::of(area, header);
     frame.decode(&mut bits, partitions).ok_or(ImageError::Malformed)?;
-    return Result::Ok(frame.image(area));
+    return Result::Ok((move frame).image(area));
 }
 
 /// The data of the coefficients: the size of each partition but the last, "in 3
@@ -359,7 +361,7 @@ impl Steps {
 /// chroma, and the one of the means.
 global EDGE_BLOCKS: i32 = 9;
 
-struct Frame {
+affine struct Frame {
     /// How many macroblocks it has across and down.
     columns: i32,
     rows: i32,
@@ -409,8 +411,7 @@ impl Frame {
 
     fn decode(&mut self, bits: &mut OddBits, given: List<OddBits>) -> Option<()> {
         let mut partitions = given;
-        // Of the 16 blocks of luma, the 8 of chroma, and the one of the means.
-        let mut coefficients = List::<i32>::filled(25 * 16, 0);
+        let mut coefficients = Coefficients::none();
         for let row of 0..<self.rows {
             self.modes_left = List::filled(4, B_DC_PRED);
             self.held_left = List::filled(EDGE_BLOCKS, 0);
@@ -441,9 +442,17 @@ impl Frame {
                 };
                 self.rebuild(column, row, &modes, &coefficients);
                 if holds {
+<<<<<<< HEAD
                     for let value of &mut coefficients {
                         value = 0;
                     }
+||||||| d3d07837a49
+                    for let value of &mut coefficients {
+                        *value = 0;
+                    }
+=======
+                    coefficients.clear();
+>>>>>>> origin/main
                 }
                 let is_split = modes.luma == B_PRED;
                 self.smoothings.push(Smoothing {
@@ -470,7 +479,7 @@ impl Frame {
     /// Read how the next macroblock is predicted.
     fn modes(&mut self, bits: &mut OddBits, column: i32) -> Modes {
         let luma = bits.tree(&LUMA_TREE, &LUMA_ODDS, 0);
-        let mut subblocks: List<i32> = [];
+        let mut subblocks = List::<i32>::with_capacity(16);
         for let i of 0..<16 {
             let above = column * 4 + i % 4;
             let context = (self.modes_above[above] * 10 + self.modes_left[i / 4]) * 9;
@@ -505,8 +514,16 @@ impl Frame {
         tokens: &mut OddBits,
         column: i32,
         has_means: bool,
+<<<<<<< HEAD
         segment: i32,
         coefficients: &mut List<i32>,
+||||||| d3d07837a49
+        steps: &Steps,
+        coefficients: &mut List<i32>,
+=======
+        steps: &Steps,
+        coefficients: &mut Coefficients,
+>>>>>>> origin/main
     ) -> bool {
         let steps = self.header.segments[segment].steps;
         let mut holds = false;
@@ -520,15 +537,23 @@ impl Frame {
                 first,
                 context,
                 by,
+<<<<<<< HEAD
                 &mut coefficients,
                 block * 16,
+||||||| d3d07837a49
+                coefficients,
+                block * 16,
+=======
+                coefficients,
+                block,
+>>>>>>> origin/main
             );
             self.held_above[above] = held as i32;
             self.held_left[down] = held as i32;
             holds |= held;
         };
         if has_means {
-            read(24, 1, 0, 8, 8, steps.means);
+            read(MEANS, 1, 0, 8, 8, steps.means);
         }
         let [luma_kind, first] = if has_means { [0, 1] } else { [3, 0] };
         for let i of 0..<16 {
@@ -539,48 +564,104 @@ impl Frame {
             read(16 + i, 2, 0, plane + i % 2, plane + i / 2 % 2, steps.chroma);
         }
         if has_means && holds {
+<<<<<<< HEAD
             spread_means(&mut coefficients, 24 * 16);
+||||||| d3d07837a49
+            spread_means(coefficients, 24 * 16);
+=======
+            coefficients.spread_means();
+>>>>>>> origin/main
         }
         return holds;
     }
 
     /// Predict a macroblock and add its coefficients' residue.
+<<<<<<< HEAD
     fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &List<i32>) {
         rebuild_luma(&mut self.planes[0], column * 16, row * 16, self.columns * 16, &modes, &coefficients);
+||||||| d3d07837a49
+    fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &List<i32>) {
+        let [x, y] = [column * 16, row * 16];
+        let luma = &mut self.planes[0];
+        if modes.luma != B_PRED {
+            luma.predict(x, y, 16, modes.luma);
+        }
+        let above_right = luma.above_right(x, y, self.columns * 16);
+        for let i of 0..<16 {
+            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
+            if modes.luma == B_PRED {
+                let mut beyond = above_right;
+                if i % 4 < 3 {
+                    for let j of 0..<4 {
+                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
+                    }
+                }
+                luma.predict_subblock(at, modes.subblocks[i], &beyond);
+            }
+            luma.add_residue(at, coefficients, i * 16);
+        }
+=======
+    fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &Coefficients) {
+        let [x, y] = [column * 16, row * 16];
+        let luma = &mut self.planes[0];
+        if modes.luma != B_PRED {
+            luma.predict(x, y, 16, modes.luma);
+        }
+        let above_right = luma.above_right(x, y, self.columns * 16);
+        for let i of 0..<16 {
+            let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
+            if modes.luma == B_PRED {
+                let mut beyond = above_right;
+                if i % 4 < 3 {
+                    for let j of 0..<4 {
+                        beyond[j] = luma.samples[at - luma.stride + 4 + j] as i32;
+                    }
+                }
+                luma.predict_subblock(at, modes.subblocks[i], &beyond);
+            }
+            luma.add_residue(at, coefficients, i);
+        }
+>>>>>>> origin/main
         for let p of 1..<3 {
             let [x, y] = [column * 8, row * 8];
             self.planes[p].predict(x, y, 8, modes.chroma);
             for let i of 0..<4 {
+<<<<<<< HEAD
                 let at = self.planes[p].place(x + i % 2 * 4, y + i / 2 * 4);
                 self.planes[p].add_residue(at, &coefficients, (12 + p * 4 + i) * 16);
+||||||| d3d07837a49
+                let at = plane.place(x / 2 + i % 2 * 4, y / 2 + i / 2 * 4);
+                plane.add_residue(at, coefficients, (12 + p * 4 + i) * 16);
+=======
+                let at = plane.place(x / 2 + i % 2 * 4, y / 2 + i / 2 * 4);
+                plane.add_residue(at, coefficients, 12 + p * 4 + i);
+>>>>>>> origin/main
             }
         }
     }
 
-    fn image(&self, area: Area) -> Image<u8> {
-        let mut planes: List<ByteList> = [];
-        for let [i, p] of self.planes.into_iter().enumerate() {
-            let parts = if i == 0 { 2 } else { 1 };
-            let plane = Plane {
-                samples: p.samples,
-                start: p.place(0, 0),
-                stride: p.stride,
+    fn image(self, area: Area) -> Image<u8> {
+        // Of `parts` halves of the image's samples along each axis.
+        let plane = |rebuilt: Rebuilt, parts: i32| {
+            let [start, stride] = [rebuilt.place(0, 0), rebuilt.stride];
+            let Rebuilt { samples, .. } = move rebuilt;
+            return Plane {
+                samples: move samples,
+                start,
+                stride,
                 across: PlaneAxis::of(area.width(), parts, 2),
                 down: PlaneAxis::of(area.height(), parts, 2),
             };
-            planes.push(plane.over(area));
-        }
-        let mut image = Image::<u8>::over(area, Color::Rgb);
-        for let i of 0..<area.pixels() {
-            let color = rgb_of(planes[0][i] as f64, planes[1][i] as f64, planes[2][i] as f64);
-            image.samples[i * 3] = color.0;
-            image.samples[i * 3 + 1] = color.1;
-            image.samples[i * 3 + 2] = color.2;
-        }
-        return image;
+        };
+        let Frame { planes, .. } = move self;
+        let mut planes = move planes;
+        let red = plane(planes.pop().unwrap(), 1);
+        let blue = plane(planes.pop().unwrap(), 1);
+        return color_image(plane(planes.pop().unwrap(), 2), move blue, move red, area, Option::Some(STUDIO));
     }
 }
 
+<<<<<<< HEAD
 /// Predict the macroblock at `x` and `y` of `luma`, which is `width` samples
 /// across, and add its coefficients' residue.
 fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, coefficients: &List<i32>) {
@@ -606,6 +687,24 @@ fn rebuild_luma(luma: &mut Rebuilt, x: i32, y: i32, width: i32, modes: &Modes, c
 /// Read a block of kind `kind` into `coefficients` from `at`, each multiplied by
 /// its step of `by`, and return whether one is not 0. `context` counts the
 /// blocks beside it that have one.
+||||||| d3d07837a49
+/// Read a block of kind `kind` into `coefficients` from `at`, each multiplied by
+/// its step of `by`, and return whether one is not 0. `context` counts the
+/// blocks beside it that have one.
+=======
+/// The colors of ITU-R BT.601, whose luma is of 16 to 235, and whose chroma is
+/// of 16 to 240 around 128.
+global STUDIO: LumaForm = LumaForm {
+    black: 16,
+    gain: 255.0 / 219.0,
+    blue: 1.772 * 255.0 / 224.0,
+    red: 1.402 * 255.0 / 224.0,
+};
+
+/// Read block `block` of `coefficients`, of kind `kind`, each multiplied by its
+/// step of `by`, and return whether one is not 0. `context` counts the blocks
+/// beside it that have one.
+>>>>>>> origin/main
 fn read_block(
     tokens: &mut OddBits,
     odds: &List<u8>,
@@ -613,8 +712,8 @@ fn read_block(
     first: i32,
     context: i32,
     by: [i32, i32],
-    coefficients: &mut List<i32>,
-    at: i32,
+    coefficients: &mut Coefficients,
+    block: i32,
 ) -> bool {
     let mut holds = false;
     let mut near = context;
@@ -643,17 +742,7 @@ fn read_block(
         start = 0;
         holds = true;
         let signed = if tokens.flag() { -value } else { value };
-        coefficients[at + ORDER[i]] = signed * if i == 0 { by.0 } else { by.1 };
+        coefficients.set(block, ORDER[i], signed * if i == 0 { by.0 } else { by.1 });
     }
     return holds;
-}
-
-/// The red, green and blue of ITU-R BT.601, whose luma is of 16 to 235, and
-/// whose chroma is of 16 to 240 around 128.
-fn rgb_of(y: f64, u: f64, v: f64) -> [u8, u8, u8] {
-    let gray = (y - 16.0) * (255.0 / 219.0) + 0.5;
-    let blue = (u - 128.0) * (1.772 * 255.0 / 224.0);
-    let red = (v - 128.0) * (1.402 * 255.0 / 224.0);
-    // To add a half and truncate rounds to the nearest, and the cast clamps.
-    return [(gray + red) as u8, (gray - (0.114 * blue + 0.299 * red) / 0.587) as u8, (gray + blue) as u8];
 }

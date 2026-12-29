@@ -1,12 +1,17 @@
 //! What RFC 6386 predicts the samples of a key frame from, and the residue it
 //! adds to them.
 
+use { LinearArray } from "core:linear";
+use { i16x8, i32x4, i64x2, i8x16 } from "core:simd";
+use { PLANE_MARGIN } from "./plane.wado";
+use { transposed } from "./vectors.wado";
+
 /// A plane of the frame as it is rebuilt. A row and a column stand before the
 /// samples, for "pixels outside the visible frame": "129 for pixels to the left
 /// of the leftmost column of the visible frame and 127 for pixels above the top
-/// row".
-pub struct Rebuilt {
-    pub samples: ByteList,
+/// row". `PLANE_MARGIN` bytes stand after them.
+pub affine struct Rebuilt {
+    pub samples: LinearArray<u8>,
     pub stride: i32,
 }
 
@@ -34,11 +39,11 @@ internal global B_HU_PRED: i32 = 9;
 impl Rebuilt {
     internal fn of(width: i32, height: i32) -> Rebuilt {
         let stride = width + 1;
-        let mut samples = ByteList::filled(stride * (height + 1), 129);
+        let mut samples = LinearArray::<u8>::filled(stride * (height + 1) + PLANE_MARGIN, 129);
         for let x of 0..<stride {
             samples[x] = 127;
         }
-        return Rebuilt { samples, stride };
+        return Rebuilt { samples: move samples, stride };
     }
 
     /// Where the sample at `x` and `y` is.
@@ -54,21 +59,23 @@ impl Rebuilt {
         let corner = self.samples[above - 1] as i32;
         for let row of 0..<size {
             let start = at + row * self.stride;
-            let left = self.samples[start - 1];
-            for let i of 0..<size {
-                self.samples[start + i] = match mode {
-                    == DC_PRED => flat,
-                    == V_PRED => self.samples[above + i],
-                    == H_PRED => left,
-                    _ => clamped(left as i32 + self.samples[above + i] as i32 - corner),
+            let left = self.samples[start - 1] as i32;
+            for let mut i = 0; i < size; i += 8 {
+                let over = self.samples.load_at::<i64>(above + i);
+                let predicted = match mode {
+                    == DC_PRED => i8x16::splat(flat) as i64x2,
+                    == V_PRED => i64x2::splat(over),
+                    == H_PRED => i8x16::splat(left) as i64x2,
+                    _ => clamped(widened(over) + i16x8::splat(left - corner)),
                 };
+                self.samples.store_at(start + i, predicted.extract_lane(0));
             }
         }
     }
 
     /// The mean of the samples that the frame has above the block and left of
     /// it, 128 where it has none.
-    fn mean_around(&self, x: i32, y: i32, size: i32) -> u8 {
+    fn mean_around(&self, x: i32, y: i32, size: i32) -> i32 {
         let at = self.place(x, y);
         let mut sum = 0;
         let mut count = 0;
@@ -84,7 +91,7 @@ impl Rebuilt {
             }
             count += size;
         }
-        return if count == 0 { 128 } else { ((sum + count / 2) / count) as u8 };
+        return if count == 0 { 128 } else { (sum + count / 2) / count };
     }
 
     /// The four samples above and to the right of a macroblock of luma at `x`
@@ -92,7 +99,7 @@ impl Rebuilt {
     /// as the pixel at position (-1,15)", which on the top row is 127 as well.
     internal fn above_right(&self, x: i32, y: i32, width: i32) -> List<i32> {
         let above = self.place(x, y) - self.stride;
-        let mut samples: List<i32> = [];
+        let mut samples = List::<i32>::with_capacity(4);
         for let i of 16..<20 {
             samples.push(self.samples[above + if x + 16 < width { i } else { 15 }] as i32);
         }
@@ -104,7 +111,7 @@ impl Rebuilt {
     internal fn predict_subblock(&mut self, at: i32, mode: i32, beyond: &List<i32>) {
         // The edge from the lowest sample on the left to the last one above:
         // `E` of the specification, which `A` continues.
-        let mut e: List<i32> = [];
+        let mut e = List::<i32>::with_capacity(13);
         for let i of 0..<4 {
             e.push(self.samples[at + (3 - i) * self.stride - 1] as i32);
         }
@@ -183,6 +190,7 @@ impl Rebuilt {
         }
     }
 
+<<<<<<< HEAD
     /// Add to the subblock at `at` the inverse DCT of the 16 coefficients from
     /// `from`.
     internal fn add_residue(&mut self, at: i32, coefficients: &List<i32>, from: i32) {
@@ -193,29 +201,112 @@ impl Rebuilt {
             columns[4 + i] = b;
             columns[8 + i] = c;
             columns[12 + i] = d;
+||||||| d3d07837a49
+    /// Add to the subblock at `at` the inverse DCT of the 16 coefficients from
+    /// `from`.
+    internal fn add_residue(&mut self, at: i32, coefficients: &List<i32>, from: i32) {
+        let mut columns = List::<i32>::filled(16, 0);
+        for let i of 0..<4 {
+            let [a, b, c, d] = inverse_dct(coefficients, from + i, 4);
+            columns[i] = a;
+            columns[4 + i] = b;
+            columns[8 + i] = c;
+            columns[12 + i] = d;
+=======
+    /// Add to the subblock at `at` the inverse DCT of block `block`.
+    internal fn add_residue(&mut self, at: i32, coefficients: &Coefficients, block: i32) {
+        let rows = coefficients.rows(block);
+        if !((rows.0 | rows.1 | rows.2 | rows.3) as i8x16).any_true() {
+            return;
+>>>>>>> origin/main
         }
-        for let r of 0..<4 {
-            let [a, b, c, d] = inverse_dct(&columns, r * 4, 1);
-            let start = at + r * self.stride;
-            for let [i, value] of ([a, b, c, d] as List<i32>).into_iter().enumerate() {
-                self.samples[start + i] = clamped(self.samples[start + i] as i32 + (value + 4 >> 3));
-            }
+        let rows = turned(inverse_dct(turned(inverse_dct(rows))));
+        let nearest = |row: i32x4| (row + i32x4::splat(4) >> 3) as i16x8;
+        self.add_rows(at, nearest(rows.0).narrow_i32x4_s(&nearest(rows.1)));
+        self.add_rows(at + 2 * self.stride, nearest(rows.2).narrow_i32x4_s(&nearest(rows.3)));
+    }
+
+    /// Add `residue` to two rows of four samples, the first at `at`.
+    fn add_rows(&mut self, at: i32, residue: i16x8) {
+        let below = at + self.stride;
+        let given = self.samples.load_at::<u32>(at) as i64 | self.samples.load_at::<u32>(below) as i64 << 32;
+        let sums = clamped(widened(given).add_sat_s(&residue)).extract_lane(0);
+        self.samples.store_at(at, sums as u32);
+        self.samples.store_at(below, (sums >> 32) as u32);
+    }
+}
+
+/// The coefficients of a macroblock: of its 16 blocks of luma, its 8 of chroma,
+/// then the block of the means of the luma. Each has 16, in rows of four.
+pub affine struct Coefficients {
+    values: LinearArray<u8>,
+}
+
+/// The block of the means.
+internal global MEANS: i32 = 24;
+
+impl Coefficients {
+    internal fn none() -> Coefficients {
+        return Coefficients { values: LinearArray::<u8>::filled((MEANS + 1) * 64, 0) };
+    }
+
+    /// Make each 0.
+    internal fn clear(&mut self) {
+        for let mut at = 0; at < self.values.len(); at += 16 {
+            self.values.store_at(at, i32x4::splat(0));
+        }
+    }
+
+    internal fn set(&mut self, block: i32, place: i32, value: i32) {
+        self.values.store_at(block * 64 + place * 4, value);
+    }
+
+    fn rows(&self, block: i32) -> Rows {
+        let row = |i: i32| self.values.load_at::<i32x4>(block * 64 + i * 16);
+        return [
+            row(0),
+            row(1),
+            row(2),
+            row(3),
+        ];
+    }
+
+    /// The inverse Walsh-Hadamard transform of the means, which become the first
+    /// coefficients of the 16 blocks of luma.
+    internal fn spread_means(&mut self) {
+        let rows = turned(inverse_wht(turned(inverse_wht(self.rows(MEANS)))));
+        for let [i, row] of [rows.0, rows.1, rows.2, rows.3].enumerate() {
+            let means = row + i32x4::splat(3) >> 3;
+            self.set(i * 4, 0, means.extract_lane(0));
+            self.set(i * 4 + 1, 0, means.extract_lane(1));
+            self.set(i * 4 + 2, 0, means.extract_lane(2));
+            self.set(i * 4 + 3, 0, means.extract_lane(3));
         }
     }
 }
 
-/// The inverse DCT of the four values from `at`, `step` apart. The factors are
-/// √2 cos(π/8), less one, and √2 sin(π/8), as parts of 65536.
-fn inverse_dct(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
-    let by_cosine = |x: i32| x + (x * 20091 >> 16);
-    let by_sine = |x: i32| x * 35468 >> 16;
-    let [first, second, third, fourth] = [values[at], values[at + step], values[at + 2 * step], values[at + 3 * step]];
+/// Four rows of four values.
+type Rows = [i32x4, i32x4, i32x4, i32x4];
+
+/// `rows`, as columns.
+fn turned(rows: Rows) -> Rows {
+    let columns = transposed([rows.0 as v128, rows.1 as v128, rows.2 as v128, rows.3 as v128]);
+    return [columns.0 as i32x4, columns.1 as i32x4, columns.2 as i32x4, columns.3 as i32x4];
+}
+
+/// The inverse DCT of each column. The factors are √2 cos(π/8), less one, and
+/// √2 sin(π/8), as parts of 65536.
+fn inverse_dct(rows: Rows) -> Rows {
+    let by_cosine = |x: i32x4| x + (x * i32x4::splat(20091) >> 16);
+    let by_sine = |x: i32x4| x * i32x4::splat(35468) >> 16;
+    let [first, second, third, fourth] = rows;
     let [a, b] = [first + third, first - third];
     let c = by_sine(second) - by_cosine(fourth);
     let d = by_cosine(second) + by_sine(fourth);
     return [a + d, b + c, b - c, a - d];
 }
 
+<<<<<<< HEAD
 /// The inverse Walsh-Hadamard transform of the block at `from`, whose values
 /// become the first coefficients of the 16 subblocks of luma.
 internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
@@ -239,10 +330,45 @@ internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
 /// apart.
 fn inverse_wht(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
     let [first, second, third, fourth] = [values[at], values[at + step], values[at + 2 * step], values[at + 3 * step]];
+||||||| d3d07837a49
+/// The inverse Walsh-Hadamard transform of the block at `from`, whose values
+/// become the first coefficients of the 16 subblocks of luma.
+internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
+    let mut columns = List::<i32>::filled(16, 0);
+    for let i of 0..<4 {
+        let [a, b, c, d] = inverse_wht(coefficients, from + i, 4);
+        columns[i] = a;
+        columns[4 + i] = b;
+        columns[8 + i] = c;
+        columns[12 + i] = d;
+    }
+    for let r of 0..<4 {
+        let [a, b, c, d] = inverse_wht(&columns, r * 4, 1);
+        for let [i, value] of ([a, b, c, d] as List<i32>).into_iter().enumerate() {
+            coefficients[(r * 4 + i) * 16] = value + 3 >> 3;
+        }
+    }
+}
+
+/// The inverse Walsh-Hadamard transform of the four values from `at`, `step`
+/// apart.
+fn inverse_wht(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
+    let [first, second, third, fourth] = [values[at], values[at + step], values[at + 2 * step], values[at + 3 * step]];
+=======
+/// The inverse Walsh-Hadamard transform of each column.
+fn inverse_wht(rows: Rows) -> Rows {
+    let [first, second, third, fourth] = rows;
+>>>>>>> origin/main
     let [a, b, c, d] = [first + fourth, second + third, second - third, first - fourth];
     return [a + b, c + d, a - b, d - c];
 }
 
-internal fn clamped(value: i32) -> u8 {
-    return i32::clamp(value, 0, 255) as u8;
+/// Eight samples, each in 16 bits.
+fn widened(samples: i64) -> i16x8 {
+    return i16x8::extend_low_i8x16_u(i64x2::splat(samples) as i8x16);
+}
+
+/// Eight samples as bytes, in the first lane, each value clamped to one.
+fn clamped(values: i16x8) -> i64x2 {
+    return (values as i8x16).narrow_i16x8_u(&(values as i8x16)) as i64x2;
 }

@@ -1,6 +1,9 @@
 //! The entropy-coded data of a JPEG: Huffman codes, as ITU-T T.81's Annexes C, F
 //! and G decode them into the coefficients of a block.
 
+use { LinearArray } from "core:linear";
+use { PLACES } from "./jpeg_samples.wado";
+
 /// The bits of a restart interval, without the byte stuffed after each `0xFF`.
 /// Past the last of them come zeroes, and `is_broken` holds.
 pub struct BitReader {
@@ -21,13 +24,19 @@ impl BitReader {
 
     /// The next 16 bits, which stay to be read.
     fn peeked(&mut self) -> i32 {
-        while self.count < 16 {
-            let byte = if self.at < self.bytes.len() { self.bytes[self.at] } else { 0 };
-            self.held = self.held << 8 | byte as u64;
-            self.at += 1;
-            self.count += 8;
+        if self.count < 16 {
+            self.fill();
         }
         return (self.held >> (self.count - 16) as u64) as i32 & 0xFFFF;
+    }
+
+    /// Hold four bytes more.
+    fn fill(&mut self) {
+        let at = self.at;
+        let byte = |i: i32| if i < self.bytes.len() { self.bytes[i] as u64 } else { 0 };
+        self.held = self.held << 32 | byte(at) << 24 | byte(at + 1) << 16 | byte(at + 2) << 8 | byte(at + 3);
+        self.at += 4;
+        self.count += 32;
     }
 
     fn skip(&mut self, count: i32) {
@@ -129,14 +138,14 @@ impl Carried {
     }
 
     /// Decode what `band` holds of a block of scan component `component` into
-    /// its 64 coefficients at `at`, in zigzag order.
+    /// its 64 coefficients at `at`, each to its place of `PLACES`.
     internal fn decode(
         &mut self,
         bits: &mut BitReader,
         component: i32,
         tables: &[HuffmanTable, HuffmanTable],
         band: &Band,
-        coefficients: &mut List<i16>,
+        coefficients: &mut LinearArray<i16>,
         at: i32,
     ) {
         if band.first == 0 {
@@ -170,7 +179,7 @@ impl Carried {
         table: &HuffmanTable,
         from: i32,
         band: &Band,
-        coefficients: &mut List<i16>,
+        coefficients: &mut LinearArray<i16>,
         at: i32,
     ) {
         if self.ended > 0 {
@@ -193,7 +202,7 @@ impl Carried {
                 bits.is_broken = true;
                 return;
             }
-            coefficients[at + k] = (bits.signed(size) << band.below) as i16;
+            coefficients[at + PLACES[k]] = (bits.signed(size) << band.below) as i16;
             k += 1;
         }
     }
@@ -208,7 +217,7 @@ impl Carried {
         table: &HuffmanTable,
         from: i32,
         band: &Band,
-        coefficients: &mut List<i16>,
+        coefficients: &mut LinearArray<i16>,
         at: i32,
     ) {
         let one = 1 << band.below;
@@ -231,15 +240,16 @@ impl Carried {
                 }
             }
             while k <= band.last {
-                let held = coefficients[at + k] as i32;
+                let place = at + PLACES[k];
+                let held = coefficients[place] as i32;
                 if held != 0 {
                     // "a 1-bit means that one shall be added to the (scaled)
                     // decoded magnitude of the coefficient."
                     if bits.bits(1) == 1 {
-                        coefficients[at + k] = (held + if held > 0 { one } else { -one }) as i16;
+                        coefficients[place] = (held + if held > 0 { one } else { -one }) as i16;
                     }
                 } else if zeroes == 0 {
-                    coefficients[at + k] = newly as i16;
+                    coefficients[place] = newly as i16;
                     k += 1;
                     break;
                 } else {
