@@ -484,6 +484,11 @@ theorem copy_run (data : ByteArray) (w p L : Nat) (out : ByteArray) (h : p / 8 +
   simp only [Dec.bind_run, Dec.read_run, Dec.get_run, show ¬ p / 8 + L > data.size by omega, ↓reduceIte,
     Dec.set_run]
 
+/-- On the input followed by any more, `rest` from `s0` goes on as the block of
+type `bt` from `s`, then what its `BFINAL` `fin` says follows. -/
+def Past (data : ByteArray) (w : Nat) (s0 : Zlib.State) (bt fin : Nat) (s : Zlib.State) : Prop :=
+  ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 = (blockOf bt >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ s
+
 theorem body_ext : ∀ bt, Zlib.Extend.Extends (blockOf bt) (blockOf bt)
   | 0 => Zlib.Extend.stored_ext
   | 1 => Zlib.Resume.codesRest_ext _ _
@@ -500,8 +505,7 @@ theorem ok_tail {R : Zlib.Result Unit} {f bt fin pos pos' b' : Nat} {out0 out' :
     {st' : St} {bytes' : Arr}
     (hR : (blockOf bt >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out0⟩ = R)
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2)
-    (hres : ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 =
-      (blockOf bt >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out0⟩)
+    (hres : Past data w s0 bt fin ⟨pos + 3, out0⟩)
     (hok : blockOf bt ⟨data, w⟩ ⟨pos + 3, out0⟩ = .ok () ⟨pos', out'⟩)
     (hB : Base st' data a Q) (hf : FitsIn data a pos' b') (hlo : 8 * a ≤ pos' + b') (hb : b' < 8)
     (hs : s + out'.size ≤ mx) :
@@ -530,8 +534,7 @@ theorem codes_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
     {out : ByteArray}
     (hR : (blockOf bt >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out⟩ = R)
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2)
-    (hres : ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 =
-      (blockOf bt >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out⟩)
+    (hres : Past data w s0 bt fin ⟨pos + 3, out⟩)
     (hbody : ∀ more, (blockOf bt >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out⟩ =
       (Zlib.Resume.codesRest lt.huff dt.huff >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos', out⟩)
     (hspec : blockOf bt ⟨data, w⟩ ⟨pos + 3, out⟩ =
@@ -590,8 +593,7 @@ theorem fixed_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
     {f fin pos b' : Nat} {st st' : St} {bytes : Arr} {out : ByteArray} {mem : Mem}
     (hR : (blockOf 1 >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out⟩ = R)
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2)
-    (hres : ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 =
-      (blockOf 1 >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out⟩) (hB : Base st data a Q)
+    (hres : Past data w s0 1 fin ⟨pos + 3, out⟩) (hB : Base st data a Q)
     (hT : FixedTabs st st' Q mem)
     (hO : OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem)
     (hf : FitsIn data a (pos + 3) b') (hlo : 8 * a ≤ pos + 3 + b') (hb : b' < 8) (hs : s + out.size ≤ mx)
@@ -638,8 +640,7 @@ theorem dyn_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zli
     {out : ByteArray} {mem : Mem}
     (hR : (blockOf 2 >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out⟩ = R)
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2)
-    (hres : ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 =
-      (blockOf 2 >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out⟩) (hB : Base st data a Q)
+    (hres : Past data w s0 2 fin ⟨pos + 3, out⟩) (hB : Base st data a Q)
     (hRs : dynamicTables ⟨data, w⟩ ⟨pos + 3, out⟩ =
       .ok (Huffman.ofLengths (lensOf la 0 nlen), Huffman.ofLengths (lensOf la nlen ndist)) ⟨pos', out⟩)
     (hf : FitsIn data a pos' b') (hlo : 8 * a ≤ pos' + b') (hb : b' < 8) (hla : la.size = 320)
@@ -677,8 +678,7 @@ theorem stored_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : 
     {f fin pos q len : Nat} {st : St} {bytes : Arr} {out : ByteArray}
     (hR : (blockOf 0 >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out⟩ = R)
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2)
-    (hres : ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 =
-      (blockOf 0 >>= fun _ => Zlib.Resume.after fin) ⟨data ++ more, w⟩ ⟨pos + 3, out⟩) (hB : Base st data a Q)
+    (hres : Past data w s0 0 fin ⟨pos + 3, out⟩) (hB : Base st data a Q)
     (hs31 : data.size - a < 2 ^ 31) (hl16 : len < 2 ^ 16) (hlo : 8 * a ≤ q * 8 + 32)
     (h32 : q * 8 + 32 ≤ data.size * 8)
     (hhead : Zlib.Extend.storedHead ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok len ⟨q * 8 + 32, out⟩)
