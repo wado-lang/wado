@@ -13,7 +13,7 @@ use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::monomorphize::outgrows_instance;
-use crate::tir::{ResolvedType, StructDef, TypeId, TypeParamId, positional_substitution};
+use crate::tir::{ResolvedType, TypeId, TypeParamId, positional_substitution};
 use crate::type_table::TypeTable;
 
 /// The roles of the parameters of every generic declaration.
@@ -100,7 +100,7 @@ fn collect_held(
     if let Some(param) = table.type_param_id(ty) {
         held.insert(param);
     }
-    if let Some((def, type_args)) = instance(table, ty) {
+    if let Some((def, type_args)) = table.instance_parts(ty) {
         for (index, &arg) in type_args.iter().enumerate() {
             if !unheld.contains(&TypeParamId::nth(def, index)) {
                 collect_held(table, arg, unheld, held);
@@ -135,11 +135,11 @@ fn projections(
         for (&def, (projected, instances)) in &held {
             for &held_instance in instances {
                 let (inner, type_args) =
-                    instance(table, held_instance).expect("collected as an instance");
-                let arguments = positional_substitution(inner, type_args);
+                    (table.instance_parts(held_instance)).expect("collected as an instance");
                 let Some((inner_projected, _)) = held.get(&inner) else {
                     continue;
                 };
+                let arguments = positional_substitution(inner, type_args);
                 for &projection in inner_projected {
                     let read = table.substitute_type_params(projection, &arguments);
                     if table.contains_type_param(read)
@@ -176,23 +176,11 @@ fn collect_projected(
         projected.insert(ty);
         return;
     }
-    if instance(table, ty).is_some_and(|(_, args)| !args.is_empty()) {
+    if table.instance_parts(ty).is_some() {
         instances.insert(ty);
     }
     table.any_constituent(ty, &mut |part| {
         collect_projected(table, part, projected, instances);
         false
     });
-}
-
-/// The declaration and arguments of the struct or variant instance `ty` is.
-fn instance(table: &TypeTable, ty: TypeId) -> Option<(DefId, &[TypeId])> {
-    match table.get(ty) {
-        ResolvedType::Struct {
-            def: StructDef::Decl(def),
-            type_args,
-        }
-        | ResolvedType::Variant { def, type_args } => Some((*def, type_args)),
-        _ => None,
-    }
 }

@@ -623,37 +623,12 @@ impl TypeTable {
         {
             return self.same_data(a, b, compared);
         }
+        if let (Some((def, a)), Some((other, b))) = (self.instance_parts(a), self.instance_parts(b))
+        {
+            let (a, b) = (a.to_vec(), b.to_vec());
+            return def == other && a.len() == b.len() && self.same_data_in(def, &a, &b, compared);
+        }
         let pairs = match (self.get(a), self.get(b)) {
-            (
-                ResolvedType::Struct {
-                    def: StructDef::Decl(def),
-                    type_args: a,
-                },
-                ResolvedType::Struct {
-                    def: StructDef::Decl(other),
-                    type_args: b,
-                },
-            )
-            | (
-                ResolvedType::Variant { def, type_args: a },
-                ResolvedType::Variant {
-                    def: other,
-                    type_args: b,
-                },
-            ) if def == other => {
-                let (def, a, b) = (*def, a.clone(), b.clone());
-                return self.same_data_in(def, &a, &b, compared);
-            }
-            (
-                ResolvedType::Resource { def, type_args: a },
-                ResolvedType::Resource {
-                    def: other,
-                    type_args: b,
-                },
-            ) if def == other && a.len() == b.len() => (a.clone(), b.clone()),
-            (ResolvedType::Tuple(a), ResolvedType::Tuple(b)) if a.len() == b.len() => {
-                (a.clone(), b.clone())
-            }
             (ResolvedType::Ref(a), ResolvedType::Ref(b))
             | (ResolvedType::MutRef(a), ResolvedType::MutRef(b))
             | (ResolvedType::BuiltinArray(a), ResolvedType::BuiltinArray(b)) => {
