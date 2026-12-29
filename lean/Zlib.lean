@@ -6,6 +6,7 @@ import Zlib.Canonical
 import Zlib.Fuel
 import Zlib.Extend
 import Zlib.Resume
+import Zlib.Steps
 import Zlib.Window
 import Zlib.Utf8
 import Zlib.GzipWrite
