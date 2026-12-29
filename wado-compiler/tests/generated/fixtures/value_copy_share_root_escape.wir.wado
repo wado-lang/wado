@@ -50,15 +50,15 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./value_copy_share_root_escape.wado/$cm_export__$test_0_share_must_copy_when_a_callee_mutates_the_source_through_the_reference" = fn();  // TypeId(14)
 
-type "functype//./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference" = fn();  // TypeId(15)
+type "functype//./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it" = fn();  // TypeId(15)
 
 type "functype//./value_copy_share_root_escape.wado/$test_0_share_must_copy_when_a_callee_mutates_the_source_through_the_reference$cold0" = fn(i32);  // TypeId(16)
 
 type "functype//./value_copy_share_root_escape.wado/$test_0_share_must_copy_when_a_callee_mutates_the_source_through_the_reference$cold1" = fn(i32);  // TypeId(17)
 
-type "functype//./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold0" = fn(i32);  // TypeId(18)
+type "functype//./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold0" = fn(i32);  // TypeId(18)
 
-type "functype//./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold1" = fn(i32);  // TypeId(19)
+type "functype//./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold1" = fn(i32);  // TypeId(19)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
@@ -176,26 +176,26 @@ fn "./value_copy_share_root_escape.wado/$cm_export__$test_0_share_must_copy_when
     "wasi/task-return"(0);
 }
 
-fn "./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference"() {
+fn "./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it"() {
     let $load_1: i32;
-    let used_44: i32;
+    let used_40: i32;
     let v: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_$sroa_c_rows_58_repr_59: ref "Array<core:prelude/list.wado/List<i32>>";
-    builtin::array_copy<i32>(builtin::array_new<i32>(local.tee $load_1(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_$sroa_c_rows_58_repr_59(array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 })), 0)).used)), 0, v.repr, 0, $load_1);
-    if @unlikely(local.tee used_44(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_c_rows_58_repr_59, 0)).used) >= builtin::array_len(v.repr)) {
+    let $sroa_$sroa_c_rows_61_repr_62: ref "Array<core:prelude/list.wado/List<i32>>";
+    builtin::array_copy<i32>(builtin::array_new<i32>(local.tee $load_1(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(local.tee $sroa_$sroa_c_rows_61_repr_62(array.new_fixed<ref "core:prelude/list.wado//List<i32>">(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 })), 0)).used)), 0, v.repr, 0, $load_1);
+    if @unlikely(local.tee used_40(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_c_rows_61_repr_62, 0)).used) >= builtin::array_len(v.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(v);
     }
-    builtin::array_set<i32>(v.repr, used_44, 99);
-    v.used = used_44 + 1;
+    builtin::array_set<i32>(v.repr, used_40, 99);
+    v.used = used_40 + 1;
     if @unlikely($load_1 != 3) {
         cold_path;
-        "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold1"($load_1);
+        "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold1"($load_1);
         unreachable;
     }
-    if @unlikely(local.tee $load_1(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_c_rows_58_repr_59, 0).used) != 4) {
+    if @unlikely(local.tee $load_1(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">($sroa_$sroa_c_rows_61_repr_62, 0).used) != 4) {
         cold_path;
-        "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold0"($load_1);
+        "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold0"($load_1);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -217,19 +217,19 @@ c.read_via_helper(): "), used: 198 }, "core:rt/core:rt/inspect_slot_value<i32>"(
     unreachable;
 }
 
-fn "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold0"($v_2) {
+fn "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold0"($v_2) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference at ./value_copy_share_root_escape.wado:40
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it at ./value_copy_share_root_escape.wado:40
 condition: c.rows[0].len() == 4
-c.rows[0].len(): "), used: 191 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+c.rows[0].len(): "), used: 188 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
-fn "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference$cold1"($v_0) {
+fn "./value_copy_share_root_escape.wado/$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it$cold1"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference at ./value_copy_share_root_escape.wado:39
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it at ./value_copy_share_root_escape.wado:39
 condition: c.read_via_alias() == 3
-c.read_via_alias(): "), used: 197 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+c.read_via_alias(): "), used: 194 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -515,7 +515,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -671,4 +671,4 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 export fn "./value_copy_share_root_escape.wado/$cm_export__$test_0_share_must_copy_when_a_callee_mutates_the_source_through_the_reference" as "$test_0_share_must_copy_when_a_callee_mutates_the_source_through_the_reference"
-export fn "./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference" as "$test_1_share_must_copy_when_the_source_is_mutated_through_an_aliased_reference"
+export fn "./value_copy_share_root_escape.wado/$cm_export__$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it" as "$test_1_share_must_copy_when_the_source_is_mutated_through_a_closure_lent_it"

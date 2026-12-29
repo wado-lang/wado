@@ -189,24 +189,22 @@ global global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_2: ref
 
 fn "./opt_field_pin_forwarded_read_overwritten.wado/$test_0_a_node_keeps_the_index_it_was_built_with_after_the_cursor_moves_on"() {
     let $mv_next_2: i32;
-    let $sroa_kinds_used_46: i32;
+    let $sroa_kinds_used_48: i32;
     let at: i32;
     let $mv_left_3: i32;
-    let self_28: i32;
-    let $cse_68: bool;
-    let $sroa_kinds_repr_45: ref Array<i32>;
-    let $licm_ends_67: ref "core:prelude/list.wado//List<i32>";
-    let $licm_kinds_69: ref "core:prelude/list.wado//List<i32>";
-    let $sroa_write_back_49: ref "core:prelude/list.wado//List<i32>";
+    let self_30: i32;
+    let $sroa_kinds_repr_47: ref Array<i32>;
     let $mv_doc_1: ref "./opt_field_pin_forwarded_read_overwritten.wado//Doc";
+    let $contract_arg_0_19: ref "./opt_field_pin_forwarded_read_overwritten.wado//Doc";
+    let $licm_ends_68: ref "core:prelude/list.wado//List<i32>";
+    let $sroa_write_back_51: ref "core:prelude/list.wado//List<i32>";
     let root: ref "./opt_field_pin_forwarded_read_overwritten.wado//Node";
     let $iter_0: ref "./opt_field_pin_forwarded_read_overwritten.wado//Cursor";
     root = struct.new "./opt_field_pin_forwarded_read_overwritten.wado//Node" { doc: struct.new "./opt_field_pin_forwarded_read_overwritten.wado//Doc" { kinds: global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_1, ends: global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_2 }, at: 0 };
-    $sroa_kinds_repr_45 = array.new_fixed<i32>();
-    $sroa_kinds_used_46 = 0;
+    $sroa_kinds_repr_47 = array.new_fixed<i32>();
+    $sroa_kinds_used_48 = 0;
     multivalue_bind [$mv_doc_1, $mv_next_2, $mv_left_3] = "./opt_field_pin_forwarded_read_overwritten.wado/./opt_field_pin_forwarded_read_overwritten.wado/Node::items"(root);
-    $licm_ends_67 = local.tee $mv_doc_1(local.tee $iter_0(struct.new "./opt_field_pin_forwarded_read_overwritten.wado//Cursor" { doc: $mv_doc_1, next: $mv_next_2, left: $mv_left_3 }).doc).ends;
-    $licm_kinds_69 = $mv_doc_1.kinds;
+    $licm_ends_68 = local.tee $mv_doc_1(local.tee $iter_0(struct.new "./opt_field_pin_forwarded_read_overwritten.wado//Cursor" { doc: $mv_doc_1, next: $mv_next_2, left: $mv_left_3 }).doc).ends;
     b0: block {
         l1: loop {
             if $mv_left_3 == 0 {
@@ -214,54 +212,53 @@ fn "./opt_field_pin_forwarded_read_overwritten.wado/$test_0_a_node_keeps_the_ind
                 $iter_0.next = $mv_next_2;
                 break b0;
             }
-            if @unlikely((local.tee $cse_68(0 <= local.tee at($mv_next_2)) & (at < local.tee $mv_next_2($licm_ends_67.used))) == 0) {
+            if @unlikely(local.tee at($mv_next_2) >=u local.tee $mv_next_2($licm_ends_68.used)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(at, $mv_next_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./opt_field_pin_forwarded_read_overwritten.wado:42"), used: 50 });
                 unreachable;
             }
-            $mv_next_2 = builtin::array_get_value<i32>($licm_ends_67.repr, at);
+            $mv_next_2 = builtin::array_get_value<i32>($licm_ends_68.repr, at);
             $mv_left_3 = $mv_left_3 - 1;
             root = struct.new "./opt_field_pin_forwarded_read_overwritten.wado//Node" { doc: $mv_doc_1, at: at };
             if black_box(0) {
                 drop(black_box(root));
-                $licm_kinds_69 = $mv_doc_1.kinds;
-                $licm_ends_67 = $mv_doc_1.ends;
+                $licm_ends_68 = $mv_doc_1.ends;
             }
-            if @unlikely(($cse_68 & (at < local.tee self_28($licm_kinds_69.used))) == 0) {
+            if @unlikely(at >=u local.tee self_30(local.tee $contract_arg_0_19(root.doc).kinds.used)) {
                 cold_path;
-                "./opt_field_pin_forwarded_read_overwritten.wado/./opt_field_pin_forwarded_read_overwritten.wado/Node::kind$cold0$sroa[self.at]"(at, self_28);
+                "./opt_field_pin_forwarded_read_overwritten.wado/./opt_field_pin_forwarded_read_overwritten.wado/Node::kind$cold0$sroa[self.at]"(at, self_30);
                 unreachable;
             }
-            at = builtin::array_get_value<i32>($licm_kinds_69.repr, at);
-            if @unlikely($sroa_kinds_used_46 >= builtin::array_len($sroa_kinds_repr_45)) {
+            at = builtin::array_get_value<i32>($contract_arg_0_19.kinds.repr, at);
+            if @unlikely($sroa_kinds_used_48 >= builtin::array_len($sroa_kinds_repr_47)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_49(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_kinds_repr_45, used: $sroa_kinds_used_46 }));
-                $sroa_kinds_repr_45 = $sroa_write_back_49.repr;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_51(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_kinds_repr_47, used: $sroa_kinds_used_48 }));
+                $sroa_kinds_repr_47 = $sroa_write_back_51.repr;
             }
-            builtin::array_set<i32>($sroa_kinds_repr_45, $sroa_kinds_used_46, at);
-            $sroa_kinds_used_46 = $sroa_kinds_used_46 + 1;
+            builtin::array_set<i32>($sroa_kinds_repr_47, $sroa_kinds_used_48, at);
+            $sroa_kinds_used_48 = $sroa_kinds_used_48 + 1;
             continue l1;
         };
     };
-    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: block -> bool {
-        if $sroa_kinds_used_46 != 2 {
-            break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+    if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: block -> bool {
+        if $sroa_kinds_used_48 != 2 {
+            break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
         }
         $mv_next_2 = 0;
         b9: block {
             l10: loop {
-                break_if b9 (builtin::i64_extend_i32_s($mv_next_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_kinds_used_46);
-                if builtin::array_get_value<i32>($sroa_kinds_repr_45, $mv_next_2) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                break_if b9 (builtin::i64_extend_i32_s($mv_next_2) + 3_i64) >= builtin::i64_extend_i32_s($sroa_kinds_used_48);
+                if builtin::array_get_value<i32>($sroa_kinds_repr_47, $mv_next_2) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                if builtin::array_get_value<i32>($sroa_kinds_repr_45, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($sroa_kinds_repr_47, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                if builtin::array_get_value<i32>($sroa_kinds_repr_45, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($sroa_kinds_repr_47, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                if builtin::array_get_value<i32>($sroa_kinds_repr_45, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                if builtin::array_get_value<i32>($sroa_kinds_repr_47, local.tee $mv_next_2($mv_next_2 + 1)) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
                 $mv_next_2 = $mv_next_2 + 1;
                 continue l10;
@@ -269,18 +266,18 @@ fn "./opt_field_pin_forwarded_read_overwritten.wado/$test_0_a_node_keeps_the_ind
         };
         b15: block {
             l16: loop {
-                break_if b15 $mv_next_2 >= $sroa_kinds_used_46;
-                if builtin::array_get_value<i32>($sroa_kinds_repr_45, $mv_next_2) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
-                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 0;
+                break_if b15 $mv_next_2 >= $sroa_kinds_used_48;
+                if builtin::array_get_value<i32>($sroa_kinds_repr_47, $mv_next_2) != builtin::array_get_value<i32>(global:./opt_field_pin_forwarded_read_overwritten.wado::$const_obj_0, $mv_next_2) {
+                    break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
                 $mv_next_2 = $mv_next_2 + 1;
                 continue l16;
             };
         };
-        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 1;
+        break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 1;
     } == 0) {
         cold_path;
-        "./opt_field_pin_forwarded_read_overwritten.wado/$test_0_a_node_keeps_the_index_it_was_built_with_after_the_cursor_moves_on$cold0"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_kinds_repr_45, used: $sroa_kinds_used_46 });
+        "./opt_field_pin_forwarded_read_overwritten.wado/$test_0_a_node_keeps_the_index_it_was_built_with_after_the_cursor_moves_on$cold0"(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_kinds_repr_47, used: $sroa_kinds_used_48 });
         unreachable;
     }
 }
@@ -702,7 +699,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

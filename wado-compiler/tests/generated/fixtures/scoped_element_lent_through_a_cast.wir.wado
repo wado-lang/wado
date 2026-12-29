@@ -59,9 +59,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_0_a_cast_to_a_shared_reference" = fn();  // TypeId(15)
 
-type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference" = fn();  // TypeId(16)
+type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element" = fn();  // TypeId(16)
 
-type "functype//./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0" = fn(i64, i64);  // TypeId(17)
+type "functype//./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0" = fn(i64);  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -131,21 +131,19 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]" = fn(i64, ref "core:prelude/format.wado//Formatter");  // TypeId(51)
 
-type "functype//core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(52)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(52)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(53)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(53)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(54)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(54)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(55)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(55)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(56)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(56)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(57)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(57)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(58)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(59)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(58)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -179,24 +177,25 @@ read(&mut xs[0] as &i32): "), used: 27 }), "core:rt/core:rt/inspect_slot_value<i
     "wasi/task-return"(0);
 }
 
-fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference"() {
-    let $v_0: i64;
+fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element"() {
+    let n_22: i64;
     let $sroa_$lent_copy_7_value_36: i32;
     let $sroa_xs_repr_37: ref Array<i32>;
-    if @unlikely(local.tee $v_0(builtin::i64_extend_i32_s(builtin::array_set<i32>(local.tee $sroa_xs_repr_37(array.new_fixed<i32>(3)), 0, local.tee $sroa_$lent_copy_7_value_36(builtin::array_get_value<i32>($sroa_xs_repr_37, 0))); $sroa_$lent_copy_7_value_36)) != 3_i64) {
+    n_22 = builtin::i64_extend_i32_s(local.tee $sroa_$lent_copy_7_value_36(builtin::array_get_value<i32>(local.tee $sroa_xs_repr_37(array.new_fixed<i32>(3)), 0)));
+    builtin::array_set<i32>($sroa_xs_repr_37, 0, $sroa_$lent_copy_7_value_36);
+    if @unlikely(n_22 != 3_i64) {
         cold_path;
-        "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"($v_0, $v_0);
+        "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0"(n_22);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"($v_0, $v_1) {
+fn "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_cast_reading_the_value_through_the_reference at ./scoped_element_lent_through_a_cast.wado:21
-condition: wide(&mut xs[0] as i64) == 3
-&mut xs[0] as i64: "), used: 182 }, "core:rt/core:rt/inspect_slot_value<i64>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-wide(&mut xs[0] as i64): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<i64>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_cast_reading_the_value_of_the_lent_element at ./scoped_element_lent_through_a_cast.wado:25
+condition: widened(&mut xs[0]) == 3
+widened(&mut xs[0]): "), used: 178 }, "core:rt/core:rt/inspect_slot_value<i64>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -472,9 +471,9 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 }
 
 fn "core:rt/core:rt/inspect_slot_value<&i32>$sroa[value.value]"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
+    let f_1: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f_1.buf;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -494,7 +493,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -649,10 +648,5 @@ fn "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, self, digit_count);
 }
 
-fn "core:prelude/format.wado/&i32^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value]"(self, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 });
-    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f);
-}
-
 export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_0_a_cast_to_a_shared_reference" as "$test_0_a_cast_to_a_shared_reference"
-export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference" as "$test_1_a_cast_reading_the_value_through_the_reference"
+export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element" as "$test_1_a_cast_reading_the_value_of_the_lent_element"
