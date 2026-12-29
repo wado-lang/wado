@@ -1648,15 +1648,10 @@ fn scan_init_(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return pos;
 }
 
-fn _parse_prog__inner(p: &mut Parser) {
-    p.site = 0;
-    _parse_decl(&mut p);
-    return;
-}
-
 fn _parse_prog(p: &mut Parser) {
     if !p.open_rule(NodeKind::prog) { return; }
-    _parse_prog__inner(&mut p);
+    p.site = 0;
+    _parse_decl(&mut p);
     p.close_rule(NodeKind::prog, "prog");
 }
 

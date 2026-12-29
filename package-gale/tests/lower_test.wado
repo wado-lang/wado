@@ -4331,7 +4331,6 @@ use {
     atn_invocation_prec,
     atn_predict_once,
     atn_predict_with_stack,
-    atn_unasked,
 } from "../src/runtime/atn_predict.wado";
 use { atn_lr_loop_decision, atn_with_lr_tables } from "../src/runtime/atn_lr.wado";
 use { TokenKind } from "../src/runtime/lex.wado";
@@ -4345,6 +4344,14 @@ fn decode(atn: &Atn) -> AtnSim {
 fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, start_pos: i32, eof: TokenKind) -> i32 {
     let empty: List<i32> = [];
     return atn_predict_with_stack(&sim, decision, &empty, &tokens, start_pos, eof);
+}
+
+/// What `state` picks at `decision` from the start of `tokens`, where it meets
+/// no predicate.
+fn picked(state: &mut AtnPredictor, sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, eof: TokenKind) -> i32 {
+    let mut query = state.query([], []);
+    assert state.question(&mut query, &sim, decision, &tokens, 0, eof, 0) matches { null };
+    return state.picked(&query);
 }
 
 /// Decision number of parser rule `rule`'s top-level alternation block.
@@ -4577,13 +4584,15 @@ test "a predicate that parses another input leaves the prediction its own" {
     let inner = kinds_named(&g, ["'('", "'('", "'('", "I", "')'", "')'", "')'", "D"]);
     let mut asked = 0;
     let met = [left_edge_pred_id(&g, 0, 0)] as List<i32>;
-    let chosen = AtnPredictor::new().predict(-1, &sim, d, &outer, 0, eof, 0, &met, &[], &mut |_| {
+    let mut state = AtnPredictor::new();
+    let mut query = state.query(met, []);
+    while let Some(label) = state.question(&mut query, &sim, d, &outer, 0, eof, 0) {
         asked += 1;
         assert atn_predict_once(&sim, d, &mut AtnPredictor::new(), &inner, 0, eof) == 2;
-        return false;
-    });
+        query.answer(label, false);
+    }
     assert asked == 1;
-    assert chosen == 1;
+    assert state.picked(&query) == 1;
 }
 
 global COVER_G4: String = "grammar C;
@@ -4906,9 +4915,9 @@ test "a cached prediction answers only its own caller stack" {
     let mut state = AtnPredictor::new();
     for let round of 0..<2 {
         state.stack = [-1, csr[0], csr[1]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 0, `round ${round}`;
+        assert picked(&mut state, &sim, d, &kinds, eof) == 0, `round ${round}`;
         state.stack = [-1, csr[0], csr[2]];
-        assert state.predict(-1, &sim, d, &kinds, 0, eof, 0, &[], &[], &mut atn_unasked) == 1, `round ${round}`;
+        assert picked(&mut state, &sim, d, &kinds, eof) == 1, `round ${round}`;
     }
 }
 

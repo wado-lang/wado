@@ -2232,7 +2232,15 @@ fn write_tokens(
         if sym < 256 {
             bw.write_code(lit_tree[sym]);
         } else {
-            write_match(&mut bw, sym - 254, token_dist(token), &lit_tree, &dist_tree, &length_codes_table, &dist_codes_table);
+            write_match(
+                &mut bw,
+                sym - 254,
+                token_dist(token),
+                &lit_tree,
+                &dist_tree,
+                &length_codes_table,
+                &dist_codes_table,
+            );
         }
     }
     bw.write_code(lit_tree[256]);

@@ -604,7 +604,11 @@ pub affine trait Graph: Holds with _ {
     ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>]
         contract inputs.past_length matches { null } || options.causal, "a shared buffer's padding is masked causally"
     {
-        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(&mut self, &inputs, &options);
+        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(
+            &mut self,
+            &inputs,
+            &options,
+        );
     }
 
     /// onnxruntime's `MatMulNBits`: `a` times the transpose of the `[N, K]`
@@ -1714,7 +1718,11 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
     };
     if options.window > 0 {
         let behind = g.binary(Binary::Subtract, &position, &key);
-        let far = g.compare(Comparison::Ge, &behind, &full::<G, i64, [Slots, S, T]>(&mut g, options.window as i64, plane));
+        let far = g.compare(Comparison::Ge, &behind, &full::<G, i64, [Slots, S, T]>(
+            &mut g,
+            options.window as i64,
+            plane,
+        ));
         hidden = g.select(&far, &far, &hidden);
     }
     return g.broadcast_in_dim(&hidden, extents, [0, 2, 3]);

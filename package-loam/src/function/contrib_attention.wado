@@ -64,7 +64,12 @@ internal fn quantized_attention(decomposed: &mut Decomposed, body: &mut Function
     merged_weights(&mut decomposed, &at)?;
     body.computes_in(ElementKind::F32);
     let rows = real_projection(&mut decomposed, &mut body)?;
-    return merged_attention(&mut decomposed, &mut body, &body.binary(_::CastLike, &rows, &decomposed.node.inputs[3]), at);
+    return merged_attention(
+        &mut decomposed,
+        &mut body,
+        &body.binary(_::CastLike, &rows, &decomposed.node.inputs[3]),
+        at,
+    );
 }
 
 /// Owes that operand 1 is the weights that project operand 0, "(input_hidden_size,
@@ -224,7 +229,12 @@ internal fn multi_head_attention(decomposed: &mut Decomposed, body: &mut Functio
     ])?;
     let count = decomposed.int_attr("num_heads")?;
     body.computes_in(ElementKind::F32);
-    let all = apart(&mut decomposed, &mut body, count, Operands { projection: 3, mask: 4, added: Option::Some(5), past: 6 })?;
+    let all = apart(&mut decomposed, &mut body, count, Operands {
+        projection: 3,
+        mask: 4,
+        added: Option::Some(5),
+        past: 6,
+    })?;
     return cached_attention(&mut decomposed, &mut body, all);
 }
 
@@ -640,7 +650,11 @@ impl Projected {
             let positions = body.positions_along(&self.k.tensor, 2, 3);
             let given = shape[0].poly();
             let mut bounds = body.cast_to(mask, ElementKind::I64);
-            let each_row = |body: &mut FunctionBody, one: &String| body.binary(_::Unsqueeze, &one, &body.ints([1, 2, 3]));
+            let each_row = |body: &mut FunctionBody, one: &String| body.binary(
+                _::Unsqueeze,
+                &one,
+                &body.ints([1, 2, 3]),
+            );
             let twice = batch.try_mul(&Poly::constant(2)).ok_or(`${site}: 2 * ${batch} leaves i64`)?;
             if given == twice {
                 // "the exclusive end positions followed by the inclusive start

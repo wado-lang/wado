@@ -2367,8 +2367,21 @@ fn lower_scan_repeat(
         && !optional_entry_decided_by_one_token(&rep.element, &outer_follow, follow_is_exact, &mut ctx)
         && optional_takes_shapes(&inner, element_has_field(&rep.element), &mut ctx)
         && let Group(g) = &inner {
-        let plain = lower_scan_plain_repeat(&rep, &mut ctx, &outer_follow, follow_arg, gate_caller_follow, &outer_suffix);
-        return lower_scan_optional_lookahead_group(&g.alternatives[0], &mut ctx, plain, gate_caller_follow, &outer_suffix);
+        let plain = lower_scan_plain_repeat(
+            &rep,
+            &mut ctx,
+            &outer_follow,
+            follow_arg,
+            gate_caller_follow,
+            &outer_suffix,
+        );
+        return lower_scan_optional_lookahead_group(
+            &g.alternatives[0],
+            &mut ctx,
+            plain,
+            gate_caller_follow,
+            &outer_suffix,
+        );
     }
     return ScanElement::Repeat(lower_scan_plain_repeat(
         &rep,
@@ -3302,7 +3315,14 @@ fn lower_group_op<S: AsStrSlice>(
             return lower_token_only_group(&alts, &mut name_counts, &mut ctx);
         },
         _::SimpleCst => {
-            let op = lower_simple_cst_group(&alts, &mut name_counts, &mut ctx, &outer_follow, follow_is_exact, &outer_suffix);
+            let op = lower_simple_cst_group(
+                &alts,
+                &mut name_counts,
+                &mut ctx,
+                &outer_follow,
+                follow_is_exact,
+                &outer_suffix,
+            );
             return with_group_atn_site(op, &g, &mut ctx);
         },
         _::General => {
@@ -3981,10 +4001,22 @@ fn lower_repeat_op<S: AsStrSlice>(
                 rule: rule_name.to_string(),
                 site: DiagnosticSite::Optional(outer_field),
             };
-            opt_specialised = if optional_entry_decided_by_one_token(&rep.element, &outer_follow, follow_is_exact, &mut ctx) {
+            opt_specialised = if optional_entry_decided_by_one_token(
+                &rep.element,
+                &outer_follow,
+                follow_is_exact,
+                &mut ctx,
+            ) {
                 try_optional_k_token_lookahead(&body_elem, &mut ctx);
             } else {
-                pick_optional_specialised(&body_elem, body_has_field, &owner, gate_caller_follow, &inner_suffix, &mut ctx);
+                pick_optional_specialised(
+                    &body_elem,
+                    body_has_field,
+                    &owner,
+                    gate_caller_follow,
+                    &inner_suffix,
+                    &mut ctx,
+                );
             };
         }
     }
@@ -4654,7 +4686,14 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
     } else if contested {
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
-    let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, &alt_elements, index, &outer_suffix, &mut ctx);
+    let [exit, after_iteration] = repeat_continuations(
+        kind,
+        gate_caller_follow,
+        &alt_elements,
+        index,
+        &outer_suffix,
+        &mut ctx,
+    );
     let continuation_elements = continuation_elements_of(&alt_elements, &outer_suffix, index, &ctx);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,

@@ -320,7 +320,11 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
         if flattens {
             decomposed.extent_is([0, 0], &Poly::constant(1))?;
         }
-        positions = counted_from(&mut body, &single(&mut decomposed, &mut body, 2)?, &body.extents(&given, 1, Option::Some(2)));
+        positions = counted_from(&mut body, &single(&mut decomposed, &mut body, 2)?, &body.extents(
+            &given,
+            1,
+            Option::Some(2),
+        ));
     }
 
     body.computes_in(ElementKind::F32);

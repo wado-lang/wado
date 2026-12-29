@@ -652,10 +652,14 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 );
                 w.blank();
 
-                reader("token_text", token, "String", api).emit(&mut w, &mut |w| w.line("return self.tokens.token_text(i);"));
+                reader("token_text", token, "String", api).emit(&mut w, &mut |w| w.line(
+                    "return self.tokens.token_text(i);",
+                ));
                 w.blank();
 
-                reader("token_kind", token, "TokenKind", api).emit(&mut w, &mut |w| w.line("return self.tokens.kind_at(i);"));
+                reader("token_kind", token, "TokenKind", api).emit(&mut w, &mut |w| w.line(
+                    "return self.tokens.kind_at(i);",
+                ));
                 w.blank();
 
                 // `$X.int` mirrors ANTLR's `Integer.parseInt`: a 32-bit value, so
@@ -694,7 +698,10 @@ internal fn gen_parser_struct<S: AsStrSlice>(
 
                 // Byte offset where token `i` begins — backs `$text` (span from the
                 // rule's first token) and `$start`-derived spans.
-                reader("token_start", token, "i32", api).emit(&mut w, &mut |w| w.line("return self.tokens.start_at(i);"));
+                reader("token_start", token, "i32", api).emit(
+                    &mut w,
+                    &mut |w| w.line("return self.tokens.start_at(i);"),
+                );
                 w.blank();
 
                 // `_input.LT(k)` — the stream index of ANTLR's `LT(k)`: `LT(1)` is the

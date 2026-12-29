@@ -52,7 +52,9 @@ impl OperatorCase for CategoryMapperDefaultCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = CategoryMapperDefaultGraph::Model::new(CategoryMapperDefaultGraph::Params::embedded(&mut backend));
+        let mut model = CategoryMapperDefaultGraph::Model::new(CategoryMapperDefaultGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(CategoryMapperDefaultGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -80,7 +82,9 @@ impl OperatorCase for CategoryMapperRepeatedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = CategoryMapperRepeatedGraph::Model::new(CategoryMapperRepeatedGraph::Params::embedded(&mut backend));
+        let mut model = CategoryMapperRepeatedGraph::Model::new(CategoryMapperRepeatedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(CategoryMapperRepeatedGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -164,7 +168,9 @@ impl OperatorCase for LabelEncoderTextsFloatCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LabelEncoderTextsFloatGraph::Model::new(LabelEncoderTextsFloatGraph::Params::embedded(&mut backend));
+        let mut model = LabelEncoderTextsFloatGraph::Model::new(LabelEncoderTextsFloatGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LabelEncoderTextsFloatGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -308,7 +314,9 @@ impl OperatorCase for LabelEncoderRespelledCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LabelEncoderRespelledGraph::Model::new(LabelEncoderRespelledGraph::Params::embedded(&mut backend));
+        let mut model = LabelEncoderRespelledGraph::Model::new(LabelEncoderRespelledGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(LabelEncoderRespelledGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -424,7 +432,9 @@ impl OperatorCase for LinearClassifierTextsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearClassifierTextsGraph::Model::new(LinearClassifierTextsGraph::Params::embedded(&mut backend));
+        let mut model = LinearClassifierTextsGraph::Model::new(LinearClassifierTextsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(LinearClassifierTextsGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -481,7 +491,12 @@ impl OperatorCase for StringConcatScalarCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = StringConcatScalarGraph::Model::new(StringConcatScalarGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringConcatScalarGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+        return Computed::ints(StringConcatScalarGraph::compute(
+            &mut backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -509,7 +524,12 @@ impl OperatorCase for StringConcatEmptyCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = StringConcatEmptyGraph::Model::new(StringConcatEmptyGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringConcatEmptyGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+        return Computed::ints(StringConcatEmptyGraph::compute(
+            &mut backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -537,7 +557,9 @@ impl OperatorCase for StringConcatRowsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = StringConcatRowsGraph::Model::new(StringConcatRowsGraph::Params::embedded(&mut backend));
-        return Computed::ints(StringConcatRowsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+        return Computed::ints(
+            StringConcatRowsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -564,7 +586,9 @@ impl OperatorCase for StringConcatStretchedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringConcatStretchedGraph::Model::new(StringConcatStretchedGraph::Params::embedded(&mut backend));
+        let mut model = StringConcatStretchedGraph::Model::new(StringConcatStretchedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(
             StringConcatStretchedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model),
         );
@@ -906,7 +930,9 @@ impl OperatorCase for RegexFullMatchBracketCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = RegexFullMatchBracketGraph::Model::new(RegexFullMatchBracketGraph::Params::embedded(&mut backend));
+        let mut model = RegexFullMatchBracketGraph::Model::new(RegexFullMatchBracketGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(RegexFullMatchBracketGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -934,7 +960,9 @@ impl OperatorCase for RegexFullMatchLettersCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = RegexFullMatchLettersGraph::Model::new(RegexFullMatchLettersGraph::Params::embedded(&mut backend));
+        let mut model = RegexFullMatchLettersGraph::Model::new(RegexFullMatchLettersGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(RegexFullMatchLettersGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1046,7 +1074,9 @@ impl OperatorCase for StringNormalizerUpperCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringNormalizerUpperGraph::Model::new(StringNormalizerUpperGraph::Params::embedded(&mut backend));
+        let mut model = StringNormalizerUpperGraph::Model::new(StringNormalizerUpperGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(StringNormalizerUpperGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1306,7 +1336,9 @@ impl OperatorCase for StringSplitConsecutiveCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringSplitConsecutiveGraph::Model::new(StringSplitConsecutiveGraph::Params::embedded(&mut backend));
+        let mut model = StringSplitConsecutiveGraph::Model::new(StringSplitConsecutiveGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(StringSplitConsecutiveGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1392,7 +1424,9 @@ impl OperatorCase for StringSplitSpaceCountCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringSplitSpaceCountGraph::Model::new(StringSplitSpaceCountGraph::Params::embedded(&mut backend));
+        let mut model = StringSplitSpaceCountGraph::Model::new(StringSplitSpaceCountGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(StringSplitSpaceCountGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1622,7 +1656,9 @@ impl OperatorCase for StringSplitScalarCountCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringSplitScalarCountGraph::Model::new(StringSplitScalarCountGraph::Params::embedded(&mut backend));
+        let mut model = StringSplitScalarCountGraph::Model::new(StringSplitScalarCountGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(StringSplitScalarCountGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1734,7 +1770,9 @@ impl OperatorCase for StringSplitWhitespaceCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = StringSplitWhitespaceGraph::Model::new(StringSplitWhitespaceGraph::Params::embedded(&mut backend));
+        let mut model = StringSplitWhitespaceGraph::Model::new(StringSplitWhitespaceGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(StringSplitWhitespaceGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -2304,7 +2342,9 @@ impl OperatorCase for TfIdfVectorizerTriplesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TfIdfVectorizerTriplesGraph::Model::new(TfIdfVectorizerTriplesGraph::Params::embedded(&mut backend));
+        let mut model = TfIdfVectorizerTriplesGraph::Model::new(TfIdfVectorizerTriplesGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TfIdfVectorizerTriplesGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 

@@ -358,9 +358,7 @@ fn summed<affine G: Graph>(
             let total = typed::<G, f32, [Picked, Hidden]>(&g, &state[0]);
             let run: G::Tensor<i64, [One]> = g.reshape(&at, [1]);
             let more = added(&mut g, &run);
-            return [
-                Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &more))),
-            ];
+            return [Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(&g.binary(Binary::Add, &total, &more)))];
         },
     );
     return typed::<G, f32, [Picked, Hidden]>(&g, &last[0]);

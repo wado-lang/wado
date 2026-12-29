@@ -392,7 +392,14 @@ fn triaged(
 ) -> Reviewed with (Client, MonotonicClock) {
     let mut usage = Usage {};
     let system = `${ROLE}\n${TRIAGE}\n${KEEP}`;
-    return match ask_json::<Answer>(&mut credential, model, system, change.triaged_from(&candidates), 32_000, &mut usage) {
+    return match ask_json::<Answer>(
+        &mut credential,
+        model,
+        system,
+        change.triaged_from(&candidates),
+        32_000,
+        &mut usage,
+    ) {
         Ok(a) => Reviewed {
             turns: 1,
             candidates: a.findings(),

@@ -559,7 +559,7 @@ trait Doubled with () {
 
 impl<N: ReflectNewtype<Base = B>, B: Add<Output = B>> Doubled for N {
     fn doubled(&self) -> N {
-        let base = *self as B;
+        let base = self as B;
         return (base + base) as N;
     }
 }
@@ -620,11 +620,11 @@ trait Show with () {
 }
 
 impl Show for i32 {
-    fn show(&self) -> String { return `${*self}`; }
+    fn show(&self) -> String { return `${self}`; }
 }
 
 impl Show for String {
-    fn show(&self) -> String { return *self; }
+    fn show(&self) -> String { return self; }
 }
 
 impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Show> Show for T {
@@ -662,7 +662,7 @@ and a flags bit carry no payload, so their derivation binds `Members` instead:
 impl<T: ReflectEnum<Members = [..M]>, ..M> CaseName for T {
     fn case_name(&self) -> String {
         for let c of ReflectEnum::<T>::members() {
-            if c.holds(self) {
+            if c.holds(&self) {
                 return c.name();
             }
         }
@@ -782,7 +782,7 @@ nor the pack, since both follow from the argument:
 fn set_members<L: ReflectFlags<Members = [..M]>, ..M>(v: &L) -> String {
     let mut out = "";
     for let b of ReflectFlags::<L>::members() {
-        if b.is_set(v) {
+        if b.is_set(&v) {
             out.push_str(b.name());
         }
     }

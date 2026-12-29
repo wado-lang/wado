@@ -1512,69 +1512,37 @@ impl AtnPredictor {
         return read;
     }
 
-    internal fn predict<effect E>(
-        &mut self,
-        known: i32,
+    internal fn query(&self, met: List<i32>, own: List<i32>, known: i32 = -1) -> AtnQuery
+        contract self.stack.len() >= self.floor, "a scan returns before its caller pops the frames below its floor"
+    {
+        return AtnQuery {
+            preds: AtnPreds { met, own, failed: [] },
+            floor: self.floor,
+            verdict: [known, true],
+            settled: known >= 0,
+        };
+    }
+
+    internal fn question(
+        &self,
+        query: &mut AtnQuery,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<TokenKind>,
         pos: i32,
         eof: TokenKind,
         min_prec: i32,
-        met: &List<i32>,
-        own: &List<i32>,
-        ask: &mut fn(i32) -> bool with E,
-    ) -> i32 with E {
-        if known >= 0 {
-            return known;
-        }
-        let [alt, reach] = self.predict_reaching(&sim, decision, &tokens, pos, eof, min_prec, &met, &own, &mut ask);
-        self.read_down_to(reach);
-        return alt;
+    ) -> Option<i32> {
+        return query.next(&mut ATN_DFA, self.stream, &sim, decision, &self.stack, &tokens, pos, eof, min_prec);
+    }
+
+    internal fn picked(&mut self, query: &AtnQuery) -> i32 {
+        self.read_down_to(query.floor);
+        return query.verdict.0;
     }
 
     internal fn read_down_to(&mut self, depth: i32) {
         self.reach = i32::min(self.reach, depth);
-    }
-
-    fn predict_reaching<effect E>(
-        &mut self,
-        sim: &AtnSim,
-        decision: i32,
-        tokens: &Array<TokenKind>,
-        pos: i32,
-        eof: TokenKind,
-        min_prec: i32,
-        met: &List<i32>,
-        own: &List<i32>,
-        ask: &mut fn(i32) -> bool with E,
-    ) -> [i32, i32] with E
-        contract self.stack.len() >= self.floor, "a scan returns before its caller pops the frames below its floor"
-    {
-        let mut preds = AtnPreds { met: met, own: own, failed: [] };
-        let mut asked: List<i32> = [];
-        let mut floor = self.floor;
-        loop {
-            let [alt, _] = atn_predict_above(
-                &mut ATN_DFA,
-                self.stream,
-                &sim,
-                decision,
-                &self.stack,
-                floor,
-                &tokens,
-                pos,
-                eof,
-                min_prec,
-                &mut preds,
-                &mut asked,
-                &mut ask,
-            );
-            if floor == 0 || alt != ATN_READS_HIDDEN {
-                return [alt, floor];
-            }
-            floor = 0;
-        }
     }
 
     fn ask(&mut self, decision: i32, pos: i32, min_prec: i32, depth: i32) -> i32 {
@@ -1598,6 +1566,80 @@ impl AtnPredictor {
         if self.questions.intern(from) == self.verdict_alt.len() {
             self.verdict_alt.push(alt);
             self.verdict_reach.push(reach);
+        }
+    }
+}
+
+internal struct AtnQuery {
+    preds: AtnPreds,
+    floor: i32 = 0,
+    known_failed: i32 = -1,
+    asked: List<i32> = [],
+    held: List<i32> = [],
+    read: i32 = 0,
+    settled: bool = false,
+    internal verdict: [i32, bool] = [-1, false],
+}
+
+impl AtnQuery {
+    internal fn whole(met: List<i32>, own: List<i32>) -> AtnQuery {
+        return AtnQuery { preds: AtnPreds { met, own, failed: [] } };
+    }
+
+    fn next(
+        &mut self,
+        dfa: &mut AtnDfa,
+        stream: i32,
+        sim: &AtnSim,
+        decision: i32,
+        rule_stack: &List<i32>,
+        tokens: &Array<TokenKind>,
+        pos: i32,
+        eof: TokenKind,
+        min_prec: i32,
+    ) -> Option<i32> {
+        while !self.settled {
+            while self.read < self.held.len() {
+                let label = self.held[self.read];
+                self.read += 1;
+                if !self.asked.contains(&label) {
+                    self.asked.push(label);
+                    return Some(label);
+                }
+            }
+            if self.preds.failed.len() == self.known_failed {
+                if self.floor == 0 || self.verdict.0 != ATN_READS_HIDDEN {
+                    self.settled = true;
+                    return null;
+                }
+                self.floor = 0;
+            }
+            self.preds.failed.sort();
+            self.known_failed = self.preds.failed.len();
+            self.held = [];
+            self.read = 0;
+            self.verdict = atn_walk(
+                &mut dfa,
+                stream,
+                &sim,
+                decision,
+                &rule_stack,
+                self.floor,
+                &tokens,
+                pos,
+                eof,
+                min_prec,
+                &self.preds,
+                &mut self.held,
+            );
+            self.held.sort();
+        }
+        return null;
+    }
+
+    internal fn answer(&mut self, label: i32, holds: bool) {
+        if !holds {
+            self.preds.failed.push(label);
         }
     }
 }
@@ -3245,19 +3287,12 @@ internal fn atn_predict_once(
         atn.read_down_to(atn.verdict_reach[v]);
         return atn.verdict_alt[v];
     }
-    let [alt, reach] = atn.predict_reaching(
-        &sim,
-        decision,
-        &tokens,
-        pos,
-        eof,
-        min_prec,
-        &ATN_NO_PREDS.met,
-        &ATN_NO_PREDS.own,
-        &mut atn_unasked,
-    );
-    atn.read_down_to(reach);
-    atn.record_verdict(decision, pos, min_prec, depth, alt, reach);
+    let mut query = atn.query([], []);
+    let null = atn.question(&mut query, &sim, decision, &tokens, pos, eof, min_prec) else {
+        unreachable();
+    };
+    let alt = atn.picked(&query);
+    atn.record_verdict(decision, pos, min_prec, depth, alt, query.floor);
     return alt;
 }
 
@@ -3274,74 +3309,24 @@ internal fn atn_predict_with_stack(
     ask: &mut fn(i32) -> bool = &mut atn_unasked,
 ) -> i32 {
     let mut dfa = AtnDfa::new();
-    let mut preds = AtnPreds { met: met, own: own, failed: [] };
-    return atn_predict_above(
+    let mut query = AtnQuery::whole(met, own);
+    while let Some(label) = query.next(
         &mut dfa,
         ATN_NO_STREAM,
         &sim,
         decision,
         &rule_stack,
-        0,
         &tokens,
         start_pos,
         eof,
         min_prec,
-        &mut preds,
-        &mut [],
-        &mut ask,
-    ).0;
-}
-
-fn atn_predict_above<effect E>(
-    dfa: &mut AtnDfa,
-    stream: i32,
-    sim: &AtnSim,
-    decision: i32,
-    rule_stack: &List<i32>,
-    floor: i32,
-    tokens: &Array<TokenKind>,
-    start_pos: i32,
-    eof: TokenKind,
-    min_prec: i32,
-    preds: &mut AtnPreds,
-    asked: &mut List<i32>,
-    ask: &mut fn(i32) -> bool with E,
-) -> [i32, bool] with E {
-    loop {
-        let mut held: List<i32> = [];
-        let verdict = atn_walk(
-            &mut dfa,
-            stream,
-            &sim,
-            decision,
-            &rule_stack,
-            floor,
-            &tokens,
-            start_pos,
-            eof,
-            min_prec,
-            &preds,
-            &mut held,
-        );
-        held.sort();
-        let known_failed = preds.failed.len();
-        for let label of held {
-            if asked.contains(&label) {
-                continue;
-            }
-            asked.push(label);
-            if !ask(label) {
-                preds.failed.push(label);
-            }
-        }
-        if preds.failed.len() == known_failed {
-            return verdict;
-        }
-        preds.failed.sort();
+    ) {
+        query.answer(label, ask(label));
     }
+    return query.verdict.0;
 }
 
-fn atn_predict_walk<effect E>(
+fn atn_predict_walk(
     sim: &AtnSim,
     decision: i32,
     atn: &AtnPredictor,
@@ -3349,26 +3334,14 @@ fn atn_predict_walk<effect E>(
     start_pos: i32,
     eof: TokenKind,
     min_prec: i32,
-    met: &List<i32>,
-    own: &List<i32>,
-    ask: &mut fn(i32) -> bool with E,
-) -> [i32, bool] with E {
-    let mut preds = AtnPreds { met: met, own: own, failed: [] };
-    return atn_predict_above(
-        &mut ATN_DFA,
-        atn.stream,
-        &sim,
-        decision,
-        &atn.stack,
-        0,
-        &tokens,
-        start_pos,
-        eof,
-        min_prec,
-        &mut preds,
-        &mut [],
-        &mut ask,
-    );
+    met: List<i32> = [],
+    own: List<i32> = [],
+) -> [i32, bool] {
+    let mut query = AtnQuery::whole(met, own);
+    while let Some(label) = atn.question(&mut query, &sim, decision, &tokens, start_pos, eof, min_prec) {
+        query.answer(label, true);
+    }
+    return query.verdict;
 }
 
 fn atn_walk(
@@ -11004,14 +10977,9 @@ fn _parse_parse(p: &mut Parser, follow: i64 = 0) {
     p.close_rule(NodeKind::parse, "parse");
 }
 
-fn _parse_error__inner(p: &mut Parser) {
-    p.expect(TokenKind::UNEXPECTED_CHAR, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_error(p: &mut Parser) {
     if !p.open_rule(NodeKind::error) { return; }
-    _parse_error__inner(&mut p);
+    p.expect(TokenKind::UNEXPECTED_CHAR, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::error, "error");
 }
 
@@ -18130,14 +18098,9 @@ fn _parse_update_stmt_limited(p: &mut Parser, follow: i64 = 0) {
     p.close_rule(NodeKind::update_stmt_limited, "update_stmt_limited");
 }
 
-fn _parse_vacuum_stmt__inner(p: &mut Parser) {
-    p.expect(TokenKind::K_VACUUM, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_vacuum_stmt(p: &mut Parser) {
     if !p.open_rule(NodeKind::vacuum_stmt) { return; }
-    _parse_vacuum_stmt__inner(&mut p);
+    p.expect(TokenKind::K_VACUUM, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::vacuum_stmt, "vacuum_stmt");
 }
 
@@ -18549,13 +18512,6 @@ fn _parse_conflict_clause(p: &mut Parser, follow: i64 = 0) {
     if !p.open_rule(NodeKind::conflict_clause) { return; }
     _parse_conflict_clause__inner(&mut p, follow);
     p.close_rule(NodeKind::conflict_clause, "conflict_clause");
-}
-
-fn _parse_expr__inner_alt_0(p: &mut Parser, min_prec: i32, follow: i64 = 0) {
-    p.site = 195;
-    p.atn_ret_pending = 1739;
-    _parse_literal_value(&mut p);
-    return;
 }
 
 fn scan_expr__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, min_prec: i32, follow: i64 = 0) -> i32 {
@@ -19107,13 +19063,6 @@ fn scan_expr__alt_22(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
     return pos;
 }
 
-fn _parse_expr__inner_alt_23(p: &mut Parser, min_prec: i32, follow: i64 = 0) {
-    p.site = 245;
-    p.atn_ret_pending = 1856;
-    _parse_raise_function(&mut p);
-    return;
-}
-
 fn scan_expr__alt_23(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, min_prec: i32, follow: i64 = 0) -> i32 {
     return scan_raise_function(&tokens, pos, &mut atn, &group_ends, &mut memo);
 }
@@ -19260,7 +19209,9 @@ fn _parse_expr__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
                 return;
             }
             if _atn_alt == 9 {
-                return _parse_expr__inner_alt_23(&mut p, min_prec, follow);
+                p.site = 245;
+                p.atn_ret_pending = 1856;
+                return _parse_raise_function(&mut p);
             }
             if _atn_alt == 4 {
                 return _parse_expr__inner_alt_13(&mut p, min_prec, follow);
@@ -19345,7 +19296,9 @@ fn _parse_expr__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
         } else if _kind_set_31(kind) {
             return _parse_expr__inner_alt_3(&mut p, min_prec, follow);
         } else if _kind_set_32(kind) {
-            return _parse_expr__inner_alt_0(&mut p, min_prec, follow);
+            p.site = 195;
+            p.atn_ret_pending = 1739;
+            return _parse_literal_value(&mut p);
         } else if _kind_set_33(kind) {
             let _atn_alt = atn_verified(168, 2, &p.atn, &p.kinds, p.pos, min_prec, atn_decide_168(&mut p.atn, &p.kinds, &p.group_ends, p.pos, min_prec));
             if _atn_alt >= 0 && !p.recovering && !p.speculating {
@@ -19374,7 +19327,9 @@ fn _parse_expr__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
                 return;
             }
             if _atn_alt == 0 {
-                return _parse_expr__inner_alt_0(&mut p, min_prec, follow);
+                p.site = 195;
+                p.atn_ret_pending = 1739;
+                return _parse_literal_value(&mut p);
             }
             if _atn_alt == 4 {
                 return _parse_expr__inner_alt_13(&mut p, min_prec, follow);
@@ -22794,22 +22749,10 @@ fn _parse_unary_operator(p: &mut Parser) {
     p.close_rule(NodeKind::unary_operator, "unary_operator");
 }
 
-fn _parse_error_message__inner(p: &mut Parser) {
-    p.expect(TokenKind::STRING_LITERAL, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_error_message(p: &mut Parser) {
     if !p.open_rule(NodeKind::error_message) { return; }
-    _parse_error_message__inner(&mut p);
+    p.expect(TokenKind::STRING_LITERAL, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::error_message, "error_message");
-}
-
-fn _parse_module_argument__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
-    p.site = 311;
-    p.atn_ret_pending = 2632;
-    _parse_expr(&mut p, follow);
-    return;
 }
 
 fn scan_module_argument__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
@@ -22819,13 +22762,6 @@ fn scan_module_argument__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut At
     atn.stack.pop();
     if pos < 0 { return -1; }
     return pos;
-}
-
-fn _parse_module_argument__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
-    p.site = 312;
-    p.atn_ret_pending = 2634;
-    _parse_column_def(&mut p, follow);
-    return;
 }
 
 fn scan_module_argument__alt_1(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
@@ -22864,11 +22800,17 @@ fn _parse_module_argument__inner(p: &mut Parser, follow: i64 = 0) {
                 return;
             }
             if _atn_alt == 0 {
-                return _parse_module_argument__inner_alt_0(&mut p, follow);
+                p.site = 311;
+                p.atn_ret_pending = 2632;
+                return _parse_expr(&mut p, follow);
             }
-            return _parse_module_argument__inner_alt_1(&mut p, follow);
+            p.site = 312;
+            p.atn_ret_pending = 2634;
+            return _parse_column_def(&mut p, follow);
         } else if _kind_set_48(kind) {
-            return _parse_module_argument__inner_alt_0(&mut p, follow);
+            p.site = 311;
+            p.atn_ret_pending = 2632;
+            return _parse_expr(&mut p, follow);
         }
     }
     p.no_viable(
@@ -22927,224 +22869,139 @@ fn _parse_keyword(p: &mut Parser) {
     p.close_rule(NodeKind::keyword, "keyword");
 }
 
-fn _parse_name__inner(p: &mut Parser) {
+fn _parse_name(p: &mut Parser) {
+    if !p.open_rule(NodeKind::name) { return; }
     p.site = 313;
     p.atn_ret_pending = 2646;
     _parse_any_name(&mut p);
-    return;
-}
-
-fn _parse_name(p: &mut Parser) {
-    if !p.open_rule(NodeKind::name) { return; }
-    _parse_name__inner(&mut p);
     p.close_rule(NodeKind::name, "name");
-}
-
-fn _parse_function_name__inner(p: &mut Parser) {
-    p.site = 314;
-    p.atn_ret_pending = 2650;
-    _parse_any_name(&mut p);
-    return;
 }
 
 fn _parse_function_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::function_name) { return; }
-    _parse_function_name__inner(&mut p);
-    p.close_rule(NodeKind::function_name, "function_name");
-}
-
-fn _parse_database_name__inner(p: &mut Parser) {
-    p.site = 315;
-    p.atn_ret_pending = 2654;
+    p.site = 314;
+    p.atn_ret_pending = 2650;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::function_name, "function_name");
 }
 
 fn _parse_database_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::database_name) { return; }
-    _parse_database_name__inner(&mut p);
-    p.close_rule(NodeKind::database_name, "database_name");
-}
-
-fn _parse_schema_name__inner(p: &mut Parser) {
-    p.site = 316;
-    p.atn_ret_pending = 2658;
+    p.site = 315;
+    p.atn_ret_pending = 2654;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::database_name, "database_name");
 }
 
 fn _parse_schema_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::schema_name) { return; }
-    _parse_schema_name__inner(&mut p);
-    p.close_rule(NodeKind::schema_name, "schema_name");
-}
-
-fn _parse_table_function_name__inner(p: &mut Parser) {
-    p.site = 317;
-    p.atn_ret_pending = 2662;
+    p.site = 316;
+    p.atn_ret_pending = 2658;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::schema_name, "schema_name");
 }
 
 fn _parse_table_function_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::table_function_name) { return; }
-    _parse_table_function_name__inner(&mut p);
-    p.close_rule(NodeKind::table_function_name, "table_function_name");
-}
-
-fn _parse_table_name__inner(p: &mut Parser) {
-    p.site = 318;
-    p.atn_ret_pending = 2666;
+    p.site = 317;
+    p.atn_ret_pending = 2662;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::table_function_name, "table_function_name");
 }
 
 fn _parse_table_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::table_name) { return; }
-    _parse_table_name__inner(&mut p);
-    p.close_rule(NodeKind::table_name, "table_name");
-}
-
-fn _parse_table_or_index_name__inner(p: &mut Parser) {
-    p.site = 319;
-    p.atn_ret_pending = 2670;
+    p.site = 318;
+    p.atn_ret_pending = 2666;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::table_name, "table_name");
 }
 
 fn _parse_table_or_index_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::table_or_index_name) { return; }
-    _parse_table_or_index_name__inner(&mut p);
-    p.close_rule(NodeKind::table_or_index_name, "table_or_index_name");
-}
-
-fn _parse_new_table_name__inner(p: &mut Parser) {
-    p.site = 320;
-    p.atn_ret_pending = 2674;
+    p.site = 319;
+    p.atn_ret_pending = 2670;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::table_or_index_name, "table_or_index_name");
 }
 
 fn _parse_new_table_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::new_table_name) { return; }
-    _parse_new_table_name__inner(&mut p);
-    p.close_rule(NodeKind::new_table_name, "new_table_name");
-}
-
-fn _parse_column_name__inner(p: &mut Parser) {
-    p.site = 321;
-    p.atn_ret_pending = 2678;
+    p.site = 320;
+    p.atn_ret_pending = 2674;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::new_table_name, "new_table_name");
 }
 
 fn _parse_column_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::column_name) { return; }
-    _parse_column_name__inner(&mut p);
-    p.close_rule(NodeKind::column_name, "column_name");
-}
-
-fn _parse_collation_name__inner(p: &mut Parser) {
-    p.site = 322;
-    p.atn_ret_pending = 2682;
+    p.site = 321;
+    p.atn_ret_pending = 2678;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::column_name, "column_name");
 }
 
 fn _parse_collation_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::collation_name) { return; }
-    _parse_collation_name__inner(&mut p);
-    p.close_rule(NodeKind::collation_name, "collation_name");
-}
-
-fn _parse_foreign_table__inner(p: &mut Parser) {
-    p.site = 323;
-    p.atn_ret_pending = 2686;
+    p.site = 322;
+    p.atn_ret_pending = 2682;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::collation_name, "collation_name");
 }
 
 fn _parse_foreign_table(p: &mut Parser) {
     if !p.open_rule(NodeKind::foreign_table) { return; }
-    _parse_foreign_table__inner(&mut p);
-    p.close_rule(NodeKind::foreign_table, "foreign_table");
-}
-
-fn _parse_index_name__inner(p: &mut Parser) {
-    p.site = 324;
-    p.atn_ret_pending = 2690;
+    p.site = 323;
+    p.atn_ret_pending = 2686;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::foreign_table, "foreign_table");
 }
 
 fn _parse_index_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::index_name) { return; }
-    _parse_index_name__inner(&mut p);
-    p.close_rule(NodeKind::index_name, "index_name");
-}
-
-fn _parse_trigger_name__inner(p: &mut Parser) {
-    p.site = 325;
-    p.atn_ret_pending = 2694;
+    p.site = 324;
+    p.atn_ret_pending = 2690;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::index_name, "index_name");
 }
 
 fn _parse_trigger_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::trigger_name) { return; }
-    _parse_trigger_name__inner(&mut p);
-    p.close_rule(NodeKind::trigger_name, "trigger_name");
-}
-
-fn _parse_view_name__inner(p: &mut Parser) {
-    p.site = 326;
-    p.atn_ret_pending = 2698;
+    p.site = 325;
+    p.atn_ret_pending = 2694;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::trigger_name, "trigger_name");
 }
 
 fn _parse_view_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::view_name) { return; }
-    _parse_view_name__inner(&mut p);
-    p.close_rule(NodeKind::view_name, "view_name");
-}
-
-fn _parse_module_name__inner(p: &mut Parser) {
-    p.site = 327;
-    p.atn_ret_pending = 2702;
+    p.site = 326;
+    p.atn_ret_pending = 2698;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::view_name, "view_name");
 }
 
 fn _parse_module_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::module_name) { return; }
-    _parse_module_name__inner(&mut p);
-    p.close_rule(NodeKind::module_name, "module_name");
-}
-
-fn _parse_pragma_name__inner(p: &mut Parser) {
-    p.site = 328;
-    p.atn_ret_pending = 2706;
+    p.site = 327;
+    p.atn_ret_pending = 2702;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::module_name, "module_name");
 }
 
 fn _parse_pragma_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::pragma_name) { return; }
-    _parse_pragma_name__inner(&mut p);
-    p.close_rule(NodeKind::pragma_name, "pragma_name");
-}
-
-fn _parse_savepoint_name__inner(p: &mut Parser) {
-    p.site = 329;
-    p.atn_ret_pending = 2710;
+    p.site = 328;
+    p.atn_ret_pending = 2706;
     _parse_any_name(&mut p);
-    return;
+    p.close_rule(NodeKind::pragma_name, "pragma_name");
 }
 
 fn _parse_savepoint_name(p: &mut Parser) {
     if !p.open_rule(NodeKind::savepoint_name) { return; }
-    _parse_savepoint_name__inner(&mut p);
+    p.site = 329;
+    p.atn_ret_pending = 2710;
+    _parse_any_name(&mut p);
     p.close_rule(NodeKind::savepoint_name, "savepoint_name");
 }
 
@@ -23176,16 +23033,11 @@ fn _parse_table_alias(p: &mut Parser) {
     p.close_rule(NodeKind::table_alias, "table_alias");
 }
 
-fn _parse_transaction_name__inner(p: &mut Parser) {
+fn _parse_transaction_name(p: &mut Parser) {
+    if !p.open_rule(NodeKind::transaction_name) { return; }
     p.site = 331;
     p.atn_ret_pending = 2726;
     _parse_any_name(&mut p);
-    return;
-}
-
-fn _parse_transaction_name(p: &mut Parser) {
-    if !p.open_rule(NodeKind::transaction_name) { return; }
-    _parse_transaction_name__inner(&mut p);
     p.close_rule(NodeKind::transaction_name, "transaction_name");
 }
 
@@ -112803,7 +112655,7 @@ fn atn_verify_end(diagnostics: &List<Diagnostic>, outer: Option<[i32, i32, i32, 
 }
 
 fn atn_verified(decision: i32, picker: i32, atn: &AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32, alt: i32) -> i32 {
-    return atn_verified_against(decision, picker, pos, atn_predict_walk(&ATN_SIM, decision, &atn, &tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, &mut atn_unasked), alt);
+    return atn_verified_against(decision, picker, pos, atn_predict_walk(&ATN_SIM, decision, &atn, &tokens, pos, TokenKind::EOF, min_prec), alt);
 }
 
 fn atn_verified_against(decision: i32, picker: i32, pos: i32, verdict: [i32, bool], alt: i32) -> i32 {

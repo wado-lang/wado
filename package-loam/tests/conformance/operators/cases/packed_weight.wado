@@ -1856,7 +1856,9 @@ impl OperatorCase for PackedProjectionQueryCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PackedProjectionQueryGraph::Model::new(PackedProjectionQueryGraph::Params::embedded(&mut backend));
+        let mut model = PackedProjectionQueryGraph::Model::new(PackedProjectionQueryGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(PackedProjectionQueryGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1868,9 +1870,11 @@ impl OperatorCase for PackedProjectionQueryCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PackedProjectionQueryGraph::Params::embedded(&mut cpu);
-        let output = PackedProjectionQueryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &params);
+        let output = PackedProjectionQueryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2056,7 +2060,12 @@ impl OperatorCase for MoEPackedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoEPackedGraph::Params::embedded(&mut cpu);
-        let output = MoEPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoEPackedGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2121,7 +2130,12 @@ impl OperatorCase for MoEPackedGivenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MoEPackedGivenGraph::Model::new(MoEPackedGivenGraph::Params::embedded(&mut backend));
-        return Computed::floats(MoEPackedGivenGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(MoEPackedGivenGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

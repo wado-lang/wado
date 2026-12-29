@@ -252,7 +252,9 @@ impl OperatorCase for SplitToSequenceUnsizedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SplitToSequenceUnsizedGraph::Model::new(SplitToSequenceUnsizedGraph::Params::embedded(&mut backend));
+        let mut model = SplitToSequenceUnsizedGraph::Model::new(SplitToSequenceUnsizedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SplitToSequenceUnsizedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -318,7 +320,9 @@ impl OperatorCase for SplitToSequenceDroppedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SplitToSequenceDroppedGraph::Model::new(SplitToSequenceDroppedGraph::Params::embedded(&mut backend));
+        let mut model = SplitToSequenceDroppedGraph::Model::new(SplitToSequenceDroppedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SplitToSequenceDroppedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -387,7 +391,12 @@ impl OperatorCase for SequenceAtBackCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceAtBackGraph::Model::new(SequenceAtBackGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceAtBackGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SequenceAtBackGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -445,9 +454,15 @@ impl OperatorCase for SequenceAtRunCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceAtRunGraph::Model::new(SequenceAtRunGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceAtRunGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(SequenceAtRunGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -475,7 +490,12 @@ impl OperatorCase for SequenceLengthCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceLengthGraph::Model::new(SequenceLengthGraph::Params::embedded(&mut backend));
-        return Computed::ints(SequenceLengthGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::ints(SequenceLengthGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -536,7 +556,12 @@ impl OperatorCase for SequenceInsertCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceInsertGraph::Model::new(SequenceInsertGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceInsertGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SequenceInsertGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -663,7 +688,12 @@ impl OperatorCase for SequenceEraseCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceEraseGraph::Model::new(SequenceEraseGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEraseGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SequenceEraseGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -757,7 +787,12 @@ impl OperatorCase for SequenceEmptyCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceEmptyGraph::Model::new(SequenceEmptyGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceEmptyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SequenceEmptyGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -878,7 +913,9 @@ impl OperatorCase for ConcatFromSequenceLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ConcatFromSequenceLastGraph::Model::new(ConcatFromSequenceLastGraph::Params::embedded(&mut backend));
+        let mut model = ConcatFromSequenceLastGraph::Model::new(ConcatFromSequenceLastGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ConcatFromSequenceLastGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -984,9 +1021,14 @@ impl OperatorCase for ConcatFromSequenceStackedLastCase {
         let mut model = ConcatFromSequenceStackedLastGraph::Model::new(
             ConcatFromSequenceStackedLastGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ConcatFromSequenceStackedLastGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &mut model));
+        return Computed::floats(ConcatFromSequenceStackedLastGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1049,7 +1091,12 @@ impl OperatorCase for SequenceMapCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceMapGraph::Model::new(SequenceMapGraph::Params::embedded(&mut backend));
-        return Computed::floats(SequenceMapGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SequenceMapGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1208,7 +1255,9 @@ impl OperatorCase for OptionalHasElementNoneCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = OptionalHasElementNoneGraph::Model::new(OptionalHasElementNoneGraph::Params::embedded(&mut backend));
+        let mut model = OptionalHasElementNoneGraph::Model::new(OptionalHasElementNoneGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(OptionalHasElementNoneGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1531,7 +1580,9 @@ impl OperatorCase for SequenceConstructInt32Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SequenceConstructInt32Graph::Model::new(SequenceConstructInt32Graph::Params::embedded(&mut backend));
+        let mut model = SequenceConstructInt32Graph::Model::new(SequenceConstructInt32Graph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(SequenceConstructInt32Graph::compute(
             &mut backend,
             &inputs.floats(0),

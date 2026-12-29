@@ -899,7 +899,7 @@ fn output_is_tree_print<S: AsStrSlice>(output: S) -> bool {
 /// marker normaliser when the descriptor's recovery consumes tokens.
 fn actual_expr<S: AsStrSlice>(inner: S, strip: bool) -> String {
     if strip {
-        return `strip_skip_markers(&${inner})`;
+        return `strip_skip_markers(${inner})`;
     }
     return inner.to_string();
 }
@@ -1298,8 +1298,8 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             triage_doc_line("stage_a"),
             "//",
             "// Stage A claim (c): the generated parser/lexer must report an error for [input].",
-            "//   - Parser-type: parse(&input) must return Err.",
-            "//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.",
+            "//   - Parser-type: parse(input) must return Err.",
+            "//   - Lexer-type:  tokenize(input) must produce at least one TokenKind::ERROR.",
         ],
         module: module,
         test_label: "stage_a_err",
@@ -1349,7 +1349,7 @@ fn emit_stage_a_tokens_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
         doc_lines: [
             triage_doc_line("stage_a"),
             "//",
-            "// Stage A claim (d): tokenize(&input) renders to the same ANTLR4-format",
+            "// Stage A claim (d): tokenize(input) renders to the same ANTLR4-format",
             "// dump as the descriptor's [output] block.",
         ],
         module: module,

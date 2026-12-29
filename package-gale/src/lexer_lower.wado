@@ -98,7 +98,14 @@ internal fn settle_lexer<S: AsStrSlice>(
     let executes_actions = lexer_grammar_executes_actions(&grammar);
     let keywords = collect_keyword_rules(&grammar.lexer_rules);
     let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, executes_actions);
-    let routes = lexer_rule_routes(&grammar.lexer_rules, &keywords, &lit_tokens, grammar_ci, &atn_class, &act_rule_names);
+    let routes = lexer_rule_routes(
+        &grammar.lexer_rules,
+        &keywords,
+        &lit_tokens,
+        grammar_ci,
+        &atn_class,
+        &act_rule_names,
+    );
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
     let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names, sc_name);
     let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, &members, &sc_ops, &mode_use);
@@ -1294,7 +1301,8 @@ fn lexer_repeat_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerR
     if !lexer_element_one_path(&rep.element, &all_rules) {
         return LexerRepeatEmit::PlainInnerChooses;
     }
-    if !predicate_follows && !lexer_repeat_can_eat_suffix(&rep.element, &lexer_alt_suffix(&alt, index), &all_rules, ci) {
+    if !predicate_follows
+        && !lexer_repeat_can_eat_suffix(&rep.element, &lexer_alt_suffix(&alt, index), &all_rules, ci) {
         return LexerRepeatEmit::PlainSuffixDisjoint;
     }
     return LexerRepeatEmit::LookaheadAware;
@@ -1396,7 +1404,8 @@ fn lexer_matcher_plans<S: AsStrSlice>(
     replayed: &List<String>,
     sc_name: S,
 ) -> LexerMatcherPlans {
-    let match_super = |rule: &LexerRule| !sc_name.is_empty() && lexer_rule_match_calls_super(&rule, &lexer_rules, sc_name);
+    let match_super = |rule: &LexerRule| !sc_name.is_empty()
+        && lexer_rule_match_calls_super(&rule, &lexer_rules, sc_name);
     let mut rules: List<Option<LexerMatcherFn>> = [];
     let mut replays: List<LexerReplayFn> = [];
     let mut keys: List<LexerFragmentKey> = [];
@@ -1909,7 +1918,13 @@ fn lexer_elem_leading_chars(
         _::AnyChar => any_leading_chars(),
         Not(not_inner) => {
             let inner_casing = if casing matches { _::Unknown } { Casing::Sensitive } else { casing };
-            let inner = lexer_elem_leading_chars(&not_inner.element, &all_rules, inner_casing, follow_refs, &mut visiting).expect(
+            let inner = lexer_elem_leading_chars(
+                &not_inner.element,
+                &all_rules,
+                inner_casing,
+                follow_refs,
+                &mut visiting,
+            ).expect(
                 "the g4 parser admits only a set under `~`, and a set has leading chars",
             );
             assert !inner.nullable, "a set under `~` consumes one char";
@@ -2103,7 +2118,8 @@ fn add_second_chars(
                 taken.push(LexerElement::Repeat(LexerRepeatElement { ..rep, kind: RepeatKind::Star }));
             }
             taken.extend(&rest);
-            let skipped = rep.kind matches { _::Plus } || add_second_chars(&rest, &all_rules, casing, &mut budget, &mut acc);
+            let skipped = rep.kind matches { _::Plus }
+                || add_second_chars(&rest, &all_rules, casing, &mut budget, &mut acc);
             skipped && add_second_chars(&taken, &all_rules, casing, &mut budget, &mut acc);
         },
     };
@@ -2632,7 +2648,9 @@ fn keyword_carrier_admits(
             return -1;
         }
         let rule = lexer_rules[carrier_indices[i]];
-        if carrier < 0 && rule.mode == 0 && lexer_rule_matches_keyword(&rule, &lexer_rules, &kw, KeywordReading::Proven) {
+        if carrier < 0
+            && rule.mode == 0
+            && lexer_rule_matches_keyword(&rule, &lexer_rules, &kw, KeywordReading::Proven) {
             carrier = i;
         }
     }

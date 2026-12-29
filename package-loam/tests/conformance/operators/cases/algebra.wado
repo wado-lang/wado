@@ -30,7 +30,12 @@ impl OperatorCase for EinsumCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumGraph::Params::embedded(&mut cpu);
-        let output = EinsumGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = EinsumGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -84,7 +89,9 @@ impl OperatorCase for EinsumImplicitProductCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EinsumImplicitProductGraph::Model::new(EinsumImplicitProductGraph::Params::embedded(&mut backend));
+        let mut model = EinsumImplicitProductGraph::Model::new(EinsumImplicitProductGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(EinsumImplicitProductGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -95,9 +102,11 @@ impl OperatorCase for EinsumImplicitProductCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumImplicitProductGraph::Params::embedded(&mut cpu);
-        let output = EinsumImplicitProductGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = EinsumImplicitProductGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -272,7 +281,12 @@ impl OperatorCase for EinsumBatchCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EinsumBatchGraph::Model::new(EinsumBatchGraph::Params::embedded(&mut backend));
-        return Computed::floats(EinsumBatchGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(EinsumBatchGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -307,7 +321,12 @@ impl OperatorCase for EinsumEllipsisCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EinsumEllipsisGraph::Model::new(EinsumEllipsisGraph::Params::embedded(&mut backend));
-        return Computed::floats(EinsumEllipsisGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(EinsumEllipsisGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -341,7 +360,9 @@ impl OperatorCase for EinsumEllipsisImplicitCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EinsumEllipsisImplicitGraph::Model::new(EinsumEllipsisImplicitGraph::Params::embedded(&mut backend));
+        let mut model = EinsumEllipsisImplicitGraph::Model::new(EinsumEllipsisImplicitGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(EinsumEllipsisImplicitGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -352,9 +373,11 @@ impl OperatorCase for EinsumEllipsisImplicitCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumEllipsisImplicitGraph::Params::embedded(&mut cpu);
-        let output = EinsumEllipsisImplicitGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = EinsumEllipsisImplicitGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -418,7 +441,12 @@ impl OperatorCase for EinsumSumEachCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EinsumSumEachGraph::Model::new(EinsumSumEachGraph::Params::embedded(&mut backend));
-        return Computed::floats(EinsumSumEachGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(EinsumSumEachGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -453,7 +481,12 @@ impl OperatorCase for EinsumOuterCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EinsumOuterGraph::Model::new(EinsumOuterGraph::Params::embedded(&mut backend));
-        return Computed::floats(EinsumOuterGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(EinsumOuterGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -493,7 +526,12 @@ impl OperatorCase for EinsumDotCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumDotGraph::Params::embedded(&mut cpu);
-        let output = EinsumDotGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = EinsumDotGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -598,9 +636,15 @@ impl OperatorCase for EinsumThreeCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EinsumThreeGraph::Model::new(EinsumThreeGraph::Params::embedded(&mut backend));
-        return Computed::floats(EinsumThreeGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(EinsumThreeGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -683,7 +727,12 @@ impl OperatorCase for EinsumI64Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumI64Graph::Params::embedded(&mut cpu);
-        let output = EinsumI64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(1)), &params);
+        let output = EinsumI64Graph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.ints(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -713,7 +762,12 @@ impl OperatorCase for EinsumF16Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumF16Graph::Params::embedded(&mut cpu);
-        let output = EinsumF16Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = EinsumF16Graph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -964,7 +1018,11 @@ impl OperatorCase for NegativeLogLikelihoodLossWeighedCase {
         let mut model = NegativeLogLikelihoodLossWeighedGraph::Model::new(
             NegativeLogLikelihoodLossWeighedGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(NegativeLogLikelihoodLossWeighedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(NegativeLogLikelihoodLossWeighedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1028,7 +1086,9 @@ impl OperatorCase for NegativeLogLikelihoodLossNoneCase {
         let mut model = NegativeLogLikelihoodLossNoneGraph::Model::new(
             NegativeLogLikelihoodLossNoneGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(NegativeLogLikelihoodLossNoneGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            NegativeLogLikelihoodLossNoneGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1060,7 +1120,11 @@ impl OperatorCase for NegativeLogLikelihoodLossIgnoringCase {
         let mut model = NegativeLogLikelihoodLossIgnoringGraph::Model::new(
             NegativeLogLikelihoodLossIgnoringGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(NegativeLogLikelihoodLossIgnoringGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(NegativeLogLikelihoodLossIgnoringGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1141,7 +1205,11 @@ impl OperatorCase for NegativeLogLikelihoodLossIgnoringNoClassCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NegativeLogLikelihoodLossIgnoringNoClassGraph::Params::embedded(&mut cpu);
-        let output = NegativeLogLikelihoodLossIgnoringNoClassGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = NegativeLogLikelihoodLossIgnoringNoClassGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1200,7 +1268,11 @@ impl OperatorCase for NegativeLogLikelihoodLossOfRowCase {
         let mut model = NegativeLogLikelihoodLossOfRowGraph::Model::new(
             NegativeLogLikelihoodLossOfRowGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(NegativeLogLikelihoodLossOfRowGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(NegativeLogLikelihoodLossOfRowGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1241,7 +1313,11 @@ impl OperatorCase for NegativeLogLikelihoodLossIgnoringMaskedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NegativeLogLikelihoodLossIgnoringMaskedGraph::Params::embedded(&mut cpu);
-        let output = NegativeLogLikelihoodLossIgnoringMaskedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = NegativeLogLikelihoodLossIgnoringMaskedGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1300,7 +1376,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossWeighedCase {
         let mut model = SoftmaxCrossEntropyLossWeighedGraph::Model::new(
             SoftmaxCrossEntropyLossWeighedGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SoftmaxCrossEntropyLossWeighedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SoftmaxCrossEntropyLossWeighedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1396,7 +1476,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossIgnoringCase {
         let mut model = SoftmaxCrossEntropyLossIgnoringGraph::Model::new(
             SoftmaxCrossEntropyLossIgnoringGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SoftmaxCrossEntropyLossIgnoringGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SoftmaxCrossEntropyLossIgnoringGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1437,7 +1521,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossIgnoringUnweighedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SoftmaxCrossEntropyLossIgnoringUnweighedGraph::Params::embedded(&mut cpu);
-        let output = SoftmaxCrossEntropyLossIgnoringUnweighedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = SoftmaxCrossEntropyLossIgnoringUnweighedGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1473,7 +1561,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossIgnoringNoClassCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SoftmaxCrossEntropyLossIgnoringNoClassGraph::Params::embedded(&mut cpu);
-        let output = SoftmaxCrossEntropyLossIgnoringNoClassGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = SoftmaxCrossEntropyLossIgnoringNoClassGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1573,7 +1665,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossIgnoringMaskedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SoftmaxCrossEntropyLossIgnoringMaskedGraph::Params::embedded(&mut cpu);
-        let output = SoftmaxCrossEntropyLossIgnoringMaskedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = SoftmaxCrossEntropyLossIgnoringMaskedGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1600,7 +1696,11 @@ impl OperatorCase for SoftmaxCrossEntropyLossLogProbCase {
         let mut model = SoftmaxCrossEntropyLossLogProbGraph::Model::new(
             SoftmaxCrossEntropyLossLogProbGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SoftmaxCrossEntropyLossLogProbGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SoftmaxCrossEntropyLossLogProbGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1712,9 +1812,15 @@ impl OperatorCase for GemmStackedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GemmStackedGraph::Model::new(GemmStackedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GemmStackedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(GemmStackedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1749,7 +1855,9 @@ impl OperatorCase for GemmStackedTransposedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GemmStackedTransposedGraph::Model::new(GemmStackedTransposedGraph::Params::embedded(&mut backend));
+        let mut model = GemmStackedTransposedGraph::Model::new(GemmStackedTransposedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GemmStackedTransposedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1761,9 +1869,11 @@ impl OperatorCase for GemmStackedTransposedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GemmStackedTransposedGraph::Params::embedded(&mut cpu);
-        let output = GemmStackedTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &params);
+        let output = GemmStackedTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

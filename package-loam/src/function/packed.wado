@@ -235,7 +235,13 @@ fn unpadded(
     ], []);
     let width = body.ints([sizes.0 + sizes.1 + sizes.2]);
     let empty = body.binary(_::Expand, &body.constant(0.0), &body.joined([whole, width]));
-    let unpacked = body.scattered(&decomposed, &empty, &body.binary(_::Unsqueeze, &own, &body.ints([-1])), &rows, "none");
+    let unpacked = body.scattered(
+        &decomposed,
+        &empty,
+        &body.binary(_::Unsqueeze, &own, &body.ints([-1])),
+        &rows,
+        "none",
+    );
     let apart = body.shaped(&unpacked, [shape, width]);
     let [q, k, v] = beside(&decomposed, &mut body, &apart, sizes, [count, count, count])?;
 

@@ -236,7 +236,9 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
     let shifted = |body: &mut FunctionBody, x: &String, history: &History| {
         let mut back: List<String> = [];
         for let by of 0..=before {
-            back.push(of_tokens.read(&mut body, &x, &history, before, &body.binary(_::Sub, &positions, &body.whole(by))));
+            back.push(
+                of_tokens.read(&mut body, &x, &history, before, &body.binary(_::Sub, &positions, &body.whole(by))),
+            );
         }
         return back;
     };

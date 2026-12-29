@@ -73,7 +73,9 @@ fn values(node: &Node, scope: &Checked) -> Result<MapValues, InferError> {
         "TO_INT64" => TextElement::Of(ElementKind::I64),
         "TO_STRING" => TextElement::Text,
         other => {
-            return Result::Err(attribute_error(&node, "cast_to", `is ${other}, and not TO_FLOAT, TO_STRING or TO_INT64`));
+            return Result::Err(
+                attribute_error(&node, "cast_to", `is ${other}, and not TO_FLOAT, TO_STRING or TO_INT64`),
+            );
         },
     };
     let most = attr_read(&node, node.int_attr("max_map"))?;

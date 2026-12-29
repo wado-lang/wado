@@ -365,9 +365,12 @@ impl MessagePlan {
                 .set_return_type(`Result<bool, ${RUNTIME}::DecodeError>`)
                 .emit(&mut w, &mut |w| self.write_merge_body(&mut w));
             w.blank();
-            FnSpec::new("unknown_fields").set_receiver("&mut self").set_return_type("&mut ByteList").emit(&mut w, &mut |w| {
-                w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
-            });
+            FnSpec::new("unknown_fields")
+                .set_receiver("&mut self")
+                .set_return_type("&mut ByteList")
+                .emit(&mut w, &mut |w| {
+                    w.line(`yield &mut self.${UNKNOWN_FIELDS};`);
+                });
         });
     }
 

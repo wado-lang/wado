@@ -70,7 +70,9 @@ impl OperatorCase for SparseAttentionCachedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseAttentionCachedGraph::Model::new(SparseAttentionCachedGraph::Params::embedded(&mut backend));
+        let mut model = SparseAttentionCachedGraph::Model::new(SparseAttentionCachedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SparseAttentionCachedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -84,9 +86,11 @@ impl OperatorCase for SparseAttentionCachedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionCachedGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionCachedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = SparseAttentionCachedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -194,7 +198,9 @@ impl OperatorCase for SparseAttentionRotaryCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseAttentionRotaryGraph::Model::new(SparseAttentionRotaryGraph::Params::embedded(&mut backend));
+        let mut model = SparseAttentionRotaryGraph::Model::new(SparseAttentionRotaryGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SparseAttentionRotaryGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -208,9 +214,11 @@ impl OperatorCase for SparseAttentionRotaryCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionRotaryGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionRotaryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = SparseAttentionRotaryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -234,7 +242,9 @@ impl OperatorCase for SparseAttentionPackedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseAttentionPackedGraph::Model::new(SparseAttentionPackedGraph::Params::embedded(&mut backend));
+        let mut model = SparseAttentionPackedGraph::Model::new(SparseAttentionPackedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SparseAttentionPackedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -246,9 +256,11 @@ impl OperatorCase for SparseAttentionPackedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionPackedGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &params);
+        let output = SparseAttentionPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -272,7 +284,9 @@ impl OperatorCase for SparseAttentionLengthsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseAttentionLengthsGraph::Model::new(SparseAttentionLengthsGraph::Params::embedded(&mut backend));
+        let mut model = SparseAttentionLengthsGraph::Model::new(SparseAttentionLengthsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SparseAttentionLengthsGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -286,9 +300,11 @@ impl OperatorCase for SparseAttentionLengthsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionLengthsGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionLengthsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = SparseAttentionLengthsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -396,7 +412,9 @@ impl OperatorCase for DynamicSparseAttentionCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DynamicSparseAttentionGraph::Model::new(DynamicSparseAttentionGraph::Params::embedded(&mut backend));
+        let mut model = DynamicSparseAttentionGraph::Model::new(DynamicSparseAttentionGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(DynamicSparseAttentionGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -410,9 +428,11 @@ impl OperatorCase for DynamicSparseAttentionCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = DynamicSparseAttentionGraph::Params::embedded(&mut cpu);
-        let output = DynamicSparseAttentionGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = DynamicSparseAttentionGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -624,11 +644,20 @@ impl OperatorCase for DynamicSparseAttentionBufferValueCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = DynamicSparseAttentionBufferValueGraph::Params::embedded(&mut cpu);
-        let output = DynamicSparseAttentionBufferValueGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
-            &inputs.floats(5),
-        ), &params);
+        let output = DynamicSparseAttentionBufferValueGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(
+                &inputs.floats(5),
+            ),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -964,9 +993,17 @@ impl OperatorCase for DynamicSparseAttentionInt8KeyCase {
         let mut model = DynamicSparseAttentionInt8KeyGraph::Model::new(
             DynamicSparseAttentionInt8KeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(DynamicSparseAttentionInt8KeyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+        return Computed::floats(DynamicSparseAttentionInt8KeyGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1039,7 +1076,9 @@ impl OperatorCase for SparseAttentionIndexerCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseAttentionIndexerGraph::Model::new(SparseAttentionIndexerGraph::Params::embedded(&mut backend));
+        let mut model = SparseAttentionIndexerGraph::Model::new(SparseAttentionIndexerGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SparseAttentionIndexerGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1055,9 +1094,11 @@ impl OperatorCase for SparseAttentionIndexerCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionIndexerGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionIndexerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+        let output = SparseAttentionIndexerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &params);
         return Computed::floats(cpu.download(&output));
@@ -1376,11 +1417,20 @@ impl OperatorCase for SparseAttentionIndexerPackedHalfKeyCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparseAttentionIndexerPackedHalfKeyGraph::Params::embedded(&mut cpu);
-        let output = SparseAttentionIndexerPackedHalfKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
-            &inputs.floats(5),
-        ), &params);
+        let output = SparseAttentionIndexerPackedHalfKeyGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(
+                &inputs.floats(5),
+            ),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }

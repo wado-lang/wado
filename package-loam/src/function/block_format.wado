@@ -248,11 +248,23 @@ impl Blocks {
                 self.affine_of(&mut body, &v);
             },
             _::Q5_0 => {
-                let v = self.joined(&mut body, &self.planes(&mut body, 6, 22, 4, 16), &self.planes(&mut body, 2, 6, 1, 1), 16);
+                let v = self.joined(&mut body, &self.planes(&mut body, 6, 22, 4, 16), &self.planes(
+                    &mut body,
+                    2,
+                    6,
+                    1,
+                    1,
+                ), 16);
                 self.scaled(&mut body, &self.half(&mut body, 0), &self.moved_by(&mut body, &v, -16));
             },
             _::Q5_1 => {
-                let v = self.joined(&mut body, &self.planes(&mut body, 8, 24, 4, 16), &self.planes(&mut body, 4, 8, 1, 1), 16);
+                let v = self.joined(&mut body, &self.planes(&mut body, 8, 24, 4, 16), &self.planes(
+                    &mut body,
+                    4,
+                    8,
+                    1,
+                    1,
+                ), 16);
                 self.affine_of(&mut body, &v);
             },
             _::Q8_0 => self.scaled(&mut body, &self.half(&mut body, 0), &self.signed(&mut body, 2, 34)),
@@ -268,13 +280,18 @@ impl Blocks {
                 self.offset(&mut body, 80, &scales, &least, 16, &v);
             },
             _::Q3_K => {
-                let v = self.moved_by(&mut body, &self.joined(&mut body, &self.planes(&mut body, 32, 96, 2, 32), &self.planes(
+                let v = self.moved_by(&mut body, &self.joined(
                     &mut body,
-                    0,
-                    32,
-                    1,
-                    32,
-                ), 4), -4);
+                    &self.planes(&mut body, 32, 96, 2, 32),
+                    &self.planes(
+                        &mut body,
+                        0,
+                        32,
+                        1,
+                        32,
+                    ),
+                    4,
+                ), -4);
                 let scales = self.joined(
                     &mut body,
                     &self.planes(&mut body, 96, 104, 4, 8),
@@ -290,11 +307,23 @@ impl Blocks {
             },
             _::Q5_K => {
                 let [scales, least] = self.six_bit_pairs(&mut body, 4);
-                let v = self.joined(&mut body, &self.planes(&mut body, 48, 176, 4, 32), &self.planes(&mut body, 16, 48, 1, 32), 16);
+                let v = self.joined(&mut body, &self.planes(&mut body, 48, 176, 4, 32), &self.planes(
+                    &mut body,
+                    16,
+                    48,
+                    1,
+                    32,
+                ), 16);
                 self.offset(&mut body, 0, &scales, &least, 32, &v);
             },
             _::Q6_K => {
-                let v = self.joined(&mut body, &self.planes(&mut body, 0, 128, 4, 64), &self.planes(&mut body, 128, 192, 2, 32), 16);
+                let v = self.joined(&mut body, &self.planes(&mut body, 0, 128, 4, 64), &self.planes(
+                    &mut body,
+                    128,
+                    192,
+                    2,
+                    32,
+                ), 16);
                 let scales = self.signed(&mut body, 192, 208);
                 self.grouped(&mut body, 208, &scales, 16, &body.cast(self.moved_by(&mut body, &v, -32)));
             },
@@ -308,30 +337,61 @@ impl Blocks {
                 let a = self.words(&mut body, 2, 2, LANES, 2);
                 let count = body.whole(512);
                 let signs = self.completed(&mut body, &body.binary(_::Div, &a, &count));
-                let own = self.halved(&mut body, &self.by_lane(&mut body, &self.planes(&mut body, 66, 74, 4, 1), 16), 0.25);
+                let own = self.halved(
+                    &mut body,
+                    &self.by_lane(&mut body, &self.planes(&mut body, 66, 74, 4, 1), 16),
+                    0.25,
+                );
                 self.signed_rows(&mut body, Codebook::iq2_xs(), &body.binary(_::Mod, &a, &count), &signs, &own);
             },
             _::IQ2_S => {
-                let index = self.joined(&mut body, &self.whole(&mut body, 2, 34), &self.planes(&mut body, 66, 74, 2, 1), 256);
-                let own = self.halved(&mut body, &self.by_lane(&mut body, &self.planes(&mut body, 74, 82, 4, 1), 16), 0.25);
+                let index = self.joined(
+                    &mut body,
+                    &self.whole(&mut body, 2, 34),
+                    &self.planes(&mut body, 66, 74, 2, 1),
+                    256,
+                );
+                let own = self.halved(
+                    &mut body,
+                    &self.by_lane(&mut body, &self.planes(&mut body, 74, 82, 4, 1), 16),
+                    0.25,
+                );
                 self.signed_rows(&mut body, Codebook::iq2_s(), &index, &self.whole(&mut body, 34, 66), &own);
             },
             _::IQ3_XXS => {
                 let a = self.by_lane(&mut body, &self.words(&mut body, 66, 4, 8, 4), 8);
                 let own = self.halved(&mut body, &body.binary(_::Div, &a, &body.whole(1 << 28)), 0.5);
-                self.signed_rows(&mut body, Codebook::iq3_xxs(), &self.whole(&mut body, 2, 66), &self.sevens(&mut body, &a), &own);
+                self.signed_rows(&mut body, Codebook::iq3_xxs(), &self.whole(&mut body, 2, 66), &self.sevens(
+                    &mut body,
+                    &a,
+                ), &own);
             },
             _::IQ3_S => {
-                let index = self.joined(&mut body, &self.whole(&mut body, 2, 66), &self.planes(&mut body, 66, 74, 1, 1), 256);
+                let index = self.joined(
+                    &mut body,
+                    &self.whole(&mut body, 2, 66),
+                    &self.planes(&mut body, 66, 74, 1, 1),
+                    256,
+                );
                 let scales = self.by_lane(&mut body, &self.planes(&mut body, 106, 110, 4, 1), 8);
                 let own = self.scaled(&mut body, &self.half(&mut body, 0), &self.odd(&mut body, &scales));
                 self.signed_rows(&mut body, Codebook::iq3_s(), &index, &self.whole(&mut body, 74, 106), &own);
             },
             _::IQ1_S => {
                 let a = self.by_lane(&mut body, &self.words(&mut body, 34, 2, 8, 2), 8);
-                let index = self.joined(&mut body, &self.whole(&mut body, 2, 34), &self.fields(&mut body, &a, 3, &|i| i % 4 * 3), 256);
+                let index = self.joined(&mut body, &self.whole(&mut body, 2, 34), &self.fields(
+                    &mut body,
+                    &a,
+                    3,
+                    &|i| i % 4 * 3,
+                ), 256);
                 let scales = self.fields(&mut body, &a, 3, &|_i| 12);
-                self.shifted_rows(&mut body, &index, &self.half(&mut body, 0), &scales, &self.fields(&mut body, &a, 1, &|_i| 15));
+                self.shifted_rows(&mut body, &index, &self.half(&mut body, 0), &scales, &self.fields(
+                    &mut body,
+                    &a,
+                    1,
+                    &|_i| 15,
+                ));
             },
             _::IQ1_M => {
                 let w = self.words(&mut body, 48, 2, 4, 2);
@@ -350,7 +410,12 @@ impl Blocks {
                     &body.binary(_::Div, &pattern, &byte),
                 );
                 let a = self.planes(&mut body, 32, 48, 4, 1);
-                let index = self.joined(&mut body, &self.whole(&mut body, 0, 32), &self.fields(&mut body, &a, 3, &|_i| 0), 256);
+                let index = self.joined(&mut body, &self.whole(&mut body, 0, 32), &self.fields(
+                    &mut body,
+                    &a,
+                    3,
+                    &|_i| 0,
+                ), 256);
                 let scales = self.fields(&mut body, &self.by_lane(&mut body, &w, 4), 3, &|i| i % 8 / 2 * 3);
                 self.shifted_rows(&mut body, &index, &d, &scales, &self.fields(&mut body, &a, 1, &|_i| 3));
             },
@@ -359,9 +424,19 @@ impl Blocks {
                 self.scaled(&mut body, &self.half(&mut body, 0), &self.read_from(&mut body, IQ4, &v));
             },
             _::IQ4_XS => {
-                let scales = self.joined(&mut body, &self.planes(&mut body, 4, 8, 4, 1), &self.planes(&mut body, 2, 4, 2, 1), 16);
+                let scales = self.joined(&mut body, &self.planes(&mut body, 4, 8, 4, 1), &self.planes(
+                    &mut body,
+                    2,
+                    4,
+                    2,
+                    1,
+                ), 16);
                 let v = self.planes(&mut body, 8, 136, 4, 16);
-                self.grouped(&mut body, 0, &self.moved_by(&mut body, &scales, -32), 32, &self.read_from(&mut body, IQ4, &v));
+                self.grouped(&mut body, 0, &self.moved_by(&mut body, &scales, -32), 32, &self.read_from(
+                    &mut body,
+                    IQ4,
+                    &v,
+                ));
             },
             _::TQ1_0 => {
                 let v = self.trits(&mut body, [
@@ -391,7 +466,11 @@ impl Blocks {
             _::NVFP4 => {
                 let scales = self.read_from(&mut body, half_ue4m3(), &self.whole(&mut body, 0, 4));
                 let v = self.planes(&mut body, 4, 36, 4, 8);
-                self.scaled(&mut body, &self.spread(&mut body, &scales, 4, 16), &self.read_from(&mut body, DOUBLED_E2M1, &v));
+                self.scaled(&mut body, &self.spread(&mut body, &scales, 4, 16), &self.read_from(
+                    &mut body,
+                    DOUBLED_E2M1,
+                    &v,
+                ));
             },
             _::Q1_0 => {
                 let bits = self.planes(&mut body, 2, 18, 1, 1);
@@ -443,7 +522,12 @@ impl Blocks {
     /// The entries of the rows of `codebook` that `index` names.
     fn rows_of(&self, body: &mut FunctionBody, codebook: &Codebook, index: &String) -> String {
         let rows = body.binary(_::Gather, &body.ints(codebook.rows), &index);
-        return self.read_from(&mut body, codebook.values, &self.parts(&mut body, &rows, codebook.width, codebook.entry_bits()));
+        return self.read_from(&mut body, codebook.values, &self.parts(
+            &mut body,
+            &rows,
+            codebook.width,
+            codebook.entry_bits(),
+        ));
     }
 
     /// The `each` fields of `width` bits of each number of `x`, which make the
@@ -497,7 +581,10 @@ impl Blocks {
     /// `count` numbers of `width` bytes, the lowest first, each `step` bytes
     /// after the one before it, and the first from byte `from` on.
     fn words(&self, body: &mut FunctionBody, from: i64, step: i64, count: i64, width: i64) -> String {
-        let mut bytes = |k: i64| self.whole_at(&mut body, (0..<count).into_iter().map(|i| from + step * i + k).collect());
+        let mut bytes = |k: i64| self.whole_at(
+            &mut body,
+            (0..<count).into_iter().map(|i| from + step * i + k).collect(),
+        );
         let mut word = bytes(0);
         for let k of 1..<width {
             word = self.joined(&mut body, &word, &bytes(k), 1 << 8 * k);

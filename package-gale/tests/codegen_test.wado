@@ -356,8 +356,8 @@ b : 'y' ;
     assert output.contains(
         "fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult",
     );
-    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_a(p));");
-    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_b(p));");
+    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_a(&mut p));");
+    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_b(&mut p));");
     // `pub fn parse` is a thin alias for the first rule's entry.
     assert output.contains("return parse_a(input, max_errors);");
 }
@@ -1757,7 +1757,7 @@ WS : [ \\t\\n]+ -> skip ;
 ";
     let output = gen_source(input);
     assert output.contains("pub fn parse_expr<S: AsStrSlice>(input: S");
-    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(p));");
+    assert output.contains("return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(&mut p));");
 }
 
 /// The top-level fn that `header` opens, up to the next one. Fails when `output`
@@ -3498,8 +3498,8 @@ test "a scan decides by the parse's lookahead, not by scanning every candidate" 
     let output = longest_source(REPEATED_SCAN_ALT_G4);
     let scan_e = extract_fn_body(output, "fn scan_e(");
     assert scan_e.contains("if la_1 == TokenKind::LIT_LPAREN {");
-    assert scan_e.contains("return scan_e__alt_0(tokens, start");
-    assert scan_e.contains("return scan_e__alt_1(tokens, start");
+    assert scan_e.contains("return scan_e__alt_0(&tokens, start");
+    assert scan_e.contains("return scan_e__alt_1(&tokens, start");
 }
 
 test "a gate the scan cannot evaluate does not put its untested arm first" {
@@ -3563,7 +3563,7 @@ test "an alternative that completes past a bracket group is kept where a longer 
 test "an optional's continuation keeps the suffix after its enclosing group" {
     let g4 = "grammar T;\ns : ((A C)? (A* B*)) A EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n";
     let body = "for let s of [\"aca\", \"a\", \"ac\"] as List<String> {
-    println(`${parse_s(&s).ok()}`);
+    println(`${parse_s(s).ok()}`);
 }
 ";
     assert run_beside(longest_source(g4), body).stdout == "true\ntrue\nfalse\n";
@@ -3572,7 +3572,7 @@ test "an optional's continuation keeps the suffix after its enclosing group" {
 test "a reserve that holds its own enclosing loop is lowered once" {
     let g4 = "grammar T;\ns : (A* A)* B EOF ;\nA : 'a' ;\nB : 'b' ;\n";
     let body = "for let s of [\"b\", \"ab\", \"aaab\", \"aa\"] as List<String> {
-    println(`${parse_s(&s).ok()}`);
+    println(`${parse_s(s).ok()}`);
 }
 ";
     assert run_beside(gen_source(g4), body).stdout == "true\ntrue\ntrue\nfalse\n";
@@ -3937,7 +3937,7 @@ options { superClass = PBase; }
 shr : GT { this.NextGT() }? GT ;
 GT : '>' ;
 ");
-    assert src.contains("PBase::next_gt(p)"), "the base predicate still runs";
+    assert src.contains("PBase::next_gt(&p)"), "the base predicate still runs";
     assert src.contains("calls: i32 = 0");
 }
 
@@ -4451,7 +4451,7 @@ WS : ' ' -> skip ;
 ");
     assert src.contains("fn hit(view: LexerView, lx: &mut Lexer);"), "an action op returns unit and reaches the lexer";
     assert src.contains("fn apply_A_actions(lx: &mut Lexer, start: i32, end: i32) with B"), "the replay carries the base effect";
-    assert src.contains("B::hit(LexerView { src, start, pos }, lx);"), "the action op is called from the replay";
+    assert src.contains("B::hit(LexerView { src, start, pos }, &mut lx);"), "the action op is called from the replay";
     assert src.contains("fn try_A(src: StrSlice, start: i32) -> i32 {"), "a match fn with no predicate op stays effect-free";
 }
 
@@ -5981,7 +5981,7 @@ WS : ' ' -> skip ;
     let got = parses(grammar, "s", ["a(b).c(d);", "a(b)(c);", "a.b;a(c);"]);
     assert got == "a(b).c(d); => (s (e a ( b ) . c ( d )) ;)\na(b)(c); => (s (e a ( b ) ( c )) ;)\na.b;a(c); => (s (e a . b) ; (e a ( c )) ;)\n";
     let source = gen_source(grammar);
-    assert source.contains("if !follow_admits(tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }"), source;
+    assert source.contains("if !follow_admits(&tokens, pos, follow, &FOLLOW_TABLES, TokenKind::EOF) { return 0; }"), source;
 }
 
 test "a lookahead DFA goes on past a group where the parse reads end of input" {
@@ -8475,7 +8475,7 @@ WS : ' ' -> skip ;
     let body = "let mut long = \"a\";
 for let _ of 0..<300000 { long.push_str(\".b\"); }
 long.push_str(\" y\");
-let r = parse_s(&long);
+let r = parse_s(long);
 println(`${r.ok()} ${r.tokens.len()}`);
 ";
     assert run_beside(gen_source(g4), body).stdout == "true 600003\n";

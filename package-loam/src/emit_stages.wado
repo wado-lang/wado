@@ -556,7 +556,11 @@ impl Body {
             let result = operation.results[i];
             let first = operation.operands[first_kept + i];
             self.lines.push(
-                `let mut ${names.get(&result)}: ${host_type(&checked, &result)} = ${copied(&checked, &first, &held[first])};`,
+                `let mut ${names.get(&result)}: ${host_type(&checked, &result)} = ${copied(
+                    &checked,
+                    &first,
+                    &held[first],
+                )};`,
             );
             let own = `&${names.get(&result)}`;
             given.push(if checked.holders.contains_key(result) { own } else { `&renamed(${own})` });

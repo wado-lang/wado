@@ -170,10 +170,16 @@ test "intern_fn after prune traps, as prune may have dropped what a key names" {
 
 test "a function interned while another is defined is queued beside it, under a name of its own" {
     let mut w = CodeWriter::new();
-    let outer = w.intern_fn("outer", "f", &mut |w, name| {
-        let inner = w.intern_fn("inner", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |w| w.line("return;")));
-        FnSpec::new(name).emit(&mut w, &mut |w| w.line(`${inner}();`));
-    });
+    let outer = w.intern_fn(
+        "outer",
+        "f",
+        &mut |w, name| {
+            let inner = w.intern_fn("inner", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |w| w.line(
+                "return;",
+            )));
+            FnSpec::new(name).emit(&mut w, &mut |w| w.line(`${inner}();`));
+        },
+    );
     w.write_interned();
     assert outer == "f0";
     assert w.to_string() == "fn f1() {\n    return;\n}\nfn f0() {\n    f1();\n}\n";
@@ -378,6 +384,23 @@ test "prune forwards a call through a body that only calls, with its pre-stateme
     w.prune();
     let expected = "fn outer(p: i32) {\n    p.site = 3;\n    return target(p, 7);\n}\n\nfn target(p: i32) {\n    return;\n}\n\n";
     assert w.to_string() == expected;
+}
+
+test "prune forwards a call that lends a lent parameter on" {
+    let mut w = CodeWriter::new();
+    for let [name, callee, prunable] of [
+        ["outer", "helper", false],
+        ["helper", "target", true],
+    ] as List<[String, String, bool]> {
+        let mut f = FnSpec::new(name).add_param({ name: "p", type: "&mut P" }).add_param({ name: "q", type: "&Q" });
+        if prunable {
+            f.set_prunable();
+        }
+        f.emit(&mut w, &mut |b| b.call(call_of(callee, ["&mut p", "&q"], CallForm::Return)));
+        w.blank();
+    }
+    w.prune();
+    assert w.to_string() == "fn outer(p: &mut P, q: &Q) {\n    return target(&mut p, &q);\n}\n\n";
 }
 
 test "prune renames a call to a function returning another's result on its own parameters" {

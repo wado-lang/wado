@@ -209,7 +209,14 @@ internal fn typed_call(
             &operand(0),
             &mut symbols,
         ),
-        _::Expand => broadcast_call(&element, &tensors.shape(&operation.operands[0]), &out, &operand(0), 0, &mut symbols),
+        _::Expand => broadcast_call(
+            &element,
+            &tensors.shape(&operation.operands[0]),
+            &out,
+            &operand(0),
+            0,
+            &mut symbols,
+        ),
         Concat(axis) => built_concat(&operation, axis, &tensors, &mut symbols),
         Gather(axis) => built_gather(&operation, axis, &tensors, &mut symbols),
         Scatter(fold) => built_scatter(&operation, fold, &tensors, &mut symbols),
@@ -278,7 +285,14 @@ fn stretched(
     trailing: i32,
 ) -> Result<String, EmitError> {
     let shape = tensors.shape(&tensor);
-    return stretched_operand(&tensors.element(&tensor), &shape, &out, tensors.reference(&tensor), trailing, &mut symbols);
+    return stretched_operand(
+        &tensors.element(&tensor),
+        &shape,
+        &out,
+        tensors.reference(&tensor),
+        trailing,
+        &mut symbols,
+    );
 }
 
 /// `operand`, of `element` and axes `shape`, read under `out`'s axes: as it is
@@ -484,7 +498,14 @@ fn built_gemm(
             call = broadcast_call(&element, &product, &out, &`&${call}`, 0, &mut symbols)?;
         }
         // Widened at its own extents, before it is broadcast to the output's.
-        let mut bias = stretched_operand(&element, &tensors.shape(&operation.operands[2]), &out, operand(2), 0, &mut symbols)?;
+        let mut bias = stretched_operand(
+            &element,
+            &tensors.shape(&operation.operands[2]),
+            &out,
+            operand(2),
+            0,
+            &mut symbols,
+        )?;
         if g.beta != 1.0 {
             bias = `&${scaled(&bias, &out, g.beta, &mut symbols)?}`;
         }
@@ -847,7 +868,10 @@ fn masked_along(
     }
     let typed = `${element}, [${axis_list(&shape)}]`;
     return Result::Ok(
-        `&masked::<${BACKEND_PARAM}, ${typed}>(&mut backend, ${operand}, ${axis}, ${symbols.lengths_along(&extent, &shape)?}, ${number_literal(
+        `&masked::<${BACKEND_PARAM}, ${typed}>(&mut backend, ${operand}, ${axis}, ${symbols.lengths_along(
+            &extent,
+            &shape,
+        )?}, ${number_literal(
             &element,
             fill,
         )})`,

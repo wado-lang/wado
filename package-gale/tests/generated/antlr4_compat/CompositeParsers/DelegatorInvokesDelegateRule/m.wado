@@ -1542,15 +1542,10 @@ impl Parser {
     }
 }
 
-fn _parse_s__inner(p: &mut Parser) {
-    p.site = 0;
-    _parse_a(&mut p);
-    return;
-}
-
 fn _parse_s(p: &mut Parser) {
     if !p.open_rule(NodeKind::s) { return; }
-    _parse_s__inner(&mut p);
+    p.site = 0;
+    _parse_a(&mut p);
     p.close_rule(NodeKind::s, "s");
 }
 

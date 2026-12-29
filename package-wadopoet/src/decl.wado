@@ -90,6 +90,19 @@ pub struct ParamSpec {
     pub default: Option<String> = null,
 }
 
+impl ParamSpec {
+    /// The argument that passes the parameter on to one of the same type: lent
+    /// again where the parameter is lent.
+    fn passed_on(&self) -> String {
+        for let lend of ["&mut ", "&"] as List<String> {
+            if self.type.starts_with(lend) {
+                return `${lend}${self.name}`;
+            }
+        }
+        return self.name;
+    }
+}
+
 /// `struct Name<…> { … }`.
 pub struct StructSpec {
     pub name: String,
@@ -407,7 +420,7 @@ impl FnSpec {
         let mut params: List<String> = [];
         let mut defaults: List<String> = [];
         for let p of &self.params {
-            params.push(p.name);
+            params.push(p.passed_on());
             defaults.push(p.default.unwrap_or(""));
         }
         w.open_fn(&FnHead {

@@ -98,7 +98,9 @@ fn stage_lexer_elem(elem: &LexerElement, lang: &ActionLanguage, env: &JEnv, erro
             element: stage_lexer_elem(&rep.element, &lang, &env, &mut errors),
             non_greedy: rep.non_greedy,
         }),
-        Not(nn) => LexerElement::Not(LexerNotElement { element: stage_lexer_elem(&nn.element, &lang, &env, &mut errors) }),
+        Not(nn) => LexerElement::Not(
+            LexerNotElement { element: stage_lexer_elem(&nn.element, &lang, &env, &mut errors) },
+        ),
         _ => elem,
     };
 }

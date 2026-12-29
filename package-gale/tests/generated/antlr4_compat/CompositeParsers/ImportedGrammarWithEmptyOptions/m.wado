@@ -1455,26 +1455,16 @@ impl Parser {
     }
 }
 
-fn _parse_s__inner(p: &mut Parser) {
-    p.site = 0;
-    _parse_a(&mut p);
-    return;
-}
-
 fn _parse_s(p: &mut Parser) {
     if !p.open_rule(NodeKind::s) { return; }
-    _parse_s__inner(&mut p);
+    p.site = 0;
+    _parse_a(&mut p);
     p.close_rule(NodeKind::s, "s");
-}
-
-fn _parse_a__inner(p: &mut Parser) {
-    p.expect(TokenKind::B, &EMPTY_SYNC, true);
-    return;
 }
 
 fn _parse_a(p: &mut Parser) {
     if !p.open_rule(NodeKind::a) { return; }
-    _parse_a__inner(&mut p);
+    p.expect(TokenKind::B, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::a, "a");
 }
 

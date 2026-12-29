@@ -123,7 +123,12 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
     constants.add("GREEN", 1.0);
     let pipeline = device
         .create_render_pipeline_async({
-            vertex: { buffers: null, module: Borrow::of(&module), entry_point: Option::Some("vertex"), constants: null },
+            vertex: {
+                buffers: null,
+                module: Borrow::of(&module),
+                entry_point: Option::Some("vertex"),
+                constants: null,
+            },
             primitive: null,
             depth_stencil: null,
             multisample: null,
@@ -147,7 +152,11 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
 
     let missing = device
         .create_compute_pipeline_async({
-            compute: { module: Borrow::of(&module), entry_point: Option::Some("absent"), constants: null },
+            compute: {
+                module: Borrow::of(&module),
+                entry_point: Option::Some("absent"),
+                constants: null,
+            },
             layout: GpuLayoutMode::Auto,
             label: null,
         })
@@ -182,9 +191,13 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
         entries: [
             {
                 binding: 0,
-                resource: GpuBindingResource::GpuBufferBinding({ buffer: Borrow::of(&uniforms), offset: null, size: Option::Some(
-                    256,
-                ) }),
+                resource: GpuBindingResource::GpuBufferBinding({
+                    buffer: Borrow::of(&uniforms),
+                    offset: null,
+                    size: Option::Some(
+                        256,
+                    ),
+                }),
             },
         ],
         label: null,
@@ -222,7 +235,9 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
     });
     // From the second offset on: the length left out is what remains.
     pass.set_bind_group(0, Option::Some(Borrow::of(&group)), Option::Some([1, 256]), Option::Some(1), null).unwrap();
-    assert pass.set_bind_group(0, Option::Some(Borrow::of(&group)), Option::Some([256]), Option::Some(1), Option::Some(1)) matches { Err(e) && e.kind matches { _::RangeError } };
+    assert pass.set_bind_group(0, Option::Some(Borrow::of(&group)), Option::Some([256]), Option::Some(1), Option::Some(
+        1,
+    )) matches { Err(e) && e.kind matches { _::RangeError } };
     pass.set_pipeline(&pipeline);
     pass.draw(3, null, null, null);
     pass.end();

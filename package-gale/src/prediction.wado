@@ -592,7 +592,11 @@ fn advance_into(
             unwrapped.elements[c.pos] = lab.element;
             sll_advance(&unwrapped, token, &mut analysis, inline_depth);
         },
-        Wildcard(_) | Not(_) => if open_terminal_admits(&elem, token, &mut analysis) { sll_step(&c, c.pos + 1) } else { [] },
+        Wildcard(_) | Not(_) => if open_terminal_admits(&elem, token, &mut analysis) {
+            sll_step(&c, c.pos + 1);
+        } else {
+            [];
+        },
     };
 }
 
@@ -748,7 +752,15 @@ fn build_sll_node(
             PredictionNode::Leaf(next_alts[0]);
         } else if opaque_alts.len() > 0 {
             // Still ambiguous with opaque alts: try expansion before giving up.
-            let expanded = try_expand_opaque(&closed, tk, &next_configs, opaque_alts, depth + 1, max_depth, &mut analysis);
+            let expanded = try_expand_opaque(
+                &closed,
+                tk,
+                &next_configs,
+                opaque_alts,
+                depth + 1,
+                max_depth,
+                &mut analysis,
+            );
             if let Some(node) = expanded {
                 node;
             } else {

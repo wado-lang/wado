@@ -248,7 +248,9 @@ impl OperatorCase for TreeEnsembleRegressorCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TreeEnsembleRegressorGraph::Model::new(TreeEnsembleRegressorGraph::Params::embedded(&mut backend));
+        let mut model = TreeEnsembleRegressorGraph::Model::new(TreeEnsembleRegressorGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TreeEnsembleRegressorGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -441,7 +443,9 @@ impl OperatorCase for TreeEnsembleRegressorLOGISTICCase {
         let mut model = TreeEnsembleRegressorLOGISTICGraph::Model::new(
             TreeEnsembleRegressorLOGISTICGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            TreeEnsembleRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -505,7 +509,11 @@ impl OperatorCase for TreeEnsembleRegressorSOFTMAX_ZEROCase {
         let mut model = TreeEnsembleRegressorSOFTMAX_ZEROGraph::Model::new(
             TreeEnsembleRegressorSOFTMAX_ZEROGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleRegressorSOFTMAX_ZEROGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleRegressorSOFTMAX_ZEROGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -573,7 +581,11 @@ impl OperatorCase for TreeEnsembleClassifierFirstLabelCase {
         let mut model = TreeEnsembleClassifierFirstLabelGraph::Model::new(
             TreeEnsembleClassifierFirstLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierFirstLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierFirstLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -605,7 +617,11 @@ impl OperatorCase for TreeEnsembleClassifierFirstScoresCase {
         let mut model = TreeEnsembleClassifierFirstScoresGraph::Model::new(
             TreeEnsembleClassifierFirstScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierFirstScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleClassifierFirstScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -637,7 +653,11 @@ impl OperatorCase for TreeEnsembleClassifierSecondLabelCase {
         let mut model = TreeEnsembleClassifierSecondLabelGraph::Model::new(
             TreeEnsembleClassifierSecondLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierSecondLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierSecondLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -712,7 +732,11 @@ impl OperatorCase for TreeEnsembleClassifierSignedFirstLabelCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TreeEnsembleClassifierSignedFirstLabelGraph::Params::embedded(&mut cpu);
-        let output = TreeEnsembleClassifierSignedFirstLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = TreeEnsembleClassifierSignedFirstLabelGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -748,7 +772,11 @@ impl OperatorCase for TreeEnsembleClassifierSignedFirstScoresCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TreeEnsembleClassifierSignedFirstScoresGraph::Params::embedded(&mut cpu);
-        let output = TreeEnsembleClassifierSignedFirstScoresGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = TreeEnsembleClassifierSignedFirstScoresGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -784,7 +812,11 @@ impl OperatorCase for TreeEnsembleClassifierSignedSecondLabelCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TreeEnsembleClassifierSignedSecondLabelGraph::Params::embedded(&mut cpu);
-        let output = TreeEnsembleClassifierSignedSecondLabelGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = TreeEnsembleClassifierSignedSecondLabelGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -820,7 +852,11 @@ impl OperatorCase for TreeEnsembleClassifierSignedSecondScoresCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TreeEnsembleClassifierSignedSecondScoresGraph::Params::embedded(&mut cpu);
-        let output = TreeEnsembleClassifierSignedSecondScoresGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = TreeEnsembleClassifierSignedSecondScoresGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -847,7 +883,11 @@ impl OperatorCase for TreeEnsembleClassifierWithZeroLabelCase {
         let mut model = TreeEnsembleClassifierWithZeroLabelGraph::Model::new(
             TreeEnsembleClassifierWithZeroLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierWithZeroLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierWithZeroLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -994,7 +1034,11 @@ impl OperatorCase for TreeEnsembleClassifierFirstSOFTMAX_ZEROCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::Params::embedded(&mut cpu);
-        let output = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let output = TreeEnsembleClassifierFirstSOFTMAX_ZEROGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1057,7 +1101,11 @@ impl OperatorCase for TreeEnsembleClassifierBasedLabelCase {
         let mut model = TreeEnsembleClassifierBasedLabelGraph::Model::new(
             TreeEnsembleClassifierBasedLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierBasedLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierBasedLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1089,7 +1137,11 @@ impl OperatorCase for TreeEnsembleClassifierBasedScoresCase {
         let mut model = TreeEnsembleClassifierBasedScoresGraph::Model::new(
             TreeEnsembleClassifierBasedScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierBasedScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleClassifierBasedScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1121,7 +1173,9 @@ impl OperatorCase for TreeEnsembleClassifierBothLabelCase {
         let mut model = TreeEnsembleClassifierBothLabelGraph::Model::new(
             TreeEnsembleClassifierBothLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierBothLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(
+            TreeEnsembleClassifierBothLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1153,7 +1207,11 @@ impl OperatorCase for TreeEnsembleClassifierThreeLabelCase {
         let mut model = TreeEnsembleClassifierThreeLabelGraph::Model::new(
             TreeEnsembleClassifierThreeLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierThreeLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierThreeLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1185,7 +1243,9 @@ impl OperatorCase for TreeEnsembleClassifierLoneLabelCase {
         let mut model = TreeEnsembleClassifierLoneLabelGraph::Model::new(
             TreeEnsembleClassifierLoneLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierLoneLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(
+            TreeEnsembleClassifierLoneLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1217,7 +1277,11 @@ impl OperatorCase for TreeEnsembleClassifierBothScoresCase {
         let mut model = TreeEnsembleClassifierBothScoresGraph::Model::new(
             TreeEnsembleClassifierBothScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierBothScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleClassifierBothScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1249,7 +1313,11 @@ impl OperatorCase for TreeEnsembleClassifierThreeScoresCase {
         let mut model = TreeEnsembleClassifierThreeScoresGraph::Model::new(
             TreeEnsembleClassifierThreeScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierThreeScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleClassifierThreeScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1281,7 +1349,11 @@ impl OperatorCase for TreeEnsembleClassifierLoneScoresCase {
         let mut model = TreeEnsembleClassifierLoneScoresGraph::Model::new(
             TreeEnsembleClassifierLoneScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(TreeEnsembleClassifierLoneScoresGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(TreeEnsembleClassifierLoneScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1379,7 +1451,11 @@ impl OperatorCase for TreeEnsembleClassifierUnvotedLabelCase {
         let mut model = TreeEnsembleClassifierUnvotedLabelGraph::Model::new(
             TreeEnsembleClassifierUnvotedLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(TreeEnsembleClassifierUnvotedLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(TreeEnsembleClassifierUnvotedLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

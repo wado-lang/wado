@@ -415,7 +415,12 @@ impl OperatorCase for NBitsMlpSkipCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NBitsMlpSkipGraph::Model::new(NBitsMlpSkipGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsMlpSkipGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(NBitsMlpSkipGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -450,7 +455,12 @@ impl OperatorCase for NBitsMlpSumCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NBitsMlpSumGraph::Model::new(NBitsMlpSumGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsMlpSumGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(NBitsMlpSumGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -485,7 +495,12 @@ impl OperatorCase for NBitsQLoRAMlpCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NBitsQLoRAMlpGraph::Model::new(NBitsQLoRAMlpGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsQLoRAMlpGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(NBitsQLoRAMlpGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -610,7 +625,12 @@ impl OperatorCase for NBitsQkvValueCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NBitsQkvValueGraph::Model::new(NBitsQkvValueGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsQkvValueGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(NBitsQkvValueGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -645,7 +665,12 @@ impl OperatorCase for NBitsQkvSumCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NBitsQkvSumGraph::Model::new(NBitsQkvSumGraph::Params::embedded(&mut backend));
-        return Computed::floats(NBitsQkvSumGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(NBitsQkvSumGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -779,7 +804,9 @@ impl OperatorCase for GroupRouterWideGroupsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GroupRouterWideGroupsGraph::Model::new(GroupRouterWideGroupsGraph::Params::embedded(&mut backend));
+        let mut model = GroupRouterWideGroupsGraph::Model::new(GroupRouterWideGroupsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GroupRouterWideGroupsGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -943,7 +970,9 @@ impl OperatorCase for LatentAttentionPaddedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LatentAttentionPaddedGraph::Model::new(LatentAttentionPaddedGraph::Params::embedded(&mut backend));
+        let mut model = LatentAttentionPaddedGraph::Model::new(LatentAttentionPaddedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LatentAttentionPaddedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -955,9 +984,11 @@ impl OperatorCase for LatentAttentionPaddedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LatentAttentionPaddedGraph::Params::embedded(&mut cpu);
-        let output = LatentAttentionPaddedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.ints(2)), &params);
+        let output = LatentAttentionPaddedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -981,7 +1012,9 @@ impl OperatorCase for LatentAttentionPresentCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LatentAttentionPresentGraph::Model::new(LatentAttentionPresentGraph::Params::embedded(&mut backend));
+        let mut model = LatentAttentionPresentGraph::Model::new(LatentAttentionPresentGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LatentAttentionPresentGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -992,9 +1025,11 @@ impl OperatorCase for LatentAttentionPresentCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LatentAttentionPresentGraph::Params::embedded(&mut cpu);
-        let output = LatentAttentionPresentGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = LatentAttentionPresentGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1253,7 +1288,12 @@ impl OperatorCase for Fp4WeightBiasCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = Fp4WeightBiasGraph::Model::new(Fp4WeightBiasGraph::Params::embedded(&mut backend));
-        return Computed::floats(Fp4WeightBiasGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(Fp4WeightBiasGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1287,7 +1327,9 @@ impl OperatorCase for Fp4WeightDefaultBlockCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp4WeightDefaultBlockGraph::Model::new(Fp4WeightDefaultBlockGraph::Params::embedded(&mut backend));
+        let mut model = Fp4WeightDefaultBlockGraph::Model::new(Fp4WeightDefaultBlockGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(Fp4WeightDefaultBlockGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1353,7 +1395,12 @@ impl OperatorCase for MoEGeluCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoEGeluGraph::Params::embedded(&mut cpu);
-        let output = MoEGeluGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoEGeluGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1383,7 +1430,12 @@ impl OperatorCase for MoESiluCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoESiluGraph::Params::embedded(&mut cpu);
-        let output = MoESiluGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoESiluGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1408,7 +1460,12 @@ impl OperatorCase for MoEIdentityCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MoEIdentityGraph::Model::new(MoEIdentityGraph::Params::embedded(&mut backend));
-        return Computed::floats(MoEIdentityGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(MoEIdentityGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1443,7 +1500,12 @@ impl OperatorCase for MoENormalizedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MoENormalizedGraph::Model::new(MoENormalizedGraph::Params::embedded(&mut backend));
-        return Computed::floats(MoENormalizedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(MoENormalizedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1523,7 +1585,12 @@ impl OperatorCase for MoESwigluCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoESwigluGraph::Params::embedded(&mut cpu);
-        let output = MoESwigluGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoESwigluGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1673,7 +1740,12 @@ impl OperatorCase for MoESwigluApartCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MoESwigluApartGraph::Model::new(MoESwigluApartGraph::Params::embedded(&mut backend));
-        return Computed::floats(MoESwigluApartGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(MoESwigluApartGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1713,7 +1785,12 @@ impl OperatorCase for MoEGegluCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoEGegluGraph::Params::embedded(&mut cpu);
-        let output = MoEGegluGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoEGegluGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1743,7 +1820,12 @@ impl OperatorCase for MoERelu2Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoERelu2Graph::Params::embedded(&mut cpu);
-        let output = MoERelu2Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = MoERelu2Graph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }

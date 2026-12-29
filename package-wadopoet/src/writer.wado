@@ -28,6 +28,7 @@ internal struct FnHead {
     internal pre: String,
     internal signature: String,
     internal name: String,
+    /// Each parameter as the argument that passes it on.
     internal params: List<String>,
     /// Each parameter's default; empty for none.
     internal defaults: List<String>,
@@ -96,7 +97,7 @@ struct Seg {
     movable: bool = false,
     /// `Close`: a blank line follows.
     blank_after: bool = false,
-    /// `FnOpen`: the name, the parameter names joined by `, `, each
+    /// `FnOpen`: the name, `FnHead::params` joined by `, `, each
     /// parameter's default (empty for none) ending in a newline, and what
     /// `prune` may do with it.
     name_start: i32 = 0,
@@ -517,7 +518,7 @@ impl CodeWriter {
     ///
     /// A prunable function forwards when its body, apart from `note`d names, is
     /// one call returned, one call then `return;`, or one `stmt` line then
-    /// `return;`. A call to it passing its own parameters by name becomes that
+    /// `return;`. A call to it passing its own parameters on becomes that
     /// body, the call's statements and the callee's `pre` included. A call
     /// passing anything else is renamed to the inner callee instead, where the
     /// body forwards every parameter in order and runs nothing before.

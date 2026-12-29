@@ -123,7 +123,11 @@ internal fn moe_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let rows = tokens.rows(&mut body);
     let first = gate.product(&mut body, &rows, element);
     let activated = if is_gated {
-        let up = PackedExperts::of(&mut decomposed, 3, "up_type", [inner, hidden], 6)?.product(&mut body, &rows, element);
+        let up = PackedExperts::of(&mut decomposed, 3, "up_type", [inner, hidden], 6)?.product(
+            &mut body,
+            &rows,
+            element,
+        );
         body.binary(_::Mul, &body.silu(&first), &up);
     } else {
         body.relu_squared(&first);

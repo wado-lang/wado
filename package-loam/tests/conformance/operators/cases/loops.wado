@@ -60,7 +60,12 @@ impl OperatorCase for LoopLastCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LoopLastGraph::Params::embedded(&mut cpu);
-        let output = LoopLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = LoopLastGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -187,9 +192,15 @@ impl OperatorCase for LoopNoneLastCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopNoneLastGraph::Model::new(LoopNoneLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopNoneLastGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(LoopNoneLastGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -217,9 +228,15 @@ impl OperatorCase for LoopNegativeCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopNegativeGraph::Model::new(LoopNegativeGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopNegativeGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(LoopNegativeGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -247,7 +264,12 @@ impl OperatorCase for LoopKnownNoneCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopKnownNoneGraph::Model::new(LoopKnownNoneGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopKnownNoneGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(LoopKnownNoneGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -282,9 +304,15 @@ impl OperatorCase for LoopCountListCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopCountListGraph::Model::new(LoopCountListGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopCountListGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(LoopCountListGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -402,7 +430,12 @@ impl OperatorCase for LoopWhileLastCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopWhileLastGraph::Model::new(LoopWhileLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopWhileLastGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(LoopWhileLastGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -526,9 +559,15 @@ impl OperatorCase for LoopWhileRunCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopWhileRunGraph::Model::new(LoopWhileRunGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopWhileRunGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(LoopWhileRunGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -652,9 +691,15 @@ impl OperatorCase for LoopGrownSumsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopGrownSumsGraph::Model::new(LoopGrownSumsGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopGrownSumsGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(LoopGrownSumsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -682,7 +727,9 @@ impl OperatorCase for LoopSequenceCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopSequenceGraph::Model::new(LoopSequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(
+            LoopSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -710,7 +757,12 @@ impl OperatorCase for LoopSequenceHeldCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LoopSequenceHeldGraph::Model::new(LoopSequenceHeldGraph::Params::embedded(&mut backend));
-        return Computed::floats(LoopSequenceHeldGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(LoopSequenceHeldGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

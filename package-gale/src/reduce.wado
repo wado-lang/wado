@@ -193,7 +193,12 @@ fn ddmin_cuts(
     interesting: &mut fn(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
-    let mut keeps = |keep: &List<Cut>| accepts(&base, &joined(&cuts, &without(&items, &keep)), &mut interesting, &mut seen);
+    let mut keeps = |keep: &List<Cut>| accepts(
+        &base,
+        &joined(&cuts, &without(&items, &keep)),
+        &mut interesting,
+        &mut seen,
+    );
     if items.is_empty() || keeps(&[]) {
         return items;
     }

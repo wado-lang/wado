@@ -929,7 +929,12 @@ impl OperatorCase for TriluByOperandCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = TriluByOperandGraph::Model::new(TriluByOperandGraph::Params::embedded(&mut backend));
-        return Computed::floats(TriluByOperandGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(TriluByOperandGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1054,7 +1059,12 @@ impl OperatorCase for GatherElementsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherElementsGraph::Model::new(GatherElementsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherElementsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(GatherElementsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1169,7 +1179,12 @@ impl OperatorCase for GatherNDElementsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherNDElementsGraph::Model::new(GatherNDElementsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherNDElementsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(GatherNDElementsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1204,7 +1219,12 @@ impl OperatorCase for GatherNDSlicesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherNDSlicesGraph::Model::new(GatherNDSlicesGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherNDSlicesGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(GatherNDSlicesGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1239,7 +1259,9 @@ impl OperatorCase for GatherNDRowsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherNDRowsGraph::Model::new(GatherNDRowsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherNDRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(
+            GatherNDRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1274,7 +1296,12 @@ impl OperatorCase for GatherNDOneTupleCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherNDOneTupleGraph::Model::new(GatherNDOneTupleGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherNDOneTupleGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(GatherNDOneTupleGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1309,7 +1336,12 @@ impl OperatorCase for GatherNDBatchedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GatherNDBatchedGraph::Model::new(GatherNDBatchedGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherNDBatchedGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(GatherNDBatchedGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1428,9 +1460,15 @@ impl OperatorCase for ScatterNDRowsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDRowsGraph::Model::new(ScatterNDRowsGraph::Params::embedded(&mut backend));
-        return Computed::floats(ScatterNDRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(ScatterNDRowsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1550,9 +1588,15 @@ impl OperatorCase for ScatterNDAddCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDAddGraph::Model::new(ScatterNDAddGraph::Params::embedded(&mut backend));
-        return Computed::floats(ScatterNDAddGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(ScatterNDAddGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1588,9 +1632,15 @@ impl OperatorCase for ScatterNDMulCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDMulGraph::Model::new(ScatterNDMulGraph::Params::embedded(&mut backend));
-        return Computed::floats(ScatterNDMulGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(ScatterNDMulGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1626,9 +1676,15 @@ impl OperatorCase for ScatterNDMaxCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDMaxGraph::Model::new(ScatterNDMaxGraph::Params::embedded(&mut backend));
-        return Computed::floats(ScatterNDMaxGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(ScatterNDMaxGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1664,9 +1720,15 @@ impl OperatorCase for ScatterNDMinCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDMinGraph::Model::new(ScatterNDMinGraph::Params::embedded(&mut backend));
-        return Computed::floats(ScatterNDMinGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(ScatterNDMinGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1744,9 +1806,15 @@ impl OperatorCase for ScatterNDMeanInt64Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScatterNDMeanInt64Graph::Model::new(ScatterNDMeanInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(ScatterNDMeanInt64Graph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::ints(ScatterNDMeanInt64Graph::compute(
+            &mut backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2364,9 +2432,15 @@ impl OperatorCase for TensorScatterCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = TensorScatterGraph::Model::new(TensorScatterGraph::Params::embedded(&mut backend));
-        return Computed::floats(TensorScatterGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        return Computed::floats(TensorScatterGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2401,7 +2475,9 @@ impl OperatorCase for TensorScatterFromStartCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterFromStartGraph::Model::new(TensorScatterFromStartGraph::Params::embedded(&mut backend));
+        let mut model = TensorScatterFromStartGraph::Model::new(TensorScatterFromStartGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TensorScatterFromStartGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2412,9 +2488,11 @@ impl OperatorCase for TensorScatterFromStartCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TensorScatterFromStartGraph::Params::embedded(&mut cpu);
-        let output = TensorScatterFromStartGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = TensorScatterFromStartGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2438,7 +2516,9 @@ impl OperatorCase for TensorScatterCircularCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = TensorScatterCircularGraph::Model::new(TensorScatterCircularGraph::Params::embedded(&mut backend));
+        let mut model = TensorScatterCircularGraph::Model::new(TensorScatterCircularGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(TensorScatterCircularGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2450,9 +2530,11 @@ impl OperatorCase for TensorScatterCircularCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = TensorScatterCircularGraph::Params::embedded(&mut cpu);
-        let output = TensorScatterCircularGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.ints(2)), &params);
+        let output = TensorScatterCircularGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2519,7 +2601,12 @@ impl OperatorCase for ReverseSequenceCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ReverseSequenceGraph::Model::new(ReverseSequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReverseSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(ReverseSequenceGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

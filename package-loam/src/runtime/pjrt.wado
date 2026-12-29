@@ -583,7 +583,11 @@ impl Backend for PjrtBackend {
         one[0] = 1;
         let given = done(PjrtHost::upload(element_type(kind), buffer_extents(&one), &row.bytes()));
         let index = done(PjrtHost::upload(ElementType::Int64, [1], le_bytes(&data_of(&([slot as i64] as List<i64>)))));
-        let read: List<Borrow<Buffer>> = [Borrow::of(&self.buffer_at(held)), Borrow::of(&given), Borrow::of(&index)];
+        let read: List<Borrow<Buffer>> = [
+            Borrow::of(&self.buffer_at(held)),
+            Borrow::of(&given),
+            Borrow::of(&index),
+        ];
         let updated = done(self.executables[at].execute(read, [])).pop().unwrap();
         self.buffers[held] = Option::Some(move updated);
     }

@@ -572,7 +572,13 @@ impl GrammarAnalysis {
                 tails.push(null);
             }
             if tails[left] matches { null } {
-                tails[left] = Option::Some(self.readings_of_elements(&elements, from + 1, left, &mut visiting, &mut cycled));
+                tails[left] = Option::Some(self.readings_of_elements(
+                    &elements,
+                    from + 1,
+                    left,
+                    &mut visiting,
+                    &mut cycled,
+                ));
             }
             let Some(tail) = tails[left] else {
                 unreachable();
@@ -608,7 +614,11 @@ impl GrammarAnalysis {
     ) -> List<Reading> {
         let mut out: List<Reading> = [];
         for let alt of &alts {
-            readings_union_into(&mut out, &self.readings_of_elements(&alt.elements, 0, k, &mut visiting, &mut cycled), k);
+            readings_union_into(
+                &mut out,
+                &self.readings_of_elements(&alt.elements, 0, k, &mut visiting, &mut cycled),
+                k,
+            );
         }
         return out;
     }

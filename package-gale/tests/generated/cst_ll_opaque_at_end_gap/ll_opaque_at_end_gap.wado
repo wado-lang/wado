@@ -1286,69 +1286,37 @@ impl AtnPredictor {
         return read;
     }
 
-    internal fn predict<effect E>(
-        &mut self,
-        known: i32,
+    internal fn query(&self, met: List<i32>, own: List<i32>, known: i32 = -1) -> AtnQuery
+        contract self.stack.len() >= self.floor, "a scan returns before its caller pops the frames below its floor"
+    {
+        return AtnQuery {
+            preds: AtnPreds { met, own, failed: [] },
+            floor: self.floor,
+            verdict: [known, true],
+            settled: known >= 0,
+        };
+    }
+
+    internal fn question(
+        &self,
+        query: &mut AtnQuery,
         sim: &AtnSim,
         decision: i32,
         tokens: &Array<TokenKind>,
         pos: i32,
         eof: TokenKind,
         min_prec: i32,
-        met: &List<i32>,
-        own: &List<i32>,
-        ask: &mut fn(i32) -> bool with E,
-    ) -> i32 with E {
-        if known >= 0 {
-            return known;
-        }
-        let [alt, reach] = self.predict_reaching(&sim, decision, &tokens, pos, eof, min_prec, &met, &own, &mut ask);
-        self.read_down_to(reach);
-        return alt;
+    ) -> Option<i32> {
+        return query.next(&mut ATN_DFA, self.stream, &sim, decision, &self.stack, &tokens, pos, eof, min_prec);
+    }
+
+    internal fn picked(&mut self, query: &AtnQuery) -> i32 {
+        self.read_down_to(query.floor);
+        return query.verdict.0;
     }
 
     internal fn read_down_to(&mut self, depth: i32) {
         self.reach = i32::min(self.reach, depth);
-    }
-
-    fn predict_reaching<effect E>(
-        &mut self,
-        sim: &AtnSim,
-        decision: i32,
-        tokens: &Array<TokenKind>,
-        pos: i32,
-        eof: TokenKind,
-        min_prec: i32,
-        met: &List<i32>,
-        own: &List<i32>,
-        ask: &mut fn(i32) -> bool with E,
-    ) -> [i32, i32] with E
-        contract self.stack.len() >= self.floor, "a scan returns before its caller pops the frames below its floor"
-    {
-        let mut preds = AtnPreds { met: met, own: own, failed: [] };
-        let mut asked: List<i32> = [];
-        let mut floor = self.floor;
-        loop {
-            let [alt, _] = atn_predict_above(
-                &mut ATN_DFA,
-                self.stream,
-                &sim,
-                decision,
-                &self.stack,
-                floor,
-                &tokens,
-                pos,
-                eof,
-                min_prec,
-                &mut preds,
-                &mut asked,
-                &mut ask,
-            );
-            if floor == 0 || alt != ATN_READS_HIDDEN {
-                return [alt, floor];
-            }
-            floor = 0;
-        }
     }
 
     fn ask(&mut self, decision: i32, pos: i32, min_prec: i32, depth: i32) -> i32 {
@@ -1372,6 +1340,80 @@ impl AtnPredictor {
         if self.questions.intern(from) == self.verdict_alt.len() {
             self.verdict_alt.push(alt);
             self.verdict_reach.push(reach);
+        }
+    }
+}
+
+internal struct AtnQuery {
+    preds: AtnPreds,
+    floor: i32 = 0,
+    known_failed: i32 = -1,
+    asked: List<i32> = [],
+    held: List<i32> = [],
+    read: i32 = 0,
+    settled: bool = false,
+    internal verdict: [i32, bool] = [-1, false],
+}
+
+impl AtnQuery {
+    internal fn whole(met: List<i32>, own: List<i32>) -> AtnQuery {
+        return AtnQuery { preds: AtnPreds { met, own, failed: [] } };
+    }
+
+    fn next(
+        &mut self,
+        dfa: &mut AtnDfa,
+        stream: i32,
+        sim: &AtnSim,
+        decision: i32,
+        rule_stack: &List<i32>,
+        tokens: &Array<TokenKind>,
+        pos: i32,
+        eof: TokenKind,
+        min_prec: i32,
+    ) -> Option<i32> {
+        while !self.settled {
+            while self.read < self.held.len() {
+                let label = self.held[self.read];
+                self.read += 1;
+                if !self.asked.contains(&label) {
+                    self.asked.push(label);
+                    return Some(label);
+                }
+            }
+            if self.preds.failed.len() == self.known_failed {
+                if self.floor == 0 || self.verdict.0 != ATN_READS_HIDDEN {
+                    self.settled = true;
+                    return null;
+                }
+                self.floor = 0;
+            }
+            self.preds.failed.sort();
+            self.known_failed = self.preds.failed.len();
+            self.held = [];
+            self.read = 0;
+            self.verdict = atn_walk(
+                &mut dfa,
+                stream,
+                &sim,
+                decision,
+                &rule_stack,
+                self.floor,
+                &tokens,
+                pos,
+                eof,
+                min_prec,
+                &self.preds,
+                &mut self.held,
+            );
+            self.held.sort();
+        }
+        return null;
+    }
+
+    internal fn answer(&mut self, label: i32, holds: bool) {
+        if !holds {
+            self.preds.failed.push(label);
         }
     }
 }
@@ -3019,19 +3061,12 @@ internal fn atn_predict_once(
         atn.read_down_to(atn.verdict_reach[v]);
         return atn.verdict_alt[v];
     }
-    let [alt, reach] = atn.predict_reaching(
-        &sim,
-        decision,
-        &tokens,
-        pos,
-        eof,
-        min_prec,
-        &ATN_NO_PREDS.met,
-        &ATN_NO_PREDS.own,
-        &mut atn_unasked,
-    );
-    atn.read_down_to(reach);
-    atn.record_verdict(decision, pos, min_prec, depth, alt, reach);
+    let mut query = atn.query([], []);
+    let null = atn.question(&mut query, &sim, decision, &tokens, pos, eof, min_prec) else {
+        unreachable();
+    };
+    let alt = atn.picked(&query);
+    atn.record_verdict(decision, pos, min_prec, depth, alt, query.floor);
     return alt;
 }
 
@@ -3048,74 +3083,24 @@ internal fn atn_predict_with_stack(
     ask: &mut fn(i32) -> bool = &mut atn_unasked,
 ) -> i32 {
     let mut dfa = AtnDfa::new();
-    let mut preds = AtnPreds { met: met, own: own, failed: [] };
-    return atn_predict_above(
+    let mut query = AtnQuery::whole(met, own);
+    while let Some(label) = query.next(
         &mut dfa,
         ATN_NO_STREAM,
         &sim,
         decision,
         &rule_stack,
-        0,
         &tokens,
         start_pos,
         eof,
         min_prec,
-        &mut preds,
-        &mut [],
-        &mut ask,
-    ).0;
-}
-
-fn atn_predict_above<effect E>(
-    dfa: &mut AtnDfa,
-    stream: i32,
-    sim: &AtnSim,
-    decision: i32,
-    rule_stack: &List<i32>,
-    floor: i32,
-    tokens: &Array<TokenKind>,
-    start_pos: i32,
-    eof: TokenKind,
-    min_prec: i32,
-    preds: &mut AtnPreds,
-    asked: &mut List<i32>,
-    ask: &mut fn(i32) -> bool with E,
-) -> [i32, bool] with E {
-    loop {
-        let mut held: List<i32> = [];
-        let verdict = atn_walk(
-            &mut dfa,
-            stream,
-            &sim,
-            decision,
-            &rule_stack,
-            floor,
-            &tokens,
-            start_pos,
-            eof,
-            min_prec,
-            &preds,
-            &mut held,
-        );
-        held.sort();
-        let known_failed = preds.failed.len();
-        for let label of held {
-            if asked.contains(&label) {
-                continue;
-            }
-            asked.push(label);
-            if !ask(label) {
-                preds.failed.push(label);
-            }
-        }
-        if preds.failed.len() == known_failed {
-            return verdict;
-        }
-        preds.failed.sort();
+    ) {
+        query.answer(label, ask(label));
     }
+    return query.verdict.0;
 }
 
-fn atn_predict_walk<effect E>(
+fn atn_predict_walk(
     sim: &AtnSim,
     decision: i32,
     atn: &AtnPredictor,
@@ -3123,26 +3108,14 @@ fn atn_predict_walk<effect E>(
     start_pos: i32,
     eof: TokenKind,
     min_prec: i32,
-    met: &List<i32>,
-    own: &List<i32>,
-    ask: &mut fn(i32) -> bool with E,
-) -> [i32, bool] with E {
-    let mut preds = AtnPreds { met: met, own: own, failed: [] };
-    return atn_predict_above(
-        &mut ATN_DFA,
-        atn.stream,
-        &sim,
-        decision,
-        &atn.stack,
-        0,
-        &tokens,
-        start_pos,
-        eof,
-        min_prec,
-        &mut preds,
-        &mut [],
-        &mut ask,
-    );
+    met: List<i32> = [],
+    own: List<i32> = [],
+) -> [i32, bool] {
+    let mut query = AtnQuery::whole(met, own);
+    while let Some(label) = atn.question(&mut query, &sim, decision, &tokens, start_pos, eof, min_prec) {
+        query.answer(label, true);
+    }
+    return query.verdict;
 }
 
 fn atn_walk(
@@ -4270,20 +4243,6 @@ fn _parse_r(p: &mut Parser) {
     p.close_rule(NodeKind::r, "r");
 }
 
-fn _parse_e__inner_alt_0(p: &mut Parser) {
-    p.site = 1;
-    p.atn_ret_pending = 17;
-    _parse_a(&mut p);
-    return;
-}
-
-fn _parse_e__inner_alt_1(p: &mut Parser) {
-    p.site = 2;
-    p.atn_ret_pending = 19;
-    _parse_b(&mut p);
-    return;
-}
-
 fn _parse_e__inner_alt_2(p: &mut Parser) {
     p.expect(TokenKind::X, &EMPTY_SYNC, true);
     return;
@@ -4299,10 +4258,14 @@ fn _parse_e__inner(p: &mut Parser) {
             return;
         }
         if _atn_alt == 0 {
-            return _parse_e__inner_alt_0(&mut p);
+            p.site = 1;
+            p.atn_ret_pending = 17;
+            return _parse_a(&mut p);
         }
         if _atn_alt == 1 {
-            return _parse_e__inner_alt_1(&mut p);
+            p.site = 2;
+            p.atn_ret_pending = 19;
+            return _parse_b(&mut p);
         }
         return _parse_e__inner_alt_2(&mut p);
     }

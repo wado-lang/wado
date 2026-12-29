@@ -194,7 +194,9 @@ impl OperatorCase for PagedAttentionBothWaysCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PagedAttentionBothWaysGraph::Model::new(PagedAttentionBothWaysGraph::Params::embedded(&mut backend));
+        let mut model = PagedAttentionBothWaysGraph::Model::new(PagedAttentionBothWaysGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(PagedAttentionBothWaysGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -208,9 +210,11 @@ impl OperatorCase for PagedAttentionBothWaysCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PagedAttentionBothWaysGraph::Params::embedded(&mut cpu);
-        let output = PagedAttentionBothWaysGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = PagedAttentionBothWaysGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -234,7 +238,9 @@ impl OperatorCase for PagedAttentionUnmappedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PagedAttentionUnmappedGraph::Model::new(PagedAttentionUnmappedGraph::Params::embedded(&mut backend));
+        let mut model = PagedAttentionUnmappedGraph::Model::new(PagedAttentionUnmappedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(PagedAttentionUnmappedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -248,9 +254,11 @@ impl OperatorCase for PagedAttentionUnmappedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PagedAttentionUnmappedGraph::Params::embedded(&mut cpu);
-        let output = PagedAttentionUnmappedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = PagedAttentionUnmappedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -374,9 +382,17 @@ impl OperatorCase for PagedAttentionSlotMappingPresentKeyCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PagedAttentionSlotMappingPresentKeyGraph::Params::embedded(&mut cpu);
-        let output = PagedAttentionSlotMappingPresentKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let output = PagedAttentionSlotMappingPresentKeyGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -671,9 +687,17 @@ impl OperatorCase for PagedAttentionInt8PresentValueCase {
         let mut model = PagedAttentionInt8PresentValueGraph::Model::new(
             PagedAttentionInt8PresentValueGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionInt8PresentValueGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+        return Computed::floats(PagedAttentionInt8PresentValueGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -745,9 +769,15 @@ impl OperatorCase for PagedAttentionLatentValueWidthCase {
         let mut model = PagedAttentionLatentValueWidthGraph::Model::new(
             PagedAttentionLatentValueWidthGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionLatentValueWidthGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &mut model));
+        return Computed::floats(PagedAttentionLatentValueWidthGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -781,9 +811,15 @@ impl OperatorCase for PagedAttentionLatentPresentKeyCase {
         let mut model = PagedAttentionLatentPresentKeyGraph::Model::new(
             PagedAttentionLatentPresentKeyGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(PagedAttentionLatentPresentKeyGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &mut model));
+        return Computed::floats(PagedAttentionLatentPresentKeyGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -814,7 +850,9 @@ impl OperatorCase for PagedAttentionRelativeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PagedAttentionRelativeGraph::Model::new(PagedAttentionRelativeGraph::Params::embedded(&mut backend));
+        let mut model = PagedAttentionRelativeGraph::Model::new(PagedAttentionRelativeGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(PagedAttentionRelativeGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -830,9 +868,11 @@ impl OperatorCase for PagedAttentionRelativeCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PagedAttentionRelativeGraph::Params::embedded(&mut cpu);
-        let output = PagedAttentionRelativeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+        let output = PagedAttentionRelativeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &params);
         return Computed::floats(cpu.download(&output));
@@ -1197,9 +1237,19 @@ impl OperatorCase for SparsePagedAttentionAuxiliaryCase {
         let mut model = SparsePagedAttentionAuxiliaryGraph::Model::new(
             SparsePagedAttentionAuxiliaryGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SparsePagedAttentionAuxiliaryGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+        return Computed::floats(SparsePagedAttentionAuxiliaryGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1249,11 +1299,20 @@ impl OperatorCase for SparsePagedAttentionSharedAuxiliaryCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparsePagedAttentionSharedAuxiliaryGraph::Params::embedded(&mut cpu);
-        let output = SparsePagedAttentionSharedAuxiliaryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
-            &inputs.floats(5),
-        ), &params);
+        let output = SparsePagedAttentionSharedAuxiliaryGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(
+                &inputs.floats(5),
+            ),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1387,11 +1446,23 @@ impl OperatorCase for SparsePagedAttentionTurnedPresentKeyCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = SparsePagedAttentionTurnedPresentKeyGraph::Params::embedded(&mut cpu);
-        let output = SparsePagedAttentionTurnedPresentKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
-            &inputs.floats(5),
-        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        let output = SparsePagedAttentionTurnedPresentKeyGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(
+                &inputs.floats(5),
+            ),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }

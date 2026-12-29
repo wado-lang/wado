@@ -343,7 +343,7 @@ trait with the trait-qualified form `Trait::method(recv, args…)` instead:
 
 ```wado
 fn show(p: P, f: &mut Formatter) {
-    Display::fmt(&p, f);          // p implements two traits declaring `fmt`
+    Display::fmt(&p, &mut f);          // p implements two traits declaring `fmt`
 }
 
 fn name_of<T: Left + Right>(x: T) -> String {
@@ -610,7 +610,7 @@ fn both<S: Store>(s: &S) -> [S::Buf<i32>, S::Buf<String>] {
 }
 
 fn total<S: Store>(s: &S) -> i32 {
-    let [ints, strs] = both(s);
+    let [ints, strs] = both(&s);
     return s.count(&ints) + s.count(&strs);
 }
 
@@ -772,7 +772,7 @@ impl<S: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Show for S {
     fn show(&self) -> String {
         let mut out = "";
         for let f of ReflectStruct::<S>::members() {
-            out.push_str(`${f.get(self):?};`);
+            out.push_str(`${f.get(&self):?};`);
         }
         return out;
     }
@@ -1182,7 +1182,7 @@ the trait through an operator, a method or a bound:
 <!-- {"fixture":"impl_trait_arg_specific_wins.wado"} -->
 
 ```wado
-impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${*rhs}`; } }      // specific — wins for String
+impl Add<String> for Tag { type Output = String; fn add(&self, rhs: &String) -> String { return `${self.name}:${rhs}`; } }      // specific — wins for String
 impl<R: Text> Add<R> for Tag { type Output = String; fn add(&self, rhs: &R) -> String { return `${self.name}~${rhs.text()}`; } } // general
 
 fn joined<A: Add<U, Output = String>, U>(a: A, u: U) -> String {
@@ -1406,7 +1406,7 @@ trait Take<T> with () {
 
 impl Take<i32> for bool {
     fn take(&self, v: &i32) -> i32 {
-        return *v;
+        return v;
     }
 }
 
@@ -1635,7 +1635,7 @@ supply.
 <!-- {"fixture":"spec_traits_format_bounds.wado"} -->
 
 ```wado
-fn describe<T>(v: &T) -> String { return `${v:?}`; }          // any type
+fn describe<T>(v: &T) -> String { return `${v:?}`; }         // any type
 fn label<T: Display>(v: &T) -> String { return `${v}`; }     // requires a `Display`
 
 test {

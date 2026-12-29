@@ -447,7 +447,7 @@ From the tightest binding to the loosest:
 | Operators                                       | Kind           | Associativity                   |
 | ----------------------------------------------- | -------------- | ------------------------------- |
 | `.`, `::`, `()`, `[]`, `?`                      | Postfix        | Left                            |
-| `-`, `~`, `*`, `&`, `&mut`, `move`              | Prefix unary   | Right                           |
+| `-`, `~`, `&`, `&mut`, `move`                   | Prefix unary   | Right                           |
 | `as Type`                                       | Type cast      | Left                            |
 | `*`, `/`, `%`                                   | Multiplicative | Left                            |
 | `+`, `-`                                        | Additive       | Left                            |
@@ -465,7 +465,7 @@ From the tightest binding to the loosest:
 
 The bitwise operators bind tighter than comparison, so
 `flags & MASK == EXPECTED` is `(flags & MASK) == EXPECTED`. A postfix operator
-binds tighter than a prefix one, so `-x?` is `-(x?)` and `*p.x` is `*(p.x)`. The postfix `?` is
+binds tighter than a prefix one, so `-x?` is `-(x?)` and `&p.x` is `&(p.x)`. The postfix `?` is
 [error propagation](./spec-control-flow.md#error-propagation).
 
 ### `matches` and `!`
@@ -476,7 +476,7 @@ operators. So:
 
 - `!x matches { Some(_) }` is `!(x matches { Some(_) })`, which says `x` does
   not match `Some(_)`.
-- `*x matches { "kw" }`, `x as i32 matches { 0 }`, `a + b matches { 10 }`, and
+- `-x matches { 1 }`, `x as i32 matches { 0 }`, `a + b matches { 10 }`, and
   `flags & MASK matches { 0 }` need no parentheses. A comparison, range, or
   assignment scrutinee does: `(a == b) matches { true }`.
 - `!a == b` is `(!a) == b`.

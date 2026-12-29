@@ -341,7 +341,14 @@ impl Frame {
                         let row = unit / columns * down + block / across;
                         let column = unit % columns * across + block % across;
                         let at = (row * self.components[component].columns + column) * 64;
-                        carried.decode(&mut bits, i, &parts[i].codes, &band, &mut self.components[component].coefficients, at);
+                        carried.decode(
+                            &mut bits,
+                            i,
+                            &parts[i].codes,
+                            &band,
+                            &mut self.components[component].coefficients,
+                            at,
+                        );
                     }
                 }
                 if bits.is_broken {

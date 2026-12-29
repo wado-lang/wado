@@ -1670,14 +1670,9 @@ fn _parse_pair_stmt(p: &mut Parser) {
     p.close_rule(NodeKind::pair_stmt, "pair_stmt");
 }
 
-fn _parse_key_rule__inner(p: &mut Parser) {
-    p.expect(TokenKind::ID, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_key_rule(p: &mut Parser) {
     if !p.open_rule(NodeKind::key_rule) { return; }
-    _parse_key_rule__inner(&mut p);
+    p.expect(TokenKind::ID, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::key_rule, "key_rule");
 }
 

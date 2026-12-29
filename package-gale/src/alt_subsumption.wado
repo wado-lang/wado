@@ -129,7 +129,8 @@ fn elem_contains(
     }
     if let Repeat(ra) = &a {
         if let Repeat(rb) = &b {
-            return count_within(rb.kind, ra.kind) && elem_contains(&ra.element, &rb.element, &mut analysis, &mut assumed, depth);
+            return count_within(rb.kind, ra.kind)
+                && elem_contains(&ra.element, &rb.element, &mut analysis, &mut assumed, depth);
         }
         return elem_contains(&ra.element, &b, &mut analysis, &mut assumed, depth);
     }
@@ -157,7 +158,13 @@ fn elem_contains(
         },
         TokenRef(_) | Literal(_) => match &b {
             TokenRef(_) | Literal(_) => analysis.terminal_kind(&a) == analysis.terminal_kind(&b),
-            RuleRef(rb) && rb.arg_action matches { null } => unfolded_contained(&a, rb.name, &mut analysis, &mut assumed, depth),
+            RuleRef(rb) && rb.arg_action matches { null } => unfolded_contained(
+                &a,
+                rb.name,
+                &mut analysis,
+                &mut assumed,
+                depth,
+            ),
             _ => false,
         },
         _ => false,

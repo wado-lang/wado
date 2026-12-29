@@ -69,7 +69,13 @@ internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     }
     let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
     let value = body.constant(decomposed.float_attr("value")?);
-    return padded_by(&mut decomposed, &mut body, &body.ints(given), given.into_iter().map(|n| Poly::constant(n)).collect(), value);
+    return padded_by(
+        &mut decomposed,
+        &mut body,
+        &body.ints(given),
+        given.into_iter().map(|n| Poly::constant(n)).collect(),
+        value,
+    );
 }
 
 /// onnxruntime's `Pad`, whose counts "should be a 1D tensor of shape

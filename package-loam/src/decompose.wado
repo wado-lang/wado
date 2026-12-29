@@ -246,7 +246,9 @@ internal fn decomposed(
             return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(&node, rank(), opset)?))]);
         },
         _::Constant => {
-            return Result::Ok([written(CoreOp::Constant(constant(&node).map_err(&|reason| refusal(&node, reason))?), [])]);
+            return Result::Ok([
+                written(CoreOp::Constant(constant(&node).map_err(&|reason| refusal(&node, reason))?), []),
+            ]);
         },
         _::Shape => {
             let span = shape_span(&node, rank()).map_err(&|reason| refusal(&node, reason))?;
@@ -272,7 +274,10 @@ internal fn decomposed(
         _::Reshape => {
             let input = read_extents_in(&scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
-            let targets = reshape_target(&node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(&node, reason))?;
+            let targets = reshape_target(&node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(
+                &node,
+                reason,
+            ))?;
             return Result::Ok([
                 CoreNode { ..of_first(ComputedOp::Reshape(targets)), owed },
             ]);
@@ -860,7 +865,9 @@ fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result
     let x = extents_in(&scope, &node.inputs[0]);
     let rank = x.len();
     if rank < 3 {
-        return Result::Err(refusal(&node, `the operand has rank ${rank}, and a window slides over axes past the second`));
+        return Result::Err(
+            refusal(&node, `the operand has rank ${rank}, and a window slides over axes past the second`),
+        );
     }
     let spatial: List<Poly> = x[2..<rank].to_list().into_iter().map(|e| e.poly()).collect();
     let kernel = if node.op == OnnxOp::Conv {

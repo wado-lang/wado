@@ -1860,7 +1860,11 @@ impl<affine G: Backend> Running<G> {
 pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any<G>>) -> List<Any<G>> with _
     contract arguments.len() == recorded.parameters
 {
-    return Run::<G>::new(&recorded, &arguments, &[], Shared::new(HashMap::new())).region(&mut g, &recorded, &recorded.body);
+    return Run::<G>::new(&recorded, &arguments, &[], Shared::new(HashMap::new())).region(
+        &mut g,
+        &recorded,
+        &recorded.body,
+    );
 }
 
 /// The value of each node of `recorded` that reads no argument, computed on

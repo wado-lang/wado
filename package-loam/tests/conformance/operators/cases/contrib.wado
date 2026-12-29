@@ -234,7 +234,9 @@ impl OperatorCase for QuickGeluDefaultAlphaCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = QuickGeluDefaultAlphaGraph::Model::new(QuickGeluDefaultAlphaGraph::Params::embedded(&mut backend));
+        let mut model = QuickGeluDefaultAlphaGraph::Model::new(QuickGeluDefaultAlphaGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(QuickGeluDefaultAlphaGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -265,7 +267,12 @@ impl OperatorCase for SkipLayerNormCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SkipLayerNormGraph::Model::new(SkipLayerNormGraph::Params::embedded(&mut backend));
-        return Computed::floats(SkipLayerNormGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(SkipLayerNormGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -569,7 +576,12 @@ impl OperatorCase for FusedMatMulCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = FusedMatMulGraph::Model::new(FusedMatMulGraph::Params::embedded(&mut backend));
-        return Computed::floats(FusedMatMulGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(FusedMatMulGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -603,7 +615,9 @@ impl OperatorCase for FusedMatMulTransposedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = FusedMatMulTransposedGraph::Model::new(FusedMatMulTransposedGraph::Params::embedded(&mut backend));
+        let mut model = FusedMatMulTransposedGraph::Model::new(FusedMatMulTransposedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(FusedMatMulTransposedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -614,9 +628,11 @@ impl OperatorCase for FusedMatMulTransposedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = FusedMatMulTransposedGraph::Params::embedded(&mut cpu);
-        let output = FusedMatMulTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = FusedMatMulTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1070,7 +1086,9 @@ impl OperatorCase for FusedMatMulHardSigmoidCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = FusedMatMulHardSigmoidGraph::Model::new(FusedMatMulHardSigmoidGraph::Params::embedded(&mut backend));
+        let mut model = FusedMatMulHardSigmoidGraph::Model::new(FusedMatMulHardSigmoidGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(FusedMatMulHardSigmoidGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1081,9 +1099,11 @@ impl OperatorCase for FusedMatMulHardSigmoidCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = FusedMatMulHardSigmoidGraph::Params::embedded(&mut cpu);
-        let output = FusedMatMulHardSigmoidGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = FusedMatMulHardSigmoidGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1108,9 +1128,15 @@ impl OperatorCase for GemmFloat8Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GemmFloat8Graph::Model::new(GemmFloat8Graph::Params::embedded(&mut backend));
-        return Computed::floats(GemmFloat8Graph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(GemmFloat8Graph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1567,7 +1593,12 @@ impl OperatorCase for NhwcConvCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NhwcConvGraph::Params::embedded(&mut cpu);
-        let output = NhwcConvGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = NhwcConvGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1722,7 +1753,12 @@ impl OperatorCase for IsAllFiniteCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = IsAllFiniteGraph::Model::new(IsAllFiniteGraph::Params::embedded(&mut backend));
-        return Computed::floats(IsAllFiniteGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(IsAllFiniteGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1796,7 +1832,9 @@ impl OperatorCase for IsAllFiniteNotANumberCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = IsAllFiniteNotANumberGraph::Model::new(IsAllFiniteNotANumberGraph::Params::embedded(&mut backend));
+        let mut model = IsAllFiniteNotANumberGraph::Model::new(IsAllFiniteNotANumberGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(IsAllFiniteNotANumberGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1807,9 +1845,11 @@ impl OperatorCase for IsAllFiniteNotANumberCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = IsAllFiniteNotANumberGraph::Params::embedded(&mut cpu);
-        let output = IsAllFiniteNotANumberGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = IsAllFiniteNotANumberGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1885,9 +1925,14 @@ impl OperatorCase for IsAllFiniteInfinityOnlyNotANumberCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = IsAllFiniteInfinityOnlyNotANumberGraph::Params::embedded(&mut cpu);
-        let output = IsAllFiniteInfinityOnlyNotANumberGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &params);
+        let output = IsAllFiniteInfinityOnlyNotANumberGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1963,9 +2008,14 @@ impl OperatorCase for IsAllFiniteNotANumberOnlyInfiniteCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = IsAllFiniteNotANumberOnlyInfiniteGraph::Params::embedded(&mut cpu);
-        let output = IsAllFiniteNotANumberOnlyInfiniteGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &params);
+        let output = IsAllFiniteNotANumberOnlyInfiniteGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1990,7 +2040,12 @@ impl OperatorCase for TorchEmbeddingCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = TorchEmbeddingGraph::Model::new(TorchEmbeddingGraph::Params::embedded(&mut backend));
-        return Computed::floats(TorchEmbeddingGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(TorchEmbeddingGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2182,7 +2237,12 @@ impl OperatorCase for ContribGatherNDCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribGatherNDGraph::Model::new(ContribGatherNDGraph::Params::embedded(&mut backend));
-        return Computed::floats(ContribGatherNDGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
+        return Computed::floats(ContribGatherNDGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2447,7 +2507,9 @@ impl OperatorCase for ContribGridSampleCubicCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ContribGridSampleCubicGraph::Model::new(ContribGridSampleCubicGraph::Params::embedded(&mut backend));
+        let mut model = ContribGridSampleCubicGraph::Model::new(ContribGridSampleCubicGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ContribGridSampleCubicGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2458,9 +2520,11 @@ impl OperatorCase for ContribGridSampleCubicCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ContribGridSampleCubicGraph::Params::embedded(&mut cpu);
-        let output = ContribGridSampleCubicGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = ContribGridSampleCubicGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2485,7 +2549,12 @@ impl OperatorCase for CropAndResizeCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = CropAndResizeGraph::Model::new(CropAndResizeGraph::Params::embedded(&mut backend));
-        return Computed::floats(CropAndResizeGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(CropAndResizeGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2732,7 +2801,12 @@ impl OperatorCase for CDistCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = CDistGraph::Params::embedded(&mut cpu);
-        let output = CDistGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(1)), &params);
+        let output = CDistGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2757,7 +2831,12 @@ impl OperatorCase for CDistEuclideanCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = CDistEuclideanGraph::Model::new(CDistEuclideanGraph::Params::embedded(&mut backend));
-        return Computed::floats(CDistEuclideanGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(CDistEuclideanGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2792,7 +2871,12 @@ impl OperatorCase for CDistSquaredCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = CDistSquaredGraph::Model::new(CDistSquaredGraph::Params::embedded(&mut backend));
-        return Computed::floats(CDistSquaredGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(CDistSquaredGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2907,9 +2991,15 @@ impl OperatorCase for DynamicPadsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = DynamicPadsGraph::Model::new(DynamicPadsGraph::Params::embedded(&mut backend));
-        return Computed::floats(DynamicPadsGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(DynamicPadsGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3149,9 +3239,15 @@ impl OperatorCase for WordConvGapCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = WordConvGapGraph::Model::new(WordConvGapGraph::Params::embedded(&mut backend));
-        return Computed::floats(WordConvGapGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(WordConvGapGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3277,7 +3373,12 @@ impl OperatorCase for EmbedLayerNormCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = EmbedLayerNormGraph::Model::new(EmbedLayerNormGraph::Params::embedded(&mut backend));
-        return Computed::floats(EmbedLayerNormGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(EmbedLayerNormGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

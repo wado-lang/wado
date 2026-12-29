@@ -552,9 +552,9 @@ test "DeflateStream flushes the messages of RFC 7692" {
     assert stream.flush() == first;
 
     stream.reset();
-    stream.update((b"He" as ByteList));
+    stream.update(b"He" as ByteList);
     assert stream.flush() == b"\xf2\x48\x05\x00\x00\x00\xff\xff";
-    stream.update((b"llo" as ByteList));
+    stream.update(b"llo" as ByteList);
     assert stream.flush() == b"\xca\xc9\xc9\x07\x00\x00\x00\xff\xff";
 
     let mut storing = DeflateStream::new(Format::Raw, NO_COMPRESSION);
@@ -1838,7 +1838,7 @@ test "gzip header preserves UTF-8 name and comment" {
 }
 
 test "DeflateError renders its reason" {
-    assert `${decompress(([1 as u8] as ByteList), Format::Zlib).unwrap_err()}` == "input is shorter than the smallest valid stream";
+    assert `${decompress([1 as u8] as ByteList, Format::Zlib).unwrap_err()}` == "input is shorter than the smallest valid stream";
 }
 
 test "every DeflateError renders a distinct reason" {

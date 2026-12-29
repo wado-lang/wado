@@ -126,7 +126,9 @@ internal fn gen_lr_decide_fn(
             w.line(`_ => { return ${table.exit}; },`);
             w.end_with(";");
             w.end();
-            w.line(`return atn_lr_loop_decision(&ATN_SIM, &mut atn, ${decision}, &tokens, pos, TokenKind::EOF, min_prec);`);
+            w.line(
+                `return atn_lr_loop_decision(&ATN_SIM, &mut atn, ${decision}, &tokens, pos, TokenKind::EOF, min_prec);`,
+            );
         },
     );
     w.blank();

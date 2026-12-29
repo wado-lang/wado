@@ -170,7 +170,13 @@ internal fn q_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let flips_b = decomposed.int_attr("transB")? != 0;
     let columns = if flips_b { 0 } else { 1 };
     let given_a = Centered::of(&mut decomposed, &mut body, [0, 2], |d, b| single(&mut d, &mut b, 2))?;
-    let given_b = Centered::of(&mut decomposed, &mut body, [3, 5], |d, b| listed_along(&mut d, &mut b, 5, [3, columns], 1 - columns))?;
+    let given_b = Centered::of(&mut decomposed, &mut body, [3, 5], |d, b| listed_along(
+        &mut d,
+        &mut b,
+        5,
+        [3, columns],
+        1 - columns,
+    ))?;
     let a = if flips_a { flipped(&mut body, &given_a) } else { given_a };
     let b = if flips_b { flipped(&mut body, &given_b) } else { given_b };
     let summed = decomposed.extent_of(0, if flips_a { 0 } else { 1 })?.poly();
@@ -409,7 +415,9 @@ fn matrix_sums(
     right: [i32, i32],
 ) -> Result<String, String> {
     let count = products_summed(&mut decomposed)?;
-    let b = Centered::of(&mut decomposed, &mut body, right, |d, b| matrix_parameter(&mut d, &mut b, right.1, [right.0, 1], null))?;
+    let b = Centered::of(&mut decomposed, &mut body, right, |d, b| matrix_parameter(&mut d, &mut b, right.1, [
+        right.0, 1,
+    ], null))?;
     return Result::Ok(exact_sums(&mut body, &a, &b, count, |body, x, y| body.binary(_::MatMul, &x, &y)));
 }
 

@@ -234,7 +234,9 @@ impl OperatorCase for SVMClassifierTwoLabelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierTwoLabelGraph::Model::new(SVMClassifierTwoLabelGraph::Params::embedded(&mut backend));
+        let mut model = SVMClassifierTwoLabelGraph::Model::new(SVMClassifierTwoLabelGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(SVMClassifierTwoLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -390,7 +392,9 @@ impl OperatorCase for SVMClassifierThreeNONECase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierThreeNONEGraph::Model::new(SVMClassifierThreeNONEGraph::Params::embedded(&mut backend));
+        let mut model = SVMClassifierThreeNONEGraph::Model::new(SVMClassifierThreeNONEGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SVMClassifierThreeNONEGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -517,7 +521,9 @@ impl OperatorCase for SVMClassifierTwoProbabilitiesCase {
         let mut model = SVMClassifierTwoProbabilitiesGraph::Model::new(
             SVMClassifierTwoProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierTwoProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            SVMClassifierTwoProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -549,7 +555,11 @@ impl OperatorCase for SVMClassifierThreeProbabilitiesCase {
         let mut model = SVMClassifierThreeProbabilitiesGraph::Model::new(
             SVMClassifierThreeProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierThreeProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierThreeProbabilitiesGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -612,7 +622,9 @@ impl OperatorCase for SVMClassifierFourLabelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierFourLabelGraph::Model::new(SVMClassifierFourLabelGraph::Params::embedded(&mut backend));
+        let mut model = SVMClassifierFourLabelGraph::Model::new(SVMClassifierFourLabelGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(SVMClassifierFourLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -642,7 +654,9 @@ impl OperatorCase for SVMClassifierFourNONECase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierFourNONEGraph::Model::new(SVMClassifierFourNONEGraph::Params::embedded(&mut backend));
+        let mut model = SVMClassifierFourNONEGraph::Model::new(SVMClassifierFourNONEGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SVMClassifierFourNONEGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -675,7 +689,11 @@ impl OperatorCase for SVMClassifierFourProbabilitiesCase {
         let mut model = SVMClassifierFourProbabilitiesGraph::Model::new(
             SVMClassifierFourProbabilitiesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(SVMClassifierFourProbabilitiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::floats(SVMClassifierFourProbabilitiesGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

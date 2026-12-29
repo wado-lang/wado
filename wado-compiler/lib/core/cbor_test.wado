@@ -965,7 +965,11 @@ impl Deserialize for Tagged {
         let mut va = d.begin_variant("Tagged", 2)?;
         // CBOR reads the name and the shape with the tag, so neither can fail here.
         let name = va.variant_name(&mut d).unwrap();
-        let payload: Option<i32> = if va.is_unit(&mut d).unwrap() { null } else { Option::Some(va.payload::<i32>(&mut d)?) };
+        let payload: Option<i32> = if va.is_unit(&mut d).unwrap() {
+            null;
+        } else {
+            Option::Some(va.payload::<i32>(&mut d)?);
+        };
         va.end(&mut d)?;
         return Result::Ok(Tagged { name, payload });
     }

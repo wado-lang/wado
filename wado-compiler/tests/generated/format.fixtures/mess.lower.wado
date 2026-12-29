@@ -1304,7 +1304,7 @@ pub fn "core:prelude/string.wado/String::new"() -> core:prelude/string.wado/Stri
 }
 
 pub fn "core:prelude/string.wado/String::with_capacity"(capacity: i32) -> core:prelude/string.wado/String {
-    return String { repr: "core:builtin::core:builtin/array_new<u8>"(capacity) as Array<u8>, used: 0 };
+    return String { repr: "core:builtin::core:builtin/array_new<u8>"(capacity), used: 0 };
 }
 
 pub fn "core:prelude/string.wado/String::len"(self: &core:prelude/string.wado/String) -> i32 {
@@ -1313,7 +1313,7 @@ pub fn "core:prelude/string.wado/String::len"(self: &core:prelude/string.wado/St
 
 // retains: self
 fn "core:prelude/string.wado/String::internal_view"(self: &core:prelude/string.wado/String) -> core:prelude/string.wado/StrSlice {
-    return "core:prelude/string.wado::core:prelude/string.wado/StrSlice::internal_new"(&self.repr as &Array<u8>, 0, self.used);
+    return "core:prelude/string.wado::core:prelude/string.wado/StrSlice::internal_new"(&self.repr, 0, self.used);
 }
 
 fn "core:prelude/string.wado/String::internal_set_byte_unchecked"(self: &mut core:prelude/string.wado/String, index: i32, value: u8) {
@@ -1326,18 +1326,18 @@ fn "core:prelude/string.wado/String::set_byte_at$unchecked"(self: &mut core:prel
 
 // retains: self
 fn "core:prelude/string.wado/String::internal_raw_bytes"(self: &core:prelude/string.wado/String) -> &Array<u8> {
-    return &self.repr as &Array<u8>;
+    return &self.repr;
 }
 
 // retains: self
 fn "core:prelude/string.wado/String::internal_raw_bytes_mut"(self: &mut core:prelude/string.wado/String) -> &mut Array<u8> {
-    return &mut self.repr as &mut Array<u8>;
+    return &mut self.repr;
 }
 
 fn "core:prelude/string.wado/String::realloc_to"(self: &mut core:prelude/string.wado/String, new_capacity: i32) {
     let mut new_repr: Array<u8> = "core:builtin::core:builtin/array_new<u8>"(new_capacity);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut new_repr, 0, &self.repr as &Array<u8>, 0, self.used);
-    self.repr = new_repr as Array<u8>;
+    "core:builtin::core:builtin/array_copy<u8>"(&mut new_repr, 0, &self.repr, 0, self.used);
+    self.repr = new_repr;
 }
 
 pub fn "core:prelude/string.wado/String::grow"(self: &mut core:prelude/string.wado/String, min_capacity: i32) {
@@ -1360,7 +1360,7 @@ fn "core:prelude/string.wado/String::internal_reserve_uninit"(self: &mut core:pr
 }
 
 fn "core:prelude/string.wado/String::internal_write_str_at"(self: &mut core:prelude/string.wado/String, offset: i32, s: &core:prelude/string.wado/String, n: i32) {
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr as &mut Array<u8>, offset, &s.repr as &Array<u8>, 0, n);
+    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, offset, &s.repr, 0, n);
 }
 
 fn "core:prelude/string.wado/String::internal_push_string"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/String) {
@@ -1369,7 +1369,7 @@ fn "core:prelude/string.wado/String::internal_push_string"(self: &mut core:prelu
         return;
     }
     let start: i32 = self."core:prelude/string.wado/String::internal_reserve_uninit"(n);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr as &mut Array<u8>, start, &other.repr as &Array<u8>, 0, n);
+    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, start, &other.repr, 0, n);
 }
 
 fn "core:prelude/string.wado/String::internal_push_view"(self: &mut core:prelude/string.wado/String, view: &core:prelude/string.wado/StrSlice) {
@@ -1378,7 +1378,7 @@ fn "core:prelude/string.wado/String::internal_push_view"(self: &mut core:prelude
         return;
     }
     let start: i32 = self."core:prelude/string.wado/String::internal_reserve_uninit"(n);
-    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr as &mut Array<u8>, start, view.repr, view.start, n);
+    "core:builtin::core:builtin/array_copy<u8>"(&mut self.repr, start, view.repr, view.start, n);
 }
 
 pub fn "core:prelude/string.wado/String::push"(self: &mut core:prelude/string.wado/String, c: char) {
@@ -1391,7 +1391,7 @@ pub fn "core:prelude/string.wado/String::push"(self: &mut core:prelude/string.wa
         "core:builtin::cold_path"();
         self."core:prelude/string.wado/String::grow"((self.used + 4));
     }
-    self.used = (self.used + "core:prelude/string.wado::encode_char"(&mut self.repr as &mut Array<u8>, self.used, code));
+    self.used = (self.used + "core:prelude/string.wado::encode_char"(&mut self.repr, self.used, code));
 }
 
 fn "core:prelude/string.wado/String::push_ascii_byte"(self: &mut core:prelude/string.wado/String, byte: u8) {
@@ -1400,11 +1400,11 @@ fn "core:prelude/string.wado/String::push_ascii_byte"(self: &mut core:prelude/st
 }
 
 pub fn "core:prelude/string.wado/String^core:prelude/traits.wado/Eq::eq"(self: &core:prelude/string.wado/String, other: &core:prelude/string.wado/String) -> bool {
-    return "core:prelude/array.wado::core:prelude/array.wado/seq_eq<u8>"(&self.repr as &Array<u8>, 0, self.used, &other.repr as &Array<u8>, 0, other.used);
+    return "core:prelude/array.wado::core:prelude/array.wado/seq_eq<u8>"(&self.repr, 0, self.used, &other.repr, 0, other.used);
 }
 
 pub fn "core:prelude/string.wado/String^core:prelude/traits.wado/Ord::cmp"(self: &core:prelude/string.wado/String, other: &core:prelude/string.wado/String) -> core:prelude/traits.wado/Ordering {
-    return "core:prelude/array.wado::core:prelude/array.wado/seq_cmp<u8>"(&self.repr as &Array<u8>, 0, self.used, &other.repr as &Array<u8>, 0, other.used);
+    return "core:prelude/array.wado::core:prelude/array.wado/seq_cmp<u8>"(&self.repr, 0, self.used, &other.repr, 0, other.used);
 }
 
 // retains: repr
@@ -1533,9 +1533,9 @@ fn assert_failed(message: core:prelude/string.wado/String) -> ! {
 
 fn assert_slot(text: core:prelude/string.wado/String, slot: core:prelude/string.wado/String, after: core:prelude/string.wado/String) -> core:prelude/string.wado/String {
     let mut out: core:prelude/string.wado/String = "core:prelude/string.wado::core:prelude/string.wado/String::with_capacity"(((text."core:prelude/string.wado/String::len"() + slot."core:prelude/string.wado/String::len"()) + after."core:prelude/string.wado/String::len"()));
-    out."core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(&text);
-    out."core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(&slot);
-    out."core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(&after);
+    out."core:prelude/string.wado/String::push_str<core:prelude/string.wado/String>"(text);
+    out."core:prelude/string.wado/String::push_str<core:prelude/string.wado/String>"(slot);
+    out."core:prelude/string.wado/String::push_str<core:prelude/string.wado/String>"(after);
     return out;
 }
 
@@ -1721,22 +1721,14 @@ pub fn "Array<u8>::len"(self: &Array<u8>) -> i32 {
     return "core:builtin::array_len"::<u8>(self);
 }
 
-pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/String>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/String) {
-    other."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
-}
-
 fn "core:rt/inspect_slot_value<i32>"(value: i32) -> core:prelude/string.wado/String {
     let mut f: core:prelude/format.wado/Formatter = "core:prelude/format.wado::core:prelude/format.wado/Formatter::new"("core:prelude/format.wado::$default$new$99_30"(String { repr: packed"core:rt", used: 7 }, 216, String { repr: packed"inspect_slot_value", used: 18 }));
     &$Cell { value: value }."i32^core:prelude/traits.wado/Inspect::inspect"(&mut f);
     return f.buf;
 }
 
-pub fn "core:prelude/string.wado/String::push_str<&core:prelude/string.wado/String>"(self: &mut core:prelude/string.wado/String, other: &core:prelude/string.wado/String) {
-    &$Cell { value: other }."&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
-}
-
-fn "&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self: &&core:prelude/string.wado/String, out: &mut core:prelude/string.wado/String) {
-    self.value."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(out);
+pub fn "core:prelude/string.wado/String::push_str<core:prelude/string.wado/String>"(self: &mut core:prelude/string.wado/String, other: core:prelude/string.wado/String) {
+    other."core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(self);
 }
 
 fn "Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>^core:prelude/traits.wado/IndexAssign<i32>::index_assign"(self: &mut Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>>, index: i32, value: core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>) {

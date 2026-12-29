@@ -219,7 +219,12 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     initial.extend(&walk.states());
     let last = body.looped(&count, &going, initial, decoders.decoder.opsets, &|body, states| {
         let mut own = walk.at(states[2..<states.len()].to_list());
-        let next = picked(&mut body, own.advanced(&mut body, &decoders, &states[0]), &states[0], Option::Some(states[1]));
+        let next = picked(
+            &mut body,
+            own.advanced(&mut body, &decoders, &states[0]),
+            &states[0],
+            Option::Some(states[1]),
+        );
         let mut returned: List<String> = [unended(&mut body, &next[1])];
         returned.extend(&next);
         returned.extend(&own.states());
@@ -520,8 +525,24 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
         let mut own = walk.at(states[5..<states.len()].to_list());
         let held = Ended { scores: states[2], tokens: states[3], done: states[4] };
         let chances = own.advanced(&mut body, &decoders, &states[0]);
-        let [grown, totals, kept] = beams.stepped(&shown, &mut body, chances, states[0], states[1], &held, &mut own, false);
-        let mut gives: List<String> = [unended(&mut body, &kept.done), grown, totals, kept.scores, kept.tokens, kept.done];
+        let [grown, totals, kept] = beams.stepped(
+            &shown,
+            &mut body,
+            chances,
+            states[0],
+            states[1],
+            &held,
+            &mut own,
+            false,
+        );
+        let mut gives: List<String> = [
+            unended(&mut body, &kept.done),
+            grown,
+            totals,
+            kept.scores,
+            kept.tokens,
+            kept.done,
+        ];
         gives.extend(&own.states());
         return gives;
     });

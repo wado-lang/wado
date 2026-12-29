@@ -774,7 +774,9 @@ impl OperatorCase for AveragePoolCountedCeilCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = AveragePoolCountedCeilGraph::Model::new(AveragePoolCountedCeilGraph::Params::embedded(&mut backend));
+        let mut model = AveragePoolCountedCeilGraph::Model::new(AveragePoolCountedCeilGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(AveragePoolCountedCeilGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -956,7 +958,9 @@ impl OperatorCase for MaxPoolIndicesDilatedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = MaxPoolIndicesDilatedGraph::Model::new(MaxPoolIndicesDilatedGraph::Params::embedded(&mut backend));
+        let mut model = MaxPoolIndicesDilatedGraph::Model::new(MaxPoolIndicesDilatedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(MaxPoolIndicesDilatedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1142,7 +1146,9 @@ impl OperatorCase for MaxPoolIndicesOfVolumeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = MaxPoolIndicesOfVolumeGraph::Model::new(MaxPoolIndicesOfVolumeGraph::Params::embedded(&mut backend));
+        let mut model = MaxPoolIndicesOfVolumeGraph::Model::new(MaxPoolIndicesOfVolumeGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(MaxPoolIndicesOfVolumeGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1175,7 +1181,9 @@ impl OperatorCase for MaxPoolIndicesOfVolumeByColumnsCase {
         let mut model = MaxPoolIndicesOfVolumeByColumnsGraph::Model::new(
             MaxPoolIndicesOfVolumeByColumnsGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(MaxPoolIndicesOfVolumeByColumnsGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+        return Computed::ints(
+            MaxPoolIndicesOfVolumeByColumnsGraph::compute(&mut backend, &inputs.floats(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1438,7 +1446,9 @@ impl OperatorCase for ConvTransposeSameUpperCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ConvTransposeSameUpperGraph::Model::new(ConvTransposeSameUpperGraph::Params::embedded(&mut backend));
+        let mut model = ConvTransposeSameUpperGraph::Model::new(ConvTransposeSameUpperGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ConvTransposeSameUpperGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1449,9 +1459,11 @@ impl OperatorCase for ConvTransposeSameUpperCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ConvTransposeSameUpperGraph::Params::embedded(&mut cpu);
-        let output = ConvTransposeSameUpperGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = ConvTransposeSameUpperGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1475,7 +1487,9 @@ impl OperatorCase for ConvTransposeSameLowerCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ConvTransposeSameLowerGraph::Model::new(ConvTransposeSameLowerGraph::Params::embedded(&mut backend));
+        let mut model = ConvTransposeSameLowerGraph::Model::new(ConvTransposeSameLowerGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ConvTransposeSameLowerGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1486,9 +1500,11 @@ impl OperatorCase for ConvTransposeSameLowerCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ConvTransposeSameLowerGraph::Params::embedded(&mut cpu);
-        let output = ConvTransposeSameLowerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let output = ConvTransposeSameLowerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1630,9 +1646,15 @@ impl OperatorCase for DeformConvCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = DeformConvGraph::Model::new(DeformConvGraph::Params::embedded(&mut backend));
-        return Computed::floats(DeformConvGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &mut model));
+        return Computed::floats(DeformConvGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1851,7 +1873,12 @@ impl OperatorCase for MaxUnpoolCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MaxUnpoolGraph::Params::embedded(&mut cpu);
-        let output = MaxUnpoolGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.ints(1)), &params);
+        let output = MaxUnpoolGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.ints(1)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2195,7 +2222,9 @@ impl OperatorCase for ContribCausalConvPastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ContribCausalConvPastGraph::Model::new(ContribCausalConvPastGraph::Params::embedded(&mut backend));
+        let mut model = ContribCausalConvPastGraph::Model::new(ContribCausalConvPastGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ContribCausalConvPastGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2208,9 +2237,11 @@ impl OperatorCase for ContribCausalConvPastCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ContribCausalConvPastGraph::Params::embedded(&mut cpu);
-        let output = ContribCausalConvPastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let output = ContribCausalConvPastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2234,7 +2265,9 @@ impl OperatorCase for ContribCausalConvLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ContribCausalConvLastGraph::Model::new(ContribCausalConvLastGraph::Params::embedded(&mut backend));
+        let mut model = ContribCausalConvLastGraph::Model::new(ContribCausalConvLastGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ContribCausalConvLastGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2247,9 +2280,11 @@ impl OperatorCase for ContribCausalConvLastCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ContribCausalConvLastGraph::Params::embedded(&mut cpu);
-        let output = ContribCausalConvLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let output = ContribCausalConvLastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2358,9 +2393,16 @@ impl OperatorCase for ContribCausalConvWindowStatesCase {
         let mut model = ContribCausalConvWindowStatesGraph::Model::new(
             ContribCausalConvWindowStatesGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ContribCausalConvWindowStatesGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        return Computed::floats(ContribCausalConvWindowStatesGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

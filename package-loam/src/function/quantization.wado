@@ -277,7 +277,9 @@ internal fn dequantized_part(
 
 /// Operand `at` less its zero point, the second operand after it, in f32.
 fn centered_by_one(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-    return Result::Ok(Centered::of(&mut decomposed, &mut body, [at, at + 2], |d, b| single(&mut d, &mut b, at + 2))?.tensor);
+    return Result::Ok(
+        Centered::of(&mut decomposed, &mut body, [at, at + 2], |d, b| single(&mut d, &mut b, at + 2))?.tensor,
+    );
 }
 
 /// The reals `y` in operand `like`'s element, by the scale operand `into` and

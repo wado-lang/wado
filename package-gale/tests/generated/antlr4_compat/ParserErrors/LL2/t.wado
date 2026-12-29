@@ -1503,14 +1503,9 @@ fn _parse_a(p: &mut Parser) {
     p.close_rule(NodeKind::a, "a");
 }
 
-fn _parse_q__inner(p: &mut Parser) {
-    p.expect(TokenKind::LIT_e, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_q(p: &mut Parser) {
     if !p.open_rule(NodeKind::q) { return; }
-    _parse_q__inner(&mut p);
+    p.expect(TokenKind::LIT_e, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::q, "q");
 }
 

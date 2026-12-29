@@ -300,7 +300,9 @@ impl Prepared {
         let per_row = built.per_row;
         // A past is held in the cache, at its capacity.
         let cached: List<String> = crossing.cached.into_iter().map(|t| names.get(&t)).collect();
-        let host_symbols = Symbols::of(&self.carriers, &names, checked.counts, |input, axis| if cached.contains(&input) {
+        let host_symbols = Symbols::of(&self.carriers, &names, checked.counts, |input, axis| if cached.contains(
+            &input,
+        ) {
             `backend.extents_of(&cache.${input})[${axis}]`;
         } else {
             `${input}.extents[${axis}]`;
@@ -777,7 +779,9 @@ fn emit_constructor(
                 }
                 load.emit(
                     &mut w,
-                    &mut |w| w.line("return Result::Ok(Params::loaded(&mut backend, &source, Budget::Bytes(i64::MAX))?.0);"),
+                    &mut |w| w.line(
+                        "return Result::Ok(Params::loaded(&mut backend, &source, Budget::Bytes(i64::MAX))?.0);",
+                    ),
                 );
                 w.blank();
                 FnSpec::new("loaded")
@@ -1708,9 +1712,11 @@ returns.",
                     w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
                     w.line("self.slots.placed(slot, past, token);");
                     w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                        ", ",
-                    )}], &at);`);
+                    w.line(
+                        `self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
+                            ", ",
+                        )}], &at);`,
+                    );
                     w.line("return token;");
                 },
             );
@@ -2673,7 +2679,9 @@ fn emit_cache(w: &mut CodeWriter, pairs: &List<[String, String]>, checked: &Chec
     let mut held = ImplSpec::new(`${CACHE}<${BACKEND_PARAM}>`);
     held.add_generic(GRAPH_BOUND);
     empty.set_return_type(`${CACHE}<${BACKEND_PARAM}>`).add_effect("_");
-    held.emit(&mut w, &mut |w| empty.emit(&mut w, &mut |w| w.line(`return zeroed_fields(&mut backend, &[${empties.join(", ")}]);`)));
+    held.emit(&mut w, &mut |w| empty.emit(&mut w, &mut |w| w.line(`return zeroed_fields(&mut backend, &[${empties.join(
+        ", ",
+    )}]);`)));
 }
 
 /// The `i32` length `Cache::empty` gives an open axis of extent `p`, each
@@ -2782,7 +2790,9 @@ fn branch_checks(
         let mut owed: List<List<String>> = [];
         for let region of regions(&operation, &checked) {
             let mut scope = checks_at(&region.checked, &mut symbols, &mut at_end)?;
-            scope.extend(&branch_checks(&region.graph, &region.checked, &names, &conditions, &mut symbols, &mut at_end)?);
+            scope.extend(
+                &branch_checks(&region.graph, &region.checked, &names, &conditions, &mut symbols, &mut at_end)?,
+            );
             owed.push(scope);
         }
         if owed.into_iter().all(&|o| o.is_empty()) {
@@ -2843,7 +2853,14 @@ fn scope_body(
                 body.extend(&loop_block(&operation, states, &region, &checked, &names, &mut exprs, &mut symbols)?);
             },
             Computed(op) => body.push(computed_call(&operation, &op, &checked, &names, &mut exprs, &mut symbols)?),
-            Attention(options) => body.extend(&attention_call(&operation, &options, &checked, &names, &mut exprs, &mut symbols)?),
+            Attention(options) => body.extend(&attention_call(
+                &operation,
+                &options,
+                &checked,
+                &names,
+                &mut exprs,
+                &mut symbols,
+            )?),
             _::Cut => unreachable(),
         }
     }

@@ -2053,7 +2053,14 @@ fn kernel_result(
                 DotGeneral(dims) => {
                     let then = Option::Some(then);
                     if k.prologue matches { Some(_) } {
-                        left_product(&mut g, &values, &recorded, &k, &right_matrix(&mut g, &values, &recorded, &k), &then);
+                        left_product(
+                            &mut g,
+                            &values,
+                            &recorded,
+                            &k,
+                            &right_matrix(&mut g, &values, &recorded, &k),
+                            &then,
+                        );
                     } else {
                         dotted(
                             &mut g,
@@ -2286,7 +2293,11 @@ fn left_product(
     if let Some(out) = staged(&mut g, &values, &recorded, &k, &r, &then, false) {
         return out;
     }
-    return g.product::<Untyped, Untyped, Untyped>(&left_matrix(&mut g, &values, &recorded, &k), &Placed::Device(r), &then);
+    return g.product::<Untyped, Untyped, Untyped>(
+        &left_matrix(&mut g, &values, &recorded, &k),
+        &Placed::Device(r),
+        &then,
+    );
 }
 
 /// [`left_product`] as one dispatch computing `k`'s prologue, paired as

@@ -1694,7 +1694,7 @@ internal fn gen_atn_verified_fn(w: &mut CodeWriter, decision_rules: &List<i32>) 
         .emit(
             &mut w,
             &mut |w| {
-                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn, &tokens, pos, TokenKind::EOF, min_prec, &ATN_NO_PREDS.met, &ATN_NO_PREDS.own, &mut atn_unasked)";
+                let walk = "atn_predict_walk(&ATN_SIM, decision, &atn, &tokens, pos, TokenKind::EOF, min_prec)";
                 w.line(`return ${ATN_VERIFIED_AGAINST}(decision, picker, pos, ${walk}, alt);`);
             },
         );

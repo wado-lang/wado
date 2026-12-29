@@ -1626,14 +1626,9 @@ fn _parse_a(p: &mut Parser) -> AVals {
     return __vals;
 }
 
-fn _parse_subrule__inner(p: &mut Parser) {
-    p.expect(TokenKind::LIT_x, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_subrule(p: &mut Parser) {
     if !p.open_rule(NodeKind::subrule) { return; }
-    _parse_subrule__inner(&mut p);
+    p.expect(TokenKind::LIT_x, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::subrule, "subrule");
 }
 

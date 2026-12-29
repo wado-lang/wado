@@ -90,7 +90,7 @@ inside a block, such as a closure's body, does not count:
 
 ```wado
 return starts.filter(
-    |p| *p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(*p, width, len, true),
+    |p| -p + width <= len && every_position_is_admitted_by_the_keyword_starting_at(-p, width, len, true),
 );
 ```
 

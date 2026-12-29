@@ -1597,7 +1597,9 @@ impl WebGpuBackend {
     }
 
     fn written_bytes(&self, slot: i32, from: i64, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer) {
-        if self.queue.write_buffer_with_copy(&self.buffer(slot), from as u64 as GpuSize64, &bytes, null, null).is_err() {
+        if self.queue
+            .write_buffer_with_copy(&self.buffer(slot), from as u64 as GpuSize64, &bytes, null, null)
+            .is_err() {
             panic("loam: a host tensor did not write to the device");
         }
     }
@@ -3682,7 +3684,7 @@ impl Holds for WebGpuBackend {
         }
         for let at of 0..<self.groups.held.len() {
             let stale = match &self.groups.held[at] {
-                Some(g) && (g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped)) => Option::Some(g.key),
+                Some(g) && g.used < oldest || !dropped.is_empty() && binds_any(&g.key, &dropped) => Option::Some(g.key),
                 _ => null,
             };
             if let Some(key) = stale {
@@ -4439,7 +4441,12 @@ fn product_params(
     }
     for let i of 2..<views.len() {
         let o = views[i];
-        push_view(&mut params, o.offset, &internal_strides(&stretched(&o, &extents), &a_extents, &b_extents, batch.len()));
+        push_view(&mut params, o.offset, &internal_strides(
+            &stretched(&o, &extents),
+            &a_extents,
+            &b_extents,
+            batch.len(),
+        ));
     }
     return params;
 }

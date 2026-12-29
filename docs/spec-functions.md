@@ -885,7 +885,7 @@ fn compose(f: fn(i32) -> i32, g: fn(i32) -> i32) -> fn(i32) -> i32 {
 }
 fn apply_twice(f: &fn(i32) -> i32, x: i32) -> i32 { return f(f(x)); }
 fn each(xs: &List<i32>, f: &mut fn(i32)) {
-    for let x of xs { f(*x); }
+    for let x of &xs { f(x); }
 }
 
 test {
@@ -930,7 +930,7 @@ fn each(f: &mut fn(i32)) {
 }
 
 fn pure_caller(g: &mut fn(i32) with Stdout) {
-    each(g);                                     // ERROR: `each` takes no `Stdout`
+    each(&mut g);                                 // ERROR: `each` takes no `Stdout`
 }
 ```
 

@@ -114,7 +114,9 @@ impl OperatorCase for HammingWindowSymmetricCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = HammingWindowSymmetricGraph::Model::new(HammingWindowSymmetricGraph::Params::embedded(&mut backend));
+        let mut model = HammingWindowSymmetricGraph::Model::new(HammingWindowSymmetricGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(HammingWindowSymmetricGraph::compute(&mut backend, &mut model));
     }
 
@@ -596,7 +598,9 @@ impl OperatorCase for DFTInverseOnesidedOddCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DFTInverseOnesidedOddGraph::Model::new(DFTInverseOnesidedOddGraph::Params::embedded(&mut backend));
+        let mut model = DFTInverseOnesidedOddGraph::Model::new(DFTInverseOnesidedOddGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(DFTInverseOnesidedOddGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 

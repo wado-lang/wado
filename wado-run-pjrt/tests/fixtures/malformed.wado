@@ -69,11 +69,33 @@ export(Command::run) fn run() with (Stdout, PjrtHost) {
     let a = pair();
     println(`${add.execute([], []).is_err()}`);
     println(`${add.execute([Borrow::of(&a)], []).is_err()}`);
-    println(`${add.execute([Borrow::of(&a), Borrow::of(&a), Borrow::of(&a)], []).is_err()}`);
+    println(
+        `${add
+            .execute([
+                Borrow::of(&a),
+                Borrow::of(&a),
+                Borrow::of(&a),
+            ], [])
+            .is_err()}`,
+    );
     let narrow = PjrtHost::upload(ElementType::Uint8, [2], [0, 0]).unwrap();
-    println(`${add.execute([Borrow::of(&a), Borrow::of(&narrow)], []).is_err()}`);
+    println(
+        `${add
+            .execute([
+                Borrow::of(&a),
+                Borrow::of(&narrow),
+            ], [])
+            .is_err()}`,
+    );
     let wide = PjrtHost::upload(ElementType::Float64, [2], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap();
-    println(`${add.execute([Borrow::of(&a), Borrow::of(&wide)], []).is_err()}`);
+    println(
+        `${add
+            .execute([
+                Borrow::of(&a),
+                Borrow::of(&wide),
+            ], [])
+            .is_err()}`,
+    );
 
     let donates = PjrtHost::compile(DONATES).unwrap();
     let donated = pair();
@@ -83,5 +105,12 @@ export(Command::run) fn run() with (Stdout, PjrtHost) {
 
     let donates_both = PjrtHost::compile(DONATES_BOTH).unwrap();
     let twice = pair();
-    println(`${donates_both.execute([Borrow::of(&twice), Borrow::of(&twice)], []).is_err()}`);
+    println(
+        `${donates_both
+            .execute([
+                Borrow::of(&twice),
+                Borrow::of(&twice),
+            ], [])
+            .is_err()}`,
+    );
 }

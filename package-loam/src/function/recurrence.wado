@@ -336,7 +336,12 @@ impl Layer {
         let scale = SCALES + 2 * (index - 1);
         let count = if index == 1 { decomposed.extent_of(0, 2)?.poly() } else { Poly::constant(self.hidden) };
         let most = summable(&mut decomposed, &count)?;
-        let whole = Centered::of(&mut decomposed, &mut body, [index, scale + 1], |d, b| per_gate(&mut d, &mut b, scale + 1, index))?;
+        let whole = Centered::of(&mut decomposed, &mut body, [index, scale + 1], |d, b| per_gate(
+            &mut d,
+            &mut b,
+            scale + 1,
+            index,
+        ))?;
         return Result::Ok(Weight::Bytes([
             dynamic_factor(&mut body, &whole, most),
             per_gate(&mut decomposed, &mut body, scale, index)?,
@@ -471,7 +476,9 @@ impl Layer {
         }
         let mut sums = input.by(&mut body, &x);
         if node.has_operand(3) {
-            let biases = body.binary(_::Reshape, &of_direction(&mut body, 3), &body.ints([2, gates as i64 * self.hidden]));
+            let biases = body.binary(_::Reshape, &of_direction(&mut body, 3), &body.ints(
+                [2, gates as i64 * self.hidden],
+            ));
             sums = body.binary(_::Add, &sums, &body.element(&biases, 0));
             let own = body.element(&biases, 1);
             if self.kind.bias_apart {

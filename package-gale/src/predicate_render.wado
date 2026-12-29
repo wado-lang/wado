@@ -157,7 +157,9 @@ internal fn actions_have_gate(
     site: &PredicateSite,
 ) -> bool {
     return settings.emit_actions
-        && edge_gates(&actions).into_iter().any(&|a| gate_condition_for(&a, &settings, &facts, &site) matches { Some(_) });
+        && edge_gates(&actions)
+            .into_iter()
+            .any(&|a| gate_condition_for(&a, &settings, &facts, &site) matches { Some(_) });
 }
 
 /// Whether a predicate met at a decision reaches the simulator as a verdict:

@@ -473,7 +473,9 @@ internal fn alt_scan_escapes(
         .into_iter()
         .any(&|i| !element_is_terminal(&alt.elements[i]));
     if action.before_index >= from && answers_after {
-        out.at_action = Option::Some([action.before_index, scan_escape_condition(&settings, &ScanCond::Always).unwrap()]);
+        out.at_action = Option::Some(
+            [action.before_index, scan_escape_condition(&settings, &ScanCond::Always).unwrap()],
+        );
     }
     return out;
 }
@@ -584,7 +586,13 @@ fn element_empty_paths(
                 foreign: true,
             };
             let callee = analysis.find_rule(r.name).unwrap();
-            let paths = alts_empty_paths(&callee.value.alternatives, &settings, &mut analysis, &callee_site, &mut visited);
+            let paths = alts_empty_paths(
+                &callee.value.alternatives,
+                &settings,
+                &mut analysis,
+                &callee_site,
+                &mut visited,
+            );
             let _ = visited.pop();
             paths;
         },

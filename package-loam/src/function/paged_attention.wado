@@ -212,7 +212,11 @@ internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut Funct
         // A window is of `local_plus_selected` alone.
         reads = body.binary(_::And, &chosen, &paged.visible(&mut body, is_causal, -1));
     }
-    let sink = if node.has_operand(16) { Option::Some(sinks(&mut decomposed, &mut body, 16, q.count, false)?) } else { null };
+    let sink = if node.has_operand(16) {
+        Option::Some(sinks(&mut decomposed, &mut body, 16, q.count, false)?);
+    } else {
+        null;
+    };
     let reading = Reading { q, k: sources.0, v: sources.1, reads, sink, softcap };
     let y = body.binary(_::Squeeze, &reading.read(&mut body, scale), &body.ints([0]));
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);

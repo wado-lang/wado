@@ -371,7 +371,13 @@ impl Writer {
             },
             _::Select => self.line(id, &node, "stablehlo.select", "", ""),
             BroadcastInDim(dims) => {
-                self.line(id, &node, "stablehlo.broadcast_in_dim", "", ` {broadcast_dimensions = ${dense_array(&dims)}}`);
+                self.line(
+                    id,
+                    &node,
+                    "stablehlo.broadcast_in_dim",
+                    "",
+                    ` {broadcast_dimensions = ${dense_array(&dims)}}`,
+                );
             },
             _::Reshape => self.line(id, &node, "stablehlo.reshape", "", ""),
             Transpose(perm) => {

@@ -25,7 +25,9 @@ internal fn text_ops(node: &Node, scope: &Checked) -> Result<Option<List<Written
     let one = match node.op {
         _::StringConcat => TextOp::Join,
         _::AiOnnxMlCategoryMapper => category_mapper(&node, &scope)?,
-        _::RegexFullMatch => TextOp::Match(pattern_of(&node, "pattern", &attr_read(&node, node.string_attr("pattern"))?)?),
+        _::RegexFullMatch => TextOp::Match(
+            pattern_of(&node, "pattern", &attr_read(&node, node.string_attr("pattern"))?)?,
+        ),
         _::StringNormalizer => TextOp::Normalize(normalizing(&node, &extents_in(&scope, &node.inputs[0]), &mut owed)?),
         _::ComMicrosoftTokenizer => TextOp::Tokenize(tokenizing(&node, extents_in(&scope, &node.inputs[0]).len())?),
         _::StringSplit => {
@@ -117,7 +119,9 @@ fn normalizing(node: &Node, extents: &List<Extent>, owed: &mut List<Condition>) 
         "LOWER" => Casing::Lower,
         "UPPER" => Casing::Upper,
         other => {
-            return Result::Err(attribute_error(&node, "case_change_action", `is ${other}, and not LOWER, UPPER or NONE`));
+            return Result::Err(
+                attribute_error(&node, "case_change_action", `is ${other}, and not LOWER, UPPER or NONE`),
+            );
         },
     };
     // A POSIX name, `en_US.UTF-8`, or a language tag.

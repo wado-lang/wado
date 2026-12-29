@@ -78,10 +78,12 @@ fn centered(rows: i32, width: i32) -> Recorded {
 }
 
 fn replanned_from(was: &Recorded, now: &Recorded) -> Option<Plan> {
-    return replanned(&was, &plan_of(&was), &splats_of(&constants(&mut CpuBackend {}, &was)), &now, &splats_of(&constants(
-        &mut CpuBackend {},
-        &now,
-    )));
+    return replanned(&was, &plan_of(&was), &splats_of(&constants(&mut CpuBackend {}, &was)), &now, &splats_of(
+        &constants(
+            &mut CpuBackend {},
+            &now,
+        ),
+    ));
 }
 
 test "a plan reused at other extents is the one planning them gives" {

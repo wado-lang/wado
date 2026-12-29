@@ -1588,15 +1588,10 @@ struct EVals {
     acc: i32 = 0,
 }
 
-fn _parse_r__inner(p: &mut Parser) {
-    p.site = 0;
-    _parse_e(&mut p, 100);
-    return;
-}
-
 fn _parse_r(p: &mut Parser) {
     if !p.open_rule(NodeKind::r) { return; }
-    _parse_r__inner(&mut p);
+    p.site = 0;
+    _parse_e(&mut p, 100);
     p.close_rule(NodeKind::r, "r");
 }
 

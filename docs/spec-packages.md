@@ -625,7 +625,7 @@ use { run_cli } from "wado-lang:gale";
 
 ```wado
 export fn run() with (Stderr, Environment, Preopens, MonotonicClock) {
-    run_cli(|src: &String| highlight(*src), args());
+    run_cli(|src: &String| highlight(src), args());
 }
 ```
 

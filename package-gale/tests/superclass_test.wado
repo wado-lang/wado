@@ -292,7 +292,7 @@ test "super_call_expr passes a LexerView built from the match-fn locals" {
 }
 
 test "super_call_expr hands an action op the lexer alongside the view" {
-    assert super_call_expr("LexerAdaptor", "handleEndArgument", SuperSite::LexerAction, &[]) == "LexerAdaptor::handle_end_argument(LexerView { src, start, pos }, lx)";
+    assert super_call_expr("LexerAdaptor", "handleEndArgument", SuperSite::LexerAction, &[]) == "LexerAdaptor::handle_end_argument(LexerView { src, start, pos }, &mut lx)";
 }
 
 test "rewrite_this_calls maps this.m() to the ambient op with a view" {
@@ -301,7 +301,7 @@ test "rewrite_this_calls maps this.m() to the ambient op with a view" {
 }
 
 test "rewrite_this_calls threads the lexer through an action body" {
-    assert rewrite_this_calls("this.hit();", "B", SuperSite::LexerAction) == "B::hit(LexerView { src, start, pos }, lx);";
+    assert rewrite_this_calls("this.hit();", "B", SuperSite::LexerAction) == "B::hit(LexerView { src, start, pos }, &mut lx);";
 }
 
 test "rewrite_this_calls carries the original arguments through" {
@@ -347,11 +347,11 @@ test "a template interpolation is code, so its calls are call sites" {
 }
 
 test "rewrite_this_calls rewrites inside a template interpolation" {
-    assert rewrite_this_calls("p.emit(`a${this.x()}this.y()`)", "B", SuperSite::ParserPredicate) == "p.emit(`a${B::x(p)}this.y()`)";
+    assert rewrite_this_calls("p.emit(`a${this.x()}this.y()`)", "B", SuperSite::ParserPredicate) == "p.emit(`a${B::x(&p)}this.y()`)";
 }
 
 test "a call after a template interpolation is still rewritten" {
-    assert rewrite_this_calls("p.emit(`${1}`); this.z()", "B", SuperSite::ParserPredicate) == "p.emit(`${1}`); B::z(p)";
+    assert rewrite_this_calls("p.emit(`${1}`); this.z()", "B", SuperSite::ParserPredicate) == "p.emit(`${1}`); B::z(&p)";
 }
 
 test "body_names_this sees a field read and a bare receiver" {
@@ -373,5 +373,5 @@ test "an operation's inferred arguments reach its interface and its call sites" 
     let mut w = CodeWriter::new();
     gen_parser_super_interface(&mut w, "TsBase", &ops);
     assert w.to_string().contains("fn p(p: &Parser, a0: String) -> bool;");
-    assert rewrite_this_calls("this.p(\"of\")", "TsBase", SuperSite::ParserPredicate) == "TsBase::p(p, \"of\")";
+    assert rewrite_this_calls("this.p(\"of\")", "TsBase", SuperSite::ParserPredicate) == "TsBase::p(&p, \"of\")";
 }

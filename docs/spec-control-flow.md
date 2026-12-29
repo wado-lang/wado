@@ -138,7 +138,7 @@ Otherwise the `else` block runs, and it must diverge (`return`, `break`,
 
 ```wado
 fn parse_port(s: String) -> i32 {
-    let Ok(port) = i32::from_str(&s) else {
+    let Ok(port) = i32::from_str(s) else {
         return -1;
     };
     return port;                // `port` is in scope here
@@ -403,7 +403,7 @@ position of the result tuple has one.
 ```wado
 impl<..T: Doubled> Doubled for [..T] {
     fn doubled(&self) -> [..T] {
-        return [for let v of *self { v.doubled() }];
+        return [for let v of self { v.doubled() }];
     }
 }
 

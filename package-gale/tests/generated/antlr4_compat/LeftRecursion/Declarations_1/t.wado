@@ -1901,14 +1901,9 @@ fn _parse_declarator(p: &mut Parser, min_prec: i32 = 0) {
     p.close_lr_rule(NodeKind::declarator, "declarator", _row);
 }
 
-fn _parse_e__inner(p: &mut Parser) {
-    p.expect(TokenKind::INT, &EMPTY_SYNC, true);
-    return;
-}
-
 fn _parse_e(p: &mut Parser) {
     if !p.open_rule(NodeKind::e) { return; }
-    _parse_e__inner(&mut p);
+    p.expect(TokenKind::INT, &EMPTY_SYNC, true);
     p.close_rule(NodeKind::e, "e");
 }
 

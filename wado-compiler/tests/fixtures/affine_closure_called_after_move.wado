@@ -14,7 +14,7 @@ test {
     let read = || t.id;
     assert read() == 7;
     builtin::drop(move t);
-    assert read() == 7;
+    assert read() == 7;   // ERROR: `read` refers into `t`, which moved
 }
 
 __DATA__

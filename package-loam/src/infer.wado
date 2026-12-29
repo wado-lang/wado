@@ -1111,7 +1111,11 @@ internal fn interpret(operation: &CoreNode<CoreOp>, scope: &mut Checked) -> Resu
         Attention(options) => {
             let read = materialize_read(&operation, &ATTENTION_FACTS, &mut scope)?;
             let shapes = attention(&operation, &options, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-            hold_results(&operation, [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?], &mut scope)?;
+            hold_results(
+                &operation,
+                [shapes, shared_element(&site, &read, &scope.elements, Computes::Floats)?],
+                &mut scope,
+            )?;
         },
         Host(op) => {
             materialize_read(&operation, &OpFacts {}, &mut scope)?;

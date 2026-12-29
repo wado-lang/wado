@@ -154,10 +154,10 @@ a plain fold (from [`example/eval.wado`](./example/eval.wado)):
 ```wado
 fn eval_expr(s: &arith::CstStore, node: i32, toks: &arith::TokenStream) -> Result<i64, String> {
     return match s.expr_alt(node) {
-        Some(_::Num) => int_value(s, node, toks),
-        Some(_::Paren) => eval_first_child(s, node, toks),
-        Some(_::MulDiv) => fold_binary(s, node, toks),
-        Some(_::AddSub) => fold_binary(s, node, toks),
+        Some(_::Num) => int_value(&s, node, &toks),
+        Some(_::Paren) => eval_first_child(&s, node, &toks),
+        Some(_::MulDiv) => fold_binary(&s, node, &toks),
+        Some(_::AddSub) => fold_binary(&s, node, &toks),
         null => panic("expr: node has no stamped alternative"),
     };
 }
@@ -359,7 +359,7 @@ stray `*` captured and one diagnostic:
 <!-- {"source": "./example/readme_test.wado"} -->
 
 ```wado
-let r = arith::parse(&"1 + 2 *");
+let r = arith::parse("1 + 2 *");
 assert !r.ok();
 assert arith::to_string_tree(&r) == "(prog (expr (expr 1) + (expr 2)) <skip *>)";
 assert r.diagnostics.len() == 1;

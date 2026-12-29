@@ -136,6 +136,17 @@ fn bump_twice(n: &mut i32) {
 fn kept(p: &Point) -> Point {
     return p;         // a copy
 }
+
+test "a lent name is the place itself" {
+    let mut x = 1;
+    bump_twice(&mut x);
+    assert x == 3;
+
+    let mut p = Point { x: 1, y: 2 };
+    let before = kept(&p);
+    bump(&mut p.x);
+    assert p.x == 2 && before.x == 1;
+}
 ```
 
 The name is used as the variable it stands for would be, with less allowed:

@@ -1327,11 +1327,11 @@ argument is refused.
 <!-- {"fixture":"expanding_recursion_function_refused.wado"} -->
 
 ```wado
-fn walk<S: AsStrSlice>(n: i32, s: S) -> i32 {
+fn walk<T>(n: i32, v: T) -> i32 {
     if n == 0 {
-        return s.len();
+        return 1;
     }
-    return walk(n - 1, &s);
+    return walk(n - 1, Option::Some(v));
 }
 ```
 
@@ -1684,7 +1684,7 @@ An enum may have `impl` blocks:
 ```wado
 impl Color {
     fn is_warm(&self) -> bool {
-        return match *self {
+        return match self {
             _::Red => true,
             _ => false,
         };

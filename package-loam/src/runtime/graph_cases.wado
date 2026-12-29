@@ -239,7 +239,10 @@ pub fn elementwise<affine G: Graph>(
     appended(&mut g, &mut all, &remainders);
     // Bits: `whole_y` holds a negative, and the u8s their high bit, as
     // [127, 170, 255, 42] and [21, 127, 255, 170].
-    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, &y), &filled(&mut g, 85.0)));
+    let bytes_y: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &g.unary(Unary::Abs, &y), &filled(
+        &mut g,
+        85.0,
+    )));
     let bytes_x: G::Tensor<u8, [A]> = g.convert(&g.binary(Binary::Multiply, &x, &filled(&mut g, 85.0)));
     let words_x: G::Tensor<i32, [A]> = g.convert(&whole_x);
     let words_y: G::Tensor<i32, [A]> = g.convert(&whole_y);

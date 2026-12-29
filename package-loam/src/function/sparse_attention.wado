@@ -151,8 +151,13 @@ internal fn dynamic_sparse_attention(decomposed: &mut Decomposed, body: &mut Fun
         q = turn.applied(&mut decomposed, &mut body, &q, &positions)?;
         k = turn.applied(&mut decomposed, &mut body, &k, &positions)?;
     }
-    let keys = MainCache::of(&mut decomposed, &mut body, 3, &k, &first, &CacheLength { total: 10, scales: Option::Some(18) })?;
-    let values = MainCache::of(&mut decomposed, &mut body, 4, &v, &first, &CacheLength { total: 10, scales: Option::Some(19) })?;
+    let keys = MainCache::of(&mut decomposed, &mut body, 3, &k, &first, &CacheLength { total: 10, scales: Option::Some(
+        18,
+    ) })?;
+    let values = MainCache::of(&mut decomposed, &mut body, 4, &v, &first, &CacheLength {
+        total: 10,
+        scales: Option::Some(19),
+    })?;
     body.outputs_after(&node, [keys.present, values.present]);
     if !node.has_output(0) {
         return Result::Ok(());

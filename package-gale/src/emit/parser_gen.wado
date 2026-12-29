@@ -423,7 +423,16 @@ fn gen_scan_body_fn_tail(w: &mut CodeWriter, body: &ScanBody, ctx: &mut EmitCont
 
 /// Walk all of `body`, returning -1 from the scan function where it fails.
 fn gen_scan_body_walk(w: &mut CodeWriter, body: &ScanBody, ctx: &mut EmitContext) {
-    gen_scan_op_elements(&mut w, &body.elements, 0, body.elements.len(), &mut ctx, "return -1;", &body.gates, &body.gate_cond);
+    gen_scan_op_elements(
+        &mut w,
+        &body.elements,
+        0,
+        body.elements.len(),
+        &mut ctx,
+        "return -1;",
+        &body.gates,
+        &body.gate_cond,
+    );
 }
 
 /// The rule call ending a scan body that the scan can return as its own result:
@@ -454,12 +463,7 @@ fn scan_tail_call(body: &ScanBody, ctx: &mut EmitContext) -> Option<ScanRuleCall
 /// reference frame recorded.
 /// Every function the parser emits opens its frame (`begin_ref_frame`) before
 /// building any of its text, so `CodeWriter::prune` sees what each one reaches.
-fn emit_fn(
-    w: &mut CodeWriter,
-    ctx: &mut EmitContext,
-    f: &FnSpec,
-    body: &mut fn(&mut CodeWriter, &mut EmitContext),
-) {
+fn emit_fn(w: &mut CodeWriter, ctx: &mut EmitContext, f: &FnSpec, body: &mut fn(&mut CodeWriter, &mut EmitContext)) {
     f.emit(&mut w, &mut |w| {
         body(&mut w, &mut ctx);
         for let name of ctx.cursor.end_ref_frame().iter_value() {
@@ -676,7 +680,16 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
         if prunable {
             entry.set_prunable();
         }
-        gen_scan_memo_wrapper(&mut w, &mut ctx, &entry, fn_name, walk_name, false, false, ctx.cursor.current_rule_index());
+        gen_scan_memo_wrapper(
+            &mut w,
+            &mut ctx,
+            &entry,
+            fn_name,
+            walk_name,
+            false,
+            false,
+            ctx.cursor.current_rule_index(),
+        );
     } else if prunable {
         f.set_prunable();
     }
@@ -1250,7 +1263,11 @@ fn gen_scan_lr_call_with_prec<S: AsStrSlice>(
         }
     } else {
         w.line(`pos = ${suffix_fn}(&tokens, pos${scan_trailing_args(&ctx)}${lr_cont_forward(mid_operand_gated)});`);
-        gen_scan_rewind_break(&mut w, &ctx, "lr_saved_pos", if may_match_empty { "pos <= lr_saved_pos" } else { "pos < 0" });
+        gen_scan_rewind_break(&mut w, &ctx, "lr_saved_pos", if may_match_empty {
+            "pos <= lr_saved_pos";
+        } else {
+            "pos < 0";
+        });
     }
     if mid_operand_gated {
         w.begin("if lr_outer != 0");
@@ -1554,10 +1571,28 @@ fn emit_lr_overlap(
             let arm_token: List<i32> = [shared_tk];
             if k == last_k {
                 if sub_first {
-                    emit_lr_overlap_branch(&mut w, &site, &lr, &mut ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(
+                        &mut w,
+                        &site,
+                        &lr,
+                        &mut ctx,
+                        &mut nc,
+                        mid_operand_gated,
+                        &NO_PREBOUND,
+                        &arm_token,
+                    );
                 } else {
                     w.else_begin("else");
-                    emit_lr_overlap_branch(&mut w, &site, &lr, &mut ctx, &mut nc, mid_operand_gated, &NO_PREBOUND, &arm_token);
+                    emit_lr_overlap_branch(
+                        &mut w,
+                        &site,
+                        &lr,
+                        &mut ctx,
+                        &mut nc,
+                        mid_operand_gated,
+                        &NO_PREBOUND,
+                        &arm_token,
+                    );
                     w.end();
                 }
             } else {
@@ -2397,7 +2432,17 @@ fn gen_scan_op_group<S: AsStrSlice>(
         }
         w.begin(`${done}:`);
         w.begin(`${body}:`);
-        gen_scan_op_elements_in_block(&mut w, &elements, 0, elements.len(), &mut ctx, body, &alt.gates, &alt.gate_cond, &known);
+        gen_scan_op_elements_in_block(
+            &mut w,
+            &elements,
+            0,
+            elements.len(),
+            &mut ctx,
+            body,
+            &alt.gates,
+            &alt.gate_cond,
+            &known,
+        );
         w.line(`break ${done};`);
         w.end();
         if lenient {
@@ -2665,7 +2710,17 @@ fn gen_scan_op_optional_lookahead(w: &mut CodeWriter, ole: &ScanOptionalLookahea
         let shape = ole.bodies[si];
         let elements = shape.elements;
         if !scan_body_is_gated(&shape) && !scan_elements_can_fail(&elements, 0, &sig, &ctx) {
-            gen_scan_op_elements(&mut w, &elements, 0, elements.len(), &mut ctx, "", &shape.gates, &shape.gate_cond, &sig);
+            gen_scan_op_elements(
+                &mut w,
+                &elements,
+                0,
+                elements.len(),
+                &mut ctx,
+                "",
+                &shape.gates,
+                &shape.gate_cond,
+                &sig,
+            );
             w.line(`break ${chain_done};`);
             w.end();
             continue;
@@ -2732,7 +2787,17 @@ fn gen_scan_op_elements<S: AsStrSlice>(
                 w.line(`let mut ${cont_done} = false;`);
                 gen_scan_optional_continuation(&mut w, &re, &mut ctx, &cont_done);
                 w.begin(`if !${cont_done}`);
-                gen_scan_op_elements(&mut w, &scan_elems, i + 1, end, &mut ctx, fail_stmt, &gates, &NO_SCAN_GATE_COND, &k);
+                gen_scan_op_elements(
+                    &mut w,
+                    &scan_elems,
+                    i + 1,
+                    end,
+                    &mut ctx,
+                    fail_stmt,
+                    &gates,
+                    &NO_SCAN_GATE_COND,
+                    &k,
+                );
                 w.end();
                 return;
             }
@@ -3782,7 +3847,10 @@ fn gen_op_leaf(
             close_call_capture(&mut w, &span_field);
         },
         Wildcard(wop) => emit_leaf(&mut w, &leaf_binding(&ctx, wop.dedup_base, wop.field), "p.any()"),
-        Excluded(eop) => emit_leaf(&mut w, &leaf_binding(&ctx, eop.dedup_base, eop.field), gen_op_excluded_call(&eop, &mut ctx)),
+        Excluded(eop) => emit_leaf(&mut w, &leaf_binding(&ctx, eop.dedup_base, eop.field), gen_op_excluded_call(
+            &eop,
+            &mut ctx,
+        )),
         Repeat(_) | Group(_) | ListLabel(_) => unreachable(),
     };
 }
@@ -4560,12 +4628,28 @@ fn gen_op_repeat_optional_group(
     match &rep_op.strategy {
         OptionalLookahead(s) => {
             let lookahead = gen_lookahead_condition(&mut ctx, &s.sig);
-            let enters = optional_entry_yielding(&mut w, &rep_op, lookahead, null, follow_gate, &mut ctx, &mut name_counts);
+            let enters = optional_entry_yielding(
+                &mut w,
+                &rep_op,
+                lookahead,
+                null,
+                follow_gate,
+                &mut ctx,
+                &mut name_counts,
+            );
             gen_optional_group_present(&mut w, &rep_op, &g_op, &mut ctx, enters, &optional_proven_first(&rep_op));
         },
         OptionalShapeLookahead(s) => {
             assert rep_op.body_shape matches { _::StorableGroup }, "a shape needs a nested optional, and `canon_repeat` folds `(X?)?` to `X?`";
-            gen_op_optional_with_shape_lookahead_storable(&mut w, &rep_op, &g_op, &s, &mut ctx, &mut name_counts, follow_gate);
+            gen_op_optional_with_shape_lookahead_storable(
+                &mut w,
+                &rep_op,
+                &g_op,
+                &s,
+                &mut ctx,
+                &mut name_counts,
+                follow_gate,
+            );
         },
         _::OptionalScanGuard => {
             if let Some(decision) = group_alt_decision(&g_op, &mut ctx) {
@@ -5125,7 +5209,10 @@ fn gen_group_entered(
         gen_decision_sync(&mut w, &mut ctx, ctx.plan.decision_entry_expect(g_op.atn_decision), "sync_alts", &proven);
     }
     let entry = open_group_entry(&mut w, &Option::Some(g_op), &mut ctx, entry);
-    gen_group_shape(&mut w, &g_op, entry, &mut ctx, &mut name_counts, &NO_KINDS, decided, &proven, group_atn(&g_op, &ctx));
+    gen_group_shape(&mut w, &g_op, entry, &mut ctx, &mut name_counts, &NO_KINDS, decided, &proven, group_atn(
+        &g_op,
+        &ctx,
+    ));
 }
 
 /// What the simulator does at a group's choice among alternatives sharing a
@@ -5186,7 +5273,9 @@ fn gen_body_walk(
     outer_follow: &List<i32>,
     proven: &List<i32>,
 ) {
-    gen_ops_with_actions(&mut w, &body.ops, &body.actions, 0, &mut ctx, &mut name_counts, &proven, &Option::Some(outer_follow));
+    gen_ops_with_actions(&mut w, &body.ops, &body.actions, 0, &mut ctx, &mut name_counts, &proven, &Option::Some(
+        outer_follow,
+    ));
 }
 
 /// Token-only group emit (`(K_A | K_B | …)`): `lower` matched the
@@ -5261,7 +5350,9 @@ fn gen_op_repeat(
             && rep_op.body_shape matches { _::LeafRuleCall | _::LeafOther } {
             let _ = dedup_name(rep_op.field, &mut name_counts);
             let enters = atn_parse_enters(&mut w, &mut ctx, rep_op.atn_decision, rep_op.non_greedy);
-            let simulated = simulated_enters(&mut w, &rep_op, enters, &mut ctx, &mut name_counts, StaticPath::Leaf(follow));
+            let simulated = simulated_enters(&mut w, &rep_op, enters, &mut ctx, &mut name_counts, StaticPath::Leaf(
+                follow,
+            ));
             gen_optional_present(&mut w, &rep_op.body, simulated, &mut ctx, &NO_KINDS);
         } else {
             gen_op_repeat_optional_greedy(&mut w, &rep_op, &mut ctx, &mut name_counts, &follow);
@@ -5373,8 +5464,19 @@ fn gen_op_repeat_optional_greedy(
     follow: &List<i32>,
 ) {
     return match rep_op.body_shape {
-        _::LeafRuleCall | _::LeafOther => gen_op_repeat_optional_leaf(&mut w, &rep_op, &mut ctx, &mut name_counts, &follow),
-        _::StorableGroup | _::TransparentGroup => gen_op_repeat_optional_group(&mut w, &rep_op, &mut ctx, &mut name_counts),
+        _::LeafRuleCall | _::LeafOther => gen_op_repeat_optional_leaf(
+            &mut w,
+            &rep_op,
+            &mut ctx,
+            &mut name_counts,
+            &follow,
+        ),
+        _::StorableGroup | _::TransparentGroup => gen_op_repeat_optional_group(
+            &mut w,
+            &rep_op,
+            &mut ctx,
+            &mut name_counts,
+        ),
     };
 }
 
@@ -5453,7 +5555,15 @@ fn gen_leaf_optional_enters(
         Kinds(kinds) => subtract_sets(&kinds, &follow),
         _ => [],
     };
-    let enters = optional_entry_yielding(&mut w, &rep_op, entry, null, rep_op.gate_caller_follow, &mut ctx, &mut name_counts);
+    let enters = optional_entry_yielding(
+        &mut w,
+        &rep_op,
+        entry,
+        null,
+        rep_op.gate_caller_follow,
+        &mut ctx,
+        &mut name_counts,
+    );
     return Option::Some([enters, proven]);
 }
 
@@ -5674,7 +5784,15 @@ fn gen_caller_follow_gate<S: AsStrSlice = String>(
         return;
     };
     w.begin(`if ${yields}`);
-    let end = gen_scan_guard_with_prefix(&mut w, &rep_op.scan_body, &mut ctx, &mut nc, "iter_scan_pos", "iter_scan", false);
+    let end = gen_scan_guard_with_prefix(
+        &mut w,
+        &rep_op.scan_body,
+        &mut ctx,
+        &mut nc,
+        "iter_scan_pos",
+        "iter_scan",
+        false,
+    );
     w.line(`if ${end} < 0 || !${iteration_resumes_at(&rep_op, &mut ctx, end)} { break; }`);
     w.end();
 }
@@ -5895,7 +6013,16 @@ fn gen_loop_static_enters(
             gen_iteration_duties(&mut w, &r.duties, &r.body_admits, best, &Refusable::Always, false, &mut ctx, &mut nc);
         } else {
             let scan_pos = gen_rep_scan_guard(&mut w, &r.scan_body, &r.duties, &r.body_admits, &mut ctx, &mut nc);
-            gen_iteration_duties(&mut w, &r.duties, &r.body_admits, scan_pos, &Refusable::Always, true, &mut ctx, &mut nc);
+            gen_iteration_duties(
+                &mut w,
+                &r.duties,
+                &r.body_admits,
+                scan_pos,
+                &Refusable::Always,
+                true,
+                &mut ctx,
+                &mut nc,
+            );
             w.line(`if ${scan_pos} < 0 { break; }`);
         }
     }
@@ -5925,13 +6052,37 @@ fn gen_group_optional_static_enters(
         OptionalShapeLookahead(s) => any_shape_enters(&mut w, &r, &s, &mut ctx, &mut nc, follow_gate),
         _::OptionalScanGuard => {
             if let Some(decision) = group_alt_decision(&g_op, &mut ctx) {
-                let [_, enters] = gen_decided_optional_group(&mut w, &r, &decision.branches, &g_op, &mut ctx, &mut nc, follow_gate);
+                let [_, enters] = gen_decided_optional_group(
+                    &mut w,
+                    &r,
+                    &decision.branches,
+                    &g_op,
+                    &mut ctx,
+                    &mut nc,
+                    follow_gate,
+                );
                 return enters;
             }
             let scan_pos = gen_op_opt_scan_guard_for_group(&mut w, &g_op, &mut ctx, &mut nc);
-            optional_entry_yielding(&mut w, &r, `${scan_pos} >= 0`, Option::Some(scan_pos), follow_gate, &mut ctx, &mut nc);
+            optional_entry_yielding(
+                &mut w,
+                &r,
+                `${scan_pos} >= 0`,
+                Option::Some(scan_pos),
+                follow_gate,
+                &mut ctx,
+                &mut nc,
+            );
         },
-        _::Plain => optional_entry_yielding(&mut w, &r, body_guard_cond(&r, &mut ctx), null, follow_gate, &mut ctx, &mut nc),
+        _::Plain => optional_entry_yielding(
+            &mut w,
+            &r,
+            body_guard_cond(&r, &mut ctx),
+            null,
+            follow_gate,
+            &mut ctx,
+            &mut nc,
+        ),
         NonGreedy(_) => unreachable(),
     };
     return optional_entry_test(own, &body_group(&r.body), &mut ctx);
@@ -6091,14 +6242,29 @@ fn gen_rep_iteration_entry<S: AsStrSlice>(
     plus_flag: S,
 ) -> Option<String> {
     if let Group(g_op) = &rep_op.body && let Some(decision) = group_alt_decision(&g_op, &mut ctx) {
-        return Option::Some(gen_rep_decided_entry(&mut w, &rep_op, &g_op, &decision, &mut ctx, &mut name_counts, plus_flag));
+        return Option::Some(gen_rep_decided_entry(
+            &mut w,
+            &rep_op,
+            &g_op,
+            &decision,
+            &mut ctx,
+            &mut name_counts,
+            plus_flag,
+        ));
     }
     let guarded_only = !plus_flag.is_empty();
     if guarded_only {
         w.begin(`if !${plus_flag}`);
     }
     gen_caller_follow_gate(&mut w, &rep_op, &mut ctx, &mut name_counts, body_guard_cond(&rep_op, &mut ctx));
-    let scan_pos = gen_rep_scan_guard(&mut w, &rep_op.scan_body, &rep_op.duties, &rep_op.body_admits, &mut ctx, &mut name_counts);
+    let scan_pos = gen_rep_scan_guard(
+        &mut w,
+        &rep_op.scan_body,
+        &rep_op.duties,
+        &rep_op.body_admits,
+        &mut ctx,
+        &mut name_counts,
+    );
     // `Always`, though a `+` has a flag: the whole guard sits inside
     // `if !plus_flag`, which already excluded the mandatory iteration.
     gen_iteration_duties(
@@ -7317,7 +7483,14 @@ fn gen_group_branch_body(
         if shadowed {
             assert group_all_scannable(&sorted_group, &g_op_alts);
             let mut lines = CodeWriter::with_capacity(512);
-            let winner = gen_scan_winner_tournament(&mut lines, &sorted_group, &g_op_scan_alts, &mut ctx, &mut name_counts, -1);
+            let winner = gen_scan_winner_tournament(
+                &mut lines,
+                &sorted_group,
+                &g_op_scan_alts,
+                &mut ctx,
+                &mut name_counts,
+                -1,
+            );
             gen_group_shadow(&mut w, dec, &var, &winner, lines, &mut ctx);
         }
         gen_group_scan_dispatch(
@@ -7436,9 +7609,22 @@ fn atn_gated_predict_call(
         _::First => gated_dfa_pick(atn_dec, &gates, side, &prec, &mut ctx),
         _::Skip => "-1",
     };
-    return `${ctx.atn_path()}.predict(${known}, &ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
+    let atn = ctx.atn_path();
+    return atn_asking(
+        `${atn}.query(${atn_gate_labels(&gates)}, ${known})`,
+        `${atn}.question(&mut _query, &ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TokenKind::EOF, ${prec})`,
         &gates,
-    )})`;
+        `${atn}.picked(&_query)`,
+    );
+}
+
+/// The expression that opens `query`, answers each predicate `question` asks
+/// about with the verdict `gates` render, and ends in `answer`. The predictor
+/// is lent to `question` alone, so a predicate may write the parser, or start
+/// a parse of its own.
+fn atn_asking(query: String, question: String, gates: &List<AtnGate>, answer: String) -> String {
+    let arms = gates.into_iter().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
+    return `(asking: { let mut _query = ${query}; while let Some(_pred) = ${question} { let _holds = match _pred { ${arms}_ => unreachable() }; _query.answer(_pred, _holds); } ${answer} })`;
 }
 
 /// The pick of decision `atn_dec`'s lookahead DFA under predicates, -1 where it
@@ -7457,22 +7643,15 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
     ctx.cursor.note_ref(&ATN_VERIFIED);
     let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, ${ctx.atn_read_arg()}, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_labels(
         &gates,
-    )}, &mut |_pred| true)`;
+    )})`;
     return atn_verified_known_call(atn_dec, pos, walk, call);
 }
 
-/// The arguments `met, own, ask` that hand the simulator the verdicts `gates`
-/// render.
-fn atn_gate_args(gates: &List<AtnGate>) -> String {
-    let arms = gates.into_iter().map(|g| `${g.label} => ${g.cond}, `).collect().join("");
-    return `${atn_gate_labels(&gates)}, &mut |_pred| match _pred { ${arms}_ => unreachable() }`;
-}
-
-/// The arguments `met, own` of `atn_gate_args`.
+/// The arguments `met, own` that name to the simulator the predicates of `gates`.
 fn atn_gate_labels(gates: &List<AtnGate>) -> String {
     let met = gates.into_iter().map(|g| `${g.label}`).collect().join(", ");
     let own = gates.into_iter().filter(|g| g.own_invocation).map(|g| `${g.label}`).collect().join(", ");
-    return `&[${met}], &[${own}]`;
+    return `[${met}], [${own}]`;
 }
 
 /// Under `prediction: "verify"`, the simulator's `[alt, viable]` on `decision` at
@@ -7480,9 +7659,12 @@ fn atn_gate_labels(gates: &List<AtnGate>) -> String {
 fn atn_gated_verdict<S: AsStrSlice>(decision: i32, met: &List<MetPredicate>, pos: S, ctx: &mut EmitContext) -> String {
     let gates = atn_decision_gates(&met, &mut ctx, false);
     let prec = atn_prec_arg(&ctx);
-    return `atn_predict_walk(&ATN_SIM, ${decision}, ${ctx.atn_read_arg()}, &p.kinds, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
+    return atn_asking(
+        `AtnQuery::whole(${atn_gate_labels(&gates)})`,
+        `${ctx.atn_path()}.question(&mut _query, &ATN_SIM, ${decision}, &p.kinds, ${pos}, TokenKind::EOF, ${prec})`,
         &gates,
-    )})`;
+        "_query.verdict",
+    );
 }
 
 /// A group deciding between alternatives. Under `SimpleCst` each alternative is
@@ -7959,7 +8141,18 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
             // cursor stays put, so every exit — a pick or no viable alternative —
             // leaves from the decision's start.
             let next_skip = if c.reads_past { skip + 1 } else { skip };
-            gen_prediction_code_inner(&mut w, side, &c.child, fn_name, &rule, &mut ctx, next_skip, rule_display, &NO_KINDS, &read);
+            gen_prediction_code_inner(
+                &mut w,
+                side,
+                &c.child,
+                fn_name,
+                &rule,
+                &mut ctx,
+                next_skip,
+                rule_display,
+                &NO_KINDS,
+                &read,
+            );
         },
         Ambiguous(a) => {
             let sorted_indices = a.tournament;
@@ -7982,7 +8175,16 @@ fn gen_prediction_code_inner<S: AsStrSlice, S1: AsStrSlice>(
                 w.begin("if _atn_alt < 0");
                 emit_no_viable_pick(&mut w, side, &ctx);
                 w.end();
-                emit_index_pick_dispatch(&mut w, side, "_atn_alt", &sorted_indices, fn_name, rule_display, &ctx, &numbers);
+                emit_index_pick_dispatch(
+                    &mut w,
+                    side,
+                    "_atn_alt",
+                    &sorted_indices,
+                    fn_name,
+                    rule_display,
+                    &ctx,
+                    &numbers,
+                );
                 return;
             }
             match side {
@@ -8226,7 +8428,13 @@ fn gen_pick_alt(
         _::Parse => gen_picked_rule_alt(&mut w, &lowered_rule, alt_index, &mut ctx, &proven_first),
         _::Scan => {
             let known = known_at_start(&proven_first);
-            if gen_scan_alt_in_place(&mut w, alt_index, &rule_alt_scan_body(&lowered_rule, alt_index), &known, &mut ctx) {
+            if gen_scan_alt_in_place(
+                &mut w,
+                alt_index,
+                &rule_alt_scan_body(&lowered_rule, alt_index),
+                &known,
+                &mut ctx,
+            ) {
                 w.line("return -1;");
             }
         },

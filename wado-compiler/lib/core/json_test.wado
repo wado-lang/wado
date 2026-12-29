@@ -1747,7 +1747,11 @@ impl Deserialize for Signal {
     fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Signal, DeserializeError> {
         let mut access = d.begin_variant("Signal", 2)?;
         // JSON reads the shape with the tag, so asking for it cannot fail.
-        let signal = if access.is_unit(&mut d).unwrap() { Signal::Stop } else { Signal::Go(access.payload::<i32>(&mut d)?) };
+        let signal = if access.is_unit(&mut d).unwrap() {
+            Signal::Stop;
+        } else {
+            Signal::Go(access.payload::<i32>(&mut d)?);
+        };
         access.end(&mut d)?;
         return Result::Ok(signal);
     }

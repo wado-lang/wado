@@ -297,7 +297,14 @@ pub fn stepped<affine G: Graph, F: Float, Axes>(
     let column: G::Tensor<i64, [Slots, One]> = g.reshape(&token, [rows, 1]);
     return Stepped {
         token: column,
-        tokens: written_at::<G, i64, [Slots, Picks], [Slots, One]>(&mut g, &tokens, &column, 1, &shared(&mut g, &step), null),
+        tokens: written_at::<G, i64, [Slots, Picks], [Slots, One]>(
+            &mut g,
+            &tokens,
+            &column,
+            1,
+            &shared(&mut g, &step),
+            null,
+        ),
         finished: ended,
     };
 }
@@ -461,7 +468,11 @@ fn categorical<affine G: Graph>(
     }
     // A draw rounding up to the whole sum lands past the end.
     let last = full::<G, f32, [Slots]>(&mut g, (vocabulary - 1) as f32, rows);
-    let landed = g.compare(Comparison::Eq, &positions, &by_row(&mut g, &g.binary(Binary::Minimum, &at, &last), &extents));
+    let landed = g.compare(
+        Comparison::Eq,
+        &positions,
+        &by_row(&mut g, &g.binary(Binary::Minimum, &at, &last), &extents),
+    );
     // Ranked, as a conversion to i64 would leave the device.
     let index: G::Tensor<i64, [Slots, Tokens]> = g.arg_max(&g.convert::<bool, f32, [Slots, Tokens]>(&landed), 1);
     return g.reshape(&index, rows);
