@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798582220120,
+  "lastUpdate": 1798584556762,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106361,6 +106361,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1f1d39c1f67a1f2209bf991e6c51060b78033311"
         },
         "date": 1798582219467,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6979147a6a7c498f49b0032aea1092da01d68f01",
+          "message": "Merge pull request #3397 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode_body resumes from any stop in a member",
+          "timestamp": "2026-12-30T07:30:24+09:00",
+          "tree_id": "ce3ed99c9c104ca7bc7349320cd784d50412b73e",
+          "url": "https://github.com/wado-lang/wado/commit/6979147a6a7c498f49b0032aea1092da01d68f01"
+        },
+        "date": 1798584555748,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
