@@ -37,12 +37,9 @@ impl OperatorCase for ArrayFeatureExtractorCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ArrayFeatureExtractorGraph::Params::embedded(&mut cpu);
-        let output = ArrayFeatureExtractorGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = ArrayFeatureExtractorGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -80,9 +77,7 @@ impl OperatorCase for ArrayFeatureExtractorRowCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ArrayFeatureExtractorRowGraph::Params::embedded(&mut cpu);
         let output = ArrayFeatureExtractorRowGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.ints(
-                1,
-            ),
+            &inputs.ints(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -110,12 +105,9 @@ impl OperatorCase for ArrayFeatureExtractorBlockCase {
         let mut model = ArrayFeatureExtractorBlockGraph::Model::new(ArrayFeatureExtractorBlockGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ArrayFeatureExtractorBlockGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.ints(1),
-            &mut model,
-        ));
+        return Computed::floats(ArrayFeatureExtractorBlockGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -160,9 +152,7 @@ impl OperatorCase for ArrayFeatureExtractorInt64Case {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ArrayFeatureExtractorInt64Graph::Params::embedded(&mut cpu);
         let output = ArrayFeatureExtractorInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
-            &inputs.ints(
-                1,
-            ),
+            &inputs.ints(1),
         ), &params);
         return Computed::ints(cpu.download(&output));
     }
@@ -258,12 +248,9 @@ impl OperatorCase for FeatureVectorizerCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = FeatureVectorizerGraph::Params::embedded(&mut cpu);
-        let output = FeatureVectorizerGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = FeatureVectorizerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -300,12 +287,9 @@ impl OperatorCase for FeatureVectorizerRowsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = FeatureVectorizerRowsGraph::Params::embedded(&mut cpu);
-        let output = FeatureVectorizerRowsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = FeatureVectorizerRowsGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -929,9 +913,9 @@ impl OperatorCase for LinearRegressorLOGISTICCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearRegressorLOGISTICGraph::Model::new(
-            LinearRegressorLOGISTICGraph::Params::embedded(&mut backend),
-        );
+        let mut model = LinearRegressorLOGISTICGraph::Model::new(LinearRegressorLOGISTICGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LinearRegressorLOGISTICGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -961,9 +945,9 @@ impl OperatorCase for LinearClassifierSOFTMAXCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearClassifierSOFTMAXGraph::Model::new(
-            LinearClassifierSOFTMAXGraph::Params::embedded(&mut backend),
-        );
+        let mut model = LinearClassifierSOFTMAXGraph::Model::new(LinearClassifierSOFTMAXGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LinearClassifierSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1356,9 +1340,11 @@ impl OperatorCase for LinearClassifierBinarySOFTMAX_ZEROCase {
         let mut model = LinearClassifierBinarySOFTMAX_ZEROGraph::Model::new(
             LinearClassifierBinarySOFTMAX_ZEROGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(
-            LinearClassifierBinarySOFTMAX_ZEROGraph::compute(&mut backend, &inputs.floats(0), &mut model),
-        );
+        return Computed::floats(LinearClassifierBinarySOFTMAX_ZEROGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

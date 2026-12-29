@@ -25,9 +25,12 @@ impl OperatorCase for SplitToSequenceCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SplitToSequenceGraph::Model::new(SplitToSequenceGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            SplitToSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        return Computed::floats(SplitToSequenceGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -424,9 +427,12 @@ impl OperatorCase for SequenceAtInt32Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = SequenceAtInt32Graph::Model::new(SequenceAtInt32Graph::Params::embedded(&mut backend));
-        return Computed::floats(
-            SequenceAtInt32Graph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        return Computed::floats(SequenceAtInt32Graph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -458,9 +464,7 @@ impl OperatorCase for SequenceAtRunCase {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &mut model,
         ));
     }
@@ -951,12 +955,9 @@ impl OperatorCase for ConcatFromSequenceStackedCase {
         let mut model = ConcatFromSequenceStackedGraph::Model::new(ConcatFromSequenceStackedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ConcatFromSequenceStackedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(ConcatFromSequenceStackedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1024,9 +1025,7 @@ impl OperatorCase for ConcatFromSequenceStackedLastCase {
         return Computed::floats(ConcatFromSequenceStackedLastGraph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &mut model,
         ));
     }
@@ -1058,12 +1057,9 @@ impl OperatorCase for ConcatFromSequenceRaggedCase {
         let mut model = ConcatFromSequenceRaggedGraph::Model::new(ConcatFromSequenceRaggedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(ConcatFromSequenceRaggedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(ConcatFromSequenceRaggedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1406,12 +1402,9 @@ impl OperatorCase for OptionalHasElementSequenceCase {
         let mut model = OptionalHasElementSequenceGraph::Model::new(OptionalHasElementSequenceGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::ints(OptionalHasElementSequenceGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::ints(OptionalHasElementSequenceGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1474,12 +1467,9 @@ impl OperatorCase for OptionalGetElementTensorCase {
         let mut model = OptionalGetElementTensorGraph::Model::new(OptionalGetElementTensorGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(OptionalGetElementTensorGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(OptionalGetElementTensorGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

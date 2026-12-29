@@ -77,12 +77,9 @@ impl OperatorCase for NGramRepeatBlockThreeCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramRepeatBlockThreeGraph::Params::embedded(&mut cpu);
-        let output = NGramRepeatBlockThreeGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = NGramRepeatBlockThreeGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -117,12 +114,9 @@ impl OperatorCase for NGramRepeatBlockOneCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramRepeatBlockOneGraph::Params::embedded(&mut cpu);
-        let output = NGramRepeatBlockOneGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = NGramRepeatBlockOneGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -232,22 +226,16 @@ impl OperatorCase for NGramHashMappingI32Case {
             &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &mut model,
         ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingI32Graph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingI32Graph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &params,
-        );
+        let output = NGramHashMappingI32Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -271,9 +259,9 @@ impl OperatorCase for NGramHashMappingWrappedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = NGramHashMappingWrappedGraph::Model::new(
-            NGramHashMappingWrappedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = NGramHashMappingWrappedGraph::Model::new(NGramHashMappingWrappedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(NGramHashMappingWrappedGraph::compute(
             &mut backend,
             &inputs.ints(0),
@@ -286,14 +274,9 @@ impl OperatorCase for NGramHashMappingWrappedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingWrappedGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingWrappedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &params,
-        );
+        let output = NGramHashMappingWrappedGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -371,15 +354,9 @@ impl OperatorCase for NGramHashMappingPastCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingPastGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingPastGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &cpu.upload(&inputs.ints(4)),
-            &params,
-        );
+        let output = NGramHashMappingPastGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -408,9 +385,7 @@ impl OperatorCase for NGramHashMappingEndCase {
             &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
         ));
@@ -418,14 +393,9 @@ impl OperatorCase for NGramHashMappingEndCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingEndGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingEndGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &params,
-        );
+        let output = NGramHashMappingEndGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -465,15 +435,9 @@ impl OperatorCase for NGramHashMappingResetCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingResetGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingResetGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &cpu.upload(&inputs.ints(4)),
-            &params,
-        );
+        let output = NGramHashMappingResetGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -500,14 +464,9 @@ impl OperatorCase for NGramHashMappingResetWithoutEndCase {
         let mut model = NGramHashMappingResetWithoutEndGraph::Model::new(
             NGramHashMappingResetWithoutEndGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(NGramHashMappingResetWithoutEndGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ));
+        return Computed::ints(NGramHashMappingResetWithoutEndGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(
+            1,
+        ), &inputs.ints(2), &inputs.ints(3), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -585,9 +544,7 @@ impl OperatorCase for NGramHashMappingAllCase {
             &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &inputs.ints(3),
             &inputs.ints(4),
             &inputs.ints(5),
@@ -598,17 +555,11 @@ impl OperatorCase for NGramHashMappingAllCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingAllGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingAllGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &cpu.upload(&inputs.ints(4)),
-            &cpu.upload(&inputs.ints(5)),
-            &cpu.upload(&inputs.ints(6)),
-            &params,
-        );
+        let output = NGramHashMappingAllGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &cpu.upload(&inputs.ints(6)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -632,9 +583,9 @@ impl OperatorCase for NGramHashMappingPresentCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = NGramHashMappingPresentGraph::Model::new(
-            NGramHashMappingPresentGraph::Params::embedded(&mut backend),
-        );
+        let mut model = NGramHashMappingPresentGraph::Model::new(NGramHashMappingPresentGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(NGramHashMappingPresentGraph::compute(
             &mut backend,
             &inputs.ints(0),
@@ -647,14 +598,9 @@ impl OperatorCase for NGramHashMappingPresentCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = NGramHashMappingPresentGraph::Params::embedded(&mut cpu);
-        let output = NGramHashMappingPresentGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &params,
-        );
+        let output = NGramHashMappingPresentGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -693,14 +639,9 @@ impl OperatorCase for VarlenNGramHashMappingCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = VarlenNGramHashMappingGraph::Params::embedded(&mut cpu);
-        let output = VarlenNGramHashMappingGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &params,
-        );
+        let output = VarlenNGramHashMappingGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -742,9 +683,7 @@ impl OperatorCase for VarlenNGramHashMappingPastCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = VarlenNGramHashMappingPastGraph::Params::embedded(&mut cpu);
         let output = VarlenNGramHashMappingPastGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
-            &inputs.ints(
-                1,
-            ),
+            &inputs.ints(1),
         ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
             &inputs.ints(5),
         ), &params);
@@ -816,16 +755,9 @@ impl OperatorCase for VarlenNGramHashMappingSegmentsCase {
         let mut model = VarlenNGramHashMappingSegmentsGraph::Model::new(
             VarlenNGramHashMappingSegmentsGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(VarlenNGramHashMappingSegmentsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &inputs.ints(5),
-            &mut model,
-        ));
+        return Computed::ints(VarlenNGramHashMappingSegmentsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(
+            1,
+        ), &inputs.ints(2), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -879,9 +811,7 @@ impl OperatorCase for VarlenNGramHashMappingAllCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = VarlenNGramHashMappingAllGraph::Params::embedded(&mut cpu);
         let output = VarlenNGramHashMappingAllGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
-            &inputs.ints(
-                1,
-            ),
+            &inputs.ints(1),
         ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
             &inputs.ints(5),
         ), &cpu.upload(&inputs.ints(6)), &cpu.upload(&inputs.ints(7)), &cpu.upload(&inputs.ints(8)), &params);
@@ -1014,15 +944,11 @@ impl OperatorCase for VarlenNGramHashMappingPresentSegmentsCase {
         let output = VarlenNGramHashMappingPresentSegmentsGraph::build(
             &mut cpu,
             &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(
-                &inputs.ints(1),
-            ),
+            &cpu.upload(&inputs.ints(1)),
             &cpu.upload(&inputs.ints(2)),
             &cpu.upload(&inputs.ints(3)),
             &cpu.upload(&inputs.ints(4)),
-            &cpu.upload(
-                &inputs.ints(5),
-            ),
+            &cpu.upload(&inputs.ints(5)),
             &cpu.upload(&inputs.ints(6)),
             &cpu.upload(&inputs.ints(7)),
             &cpu.upload(&inputs.ints(8)),
@@ -1681,15 +1607,9 @@ impl OperatorCase for MergedIndicesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MergedIndicesGraph::Model::new(MergedIndicesGraph::Params::embedded(&mut backend));
-        return Computed::ints(MergedIndicesGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &inputs.ints(4),
-            &mut model,
-        ));
+        return Computed::ints(MergedIndicesGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &inputs.ints(4), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1731,9 +1651,7 @@ impl OperatorCase for MergedIndicesCountsCase {
             &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
@@ -1742,15 +1660,9 @@ impl OperatorCase for MergedIndicesCountsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MergedIndicesCountsGraph::Params::embedded(&mut cpu);
-        let output = MergedIndicesCountsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &cpu.upload(&inputs.ints(4)),
-            &params,
-        );
+        let output = MergedIndicesCountsGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1779,9 +1691,7 @@ impl OperatorCase for MergedIndicesStatusCase {
             &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
@@ -1790,15 +1700,9 @@ impl OperatorCase for MergedIndicesStatusCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MergedIndicesStatusGraph::Params::embedded(&mut cpu);
-        let output = MergedIndicesStatusGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &cpu.upload(&inputs.ints(3)),
-            &cpu.upload(&inputs.ints(4)),
-            &params,
-        );
+        let output = MergedIndicesStatusGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }

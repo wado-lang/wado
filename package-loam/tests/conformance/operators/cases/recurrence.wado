@@ -375,9 +375,7 @@ impl OperatorCase for RNNBfloat16Case {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.floats(
-                2,
-            ),
+            &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
@@ -769,9 +767,7 @@ impl OperatorCase for GRUBfloat16Case {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.floats(
-                2,
-            ),
+            &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
@@ -2542,12 +2538,9 @@ impl OperatorCase for ScanStackedFromEndCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ScanStackedFromEndGraph::Params::embedded(&mut cpu);
-        let output = ScanStackedFromEndGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = ScanStackedFromEndGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2656,9 +2649,7 @@ impl OperatorCase for ScanOfOuterCase {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.floats(
-                2,
-            ),
+            &inputs.floats(2),
             &mut model,
         ));
     }

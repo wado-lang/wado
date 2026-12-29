@@ -118,9 +118,9 @@ impl OperatorCase for QuantizeLinearSaturatesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = QuantizeLinearSaturatesGraph::Model::new(
-            QuantizeLinearSaturatesGraph::Params::embedded(&mut backend),
-        );
+        let mut model = QuantizeLinearSaturatesGraph::Model::new(QuantizeLinearSaturatesGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(QuantizeLinearSaturatesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -214,9 +214,9 @@ impl OperatorCase for QuantizeLinearListOfOneCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = QuantizeLinearListOfOneGraph::Model::new(
-            QuantizeLinearListOfOneGraph::Params::embedded(&mut backend),
-        );
+        let mut model = QuantizeLinearListOfOneGraph::Model::new(QuantizeLinearListOfOneGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(QuantizeLinearListOfOneGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -403,19 +403,19 @@ impl OperatorCase for QuantizeLinearF16Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = QuantizeLinearF16Graph::Model::new(QuantizeLinearF16Graph::Params::embedded(&mut backend));
-        return Computed::ints(
-            QuantizeLinearF16Graph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        return Computed::ints(QuantizeLinearF16Graph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = QuantizeLinearF16Graph::Params::embedded(&mut cpu);
-        let output = QuantizeLinearF16Graph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = QuantizeLinearF16Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -439,9 +439,9 @@ impl OperatorCase for QuantizeLinearPrecisionCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = QuantizeLinearPrecisionGraph::Model::new(
-            QuantizeLinearPrecisionGraph::Params::embedded(&mut backend),
-        );
+        let mut model = QuantizeLinearPrecisionGraph::Model::new(QuantizeLinearPrecisionGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(QuantizeLinearPrecisionGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -627,9 +627,9 @@ impl OperatorCase for DequantizeLinearBlockedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DequantizeLinearBlockedGraph::Model::new(
-            DequantizeLinearBlockedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = DequantizeLinearBlockedGraph::Model::new(DequantizeLinearBlockedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(DequantizeLinearBlockedGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -670,12 +670,9 @@ impl OperatorCase for DequantizeLinearF16Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = DequantizeLinearF16Graph::Params::embedded(&mut cpu);
-        let output = DequantizeLinearF16Graph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = DequantizeLinearF16Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -702,12 +699,9 @@ impl OperatorCase for DequantizeLinearOutputDtypeCase {
         let mut model = DequantizeLinearOutputDtypeGraph::Model::new(DequantizeLinearOutputDtypeGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(DequantizeLinearOutputDtypeGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(DequantizeLinearOutputDtypeGraph::compute(&mut backend, &inputs.ints(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1004,12 +998,9 @@ impl OperatorCase for MatMulIntegerWithoutZeroPointsCase {
         let mut model = MatMulIntegerWithoutZeroPointsGraph::Model::new(
             MatMulIntegerWithoutZeroPointsGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(MatMulIntegerWithoutZeroPointsGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &mut model,
-        ));
+        return Computed::ints(MatMulIntegerWithoutZeroPointsGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1051,12 +1042,9 @@ impl OperatorCase for MatMulIntegerColumnsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulIntegerColumnsGraph::Params::embedded(&mut cpu);
-        let output = MatMulIntegerColumnsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulIntegerColumnsGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1133,12 +1121,9 @@ impl OperatorCase for MatMulIntegerOfVectorsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulIntegerOfVectorsGraph::Params::embedded(&mut cpu);
-        let output = MatMulIntegerOfVectorsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulIntegerOfVectorsGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1213,12 +1198,9 @@ impl OperatorCase for MatMulIntegerLongestCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulIntegerLongestGraph::Params::embedded(&mut cpu);
-        let output = MatMulIntegerLongestGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulIntegerLongestGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -1605,9 +1587,9 @@ impl OperatorCase for ContribDequantizeLinearCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ContribDequantizeLinearGraph::Model::new(
-            ContribDequantizeLinearGraph::Params::embedded(&mut backend),
-        );
+        let mut model = ContribDequantizeLinearGraph::Model::new(ContribDequantizeLinearGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ContribDequantizeLinearGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -3145,9 +3127,9 @@ impl OperatorCase for ReduceSumIntegerDroppedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ReduceSumIntegerDroppedGraph::Model::new(
-            ReduceSumIntegerDroppedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = ReduceSumIntegerDroppedGraph::Model::new(ReduceSumIntegerDroppedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(ReduceSumIntegerDroppedGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -3207,9 +3189,9 @@ impl OperatorCase for QuantizeWithOrderColumnCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = QuantizeWithOrderColumnGraph::Model::new(
-            QuantizeWithOrderColumnGraph::Params::embedded(&mut backend),
-        );
+        let mut model = QuantizeWithOrderColumnGraph::Model::new(QuantizeWithOrderColumnGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(QuantizeWithOrderColumnGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -3269,9 +3251,9 @@ impl OperatorCase for DequantizeWithOrderHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DequantizeWithOrderHalfGraph::Model::new(
-            DequantizeWithOrderHalfGraph::Params::embedded(&mut backend),
-        );
+        let mut model = DequantizeWithOrderHalfGraph::Model::new(DequantizeWithOrderHalfGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(DequantizeWithOrderHalfGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 

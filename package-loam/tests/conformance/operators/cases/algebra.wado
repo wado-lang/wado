@@ -103,9 +103,7 @@ impl OperatorCase for EinsumImplicitProductCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumImplicitProductGraph::Params::embedded(&mut cpu);
         let output = EinsumImplicitProductGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -374,9 +372,7 @@ impl OperatorCase for EinsumEllipsisImplicitCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumEllipsisImplicitGraph::Params::embedded(&mut cpu);
         let output = EinsumEllipsisImplicitGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -401,9 +397,9 @@ impl OperatorCase for EinsumEllipsisBroadcastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = EinsumEllipsisBroadcastGraph::Model::new(
-            EinsumEllipsisBroadcastGraph::Params::embedded(&mut backend),
-        );
+        let mut model = EinsumEllipsisBroadcastGraph::Model::new(EinsumEllipsisBroadcastGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(EinsumEllipsisBroadcastGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -566,12 +562,9 @@ impl OperatorCase for EinsumElementwiseCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumElementwiseGraph::Params::embedded(&mut cpu);
-        let output = EinsumElementwiseGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = EinsumElementwiseGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -606,12 +599,9 @@ impl OperatorCase for EinsumContractionCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = EinsumContractionGraph::Params::embedded(&mut cpu);
-        let output = EinsumContractionGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = EinsumContractionGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -640,9 +630,7 @@ impl OperatorCase for EinsumThreeCase {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.floats(
-                2,
-            ),
+            &inputs.floats(2),
             &mut model,
         ));
     }
@@ -1341,9 +1329,9 @@ impl OperatorCase for SoftmaxCrossEntropyLossCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SoftmaxCrossEntropyLossGraph::Model::new(
-            SoftmaxCrossEntropyLossGraph::Params::embedded(&mut backend),
-        );
+        let mut model = SoftmaxCrossEntropyLossGraph::Model::new(SoftmaxCrossEntropyLossGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SoftmaxCrossEntropyLossGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1771,9 +1759,9 @@ impl OperatorCase for GroupedMatMulTransposedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GroupedMatMulTransposedGraph::Model::new(
-            GroupedMatMulTransposedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GroupedMatMulTransposedGraph::Model::new(GroupedMatMulTransposedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GroupedMatMulTransposedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1816,9 +1804,7 @@ impl OperatorCase for GemmStackedCase {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.floats(
-                2,
-            ),
+            &inputs.floats(2),
             &mut model,
         ));
     }
@@ -1870,9 +1856,7 @@ impl OperatorCase for GemmStackedTransposedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GemmStackedTransposedGraph::Params::embedded(&mut cpu);
         let output = GemmStackedTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }

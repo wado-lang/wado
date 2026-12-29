@@ -40,9 +40,7 @@ impl OperatorCase for LinearAttentionLinearCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LinearAttentionLinearGraph::Params::embedded(&mut cpu);
         let output = LinearAttentionLinearGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -148,16 +146,9 @@ impl OperatorCase for LinearAttentionGatedDeltaCase {
         let mut model = LinearAttentionGatedDeltaGraph::Model::new(LinearAttentionGatedDeltaGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(LinearAttentionGatedDeltaGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ));
+        return Computed::floats(LinearAttentionGatedDeltaGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -293,16 +284,11 @@ impl OperatorCase for LinearAttentionHalfCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LinearAttentionHalfGraph::Params::embedded(&mut cpu);
-        let output = LinearAttentionHalfGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = LinearAttentionHalfGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -326,9 +312,9 @@ impl OperatorCase for LinearAttentionBFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = LinearAttentionBFloat16Graph::Model::new(
-            LinearAttentionBFloat16Graph::Params::embedded(&mut backend),
-        );
+        let mut model = LinearAttentionBFloat16Graph::Model::new(LinearAttentionBFloat16Graph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(LinearAttentionBFloat16Graph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -604,15 +590,11 @@ impl OperatorCase for ContribLinearAttentionGroupedScaledCase {
         let output = ContribLinearAttentionGroupedScaledGraph::build(
             &mut cpu,
             &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(
-                &inputs.floats(1),
-            ),
+            &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
             &cpu.upload(&inputs.floats(3)),
             &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(
-                &inputs.floats(5),
-            ),
+            &cpu.upload(&inputs.floats(5)),
             &params,
         );
         return Computed::floats(cpu.download(&output));
@@ -689,9 +671,7 @@ impl OperatorCase for ContribLinearAttentionBFloat16Case {
         return Computed::floats(ContribLinearAttentionBFloat16Graph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
@@ -750,15 +730,11 @@ impl OperatorCase for ContribLinearAttentionInverseGroupedCase {
         let output = ContribLinearAttentionInverseGroupedGraph::build(
             &mut cpu,
             &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(
-                &inputs.floats(1),
-            ),
+            &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
             &cpu.upload(&inputs.floats(3)),
             &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(
-                &inputs.floats(5),
-            ),
+            &cpu.upload(&inputs.floats(5)),
             &params,
         );
         return Computed::floats(cpu.download(&output));
@@ -787,14 +763,9 @@ impl OperatorCase for LinearAttentionValueHeadsCase {
         let mut model = LinearAttentionValueHeadsGraph::Model::new(LinearAttentionValueHeadsGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(LinearAttentionValueHeadsGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &mut model,
-        ));
+        return Computed::floats(LinearAttentionValueHeadsGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -831,9 +802,7 @@ impl OperatorCase for LinearAttentionValueHeadsStateCase {
         return Computed::floats(LinearAttentionValueHeadsStateGraph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
@@ -886,9 +855,7 @@ impl OperatorCase for LinearAttentionStatesCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = LinearAttentionStatesGraph::Params::embedded(&mut cpu);
         let output = LinearAttentionStatesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &params);
@@ -921,9 +888,7 @@ impl OperatorCase for ContribLinearAttentionWindow1Case {
         return Computed::floats(ContribLinearAttentionWindow1Graph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
@@ -968,9 +933,7 @@ impl OperatorCase for ContribLinearAttentionWindow2Case {
         return Computed::floats(ContribLinearAttentionWindow2Graph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
@@ -1015,9 +978,7 @@ impl OperatorCase for ContribLinearAttentionWindow5Case {
         return Computed::floats(ContribLinearAttentionWindow5Graph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &inputs.floats(2),
             &inputs.floats(3),
             &inputs.floats(4),
@@ -1069,14 +1030,9 @@ impl OperatorCase for GatedDeltaNetLinearCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetLinearGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetLinearGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &params,
-        );
+        let output = GatedDeltaNetLinearGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1114,15 +1070,9 @@ impl OperatorCase for GatedDeltaNetGatedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetGatedGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetGatedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &params,
-        );
+        let output = GatedDeltaNetGatedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1160,15 +1110,9 @@ impl OperatorCase for GatedDeltaNetDeltaCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetDeltaGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetDeltaGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &params,
-        );
+        let output = GatedDeltaNetDeltaGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1192,9 +1136,9 @@ impl OperatorCase for GatedDeltaNetGatedDeltaCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedDeltaNetGatedDeltaGraph::Model::new(
-            GatedDeltaNetGatedDeltaGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GatedDeltaNetGatedDeltaGraph::Model::new(GatedDeltaNetGatedDeltaGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GatedDeltaNetGatedDeltaGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1252,16 +1196,11 @@ impl OperatorCase for GatedDeltaNetStateCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetStateGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetStateGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = GatedDeltaNetStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1300,16 +1239,11 @@ impl OperatorCase for GatedDeltaNetScaledCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetScaledGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetScaledGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = GatedDeltaNetScaledGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1348,16 +1282,11 @@ impl OperatorCase for GatedDeltaNetHalfCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetHalfGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetHalfGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = GatedDeltaNetHalfGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1399,9 +1328,7 @@ impl OperatorCase for GatedDeltaNetHalfStateCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetHalfStateGraph::Params::embedded(&mut cpu);
         let output = GatedDeltaNetHalfStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &params);
@@ -1442,15 +1369,9 @@ impl OperatorCase for GatedDeltaNetRaggedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetRaggedGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetRaggedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &params,
-        );
+        let output = GatedDeltaNetRaggedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1477,16 +1398,9 @@ impl OperatorCase for GatedDeltaNetRaggedStateCase {
         let mut model = GatedDeltaNetRaggedStateGraph::Model::new(GatedDeltaNetRaggedStateGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GatedDeltaNetRaggedStateGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ));
+        return Computed::floats(GatedDeltaNetRaggedStateGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1534,16 +1448,11 @@ impl OperatorCase for GatedDeltaNetUpdateCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetUpdateGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetUpdateGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = GatedDeltaNetUpdateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1615,16 +1524,9 @@ impl OperatorCase for GatedDeltaNetUpdateRaggedCase {
         let mut model = GatedDeltaNetUpdateRaggedGraph::Model::new(GatedDeltaNetUpdateRaggedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GatedDeltaNetUpdateRaggedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &inputs.floats(3),
-            &inputs.floats(4),
-            &inputs.floats(5),
-            &mut model,
-        ));
+        return Computed::floats(GatedDeltaNetUpdateRaggedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1762,16 +1664,11 @@ impl OperatorCase for GatedDeltaNetPackedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetPackedGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetPackedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &params,
-        );
+        let output = GatedDeltaNetPackedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1860,9 +1757,7 @@ impl OperatorCase for GatedDeltaNetKeyDecayCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetKeyDecayGraph::Params::embedded(&mut cpu);
         let output = GatedDeltaNetKeyDecayGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
@@ -1999,19 +1894,11 @@ impl OperatorCase for GatedDeltaNetMixerCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetMixerGraph::Params::embedded(&mut cpu);
-        let output = GatedDeltaNetMixerGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = GatedDeltaNetMixerGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2035,9 +1922,9 @@ impl OperatorCase for GatedDeltaNetMixerApartCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedDeltaNetMixerApartGraph::Model::new(
-            GatedDeltaNetMixerApartGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GatedDeltaNetMixerApartGraph::Model::new(GatedDeltaNetMixerApartGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GatedDeltaNetMixerApartGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2134,9 +2021,9 @@ impl OperatorCase for GatedDeltaNetMixerStateCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GatedDeltaNetMixerStateGraph::Model::new(
-            GatedDeltaNetMixerStateGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GatedDeltaNetMixerStateGraph::Model::new(GatedDeltaNetMixerStateGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GatedDeltaNetMixerStateGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2203,9 +2090,7 @@ impl OperatorCase for GatedDeltaNetMixerLongCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetMixerLongGraph::Params::embedded(&mut cpu);
         let output = GatedDeltaNetMixerLongGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
@@ -2445,9 +2330,7 @@ impl OperatorCase for GatedDeltaNetMixerHalfCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GatedDeltaNetMixerHalfGraph::Params::embedded(&mut cpu);
         let output = GatedDeltaNetMixerHalfGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
@@ -2477,13 +2360,9 @@ impl OperatorCase for GatedDeltaNetStateReplayCase {
         let mut model = GatedDeltaNetStateReplayGraph::Model::new(GatedDeltaNetStateReplayGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GatedDeltaNetStateReplayGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
+        return Computed::floats(GatedDeltaNetStateReplayGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2629,9 +2508,7 @@ impl OperatorCase for Mamba2VerifyConvolvedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyConvolvedGraph::Params::embedded(&mut cpu);
         let output = Mamba2VerifyConvolvedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
         ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
@@ -2676,19 +2553,11 @@ impl OperatorCase for Mamba2VerifyStatesCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyStatesGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyStatesGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyStatesGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2730,19 +2599,11 @@ impl OperatorCase for Mamba2VerifyMixedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyMixedGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyMixedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyMixedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2784,19 +2645,11 @@ impl OperatorCase for Mamba2VerifyReadoutCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyReadoutGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyReadoutGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyReadoutGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2934,19 +2787,11 @@ impl OperatorCase for Mamba2VerifySingleCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifySingleGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifySingleGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifySingleGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2988,19 +2833,11 @@ impl OperatorCase for Mamba2VerifyStepsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyStepsGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyStepsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyStepsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -3042,19 +2879,11 @@ impl OperatorCase for Mamba2VerifyPastCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyPastGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyPastGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyPastGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -3096,19 +2925,11 @@ impl OperatorCase for Mamba2VerifyBeforeCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyBeforeGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyBeforeGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyBeforeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -3150,19 +2971,11 @@ impl OperatorCase for Mamba2VerifyPastAllCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = Mamba2VerifyPastAllGraph::Params::embedded(&mut cpu);
-        let output = Mamba2VerifyPastAllGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.floats(2)),
-            &cpu.upload(&inputs.floats(3)),
-            &cpu.upload(&inputs.floats(4)),
-            &cpu.upload(&inputs.floats(5)),
-            &cpu.upload(&inputs.floats(6)),
-            &cpu.upload(&inputs.floats(7)),
-            &cpu.upload(&inputs.floats(8)),
-            &params,
-        );
+        let output = Mamba2VerifyPastAllGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

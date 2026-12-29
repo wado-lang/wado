@@ -397,14 +397,9 @@ impl OperatorCase for BeamSearchFedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BeamSearchFedGraph::Model::new(BeamSearchFedGraph::Params::embedded(&mut backend));
-        return Computed::ints(BeamSearchFedGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &inputs.ints(3),
-            &mut model,
-        ));
+        return Computed::ints(BeamSearchFedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &inputs.ints(3), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -522,12 +517,12 @@ impl OperatorCase for BeamSearchEveryScoreCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BeamSearchEveryScoreGraph::Model::new(BeamSearchEveryScoreGraph::Params::embedded(backend));
-        return Computed::floats(BeamSearchEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = BeamSearchEveryScoreGraph::Model::new(BeamSearchEveryScoreGraph::Params::embedded(&mut backend));
+        return Computed::floats(BeamSearchEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreCase::computed(cpu, inputs);
+        return BeamSearchEveryScoreCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -551,13 +546,13 @@ impl OperatorCase for BeamSearchEveryScoreEarlyCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BeamSearchEveryScoreEarlyGraph::Model::new(BeamSearchEveryScoreEarlyGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(BeamSearchEveryScoreEarlyGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(BeamSearchEveryScoreEarlyGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreEarlyCase::computed(cpu, inputs);
+        return BeamSearchEveryScoreEarlyCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -581,13 +576,13 @@ impl OperatorCase for BeamSearchEveryScoreShortCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BeamSearchEveryScoreShortGraph::Model::new(BeamSearchEveryScoreShortGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(BeamSearchEveryScoreShortGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(BeamSearchEveryScoreShortGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreShortCase::computed(cpu, inputs);
+        return BeamSearchEveryScoreShortCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -611,13 +606,13 @@ impl OperatorCase for BeamSearchEveryScoreStoppedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BeamSearchEveryScoreStoppedGraph::Model::new(BeamSearchEveryScoreStoppedGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(BeamSearchEveryScoreStoppedGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(BeamSearchEveryScoreStoppedGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEveryScoreStoppedCase::computed(cpu, inputs);
+        return BeamSearchEveryScoreStoppedCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -866,9 +861,9 @@ impl OperatorCase for BeamSearchPenaltyScoresCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BeamSearchPenaltyScoresGraph::Model::new(
-            BeamSearchPenaltyScoresGraph::Params::embedded(&mut backend),
-        );
+        let mut model = BeamSearchPenaltyScoresGraph::Model::new(BeamSearchPenaltyScoresGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(BeamSearchPenaltyScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1038,9 +1033,9 @@ impl OperatorCase for BeamSearchEncodedScoresCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BeamSearchEncodedScoresGraph::Model::new(
-            BeamSearchEncodedScoresGraph::Params::embedded(&mut backend),
-        );
+        let mut model = BeamSearchEncodedScoresGraph::Model::new(BeamSearchEncodedScoresGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(BeamSearchEncodedScoresGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1069,13 +1064,13 @@ impl OperatorCase for BeamSearchEncodedEveryScoreCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BeamSearchEncodedEveryScoreGraph::Model::new(BeamSearchEncodedEveryScoreGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
-        return Computed::floats(BeamSearchEncodedEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(BeamSearchEncodedEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return BeamSearchEncodedEveryScoreCase::computed(cpu, inputs);
+        return BeamSearchEncodedEveryScoreCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -1098,9 +1093,9 @@ impl OperatorCase for BeamSearchEncodedStatesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = BeamSearchEncodedStatesGraph::Model::new(
-            BeamSearchEncodedStatesGraph::Params::embedded(&mut backend),
-        );
+        let mut model = BeamSearchEncodedStatesGraph::Model::new(BeamSearchEncodedStatesGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(BeamSearchEncodedStatesGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1216,9 +1211,9 @@ impl OperatorCase for WhisperBeamSearchStartsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = WhisperBeamSearchStartsGraph::Model::new(
-            WhisperBeamSearchStartsGraph::Params::embedded(&mut backend),
-        );
+        let mut model = WhisperBeamSearchStartsGraph::Model::new(WhisperBeamSearchStartsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(WhisperBeamSearchStartsGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -1277,12 +1272,14 @@ impl OperatorCase for WhisperBeamSearchCoolEveryScoreCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = WhisperBeamSearchCoolEveryScoreGraph::Model::new(
-            WhisperBeamSearchCoolEveryScoreGraph::Params::embedded(backend),
+            WhisperBeamSearchCoolEveryScoreGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(WhisperBeamSearchCoolEveryScoreGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(
+            WhisperBeamSearchCoolEveryScoreGraph::compute(&mut backend, &inputs.ints(0), &mut model),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return WhisperBeamSearchCoolEveryScoreCase::computed(cpu, inputs);
+        return WhisperBeamSearchCoolEveryScoreCase::computed(&mut cpu, &inputs);
     }
 }

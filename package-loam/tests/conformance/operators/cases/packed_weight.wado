@@ -1927,9 +1927,7 @@ impl OperatorCase for PackedProjectionQueryCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = PackedProjectionQueryGraph::Params::embedded(&mut cpu);
         let output = PackedProjectionQueryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -1957,13 +1955,9 @@ impl OperatorCase for PackedProjectionKeyValueCase {
         let mut model = PackedProjectionKeyValueGraph::Model::new(PackedProjectionKeyValueGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PackedProjectionKeyValueGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
+        return Computed::floats(PackedProjectionKeyValueGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1997,13 +1991,9 @@ impl OperatorCase for PackedProjectionRelativeCase {
         let mut model = PackedProjectionRelativeGraph::Model::new(PackedProjectionRelativeGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(PackedProjectionRelativeGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
+        return Computed::floats(PackedProjectionRelativeGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2156,12 +2146,9 @@ impl OperatorCase for MoEPackedSigmoidCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MoEPackedSigmoidGraph::Params::embedded(&mut cpu);
-        let output = MoEPackedSigmoidGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = MoEPackedSigmoidGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

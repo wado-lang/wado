@@ -216,19 +216,19 @@ impl OperatorCase for ResizeCropWholeCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ResizeCropWholeGraph::Model::new(ResizeCropWholeGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            ResizeCropWholeGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        return Computed::floats(ResizeCropWholeGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ResizeCropWholeGraph::Params::embedded(&mut cpu);
-        let output = ResizeCropWholeGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = ResizeCropWholeGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -808,9 +808,9 @@ impl OperatorCase for ResizeBefore11ShrinkingCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ResizeBefore11ShrinkingGraph::Model::new(
-            ResizeBefore11ShrinkingGraph::Params::embedded(&mut backend),
-        );
+        let mut model = ResizeBefore11ShrinkingGraph::Model::new(ResizeBefore11ShrinkingGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ResizeBefore11ShrinkingGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -1095,12 +1095,9 @@ impl OperatorCase for GridSampleLinearCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleLinearGraph::Params::embedded(&mut cpu);
-        let output = GridSampleLinearGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = GridSampleLinearGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1124,9 +1121,9 @@ impl OperatorCase for GridSampleLinearAlignedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GridSampleLinearAlignedGraph::Model::new(
-            GridSampleLinearAlignedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GridSampleLinearAlignedGraph::Model::new(GridSampleLinearAlignedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GridSampleLinearAlignedGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1177,9 +1174,7 @@ impl OperatorCase for GridSampleLinearBorderCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleLinearBorderGraph::Params::embedded(&mut cpu);
         let output = GridSampleLinearBorderGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -1210,9 +1205,7 @@ impl OperatorCase for GridSampleLinearBorderAlignedCase {
         return Computed::floats(GridSampleLinearBorderAlignedGraph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &mut model,
         ));
     }
@@ -1300,9 +1293,7 @@ impl OperatorCase for GridSampleLinearReflectionAlignedCase {
         let output = GridSampleLinearReflectionAlignedGraph::build(
             &mut cpu,
             &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(
-                &inputs.floats(1),
-            ),
+            &cpu.upload(&inputs.floats(1)),
             &params,
         );
         return Computed::floats(cpu.download(&output));
@@ -1339,12 +1330,9 @@ impl OperatorCase for GridSampleNearestCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleNearestGraph::Params::embedded(&mut cpu);
-        let output = GridSampleNearestGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = GridSampleNearestGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1371,12 +1359,9 @@ impl OperatorCase for GridSampleNearestAlignedCase {
         let mut model = GridSampleNearestAlignedGraph::Model::new(GridSampleNearestAlignedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GridSampleNearestAlignedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(GridSampleNearestAlignedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1407,9 +1392,9 @@ impl OperatorCase for GridSampleNearestBorderCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GridSampleNearestBorderGraph::Model::new(
-            GridSampleNearestBorderGraph::Params::embedded(&mut backend),
-        );
+        let mut model = GridSampleNearestBorderGraph::Model::new(GridSampleNearestBorderGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GridSampleNearestBorderGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -1452,9 +1437,7 @@ impl OperatorCase for GridSampleNearestBorderAlignedCase {
         return Computed::floats(GridSampleNearestBorderAlignedGraph::compute(
             &mut backend,
             &inputs.floats(0),
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
             &mut model,
         ));
     }
@@ -1542,9 +1525,7 @@ impl OperatorCase for GridSampleNearestReflectionAlignedCase {
         let output = GridSampleNearestReflectionAlignedGraph::build(
             &mut cpu,
             &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(
-                &inputs.floats(1),
-            ),
+            &cpu.upload(&inputs.floats(1)),
             &params,
         );
         return Computed::floats(cpu.download(&output));
@@ -1571,19 +1552,19 @@ impl OperatorCase for GridSampleCubicCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GridSampleCubicGraph::Model::new(GridSampleCubicGraph::Params::embedded(&mut backend));
-        return Computed::floats(
-            GridSampleCubicGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
+        return Computed::floats(GridSampleCubicGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleCubicGraph::Params::embedded(&mut cpu);
-        let output = GridSampleCubicGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = GridSampleCubicGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1621,9 +1602,7 @@ impl OperatorCase for GridSampleCubicAlignedCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleCubicAlignedGraph::Params::embedded(&mut cpu);
         let output = GridSampleCubicAlignedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -1662,9 +1641,7 @@ impl OperatorCase for GridSampleCubicBorderCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleCubicBorderGraph::Params::embedded(&mut cpu);
         let output = GridSampleCubicBorderGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(
-                1,
-            ),
+            &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
     }
@@ -1731,12 +1708,9 @@ impl OperatorCase for GridSampleCubicReflectionCase {
         let mut model = GridSampleCubicReflectionGraph::Model::new(GridSampleCubicReflectionGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(GridSampleCubicReflectionGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &mut model,
-        ));
+        return Computed::floats(GridSampleCubicReflectionGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1857,12 +1831,9 @@ impl OperatorCase for GridSampleBefore20Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = GridSampleBefore20Graph::Params::embedded(&mut cpu);
-        let output = GridSampleBefore20Graph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = GridSampleBefore20Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2029,13 +2000,9 @@ impl OperatorCase for RoiAlignCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = RoiAlignGraph::Model::new(RoiAlignGraph::Params::embedded(&mut backend));
-        return Computed::floats(RoiAlignGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.ints(2),
-            &mut model,
-        ));
+        return Computed::floats(RoiAlignGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
+            2,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2082,13 +2049,9 @@ impl OperatorCase for RoiAlignUnshiftedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = RoiAlignUnshiftedGraph::Params::embedded(&mut cpu);
-        let output = RoiAlignUnshiftedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &params,
-        );
+        let output = RoiAlignUnshiftedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2208,13 +2171,9 @@ impl OperatorCase for RoiAlignBefore16Case {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = RoiAlignBefore16Graph::Params::embedded(&mut cpu);
-        let output = RoiAlignBefore16Graph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &cpu.upload(&inputs.ints(2)),
-            &params,
-        );
+        let output = RoiAlignBefore16Graph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.ints(2)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2243,9 +2202,7 @@ impl OperatorCase for RoiAlignEdgeCase {
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
-            &inputs.ints(
-                2,
-            ),
+            &inputs.ints(2),
             &mut model,
         ));
     }
@@ -2319,13 +2276,9 @@ impl OperatorCase for RoiAlignAdaptiveUnshiftedCase {
         let mut model = RoiAlignAdaptiveUnshiftedGraph::Model::new(RoiAlignAdaptiveUnshiftedGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(RoiAlignAdaptiveUnshiftedGraph::compute(
-            &mut backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.ints(2),
-            &mut model,
-        ));
+        return Computed::floats(RoiAlignAdaptiveUnshiftedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.ints(2), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2434,12 +2387,9 @@ impl OperatorCase for MaxRoiPoolScaledCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MaxRoiPoolScaledGraph::Params::embedded(&mut cpu);
-        let output = MaxRoiPoolScaledGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.floats(0)),
-            &cpu.upload(&inputs.floats(1)),
-            &params,
-        );
+        let output = MaxRoiPoolScaledGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

@@ -435,9 +435,7 @@ impl OperatorCase for ClipUint8Case {
             &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(
-                &inputs.ints(2),
-            ),
+            &cpu.upload(&inputs.ints(2)),
             &params,
         );
         return Computed::ints(cpu.download(&output));
@@ -1346,9 +1344,7 @@ impl OperatorCase for ClipInt16Case {
             &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(
-                &inputs.ints(2),
-            ),
+            &cpu.upload(&inputs.ints(2)),
             &params,
         );
         return Computed::ints(cpu.download(&output));
@@ -2741,9 +2737,9 @@ impl OperatorCase for ReduceMeanInt32OfNoRowsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ReduceMeanInt32OfNoRowsGraph::Model::new(
-            ReduceMeanInt32OfNoRowsGraph::Params::embedded(&mut backend),
-        );
+        let mut model = ReduceMeanInt32OfNoRowsGraph::Model::new(ReduceMeanInt32OfNoRowsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(ReduceMeanInt32OfNoRowsGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
@@ -2919,12 +2915,9 @@ impl OperatorCase for MatMulInt32ByVectorCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulInt32ByVectorGraph::Params::embedded(&mut cpu);
-        let output = MatMulInt32ByVectorGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulInt32ByVectorGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -2959,12 +2952,9 @@ impl OperatorCase for MatMulInt32OfVectorCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulInt32OfVectorGraph::Params::embedded(&mut cpu);
-        let output = MatMulInt32OfVectorGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulInt32OfVectorGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -2999,12 +2989,9 @@ impl OperatorCase for MatMulInt32OfVectorsCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulInt32OfVectorsGraph::Params::embedded(&mut cpu);
-        let output = MatMulInt32OfVectorsGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulInt32OfVectorsGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -3044,9 +3031,7 @@ impl OperatorCase for GemmInt32Case {
             &mut cpu,
             &cpu.upload(&inputs.ints(0)),
             &cpu.upload(&inputs.ints(1)),
-            &cpu.upload(
-                &inputs.ints(2),
-            ),
+            &cpu.upload(&inputs.ints(2)),
             &params,
         );
         return Computed::ints(cpu.download(&output));
@@ -3073,13 +3058,9 @@ impl OperatorCase for GemmUint32LessCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GemmUint32LessGraph::Model::new(GemmUint32LessGraph::Params::embedded(&mut backend));
-        return Computed::ints(GemmUint32LessGraph::compute(
-            &mut backend,
-            &inputs.ints(0),
-            &inputs.ints(1),
-            &inputs.ints(2),
-            &mut model,
-        ));
+        return Computed::ints(GemmUint32LessGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
+            2,
+        ), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3231,9 +3212,9 @@ impl OperatorCase for MatMulInteger16UnsignedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = MatMulInteger16UnsignedGraph::Model::new(
-            MatMulInteger16UnsignedGraph::Params::embedded(&mut backend),
-        );
+        let mut model = MatMulInteger16UnsignedGraph::Model::new(MatMulInteger16UnsignedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(MatMulInteger16UnsignedGraph::compute(
             &mut backend,
             &inputs.ints(0),
@@ -3244,12 +3225,9 @@ impl OperatorCase for MatMulInteger16UnsignedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulInteger16UnsignedGraph::Params::embedded(&mut cpu);
-        let output = MatMulInteger16UnsignedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulInteger16UnsignedGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &params);
         return Computed::ints(cpu.download(&output));
     }
 }
@@ -3284,12 +3262,9 @@ impl OperatorCase for MatMulInteger16MixedCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = MatMulInteger16MixedGraph::Params::embedded(&mut cpu);
-        let output = MatMulInteger16MixedGraph::build(
-            &mut cpu,
-            &cpu.upload(&inputs.ints(0)),
-            &cpu.upload(&inputs.ints(1)),
-            &params,
-        );
+        let output = MatMulInteger16MixedGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(&inputs.ints(
+            1,
+        )), &params);
         return Computed::ints(cpu.download(&output));
     }
 }

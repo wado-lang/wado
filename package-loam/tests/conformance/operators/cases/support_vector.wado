@@ -328,9 +328,9 @@ impl OperatorCase for SVMClassifierTwoSOFTMAXCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierTwoSOFTMAXGraph::Model::new(
-            SVMClassifierTwoSOFTMAXGraph::Params::embedded(&mut backend),
-        );
+        let mut model = SVMClassifierTwoSOFTMAXGraph::Model::new(SVMClassifierTwoSOFTMAXGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(SVMClassifierTwoSOFTMAXGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -360,9 +360,9 @@ impl OperatorCase for SVMClassifierThreeLabelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SVMClassifierThreeLabelGraph::Model::new(
-            SVMClassifierThreeLabelGraph::Params::embedded(&mut backend),
-        );
+        let mut model = SVMClassifierThreeLabelGraph::Model::new(SVMClassifierThreeLabelGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::ints(SVMClassifierThreeLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
@@ -591,9 +591,11 @@ impl OperatorCase for SVMClassifierThreeProbabilitiesLabelCase {
         let mut model = SVMClassifierThreeProbabilitiesLabelGraph::Model::new(
             SVMClassifierThreeProbabilitiesLabelGraph::Params::embedded(&mut backend),
         );
-        return Computed::ints(
-            SVMClassifierThreeProbabilitiesLabelGraph::compute(&mut backend, &inputs.floats(0), &mut model),
-        );
+        return Computed::ints(SVMClassifierThreeProbabilitiesLabelGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

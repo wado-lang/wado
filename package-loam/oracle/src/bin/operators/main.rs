@@ -4204,17 +4204,19 @@ use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
         }
         let model = match c.budget {
             Some(budget) => {
-                format!("{name}Graph::Model::embedded(backend, Budget::Bytes({budget})).unwrap()")
+                format!(
+                    "{name}Graph::Model::embedded(&mut backend, Budget::Bytes({budget})).unwrap()"
+                )
             }
-            None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(backend))"),
+            None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(&mut backend))"),
         };
         let output = held_as(c.out);
         let built = if c.is_counted {
-            format!("        return {name}Case::computed(cpu, inputs);")
+            format!("        return {name}Case::computed(&mut cpu, &inputs);")
         } else {
             format!(
-                "        let params = {name}Graph::Params::embedded(cpu);
-        let output = {name}Graph::build(cpu, {uploaded}&params);
+                "        let params = {name}Graph::Params::embedded(&mut cpu);
+        let output = {name}Graph::build(&mut cpu, {uploaded}&params);
         return Computed::{output}(cpu.download(&output));"
             )
         };
@@ -4236,7 +4238,7 @@ impl OperatorCase for {name}Case {{
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {{
         let mut model = {model};
-        return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model));
+        return Computed::{output}({name}Graph::compute(&mut backend, {inputs}&mut model));
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
