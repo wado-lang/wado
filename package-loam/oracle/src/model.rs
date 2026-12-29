@@ -5,8 +5,8 @@ use prost::Message;
 use crate::onnx::tensor_shape_proto::{Dimension, dimension};
 use crate::onnx::type_proto::{self, Sequence, Tensor};
 use crate::onnx::{
-    AttributeProto, GraphProto, ModelProto, NodeProto, OperatorSetIdProto, TensorProto,
-    TensorShapeProto, TypeProto, ValueInfoProto,
+    AttributeProto, GraphProto, ModelProto, NodeProto, OperatorSetIdProto, SparseTensorProto,
+    TensorProto, TensorShapeProto, TypeProto, ValueInfoProto,
 };
 
 pub const FLOAT: i32 = 1;
@@ -251,6 +251,49 @@ pub fn graph_proto(graph: Graph) -> GraphProto {
         output: graph.outputs,
         ..GraphProto::default()
     }
+}
+
+/// The model `bytes` with its initializer `name` held as a sparse tensor, which
+/// lists each element but 0 by its index along each axis.
+///
+/// # Panics
+///
+/// Where `bytes` hold no model of such an initializer.
+#[must_use]
+pub fn held_sparse(bytes: &[u8], name: &str) -> Vec<u8> {
+    let mut model = ModelProto::decode(bytes).expect("a model");
+    let graph = model.graph.as_mut().expect("a graph");
+    let at = graph
+        .initializer
+        .iter()
+        .position(|t| t.name.as_deref() == Some(name))
+        .expect("the initializer");
+    let whole = graph.initializer.remove(at);
+    let raw = whole.raw_data.expect("raw data");
+    let count: i64 = whole.dims.iter().product();
+    let width = raw.len() / usize::try_from(count).expect("a count");
+    let (mut listed, mut indices) = (Vec::new(), Vec::new());
+    let mut nonzero = 0;
+    for (place, element) in (0..count).zip(raw.chunks(width)) {
+        if element.iter().all(|b| *b == 0) {
+            continue;
+        }
+        nonzero += 1;
+        listed.extend_from_slice(element);
+        let mut below = count;
+        for extent in &whole.dims {
+            below /= extent;
+            indices.extend((place / below % extent).to_le_bytes());
+        }
+    }
+    let rank = i64::try_from(whole.dims.len()).expect("a rank");
+    let element = whole.data_type.expect("an element type");
+    graph.sparse_initializer.push(SparseTensorProto {
+        values: Some(tensor_proto(name, element, &[nonzero], listed)),
+        indices: Some(tensor_proto("", INT64, &[nonzero, rank], indices)),
+        dims: whole.dims,
+    });
+    model.encode_to_vec()
 }
 
 /// The model of IR version 8 over `graph`, importing `opset` of the default

@@ -8,7 +8,7 @@ use onnx from "./onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { TEXT_DTYPE, dtype_name, kind_of_number, payload_kind } from "./element.wado";
-use { ElementKind } from "./runtime/tensor.wado";
+use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 use {
     Attr,
     Dim,
@@ -114,6 +114,61 @@ fn narrow_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> R
     return Result::Ok(bytes);
 }
 
+/// The dense tensor `t` stands for, whose elements it does not list are 0.
+fn dense(t: &onnx::SparseTensorProto) -> Result<onnx::TensorProto, String> {
+    let [Some(values), Some(indices)] = [t.values, t.indices] else {
+        return Result::Err("a sparse tensor without its values or their indices");
+    };
+    let name = name_of(&values);
+    let elem_type = values.data_type.unwrap_or(0);
+    let Some(dtype) = dtype_name(elem_type) else {
+        return Result::Err(`${name}: element type ${elem_type}`);
+    };
+    let given = extents_of(&values, &name)?;
+    let Some(listed) = payload(&values, &name, &dtype, &given)? else {
+        return Result::Err(`${name}: a sparse tensor whose ${dtype} values are not read`);
+    };
+    let mut extents: List<i32> = [];
+    for let dim of t.dims {
+        extents.push(extent(dim, &name)?);
+    }
+    let Some(places) = known_tensor(&indices)? else {
+        return Result::Err(`${name}: a sparse tensor whose indices are no int64`);
+    };
+    let Ints(at) = places.elements else {
+        return Result::Err(`${name}: a sparse tensor whose indices are no int64`);
+    };
+    // "a tensor of shape [NNZ, rank]", or one "of shape [NNZ], in which case the
+    // i-th value must be the linearized-index of the i-th value".
+    let is_linear = places.extents.len() == 1;
+    let Some(whole_count) = checked_element_count(&extents) else {
+        return Result::Err(`${name}: a sparse tensor of ${extents} holds too many elements`);
+    };
+    let own: List<i32> = if is_linear { [whole_count] } else { extents };
+    let count = if given.is_empty() { 0 } else { given[0] };
+    if at.len() != count * own.len() {
+        return Result::Err(`${name}: ${at.len()} indices for ${count} values of ${own.len()} axes each`);
+    }
+    let width = payload_kind(&dtype).unwrap().width();
+    let mut bytes = ByteList::filled(whole_count * width, 0);
+    for let i of 0..<count {
+        let mut place = 0;
+        for let [axis, length] of own.into_iter().enumerate() {
+            let index = at[i * own.len() + axis];
+            if !(0 <= index < length as i64) {
+                return Result::Err(`${name}: index ${index} is outside axis ${axis} of ${length}`);
+            }
+            place = place * length + index as i32;
+        }
+        for let b of 0..<width {
+            bytes[place * width + b] = listed[i * width + b];
+        }
+    }
+    let mut whole = onnx::TensorProto { name: values.name, data_type: values.data_type, dims: t.dims };
+    whole.raw_data = Option::Some(bytes);
+    return Result::Ok(whole);
+}
+
 /// The strings of `t`, or `None` where it holds another element.
 fn text_tensor(t: &onnx::TensorProto) -> Result<Option<TextTensor>, String> {
     if dtype_name(t.data_type.unwrap_or(0)) != Option::Some(TEXT_DTYPE) {
@@ -174,8 +229,8 @@ fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, St
     let Some(ty) = *ty else {
         return Result::Err(`${name}: a value with no type`);
     };
-    let tensor = match &ty.value {
-        Some(TensorType(tensor)) => *tensor,
+    let [elem_type, extents] = match &ty.value {
+        Some(TensorType(tensor)) => [tensor.elem_type, tensor.shape],
         Some(SequenceType(sequence)) => {
             return read_holder("seq", &sequence.elem_type, name);
         },
@@ -186,15 +241,17 @@ fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, St
             let key = map.key_type.unwrap_or(0);
             return read_holder("map", &map.value_type, name, dtype_name(key).unwrap_or(`type ${key}`));
         },
-        Some(SparseTensorType(_) | OpaqueType(_)) | null => {
+        // The dense tensor it stands for.
+        Some(SparseTensorType(tensor)) => [tensor.elem_type, tensor.shape],
+        Some(OpaqueType(_)) | null => {
             return Result::Err(`${name}: a value that is not a tensor, a sequence, an optional or a map`);
         },
     };
-    let elem_type = tensor.elem_type.unwrap_or(0);
-    let Some(dtype) = dtype_name(elem_type) else {
-        return Result::Err(`${name}: element type ${elem_type}`);
+    let number = elem_type.unwrap_or(0);
+    let Some(dtype) = dtype_name(number) else {
+        return Result::Err(`${name}: element type ${number}`);
     };
-    let rank = match &tensor.shape {
+    let rank = match &extents {
         Some(shape) => {
             let mut dims: List<Dim> = [];
             for let d of shape.dim {
@@ -377,6 +434,11 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
                 }
             }
         },
+        Some(onnx::AttributeProtoAttributeType::SparseTensor) => {
+            if let Some(t) = &a.sparse_tensor && let Some(known) = known_tensor(&dense(t)?)? {
+                return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
+            }
+        },
         Some(onnx::AttributeProtoAttributeType::Graph) => {
             if let Some(g) = &a.g {
                 // An external weight of its own stays in its file.
@@ -520,7 +582,11 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
     let mut texts: List<Node> = [];
-    for let t of graph.initializer {
+    let mut weights = graph.initializer;
+    for let t of &graph.sparse_initializer {
+        weights.push(dense(t)?);
+    }
+    for let t of weights {
         let name = name_of(&t);
         let elem_type = t.data_type.unwrap_or(0);
         if let Some(held) = text_tensor(&t)? {

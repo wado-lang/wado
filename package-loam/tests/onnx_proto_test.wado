@@ -4,6 +4,7 @@ use onnx from "../src/onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { HashMap } from "core:collections";
+use { constant } from "../src/fold.wado";
 use { Elements, Form, Graph, Known, Node, ReadError, WeightRange } from "../src/graph.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use {
@@ -802,4 +803,83 @@ test "an initializer of strings is a Constant ahead of the nodes" {
         dims: [3],
     }).unwrap_err().reason;
     assert short.starts_with("W: "), short;
+}
+
+/// A sparse float tensor `S` of 2 rows by 3 columns, whose elements `indices`,
+/// of the extents `dims`, place.
+fn sparse_pair(dims: List<i64>, indices: List<i64>) -> onnx::SparseTensorProto {
+    return onnx::SparseTensorProto {
+        values: Option::Some(onnx::TensorProto {
+            dims: [2],
+            data_type: typed(Float),
+            name: Option::Some("S"),
+            float_data: [7.0, 8.0],
+        }),
+        indices: Option::Some(onnx::TensorProto { dims, data_type: typed(Int64), int64_data: indices }),
+        dims: [2, 3],
+    };
+}
+
+fn read_sparse(tensor: onnx::SparseTensorProto) -> Result<Graph<Node>, ReadError> {
+    let model = onnx::ModelProto {
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("g"),
+            sparse_initializer: [tensor],
+        }),
+    };
+    return read(grog::encode(&model));
+}
+
+test "a sparse initializer is the dense tensor it stands for, by either form of its indices" {
+    let mut whole: ByteList = [];
+    for let v of [0.0, 0.0, 7.0, 8.0, 0.0, 0.0] as List<f32> {
+        whole.push_le(v);
+    }
+    for let tensor of [
+        sparse_pair([2, 2], [0, 2, 1, 0]),
+        sparse_pair([2], [2, 3]),
+    ] {
+        let g = read_sparse(tensor).unwrap();
+        assert g.initializers[0].name == "S" && g.initializers[0].dtype == "float";
+        assert g.initializers[0].data == Option::Some(whole);
+    }
+}
+
+test "a sparse tensor whose indices do not place its values names itself" {
+    let of = |dims: List<i64>, indices: List<i64>| read_sparse(sparse_pair(dims, indices)).unwrap_err().reason;
+    assert of([2, 2], [0, 3, 1, 0]) == "S: index 3 is outside axis 1 of 3";
+    assert of([2], [2, 6]) == "S: index 6 is outside axis 0 of 6";
+    assert of([3], [0, 1, 2]) == "S: 3 indices for 2 values of 1 axes each";
+}
+
+test "a Constant may hold a sparse tensor, and a value be of one" {
+    let of_text = read_text(
+        "<ir_version: 8, opset_import: [\"\" : 20]> g (sparse_tensor(float[2, N]) S) => (float[2, N] Y) { Y = Identity(S) }",
+    ).unwrap();
+    assert of_text.inputs[0].form matches { _::Tensor } && of_text.inputs[0].dtype == "float";
+    let attr = onnx::AttributeProto {
+        name: Option::Some("sparse_value"),
+        type: Option::Some(onnx::AttributeProtoAttributeType::SparseTensor),
+        sparse_tensor: Option::Some(sparse_pair([2], [2, 3])),
+    };
+    let node = onnx::NodeProto {
+        op_type: Option::Some("Constant"),
+        output: ["Y"],
+        attribute: [attr],
+    };
+    let model = onnx::ModelProto {
+        opset_import: [
+            onnx::OperatorSetIdProto {
+                domain: Option::Some(""),
+                version: Option::Some(20),
+            },
+        ],
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("g"),
+            node: [node],
+        }),
+    };
+    let known = constant(&read(grog::encode(&model)).unwrap().nodes[0]).unwrap();
+    assert known.extents == [2, 3];
+    assert known.elements == Elements::Floats([0.0, 0.0, 7.0, 8.0, 0.0, 0.0]);
 }

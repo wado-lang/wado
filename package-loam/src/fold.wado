@@ -264,8 +264,10 @@ fn spelled(values: &List<Poly>) -> String {
 
 /// The tensor a `Constant` holds.
 pub fn constant(node: &Node) -> Result<Known, String> {
-    if let Some(a) = node.attr("value") && let Some(t) = a.tensor {
-        return Result::Ok(t);
+    for let name of ["value", "sparse_value"] {
+        if let Some(a) = node.attr(name) && let Some(t) = a.tensor {
+            return Result::Ok(t);
+        }
     }
     if let Some(a) = node.attr("value_int") {
         return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(&|e| `${e}`)?]) });

@@ -77,8 +77,8 @@ use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
     Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT8E4M3FN, FLOAT16, Graph, INT8, INT16, INT32, INT64,
-    Node, UINT8, UINT16, UINT32, f32_tensor, model_proto, node, tensor_attr, tensor_proto,
-    value_info,
+    Node, UINT8, UINT16, UINT32, f32_tensor, held_sparse, model_proto, node, tensor_attr,
+    tensor_proto, value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
@@ -235,6 +235,10 @@ struct Spec {
     /// Whether the run counts how long a tensor of the case is, so that Loam's
     /// module takes a program for each stage and has no `build`.
     is_counted: bool,
+    /// The initializer the case's model holds as a sparse tensor. Such a case
+    /// runs its definition, since onnxruntime feeds an operator no sparse
+    /// initializer.
+    sparse: Option<&'static str>,
 }
 
 /// A backend whose tests this writes. `CpuBackend`'s are written by hand.
@@ -337,7 +341,12 @@ impl Spec {
             rounding_decides: false,
             budget: None,
             is_counted: false,
+            sparse: None,
         }
+    }
+    fn sparse(mut self, initializer: &'static str) -> Spec {
+        self.sparse = Some(initializer);
+        self
     }
     fn counted(mut self) -> Spec {
         self.is_counted = true;
@@ -4097,7 +4106,10 @@ fn run(
 }
 
 fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &Spec) {
-    let written = model(name, c, &c.nodes, &c.inits, c.opset, &[("Y", c.out)]);
+    let mut written = model(name, c, &c.nodes, &c.inits, c.opset, &[("Y", c.out)]);
+    if let Some(initializer) = c.sparse {
+        written = held_sparse(&written, initializer);
+    }
     files.write(&format!("{name}.onnx"), &written);
     let mut lines = String::new();
     let mut feeds = Vec::new();
