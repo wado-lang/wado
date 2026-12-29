@@ -38,11 +38,14 @@ test "a struct newtype lent through a reference cast" {
     assert h.n == 1;
 }
 
-test "a field written through a reference cast" {
-    let mut h: H = { n: 0 };
-    let r = &mut h as &mut Holder;
+fn set_and_bump(r: &mut Holder) {
     r.n = 5;
     bump(&mut r.n);
+}
+
+test "a field written through a reference cast" {
+    let mut h: H = { n: 0 };
+    set_and_bump(&mut h as &mut Holder);
     assert h.n == 6;
 }
 

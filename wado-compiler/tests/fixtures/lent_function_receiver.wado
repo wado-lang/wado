@@ -1,0 +1,36 @@
+// A function lent by `&` may be the receiver of a method taking `&self`, and a
+// template's hole: neither keeps it.
+
+trait Go with _ {
+    fn go(&self);
+}
+
+impl<effect E, F: fn() with E> Go for F {
+    fn go(&self) with E {
+        (self)();
+    }
+}
+
+fn go_by_bound<effect E, F: fn() with E>(f: &F) with E {
+    f.go();
+}
+
+fn go_by_type(f: &fn()) {
+    f.go();
+}
+
+fn rendered(f: &fn(i32) -> i32) -> String {
+    return `${f:?}`;
+}
+
+test "a lent function is a receiver" {
+    let c = Shared::new(0);
+    go_by_bound(&|| c.value += 1);
+    go_by_type(&|| c.value += 1);
+    assert c.value == 2;
+}
+
+test "a lent function is rendered" {
+    let twice = |x: i32| x * 2;
+    assert rendered(&twice) == `${twice:?}`;
+}

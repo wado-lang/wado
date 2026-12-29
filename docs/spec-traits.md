@@ -862,7 +862,7 @@ fn max<T: Ord>(a: T, b: T) -> T {
 impl<T: Ord> Pair<T> {
     pub fn sort(&mut self) { self = self.sorted(); }
     pub fn sorted(&self) -> Pair<T> {
-        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { *self };
+        return if self.first > self.second { Pair { first: self.second, second: self.first } } else { self };
     }
 }
 

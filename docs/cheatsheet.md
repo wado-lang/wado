@@ -270,10 +270,6 @@ List<T>                 // dynamic array
 Option<T>               // optional value
 Result<T, E>            // result type
 
-// References
-&T                      // immutable reference
-&mut T                  // mutable reference
-
 // Unit type
 ()
 
@@ -344,7 +340,7 @@ names.contains_str(view);                // membership by text, copying nothing
 // A loop over `&xs` or `&mut xs` is lent each element, and copies none
 let mut ps: List<Point> = [Point { x: 1 }, Point { x: 2 }];
 for let p of &mut ps { p.x += 10; }      // written in place
-for let v of &mut arr { *v *= 2; }       // an element of any type
+for let v of &mut arr { v *= 2; }        // an element of any type
 
 // A slice shares the list's storage, and copies nothing. What it reads after a
 // write to the list is unspecified, and warns (`stale_reference`)
@@ -414,8 +410,8 @@ for let c of "hello".chars() {
 
 A `StrSlice` views part of a string without copying it. Its ends are always on
 character boundaries, which is why it is a `struct` and not a newtype over
-`ByteSlice`. `AsStrSlice` lets one signature take an owned `String`, a
-reference to one, or a view of one. It is Wado's answer to Rust's `AsRef<str>`. See
+`ByteSlice`. `AsStrSlice` lets one signature take a `String` or a view of one.
+It is Wado's answer to Rust's `AsRef<str>`. See
 [the spec](./spec-types.md#string-views).
 
 ```wado
@@ -427,12 +423,12 @@ for let c of part.chars() { ... }
 
 part == "ana";                   // a literal converts to a StrSlice, so `==` and
 match part { "ana" => 1, _ => 0 };  // a match pattern compare two of one type
-// `==` compares one type: `*r == s` for r: &String, `s.as_str_slice() == "x"` for S: AsStrSlice
+// `==` compares one type: `s.as_str_slice() == "x"` for S: AsStrSlice
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();
 }
-byte_len("banana");              // a String, a &String, or a StrSlice
+byte_len("banana");              // a String or a StrSlice
 ```
 
 Tagged templates (see [the spec](./spec-literals.md#tagged-template-literals)): a path written directly before the backtick calls that function on one value holding the template's holes, each in its own type, and the literal text around them.
@@ -661,47 +657,44 @@ for let c of move conns { ... }         // consumes the list; `&conns` borrows i
 match move opt { Some(c) => ..., null => ... }  // as `if let`; or `match &opt`
 ```
 
-## References
+## Lending
+
+`&` and `&mut` lend a place for as long as the syntax shows, and are no types.
+See [the spec](./spec-memory.md#lending).
 
 ```wado
-let x = 42;
-let r = &x;           // immutable reference
-let v = *r;           // dereference
+fn bump(n: &mut i32) {
+    n += 1;                      // a lent name is the place itself: no `*`
+}
+fn bump_twice(n: &mut i32) {
+    bump(&mut n);                // lent on, by a marker again
+    bump(&mut n);
+}
+fn kept(p: &Point) -> Point {
+    return p;                    // used plainly, it is copied
+}
 
-let mut p = Point { x: 0, y: 0 };
-let mr = &mut p;      // mutable reference
-mr.x = 10;            // write through reference
-mr.reset();           // a call reborrows a `&mut`, so `mr` stays usable;
-let m2 = move mr;     // a `&mut` is affine, so a `let` takes it by `move`
-affine struct Cursor { at: &mut Point }   // as is a struct holding one
+let mut x = 1;
+bump(&mut x);                            // an argument
+if let Some(n) = &mut opt { n += 1; }    // a scrutinee; an arm's names are lent
+for let p of &mut points { p.x += 1; }   // what a loop walks
+with Counter => &mut m do { ... }        // a handler
+p.reset();                               // a receiver, with no marker
 
-let rr = &r;          // &&i32
-let val = **rr;       // double dereference
-
-// &mut to & coercion (automatic)
-fn read(r: &i32) { ... }
-let mut y = 0;
-read(&mut y);         // OK: &mut i32 coerced to &i32
-buf.push_str(other);  // other: &mut String; an unmarked `S` is lent a &String
-
-// == compares the values, as in Rust; ref_eq asks for one place
-let a = 42;
-&x == &a;             // true
-ref_eq(&p, &p);       // true: one place, written in place
-ref_eq(&x, &x);       // false or true: a & of an i32 is a copy of it
-
-// A & of a type replaced on assignment is a copy, taken where it is written
-let mut n = 1;
-let c = &n;
-n = 2;                // `*c` is still 1, and stale_reference warns at the read
+// Anywhere else is an error
+let r = &x;                              // Error: as is a `return` of one
+struct Holder { at: &Point }             // Error: hold the value, or a `Shared`
 ```
 
-Key differences from Rust:
+While a variable is lent by `&mut`, nothing else uses it, a part of it or what
+holds it. While it is lent by `&`, nothing writes one of them.
 
-- No borrow checker: multiple mutable references allowed
-- A `&T` refuses a write anywhere along its path: through `h: &Holder`,
-  `h.r.f = 1` is an error even where `r` is a `&mut`, and `h.r` reads as a `&`
-- No lifetime annotations needed
+```wado
+add_to(&mut p, &p);                      // Error: one place, lent twice
+add_to(&mut line.from, &line.to);        // two fields are apart
+set(&mut x, x + 1);                      // `x + 1` is evaluated first
+for let v of &xs { xs.push(v); }         // Error: `xs` is lent until the loop ends
+```
 
 ### Projections
 
@@ -734,7 +727,7 @@ same.value += 1;               // no `mut` needed
 assert hits.value == 1;
 bump(&mut hits.value);         // lent as any field is
 
-ref_eq(&hits, &same);          // true: the two are one cell
+ref_eq(&hits, &same);          // true: the two are one cell; `ref_eq` takes cells alone
 hits.value == same.value;      // cells have no `==`; what they hold does
 `${hits:?}`;                   // "Shared(1)"
 ```
@@ -809,10 +802,9 @@ if let Some(mut x) = opt {
     x += 10;
 }
 
-// Match ergonomics: &T scrutinees match against inner type
-let ro = &opt;                // &Option<i32>
-if let Some(x) = ro {         // x: &i32
-    println(`Got: ${*x}`);
+// A lent scrutinee lends its parts to the arm
+if let Some(x) = &mut opt {
+    x += 10;                  // written in `opt`
 }
 
 // While
@@ -1258,7 +1250,7 @@ fn make_defaults<..T: Default>() -> [..T] {
 // one expression. `.enumerate()` binds the index, which doubles as a subscript.
 impl<..T: Doubled> Doubled for [..T] {
     fn doubled(&self) -> [..T] {
-        return [for let v of *self { v.doubled() }];
+        return [for let v of self { v.doubled() }];
     }
 }
 
@@ -2100,7 +2092,7 @@ map.contains_key_str(view);   // likewise -> bool
 map.remove("key");            // -> bool
 map.try_insert("k", 1);       // insert if absent -> bool
 map.get_or_insert("k", 1);    // the stored value, or the inserted one
-map.update("k", 0, &|n| *n += 1); // write in place, `0` inserted first if absent
+map.update("k", 0, &|n| n += 1); // write in place, `0` inserted first if absent
 for let [k, v] of map.entries() { println(`${k}=${v}`); }
 
 let sizes = { small: 1, large: 3 } as HashMap<String, i32>;

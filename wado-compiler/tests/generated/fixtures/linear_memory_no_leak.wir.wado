@@ -2103,271 +2103,271 @@ fn "core:deflate/open_block$sroa[return]"(state, input) {
 }
 
 fn "core:deflate/read_dynamic_tables$sroa[return]"(state, input) {
-    let $hfs_next_281: i32;
-    let value_65: i32;
-    let $licm_end_12_154: i32;
-    let here_219: i32;
+    let $hfs_next_283: i32;
+    let value_67: i32;
+    let $licm_end_12_156: i32;
+    let here_221: i32;
     let op: i32;
-    let $hfs_bits_283: i32;
-    let $hfs_bits_280: i32;
+    let $hfs_bits_285: i32;
+    let $hfs_bits_282: i32;
     let root: i32;
-    let $hfs_next_284: i32;
-    let $hfs_next_289: i32;
-    let value_58: i32;
-    let value_86: i32;
-    let $licm_ptr_14_156: i32;
-    let $licm_ptr_278: i32;
-    let $hfs_hold_282: u64;
-    let $hfs_hold_292: u64;
-    let $cse_141: u64;
-    let $licm_lens_136: ref "core:prelude/list.wado//List<u16>";
-    let $licm_repr_196: ref Array<u16>;
-    let $licm_block_275: ref null "core:linear//Block";
-    let $licm_block_276: ref null "core:linear//Block";
-    let $licm_codes_274: ref null "core:linear//LinearArray<i32>";
-    $licm_end_12_154 = state.end;
-    $licm_ptr_14_156 = input.block.ptr;
-    $hfs_bits_280 = state.bits;
-    $hfs_next_281 = state.next;
-    $hfs_hold_282 = state.hold;
+    let $hfs_next_286: i32;
+    let $hfs_next_291: i32;
+    let value_60: i32;
+    let value_81: i32;
+    let $licm_ptr_14_158: i32;
+    let $licm_ptr_280: i32;
+    let $hfs_hold_284: u64;
+    let $hfs_hold_294: u64;
+    let $cse_143: u64;
+    let $licm_lens_138: ref "core:prelude/list.wado//List<u16>";
+    let $licm_repr_198: ref Array<u16>;
+    let $licm_block_277: ref null "core:linear//Block";
+    let $licm_block_278: ref null "core:linear//Block";
+    let $licm_codes_276: ref null "core:linear//LinearArray<i32>";
+    $licm_end_12_156 = state.end;
+    $licm_ptr_14_158 = input.block.ptr;
+    $hfs_bits_282 = state.bits;
+    $hfs_next_283 = state.next;
+    $hfs_hold_284 = state.hold;
     b229: block {
         l230: loop {
-            if $hfs_bits_280 >= 14 {
-                state.bits = $hfs_bits_280;
-                state.next = $hfs_next_281;
-                state.hold = $hfs_hold_282;
+            if $hfs_bits_282 >= 14 {
+                state.bits = $hfs_bits_282;
+                state.next = $hfs_next_283;
+                state.hold = $hfs_hold_284;
                 break b229;
             }
-            if @unlikely($hfs_next_281 == $licm_end_12_154) {
+            if @unlikely($hfs_next_283 == $licm_end_12_156) {
                 cold_path;
                 cold_path;
-                state.bits = $hfs_bits_280;
-                state.next = $hfs_next_281;
-                state.hold = $hfs_hold_282;
+                state.bits = $hfs_bits_282;
+                state.next = $hfs_next_283;
+                state.hold = $hfs_hold_284;
                 return 1, 13;
             }
-            $hfs_hold_282 = $hfs_hold_282 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_156 + $hfs_next_281)) << builtin::i64_extend_i32_s($hfs_bits_280));
-            $hfs_bits_280 = $hfs_bits_280 + 8;
-            $hfs_next_281 = $hfs_next_281 + 1;
+            $hfs_hold_284 = $hfs_hold_284 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_158 + $hfs_next_283)) << builtin::i64_extend_i32_s($hfs_bits_282));
+            $hfs_bits_282 = $hfs_bits_282 + 8;
+            $hfs_next_283 = $hfs_next_283 + 1;
             continue l230;
         };
     };
-    $hfs_bits_280 = builtin::i32_wrap_i64(local.tee $hfs_hold_282(state.hold) & 31_i64);
-    $hfs_hold_282 = $hfs_hold_282 >>u 5_i64;
-    $hfs_next_281 = state.bits - 5;
-    $hfs_bits_280 = $hfs_bits_280 + 257;
-    value_58 = builtin::i32_wrap_i64($hfs_hold_282 & 31_i64);
-    $hfs_hold_282 = $hfs_hold_282 >>u 5_i64;
-    $hfs_next_281 = $hfs_next_281 - 5;
-    value_58 = value_58 + 1;
-    value_65 = builtin::i32_wrap_i64($hfs_hold_282 & 15_i64);
-    state.hold = $hfs_hold_282 >>u 4_i64;
-    state.bits = $hfs_next_281 - 4;
-    $hfs_next_281 = value_65 + 4;
-    if @unlikely($hfs_bits_280 > 286) {
+    $hfs_bits_282 = builtin::i32_wrap_i64(local.tee $hfs_hold_284(state.hold) & 31_i64);
+    $hfs_hold_284 = $hfs_hold_284 >>u 5_i64;
+    $hfs_next_283 = state.bits - 5;
+    $hfs_bits_282 = $hfs_bits_282 + 257;
+    value_60 = builtin::i32_wrap_i64($hfs_hold_284 & 31_i64);
+    $hfs_hold_284 = $hfs_hold_284 >>u 5_i64;
+    $hfs_next_283 = $hfs_next_283 - 5;
+    value_60 = value_60 + 1;
+    value_67 = builtin::i32_wrap_i64($hfs_hold_284 & 15_i64);
+    state.hold = $hfs_hold_284 >>u 4_i64;
+    state.bits = $hfs_next_283 - 4;
+    $hfs_next_283 = value_67 + 4;
+    if @unlikely($hfs_bits_282 > 286) {
         cold_path;
         return 1, 12;
     }
-    value_65 = $hfs_next_281 * 3;
-    $hfs_bits_283 = state.bits;
-    $hfs_next_284 = state.next;
-    $hfs_hold_282 = state.hold;
+    value_67 = $hfs_next_283 * 3;
+    $hfs_bits_285 = state.bits;
+    $hfs_next_286 = state.next;
+    $hfs_hold_284 = state.hold;
     b234: block {
         l235: loop {
-            if $hfs_bits_283 >= value_65 {
-                state.bits = $hfs_bits_283;
-                state.next = $hfs_next_284;
-                state.hold = $hfs_hold_282;
+            if $hfs_bits_285 >= value_67 {
+                state.bits = $hfs_bits_285;
+                state.next = $hfs_next_286;
+                state.hold = $hfs_hold_284;
                 break b234;
             }
-            if @unlikely($hfs_next_284 == $licm_end_12_154) {
+            if @unlikely($hfs_next_286 == $licm_end_12_156) {
                 cold_path;
                 cold_path;
-                state.bits = $hfs_bits_283;
-                state.next = $hfs_next_284;
-                state.hold = $hfs_hold_282;
+                state.bits = $hfs_bits_285;
+                state.next = $hfs_next_286;
+                state.hold = $hfs_hold_284;
                 return 1, 13;
             }
-            $hfs_hold_282 = $hfs_hold_282 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_156 + $hfs_next_284)) << builtin::i64_extend_i32_s($hfs_bits_283));
-            $hfs_bits_283 = $hfs_bits_283 + 8;
-            $hfs_next_284 = $hfs_next_284 + 1;
+            $hfs_hold_284 = $hfs_hold_284 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_158 + $hfs_next_286)) << builtin::i64_extend_i32_s($hfs_bits_285));
+            $hfs_bits_285 = $hfs_bits_285 + 8;
+            $hfs_next_286 = $hfs_next_286 + 1;
             continue l235;
         };
     };
-    $licm_end_12_154 = 0;
-    value_65 = local.tee $licm_lens_136(state.lens).used;
-    $licm_repr_196 = $licm_lens_136.repr;
-    $hfs_hold_282 = state.hold;
-    $hfs_bits_283 = state.bits;
+    $licm_end_12_156 = 0;
+    value_67 = local.tee $licm_lens_138(state.lens).used;
+    $licm_repr_198 = $licm_lens_138.repr;
+    $hfs_hold_284 = state.hold;
+    $hfs_bits_285 = state.bits;
     b238: block {
         l239: loop {
-            if $licm_end_12_154 >= 19 {
-                state.hold = $hfs_hold_282;
-                state.bits = $hfs_bits_283;
+            if $licm_end_12_156 >= 19 {
+                state.hold = $hfs_hold_284;
+                state.bits = $hfs_bits_285;
                 break b238;
             }
-            $hfs_next_284 = builtin::array_get_value<i32>(global:core:deflate::CODE_LENGTH_ORDER.repr, $licm_end_12_154);
-            value_86 = (if $licm_end_12_154 < $hfs_next_281 -> u16 {
-                value_86 = builtin::i32_wrap_i64($hfs_hold_282 & 7_i64); $hfs_hold_282 = $hfs_hold_282 >>u 3_i64; $hfs_bits_283 = $hfs_bits_283 - 3; value_86 & 65535;
+            $hfs_next_286 = builtin::array_get_value<i32>(global:core:deflate::CODE_LENGTH_ORDER.repr, $licm_end_12_156);
+            value_81 = (if $licm_end_12_156 < $hfs_next_283 -> u16 {
+                value_81 = builtin::i32_wrap_i64($hfs_hold_284 & 7_i64); $hfs_hold_284 = $hfs_hold_284 >>u 3_i64; $hfs_bits_285 = $hfs_bits_285 - 3; value_81 & 65535;
             } else {
                 0;
             });
-            if @unlikely($hfs_next_284 >=u value_65) {
+            if @unlikely($hfs_next_286 >=u value_67) {
                 cold_path;
-                state.hold = $hfs_hold_282;
-                state.bits = $hfs_bits_283;
-                "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($hfs_next_284, value_65);
+                state.hold = $hfs_hold_284;
+                state.bits = $hfs_bits_285;
+                "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"($hfs_next_286, value_67);
                 unreachable;
             }
-            builtin::array_set<u16>($licm_repr_196, $hfs_next_284, value_86);
-            $licm_end_12_154 = $licm_end_12_154 + 1;
+            builtin::array_set<u16>($licm_repr_198, $hfs_next_286, value_81);
+            $licm_end_12_156 = $licm_end_12_156 + 1;
             continue l239;
         };
     };
-    multivalue_bind [$licm_end_12_154, $hfs_next_281, value_65] = "core:deflate/inflate_table"(0, local.tee $licm_lens_136(state.lens).repr, $licm_lens_136.used, 0, 19, state.codes, 0, 7, state.work);
-    if @unlikely($licm_end_12_154 != 0) {
+    multivalue_bind [$licm_end_12_156, $hfs_next_283, value_67] = "core:deflate/inflate_table"(0, local.tee $licm_lens_138(state.lens).repr, $licm_lens_138.used, 0, 19, state.codes, 0, 7, state.work);
+    if @unlikely($licm_end_12_156 != 0) {
         cold_path;
         return 1, 12;
     }
-    $licm_end_12_154 = $hfs_bits_280 + value_58;
-    value_65 = 0;
-    $hfs_bits_283 = local.tee $licm_lens_136(state.lens).used;
-    $licm_repr_196 = $licm_lens_136.repr;
-    $hfs_next_284 = state.end;
-    $licm_codes_274 = state.codes;
-    $licm_block_275 = input.block;
-    $licm_block_276 = $licm_codes_274.block;
-    value_86 = $licm_block_275.ptr;
-    $licm_ptr_278 = $licm_block_276.ptr;
-    $hfs_hold_282 = (1_i64 << builtin::i64_extend_i32_s($hfs_next_281)) - 1_i64;
-    $hfs_next_281 = state.bits;
-    $hfs_hold_292 = state.hold;
+    $licm_end_12_156 = $hfs_bits_282 + value_60;
+    value_67 = 0;
+    $hfs_bits_285 = local.tee $licm_lens_138(state.lens).used;
+    $licm_repr_198 = $licm_lens_138.repr;
+    $hfs_next_286 = state.end;
+    $licm_codes_276 = state.codes;
+    $licm_block_277 = input.block;
+    $licm_block_278 = $licm_codes_276.block;
+    value_81 = $licm_block_277.ptr;
+    $licm_ptr_280 = $licm_block_278.ptr;
+    $hfs_hold_284 = (1_i64 << builtin::i64_extend_i32_s($hfs_next_283)) - 1_i64;
+    $hfs_next_283 = state.bits;
+    $hfs_hold_294 = state.hold;
     b244: block {
         l245: loop {
-            if value_65 >= $licm_end_12_154 {
-                state.bits = $hfs_next_281;
-                state.hold = $hfs_hold_292;
+            if value_67 >= $licm_end_12_156 {
+                state.bits = $hfs_next_283;
+                state.hold = $hfs_hold_294;
                 break b244;
             }
-            if local.tee here_219(($fused_$inline_core_deflate_InflateState__decode_sroa_return__0: block -> i32 {
-                state.bits = $hfs_next_281;
-                state.hold = $hfs_hold_292;
+            if local.tee here_221(($fused_$inline_core_deflate_InflateState__decode_sroa_return__0: block -> i32 {
+                state.bits = $hfs_next_283;
+                state.hold = $hfs_hold_294;
                 l248: loop {
                     $inline_core_deflate_InflateState__decode_sroa_return__0__$inline_decode_entry_sroa_codes_block_ptr__0: block {
-                        if @unlikely((local.tee op(local.tee here_219(builtin::load_i32($licm_ptr_278 + (builtin::i32_wrap_i64($hfs_hold_292 & $hfs_hold_282) * 4))) & 255) != 0) & ((op & 240) == 0)) {
+                        if @unlikely((local.tee op(local.tee here_221(builtin::load_i32($licm_ptr_280 + (builtin::i32_wrap_i64($hfs_hold_294 & $hfs_hold_284) * 4))) & 255) != 0) & ((op & 240) == 0)) {
                             cold_path;
-                            op = local.tee root((here_219 >> 8) & 255) + ((local.tee here_219(builtin::load_i32($licm_ptr_278 + ((((here_219 >> 16) & 65535) + builtin::i32_wrap_i64(($hfs_hold_292 >>u builtin::i64_extend_i32_s(root)) & ((1_i64 << builtin::i64_extend_i32_s(op)) - 1_i64))) * 4))) >> 8) & 255);
+                            op = local.tee root((here_221 >> 8) & 255) + ((local.tee here_221(builtin::load_i32($licm_ptr_280 + ((((here_221 >> 16) & 65535) + builtin::i32_wrap_i64(($hfs_hold_294 >>u builtin::i64_extend_i32_s(root)) & ((1_i64 << builtin::i64_extend_i32_s(op)) - 1_i64))) * 4))) >> 8) & 255);
                             break $inline_core_deflate_InflateState__decode_sroa_return__0__$inline_decode_entry_sroa_codes_block_ptr__0;
                         }
-                        op = (here_219 >> 8) & 255;
+                        op = (here_221 >> 8) & 255;
                         break $inline_core_deflate_InflateState__decode_sroa_return__0__$inline_decode_entry_sroa_codes_block_ptr__0;
                     };
-                    if op <= $hfs_next_281 {
-                        $hfs_hold_292 = $hfs_hold_292 >>u builtin::i64_extend_i32_s(op);
-                        $hfs_next_281 = $hfs_next_281 - op;
-                        break $fused_$inline_core_deflate_InflateState__decode_sroa_return__0: here_219;
+                    if op <= $hfs_next_283 {
+                        $hfs_hold_294 = $hfs_hold_294 >>u builtin::i64_extend_i32_s(op);
+                        $hfs_next_283 = $hfs_next_283 - op;
+                        break $fused_$inline_core_deflate_InflateState__decode_sroa_return__0: here_221;
                     } else {
                     }
-                    if @unlikely(local.tee here_219($hfs_next_281 + 1) > 57) {
+                    if @unlikely(local.tee here_221($hfs_next_283 + 1) > 57) {
                         cold_path;
-                        state.bits = $hfs_next_281;
-                        state.hold = $hfs_hold_292;
-                        "core:deflate/core:deflate/InflateState::need_bits$contract_report0"(here_219, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:865"), used: 16 });
+                        state.bits = $hfs_next_283;
+                        state.hold = $hfs_hold_294;
+                        "core:deflate/core:deflate/InflateState::need_bits$contract_report0"(here_221, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:865"), used: 16 });
                         unreachable;
                     }
                     b252: block {
                         l253: loop {
-                            break_if b252 $hfs_next_281 >= here_219;
-                            if @unlikely(local.tee op(state.next) == $hfs_next_284) {
+                            break_if b252 $hfs_next_283 >= here_221;
+                            if @unlikely(local.tee op(state.next) == $hfs_next_286) {
                                 cold_path;
                                 cold_path;
                                 cold_path;
-                                state.bits = $hfs_next_281;
-                                state.hold = $hfs_hold_292;
+                                state.bits = $hfs_next_283;
+                                state.hold = $hfs_hold_294;
                                 return 1, 13;
                             }
-                            $hfs_hold_292 = $hfs_hold_292 | (builtin::i64_extend_i32_u(builtin::load_u8(value_86 + op)) << builtin::i64_extend_i32_s($hfs_next_281));
-                            $hfs_next_281 = $hfs_next_281 + 8;
+                            $hfs_hold_294 = $hfs_hold_294 | (builtin::i64_extend_i32_u(builtin::load_u8(value_81 + op)) << builtin::i64_extend_i32_s($hfs_next_283));
+                            $hfs_next_283 = $hfs_next_283 + 8;
                             state.next = op + 1;
                             continue l253;
                         };
                     };
-                    state.bits = $hfs_next_281;
-                    state.hold = $hfs_hold_292;
+                    state.bits = $hfs_next_283;
+                    state.hold = $hfs_hold_294;
                     continue l248;
                 };
                 unreachable;
             } >> 16) & 65535) < 16 {
-                if @unlikely(value_65 >=u $hfs_bits_283) {
+                if @unlikely(value_67 >=u $hfs_bits_285) {
                     cold_path;
-                    state.bits = $hfs_next_281;
-                    state.hold = $hfs_hold_292;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_65, $hfs_bits_283);
+                    state.bits = $hfs_next_283;
+                    state.hold = $hfs_hold_294;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_67, $hfs_bits_285);
                     unreachable;
                 }
-                builtin::array_set<u16>($licm_repr_196, value_65, here_219);
-                value_65 = value_65 + 1;
+                builtin::array_set<u16>($licm_repr_198, value_67, here_221);
+                value_67 = value_67 + 1;
                 continue l245;
             }
-            if @unlikely(local.tee root((if local.tee op(here_219 == 16) -> i32 {
+            if @unlikely(local.tee root((if local.tee op(here_221 == 16) -> i32 {
                 2;
             } else {
-                select i32(here_219 == 17, 3, 7);
+                select i32(here_221 == 17, 3, 7);
             })) > 57) {
                 cold_path;
-                state.bits = $hfs_next_281;
-                state.hold = $hfs_hold_292;
+                state.bits = $hfs_next_283;
+                state.hold = $hfs_hold_294;
                 "core:deflate/core:deflate/InflateState::need_bits$contract_report0"(root, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1220"), used: 17 });
                 unreachable;
             }
-            $hfs_next_289 = state.next;
+            $hfs_next_291 = state.next;
             b258: block {
                 l259: loop {
-                    if $hfs_next_281 >= root {
-                        state.next = $hfs_next_289;
+                    if $hfs_next_283 >= root {
+                        state.next = $hfs_next_291;
                         break b258;
                     }
-                    if @unlikely($hfs_next_289 == $hfs_next_284) {
+                    if @unlikely($hfs_next_291 == $hfs_next_286) {
                         cold_path;
                         cold_path;
-                        state.next = $hfs_next_289;
-                        state.bits = $hfs_next_281;
-                        state.hold = $hfs_hold_292;
+                        state.next = $hfs_next_291;
+                        state.bits = $hfs_next_283;
+                        state.hold = $hfs_hold_294;
                         return 1, 13;
                     }
-                    $hfs_hold_292 = $hfs_hold_292 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_156 + $hfs_next_289)) << builtin::i64_extend_i32_s($hfs_next_281));
-                    $hfs_next_281 = $hfs_next_281 + 8;
-                    $hfs_next_289 = $hfs_next_289 + 1;
+                    $hfs_hold_294 = $hfs_hold_294 | (builtin::i64_extend_i32_u(builtin::load_u8($licm_ptr_14_158 + $hfs_next_291)) << builtin::i64_extend_i32_s($hfs_next_283));
+                    $hfs_next_283 = $hfs_next_283 + 8;
+                    $hfs_next_291 = $hfs_next_291 + 1;
                     continue l259;
                 };
             };
-            if @unlikely(select i32(select i32(op, value_65 == 0, 0), 1, (value_65 + local.tee here_219(select i32(here_219 == 18, 11, 3) + here_219 = builtin::i32_wrap_i64($hfs_hold_292 & ((1_i64 << local.tee $cse_141(builtin::i64_extend_i32_s(root))) - 1_i64)); $hfs_hold_292 = $hfs_hold_292 >>u $cse_141; $hfs_next_281 = $hfs_next_281 - root; here_219)) > $licm_end_12_154)) {
+            if @unlikely(select i32(select i32(op, value_67 == 0, 0), 1, (value_67 + local.tee here_221(select i32(here_221 == 18, 11, 3) + here_221 = builtin::i32_wrap_i64($hfs_hold_294 & ((1_i64 << local.tee $cse_143(builtin::i64_extend_i32_s(root))) - 1_i64)); $hfs_hold_294 = $hfs_hold_294 >>u $cse_143; $hfs_next_283 = $hfs_next_283 - root; here_221)) > $licm_end_12_156)) {
                 cold_path;
-                state.bits = $hfs_next_281;
-                state.hold = $hfs_hold_292;
+                state.bits = $hfs_next_283;
+                state.hold = $hfs_hold_294;
                 return 1, 12;
             }
             op = (if op -> u16 {
-                if @unlikely(local.tee op(value_65 - 1) >=u $hfs_bits_283) {
+                if @unlikely(local.tee op(value_67 - 1) >=u $hfs_bits_285) {
                     cold_path;
-                    state.bits = $hfs_next_281;
-                    state.hold = $hfs_hold_292;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(op, $hfs_bits_283, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1227"), used: 17 });
+                    state.bits = $hfs_next_283;
+                    state.hold = $hfs_hold_294;
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(op, $hfs_bits_285, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1227"), used: 17 });
                     unreachable;
                 }
-                builtin::array_get_value<u16>($licm_repr_196, op);
+                builtin::array_get_value<u16>($licm_repr_198, op);
             } else {
                 0;
             });
             root = 0;
-            state.bits = $hfs_next_281;
-            state.hold = $hfs_hold_292;
-            if (((builtin::i64_extend_i32_s(here_219) + (builtin::i64_extend_i32_s(value_65) - builtin::i64_extend_i32_s(root))) + -1_i64) < builtin::i64_extend_i32_s($hfs_bits_283)) & (value_65 >= 0) {
+            state.bits = $hfs_next_283;
+            state.hold = $hfs_hold_294;
+            if (((builtin::i64_extend_i32_s(here_221) + (builtin::i64_extend_i32_s(value_67) - builtin::i64_extend_i32_s(root))) + -1_i64) < builtin::i64_extend_i32_s($hfs_bits_285)) & (value_67 >= 0) {
                 b266: block {
                     l267: loop {
-                        break_if b266 root >= here_219;
-                        builtin::array_set<u16>($licm_repr_196, value_65, op);
-                        value_65 = value_65 + 1;
+                        break_if b266 root >= here_221;
+                        builtin::array_set<u16>($licm_repr_198, value_67, op);
+                        value_67 = value_67 + 1;
                         root = root + 1;
                         continue l267;
                     };
@@ -2375,14 +2375,14 @@ fn "core:deflate/read_dynamic_tables$sroa[return]"(state, input) {
             } else {
                 b268: block {
                     l269: loop {
-                        break_if b268 root >= here_219;
-                        if @unlikely(value_65 >=u $hfs_bits_283) {
+                        break_if b268 root >= here_221;
+                        if @unlikely(value_67 >=u $hfs_bits_285) {
                             cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_65, $hfs_bits_283);
+                            "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(value_67, $hfs_bits_285);
                             unreachable;
                         }
-                        builtin::array_set<u16>($licm_repr_196, value_65, op);
-                        value_65 = value_65 + 1;
+                        builtin::array_set<u16>($licm_repr_198, value_67, op);
+                        value_67 = value_67 + 1;
                         root = root + 1;
                         continue l269;
                     };
@@ -2391,29 +2391,29 @@ fn "core:deflate/read_dynamic_tables$sroa[return]"(state, input) {
             continue l245;
         };
     };
-    if @unlikely(256 >= local.tee $licm_end_12_154(local.tee $licm_lens_136(state.lens).used)) {
+    if @unlikely(256 >= local.tee $licm_end_12_156(local.tee $licm_lens_138(state.lens).used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(256, $licm_end_12_154, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1236"), used: 17 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(256, $licm_end_12_156, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:deflate:1236"), used: 17 });
         unreachable;
     }
-    if @unlikely(builtin::array_get_value<u16>($licm_lens_136.repr, 256) == 0) {
+    if @unlikely(builtin::array_get_value<u16>($licm_lens_138.repr, 256) == 0) {
         cold_path;
         return 1, 12;
     }
-    multivalue_bind [$licm_end_12_154, $licm_ptr_14_156, $hfs_next_281] = "core:deflate/inflate_table"(1, local.tee $licm_lens_136(state.lens).repr, $licm_lens_136.used, 0, $hfs_bits_280, state.codes, 0, 9, state.work);
-    if @unlikely($licm_end_12_154 != 0) {
+    multivalue_bind [$licm_end_12_156, $licm_ptr_14_158, $hfs_next_283] = "core:deflate/inflate_table"(1, local.tee $licm_lens_138(state.lens).repr, $licm_lens_138.used, 0, $hfs_bits_282, state.codes, 0, 9, state.work);
+    if @unlikely($licm_end_12_156 != 0) {
         cold_path;
         return 1, 12;
     }
-    multivalue_bind [$licm_end_12_154, $hfs_bits_280, value_58] = "core:deflate/inflate_table"(2, local.tee $licm_lens_136(state.lens).repr, $licm_lens_136.used, $hfs_bits_280, value_58, state.codes, $hfs_next_281, 6, state.work);
-    if @unlikely($licm_end_12_154 != 0) {
+    multivalue_bind [$licm_end_12_156, $hfs_bits_282, value_60] = "core:deflate/inflate_table"(2, local.tee $licm_lens_138(state.lens).repr, $licm_lens_138.used, $hfs_bits_282, value_60, state.codes, $hfs_next_283, 6, state.work);
+    if @unlikely($licm_end_12_156 != 0) {
         cold_path;
         return 1, 12;
     }
     state.lencode_off = 0;
-    state.lenbits = $licm_ptr_14_156;
-    state.distcode_off = $hfs_next_281;
-    state.distbits = $hfs_bits_280;
+    state.lenbits = $licm_ptr_14_158;
+    state.distcode_off = $hfs_next_283;
+    state.distbits = $hfs_bits_282;
     return 0, 0;
 }
 

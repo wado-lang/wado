@@ -4,10 +4,10 @@ use { println, Stdout } from "core:cli";
 
 #[inline(never)]
 fn payload(o: &Option<i32>) -> &i32 {
-    yield match &o {
-        Some(n) => n,
-        null => &0,
-    };
+    match &o {
+        Some(n) => { yield &n; },
+        null => { yield &0; },
+    }
 }
 
 export fn run() with Stdout {

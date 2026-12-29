@@ -22,9 +22,9 @@ fn not_a_permutation() -> i32 {
 fn reference_readable() -> i32 {
     let mut a: List<i32> = [builtin::black_box(1)];
     let mut b: List<i32> = [2];
-    let r = &a;
+    let mut r = || { a[0] = 1; return a.len(); };
     [a, b] = [b, a]; a[0] = 5;
-    return r.len() + b.len();
+    return r() + b.len();
 }
 
 fn not_owned(rs: &mut List<List<i32>>, x: &mut List<i32>) -> i32 {
@@ -41,10 +41,10 @@ fn other_container() -> i32 {
 
 fn index_referenced() -> i32 {
     let mut ts = rows();
-    let i = builtin::black_box(0);
-    let r = &i;
+    let mut i = builtin::black_box(0);
+    let mut r = || { i += 1; return i - 1; };
     [ts[i], ts[1]] = [ts[1], ts[i]]; ts[0][0] = 5;
-    return ts[0].len() + r;
+    return ts[0].len() + r();
 }
 
 fn mutable_global_index() -> i32 {
@@ -97,11 +97,11 @@ fn unplain_index() -> i32 {
     return ts[0].len();
 }
 
-affine struct Holder { p: &mut List<List<i32>> }
+struct Holder { p: Shared<List<List<i32>>> }
 
 fn reference_field(h: &mut Holder) -> i32 {
-    [h.p[0], h.p[1]] = [h.p[1], h.p[0]];
-    return h.p[0].len();
+    [h.p.value[0], h.p.value[1]] = [h.p.value[1], h.p.value[0]];
+    return h.p.value[0].len();
 }
 
 struct Rotator {}
@@ -114,8 +114,8 @@ export fn run() with Stdout {
     println(`${not_a_permutation()} ${reference_readable()} ${not_owned(&mut rs, &mut x)}`);
     println(`${other_container()} ${index_referenced()} ${mutable_global_index()} ${no_index_swap()}`);
     println(`${container_not_local()} ${unplain_index()} ${(Rotator {}).rotate()}`);
-    let mut ys = rows();
-    let mut h = Holder { p: &mut ys };
+    let ys = Shared::new(rows());
+    let mut h = Holder { p: ys };
     println(`${reference_field(&mut h)}`);
 }
 

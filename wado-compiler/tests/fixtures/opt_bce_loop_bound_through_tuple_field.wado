@@ -16,8 +16,8 @@ fn bump(pair: &mut [List<Cell>, i32]) {
 }
 
 export fn run() with Stdout {
-    let mut pair: [List<Cell>, i32] = [[{ acc: 1 }, { acc: 2 }], 10];
-    bump(&mut builtin::black_box(&mut pair));
+    let mut pair = builtin::black_box::<[List<Cell>, i32]>([[{ acc: 1 }, { acc: 2 }], 10]);
+    bump(&mut pair);
     println(`${pair.0[0].acc} ${pair.0[1].acc}`);
 }
 

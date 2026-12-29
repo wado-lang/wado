@@ -3774,6 +3774,9 @@ pub(super) enum LendTaken {
     Ref,
     /// `&mut f`
     MutRef,
+    /// `f.go()`, which lends its receiver, and a hole of a template that only
+    /// renders it.
+    Receiver,
     /// `f = …`
     Replaced,
 }

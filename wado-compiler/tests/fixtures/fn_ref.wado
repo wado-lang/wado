@@ -35,8 +35,8 @@ fn apply_ref(f: &fn(i32) -> i32, x: i32) -> i32 {
 }
 
 fn apply_ref_annot(x: i32) -> i32 {
-    let f: &fn(i32) -> i32 = &identity;
-    return f(x);
+    let f: fn(i32) -> i32 = identity;
+    return apply_ref(&f, x);
 }
 
 fn apply<U>(x: U) -> U {
@@ -61,10 +61,10 @@ test "a bare name passes as a fn value" {
     assert g(21) == 42;
 }
 
-test "&fn is a regular reference that auto-derefs at the call" {
+test "a lent fn is called by its name" {
     assert apply_ref(&double, 21) == 42;
-    let r = &double;
-    assert r(21) == 42;
+    let r = double;
+    assert apply_ref(&r, 21) == 42;
 }
 
 test "the expected fn type pins a generic function's type arguments" {

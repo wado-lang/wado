@@ -1,6 +1,6 @@
-// A place reached through a reference, a call or a subscript is walked in
-// place too. What reaches it is read once, so a body that reassigns a
-// subscript or a reference still advances the iterator the loop started on.
+// A place reached through a lent name, a cell, a call or a subscript is walked
+// in place too. What reaches it is read once, so a body that reassigns a
+// subscript or a cell still advances the iterator the loop started on.
 use { println, Stdout } from "core:cli";
 
 struct Steps {
@@ -36,15 +36,6 @@ impl Iterator for Once {
     }
 }
 
-// A reference's own walk answers before the iterator it points to.
-impl IntoIterator for &mut Once {
-    type Item = i32;
-    type Iter = Steps;
-    fn into_iter(&self) -> Steps {
-        return Steps { n: 2 };
-    }
-}
-
 struct Holder {
     steps: Steps,
     once: Once,
@@ -58,8 +49,14 @@ impl Holder {
     }
 }
 
-affine struct Cursor {
-    steps: &mut Steps,
+struct Cursor {
+    steps: Shared<Steps>,
+}
+
+fn walk_lent(r: &mut Steps) {
+    for let _x of r {
+        break;
+    }
 }
 
 fn identity(it: &mut Steps) -> &mut Steps {
@@ -85,10 +82,7 @@ export fn run() with Stdout {
     println(`replaced on assignment ${turns}`);
 
     let mut it = Steps { n: 5 };
-    let r = &mut it;
-    for let _x of r {
-        break;
-    }
+    walk_lent(&mut it);
     println(`through deref ${it.n}`);
 
     for let _x of identity(&mut it) {
@@ -101,18 +95,18 @@ export fn run() with Stdout {
     }
     println(`through a call's field ${h.steps.n}`);
 
-    let mut a = Steps { n: 5 };
-    let mut b = Steps { n: 5 };
-    let mut c = Cursor { steps: &mut a };
+    let a = Shared::new(Steps { n: 5 });
+    let b = Shared::new(Steps { n: 5 });
+    let mut c = Cursor { steps: a };
     let mut seen = 0;
-    for let _x of c.steps {
+    for let _x of c.steps.value {
         seen += 1;
-        c.steps = &mut b;
+        c.steps = b;
         if seen == 2 {
             break;
         }
     }
-    println(`reference field ${a.n} ${b.n}`);
+    println(`cell field ${a.value.n} ${b.value.n}`);
 
     let mut all: List<Steps> = [Steps { n: 5 }, Steps { n: 5 }];
     let mut i = 0;
@@ -129,10 +123,10 @@ export fn run() with Stdout {
     for let x of &mut o {
         got.push(x);
     }
-    println(`reference's own walk ${got:?}`);
+    println(`lent by the loop ${got:?}`);
 }
 
 __DATA__
 {
-    "stdout": "through self 4\nreplaced on assignment 1\nthrough deref 4\nthrough call 3\nthrough a call's field 3\nreference field 3 5\nelement 3 5\nreference's own walk [1, 0]\n"
+    "stdout": "through self 4\nreplaced on assignment 1\nthrough deref 4\nthrough call 3\nthrough a call's field 3\ncell field 3 5\nelement 3 5\nlent by the loop [7]\n"
 }

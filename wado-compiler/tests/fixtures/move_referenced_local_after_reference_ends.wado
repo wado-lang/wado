@@ -1,7 +1,6 @@
-// A local whose references have all ended moves at its final read like any
-// other. One a reference still reaches keeps its copy, whether a local, a
-// struct field, a callee, or a sibling argument of the same call holds that
-// reference.
+// A local whose lends have all ended moves at its final read like any other.
+// What a cell or a sibling argument of the same call still reaches keeps its
+// copy, whether a local, a struct field or a callee holds the cell.
 
 use { println, Stdout } from "core:cli";
 
@@ -25,39 +24,39 @@ fn refill(m: &mut Model) {
     m.graph = t;
 }
 
-affine struct View {
-    items: &mut List<i32>,
+struct View {
+    items: Shared<List<i32>>,
 }
 
 #[inline("never")]
-fn ref_held_in_a_local() with Stdout {
-    let mut t: List<i32> = [1];
-    let r = &mut t;
-    let u = t;
-    r.push(2);
+fn cell_held_in_a_local() with Stdout {
+    let t: Shared<List<i32>> = Shared::new([1]);
+    let r = t;
+    let u = t.value;
+    r.value.push(2);
     println(`${u:?}`);
 }
 
 #[inline("never")]
-fn ref_held_in_a_struct() with Stdout {
-    let mut t: List<i32> = [1];
-    let v = View { items: &mut t };
-    let u = t;
-    v.items.push(2);
+fn cell_held_in_a_struct() with Stdout {
+    let t: Shared<List<i32>> = Shared::new([1]);
+    let v = View { items: t };
+    let u = t.value;
+    v.items.value.push(2);
     println(`${u:?}`);
 }
 
 #[inline("never")]
-fn keep(items: &mut List<i32>) -> View {
+fn keep(items: Shared<List<i32>>) -> View {
     return View { items };
 }
 
 #[inline("never")]
-fn ref_held_by_a_callee() with Stdout {
-    let mut t: List<i32> = [1];
-    let v = keep(&mut t);
-    let u = t;
-    v.items.push(2);
+fn cell_held_by_a_callee() with Stdout {
+    let t: Shared<List<i32>> = Shared::new([1]);
+    let v = keep(t);
+    let u = t.value;
+    v.items.value.push(2);
     println(`${u:?}`);
 }
 
@@ -90,9 +89,9 @@ export fn run() with Stdout {
     let mut m = Model {};
     refill(&mut m);
     println(`${m.graph:?}`);
-    ref_held_in_a_local();
-    ref_held_in_a_struct();
-    ref_held_by_a_callee();
+    cell_held_in_a_local();
+    cell_held_in_a_struct();
+    cell_held_by_a_callee();
     ref_held_by_a_sibling_argument();
 }
 

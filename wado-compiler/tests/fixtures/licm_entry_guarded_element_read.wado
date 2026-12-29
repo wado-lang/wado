@@ -23,8 +23,8 @@ fn spread(cs: &mut List<Cell>) {
 }
 
 export fn run() with Stdout {
-    let mut cs: List<Cell> = [{ v: 1.0, acc: 0.0 }, { v: 2.0, acc: 0.0 }, { v: 3.0, acc: 0.0 }];
-    spread(&mut builtin::black_box(&mut cs));
+    let mut cs = builtin::black_box::<List<Cell>>([{ v: 1.0, acc: 0.0 }, { v: 2.0, acc: 0.0 }, { v: 3.0, acc: 0.0 }]);
+    spread(&mut cs);
     println(`${cs[0].acc} ${cs[1].acc} ${cs[2].acc}`);
 }
 

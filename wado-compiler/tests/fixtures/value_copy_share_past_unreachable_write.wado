@@ -1,8 +1,8 @@
 // A binding shares its source past a write that cannot change its value. Each
 // function below writes somewhere the binding's own storage is not: a temporary
 // the binding only produced, storage of a type that holds none of the binding's,
-// and nothing at all where a literal holding a reference to it goes to a callee
-// that keeps none.
+// and nothing at all where a literal holding it goes to a callee that keeps
+// none.
 
 struct Log {
     lines: List<String>,
@@ -25,7 +25,7 @@ fn through_reference(log: &mut Log, content: StrSlice) -> i32 {
 }
 
 struct Pair {
-    a: &List<i32>,
+    a: List<i32>,
     b: i32,
 }
 
@@ -35,7 +35,7 @@ fn first(p: Pair) -> i32 {
 
 fn in_literal(xs: List<i32>) -> i32 {
     let shared = xs;
-    let n = first(Pair { a: &shared, b: 1 });
+    let n = first(Pair { a: shared, b: 1 });
     return n + shared.len();
 }
 

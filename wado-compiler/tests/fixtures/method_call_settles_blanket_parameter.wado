@@ -11,9 +11,9 @@ impl<A, T: Source<A>> Tag<A> for T {
     fn tag(&self) -> A { return self.first(); }
 }
 
-trait RefTag<A> with () { fn ref_tag(self) -> A; }
-impl<A, T: Source<A>> RefTag<A> for &T {
-    fn ref_tag(self) -> A { return self.first(); }
+trait ValueTag<A> with () { fn value_tag(self) -> A; }
+impl<A, T: Source<A>> ValueTag<A> for T {
+    fn value_tag(self) -> A { return self.first(); }
 }
 
 trait Wide<S, P, A> with () { fn wide(&self) -> A; }
@@ -64,10 +64,12 @@ test "the bound in force settles it" {
     assert named_through_a_bound(&Two { n: 7 }) == "7";
 }
 
+fn tag_of_lent(r: &One) -> i32 {
+    return r.tag();
+}
+
 test "through a reference" {
-    let one = One { n: 7 };
-    let r = &one;
-    assert r.tag() == 7;
+    assert tag_of_lent(&One { n: 7 }) == 7;
 }
 
 test "a static call" {
@@ -79,11 +81,11 @@ test "a static call" {
     assert v == 7 && hole == 7 && s == "7";
 }
 
-test "a reference blanket" {
+test "a by-value receiver" {
     let one = One { n: 7 };
     let two = Two { n: 7 };
-    let v: i32 = (&one).ref_tag();
-    let s: String = (&two).ref_tag();
+    let v: i32 = one.value_tag();
+    let s: String = two.value_tag();
     assert v == 7 && s == "7";
 }
 

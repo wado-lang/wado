@@ -47,14 +47,14 @@ fn nested_closure_stashed(c: &mut Class) -> i32 {
     return STASHED.unwrap()();
 }
 
-fn apply(h: fn() -> &Class) -> &Class {
-    yield &h();
+fn apply(h: fn() -> Class) -> Class {
+    return h();
 }
 
-fn returned_ref_through_call(c: &mut Class) -> i32 {
+fn returned_value_through_call(c: &mut Class) -> i32 {
     let f = c;
-    let k = || &f;
-    let r = &apply(k);
+    let k = || f;
+    let r = apply(k);
     c.ranges[0].hi = 100;
     return r.ranges[0].hi;
 }
@@ -74,7 +74,7 @@ test "a closure stored in a global keeps the copy" {
     assert nested_closure_stashed(&mut c) == 3;
 }
 
-test "a reference returned through a named call keeps the copy" {
+test "a value returned through a named call keeps the copy" {
     let mut c = fresh();
-    assert returned_ref_through_call(&mut c) == 3;
+    assert returned_value_through_call(&mut c) == 3;
 }

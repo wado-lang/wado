@@ -277,22 +277,22 @@ test "a closure lent beside an element keeps its own locals" {
     assert c.n == 2;
 }
 
-// The container is reached before the key runs, so a key rebinding the
-// reference it is reached through writes the one it named.
+// The container is reached before the key runs, so a key rebinding the cell it
+// is reached through writes the one it named.
 test "a value or a key rebinding the container writes the one it named" {
-    let mut a = Counter { n: 1 };
-    let mut b = Counter { n: 5 };
-    let mut p = &mut a;
-    p[0].n = rebound: {
-        p = &mut b;
+    let a = Shared::new(Counter { n: 1 });
+    let b = Shared::new(Counter { n: 5 });
+    let mut p = a;
+    p.value[0].n = rebound: {
+        p = b;
         7
     };
-    assert a.n == 7;
-    assert b.n == 5;
-    p = &mut a;
-    p[rebound: { p = &mut b; 0 }].n += 1;
-    assert a.n == 8;
-    assert b.n == 5;
+    assert a.value.n == 7;
+    assert b.value.n == 5;
+    p = a;
+    p.value[rebound: { p = b; 0 }].n += 1;
+    assert a.value.n == 8;
+    assert b.value.n == 5;
 }
 
 struct Slot {
@@ -358,8 +358,7 @@ fn swap_in(pens: &mut Pens) -> i32 {
 test "a write behind a cell element, and one replacing it" {
     let pen = Shared::new(Pen { tally: Tally { n: 0 } });
     let mut pens = Pens { pen };
-    let tally = &mut pens[0].value.tally;
-    tally.bump();
+    pens[0].value.tally.bump();
     assert pen.value.tally.n == 1;
     replace(&mut pens[0]);
     assert pens.pen.value.tally.n == 5;

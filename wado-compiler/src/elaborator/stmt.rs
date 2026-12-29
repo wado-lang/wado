@@ -1203,8 +1203,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if must_bind && self.tysys.is_replace_on_assign_place_type(type_id) {
                     let _ = self.emit(TypeError::CannotMutate {
                         message: format!(
-                            "cannot bind '{name}' as a mutable reference to {REPLACE_ON_ASSIGN_TYPE}: \
-                             destructure by value, or take the reference to the whole value"
+                            "cannot lend '{name}' by `&mut` out of this pattern, since it is of \
+                             {REPLACE_ON_ASSIGN_TYPE}: bind the whole element and write its part"
                         ),
                         span,
                     });

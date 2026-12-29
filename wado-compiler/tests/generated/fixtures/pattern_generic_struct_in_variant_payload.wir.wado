@@ -466,13 +466,12 @@ i(&Option::Some(G { a: [1, \"s\"], n: 2, })): "), used: 45 }), "core:rt/core:rt/
 }
 
 fn "./pattern_generic_struct_in_variant_payload.wado/$cm_export__$test_5_a_binding_through_a_mutable_reference_writes_the_place"() {
-    let held: ref "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>";
-    let $local_2: ref "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>";
     let b: ref null "./pattern_generic_struct_in_variant_payload.wado//Box2";
+    let held: ref null "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>";
     let $v_0: i32;
-    let v_3: ref null "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>";
-    if (if ref.is_null(local.tee v_3(local.tee held(struct.new "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>" { a: struct.new "./pattern_generic_struct_in_variant_payload.wado//Box2" { v: 1 } }))) == 0 -> i32 {
-        if ref.is_null(local.tee $local_2(ref.as_non_null(v_3)).a) == 0 -> i32 {
+    let $local_2: ref "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>";
+    if (if ref.is_null(local.tee held(struct.new "./pattern_generic_struct_in_variant_payload.wado//G<core:prelude/option.wado/Option<./pattern_generic_struct_in_variant_payload.wado/Box2>>" { a: struct.new "./pattern_generic_struct_in_variant_payload.wado//Box2" { v: 1 } })) == 0 -> i32 {
+        if ref.is_null(local.tee $local_2(ref.as_non_null(held)).a) == 0 -> i32 {
             b = ref.as_non_null($local_2.a);
             1;
         } else {
@@ -540,8 +539,8 @@ fn "./pattern_generic_struct_in_variant_payload.wado/$case_ref$./pattern_generic
 fn "./pattern_generic_struct_in_variant_payload.wado/$test_5_a_binding_through_a_mutable_reference_writes_the_place$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_a_binding_through_a_mutable_reference_writes_the_place at ./pattern_generic_struct_in_variant_payload.wado:83
-condition: held.a.unwrap().v == 9
-held.a.unwrap().v: "), used: 191 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+condition: held.unwrap().a.unwrap().v == 9
+held.unwrap().a.unwrap().v: "), used: 209 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 

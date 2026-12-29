@@ -26,7 +26,7 @@ interface User {
     fn take(d: Option<Device>) -> u32;
     #[cm("wasi:demo/user@0.1.0#peek")]
     #[cm_params("d")]
-    fn peek(d: Option<&Device>) -> u32;
+    fn peek(d: Option<Borrow<Device>>) -> u32;
     #[cm("wasi:demo/user@0.1.0#settle")]
     #[cm_params("d")]
     fn settle(d: Result<Device, u32>) -> u32;
@@ -37,7 +37,7 @@ interface User {
 
 export fn run() with (Maker, User, Device) {
     let d = Maker::get_device();
-    let _ = User::peek(Option::Some(&d));
+    let _ = User::peek(Option::Some(Borrow::of(&d)));
     let _ = User::take(Option::Some(move d));
     let _ = User::settle(Result::<Device, u32>::Ok(Maker::get_device()));
     let _ = User::fill(Slot { device: Maker::get_device() });

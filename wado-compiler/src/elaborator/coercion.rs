@@ -5,7 +5,7 @@ use super::infer::{infer_var_answers, unify};
 use super::instantiate::Instantiated;
 use super::scope::Scope;
 use super::synth::ArgClass;
-use super::types::{FunctionContext, TypeError};
+use super::types::{FunctionContext, LendTaken, TypeError};
 use super::tysys::TypeSystem;
 use super::util;
 use crate::ast::AstId;
@@ -1007,7 +1007,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 | Expr::MethodCall(_)
                 | Expr::StructLiteral(_)
         ) {
-            let receiver_type = self.resolve_expr(receiver, ctx, None);
+            let receiver_type = self.resolve_expr(
+                receiver,
+                &mut ctx.lending(receiver, LendTaken::Receiver),
+                None,
+            );
             return project(self, receiver_type, ctx);
         }
         let collection = PendingLiterals::of_projection();

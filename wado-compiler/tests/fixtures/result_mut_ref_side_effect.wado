@@ -28,7 +28,7 @@ impl Parser {
         if self.tokens[self.pos].kind == kind {
             return Result::<Token, ParseError>::Ok(self.advance());
         }
-        let tok = &self.tokens[self.pos];
+        let tok = self.tokens[self.pos];
         return Result::<Token, ParseError>::Err(ParseError::new(
             `expected ${name}, got "${tok.text}"`,
             tok.span,

@@ -1787,10 +1787,10 @@ fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_for
 }
 
 fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_forwarded_copy_drop.wado/$Closure_1::$call$dae[self#1]"(self, max, into, $context) {
-    let b_34: i32;
+    let b_33: i32;
     let $sroa_slot_25: i32;
-    let handle_18: i32;
-    let inner: ref null "core:prelude//$Resource";
+    let handle_17: i32;
+    let self_9: ref null "core:prelude//$Resource";
     let self_4: ref null "./effect_handler_stream_forwarded_copy_drop.wado//Proxy";
     let $local_3: ref "./effect_handler_stream_forwarded_copy_drop.wado//$Dispatch_core:prelude/async.wado/Stream<u8>";
     let $match_scrut_0: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>";
@@ -1798,22 +1798,24 @@ fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_for
     let $match_scrut_2: ref null "core:prelude//$Cell<bool>";
     let $indirect_call_3: ref null "canonical//CanonicalClosure_1";
     self_4 = self.$capture_0;
-    return $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: block -> ref null "core:prelude/async.wado//StartedRead<u8>" {
-        inner = (if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(local.tee $match_scrut_0(self_4.inner.value))) -> ref null "core:prelude//$Resource" {
-            ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"($match_scrut_0).payload_0;
+    self_9 = $inline___effect_handler_stream_forwarded_copy_drop_wado_Proxy__inner_2: block -> ref null "core:prelude//$Resource" {
+        if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(local.tee $match_scrut_0(self_4.inner.value))) {
+            break $inline___effect_handler_stream_forwarded_copy_drop_wado_Proxy__inner_2: ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"($match_scrut_0).payload_0;
         } else {
-            cold_path;
             "core:rt/unreachable"();
             unreachable;
-        });
+        }
+        unreachable;
+    };
+    return $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: block -> ref null "core:prelude/async.wado//StartedRead<u8>" {
         if ref.is_null(local.tee $match_scrut_1($context.core:prelude/async.wado/Stream<u8>)) == 0 {
             $context = struct.new "./effect_handler_stream_forwarded_copy_drop.wado//$Context" { core:prelude/async.wado/Stream<u8>: local.tee $local_3(ref.as_non_null($match_scrut_1)).outer };
-            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3($local_3.op_begin_read).env, inner, max, into, $context);
+            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3($local_3.op_begin_read).env, self_9, max, into, $context);
         } else {
-            if @unlikely(ref.is_null(inner.backing) == 0) {
+            if @unlikely(ref.is_null(self_9.backing) == 0) {
                 unreachable;
             }
-            handle_18 = inner.value;
+            handle_17 = self_9.value;
             $inline_cm_stream_read_u8_0__$inline_core_prelude_async_wado_ReadInto__landing_0: block {
                 if @unlikely(local.tee max(select i32(max < 268435455, max, 268435455)) < 0) {
                     cold_path;
@@ -1827,15 +1829,15 @@ fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_for
                         unreachable;
                     }
                     $sroa_slot_25 = into.ptr;
-                    max = select i32(max < b_34, max, local.tee b_34(into.room));
-                    break $inline_cm_stream_read_u8_0__$inline_core_prelude_async_wado_ReadInto__landing_0: b_34 = 0;
+                    max = select i32(max < b_33, max, local.tee b_33(into.room));
+                    break $inline_cm_stream_read_u8_0__$inline_core_prelude_async_wado_ReadInto__landing_0: b_33 = 0;
                 } else {
                 }
                 $sroa_slot_25 = "mem/realloc"(0, 0, 1, max);
-                b_34 = max;
+                b_33 = max;
                 break $inline_cm_stream_read_u8_0__$inline_core_prelude_async_wado_ReadInto__landing_0;
             };
-            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle_18, packed: local.tee max("wasi/stream-read"(handle_18, $sroa_slot_25, max)), ptr: $sroa_slot_25, size: b_34, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_stream_read_u8_0__$inline_waiting_set_5: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
+            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___begin_read_1: struct.new "core:prelude/async.wado//StartedRead<u8>" { buffer: struct.new "core:prelude/async.wado//CopyBuffer" { handle: handle_17, packed: local.tee max("wasi/stream-read"(handle_17, $sroa_slot_25, max)), ptr: $sroa_slot_25, size: b_33, align: 1, set: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>>" { value: $inline_cm_stream_read_u8_0__$inline_waiting_set_5: block -> ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>" {
                 if max != -1 {
                     break $inline_cm_stream_read_u8_0__$inline_waiting_set_5: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>$3;
                 }
@@ -1847,28 +1849,30 @@ fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_for
 }
 
 fn "./effect_handler_stream_forwarded_copy_drop.wado/./effect_handler_stream_forwarded_copy_drop.wado/$Closure_2::$call$dae[self#1]"(self, $context) {
-    let inner: ref null "core:prelude//$Resource";
+    let self_5: ref null "core:prelude//$Resource";
     let self_2: ref null "./effect_handler_stream_forwarded_copy_drop.wado//Proxy";
     let $local_1: ref "./effect_handler_stream_forwarded_copy_drop.wado//$Dispatch_core:prelude/async.wado/Stream<u8>";
     let $match_scrut_0: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>";
     let $match_scrut_1: ref null "./effect_handler_stream_forwarded_copy_drop.wado//$Dispatch_core:prelude/async.wado/Stream<u8>";
     let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
     self_2 = self.$capture_0;
-    return $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: block -> u32 {
-        inner = (if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(local.tee $match_scrut_0(self_2.inner.value))) -> ref null "core:prelude//$Resource" {
-            ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"($match_scrut_0).payload_0;
+    self_5 = $inline___effect_handler_stream_forwarded_copy_drop_wado_Proxy__inner_2: block -> ref null "core:prelude//$Resource" {
+        if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"(local.tee $match_scrut_0(self_2.inner.value))) {
+            break $inline___effect_handler_stream_forwarded_copy_drop_wado_Proxy__inner_2: ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Some"($match_scrut_0).payload_0;
         } else {
-            cold_path;
             "core:rt/unreachable"();
             unreachable;
-        });
+        }
+        unreachable;
+    };
+    return $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: block -> u32 {
         if ref.is_null(local.tee $match_scrut_1($context.core:prelude/async.wado/Stream<u8>)) == 0 {
             $context = struct.new "./effect_handler_stream_forwarded_copy_drop.wado//$Context" { core:prelude/async.wado/Stream<u8>: local.tee $local_1(ref.as_non_null($match_scrut_1)).outer };
-            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_cancel_read).env, inner, $context);
+            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_cancel_read).env, self_5, $context);
         } else {
-            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: "wasi/stream-cancel-read"(if @unlikely(ref.is_null(inner.backing) == 0) {
+            break $inline__effect_dispatch__core_prelude_async_wado_Stream_u8___cancel_read_1: "wasi/stream-cancel-read"(if @unlikely(ref.is_null(self_5.backing) == 0) {
                 unreachable;
-            }; inner.value);
+            }; self_5.value);
         }
         unreachable;
     };

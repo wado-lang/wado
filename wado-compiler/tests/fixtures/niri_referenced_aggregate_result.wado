@@ -1,29 +1,29 @@
-// `writer` hands back an aggregate holding the reference it was given. The
-// engine has no reference values, so binding that result would make the
+// `writer` hands back an aggregate holding the cell it was given. The
+// engine has no cell values, so binding that result would make the
 // `Writer`'s field a *snapshot* of `buf` — and the writes a later `put`
 // performs through it would land in the copy while `buf` went stale, dropping
 // the text from the string the region folds to.
 use { println, Stdout } from "core:cli";
 
-affine struct Writer {
-    buf: &mut String,
+struct Writer {
+    buf: Shared<String>,
 }
 
-fn writer(buf: &mut String) -> Writer {
+fn writer(buf: Shared<String>) -> Writer {
     return Writer { buf };
 }
 
 impl Writer {
     fn put(&mut self, b: bool) {
-        self.buf.push_str(if b { "true" } else { "false" });
+        self.buf.value.push_str(if b { "true" } else { "false" });
     }
 }
 
 export fn run() with Stdout {
-    let mut buf = "put: ";
-    writer(&mut buf).put(true);
-    writer(&mut buf).put(false);
-    println(buf);
+    let buf = Shared::new("put: ");
+    writer(buf).put(true);
+    writer(buf).put(false);
+    println(buf.value);
     let t = true;
     let f = false;
     println(`true: ${t}`);

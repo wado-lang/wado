@@ -24,18 +24,14 @@ affine trait Serializer with () {
     fn begin_struct(&mut self, name: &String, fields: i32) -> Result<Self::StructSerializer, SerializeError>;
 }
 
-// Mock JSON-like serializer. Sub-serializers hold `&mut JsonSerializer`
-// so writes to the buffer flow back to the outer instance the caller
-// still owns. A value-typed `JsonSerializer` field would deep-copy on
-// construction (per Wado value semantics — `String` deep-copies its
-// `repr`), and `field` / `end` would mutate a *separate* buffer the
-// caller never sees.
+// Mock JSON-like serializer. A sub-serializer's copy shares the buffer's cell,
+// so what `field` and `end` write reaches the instance the caller owns.
 struct JsonSerializer {
-    buf: String,
+    buf: Shared<String>,
 }
 
-affine struct JsonStructSerializer {
-    ser: &mut JsonSerializer,
+struct JsonStructSerializer {
+    ser: JsonSerializer,
     count: i32,
 }
 
@@ -43,26 +39,26 @@ impl Serializer for JsonSerializer {
     type StructSerializer = JsonStructSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.buf.push_str(`${v}`);
+        self.buf.value.push_str(`${v}`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.buf.push_str(`"${v}"`);
+        self.buf.value.push_str(`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_bool(&mut self, v: bool) -> Result<(), SerializeError> {
         if v {
-            self.buf.push_str("true");
+            self.buf.value.push_str("true");
         } else {
-            self.buf.push_str("false");
+            self.buf.value.push_str("false");
         }
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn begin_struct(&mut self, name: &String, fields: i32) -> Result<JsonStructSerializer, SerializeError> {
-        self.buf.push_str("{");
+        self.buf.value.push_str("{");
         return Result::<JsonStructSerializer, SerializeError>::Ok(JsonStructSerializer {
             ser: self,
             count: 0,
@@ -73,16 +69,16 @@ impl Serializer for JsonSerializer {
 impl SerializeStruct for JsonStructSerializer {
     fn field<T: Serialize>(&mut self, name: &String, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.ser.buf.push_str(",");
+            self.ser.buf.value.push_str(",");
         }
-        self.ser.buf.push_str(`"${name}":`);
+        self.ser.buf.value.push_str(`"${name}":`);
         value.serialize::<JsonSerializer>(&mut self.ser);
         self.count += 1;
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        self.ser.buf.push_str("}");
+        self.ser.buf.value.push_str("}");
         return Result::<(), SerializeError>::Ok(());
     }
 }
@@ -129,9 +125,9 @@ impl Serialize for User {
 
 export fn run() with Stdout {
     let user = User { name: "Alice", age: 30, active: true };
-    let mut ser = JsonSerializer { buf: "" };
+    let mut ser = JsonSerializer { buf: Shared::new("") };
     user.serialize::<JsonSerializer>(&mut ser);
-    println(ser.buf);
+    println(ser.buf.value);
 }
 
 __DATA__

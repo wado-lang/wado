@@ -1,27 +1,34 @@
-// A closure local's type carries no effect row while its `&` spells one, and
-// both must reach the same box.
+// A closure local's type carries no effect row while the `&fn` it is lent to
+// spells one, and both must reach the same box.
 
 struct Pair {
     a: i32,
 }
 
+#[inline(never)]
+fn call(f: &fn(i32) -> i32, n: i32) -> i32 {
+    return f(n);
+}
+
+#[inline(never)]
+fn call_on(f: &fn(&mut Pair), w: &mut Pair) {
+    f(&mut w);
+}
+
 export fn run() {
     let f = |x: i32| x + 1;
-    let rf = &f;
-    builtin::black_box(&rf);
+    assert call(&f, 1) == 2;
     assert f(1) == 2;
 
     let bump = |w: &mut Pair| { w.a += 1000; };
-    let rb = &bump;
-    builtin::black_box(&rb);
     let mut v = Pair { a: 1 };
+    call_on(&bump, &mut v);
     let mut bump_v = || {
-        let rb2 = &bump;
-        builtin::black_box(&rb2);
+        call_on(&bump, &mut v);
         v.a += 1000;
     };
     bump_v();
-    assert v.a == 1001;
+    assert v.a == 3001;
 }
 
 __DATA__

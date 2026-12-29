@@ -61,13 +61,16 @@ test "newtype steps over a half and a wide integer" {
     assert wide_back as i128 == -9;
 }
 
-// The step holds behind a reference, which `&mut` narrows to `&` across.
-fn peek_base<N: ReflectNewtype<Base = f64>>(n: &mut N) -> f64 {
-    let base = move n as &f64;
-    return base;
+fn twice(x: &f64) -> f64 {
+    return x * 2.0;
 }
 
-test "newtype steps behind a narrowed reference" {
+// The step holds for what is lent, which a `&` lends on as the base.
+fn peek_base<N: ReflectNewtype<Base = f64>>(n: &mut N) -> f64 {
+    return twice(&n as &f64) / 2.0;
+}
+
+test "a newtype lent on as its base" {
     let mut m: Meters = 2.5;
     assert peek_base(&mut m) == 2.5;
 }

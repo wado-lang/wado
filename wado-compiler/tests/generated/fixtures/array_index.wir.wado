@@ -19,13 +19,13 @@ struct core:prelude/string.wado//String {  // TypeId(1)
     mut used: i32,
 }
 
-struct core:prelude/list.wado//List<&mut ./array_index.wado/Child<core:prelude/string.wado/String>> {  // TypeId(2)
-    repr: ref "Array<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>",
+struct core:prelude/list.wado//List<./array_index.wado/Child<core:prelude/string.wado/String>> {  // TypeId(2)
+    repr: ref "Array<./array_index.wado/Child<core:prelude/string.wado/String>>",
     used: i32,
 }
 
 struct ./array_index.wado//Child<core:prelude/string.wado/String> {  // TypeId(3)
-    children: ref "core:prelude/list.wado//List<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>",
+    children: ref "core:prelude/list.wado//List<./array_index.wado/Child<core:prelude/string.wado/String>>",
     is_leaf: bool,
 }
 
@@ -53,7 +53,7 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 
 array Array<bool> (mut bool);  // TypeId(12)
 
-array Array<&mut ./array_index.wado/Child<core:prelude/string.wado/String>> (mut ref null "./array_index.wado//Child<core:prelude/string.wado/String>");  // TypeId(13)
+array Array<./array_index.wado/Child<core:prelude/string.wado/String>> (mut ref "./array_index.wado//Child<core:prelude/string.wado/String>");  // TypeId(13)
 
 array Array<core:prelude/option.wado/Option<core:prelude/list.wado/List<core:prelude/string.wado/String>>> (mut ref null "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(14)
 
@@ -83,7 +83,7 @@ type "functype//./array_index.wado/$cm_export__$test_5_index_several_lists_held_
 
 type "functype//./array_index.wado/$cm_export__$test_6_index_through_a_chain_of_inlined_generic_methods" = fn();  // TypeId(27)
 
-type "functype//./array_index.wado/$cm_export__$test_7_index_into_recursive__mut_children" = fn();  // TypeId(28)
+type "functype//./array_index.wado/$cm_export__$test_7_index_into_recursive_children" = fn();  // TypeId(28)
 
 type "functype//./array_index.wado/$cm_export__$test_8_index_a_none_element_with_a_heap_payload" = fn();  // TypeId(29)
 
@@ -191,7 +191,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::push_a
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked" = fn(ref Array<u8>, i32, i32) -> u8;  // TypeId(81)
 
-type "functype//./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths" = fn(ref "core:prelude/list.wado//List<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>", bool, i32, ref "core:prelude/list.wado//List<i32>");  // TypeId(82)
+type "functype//./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths" = fn(ref "core:prelude/list.wado//List<./array_index.wado/Child<core:prelude/string.wado/String>>", bool, i32, ref "core:prelude/list.wado//List<i32>");  // TypeId(82)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(83)
 
@@ -249,7 +249,7 @@ global global:./array_index.wado::$const_obj_9: ref Array<i32> = array.new_fixed
 global global:./array_index.wado::$const_obj_10: ref "Array<core:prelude/string.wado/String>" = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 112, 112, 108, 101), used: 5 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98, 97, 110, 97, 110, 97), used: 6 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 104, 101, 114, 114, 121), used: 6 });
 global global:./array_index.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(99, 104, 101, 114, 114, 121);
 global global:./array_index.wado::$const_obj_14: ref Array<i32> = array.new_fixed<i32>(0, 1, 1);
-global global:./array_index.wado::$const_obj_15: ref "core:prelude/list.wado//List<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>" = struct.new "core:prelude/list.wado//List<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>" { repr: array.new_fixed<ref null "./array_index.wado//Child<core:prelude/string.wado/String>">(), used: 0 };
+global global:./array_index.wado::$const_obj_15: ref "core:prelude/list.wado//List<./array_index.wado/Child<core:prelude/string.wado/String>>" = struct.new "core:prelude/list.wado//List<./array_index.wado/Child<core:prelude/string.wado/String>>" { repr: array.new_fixed<ref "./array_index.wado//Child<core:prelude/string.wado/String>">(), used: 0 };
 global global:./array_index.wado::$const_obj_17: ref "Array<core:prelude/option.wado/Option<core:prelude/list.wado/List<core:prelude/string.wado/String>>>" = array.new_fixed<ref null "core:prelude/list.wado//List<core:prelude/string.wado/String>">(ref.null none, struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(121), used: 1 }), used: 2 }, ref.null none);
 
 fn "./array_index.wado/$test_1_index_in_a_loop__reading_and_writing"() {
@@ -691,36 +691,37 @@ tree.check(&\"cherry\"): "), used: 24 }), "core:rt/core:rt/inspect_slot_value<i3
     "wasi/task-return"(0);
 }
 
-fn "./array_index.wado/$cm_export__$test_7_index_into_recursive__mut_children"() {
+fn "./array_index.wado/$cm_export__$test_7_index_into_recursive_children"() {
     let i_24: i32;
-    let i_31: i32;
+    let i_33: i32;
     let seen: ref "core:prelude/list.wado//List<i32>";
     let $licm_repr_27: ref Array<i32>;
-    let elements_9: ref "Array<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>";
-    let $mv_arg_1: ref null "./array_index.wado//Child<core:prelude/string.wado/String>";
+    let self_30: ref "Array<./array_index.wado/Child<core:prelude/string.wado/String>>";
+    let $mv_arg_1: ref "./array_index.wado//Child<core:prelude/string.wado/String>";
     let $mv_arg_2: ref "core:prelude/string.wado//String";
-    elements_9 = array.new_fixed<ref null "./array_index.wado//Child<core:prelude/string.wado/String>">(struct.new "./array_index.wado//Child<core:prelude/string.wado/String>" { children: global:./array_index.wado::$const_obj_15, is_leaf: 1 }, struct.new "./array_index.wado//Child<core:prelude/string.wado/String>" { children: global:./array_index.wado::$const_obj_15, is_leaf: 1 });
-    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee seen(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }));
+    seen = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 };
+    self_30 = array.new_fixed<ref "./array_index.wado//Child<core:prelude/string.wado/String>">(struct.new "./array_index.wado//Child<core:prelude/string.wado/String>" { children: global:./array_index.wado::$const_obj_15, is_leaf: 1 }, struct.new "./array_index.wado//Child<core:prelude/string.wado/String>" { children: global:./array_index.wado::$const_obj_15, is_leaf: 1 });
+    "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(seen);
     builtin::array_set<i32>(seen.repr, 0, 0);
     seen.used = 1;
-    i_31 = 0;
+    i_33 = 0;
     b88: block {
         l89: loop {
-            break_if b88 i_31 >= 2;
-            "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths"(local.tee $mv_arg_1(builtin::array_get_value<ref null "./array_index.wado//Child<core:prelude/string.wado/String>">(elements_9, i_31)).children, $mv_arg_1.is_leaf, 1, seen);
-            i_31 = i_31 + 1;
+            break_if b88 i_33 >= 2;
+            "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths"(local.tee $mv_arg_1(builtin::array_get_value<ref "./array_index.wado//Child<core:prelude/string.wado/String>">(self_30, i_33)).children, $mv_arg_1.is_leaf, 1, seen);
+            i_33 = i_33 + 1;
             continue l89;
         };
     };
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: block -> bool {
-        if local.tee i_31(seen.used) != 3 {
+        if local.tee i_33(seen.used) != 3 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
         }
         i_24 = 0;
         $licm_repr_27 = seen.repr;
         b92: block {
             l93: loop {
-                break_if b92 (builtin::i64_extend_i32_s(i_24) + 3_i64) >= builtin::i64_extend_i32_s(i_31);
+                break_if b92 (builtin::i64_extend_i32_s(i_24) + 3_i64) >= builtin::i64_extend_i32_s(i_33);
                 if builtin::array_get_value<i32>($licm_repr_27, i_24) != builtin::array_get_value<i32>(global:./array_index.wado::$const_obj_14, i_24) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
@@ -739,7 +740,7 @@ fn "./array_index.wado/$cm_export__$test_7_index_into_recursive__mut_children"()
         };
         b98: block {
             l99: loop {
-                break_if b98 i_24 >= i_31;
+                break_if b98 i_24 >= i_33;
                 if builtin::array_get_value<i32>($licm_repr_27, i_24) != builtin::array_get_value<i32>(global:./array_index.wado::$const_obj_14, i_24) {
                     break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 0;
                 }
@@ -750,9 +751,9 @@ fn "./array_index.wado/$cm_export__$test_7_index_into_recursive__mut_children"()
         break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_6: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_2("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_index_into_recursive__mut_children at ./array_index.wado:232
+        "core:rt/panic"(local.tee $mv_arg_2("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_index_into_recursive_children at ./array_index.wado:232
 condition: seen == [0, 1, 1]
-seen: "), used: 124 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"(seen.repr, seen.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_2.used);
+seen: "), used: 119 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"(seen.repr, seen.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_2.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -1550,8 +1551,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string
 
 fn "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths"($mv$self$children, $mv$self$is_leaf, depth, out) {
     let used: i32;
-    let $licm_repr_25: ref "Array<&mut ./array_index.wado/Child<core:prelude/string.wado/String>>";
-    let $mv_arg_1: ref null "./array_index.wado//Child<core:prelude/string.wado/String>";
+    let $licm_repr_25: ref "Array<./array_index.wado/Child<core:prelude/string.wado/String>>";
+    let $mv_arg_1: ref "./array_index.wado//Child<core:prelude/string.wado/String>";
     if @unlikely(local.tee used(out.used) >= builtin::array_len(out.repr)) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(out);
@@ -1566,7 +1567,7 @@ fn "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>
         b205: block {
             l206: loop {
                 break_if b205 $mv$self$is_leaf >= used;
-                "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths"(local.tee $mv_arg_1(builtin::array_get_value<ref null "./array_index.wado//Child<core:prelude/string.wado/String>">($licm_repr_25, $mv$self$is_leaf)).children, $mv_arg_1.is_leaf, depth, out);
+                "./array_index.wado/./array_index.wado/Child<core:prelude/string.wado/String>::depths"(local.tee $mv_arg_1(builtin::array_get_value<ref "./array_index.wado//Child<core:prelude/string.wado/String>">($licm_repr_25, $mv$self$is_leaf)).children, $mv_arg_1.is_leaf, depth, out);
                 $mv$self$is_leaf = $mv$self$is_leaf + 1;
                 continue l206;
             };
@@ -1826,7 +1827,7 @@ export fn "./array_index.wado/$cm_export__$test_3_index_by_comparison_against_a_
 export fn "./array_index.wado/$cm_export__$test_4_index_inside_methods_that_get_inlined" as "$test_4_index_inside_methods_that_get_inlined"
 export fn "./array_index.wado/$cm_export__$test_5_index_several_lists_held_in_one_struct" as "$test_5_index_several_lists_held_in_one_struct"
 export fn "./array_index.wado/$cm_export__$test_6_index_through_a_chain_of_inlined_generic_methods" as "$test_6_index_through_a_chain_of_inlined_generic_methods"
-export fn "./array_index.wado/$cm_export__$test_7_index_into_recursive__mut_children" as "$test_7_index_into_recursive__mut_children"
+export fn "./array_index.wado/$cm_export__$test_7_index_into_recursive_children" as "$test_7_index_into_recursive_children"
 export fn "./array_index.wado/$cm_export__$test_8_index_a_none_element_with_a_heap_payload" as "$test_8_index_a_none_element_with_a_heap_payload"
 export fn "./array_index.wado/$cm_export__$test_9_by_ref_iteration_over_none_elements" as "$test_9_by_ref_iteration_over_none_elements"
 export fn "./array_index.wado/$cm_export__$test_10_assign_into_a_none_slot_then_read_it_back" as "$test_10_assign_into_a_none_slot_then_read_it_back"

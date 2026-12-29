@@ -23,14 +23,13 @@ affine trait Serializer with () {
     fn begin_seq(&mut self, len: i32) -> Result<Self::SeqSerializer, SerializeError>;
 }
 
-// Sub-serializer holds `&mut JsonSerializer` so writes flow back to the
-// outer instance — see serde_serialize_struct.wado for the rationale.
+// The sub-serializer writes the outer instance's buffer, a cell the two share.
 struct JsonSerializer {
-    buf: String,
+    buf: Shared<String>,
 }
 
-affine struct JsonSeqSerializer {
-    ser: &mut JsonSerializer,
+struct JsonSeqSerializer {
+    ser: JsonSerializer,
     count: i32,
 }
 
@@ -38,17 +37,17 @@ impl Serializer for JsonSerializer {
     type SeqSerializer = JsonSeqSerializer;
 
     fn serialize_i32(&mut self, v: i32) -> Result<(), SerializeError> {
-        self.buf.push_str(`${v}`);
+        self.buf.value.push_str(`${v}`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.buf.push_str(`"${v}"`);
+        self.buf.value.push_str(`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 
     fn begin_seq(&mut self, len: i32) -> Result<JsonSeqSerializer, SerializeError> {
-        self.buf.push_str("[");
+        self.buf.value.push_str("[");
         return Result::<JsonSeqSerializer, SerializeError>::Ok(JsonSeqSerializer {
             ser: self,
             count: 0,
@@ -59,7 +58,7 @@ impl Serializer for JsonSerializer {
 impl SerializeSeq for JsonSeqSerializer {
     fn element<T: Serialize>(&mut self, value: &T) -> Result<(), SerializeError> {
         if self.count > 0 {
-            self.ser.buf.push_str(",");
+            self.ser.buf.value.push_str(",");
         }
         value.serialize::<JsonSerializer>(&mut self.ser);
         self.count += 1;
@@ -67,7 +66,7 @@ impl SerializeSeq for JsonSeqSerializer {
     }
 
     fn end(&mut self) -> Result<(), SerializeError> {
-        self.ser.buf.push_str("]");
+        self.ser.buf.value.push_str("]");
         return Result::<(), SerializeError>::Ok(());
     }
 }
@@ -99,21 +98,21 @@ impl<T: Serialize> Serialize for List<T> {
 }
 
 export fn run() with Stdout {
-    let mut ser = JsonSerializer { buf: "" };
+    let mut ser = JsonSerializer { buf: Shared::new("") };
 
     let nums: List<i32> = [10, 20, 30];
     nums.serialize::<JsonSerializer>(&mut ser);
-    println(`List<i32>: ${ser.buf}`);
+    println(`List<i32>: ${ser.buf.value}`);
 
-    ser.buf = "";
+    ser.buf.value = "";
     let strs: List<String> = ["hello", "world"];
     strs.serialize::<JsonSerializer>(&mut ser);
-    println(`List<String>: ${ser.buf}`);
+    println(`List<String>: ${ser.buf.value}`);
 
-    ser.buf = "";
+    ser.buf.value = "";
     let empty: List<i32> = [];
     empty.serialize::<JsonSerializer>(&mut ser);
-    println(`Empty: ${ser.buf}`);
+    println(`Empty: ${ser.buf.value}`);
 }
 
 __DATA__

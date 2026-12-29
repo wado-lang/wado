@@ -79,7 +79,7 @@ type "functype//./value_copy_share_captured_by_returned_closure.wado/$cm_export_
 
 type "functype//./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_closure_stored_in_a_global_keeps_the_copy" = fn();  // TypeId(21)
 
-type "functype//./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_reference_returned_through_a_named_call_keeps_the_copy" = fn();  // TypeId(22)
+type "functype//./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_value_returned_through_a_named_call_keeps_the_copy" = fn();  // TypeId(22)
 
 type "functype//./value_copy_share_captured_by_returned_closure.wado/$value_copy$./value_copy_share_captured_by_returned_closure.wado/Range" = fn(ref "./value_copy_share_captured_by_returned_closure.wado//Range") -> ref "./value_copy_share_captured_by_returned_closure.wado//Range";  // TypeId(23)
 
@@ -89,7 +89,7 @@ type "functype//./value_copy_share_captured_by_returned_closure.wado/$test_1_a_c
 
 type "functype//./value_copy_share_captured_by_returned_closure.wado/$test_2_a_closure_stored_in_a_global_keeps_the_copy$cold0" = fn(i32);  // TypeId(26)
 
-type "functype//./value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0" = fn(i32);  // TypeId(27)
+type "functype//./value_copy_share_captured_by_returned_closure.wado/$test_3_a_value_returned_through_a_named_call_keeps_the_copy$cold0" = fn(i32);  // TypeId(27)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(28)
 
@@ -390,7 +390,7 @@ fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_c
     "wasi/task-return"(0);
 }
 
-fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_reference_returned_through_a_named_call_keeps_the_copy"() {
+fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_value_returned_through_a_named_call_keeps_the_copy"() {
     let $array_clone_i_4: i32;
     let elements: ref "Array<./value_copy_share_captured_by_returned_closure.wado/Range>";
     let $array_clone_dst_2: ref "Array<./value_copy_share_captured_by_returned_closure.wado/Range>";
@@ -413,7 +413,7 @@ fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_r
     builtin::array_get_value<ref "./value_copy_share_captured_by_returned_closure.wado//Range">(elements, 0).hi = 100;
     if @unlikely(local.tee $array_clone_i_4(builtin::array_get_value<ref "./value_copy_share_captured_by_returned_closure.wado//Range">($array_clone_dst_2, 0).hi) != 3) {
         cold_path;
-        "./value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0"($array_clone_i_4);
+        "./value_copy_share_captured_by_returned_closure.wado/$test_3_a_value_returned_through_a_named_call_keeps_the_copy$cold0"($array_clone_i_4);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -447,11 +447,11 @@ nested_closure_stashed(&mut c): "), used: 210 }, "core:rt/core:rt/inspect_slot_v
     unreachable;
 }
 
-fn "./value_copy_share_captured_by_returned_closure.wado/$test_3_a_reference_returned_through_a_named_call_keeps_the_copy$cold0"($v_0) {
+fn "./value_copy_share_captured_by_returned_closure.wado/$test_3_a_value_returned_through_a_named_call_keeps_the_copy$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_reference_returned_through_a_named_call_keeps_the_copy at ./value_copy_share_captured_by_returned_closure.wado:79
-condition: returned_ref_through_call(&mut c) == 3
-returned_ref_through_call(&mut c): "), used: 229 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_value_returned_through_a_named_call_keeps_the_copy at ./value_copy_share_captured_by_returned_closure.wado:79
+condition: returned_value_through_call(&mut c) == 3
+returned_value_through_call(&mut c): "), used: 229 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -874,7 +874,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     self.byte_index = self.byte_index + $mv$$pattern_temp_0$1;
     return 1, if @unlikely("core:prelude/primitive.wado/char::is_scalar_value"($load_7) == 0) {
         cold_path;
-        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:323"), used: 28 });
+        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:325"), used: 28 });
         unreachable;
     }; $load_7;
 }
@@ -906,7 +906,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:569"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -993,7 +993,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1789"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1799"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }
@@ -1181,4 +1181,4 @@ fn "closure/./value_copy_share_captured_by_returned_closure.wado/$closure_wrappe
 export fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_0_a_closure_returned_by_a_capturing_closure_keeps_the_copy" as "$test_0_a_closure_returned_by_a_capturing_closure_keeps_the_copy"
 export fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_1_a_closure_returned_through_a_named_call_keeps_the_copy" as "$test_1_a_closure_returned_through_a_named_call_keeps_the_copy"
 export fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_2_a_closure_stored_in_a_global_keeps_the_copy" as "$test_2_a_closure_stored_in_a_global_keeps_the_copy"
-export fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_reference_returned_through_a_named_call_keeps_the_copy" as "$test_3_a_reference_returned_through_a_named_call_keeps_the_copy"
+export fn "./value_copy_share_captured_by_returned_closure.wado/$cm_export__$test_3_a_value_returned_through_a_named_call_keeps_the_copy" as "$test_3_a_value_returned_through_a_named_call_keeps_the_copy"

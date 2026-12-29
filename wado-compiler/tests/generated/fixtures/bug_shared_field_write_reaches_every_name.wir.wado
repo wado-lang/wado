@@ -219,7 +219,7 @@ fn "./bug_shared_field_write_reaches_every_name.wado/$cm_export__$test_2_a_write
 
 fn "./bug_shared_field_write_reaches_every_name.wado/$test_0_a_write_through_a_referenced_field_reaches_it$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_write_through_a_referenced_field_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:68
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_write_through_a_referenced_field_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:74
 condition: h.ref_read() == 3
 h.ref_read(): "), used: 172 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -227,7 +227,7 @@ h.ref_read(): "), used: 172 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), 
 
 fn "./bug_shared_field_write_reaches_every_name.wado/$test_1_a_write_through_a_pattern_bound_field_reaches_it$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_write_through_a_pattern_bound_field_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:73
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_write_through_a_pattern_bound_field_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:79
 condition: h.pattern_read() == 3
 h.pattern_read(): "), used: 183 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -235,7 +235,7 @@ h.pattern_read(): "), used: 183 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_
 
 fn "./bug_shared_field_write_reaches_every_name.wado/$test_2_a_write_through_a_referenced_element_reaches_it$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_through_a_referenced_element_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:78
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_write_through_a_referenced_element_reaches_it at ./bug_shared_field_write_reaches_every_name.wado:84
 condition: h.element_read() == 3
 h.element_read(): "), used: 182 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -680,19 +680,19 @@ fn "./bug_shared_field_write_reaches_every_name.wado/./bug_shared_field_write_re
 }
 
 fn "./bug_shared_field_write_reaches_every_name.wado/./bug_shared_field_write_reaches_every_name.wado/Holder::via_element$sroa[&mut(self.rows)]"(self) {
-    let p: ref "core:prelude/list.wado//List<i32>";
+    let row: ref "core:prelude/list.wado//List<i32>";
     let self_13: i32;
     if @unlikely(0 >= local.tee self_13(self.used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_shared_field_write_reaches_every_name.wado:32"), used: 51 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_shared_field_write_reaches_every_name.wado:39"), used: 51 });
         unreachable;
     }
-    if @unlikely(local.tee self_13(local.tee p(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, 0)).used) >= builtin::array_len(p.repr)) {
+    if @unlikely(local.tee self_13(local.tee row(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, 0)).used) >= builtin::array_len(row.repr)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(p);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(row);
     }
-    builtin::array_set<i32>(p.repr, self_13, 9);
-    p.used = self_13 + 1;
+    builtin::array_set<i32>(row.repr, self_13, 9);
+    row.used = self_13 + 1;
 }
 
 fn "./bug_shared_field_write_reaches_every_name.wado/./bug_shared_field_write_reaches_every_name.wado/Holder::ref_read$sroa[&mut(self.inner)]"(self) {
@@ -737,7 +737,7 @@ fn "./bug_shared_field_write_reaches_every_name.wado/./bug_shared_field_write_re
     let v: ref "core:prelude/list.wado//List<i32>";
     if @unlikely(0 >= local.tee self_13(self.used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_shared_field_write_reaches_every_name.wado:52"), used: 51 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, self_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_shared_field_write_reaches_every_name.wado:58"), used: 51 });
         unreachable;
     }
     builtin::array_copy<i32>(builtin::array_new<i32>(local.tee self_13(local.tee v(builtin::array_get_value<ref "core:prelude/list.wado//List<i32>">(self.repr, 0)).used)), 0, v.repr, 0, self_13);

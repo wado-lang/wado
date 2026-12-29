@@ -27,9 +27,9 @@ test "a local the init binds" {
     assert LOG == ["read 7", "drop 7", "after"] as List<String>;
 }
 
-test "a temporary the init keeps borrowed" {
+test "a value the init binds and the body reads" {
     LOG = [];
-    for let r = &make(7); r.n < 8; {
+    for let r = make(7); r.n < 8; {
         LOG.push(`read ${r.n}`);
         break;
     }

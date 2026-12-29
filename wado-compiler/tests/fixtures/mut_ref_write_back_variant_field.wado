@@ -43,8 +43,8 @@ fn first(c: &mut Counter) -> i32 {
 }
 
 #[inline("never")]
-fn writes_through_the_other_argument(b: &mut Bag, p: &mut Payload) {
-    b.item = Payload::Text(`via_b`);
+fn writes_through_the_other_argument(b: Shared<Bag>, p: &mut Payload) {
+    b.value.item = Payload::Text(`via_b`);
 }
 
 #[inline("never")]
@@ -176,9 +176,9 @@ test "the place is evaluated once" {
 // write the callee made through another route to the same place. Only what the
 // callee replaced is stored back.
 test "a write through another route to the place is not undone" {
-    let mut b = Bag { item: Payload::Empty, tick: 0 };
-    writes_through_the_other_argument(&mut b, &mut b.item);
-    assert b.item matches { Text(t) && t == `via_b` };
+    let b = Shared::new(Bag { item: Payload::Empty, tick: 0 });
+    writes_through_the_other_argument(b, &mut b.value.item);
+    assert b.value.item matches { Text(t) && t == `via_b` };
 }
 
 // Reading a by-value argument into a temp to keep the arguments in source order
@@ -205,19 +205,18 @@ fn set_to(p: &mut Payload, value: Payload) {
     p = value;
 }
 
-// The store back follows the place the reference was taken from: a later
-// argument rebinding the reference or the index it went through does not move
-// it.
-test "a later argument rebinding the place's reference does not move the store" {
-    let mut a = Bag { item: Payload::Empty, tick: 0 };
-    let mut b = Bag { item: Payload::Empty, tick: 0 };
-    let mut r = &mut a;
-    set_to(&mut r.item, rebound: {
-        r = &mut b;
+// The store back follows the place that was lent: a later argument rebinding
+// the cell or the index it went through does not move it.
+test "a later argument rebinding the place's cell does not move the store" {
+    let a = Shared::new(Bag { item: Payload::Empty, tick: 0 });
+    let b = Shared::new(Bag { item: Payload::Empty, tick: 0 });
+    let mut r = a;
+    set_to(&mut r.value.item, rebound: {
+        r = b;
         Payload::Text(`ab`)
     });
-    assert a.item matches { Text(t) && t == `ab` };
-    assert b.item matches { _::Empty };
+    assert a.value.item matches { Text(t) && t == `ab` };
+    assert b.value.item matches { _::Empty };
 }
 
 test "a later argument rebinding the place's index does not move the store" {
@@ -276,14 +275,12 @@ test "`&mut *r` over a mutable reference writes back" {
     assert p matches { Text(t) && t == `xyz` };
 }
 
-// A destructuring `let` binds through the reference rather than keeping it, so
-// it is not a place the reference outlives and stays legal.
-test "a destructuring let-else through the reference lands" {
+// An arm's bindings are lent out of the place, so a write to one lands there.
+test "a write to an arm's binding lands" {
     let mut b = Bag { item: Payload::Text(`ab`), tick: 0 };
-    let Text(s) = &mut b.item else {
-        return;
-    };
-    s = `zz`;
+    if let Text(s) = &mut b.item {
+        s = `zz`;
+    }
     assert b.item matches { Text(t) && t == `zz` };
 }
 
@@ -293,10 +290,16 @@ fn replace_counted(n: &i32, p: &mut Payload) {
 }
 
 // A borrow of a value naming no storage reaches nothing the place does, even
-// where something else in the body references the place's root.
+// where something else in the body lends the place's root.
 test "a sibling borrowing a fresh value leaves the store back alone" {
     let mut b = Bag { item: Payload::Empty, tick: 0 };
     replace_counted(&1, &mut b.item);
     assert b.item matches { Text(t) && t == `n=1` };
-    let _ = &mut b;
+    empty(&mut b);
+    assert b.item matches { _::Empty };
+}
+
+#[inline("never")]
+fn empty(b: &mut Bag) {
+    b.item = Payload::Empty;
 }

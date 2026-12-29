@@ -66,11 +66,11 @@ test "a let chain stops at the first operand that fails" {
 }
 
 test "match ergonomics" {
-    let opt: Option<i32> = Option::<i32>::Some(42);
-    let ro = &opt;
-    if let Some(x) = &ro {       // ro: &Option<i32>, x: &i32
-        assert x == 42;        // dereference to use the value
+    let mut opt: Option<i32> = Option::<i32>::Some(42);
+    if let Some(x) = &mut opt {
+        x += 1;                // a lent scrutinee lends its parts
     }
+    assert opt == Some(43);
 }
 
 fn parse_port(s: String) -> i32 {

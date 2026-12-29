@@ -1,7 +1,5 @@
-// A reference satisfies a bound through its referent, and a projection off the
-// type parameter it fills (`C::Iter`) is the referent's. Regression: nothing
-// registered the referent's associated types, and the projection reached
-// codegen unsubstituted.
+// A projection off the type parameter an argument fills (`C::Iter`) is the
+// argument type's own.
 
 fn first_two<C: IntoIterator<Item = i32>>(c: C) -> List<i32> with _ {
     let mut taken: List<i32> = [];
@@ -25,28 +23,16 @@ impl IntoIterator for Digits {
     }
 }
 
-test "a reference to a collection with no impl of its own" {
+test "a collection by its own impl" {
     let d = Digits { upto: 5 };
     assert first_two(d) == [0, 1];
 }
 
-// An impl written for the reference answers ahead of the referent's, for the
-// projection as for the call. Regression: the loop called the reference's
-// `into_iter` and typed what it returned as the referent's iterator.
 struct Named {
     names: List<String>,
 }
 
 impl IntoIterator for Named {
-    type Item = String;
-    type Iter = SliceValueIter<String>;
-
-    fn into_iter(&self) -> SliceValueIter<String> {
-        return self.names.into_iter();
-    }
-}
-
-impl IntoIterator for &Named {
     type Item = i32;
     type Iter = RangeExclusiveIter<i32>;
 
@@ -71,7 +57,7 @@ fn sum<C: IntoIterator<Item = i32>>(c: C) -> i32 with _ {
     return total;
 }
 
-test "a reference with an impl of its own" {
+test "an iterator the type does not hold" {
     let named = Named { names: ["a", "b", "c"] };
     assert sum(named) == 3;
     assert count(named) == 3;

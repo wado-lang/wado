@@ -22,8 +22,9 @@ fn write_matched(row: &mut [List<f64>, List<f64>, [i32, i32, i32, List<f64>]], v
 
 #[inline("never")]
 fn write_destructured(row: &mut [List<f64>, List<f64>, [i32, i32, i32, List<f64>]], v: f64) {
-    let [_, b, ..] = row;
-    b[0] = v;
+    if let [_, b, ..] = &mut row {
+        b[0] = v;
+    }
 }
 
 #[inline("never")]

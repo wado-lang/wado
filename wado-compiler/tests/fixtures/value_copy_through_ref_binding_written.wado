@@ -1,10 +1,10 @@
-// A binding read through a reference shares the referent only while nothing
-// may write it. Each function here writes the referent while the binding is
-// still read: through an aliasing `&mut` parameter, through a callee writing a
-// global the reference points into, through a closure, through a callee
-// running a closure it is handed, through a callee writing a reference held
-// in its `&mut` argument, through a reference an `if` picks, which names no
-// place, and through a write to the global, so each copies.
+// A binding read out of a lent place shares its storage only while nothing may
+// write it. Each function here writes the place while the binding is still
+// read: through a cell holding it, through a callee writing the global lent,
+// through a closure, through a callee running a closure it is handed, through
+// a callee writing a cell held in its `&mut` argument, through a cell an `if`
+// picks, which names no place, and through a write to the global, so each
+// copies.
 
 use { println, Stdout } from "core:cli";
 
@@ -15,9 +15,9 @@ struct Rec {
 global mut HELD: Rec = Rec { name: "g" };
 
 #[inline(never)]
-fn through_alias(base: &Rec, other: &mut Rec) -> String {
+fn through_alias(base: &Rec, other: Shared<Rec>) -> String {
     let r = base;
-    other.name.push_str("!");
+    other.value.name.push_str("!");
     return r.name;
 }
 
@@ -52,17 +52,17 @@ fn through_handed_closure(base: &Rec, f: &mut fn()) -> String {
     return r.name;
 }
 
-affine struct Holder {
-    r: &mut Rec,
+struct Holder {
+    r: Shared<Rec>,
 }
 
 #[inline(never)]
 fn poke(h: &mut Holder) {
-    h.r.name.push_str("!");
+    h.r.value.name.push_str("!");
 }
 
 #[inline(never)]
-fn through_held_reference(base: &Rec, other: &mut Rec) -> String {
+fn through_held_cell(base: &Rec, other: Shared<Rec>) -> String {
     let r = base;
     let mut h = Holder { r: other };
     poke(&mut h);
@@ -70,10 +70,10 @@ fn through_held_reference(base: &Rec, other: &mut Rec) -> String {
 }
 
 #[inline(never)]
-fn through_unnamed_place(base: &Rec, other: &mut Rec, pick: bool) -> String {
+fn through_unnamed_place(base: &Rec, other: Shared<Rec>, pick: bool) -> String {
     let r = base;
     let h = Holder { r: other };
-    (if pick { h.r } else { h.r }).name.push_str("!");
+    (if pick { h.r } else { h.r }).value.name.push_str("!");
     return r.name;
 }
 
@@ -85,25 +85,20 @@ fn through_global_write(base: &Rec) -> String {
 }
 
 export fn run() with Stdout {
-    let mut a = Rec { name: "a" };
-    let p: &Rec = &a;
-    let x = through_alias(&p, &mut a);
+    let a = Shared::new(Rec { name: "a" });
+    let x = through_alias(&a.value, a);
     let y = through_callee(&HELD);
-    let mut c = Rec { name: "c" };
-    let q: &Rec = &c;
-    let z = through_closure(&q, &mut || c.name.push_str("!"));
-    let mut d = Rec { name: "d" };
-    let s: &Rec = &d;
-    let w = through_handed_closure(&s, &mut || d.name.push_str("!"));
-    let mut e = Rec { name: "e" };
-    let t: &Rec = &e;
-    let v = through_held_reference(&t, &mut e);
-    let mut f = Rec { name: "f" };
-    let u: &Rec = &f;
-    let o = through_unnamed_place(&u, &mut f, builtin::black_box(true));
+    let c = Shared::new(Rec { name: "c" });
+    let z = through_closure(&c.value, &mut || c.value.name.push_str("!"));
+    let d = Shared::new(Rec { name: "d" });
+    let w = through_handed_closure(&d.value, &mut || d.value.name.push_str("!"));
+    let e = Shared::new(Rec { name: "e" });
+    let v = through_held_cell(&e.value, e);
+    let f = Shared::new(Rec { name: "f" });
+    let o = through_unnamed_place(&f.value, f, builtin::black_box(true));
     let k = through_global_write(&HELD);
     println(`${x} ${y} ${z} ${w} ${v} ${o} ${k}`);
-    println(`${a.name} ${HELD.name} ${c.name} ${d.name} ${e.name} ${f.name}`);
+    println(`${a.value.name} ${HELD.name} ${c.value.name} ${d.value.name} ${e.value.name} ${f.value.name}`);
 }
 
 __DATA__

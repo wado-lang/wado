@@ -23,14 +23,11 @@ test "a pack's receiver is evaluated" {
     assert calls == 1;
 }
 
-test "a `&mut` receiver lends a mutable tuple" {
-    let mut t = [1, 2, 3];
-    assert (&mut t).len() == 3;
+fn twice_the_len(r: &mut [i32, i32]) -> i32 {
+    return r.len() + r.len();
 }
 
-test "a `&mut` binding is borrowed, not moved" {
+test "a tuple lent by `&mut` is lent on by each `len`" {
     let mut t = [1, 2];
-    let r = &mut t;
-    assert r.len() == 2;
-    assert r.len() == 2;
+    assert twice_the_len(&mut t) == 4;
 }

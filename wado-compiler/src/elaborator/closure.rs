@@ -336,7 +336,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .filter(|site| site.expr == expr)
             .map(|site| site.taken);
         let error = match taken {
-            None => TypeError::LentClosureKept {
+            // The method may take its receiver by value.
+            None | Some(LendTaken::Receiver) => TypeError::LentClosureKept {
                 lend: lend.clone(),
                 span,
             },

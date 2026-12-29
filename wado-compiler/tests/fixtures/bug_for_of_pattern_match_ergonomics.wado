@@ -1,6 +1,5 @@
-// A destructuring pattern through a reference matches the referent and binds
-// refs (match ergonomics) wherever it stands — a for-of as a `let`, a match arm
-// — and at whatever depth of the pattern the reference is met.
+// A destructuring pattern over a lent scrutinee lends its bindings wherever it
+// stands, a `for` or an arm, and at whatever depth of the pattern they are.
 
 struct P { x: i32, y: i32 }
 
@@ -61,9 +60,9 @@ test "nested pattern over &mut List mutates in place" {
     assert ls[0].a.y == 2;
 }
 
-test "a reference below the top of the pattern" {
+test "a struct below the top of the pattern" {
     let p = P { x: 1, y: 2 };
-    let pairs: List<[i32, &P]> = [[10, &p]];
+    let pairs: List<[i32, P]> = [[10, p]];
     let mut s = 0;
     for let [n, { x, y }] of pairs {
         s += n + x + y;
@@ -75,15 +74,13 @@ test "a reference below the top of the pattern" {
 
 test "match and if let through a reference" {
     let p = P { x: 1, y: 2 };
-    let r = &p;
-    let s = match &r {
+    let s = match &p {
         { x, y } => x + y,
     };
     assert s == 3;
 
     let o: Option<[i32, P]> = Some([10, P { x: 1, y: 2 }]);
-    let ro = &o;
-    if let Some([n, { x, .. }]) = &ro {
+    if let Some([n, { x, .. }]) = &o {
         assert n + x == 11;
     } else {
         assert false;

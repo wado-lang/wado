@@ -30,9 +30,12 @@ fn at_three<B: Index<i64, Output = i64>>(table: &B) -> i64 {
     return table[3];
 }
 
+fn read(byte: &u8) -> u8 {
+    return byte;
+}
+
 fn first_lent<B: Index<i32, Output = u8>>(buf: &B) -> u8 {
-    let shared = &buf[0];
-    return shared;
+    return read(&buf[0]);
 }
 
 fn put<B: IndexAssign<i32, Output = u8>>(buf: &mut B) {
@@ -52,7 +55,10 @@ fn count<B: IndexMut<i32, Output = u8>>(buf: &mut B) {
 }
 
 fn grow<B: IndexMut<i32, Output = String>>(names: &mut B) {
-    let name = &mut names[0];
+    append(&mut names[0]);
+}
+
+fn append(name: &mut String) {
     name.push_str("bc");
 }
 

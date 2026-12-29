@@ -6,14 +6,14 @@
 // The `black_box` calls make `count` too large to inline in the first round,
 // which is what leaves both names standing.
 struct Cursor {
-    items: &Array<i32>,
+    items: Array<i32>,
     index: i32,
     end: i32,
 }
 
 impl Cursor {
     #[inline("never")]
-    fn over(items: &Array<i32>, end: i32) -> Cursor {
+    fn over(items: Array<i32>, end: i32) -> Cursor {
         return Cursor { items, index: 0, end };
     }
 
@@ -67,6 +67,6 @@ fn pair(first: Cursor, second: Cursor) -> Pair {
 test "a pair stops at the shorter" {
     let a: Array<i32> = [1, 2];
     let b: Array<i32> = [10, 20, 30, 40];
-    let n = pair(Cursor::over(&a, 2), Cursor::over(&b, 4)).count();
+    let n = pair(Cursor::over(a, 2), Cursor::over(b, 4)).count();
     assert n == 2;
 }

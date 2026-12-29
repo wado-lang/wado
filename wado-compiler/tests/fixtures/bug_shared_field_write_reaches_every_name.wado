@@ -1,5 +1,5 @@
-// Every name a write can travel to a field through: a reference to it, a
-// pattern that binds it, an element inside it. A read taken before the call
+// Every name a write can travel to a field through: a parameter it is lent to,
+// a pattern that binds it, an element inside it. A read taken before the call
 // must not alias what the call then writes.
 struct Inner {
     x: List<i32>,
@@ -11,11 +11,18 @@ struct Holder {
     items: List<i32>,
 }
 
+fn fill(p: &mut Inner) {
+    p.x = [9, 9];
+}
+
+fn extend(row: &mut List<i32>) {
+    row.push(9);
+}
+
 impl Holder {
     #[inline("never")]
     fn via_ref(&mut self) {
-        let p = &mut self.inner;
-        p.x = [9, 9];
+        fill(&mut self.inner);
     }
 
     #[inline("never")]
@@ -29,8 +36,7 @@ impl Holder {
 
     #[inline("never")]
     fn via_element(&mut self) {
-        let p = &mut self.rows[0];
-        p.push(9);
+        extend(&mut self.rows[0]);
     }
 
     #[inline("never")]

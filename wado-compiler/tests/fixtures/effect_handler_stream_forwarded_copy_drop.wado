@@ -11,10 +11,10 @@ affine struct Proxy {
 
 impl Proxy {
     fn inner(&self) -> &Stream<u8> {
-        let Some(inner) = &self.inner else {
-            unreachable();
-        };
-        yield &inner;
+        match &self.inner {
+            Some(inner) => { yield &inner; },
+            null => unreachable(),
+        }
     }
 }
 

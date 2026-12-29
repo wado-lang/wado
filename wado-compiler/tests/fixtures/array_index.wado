@@ -112,9 +112,9 @@ impl<K: Ord> Tree<K> {
     }
 }
 
-affine struct Child<K> {
+struct Child<K> {
     keys: List<K>,
-    children: List<&mut Child<K>>,
+    children: List<Child<K>>,
     is_leaf: bool,
 }
 
@@ -219,12 +219,12 @@ test "index through a chain of inlined generic methods" {
     assert tree.check(&"cherry") == 5;
 }
 
-test "index into recursive &mut children" {
-    let mut leaf1: Child<String> = Child { keys: ["a", "b"], children: [], is_leaf: true };
-    let mut leaf2: Child<String> = Child { keys: ["d", "e"], children: [], is_leaf: true };
+test "index into recursive children" {
+    let leaf1: Child<String> = Child { keys: ["a", "b"], children: [], is_leaf: true };
+    let leaf2: Child<String> = Child { keys: ["d", "e"], children: [], is_leaf: true };
     let root: Child<String> = Child {
         keys: ["c"],
-        children: [&mut leaf1, &mut leaf2],
+        children: [leaf1, leaf2],
         is_leaf: false,
     };
     let mut seen: List<i32> = [];

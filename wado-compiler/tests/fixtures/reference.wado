@@ -204,7 +204,7 @@ fn reassign_through(r: &mut i32) with Stdout {
     println(`modified: ${r}`);
 
     let val2 = r;
-    let r2 = &val2;
+    let r2 = val2;
     r = 0;
     println(`copy: ${r2}`);
 }
@@ -214,18 +214,18 @@ struct Tally {
 }
 
 fn ref_alias_mut() with Stdout {
-    let mut x = Tally { n: 0 };
-    let r1 = &mut x;
-    let r2 = &mut x;
+    let x = Shared::new(Tally { n: 0 });
+    let r1 = x;
+    let r2 = x;
 
-    r1.n = 10;
-    println(`after r1: ${x.n}`);
+    r1.value.n = 10;
+    println(`after r1: ${x.value.n}`);
 
-    r2.n = 20;
-    println(`after r2: ${x.n}`);
+    r2.value.n = 20;
+    println(`after r2: ${x.value.n}`);
 
-    r1.n = r1.n + r2.n + 5;
-    println(`final: ${x.n}`);
+    r1.value.n = r1.value.n + r2.value.n + 5;
+    println(`final: ${x.value.n}`);
 }
 
 fn ref_swap_test() with Stdout {
@@ -238,20 +238,20 @@ fn ref_swap_test() with Stdout {
 }
 
 fn ref_reassign_test() with Stdout {
-    let mut a = 10;
-    let mut b = 20;
+    let a = Shared::new(10);
+    let b = Shared::new(20);
 
-    let mut r = &a;
-    println(`${r}`);
+    let mut r = a;
+    println(`${r.value}`);
 
-    r = &b;
-    println(`${r}`);
+    r = b;
+    println(`${r.value}`);
 
-    set_i32(&mut a, 100);
-    set_i32(&mut b, 200);
+    set_i32(&mut a.value, 100);
+    set_i32(&mut b.value, 200);
 
-    println(`${a}`);
-    println(`${b}`);
+    println(`${a.value}`);
+    println(`${b.value}`);
 }
 
 fn ref_tuple_basic_test() with Stdout {
@@ -271,12 +271,12 @@ fn ref_pass_through_test() with Stdout {
 
 fn ref_return_test() with Stdout {
     let nums: List<i32> = [42, 99, 7];
-    let first = &get_first(&nums);
+    let first = get_first(&nums);
     println(`${first}`);
 }
 
 fn ref_return_local() with Stdout {
-    let r = &make_ref();
+    let r = make_ref();
     println(`${r}`);
 }
 
@@ -586,7 +586,7 @@ fn ref_array_basic() with Stdout {
 fn ref_array_ref_element() with Stdout {
     let mut arr: List<i32> = [10, 20, 30];
 
-    let r = &arr[1];
+    let r = arr[1];
     println(`ref element: ${r}`);
 
     arr[1] = 999;
@@ -636,11 +636,11 @@ fn ref_edge_double_deref() with Stdout {
     println(`${a}`);
 }
 
-fn write_twice_removed(mut r: &mut i32) {
+fn write_twice_removed(r: &mut i32) {
     write_through(&mut r);
 }
 
-fn write_through(rr: &mut &mut i32) {
+fn write_through(rr: &mut i32) {
     rr = 99;
 }
 
@@ -661,13 +661,12 @@ fn print_nested(r: &mut i32) with Stdout {
     show_nested(&r);
 }
 
-fn show_nested(rr: &&mut i32) with Stdout {
+fn show_nested(rr: &i32) with Stdout {
     println(`${rr}`);
 }
 
 fn ref_edge_temp() with Stdout {
-    let r = &(1 + 2);
-    println(`${r}`);
+    print_via(&(1 + 2));
 }
 
 export fn run() with Stdout {

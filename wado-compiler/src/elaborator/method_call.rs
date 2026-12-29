@@ -1236,6 +1236,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self_kind,
             defaults_module: defaults_module.clone(),
         });
+        if method_found
+            && consumes_self
+            && let Some(ast::Expr::Ident(name)) = receiver_ast
+            && self.sem.types.lent_names.contains_key(&name.id)
+            && self.tysys.type_table.borrow().is_function(named_receiver)
+        {
+            let _ = self.emit(TypeError::LentFunctionCopied { span: name.span });
+        }
         let dispatch = if method_found {
             // The receiver, a reference, where that `self` is read out of what
             // it points to: the method is the referent's, not one of an impl

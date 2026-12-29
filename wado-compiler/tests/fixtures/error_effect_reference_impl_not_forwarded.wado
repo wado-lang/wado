@@ -1,6 +1,6 @@
-// An impl on `&T` or `&mut T` answers for a reference alone: a caller passing on
-// its own type parameter still holds what the parameter's impl performs, and one
-// passing a reference holds what the reference's impl does.
+// An impl on `Loud<T>` answers for a `Loud` alone: a caller passing on its own
+// type parameter still holds what the parameter's impl performs, and one passing
+// a `Loud` holds what the impl on it does.
 use { println, Stdout } from "core:cli";
 
 fn advance<I: Iterator<Item = String>>(it: &mut I) -> Option<String> with _ {
@@ -21,9 +21,9 @@ impl Say for Quiet {
     fn say(&self) {}
 }
 
-impl<T> Say for &T {
+impl<T> Say for Loud<T> {
     fn say(&self) with Stdout {
-        println("through a reference");
+        println("loud");
     }
 }
 
@@ -35,23 +35,25 @@ fn passes_a_parameter_on<S: Say>(s: S) {
     say(s);
 }
 
-fn lends_a_parameter<T>(s: &T) {
-    say(s);
+fn wraps_a_parameter<T>(s: T) {
+    say(Loud { of: s });
 }
 
-fn turned(q: &mut Quiet) {
-    say::<&mut Quiet>(move q);
+fn turned(q: Quiet) {
+    say::<Loud<Quiet>>(Loud { of: q });
 }
 
 export fn run() {
     let mut names = (["a"] as List<String>).into_iter();
     passes_an_iterator_on(&mut names);
     say(Quiet {});
-    say(Quiet {});
+    say(Loud { of: Quiet {} });
     passes_a_parameter_on(Quiet {});
-    lends_a_parameter(&Quiet {});
-    turned(&mut Quiet {});
+    wraps_a_parameter(Quiet {});
+    turned(Quiet {});
 }
+
+struct Loud<T> { of: T }
 
 __DATA__
 {

@@ -1,15 +1,12 @@
 // A single-use pure scalar `let i = b.used` (a field read) must not forward past
-// a mutating call in its use statement. `sink(advance(r), i)` evaluates
-// `advance(r)` — which writes `b.used` through the bare `&mut Buf` local `r` —
-// before the `i` argument, so forwarding `b.used` into that slot reads the
-// post-call value. The mutation goes through a ref-typed local, so no `Assign` /
-// `MutRef` node marks it syntactically; the reorder-hazard check must summarise
-// the earlier-evaluated `advance(r)` call via `ModRef` and reject the fold.
+// a mutating call in its use statement. `sink(advance(&mut b), i)` evaluates
+// `advance`, which writes `b.used` through the parameter `b` holds, before the
+// `i` argument, so forwarding `b.used` into that slot reads the post-call
+// value. The parameter is handed on as it is, so no `Assign` / `MutRef` node
+// marks the write; the reorder-hazard check must summarise the
+// earlier-evaluated `advance` call via `ModRef` and reject the fold.
 //
-// `#[inline(never)]` keeps the call from being inlined away, and using `r` twice
-// (`reset` then `advance`) keeps copy-prop from collapsing `r` into `&mut b` (a
-// `MutRef` node the syntactic check would have caught anyway) — so the bare
-// ref-local escape actually survives to `scalar_forward`.
+// `#[inline(never)]` keeps the call from being inlined away.
 use { println, Stdout } from "core:cli";
 
 struct Buf {
@@ -40,10 +37,13 @@ fn sink(a: i32, b: i32) with Stdout {
 
 export fn run() with Stdout {
     let mut b = make(99);
-    let r = &mut b;
-    reset(&mut r);
+    reset_then_advance(&mut b);
+}
+
+fn reset_then_advance(b: &mut Buf) with Stdout {
+    reset(&mut b);
     let i = b.used;
-    sink(advance(&mut r), i);
+    sink(advance(&mut b), i);
 }
 
 __DATA__

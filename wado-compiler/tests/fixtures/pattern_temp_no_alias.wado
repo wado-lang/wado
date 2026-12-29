@@ -33,28 +33,36 @@ test "a let-destructure binding does not alias a mut local" {
     assert items.len() == 1;
 }
 
-test "a let-destructure binding does not alias through a &mut" {
-    let mut src = S { items: [1] };
-    let r = &mut src;
+fn destructured_len(r: &mut S) -> i32 {
     let S { items } = r;
     r.items.push(2);
-    assert items.len() == 1;
+    return items.len();
+}
+
+test "a let-destructure binding does not alias through a &mut" {
+    assert destructured_len(&mut S { items: [1] }) == 1;
+}
+
+fn items_of(r: &S) -> List<i32> {
+    let taken = r.items;
+    return taken;
 }
 
 test "a plain let does not alias through a shared &" {
     let mut src = S { items: [1] };
-    let r = &src;
-    let taken = r.items;
+    let taken = items_of(&src);
     src.items.push(2);
     assert taken.len() == 1;
 }
 
-test "a plain let does not alias through a &mut" {
-    let mut src = S { items: [1] };
-    let r = &mut src;
+fn taken_len(r: &mut S) -> i32 {
     let taken = r.items;
     r.items.push(2);
-    assert taken.len() == 1;
+    return taken.len();
+}
+
+test "a plain let does not alias through a &mut" {
+    assert taken_len(&mut S { items: [1] }) == 1;
 }
 
 test "a statement-match binding does not alias a field of a mut local" {
@@ -109,16 +117,17 @@ test "an expression-match binding does not alias a mut local" {
     assert n == 1;
 }
 
-test "an expression-match binding does not alias through a &mut" {
-    let mut src = S { items: [1] };
-    let r = &mut src;
-    let n = match r {
+fn matched_len(r: &mut S) -> i32 {
+    return match r {
         S { items } => {
             r.items.push(2);
             items.len()
         }
     };
-    assert n == 1;
+}
+
+test "an expression-match binding does not alias through a &mut" {
+    assert matched_len(&mut S { items: [1] }) == 1;
 }
 
 test "a variant payload binding does not alias a mut local" {

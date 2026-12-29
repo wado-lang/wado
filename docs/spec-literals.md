@@ -57,8 +57,8 @@ test {
 
 A value whose type holds an `Option<!>`, in a tuple, a struct, a payload or a
 list, goes wherever the same type with an `Option<T>` there is expected, and is
-rebuilt as that type. A reference to one is not a reference to the wider type:
-it names the value it points to, which is not rebuilt. An `if`, a `match` or a
+rebuilt as that type. One lent by `&` is the place itself, which is not
+rebuilt, so it is not lent where the wider type is expected. An `if`, a `match` or a
 labeled block whose every branch is a `null` is an `Option<!>`, as `x` is.
 
 So `x` takes no `Some`:
@@ -1202,8 +1202,8 @@ test "the tag sees each hole in its own type" {
 A hole handle (`TemplateHole<T, V>`) answers `index()` (its position, from 0),
 `lit(&t)` / `raw(&t)` (the preceding segment of `t`, escapes processed or
 preserved; a raw template processes none, so both read its text as written),
-`get(&t)` (a copy of the value, `V`), `get_ref(&t)` (a reference
-to it, `&V`), `spec()` (the specifier as written, or `None`), `has_spec()`, and
+`get(&t)` (a copy of the value, `V`), `get_ref(&t)` (the value
+itself, lent as a `&V`), `spec()` (the specifier as written, or `None`), `has_spec()`, and
 `fmt(&t, f)` (rendering the value through the trait its specifier selects, as
 [Format Types](#format-types) states). A tag declaring `affine ..V` takes an
 affine hole, and its handles offer no `get`, since a copy of an affine value

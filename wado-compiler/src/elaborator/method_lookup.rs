@@ -101,7 +101,7 @@ enum OwedBounds {
 /// The values [`TypeSystem::is_replace_on_assign_place_type`] answers for, which
 /// a refused `&mut` pattern binding names.
 pub(super) const REPLACE_ON_ASSIGN_TYPE: &str =
-    "a replace-on-assign type (primitive, enum, flags, fn, reference, extern handle)";
+    "a replace-on-assign type (primitive, enum, flags, fn, extern handle)";
 
 /// Lightweight reference to an impl block: its identity, resolving to the
 /// block's digested [`ImplHeader`] via [`impl_header`]. Dispatch cannot reach

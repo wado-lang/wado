@@ -392,7 +392,7 @@ test {
 }
 ```
 
-Only resources are implied. They are found inside references, containers, tuples, newtypes, struct fields and variant payloads, but a struct, enum, variant or primitive is never granted in its own right. Each effect implies its own resources and no others, so a function without `with` cannot call `Stream::<u8>::new()` just because some other effect would have implied `Stream`.
+Only resources are implied. They are found inside `&` parameters, containers, tuples, newtypes, struct fields and variant payloads, but a struct, enum, variant or primitive is never granted in its own right. Each effect implies its own resources and no others, so a function without `with` cannot call `Stream::<u8>::new()` just because some other effect would have implied `Stream`.
 
 ### Resources a Function Holds
 
@@ -945,7 +945,7 @@ assert o.lines == ["b"];
 
 - `E` names an effect as a `with` clause does, with its type arguments when it has them (`Stream<u8>`). A name that reaches no effect is a compile error.
 - `h` must implement `E` at those arguments. A handler whose type is a type parameter is rejected, even when its bound names `E`, because which impl would answer is not known.
-- `h` is a unary expression: a name, a reference (`&h`, `&mut h`), a call, a method call, or a field or index access. Anything else, a cast for instance, goes in parentheses: `with E => (h as &mut MockE) do { ... }`.
+- `h` is a unary expression: a name, a lend (`&h`, `&mut h`), a call, a method call, or a field or index access. Anything else, a cast for instance, goes in parentheses: `with E => (h as &mut MockE) do { ... }`.
 - `E` is a concrete effect, never an effect parameter (see [An Effect Parameter Is Only Forwarded](#an-effect-parameter-is-only-forwarded)).
 
 A handler answers the body alone. Every handler expression is evaluated before any binding of its `with` installs, so the handlers in effect around the `with` answer what it performs.
@@ -1028,7 +1028,7 @@ A bundled binding whose type implements no effect is a compile error. So is one 
 
 ### Handler State
 
-A handler is a value like any other. `with E => &mut h do` hands the handler a reference to `h`, so what its `&mut self` methods change is in `h` once the block ends. A handler written by value is a copy, and its changes end with the block. An affine one is given to the `with`, as `with E => move h do` (see [Drop](./spec-affine.md#drop)).
+A handler is a value like any other. `with E => &mut h do` lends `h` until the block ends, so what its `&mut self` methods change is in `h` once the block ends. A handler written by value is a copy, and its changes end with the block. An affine one is given to the `with`, as `with E => move h do` (see [Drop](./spec-affine.md#drop)).
 
 <!-- {"fixture":"spec_effects_handler_scope.wado"} -->
 

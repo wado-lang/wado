@@ -490,51 +490,45 @@ examples there quote fixtures that compile.
   walk over a map gives values. What holds the borrows of a host's binding, such
   as `core:linear`'s `ListView`, keeps them until a reference is no type, when
   [`Borrow<R>`](#borrowr) replaces a resource's.
-- [ ] A reference is no type: the unary `*`, `RefMut`, reborrowing, the affinity
-  of `&mut`, the `impl`s for `&T` and `&mut T`, `stale_reference` and
-  `lost_write` are gone.
-- [ ] The analyses that existed for stored references are deleted.
+- [x] A reference is no type: a `&` anywhere but in a lend is an error, and the
+  unary `*`, `Ref`, `RefMut`, the `impl`s for `&T` and `&mut T`, `lost_write`,
+  and what `stale_reference` said of a `&` are gone.
+- [ ] The analyses that existed for stored references are deleted, and so is
+  what the compiler did for an `impl` for a reference, a newtype over one, a
+  reference to a reference, reborrowing, and the affinity of `&mut`.
 - [ ] The first promises of no copy enter the specification.
 
 ## Known gaps
 
-- One call lent the same place by two projections that each store a copy back
-  keeps only the later store. `f(&mut c[0], &mut c[0])` is refused where `c` is
-  a `List`, but not where the `IndexMut` is user-written. The roadmap's step
-  that makes a reference no type refuses it.
+- Nothing judges a write to a cell or a `global` while it is lent. One that
+  certainly reaches what is lent is no error, one that may does not warn, and a
+  build that checks contracts traps at neither.
+- A build that checks contracts does not trap at a `Borrow` whose handle number
+  was given to another resource.
 - A projection that hands on a scalar or a `variant` it was lent, as
-  `fn same(p: &mut i32) -> &mut i32 { yield p; }` does, is an error to call with
-  a field, `same(&mut c.n)`. So is one that yields the payload a pattern binds,
-  where the payload is of such a type. The roadmap's step that makes a reference
-  no type closes both.
-- A write through `&mut c.items[i]` is lost where `items` is an `Array` of
-  scalars and the use replaces it, as growing `c` in a later argument does.
-  `lost_write` warns of it. A `List` has no such gap. The roadmap's step that
-  makes a reference no type closes it.
+  `fn same(p: &mut i32) -> &mut i32 { yield &mut p; }` does, is an error to call
+  with a field, `same(&mut c.n)`. So is one that yields the payload a pattern
+  binds, where the payload is of such a type.
 - A struct pattern on a cell, `let { value } = c`, is an error.
 - `&mut f().value`, where `f` returns a cell of a value replaced on assignment,
   is an error when lent to a function that replaces it.
 - A cell of a bare `null` inside a generic `struct`, given where the same
   `struct` of an `Option<T>` is expected, panics the compiler.
 - `for let x of cells[0].value`, where the cell holds an iterator of a type
-  replaced on assignment, is an error. The roadmap's step that makes a
-  reference no type closes this.
+  replaced on assignment, is an error.
+- `for let [n, name] of &mut pairs`, where a binding is of a type replaced on
+  assignment, such as an `i32`, is an error.
 - A function generic over `T` may copy what a `&T` lends it, so
-  `fn keep<T>(x: &T) -> T { return *x; }` hands back a closure that was only
-  lent. The roadmap's step that makes a reference no type closes it.
-- Two closures that write one variable may be lent to one call, which nothing
-  refuses. The roadmap's step that makes a reference no type does.
-- `f(&x.v)`, where `v` is a `variant` that is written somewhere in the
-  function, lends `f` a copy of it. The roadmap's step that makes a reference
-  no type refuses a write to `x` during the call, so the place itself can be
+  `fn keep<T>(x: &T) -> T { return x; }` hands back a closure that was only
   lent.
+- `f(&x.v)`, where `v` is a `variant` that is written somewhere in the
+  function, lends `f` a copy of it. Nothing writes `x` during the call, so the
+  place itself could be lent.
 - A `for` over `&xs` reads the length and the storage of `xs` again each turn
-  where its body makes a call the optimizer does not see into, since that call
-  may write `xs`. The roadmap's step that makes a reference no type refuses such
-  a write, so the reads can leave the loop.
+  where its body makes a call the optimizer does not see into. Nothing may write
+  a variable `xs` there, so the reads could leave the loop.
 - At `-O0`, a `for` over `&xs` copies each element of a type replaced on
-  assignment, such as a `variant`, as `let x = &xs[i]` does. The roadmap's step
-  that makes a reference no type closes this.
+  assignment, such as a `variant`.
 - A `for` over `&c` lends the elements of a sequence indexed by `i32` alone. The
   values of a map are walked as copies, so those of an affine type are not
   walked at all.
@@ -563,6 +557,8 @@ Once the roadmap lands:
 - [Associated Type Bounds](./wep-2026-12-19-associated-type-bounds.md#the-indexing-traits-on-one-element-type):
   its indexing traits. Every one of them now extends `Index`, whose `Output` they
   share.
+- [Trait Resolution](./wep-2026-09-01-trait-resolution.md): how an `impl` for a
+  reference is ranked, and how a newtype over one is looked through.
 - [String Views](./wep-2026-09-13-string-slice.md): that a view shares the
   string it was taken from.
 

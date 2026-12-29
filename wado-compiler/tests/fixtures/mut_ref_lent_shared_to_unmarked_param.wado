@@ -1,6 +1,5 @@
-// A `&mut U` handed to a type parameter not declared `affine` lends `&U`
-// where `&U` meets every bound the parameter declares: the body may copy what
-// it is given, which a `&` permits and a `&mut` does not.
+// A name lent by `&mut` and handed to a by-value parameter is copied, whatever
+// the parameter's type and bounds, and stays writable.
 
 struct Counter {
     n: i32,
@@ -14,25 +13,39 @@ fn same<T: Eq>(a: T, b: T) -> bool {
     return a == b;
 }
 
-test "a &mut String passes where an AsStrSlice is expected" {
-    let mut s: String = "ab";
-    let other: &mut String = &mut s;
+fn after_bracket(other: &mut String) -> String {
     let mut buf: String = "<";
     buf.push_str(other);
     other.push('c');
-    assert buf == "<ab" && s == "abc";
+    return buf;
 }
 
-test "an unbounded parameter takes the &mut as a &" {
-    let mut c = Counter { n: 1 };
-    let r = &mut c;
-    let [a, b] = copied(r);
+fn copied_then_written(r: &mut Counter) -> [Counter, Counter] {
+    let pair = copied(r);
     r.n = 2;
-    assert a.n == 2 && b.n == 2;
+    return pair;
 }
 
-test "a bounded parameter takes it where the & meets the bound" {
+fn same_lent(x: &mut List<i32>, y: &mut List<i32>) -> bool {
+    let answer = same(x, y);
+    x.push(2);
+    return answer;
+}
+
+test "a lent String passes where an AsStrSlice is expected" {
+    let mut s: String = "ab";
+    assert after_bracket(&mut s) == "<ab" && s == "abc";
+}
+
+test "an unbounded parameter takes a copy" {
+    let mut c = Counter { n: 1 };
+    let [a, b] = copied_then_written(&mut c);
+    assert a.n == 1 && b.n == 1 && c.n == 2;
+}
+
+test "a bounded parameter takes a copy" {
     let mut x: List<i32> = [1];
     let mut y: List<i32> = [1];
-    assert same(x, y);
+    assert same_lent(&mut x, &mut y);
+    assert x == [1, 2] && y == [1];
 }

@@ -2,8 +2,7 @@
 
 ## Context
 
-A reference names a place: a variable, a field, an element
-([spec-memory § Reference Identity](./spec-memory.md#reference-identity)). Only
+A reference names a place: a variable, a field, an element. Only
 a field or element of a type that assignment replaces (a primitive, `enum`,
 `flags`, `variant` or `fn`) gives a `&` a copy, which a later assignment leaves
 behind. A `struct`, `List`, `String` or tuple is not in that list, so a

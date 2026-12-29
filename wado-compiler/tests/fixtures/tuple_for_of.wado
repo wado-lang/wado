@@ -175,15 +175,17 @@ test "for-of over a homogeneous tuple reference derefs the element" {
     assert s == 6;
 }
 
-test "a double reference is looked through to the same depth as len" {
-    // Both use `peel_refs`, so `&&tuple` iterates and reports its length
-    // consistently.
-    let nums = [1, 2, 3];
-    let rr = &nums;
+fn sum_lent_on(rr: &[i32, i32, i32]) -> i32 {
     assert rr.len() == 3;
     let mut s = 0;
     for let v of &rr {
         s += v;
     }
+    return s;
+}
+
+test "a lent tuple is walked lent on, and reports its length" {
+    let nums = [1, 2, 3];
+    let s = sum_lent_on(&nums);
     assert s == 6;
 }

@@ -1,7 +1,6 @@
-// A reference to a call's result, or to a field of one, refers to a value of
-// its own, as a `let` binding it would hold: neither a write through it reaches
-// the storage the call read the value out of, nor a later write to that
-// storage reaches it, wherever the reference is kept.
+// A call's result, or a field of one, is a value of its own, lent or kept:
+// neither a write to it reaches the storage the call read it out of, nor a
+// later write to that storage reaches it, wherever it is kept.
 struct Item {
     text: String,
 }
@@ -26,10 +25,10 @@ fn append(s: &mut String) {
 
 test "a write through the reference" {
     let mut n = Items { items: [Item { text: "abc" }] };
-    let r = &mut n.text(0);
+    let mut r = n.text(0);
     r.push_str("!");
     append(&mut n.text(0));
-    let f = &mut n.get(0).text;
+    let mut f = n.get(0).text;
     f.push_str("!");
     append(&mut n.get(0).text);
     assert r == "abc!";
@@ -38,7 +37,7 @@ test "a write through the reference" {
 }
 
 struct Holder {
-    held: &String,
+    held: String,
 }
 
 fn keep(r: &String) -> &String {
@@ -51,15 +50,14 @@ fn hold(r: &String) -> Holder {
 
 test "a write to the storage" {
     let mut n = Items { items: [Item { text: "abc" }] };
-    let r = &n.text(0);
-    let f = &n.get(0).text;
-    let tuple = [&n.text(0), 0];
-    let holder = Holder { held: &n.text(0) };
-    let kept = &keep(&n.text(0));
+    let r = n.text(0);
+    let f = n.get(0).text;
+    let tuple = [n.text(0), 0];
+    let holder = Holder { held: n.text(0) };
+    let kept = keep(&n.text(0));
     let held = hold(&n.text(0));
-    let other: String = "x";
-    let mut assigned = &other;
-    assigned = &n.text(0);
+    let mut assigned: String = "x";
+    assigned = n.text(0);
     n.items[0].text.push_str("!");
     assert r == "abc";
     assert f == "abc";
@@ -160,7 +158,7 @@ test "a write by the callee to the global the reference was read from" {
 
 test "a write before the call reads the reference" {
     let mut n = Items { items: [Item { text: "abc" }] };
-    let r = &n.text(0);
+    let r = n.text(0);
     n.items[0].text.push_str("!");
     let read_bound = read(&r);
     let read_beside_write = read_after(&n.text(0), n.append("?"));

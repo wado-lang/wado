@@ -17,13 +17,13 @@ fn flip(f: &mut Fmt) {
 }
 
 export fn run() with Stdout {
-    let a = &mut Fmt { alt: false, width: 1 };
+    let mut a = Fmt { alt: false, width: 1 };
     a.alt = builtin::black_box(true);
-    let b = &mut Fmt { alt: false, width: 2 };
+    let mut b = Fmt { alt: false, width: 2 };
     b = Fmt { alt: true, width: builtin::black_box(3) };
-    let c = &mut Fmt { alt: false, width: 4 };
+    let mut c = Fmt { alt: false, width: 4 };
     flip(&mut c);
-    let d = &mut Fmt { alt: false, width: 5 };
+    let mut d = Fmt { alt: false, width: 5 };
     println(`${show(&mut a)} ${show(&mut b)} ${show(&mut c)} ${show(&mut d)}`);
 }
 

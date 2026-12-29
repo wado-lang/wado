@@ -37,13 +37,13 @@ pub fn emit_tokenizer(bpe: &BpePipeline, path: &String, runtime: &String) -> Str
             .set_doc("The ids `text` encodes to.")
             .add_param({ name: "text", type: "&String" })
             .set_return_type("List<i32>")
-            .emit(&mut w, &mut |w| w.line("return TOKENIZER.encode(text);"));
+            .emit(&mut w, &mut |w| w.line("return TOKENIZER.encode(&text);"));
         w.blank();
         FnSpec::new("decode", Vis::Pub)
             .set_doc("The text `ids` decode to.")
             .add_param({ name: "ids", type: "&List<i32>" })
             .set_return_type("String")
-            .emit(&mut w, &mut |w| w.line("return TOKENIZER.decode(ids);"));
+            .emit(&mut w, &mut |w| w.line("return TOKENIZER.decode(&ids);"));
     });
     return w.to_string();
 }

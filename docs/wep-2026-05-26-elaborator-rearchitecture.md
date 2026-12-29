@@ -84,7 +84,6 @@ the AST and the facts the walk recorded:
 | ------------------------------------------------- | ------------------------ |
 | Ownership modes, from which reify marks the moves | `ownership::body_modes`  |
 | Affine moves and dangling references              | `affine_move_check`      |
-| Writes a scoped `&mut` stores back over           | `scoped_places`          |
 | Effects and purity                                | `effect_check`           |
 | Which outer locals a closure writes               | `CaptureWritesCollector` |
 

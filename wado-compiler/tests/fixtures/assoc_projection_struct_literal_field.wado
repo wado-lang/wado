@@ -12,11 +12,11 @@ struct Wrap<A> {
     inner: A,
 }
 
-affine struct Holder<S: Src + RefMut> {
-    src: &mut S,
+struct Holder<S: Src> {
+    src: S,
 }
 
-impl<S: Src + RefMut> Holder<S> {
+impl<S: Src> Holder<S> {
     fn wrap(&mut self) -> Wrap<S::Item> {
         return Wrap { inner: self.src.get() };
     }
@@ -44,7 +44,7 @@ impl Src for Num {
 
 export fn run() with Stdout {
     let mut n = Num { n: 7 };
-    let mut h = Holder { src: &mut n };
+    let mut h = Holder { src: n };
     println(`${h.wrap().inner}`);
     println(`${annotated(&mut n).inner} ${turbofish(&mut n).inner}`);
 }

@@ -1,5 +1,4 @@
-// A mapped pack `[..Option<F>]` meets every impl a tuple does: the one for
-// `[..T]`, and the one for `&T` behind a reference.
+// A mapped pack `[..Option<F>]` meets the impls a tuple does.
 
 trait Tag with () { fn tag(&self) -> String; }
 impl Tag for i32 { fn tag(&self) -> String { return "i"; } }
@@ -21,15 +20,14 @@ impl<..T: Tag> Tag for [..T] {
 
 fn called<..F: Tag>(t: [..F]) -> String {
     let m = [for let v of t { Option::Some(v) }];
-    let r = &m;
+    let r = m;
     return `${m.tag()}${r.tag()}${Tag::tag(&m)}`;
 }
 
 fn compared<..F: Ord>(t: [..F]) -> bool {
     let m = [for let v of t { Option::Some(v) }];
     let n = [for let v of t { Option::Some(v) }];
-    let r = &m;
-    return m <= n && r == &n && m.cmp(&n) == Ordering::Equal;
+    return m <= n && m == n && m.cmp(&n) == Ordering::Equal;
 }
 
 fn inspected<..F: Inspect>(t: [..F]) -> String {

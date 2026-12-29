@@ -518,8 +518,7 @@ Some writes read the name as well:
 
 - An index assignment (`xs[0] = 1`) calls `index_assign`, which reads the value
   it indexes: a bounds check, or whatever an `impl IndexAssign` does.
-- A write through a reference (`r.x = 1`) reads the reference to find where it
-  lands.
+- A write to a name lent by `&mut` lands in the place it was lent.
 - A write to an affine value is read by its drop.
 
 <!-- {"fixture":"spec_diagnostics_unused_variables.wado"} -->
@@ -585,10 +584,9 @@ value a `break` hands such a labeled block, and for the update of a C-style
 not the last statement ends in `;`.
 
 Reading a place is not reported, since the value stays there: a variable, what a
-reference points to, what a [projection](./spec-functions.md#projections) lends,
-or a field or an element of any of them. A part of a temporary, as in
-`save_both().0;`, is lost with the temporary, so it is reported. A reference to a
-marked type is not.
+[projection](./spec-functions.md#projections) lends, or a field or an element of
+either. A part of a temporary, as in `save_both().0;`, is lost with the
+temporary, so it is reported.
 
 A generic body is judged as it is written, so a value of type `T` is not
 reported.
@@ -649,7 +647,7 @@ write counts.
 The lint is best effort and promises to find nothing, so no program is refused
 over it.
 
-Rationale: [WEP: Writable References](./wep-2026-11-27-writable-references.md).
+Rationale: [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md).
 
 ## The `unportable_import` Lint
 

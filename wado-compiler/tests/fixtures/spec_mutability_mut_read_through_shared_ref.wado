@@ -1,21 +1,20 @@
-// A `&mut T` read through a `&` is a `&T`, as `*` on a `&&mut T` is.
+// A place lent by `&` lends its parts by `&` alone.
 
 struct S {
     f: i32,
 }
 
 struct Holder {
-    r: &mut S,
+    r: S,
 }
 
 fn target(h: &Holder) -> &mut S {
-    yield h.r;   // Error: `h.r` is a `&S` here
+    yield &mut h.r;   // Error: `h` is lent by `&`
 }
 
 export fn run() {
-    let mut s = S { f: 1 };
-    target(&Holder { r: &mut s }).f = 2;
+    target(&Holder { r: S { f: 1 } }).f = 2;
 }
 
 __DATA__
-{"compile_error": ":12:5: analysis error: type mismatch: expected '&mut S', found '&S'"}
+{"compile_error": ":12:11: analysis error: cannot take &mut through immutable reference"}

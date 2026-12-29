@@ -1,5 +1,5 @@
-// A cast of a reference reaches the place it refers to, so a clause lending
-// one writes that place.
+// A cast of a lend reaches the place lent, so a clause lending one by `&mut`
+// writes that place.
 
 type Count = i32;
 
@@ -9,7 +9,7 @@ fn bump(n: &mut i32) -> i32 {
 }
 
 fn f(c: &mut Count) -> i32
-    contract bump(c as &mut i32) > 0
+    contract bump(&mut c as &mut i32) > 0
 {
     return 0;
 }
@@ -20,4 +20,4 @@ test {
 }
 
 __DATA__
-{"test": {}, "compile_error": ":12:19: analysis error: contract clause cannot mutate 'c as &mut i32', which reaches state it did not create"}
+{"test": {}, "compile_error": ":12:19: analysis error: contract clause cannot mutate '&mut c as &mut i32', which reaches state it did not create"}

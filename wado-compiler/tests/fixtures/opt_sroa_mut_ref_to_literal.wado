@@ -10,13 +10,13 @@
 
 use { println, Stdout } from "core:cli";
 
-affine struct Writer {
-    out: &mut String,
+struct Writer {
+    out: Shared<String>,
     count: i32,
 }
 
 fn put(w: &mut Writer, c: char) {
-    w.out.push(c);
+    w.out.value.push(c);
     w.count += 1;
 }
 
@@ -27,7 +27,7 @@ fn put_twice(w: &mut Writer, c: char) -> i32 {
 }
 
 #[inline("never")]
-fn fill(s: &mut String, cs: &List<char>) -> i32 {
+fn fill(s: Shared<String>, cs: &List<char>) -> i32 {
     let mut n = 0;
     for let mut i = 0; i < cs.len(); i += 1 {
         n += put_twice(&mut Writer { out: s, count: 0 }, cs[i]);
@@ -57,10 +57,10 @@ fn tally(start: i32) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut s = "";
+    let s = Shared::new("");
     let cs: List<char> = ['a', 'b', 'c'];
-    let n = fill(&mut s, &cs);
-    println(`${s} ${n} ${tally(builtin::black_box(5))}`);
+    let n = fill(s, &cs);
+    println(`${s.value} ${n} ${tally(builtin::black_box(5))}`);
 }
 
 __DATA__

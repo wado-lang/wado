@@ -1,15 +1,24 @@
-// A reference to unit has no Wasm representation (`&x` lowers transparently,
-// so `&()` is as empty as `()`). Discarding or let-binding one must not emit a
-// stack `drop` / `local.set` — there is nothing on the stack to consume.
+// A lend of a unit has no Wasm representation (`&()` is as empty as `()`).
+// Lending one, or discarding what a projection lends, must not emit a stack
+// `drop` / `local.set`: there is nothing on the stack to consume.
 
-test "discarded reference-to-unit statement" {
-    let u = ();
-    &u;
-    assert true;
+fn borrow(_u: &()) -> i32 {
+    return 1;
 }
 
-test "let-bound reference-to-unit" {
+fn same(u: &()) -> &() {
+    yield &u;
+}
+
+test "a unit lent to a call" {
     let u = ();
-    let r = &u;
-    assert true;
+    assert borrow(&u) == 1;
+    assert borrow(&()) == 1;
+}
+
+test "a lent unit discarded and kept" {
+    let u = ();
+    same(&u);
+    let r = same(&u);
+    assert borrow(&r) == 1;
 }

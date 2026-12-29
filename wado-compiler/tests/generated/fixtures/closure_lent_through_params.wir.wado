@@ -384,35 +384,37 @@ replaced_by_call(&mut |x| x): "), used: 184 }, "core:rt/core:rt/inspect_slot_val
 }
 
 fn "./closure_lent_through_params.wado/each$$Closure_3$specialized0"(xs, f) {
-    let $hfs_used_31: i32;
+    let $hfs_used_32: i32;
     let $index_2: i32;
-    let value_20: i32;
-    let $licm_$capture_0_26: ref "core:prelude/list.wado//List<i32>";
+    let $arg_1: i32;
+    let $licm_$capture_0_28: ref "core:prelude/list.wado//List<i32>";
+    let $licm_repr_31: ref Array<i32>;
     let $licm_repr_30: ref Array<i32>;
-    let $licm_repr_29: ref Array<i32>;
-    let $licm_value_28: ref "canonical//CanonicalClosure_1";
+    let $licm_value_29: ref "canonical//CanonicalClosure_1";
+    let $licm_$capture_1_27: ref "core:prelude//$Cell<fn(i32)->i32>";
     $index_2 = 0;
-    $licm_$capture_0_26 = f.$capture_0;
-    $licm_value_28 = f.$capture_1.value;
-    $licm_repr_29 = xs.repr;
-    $licm_repr_30 = $licm_$capture_0_26.repr;
-    $hfs_used_31 = $licm_$capture_0_26.used;
+    $licm_$capture_1_27 = f.$capture_1;
+    $licm_$capture_0_28 = f.$capture_0;
+    $licm_value_29 = $licm_$capture_1_27.value;
+    $licm_repr_30 = xs.repr;
+    $licm_repr_31 = $licm_$capture_0_28.repr;
+    $hfs_used_32 = $licm_$capture_0_28.used;
     b20: block {
         l21: loop {
             if $index_2 >= 2 {
-                $licm_$capture_0_26.used = $hfs_used_31;
+                $licm_$capture_0_28.used = $hfs_used_32;
                 break b20;
             }
-            value_20 = call_ref "functype/$canonical_closure_fn_1"($licm_value_28.func, $licm_value_28.env, builtin::array_get_value<i32>($licm_repr_29, $index_2));
-            if @unlikely($hfs_used_31 >= builtin::array_len($licm_repr_30)) {
+            $arg_1 = call_ref "functype/$canonical_closure_fn_1"($licm_value_29.func, $licm_value_29.env, builtin::array_get_value<i32>($licm_repr_30, $index_2));
+            if @unlikely($hfs_used_32 >= builtin::array_len($licm_repr_31)) {
                 cold_path;
-                $licm_$capture_0_26.used = $hfs_used_31;
-                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($licm_$capture_0_26);
-                $licm_repr_29 = xs.repr;
-                $licm_repr_30 = $licm_$capture_0_26.repr;
+                $licm_$capture_0_28.used = $hfs_used_32;
+                "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"($licm_$capture_0_28);
+                $licm_repr_30 = xs.repr;
+                $licm_repr_31 = $licm_$capture_0_28.repr;
             }
-            builtin::array_set<i32>($licm_repr_30, $hfs_used_31, value_20);
-            $hfs_used_31 = $hfs_used_31 + 1;
+            builtin::array_set<i32>($licm_repr_31, $hfs_used_32, $arg_1);
+            $hfs_used_32 = $hfs_used_32 + 1;
             $index_2 = $index_2 + 1;
             continue l21;
         };

@@ -1,5 +1,10 @@
-// A match-ergonomics binding is a reference into the scrutinee, and taking its
-// own address boxes it: the box holds that reference, not the payload.
+// A binding of a lent scrutinee is lent on by `&`: what it passes is the
+// payload's place, not a box around the binding.
+
+#[inline("never")]
+fn look<T>(v: &T) {
+    builtin::black_box(v);
+}
 
 struct P {
     x: i32,
@@ -7,18 +12,14 @@ struct P {
 
 export fn run() {
     let opt: Option<i32> = Some(builtin::black_box(42));
-    let ro = &opt;
-    if let Some(x) = &ro {
-        let rx = &x;
-        builtin::black_box(&rx);
+    if let Some(x) = &opt {
+        look(&x);
         assert x == 42;
     }
     let point: Option<P> = Some(P { x: builtin::black_box(7) });
-    let rp = &point;
-    match &rp {
+    match &point {
         Some(p) => {
-            let pp = &p;
-            builtin::black_box(&pp);
+            look(&p);
             assert p.x == 7;
         },
         null => unreachable(),
@@ -28,8 +29,7 @@ export fn run() {
 
 fn nested_leaf(c: &Option<Option<i32>>) -> i32 {
     if let Some(Some(v)) = &c {
-        let rv = &v;
-        builtin::black_box(&rv);
+        look(&v);
         return v;
     }
     return -1;

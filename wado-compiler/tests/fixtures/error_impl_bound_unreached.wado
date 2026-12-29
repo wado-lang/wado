@@ -1,7 +1,7 @@
 // An impl dispatch never reaches says nothing about its bound: a call
 // qualified by another trait does not reach `Named`'s block, and a
-// `&mut Shelf` iterable does not reach the block for `&Shelf`. Each reports
-// the trait as absent.
+// `&mut Shelf` iterable asks for no `IntoIterator`. Each reports the trait it
+// asks for as absent.
 
 trait Tag with () {
     fn tag(&self) -> i32;
@@ -40,7 +40,7 @@ struct Shelf<T> {
     f: fn(),
 }
 
-impl<T: Tag> IntoIterator for &Shelf<T> {
+impl<T: Tag> IntoIterator for Shelf<T> {
     type Item = i32;
     type Iter = Empty;
 
@@ -53,8 +53,7 @@ test {
     let w = Wrap { v: "s" };
     let n = Titled::name(&w);
     let mut shelf = Shelf { v: "s", f: || {} };
-    let m = &mut shelf;
-    for let x of m {}
+    for let x of &mut shelf {}
 }
 
 __DATA__
