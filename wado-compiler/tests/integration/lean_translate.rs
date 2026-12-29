@@ -125,7 +125,7 @@ fn a_write_through_a_binding_of_a_mut_scrutinee_reaches_the_scrutinee() {
     let source = format!(
         "{RENAME}
 pub fn rename(e: &mut Element) {{
-    match e {{
+    match &mut e {{
         Ref(r) => {{ r.name = 2; }},
         _::Wildcard => (),
     }}
@@ -145,7 +145,7 @@ fn a_write_through_a_binding_beside_a_wildcard_is_refused() {
 pub struct Named { pub name: i32 }
 pub variant Pair { Two([Named, i32]), Wildcard }
 pub fn rename(e: &mut Pair) {
-    match e {
+    match &mut e {
         Two([r, _]) => { r.name = 2; },
         _::Wildcard => (),
     }
@@ -171,7 +171,7 @@ fn a_write_through_a_binding_in_an_arm_that_returns_is_refused() {
     let source = format!(
         "{RENAME}
 pub fn rename(e: &mut Element) -> i32 {{
-    match e {{
+    match &mut e {{
         Ref(r) => {{ r.name = 2; return 1; }},
         _::Wildcard => (),
     }}
@@ -199,7 +199,7 @@ fn a_function_no_test_reaches_is_translated() {
 #[test]
 fn a_lent_place_comes_back_to_the_caller() {
     let source = r#"
-fn bump(n: &mut i32) { *n += 1; }
+fn bump(n: &mut i32) { n += 1; }
 pub fn twice() -> i32 {
     let mut n = 0;
     bump(&mut n);
@@ -292,19 +292,20 @@ pub fn twice() {
 }
 
 #[test]
-fn a_place_lent_and_written_by_another_argument_is_refused() {
+fn a_place_another_argument_writes_is_lent_after_the_write() {
     let source = r#"
-fn bump(v: &mut i32) -> i32 { *v += 1; return *v; }
-fn scale(v: &mut i32, x: i32) -> i32 { return *v * 10 + x; }
+fn bump(v: &mut i32) -> i32 { v += 1; return v; }
+fn scale(v: &mut i32, x: i32) -> i32 { return v * 10 + x; }
 pub fn twice() -> i32 {
     let mut v = 0;
-    #[allow(lost_write)]
     let r = scale(&mut v, bump(&mut v));
     return r;
 }
 "#;
-    let error = translate(source, &["twice"]).unwrap_err();
-    assert!(error.message.contains("lends `v`"), "{error}");
+    let lean = translate(source, &["twice"]).unwrap();
+    let bump = lean.find("← bump v").expect(&lean);
+    let scale = lean.find("← scale v").expect(&lean);
+    assert!(bump < scale, "{lean}");
 }
 
 #[test]
@@ -326,7 +327,7 @@ pub fn twice() -> i32 {
 }
 
 #[test]
-fn a_shared_place_a_later_argument_replaces_is_refused() {
+fn a_lent_place_a_later_argument_replaces_is_read_when_the_call_runs() {
     let source = r#"
 struct S { xs: List<i32>, n: i32 }
 fn replace(s: &mut S) -> i32 { s.xs = [9]; return 0; }
@@ -336,23 +337,27 @@ pub fn twice() -> i32 {
     return read(&s.xs, replace(&mut s));
 }
 "#;
-    let error = translate(source, &["twice"]).unwrap_err();
-    assert!(error.message.contains("`s.xs`"), "{error}");
+    let lean = translate(source, &["twice"]).unwrap();
+    let replace = lean.find("← replace s").expect(&lean);
+    let read = lean.find("read s.xs").expect(&lean);
+    assert!(replace < read, "{lean}");
 }
 
 #[test]
-fn a_shared_place_whose_holder_a_later_argument_replaces_is_refused() {
+fn a_lent_place_whose_holder_a_later_argument_replaces_is_read_when_the_call_runs() {
     let source = r#"
 struct S { xs: List<i32>, n: i32 }
-fn replace(s: &mut S) -> i32 { *s = S { xs: [9], n: 1 }; return 0; }
+fn replace(s: &mut S) -> i32 { s = S { xs: [9], n: 1 }; return 0; }
 fn read(xs: &List<i32>, v: i32) -> i32 { return xs.len() + v; }
 pub fn twice() -> i32 {
     let mut s = S { xs: [], n: 0 };
     return read(&s.xs, replace(&mut s));
 }
 "#;
-    let error = translate(source, &["twice"]).unwrap_err();
-    assert!(error.message.contains("`s.xs`"), "{error}");
+    let lean = translate(source, &["twice"]).unwrap();
+    let replace = lean.find("← replace s").expect(&lean);
+    let read = lean.find("read s.xs").expect(&lean);
+    assert!(replace < read, "{lean}");
 }
 
 #[test]
@@ -684,16 +689,16 @@ pub fn run(mut r: &P) -> i32 {
 }
 
 #[test]
-fn a_mutable_reference_given_another_place_is_refused() {
+fn a_lent_place_assigned_another_takes_its_value() {
     let source = r#"
 pub struct P { x: i32 }
-pub fn redirect(mut a: &mut P, b: &mut P) { a = b; a.x = 2; }
+pub fn take(a: &mut P, b: &P) { a = b; a.x = 2; }
 "#;
-    let error = translate(source, &["redirect"]).unwrap_err();
-    assert!(error.message.contains("`a`"), "{error}");
-    let through_deref = source.replace("a = b;", "*(&mut a) = b;");
-    let error = translate(&through_deref, &["redirect"]).unwrap_err();
-    assert!(error.message.contains("`a`"), "{error}");
+    let lean = translate(source, &["take"]).unwrap();
+    assert!(
+        lean.contains("  a := b\n  a := { a with x := (2 : Int32) }\n"),
+        "{lean}"
+    );
 }
 
 #[test]
@@ -790,12 +795,12 @@ fn a_tuple_pattern_of_too_many_alternatives_is_refused() {
 }
 
 #[test]
-fn a_write_before_the_reference_is_taken_is_not_after_it() {
+fn a_projection_whose_own_argument_writes_the_place_is_translated() {
     let source = r#"
 struct P { x: i32 }
 fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
-fn pick(_n: i32, p: &P) -> &P { yield p; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &pick(bump(&mut p), &p); return r.x; }
+fn pick(_n: i32, p: &P) -> &P { yield &p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return pick(bump(&mut p), &p).x; }
 "#;
     translate(source, &["run"]).unwrap();
 }
@@ -820,16 +825,18 @@ pub fn run() -> i32 {
 }
 
 #[test]
-fn a_returned_reference_a_later_argument_writes_is_refused() {
+fn a_projection_beside_an_argument_writing_its_place_is_called_after_the_write() {
     let source = r#"
 struct P { x: i32 }
-fn keep(p: &P) -> &P { yield p; }
+fn keep(p: &P) -> &P { yield &p; }
 fn bump(p: &mut P) -> i32 { p.x = 2; return 0; }
 fn read(p: &P, _ignored: i32) -> i32 { return p.x; }
 pub fn run() -> i32 { let mut p = P { x: 1 }; return read(&keep(&p), bump(&mut p)); }
 "#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`p`"), "{error}");
+    let lean = translate(source, &["run"]).unwrap();
+    let bump = lean.find("← bump p").expect(&lean);
+    let keep = lean.find("← keep p").expect(&lean);
+    assert!(bump < keep, "{lean}");
 }
 
 #[test]

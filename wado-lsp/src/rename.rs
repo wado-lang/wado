@@ -1453,7 +1453,7 @@ pub enum Hue { Red, Green }
 pub flags Perms { Read, Write }
 pub type Metres = f64;
 impl Dot { pub fn make() -> Dot { return Dot { x: 1 }; } }
-pub fn shape(s: &Shape) -> i32 { return match s { Shape::Round(n) => *n, _ => 0 }; }
+pub fn shape(s: &Shape) -> i32 { return match s { Shape::Round(n) => n, _ => 0 }; }
 pub fn hue() -> Hue { return Hue::Red; }
 pub fn perms() -> Perms { return Perms::Read | Perms::none(); }
 pub fn metres(m: Metres) -> List<Metres> { return [m, 1.0 as Metres]; }
@@ -1471,7 +1471,7 @@ pub fn blank(s: &Shape) -> bool { return s matches { ns::Shape::Blank }; }
 pub fn made() -> i32 { return Dot::make().x + ns::Dot::make().x; }
 pub fn dots(ds: [..Dot]) -> i32 { return ds.len(); }
 pub fn hue(h: Hue) -> bool { return h == ns::Hue::Green; }
-pub fn perms(p: &Perms) -> ns::Perms { return *p; }
+pub fn perms(p: &Perms) -> ns::Perms { return p; }
 pub fn metres() -> Metres { return 2.0; }
 ";
         let files = [("./a.wado", a), ("./b.wado", b)];
@@ -1552,8 +1552,8 @@ impl Dot {
     pub fn moved(&self, by: i32) -> Dot { return Dot { x: self.x + by }; }
 }
 pub fn area(s: &Shape) -> i32 {
-    if let Round(n) = s { return *n; }
-    return match s { Shape::Round(n) => *n, _::Blank => Dot::ZERO };
+    if let Round(n) = s { return n; }
+    return match s { Shape::Round(n) => n, _::Blank => Dot::ZERO };
 }
 pub fn both() -> Perms { return Perms::Read | Perms::Write; }
 ";
@@ -1573,7 +1573,7 @@ pub fn read() -> ns::Perms { return ns::Perms::Read; }
     fn every_value_binding() {
         let a = "pub global LIMIT: i32 = 3;
 pub fn pick<Item: Eq>(first: Item, other: &Item) -> Item {
-    assert first == *other;
+    assert first == other;
     return first;
 }
 pub fn walk(xs: List<i32>, opt: Option<i32>) -> i32 {
@@ -1623,7 +1623,7 @@ pub fn f<T: Area>(t: &T) -> i32 with _ {{ return t.size(); }}
 use ns from \"./a.wado\";
 struct Q {}
 impl ns::Area for Q { fn size(&self) -> i32 { return 2; } }
-fn h(q: &Q) -> i32 { return Area::size(q) + ns::Area::size(q); }
+fn h(q: &Q) -> i32 { return Area::size(&q) + ns::Area::size(&q); }
 pub fn g<T: Area, U: ns::Area>(t: &T, u: &U) -> i32 with _ { return t.size() + u.size(); }
 ";
             renames_everywhere(&[("./a.wado", &a), ("./b.wado", b)], "Area");
@@ -1792,12 +1792,12 @@ pub fn value() -> i32 {
     return f(BOUND) + twice(1);
 }
 pub fn spot(s: &Spot) -> List<Spot> {
-    let Spot { x } = *s;
-    return [Spot { x }, Spot::make(), *s as Spot];
+    let Spot { x } = s;
+    return [Spot { x }, Spot::make(), s as Spot];
 }
 pub fn form(f: Form) -> i32 { return match f { Form::Round(n) => n, _ => 0 }; }
 pub fn blank() -> Form { return Form::Blank; }
-pub fn size<T: Extent>(t: &T) -> i32 { return Extent::size(t); }
+pub fn size<T: Extent>(t: &T) -> i32 { return Extent::size(&t); }
 pub fn once() -> i32 with Clock { return beat() + Clock::tick(); }
 pub fn run() -> i32 {
     let mut fixed = Fixed { at: 1 };
@@ -2079,7 +2079,7 @@ impl geo::Ticker for Fixed { fn tick(&mut self) -> i32 { resume self.at } }
 impl geo::Area for Fixed { fn size(&self) -> i32 { return self.at + geo::LIMIT; } }
 impl geo::Area for geo::Dot { fn size(&self) -> i32 { return geo::Dot::ZERO; } }
 pub fn dot(d: &geo::Dot) -> List<geo::Dot> {
-    let geo::Dot { x } = *d;
+    let geo::Dot { x } = d;
     return [geo::Dot { x }, geo::Dot::make(), other::Dot::make()];
 }
 pub fn cell() -> geo::Cell<i32> {
@@ -2091,7 +2091,7 @@ pub fn shape(s: geo::Shape) -> i32 {
     return match s { geo::Shape::Round(n) => n, geo::Shape::Blank => geo::LIMIT };
 }
 pub fn choice() -> geo::Choice<i32> { return geo::Choice::<i32>::Nothing; }
-pub fn size<T: geo::Area>(t: &T) -> i32 { return geo::Area::size(t); }
+pub fn size<T: geo::Area>(t: &T) -> i32 { return geo::Area::size(&t); }
 pub fn once() -> i32 with Ticker { return geo::Ticker::tick(); }
 pub fn run() -> i32 {
     let mut fixed = Fixed { at: 1 };
