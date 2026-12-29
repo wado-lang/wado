@@ -237,7 +237,8 @@ section
 variable {input : Input} {data : ByteArray} {a Pi mi Q : Nat} {o : Output} {base s mx Lc w F : Nat} {pre : ByteArray}
 
 /-- What is left of a block from a point in it, as the spec reads it: it never
-runs out of fuel or goes back, and reads the same on more input. -/
+runs out of fuel or loses output, and where it succeeds, it ends no earlier
+than it started and succeeds the same on more input. -/
 structure Rem (m : Dec Unit) : Prop where
   safe : Zlib.Fuel.Safe m
   ext : Zlib.Extend.Extends m m
