@@ -27,7 +27,7 @@ use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
 use crate::elaborator::liveness::LivenessScope;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::loader::{ModuleLoader, cached_stdlib_module, stdlib_cache_key};
+use crate::loader::{ModuleLoader, cached_stdlib_module, is_bundled_wasm_asset, stdlib_cache_key};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::name::global_init_function;
@@ -233,15 +233,21 @@ fn poll_to_completion<F: Future>(fut: F) -> F::Output {
 }
 
 /// Whether a module of `ms`'s kind can be served from a snapshot: one whose
-/// parse a later compile can take again. An `EntryPoint` never
+/// parse a later compile can take again. Of the wasm assets only a bundled one
+/// is, the others being decoded per compile. An `EntryPoint` never
 /// is, and compares equal to any other whatever its filename, so the check
 /// keeps a compile's entry from matching a snapshot's synthetic one.
 pub(crate) fn is_snapshot_kind(ms: &ModuleSource) -> bool {
-    ms.keeps_parse()
-        || matches!(
-            ms,
-            ModuleSource::Core { .. } | ModuleSource::Binding { .. } | ModuleSource::Wasm { .. }
-        )
+    match ms {
+        ModuleSource::Core { .. } | ModuleSource::Binding { .. } => true,
+        ModuleSource::Wasm { path, .. } => is_bundled_wasm_asset(path),
+        ModuleSource::Dependency { .. }
+        | ModuleSource::Redirected { .. }
+        | ModuleSource::EntryPoint { .. }
+        | ModuleSource::Local { .. }
+        | ModuleSource::Remote { .. }
+        | ModuleSource::Effect(_) => ms.keeps_parse(),
+    }
 }
 
 /// The modules `snap` serves: the subset of `snap.tir_modules` of a

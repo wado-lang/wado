@@ -573,6 +573,9 @@ pub struct Analyzer<'a, H: CompilerHost> {
     ambiguous_names: hashmap::IndexMap<(ModuleSource, String), Vec<String>>,
     /// The name each package's `export use` publishes an adopted type under.
     adopted_names: hashmap::IndexMap<(PackageId, AstId), String>,
+    /// The modules a snapshot serves, whose build made every check that reads
+    /// one module alone. Empty when no snapshot seeds the compile.
+    served: hashmap::IndexSet<ModuleSource>,
 }
 
 impl<'a, H: CompilerHost> Analyzer<'a, H> {
@@ -587,7 +590,16 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             interner: Rc::new(RefCell::new(ModuleSourceInterner::new())),
             ambiguous_names: hashmap::IndexMap::default(),
             adopted_names: hashmap::IndexMap::default(),
+            served: hashmap::IndexSet::default(),
         }
+    }
+
+    /// Leave the checks of the modules in `served` to the snapshot serving
+    /// them.
+    #[must_use]
+    pub fn with_served(mut self, served: hashmap::IndexSet<ModuleSource>) -> Self {
+        self.served = served;
+        self
     }
 
     /// Seed the analyzer with the loader's interner so import-site
@@ -1052,13 +1064,18 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             self.process_reexports(module, source, modules);
         }
 
+        let judged: Vec<(&ModuleSource, &Module)> = modules
+            .iter()
+            .filter(|(source, _)| !self.served.contains(*source))
+            .collect();
+
         // `is_prelude_type` resolves re-exports from core:prelude, so this
         // follows the re-export pass.
-        for (source, module) in modules {
+        for &(source, module) in &judged {
             self.check_prelude_collisions(module, source);
         }
 
-        for (source, module) in modules {
+        for &(source, module) in &judged {
             self.check_function_declarations(module, source);
             if !takes_names_from_elsewhere(source) {
                 for (name, span) in undeclarable_named_declarations(module) {
@@ -1069,7 +1086,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             }
         }
 
-        for (source, module) in modules {
+        for (source, module) in judged {
             self.check_attributes(module, source);
             self.check_import_attributes(module, source);
         }

@@ -1771,6 +1771,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 Some(entry_module_source),
                 &invocations,
                 &resolutions,
+                &served,
             )
         };
 
@@ -1853,7 +1854,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let _ = logger.error_in(&module_source, violation);
         }
 
-        for (module_source, violation) in signature_reach::violations(modules, &resolutions) {
+        let judged = modules
+            .iter()
+            .filter(|(source, _)| !served.contains(*source));
+        for (module_source, violation) in signature_reach::violations(judged, &resolutions) {
             let _ = logger.error_in(&module_source, violation);
         }
 

@@ -782,13 +782,15 @@ impl TraitEnv {
     /// resolution begins, and check the orphan rule on local impl blocks. Every
     /// receiver-type and trait-name reference in an `impl` header is resolved
     /// from the module that wrote it, so two modules' same-named traits produce
-    /// distinct [`DefId`]s.
+    /// distinct [`DefId`]s. The bounds of the modules in `served` were checked
+    /// by the build of the snapshot serving them.
     pub(super) fn build(
         modules: &IndexMap<ModuleSource, Module>,
         interner: &mut ModuleSourceInterner,
         entry_module: Option<&ModuleSource>,
         invocations: &InvocationIndex,
         resolutions: &Resolutions,
+        served: &IndexSet<ModuleSource>,
     ) -> (Arc<Self>, Vec<(ModuleSource, TypeError)>) {
         let mut module_namespace_imports: IndexMap<ModuleSource, NamespaceImports> =
             IndexMap::default();
@@ -982,7 +984,10 @@ impl TraitEnv {
         let variadic_targets = check_variadic_impl_targets(&impl_headers);
         let (supertrait_closures, cycles) =
             build_supertrait_closures(defs, &trait_decl_headers, &resolve_trait);
-        let unnamed_traits = check_bounds_name_traits(modules, &resolve_trait);
+        let judged = modules
+            .iter()
+            .filter(|(source, _)| !served.contains(*source));
+        let unnamed_traits = check_bounds_name_traits(judged, &resolve_trait);
 
         let env = Arc::new(Self {
             by_receiver: index_by_receiver(&impl_index, &impl_headers, defs),
@@ -1760,8 +1765,8 @@ type ResolveWritten<'a> =
 
 /// Every written bound that reaches no trait declaration, at the bound. One
 /// walk answers for every position a bound can be written in.
-fn check_bounds_name_traits(
-    modules: &IndexMap<ModuleSource, Module>,
+fn check_bounds_name_traits<'m>(
+    modules: impl Iterator<Item = (&'m ModuleSource, &'m Module)>,
     resolve: ResolveTrait<'_>,
 ) -> Vec<(ModuleSource, TypeError)> {
     struct Bounds<'a> {

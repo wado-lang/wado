@@ -520,14 +520,16 @@ impl Semantics {
     /// same routing, so a shadowed entry no query returns is left out, and a
     /// node several walks reached appears once, with the first walk's value.
     fn iter_live<V>(&self, fact: Fact<V>) -> impl Iterator<Item = (AstId, &V)> {
-        self.iter_live_at(fact, |_| true)
+        self.iter_live_at(fact, |_| true, |_| true)
     }
 
-    /// [`Self::iter_live`] over the nodes `at` holds of, asked before the
-    /// routing, which costs more.
+    /// [`Self::iter_live`] over the nodes `at` holds of, recorded by the
+    /// modules `by` holds of: both are asked before the routing, which costs
+    /// more.
     fn iter_live_at<V>(
         &self,
         fact: Fact<V>,
+        by: impl Fn(&ModuleSource) -> bool,
         at: impl Fn(AstId) -> bool,
     ) -> impl Iterator<Item = (AstId, &V)> {
         let at = Rc::new(at);
@@ -535,8 +537,9 @@ impl Semantics {
         self.state
             .as_ref()
             .into_iter()
-            .flat_map(|state| state.module_semantics.values().enumerate())
-            .flat_map(move |(home, sem)| {
+            .flat_map(|state| state.module_semantics.iter().enumerate())
+            .filter(move |(_, (source, _))| by(source))
+            .flat_map(move |(home, (_, sem))| {
                 let home = position(home);
                 let at = Rc::clone(&at);
                 fact.entries(sem).filter(move |(id, _)| {
@@ -603,8 +606,12 @@ impl Semantics {
         &self,
         modules: &IndexSet<ModuleSource>,
     ) -> impl Iterator<Item = (AstId, AstId)> {
+        // A snapshot was built before the program, so what it serves recorded
+        // nothing of a module it does not.
+        let any_served = modules.iter().any(|m| self.snapshot_modules.contains(m));
+        let by = move |home: &ModuleSource| any_served || !self.snapshot_modules.contains(home);
         let written = |id| self.module_of_id(id).is_some_and(|m| modules.contains(m));
-        self.iter_live_at(ModuleSemantics::REFERENCES, written)
+        self.iter_live_at(ModuleSemantics::REFERENCES, by, written)
             .map(|(use_id, def_id)| (use_id, *def_id))
     }
 
@@ -1911,12 +1918,19 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         }
         dependencies.or_else(|| get_or_init_snapshot(coverage, profile).filter(parsed_alike))
     };
+    let snapshot_modules = snapshot.as_deref().map_or_else(IndexSet::default, |snap| {
+        snapshot_sources(snap)
+            .into_iter()
+            .filter(|source| load_result.modules.contains_key(source))
+            .collect()
+    });
 
     let (symbols, analyze_ok) = {
         let _span = logger.span("analyze");
         let mut analyzer = Analyzer::new(logger)
             .with_invocations(load_result.invocations.clone())
-            .with_interner(interner.clone());
+            .with_interner(interner.clone())
+            .with_served(snapshot_modules.clone());
         // Bail is converted to `analyze_ok = false`; we still consume the
         // analyzer so partial symbol entries (whatever was recorded before
         // the bail) survive into the returned Semantics.
@@ -2050,12 +2064,6 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         .adopted_by(&load_result.entry_module_source)
         .map(|(def, name)| (def, name.to_string()))
         .collect();
-    let snapshot_modules = snapshot.as_deref().map_or_else(IndexSet::default, |snap| {
-        snapshot_sources(snap)
-            .into_iter()
-            .filter(|source| load_result.modules.contains_key(source))
-            .collect()
-    });
     let checked = snapshot
         .as_deref()
         .map(|snap| Rc::clone(&snap.checked))
