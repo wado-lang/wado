@@ -160,8 +160,9 @@ fn returned_value(body: TirBlock) -> TirExpr {
 /// `$initialize_module`, in dependency order. Must run before `boxing`, which
 /// puts the extracted code's address-taken locals in cells; the top-level
 /// aggregator calling each
-/// `$initialize_module` is built later by [`build_initialize_modules`].
-pub fn extract(flat: &mut FlatPackage) {
+/// `$initialize_module` is built later by [`build_initialize_modules`], which
+/// takes the [`MemberInits`] this returns.
+pub fn extract(flat: &mut FlatPackage) -> MemberInits {
     // Reify classified these, and nothing since could have changed the answer:
     // the typed IR folds no constant, and turns no literal into code.
     {
@@ -219,7 +220,7 @@ pub fn extract(flat: &mut FlatPackage) {
         );
     }
     if inits.is_empty() {
-        return;
+        return MemberInits::default();
     }
 
     let sites: Vec<InitSite> = inits
@@ -240,6 +241,7 @@ pub fn extract(flat: &mut FlatPackage) {
     let Ok((order, modules)) = init_order(&sites, &refs) else {
         unreachable!("check_init_order found no cycle among every initializer");
     };
+    let member_inits = member_inits(flat, &sites, &refs);
 
     let mut by_module: IndexMap<ModuleSource, Vec<LazyInit>> =
         modules.into_iter().map(|ms| (ms, Vec::new())).collect();
@@ -256,6 +258,41 @@ pub fn extract(flat: &mut FlatPackage) {
         let init_func = build_module_init_function(module_source, sorted_inits, span);
         flat.functions.push(Rc::new(RefCell::new(init_func)));
     }
+    member_inits
+}
+
+/// The modules whose initializers the tests of each member need, in a compile
+/// that exports the tests of several. A member's tests run no initializer that
+/// only another's reach, so one that traps fails no more than it does where
+/// each member compiles alone.
+type MemberInits = IndexMap<ModuleSource, IndexSet<ModuleSource>>;
+
+/// Read before closure lifting, which hides what a closure's body reads.
+fn member_inits(
+    flat: &FlatPackage,
+    sites: &[InitSite],
+    refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
+) -> MemberInits {
+    let modules_of = |callee: &FunctionId| {
+        let globals = refs_by_function.get(callee).into_iter().flatten();
+        globals.map(|(module_source, _)| module_source)
+    };
+    let mut members = MemberInits::default();
+    for (adapter, member) in &flat.member_adapters {
+        let adapter = FunctionId::from_module_source(&flat.entry_module_source, adapter);
+        let inits = members.entry(member.clone()).or_default();
+        let mut pending: Vec<&ModuleSource> = modules_of(&adapter).collect();
+        while let Some(module_source) = pending.pop() {
+            if !inits.insert(module_source.clone()) {
+                continue;
+            }
+            for site in sites.iter().filter(|s| s.module_source == *module_source) {
+                pending.extend(site.refs.globals.iter().map(|(needed, _)| needed));
+                pending.extend(site.refs.callees.iter().flat_map(modules_of));
+            }
+        }
+    }
+    members
 }
 
 /// The order to run `sites` in, and the order of their modules; or, where a
@@ -677,10 +714,12 @@ fn module_order(
     }
 }
 
-/// Build the top-level aggregator calling every module's
-/// `$initialize_module`, in the order [`extract`] pushed them, which is their
-/// dependency order. Must run after [`extract`] has created them.
-pub fn build_initialize_modules(flat: &mut FlatPackage) {
+/// Have each export first run the initializers it needs, through an aggregator
+/// calling modules' `$initialize_module` in the order [`extract`] pushed them,
+/// which is their dependency order. The entry's aggregator calls every module's;
+/// each member's in `member_inits` calls those of the modules listed there.
+/// Must run after [`extract`] has created them.
+pub fn build_initialize_modules(flat: &mut FlatPackage, member_inits: &MemberInits) {
     let entry_source = flat.entry_module_source.clone();
 
     let mut modules_with_init: Vec<ModuleSource> = Vec::new();
@@ -716,6 +755,57 @@ pub fn build_initialize_modules(flat: &mut FlatPackage) {
         span,
     });
 
+    let every: IndexSet<ModuleSource> = modules_with_init.iter().cloned().collect();
+    let aggregators = member_inits.iter().chain([(&entry_source, &every)]);
+    for (holder, needed) in aggregators {
+        let called = modules_with_init.iter().filter(|m| needed.contains(*m));
+        let aggregator = build_aggregator(holder, called, &entry_source, span);
+        flat.functions.push(Rc::new(RefCell::new(aggregator)));
+    }
+
+    for func_rc in &flat.functions {
+        let mut func = func_rc.borrow_mut();
+        if func.module_source != entry_source || !func.is_export {
+            continue;
+        }
+        let holder = flat.member_adapters.get(&func.name);
+        let holder = holder.unwrap_or(&entry_source).clone();
+        if let Some(ref mut body) = func.body {
+            body.stmts
+                .insert(0, call_init(holder, MODULES_INIT_FUNCTION, span));
+        }
+    }
+}
+
+/// A call of `module_source`'s `init`, which takes and returns nothing.
+fn call_init(module_source: ModuleSource, init: &str, span: Span) -> TirStmt {
+    let call = TirExpr::new(
+        TirExprKind::Call {
+            func: Box::new(FunctionRef {
+                module_source,
+                name: init.to_string(),
+                template: None,
+                monomorph_info: None,
+                method_info: None,
+            }),
+            type_args: Vec::new(),
+            args: CallArgs::free(Vec::new()),
+        },
+        TypeTable::UNIT,
+        span,
+    );
+    TirStmt::new(TirStmtKind::Expr(call), span)
+}
+
+/// `holder`'s `$initialize_modules`: the initializers of `modules`, unless an
+/// aggregator has run since the program started, by the flag `entry_source`
+/// holds.
+fn build_aggregator<'a>(
+    holder: &ModuleSource,
+    modules: impl Iterator<Item = &'a ModuleSource>,
+    entry_source: &ModuleSource,
+    span: Span,
+) -> TirFunction {
     let mut init_stmts: Vec<TirStmt> = Vec::new();
 
     let flag_check = TirExpr::new(
@@ -747,23 +837,8 @@ pub fn build_initialize_modules(flat: &mut FlatPackage) {
     // one-shot init calls from its cost estimate.
     init_stmts.push(cold_path_stmt(span));
 
-    for module_source in &modules_with_init {
-        let call = TirExpr::new(
-            TirExprKind::Call {
-                func: Box::new(FunctionRef {
-                    module_source: module_source.clone(),
-                    name: MODULE_INIT_FUNCTION.to_string(),
-                    template: None,
-                    monomorph_info: None,
-                    method_info: None,
-                }),
-                type_args: Vec::new(),
-                args: CallArgs::free(Vec::new()),
-            },
-            TypeTable::UNIT,
-            span,
-        );
-        init_stmts.push(TirStmt::new(TirStmtKind::Expr(call), span));
+    for module_source in modules {
+        init_stmts.push(call_init(module_source.clone(), MODULE_INIT_FUNCTION, span));
     }
 
     let initialized = TirExpr::new(TirExprKind::BoolLiteral(true), TypeTable::BOOL, span);
@@ -779,43 +854,12 @@ pub fn build_initialize_modules(flat: &mut FlatPackage) {
         span,
     };
 
-    let init_modules_func = TirFunction::synthesized(
-        entry_source.clone(),
+    TirFunction::synthesized(
+        holder.clone(),
         MODULES_INIT_FUNCTION.to_string(),
         TypeTable::UNIT,
         init_body,
         LocalFrame::default(),
         span,
-    );
-    flat.functions
-        .push(Rc::new(RefCell::new(init_modules_func)));
-
-    let init_call = TirExpr::new(
-        TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: entry_source.clone(),
-                name: MODULES_INIT_FUNCTION.to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
-            type_args: Vec::new(),
-            args: CallArgs::free(Vec::new()),
-        },
-        TypeTable::UNIT,
-        span,
-    );
-    let init_call_stmt = TirStmt::new(TirStmtKind::Expr(init_call), span);
-
-    for func_rc in &flat.functions {
-        let mut func = func_rc.borrow_mut();
-        if func.module_source != entry_source {
-            continue;
-        }
-        if func.is_export
-            && let Some(ref mut body) = func.body
-        {
-            body.stmts.insert(0, init_call_stmt.clone());
-        }
-    }
+    )
 }

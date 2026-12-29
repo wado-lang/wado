@@ -106,6 +106,9 @@ pub struct FlatPackage {
 
     /// Maps world export name → adapter function name.
     pub export_binding_names: IndexMap<String, String>,
+    /// The module whose test each adapter runs, where a compile exports the
+    /// tests of several. Empty in any other compile.
+    pub member_adapters: IndexMap<String, ModuleSource>,
 
     /// Component Model structure plan.
     pub component_plan: ComponentPlan,

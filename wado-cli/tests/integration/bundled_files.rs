@@ -88,6 +88,25 @@ fn a_file_that_does_not_compile_fails_alone() {
 }
 
 #[test]
+fn a_global_that_traps_fails_only_the_file_that_declares_it() {
+    let dir = package(&[
+        ("a_test.wado", "assert next(1) == 2;"),
+        ("b_test.wado", "assert BAD == 0;"),
+    ]);
+    let path = dir.path().join("b_test.wado");
+    let mut declaring = fs::read_to_string(&path).unwrap();
+    declaring.push_str("\nglobal BAD: i32 = 1 / next(-1);\n");
+    fs::write(&path, declaring).unwrap();
+    // Longer than the declaration, so the two still compile together.
+    let long = format!("{LIB}\n{}", LIB.replace("fn ", "fn other_"));
+    fs::write(dir.path().join("lib.wado"), long).unwrap();
+    let text = run(dir.path(), false);
+    assert!(text.contains("1 passed, 1 failed"), "{text}");
+    let again = run(dir.path(), false);
+    assert!(has_line(&again, "Cached ./a_test.wado"), "{again}");
+}
+
+#[test]
 fn an_edit_reruns_the_files_that_read_it() {
     let dir = package(&[
         ("a_test.wado", "assert next(1) == 2;"),
