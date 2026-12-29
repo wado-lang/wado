@@ -1795,8 +1795,8 @@ impl FunctionTranslator<'_, '_> {
                 index: tir_local, ..
             } = &arena.exprs[re].kind
             && let Some(splits) = self.multi_value_split_locals.get(tir_local)
-            && let Some((local, ty)) = splits.get(field_index)
         {
+            let (local, ty) = &splits[field_index];
             return (local_get(*local, ty), ty.clone());
         }
         // A stackless field leaves nothing on the stack, so the
@@ -1810,15 +1810,7 @@ impl FunctionTranslator<'_, '_> {
             );
         }
         let recv = self.translate_operand(receiver);
-        let wir_type = self
-            .ctx
-            .type_id_to_wir_type(self.type_table, self.operand_type_id(receiver));
-        let WirType::Ref { type_id, .. } = wir_type else {
-            panic!(
-                "[WIR] FieldAccess receiver expected Ref WirType, got {wir_type:?} (field={field_index}, type_id={:?})",
-                self.operand_type_id(receiver)
-            );
-        };
+        let type_id = self.ref_type_id(self.operand_type_id(receiver));
         self.nir_field_get(type_id, *field_index, recv)
     }
 
@@ -3252,15 +3244,7 @@ impl FunctionTranslator<'_, '_> {
                     } => {
                         let receiver = *receiver;
                         let recv = self.translate_operand(receiver);
-                        let wir_type = self
-                            .ctx
-                            .type_id_to_wir_type(self.type_table, self.operand_type_id(receiver));
-                        let WirType::Ref { type_id, .. } = wir_type else {
-                            panic!(
-                                "[WIR] FieldAccess assignment expected Ref receiver, got {wir_type:?} (field={field_index}, type_id={:?})",
-                                self.operand_type_id(receiver)
-                            );
-                        };
+                        let type_id = self.ref_type_id(self.operand_type_id(receiver));
                         let target_type = arena.exprs[target].type_id;
                         let field = self.ctx.nir_field(&type_id, *field_index);
                         let slot_ty = self.struct_field_wir_type(&type_id, field);
