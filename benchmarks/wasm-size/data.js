@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798526463254,
+  "lastUpdate": 1798527567064,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105481,6 +105481,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/3f5b7c6d6e20882a08fb1e56a314807e048366b3"
         },
         "date": 1798526462063,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d312467a70c95ce6deb7c996c5dcf479a62140f",
+          "message": "Merge pull request #3377 from wado-lang/gfx/hopeful-tesla-rsmfod\n\nfix(ci): make the release PR mergeable at any time, up from 15% of it",
+          "timestamp": "2026-12-29T15:23:40+09:00",
+          "tree_id": "f84ad8e47d2c474f4e8c15c17f6acfe160bc264f",
+          "url": "https://github.com/wado-lang/wado/commit/2d312467a70c95ce6deb7c996c5dcf479a62140f"
+        },
+        "date": 1798527566022,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
