@@ -1361,7 +1361,9 @@ internal struct AtnQuery {
 
 impl AtnQuery {
     internal fn whole(met: List<i32>, own: List<i32>) -> AtnQuery {
-        return AtnQuery { preds: AtnPreds { met, own, failed: [] } };
+        return AtnQuery {
+            preds: AtnPreds { met, own, failed: [] },
+        };
     }
 
     fn next(
@@ -1747,7 +1749,8 @@ impl RealStacks {
         let s = self.nodes.start[stack];
         for let mut e = s; e < s + self.nodes.len[stack]; e += 1 {
             let edge = self.nodes.keys[e];
-            if edge.ret() == CTX_ANY_CALLER_RETURN || self.returns_below(edge.parent(), caller, &mut below, &mut stays) {
+            if edge.ret() == CTX_ANY_CALLER_RETURN
+                || self.returns_below(edge.parent(), caller, &mut below, &mut stays) {
                 below.push(stack);
                 return true;
             }
