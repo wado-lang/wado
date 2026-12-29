@@ -7,7 +7,8 @@ use { HashMap } from "core:collections";
 /// that reads `+++ b/x` is a line of the file, not a header. A hunk ends with
 /// the last line its header counts.
 pub variant DiffLine {
-    /// `diff --git …`, which starts a file's part.
+    /// `diff --git …`, which starts a file's part. The command line `diff -r`
+    /// puts there is [`Other`](DiffLine::Other).
     Start,
     /// `+++ b/<path>`: the path of the file the part's hunks change.
     File(String),

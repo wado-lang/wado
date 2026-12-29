@@ -4,7 +4,7 @@
 //! Writing is the easy direction, so it is where the format is stated. Each
 //! line is written beside the `DiffLine` it is, and the package has to find
 //! that again from the text alone. The facts are those `git diff`,
-//! `git format-patch` and `diff -u` show.
+//! `git format-patch`, `diff -u` and `diff -ru` show.
 
 use { AddedLines, diff_files, diff_lines, DiffLine, HunkRanges, old_ranges } from "../src/lib.wado";
 use { Choices, exhaustive, random } from "./choices.wado";
@@ -52,6 +52,15 @@ enum Writer {
     GitMail,
     /// `diff -u`, which starts a file with no line of its own.
     Diff,
+    /// `diff -ru`, which starts a file with the command that compares it. A file
+    /// on one side alone is named in a line, not shown.
+    DiffTree,
+}
+
+impl Writer {
+    fn is_git(&self) -> bool {
+        return *self != Writer::Diff && *self != Writer::DiffTree;
+    }
 }
 
 struct Change {
@@ -95,10 +104,10 @@ impl Hunk {
 /// space, and `diff` quotes such a name and puts the time after every one.
 fn header(writer: Writer, name: &String) -> String {
     let spaced = name.contains(" ");
-    return if writer == Writer::Diff {
-        `${quoted(name, spaced)}\t2026-12-28 11:07:22.695521212 +0900`;
-    } else {
+    return if writer.is_git() {
         `${quoted(name, false)}${if spaced { "\t" } else { "" }}`;
+    } else {
+        `${quoted(name, spaced)}\t2026-12-28 11:07:22.695521212 +0900`;
     };
 }
 
@@ -163,16 +172,24 @@ fn written(change: &Change) -> List<[String, DiffLine]> {
     let [a, b] = if change.writer == Writer::GitMnemonic { ["i/", "w/"] } else { ["a/", "b/"] };
     let mut out: List<[String, DiffLine]> = [];
     for let part of change.parts {
-        if change.writer != Writer::Diff {
-            let [old, new] = [`${a}${part.path}`, `${b}${part.path}`];
+        let [mut old, mut new] = [`${a}${part.path}`, `${b}${part.path}`];
+        if change.writer.is_git() {
             out.push([`diff --git ${quoted(&old, false)} ${quoted(&new, false)}`, DiffLine::Start]);
             out.push(["index 587be6b..975fbec 100644", DiffLine::Other]);
         }
         if part.hunks.is_empty() {
             continue;
         }
-        let old = if part.fate == Fate::Created { "/dev/null" } else { `${a}${part.path}` };
-        let new = if part.fate == Fate::Deleted { "/dev/null" } else { `${b}${part.path}` };
+        if change.writer == Writer::DiffTree {
+            let spaced = part.path.contains(" ");
+            out.push([`diff -ru ${quoted(&old, spaced)} ${quoted(&new, spaced)}`, DiffLine::Other]);
+        }
+        match part.fate {
+            _::Created => old = "/dev/null",
+            _::Deleted => new = "/dev/null",
+            _::Changed => {
+            },
+        }
         out.push([`--- ${header(change.writer, &old)}`, DiffLine::Other]);
         out.push([
             `+++ ${header(change.writer, &new)}`, match part.fate {
@@ -250,7 +267,7 @@ global PATHS: List<String> = [
     "f", "a b", "b/f", "café", "a \"b\"", "back\\slash", "\u{1}\u{7}\u{8}\t\n\u{B}\u{C}\r\u{7F}",
 ];
 
-global WRITERS: List<Writer> = [Writer::Git, Writer::GitMnemonic, Writer::GitMail, Writer::Diff];
+global WRITERS: List<Writer> = [Writer::Git, Writer::GitMnemonic, Writer::GitMail, Writer::Diff, Writer::DiffTree];
 
 struct Size {
     parts: i32,
@@ -281,7 +298,11 @@ fn any_change(c: &mut Choices, size: Size) -> Change {
     let mut parts: List<Part> = [];
     let start = c.pick(PATHS.len());
     for let i of 0..=c.pick(size.parts) {
-        let fate = c.of(&[Fate::Changed, Fate::Created, Fate::Deleted]);
+        let fate = if writer == Writer::DiffTree {
+            Fate::Changed;
+        } else {
+            c.of(&[Fate::Changed, Fate::Created, Fate::Deleted]);
+        };
         let mut hunks: List<Hunk> = [];
         let mut at = [1, 1];
         let count = if fate == Fate::Changed { c.pick(size.hunks + 1) } else { 1 };
