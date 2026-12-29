@@ -170,8 +170,13 @@ structure Base (st : St) (data : ByteArray) (a Q : Nat) : Prop where
   hc : st.codes = codesAt Q
   hm : st.«$moved» = false
   he : st.«end» = Int32.ofNat (data.size - a)
-  hl : ∃ la, st.lens = { repr := la, used := Int32.ofNat 320 } ∧ la.size = 320
-  hw : ∃ wa, st.work = { repr := wa, used := Int32.ofNat 288 } ∧ wa.size = 288
+  ha : Arrs st
+
+/-- `Base` reads only the fields it names. -/
+theorem Base.of {st st' : St} {data : ByteArray} {a Q : Nat} (hB : Base st data a Q) (hc : st'.codes = st.codes)
+    (hm : st'.«$moved» = st.«$moved») (he : st'.«end» = st.«end») (hl : st'.lens = st.lens)
+    (hw : st'.work = st.work) : Base st' data a Q :=
+  ⟨hc.trans hB.hc, hm.trans hB.hm, he.trans hB.he, ⟨by rw [hl]; exact hB.ha.hl, by rw [hw]; exact hB.ha.hw⟩⟩
 
 /-- Where the loop runs: the piece of the input's `data` from byte `a` at `Pi`
 in a block of `mi` bytes, the table block at `Q`, and the output `o`, with room
@@ -434,40 +439,44 @@ def afterB (lb : Bool) : Dec Unit := if lb then pure () else Zlib.Resume.rest
 theorem after_afterB {fin : Nat} (h : fin < 2) : Zlib.Resume.after fin = afterB (Int32.ofNat fin != 0) := by
   rcases (show fin = 0 ∨ fin = 1 by omega) with rfl | rfl <;> rfl
 
-/-- How the spec goes on from a stop with the block `blk` in hand, `lb` its
-`BFINAL`: from the next block's header, through the `r` bytes left of a stored
-block, or through a compressed block by tables `lt` and `dt` whose offsets and
-root widths `st`'s fields hold, and whose words `mem` holds in the table block
-at `Q`. -/
-def Cont (st : St) (Q : Nat) (mem : Mem) : OB → Bool → Dec Unit → Prop
+/-- How the spec goes on from a stop at `pos` with `b` bits held and the block
+`blk` in hand, `lb` its `BFINAL`: from the next block's header; through the `r`
+bytes left of a stored block, from a byte boundary with no bits held; or
+through a compressed block by tables `lt` and `dt` whose offsets and root
+widths `st`'s fields hold, whose words `mem` holds in the table block at `Q`,
+and which are the fixed tables where `st` says so. -/
+def Cont (st : St) (Q : Nat) (mem : Mem) (pos b : Nat) : OB → Bool → Dec Unit → Prop
   | .None, _, k => k = Zlib.Resume.rest
-  | .Stored len, lb, k => ∃ r, len = Int32.ofNat r ∧ r < 2 ^ 16 ∧ k = (Zlib.Extend.copy r >>= fun _ => afterB lb)
+  | .Stored len, lb, k => ∃ r, len = Int32.ofNat r ∧ r < 2 ^ 16 ∧ pos % 8 = 0 ∧ b = 0 ∧
+      k = (Zlib.Extend.copy r >>= fun _ => afterB lb)
   | .Coded, lb, k => ∃ lt dt : Tab, TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa ∧
-      DistOk dt.R0 dt.la dt.lo dt.n dt.wa ∧ st.lencode_off = Int32.ofNat lt.ts ∧ st.lenbits = Int32.ofNat lt.root ∧
-      st.distcode_off = Int32.ofNat dt.ts ∧ st.distbits = Int32.ofNat dt.droot ∧
+      DistOk dt.R0 dt.la dt.lo dt.n dt.wa ∧ lt.ts = 0 ∧ dt.ts ≤ 852 ∧ st.lencode_off = Int32.ofNat lt.ts ∧
+      st.lenbits = Int32.ofNat lt.root ∧ st.distcode_off = Int32.ofNat dt.ts ∧ st.distbits = Int32.ofNat dt.droot ∧
       Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem ∧
+      (st.fixed = true → ∀ m, Words Q (lt.words 1) m → Words Q dt.dwords m → FixedTabs st st Q m) ∧
       k = (Zlib.Resume.codesRest lt.huff dt.huff >>= fun _ => afterB lb)
 
 /-- The tables read no cell. -/
-theorem Cont.recells {st : St} {Q : Nat} {mem : Mem} {blk : OB} {lb : Bool} {k : Dec Unit} (c : Array Int)
-    (h : Cont st Q mem blk lb k) : Cont st Q { mem with cells := c } blk lb k := by
+theorem Cont.recells {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
+    (c : Array Int) (h : Cont st Q mem pos b blk lb k) : Cont st Q { mem with cells := c } pos b blk lb k := by
   cases blk <;> exact h
 
-/-- Where a stop on short input leaves the stream: its state `st` holds the
-bits from `pos`, the output is `out`, and on the input followed by any more,
-`run0` ends as the spec's run from `pos` that `blk` and `lb` say (`Cont`)
-does. -/
+/-- Where a stop on short input leaves the stream: its state `st`, as `Base`
+says and with the fixed tables where it says so, holds the bits from `pos`,
+the output is `out`, and on the input followed by any more, `run0` ends as the
+spec's run from `pos` that `blk` and `lb` say (`Cont`) does. -/
 def Stop (data : ByteArray) (a w : Nat) (run0 : Run) (Q : Nat) (st : St) (blk : OB) (lb : Bool)
     (out : ByteArray) (mem : Mem) : Prop :=
-  ∃ pos b k, st = seekIn st data a pos b ∧ FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
-    Cont st Q mem blk lb k ∧ ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
+  ∃ pos b k, st = seekIn st data a pos b ∧ Base st data a Q ∧ (st.fixed = true → FixedTabs st st Q mem) ∧
+    FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ Cont st Q mem pos b blk lb k ∧
+    ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
 
 /-- A stop reads no cell. -/
 theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
     {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
     Stop data a w run0 Q st blk lb out { mem with cells := c } :=
-  let ⟨pos, b, k, h1, h2, h3, h4, hk, h5⟩ := h
-  ⟨pos, b, k, h1, h2, h3, h4, hk.recells c, h5⟩
+  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
+  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
 
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
 still the state's, at a `Stop` where the input ran out; or at the byte boundary
@@ -512,8 +521,15 @@ theorem done_err {data : ByteArray} {a Pi mi Q : Nat} {z : IS} {o : Output} {bas
 theorem stop_header {data : ByteArray} {a w pos b Q : Nat} {run0 : Run} {out : ByteArray} {st : St}
     {lb : Bool} {mem : Mem} (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8)
     (h0 : ∀ more, run0 more = Zlib.Resume.rest ⟨data ++ more, w⟩ ⟨pos, out⟩)
-    (hst : st = seekIn st data a pos b) : Stop data a w run0 Q st .None lb out mem :=
-  ⟨pos, b, _, hst, hf, hlo, hb, rfl, h0⟩
+    (hst : st = seekIn st data a pos b) (hB : Base st data a Q) (hT : st.fixed = true → FixedTabs st st Q mem) :
+    Stop data a w run0 Q st .None lb out mem :=
+  ⟨pos, b, _, hst, hB, hT, hf, hlo, hb, rfl, h0⟩
+
+/-- The fixed tables are where they were, whatever bits are held. -/
+theorem fixedTabs_seekIn {st : St} {Q : Nat} {mem : Mem} (data : ByteArray) (a p b : Nat)
+    (h : FixedTabs st st Q mem) : FixedTabs (seekIn st data a p b) (seekIn st data a p b) Q mem :=
+  let ⟨la0, wa0, wr, h1, h2, h3, h4⟩ := h
+  ⟨la0, wa0, wr, h1, h2, congrArg (seekIn · data a p b) h3, h4⟩
 
 /-- A block's header the input holds: `rest` goes on with the block. -/
 theorem rest_at {data : ByteArray} {w pos : Nat} {out : ByteArray} (more : ByteArray) (hp : pos + 3 ≤ data.size * 8) :
@@ -610,7 +626,7 @@ theorem codes_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
         (fun m => Piece data a Pi m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) bytes out)
       (Next data a Pi mi Q z o base s mx w pre E R run0 (f + 1)) := by
   have hB : Base (setTabs st la wr lb dO db) data a Q :=
-    ⟨hB0.hc, hB0.hm, hB0.he, ⟨la, rfl, hla⟩, ⟨wr, rfl, hwr⟩⟩
+    ⟨hB0.hc, hB0.hm, hB0.he, ⟨⟨la, rfl, hla⟩, ⟨wr, rfl, hwr⟩⟩⟩
   have cc : Codes (setTabs st la wr lb dO db) input data a Pi Q lt dt
       (fun m => Piece data a Pi m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) :=
     ⟨hlc, hdc, by simp [setTabs, withArrs, hB0.hc, codesAt], by simp [setTabs, withArrs, hlo], hlb, hdo, hdb,
@@ -645,8 +661,9 @@ theorem codes_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Z
     obtain ⟨p2, b2, hf2, hlo2, hb2, hst, hRel⟩ := htr h
     subst hst
     have hW := OutG.fr hO
-    refine ⟨p2, b2, _, rfl, hf2, hlo2, hb2, ⟨lt, dt, hlc, hdc, cc.hlo, cc.hlb, cc.hdo, cc.hdb, hW.2.1, hW.2.2, rfl⟩,
-      fun more => ?_⟩
+    have hfx' := fun e m h1 h2 => fixedTabs_seekIn data a p2 b2 (hfx e m h1 h2)
+    refine ⟨p2, b2, _, rfl, hB.of rfl rfl rfl rfl rfl, fun e => hfx' e _ hW.2.1 hW.2.2, hf2, hlo2, hb2,
+      ⟨lt, dt, hlc, hdc, hlo, hts, cc.hlo, cc.hlb, cc.hdo, cc.hdb, hW.2.1, hW.2.2, hfx', rfl⟩, fun more => ?_⟩
     rw [hres, after_afterB g.hfin, Dec.bind_run, Dec.bind_run, hRel.2 more]
 
 /-- A fixed block's codes stage and the pass's tail, from the tables
@@ -789,8 +806,9 @@ theorem copy_tail (L : Loop input data a Pi mi Q o base s mx Lc w F pre) {R : Zl
     refine ⟨_, _, rfl, done_err (fun _ h => h.1) _ (by exact hB.hc) (by exact hB.hm) bytes' _ _ _ _
       (hfail _ h3 (.inl rfl)) (fun _ => ?_) hO'⟩
     -- The copy stops within the block, with the rest of its bytes still to come.
-    refine ⟨q * 8 + here * 8, 0, _, rfl, ⟨hs31, by omega, by omega, by omega⟩, by omega, by omega,
-      ⟨len - here, i32_sub _ _ (by omega), by omega, rfl⟩, fun more => ?_⟩
+    refine ⟨q * 8 + here * 8, 0, _, rfl, hB.of rfl rfl rfl rfl rfl,
+      fun e => fixedTabs_seekIn data a _ 0 ((OutG.fr hO').2 e), ⟨hs31, by omega, by omega, by omega⟩, by omega,
+      by omega, ⟨len - here, i32_sub _ _ (by omega), by omega, by omega, rfl, rfl⟩, fun more => ?_⟩
     have hcopy := Zlib.Resume.copy_resume (k := fun _ => afterB (Int32.ofNat fin != 0)) (more := more)
       (input := data) (w := w) (here := here) (r := len - here) (s := ⟨q * 8, out⟩)
       (s' := ⟨q * 8 + here * 8, out ++ data.extract q (q + here)⟩)
@@ -831,6 +849,10 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
   have hH : ∀ mem, OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem →
       Piece data a Pi mem := fun mem h => hH0 mem (OutG.imp h And.left)
   have hK : ∀ m, Kept data a Pi Q st m → Piece data a Pi m := fun _ h => h.1
+  -- A failed header rewinds to where it starts.
+  have hS0 : ∀ {mem} (lb' : Bool), OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem →
+      Stop data a w run0 Q (seekIn st data a pos b) .None lb' out mem := fun _ h =>
+    stop_header hf hlo hb h0 rfl (hB.of rfl rfl rfl rfl rfl) fun e => fixedTabs_seekIn data a pos b ((OutG.fr h).2 e)
   rw [body_none]
   simp only [«core:deflate/open_block», bind_assoc]
   refine Reaches.bind_returns (need_bits_checked_in_returns st data input Pi a pos b 3 F L.hpi hf hlo hB.he
@@ -876,12 +898,12 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
       · simp only [h1, ↓reduceIte] at hspec ⊢
         simp only [pure_bind, openedN]
         exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-          (hfail _ hspec fun _ => rfl) (fun _ => stop_header hf hlo hb h0 rfl) h⟩
+          (hfail _ hspec fun _ => rfl) (fun _ => hS0 _ h) h⟩
       by_cases h2 : lsb data (q * 8 + 16) 16 ≠ len ^^^ 65535
       · simp only [h1, h2, ne_eq, not_false_eq_true, ↓reduceIte] at hspec ⊢
         simp only [pure_bind, openedN]
         exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-          (hfail _ hspec nofun) (fun _ => stop_header hf hlo hb h0 rfl) h⟩
+          (hfail _ hspec nofun) (fun _ => hS0 _ h) h⟩
       have hhead : Zlib.Extend.storedHead ⟨data, w⟩ ⟨pos + 3, out⟩ = .ok len ⟨q * 8 + 32, out⟩ := by
         have := storedHead_run data w (pos + 3) out (by omega) (by rw [← hq, ← hlen]; exact h2)
         rwa [← hq, ← hlen] at this
@@ -901,8 +923,8 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         exact fixed_tail L g hres hB (hK.2 hfx) (OutG.imp hO And.left) hf3 hlo3 (by omega) hs hc
       | false =>
         simp only [seekIn_fixed, hfx, Bool.not_false, ↓reduceIte, bind_assoc, pure_bind]
-        obtain ⟨la0, hl, hla⟩ := hB.hl
-        obtain ⟨wa0, hw, hwa⟩ := hB.hw
+        obtain ⟨la0, hl, hla⟩ := hB.ha.hl
+        obtain ⟨wa0, hw, hwa⟩ := hB.ha.hw
         refine Reaches.bind ((fixed_reaches (seekIn st data a (pos + 3) (b1 - 3)) la0 wa0 Q F _ hl hla hw hwa
           (by simp [hB.hc, codesAt]) (by simp [hB.hc, codesAt]) (outG_framed L.oq.hpre L.hdi L.hPQ)
           (by have := L.hF; omega)).mono (fun _ h => tbl_of (OutG.imp h And.left)) (fun _ _ h => h)) ?_
@@ -910,12 +932,12 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         simp only [openedN]
         refine ⟨_, _, rfl, mid_of (P := fun m' => m' = mem) ?_ rfl⟩
         rw [body_coded]
-        exact fixed_tail (st := { st with fixed := true }) L g hres ⟨hB.hc, hB.hm, hB.he, hB.hl, hB.hw⟩
+        exact fixed_tail (st := { st with fixed := true }) L g hres (hB.of rfl rfl rfl rfl rfl)
           ⟨la, wa, wr, hla, hwr, rfl, hT⟩ hO hf3 hlo3 (by omega) hs hc
     · simp only [show (Int32.ofNat 2 == 0) = false by decide, show (Int32.ofNat 2 == 1) = false by decide,
         show (Int32.ofNat 2 == 2) = true by decide, Bool.false_eq_true, ↓reduceIte, bind_assoc]
-      obtain ⟨la0, hl, hla⟩ := hB.hl
-      obtain ⟨wa0, hw, hwa⟩ := hB.hw
+      obtain ⟨la0, hl, hla⟩ := hB.ha.hl
+      obtain ⟨wa0, hw, hwa⟩ := hB.ha.hw
       refine Reaches.bind ((dyn_reaches { st with fixed := false } data w input Pi Q a (pos + 3) (b1 - 3) F out _ la0
         wa0 hl hla hw hwa (by simp [hB.hc, codesAt]) (by simp [hB.hc, codesAt]) L.hpi hB.he hf3 hlo3 (by omega)
         (outG_framed L.oq.hpre L.hdi L.hPQ) hH0 L.hFd).mono
@@ -927,24 +949,31 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
         simp only [pure_bind, openedN]
         refine ⟨_, _, rfl, mid_of (P := fun m' => m' = mem) ?_ rfl⟩
         rw [body_coded, seekIn_setTabs]
-        exact dyn_tail (st := { st with fixed := false }) L g hres ⟨hB.hc, hB.hm, hB.he, hB.hl, hB.hw⟩ hRs hf'
+        exact dyn_tail (st := { st with fixed := false }) L g hres (hB.of rfl rfl rfl rfl rfl) hRs hf'
           hlo' hb' hla' hwr hC hWl hO hD rfl hs hc
       | Err e =>
-        obtain ⟨hc, hm, hO, e', s', hRs, he⟩ := hq
+        obtain ⟨hc, hm, hO, hsh, e', s', hRs, he⟩ := hq
         simp only [pure_bind, openedN]
         refine ⟨_, _, rfl, done_err (fun _ h => h) _ (by exact hc.trans hB.hc) (by exact hm.trans hB.hm) bytes out _ _ e
-          (g.errOk ?_) (fun _ => stop_header hf hlo hb h0 rfl) hO⟩
+          (g.errOk ?_) (fun h => ?_) hO⟩
+        rotate_left
+        · -- The tables were cut short: the arrays keep their sizes, and `fixed` is off.
+          have hS := hsh h
+          refine stop_header hf hlo hb h0 rfl
+            ⟨hc.trans hB.hc, hm.trans hB.hm, hS.he.trans hB.he, ⟨hS.ha.hl, hS.ha.hw⟩⟩ fun e => ?_
+          have := e.symm.trans hS.hfx
+          simp at this
         simp only [blockOf, Zlib.Resume.body, Dec.bind_run, hRs]; exact errOk_err he
     · simp only [show (Int32.ofNat 3 == 0) = false by decide, show (Int32.ofNat 3 == 1) = false by decide,
         show (Int32.ofNat 3 == 2) = false by decide, Bool.false_eq_true, ↓reduceIte, pure_bind, openedN]
       exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _ (g.errOk (by
         rw [show blockOf 3 ⟨data, w⟩ ⟨pos + 3, out⟩ = .error .reservedBlockType ⟨pos + 3, out⟩ from
-          Dec.throw_run _ _ _]; exact errOk_err nofun)) (fun _ => stop_header hf hlo hb h0 rfl) h⟩
+          Dec.throw_run _ _ _]; exact errOk_err nofun)) (fun _ => hS0 _ h) h⟩
   · simp only [hp, ↓reduceIte, pure_bind, openedN]
     obtain ⟨f, rfl⟩ : ∃ f, n = f + 1 := ⟨n - 1, by omega⟩
     obtain ⟨e, _, he⟩ := blocks_short data w pos f out (by omega)
     exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
-      (by rw [← hR, he]; exact errOk_err fun _ => rfl) (fun _ => stop_header hf hlo hb h0 rfl) h⟩
+      (by rw [← hR, he]; exact errOk_err fun _ => rfl) (fun _ => hS0 _ h) h⟩
 
 /-- Two passes a block: `At` before the header, `Mid` past it. -/
 def Inv (input : Input) (F : Nat) (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx w : Nat)

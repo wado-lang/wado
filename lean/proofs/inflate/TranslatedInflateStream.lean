@@ -316,7 +316,7 @@ theorem kept_seek {data : ByteArray} {a Pi Q : Nat} {st : St} (p b : Nat) {mem :
 
 theorem base_pos {data : ByteArray} {a Q : Nat} {st : St} (n : Int32) (h : UInt64) (b : Int32)
     (hB : Base st data a Q) : Base { st with next := n, hold := h, bits := b } data a Q :=
-  ⟨hB.hc, hB.hm, hB.he, hB.hl, hB.hw⟩
+  hB.of rfl rfl rfl rfl rfl
 
 def withWin (o : Output) (w : Int32) : Output := { o with window := w }
 
