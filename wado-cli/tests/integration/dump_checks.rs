@@ -73,6 +73,25 @@ fn dump_prints_the_views_before_a_later_rejection() {
         ));
 }
 
+/// Lowering puts a primitive a reference points at in a cell, which no source
+/// type names.
+#[test]
+fn dump_nir_names_a_cell() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(
+        root.join("entry.wado"),
+        "fn read(n: &i32) -> i32 {\n    return *n;\n}\n\n\
+         export fn run() {\n    assert read(&1) == 1;\n}\n",
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["dump", "--nir-lowered", "entry.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("$Cell { value: 1 }"));
+}
+
 /// A provider discharges the guest effect its dependency imports. `dump`
 /// builds no provider, yet must not demand that effect of the caller.
 #[test]

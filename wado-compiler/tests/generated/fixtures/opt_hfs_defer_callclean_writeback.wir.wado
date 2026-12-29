@@ -57,9 +57,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./opt_hfs_defer_callclean_writeback.wado/$template_segment$./opt_hfs_defer_callclean_writeback.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./opt_hfs_defer_callclean_writeback.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./opt_hfs_defer_callclean_writeback.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./opt_hfs_defer_callclean_writeback.wado/$template_segment$./opt_hfs_defer_callclean_writeback.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./opt_hfs_defer_callclean_writeback.wado/run$cold0" = fn(ref "core:prelude/list.wado//List<u8>", i32, i32);  // TypeId(16)
 
@@ -170,20 +170,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:./opt_hfs_defer_callclean_writeback.wado::$const_obj_0: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(32, 32, 32, 65, 66, 32, 67), used: 7 };
 
-fn "./opt_hfs_defer_callclean_writeback.wado/$template_segment$./opt_hfs_defer_callclean_writeback.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_hfs_defer_callclean_writeback.wado/$cm_export__run"() {
     let c: ref "./opt_hfs_defer_callclean_writeback.wado//Cursor";
     let $v_0: i32;
@@ -201,6 +187,20 @@ fn "./opt_hfs_defer_callclean_writeback.wado/$cm_export__run"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_hfs_defer_callclean_writeback.wado/$template_segment$./opt_hfs_defer_callclean_writeback.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_hfs_defer_callclean_writeback.wado/run$cold0"($mv$c$data, $mv$c$pos, $v_3) {

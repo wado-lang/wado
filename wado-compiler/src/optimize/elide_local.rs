@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn drops_a_dead_call_whose_trap_checks_are_proven() {
-        assert!(elide_binding_of_trapping_call(Some(0)).is_empty());
+        assert_eq!(elide_binding_of_trapping_call(Some(0)), []);
     }
 
     #[test]

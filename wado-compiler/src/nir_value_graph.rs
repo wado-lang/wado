@@ -633,6 +633,13 @@ impl ValuePool {
         Self::default()
     }
 
+    /// What each `ValueId` denotes: equal in two pools exactly where every
+    /// operand reads the same value out of either.
+    #[must_use]
+    pub fn denotations(&self) -> (&[ValueKind], &[Option<TypeId>], &[Option<u32>]) {
+        (&self.values, &self.types, &self.opaque_locals)
+    }
+
     /// The number of distinct values allocated so far.
     #[inline]
     pub fn len(&self) -> usize {

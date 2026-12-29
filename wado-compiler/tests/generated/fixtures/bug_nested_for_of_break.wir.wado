@@ -50,13 +50,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32" = fn(i32, i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(15)
+type "functype//./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_selects_the_precedence_loop_entry" = fn();  // TypeId(15)
 
-type "functype//./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>" = fn(ref "./bug_nested_for_of_break.wado//State", i32) -> ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";  // TypeId(16)
+type "functype//./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_first_precedence_edge" = fn();  // TypeId(16)
 
-type "functype//./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_selects_the_precedence_loop_entry" = fn();  // TypeId(17)
+type "functype//./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32" = fn(i32, i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(17)
 
-type "functype//./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_first_precedence_edge" = fn();  // TypeId(18)
+type "functype//./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>" = fn(ref "./bug_nested_for_of_break.wado//State", i32) -> ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";  // TypeId(18)
 
 type "functype//./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/Transition$i32$sroa[v.kind]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(19)
 
@@ -161,26 +161,6 @@ global global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$0
 global global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$1: ref "./bug_nested_for_of_break.wado//Transition" = struct.new "./bug_nested_for_of_break.wado//Transition" { kind: 2 };
 global global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$2: ref "./bug_nested_for_of_break.wado//Transition" = struct.new "./bug_nested_for_of_break.wado//Transition" { kind: 5 };
 
-fn "./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32"($mv$v$kind, $mv$v$rule, $mv$v$decision, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$kind };
-    } else if index == 1 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$rule };
-    } else if @likely(index == 2) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$decision };
-    } else {
-        unreachable;
-    });
-}
-
-fn "./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>"(v, index) {
-    return (if @likely(index == 3) -> ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" {
-        v.transitions;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_selects_the_precedence_loop_entry"() {
     let i_14: i32;
     let $index_3_18: i32;
@@ -193,23 +173,23 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if @unlikely(local.tee i_14($inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: block -> i32 {
         i_14 = 0;
-        b5: block {
-            l6: loop {
-                break_if b5 i_14 >= 2;
+        b1: block {
+            l2: loop {
+                break_if b1 i_14 >= 2;
                 if ((local.tee st_15(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_0, i_14)).kind == 9) & (st_15.rule == 0)) & (local.tee $load_31_43(st_15.decision) >= 0) {
                     has_prec_16 = 0;
                     $index_3_18 = 0;
                     $licm_used_32_44 = local.tee $load_37_50(st_15.transitions).used;
                     $licm_repr_34_46 = $load_37_50.repr;
-                    b8: block {
-                        l9: loop {
-                            break_if b8 $index_3_18 >= $licm_used_32_44;
+                    b4: block {
+                        l5: loop {
+                            break_if b4 $index_3_18 >= $licm_used_32_44;
                             if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_46, $index_3_18).kind == 5 {
                                 has_prec_16 = 1;
-                                break b8;
+                                break b4;
                             }
                             $index_3_18 = $index_3_18 + 1;
-                            continue l9;
+                            continue l5;
                         };
                     };
                     if has_prec_16 {
@@ -217,7 +197,7 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_
                     }
                 }
                 i_14 = i_14 + 1;
-                continue l6;
+                continue l2;
             };
         };
         break $inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: -1;
@@ -231,23 +211,23 @@ loop_entry_decision(&states, 0): "), used: 34 }), "core:rt/core:rt/inspect_slot_
     }
     if @unlikely(local.tee i_14($inline_loop_entry_decision_specialized1_sroa_states_repr__dae_rule__1: block -> i32 {
         i_14 = 0;
-        b13: block {
-            l14: loop {
-                break_if b13 i_14 >= 2;
+        b9: block {
+            l10: loop {
+                break_if b9 i_14 >= 2;
                 if ((local.tee st_15(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_0, i_14)).kind == 9) & (st_15.rule == 7)) & (local.tee $load_31_43(st_15.decision) >= 0) {
                     has_prec_16 = 0;
                     $index_3_18 = 0;
                     $licm_used_32_44 = local.tee $load_37_50(st_15.transitions).used;
                     $licm_repr_34_46 = $load_37_50.repr;
-                    b16: block {
-                        l17: loop {
-                            break_if b16 $index_3_18 >= $licm_used_32_44;
+                    b12: block {
+                        l13: loop {
+                            break_if b12 $index_3_18 >= $licm_used_32_44;
                             if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_46, $index_3_18).kind == 5 {
                                 has_prec_16 = 1;
-                                break b16;
+                                break b12;
                             }
                             $index_3_18 = $index_3_18 + 1;
-                            continue l17;
+                            continue l13;
                         };
                     };
                     if has_prec_16 {
@@ -255,7 +235,7 @@ loop_entry_decision(&states, 0): "), used: 34 }), "core:rt/core:rt/inspect_slot_
                     }
                 }
                 i_14 = i_14 + 1;
-                continue l14;
+                continue l10;
             };
         };
         break $inline_loop_entry_decision_specialized1_sroa_states_repr__dae_rule__1: -1;
@@ -282,23 +262,23 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if @unlikely(local.tee i($inline_loop_entry_decision_specialized2_sroa_states_repr__dae_rule__0: block -> i32 {
         i = 0;
-        b21: block {
-            l22: loop {
-                break_if b21 i >= 1;
+        b17: block {
+            l18: loop {
+                break_if b17 i >= 1;
                 if ((local.tee st(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_1, i)).kind == 9) & (st.rule == 3)) & (local.tee $load_31(st.decision) >= 0) {
                     has_prec = 0;
                     $index_3 = 0;
                     $licm_used_32 = local.tee $load_37(st.transitions).used;
                     $licm_repr_34 = $load_37.repr;
-                    b24: block {
-                        l25: loop {
-                            break_if b24 $index_3 >= $licm_used_32;
+                    b20: block {
+                        l21: loop {
+                            break_if b20 $index_3 >= $licm_used_32;
                             if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34, $index_3).kind == 5 {
                                 has_prec = 1;
-                                break b24;
+                                break b20;
                             }
                             $index_3 = $index_3 + 1;
-                            continue l25;
+                            continue l21;
                         };
                     };
                     if has_prec {
@@ -306,7 +286,7 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_
                     }
                 }
                 i = i + 1;
-                continue l22;
+                continue l18;
             };
         };
         break $inline_loop_entry_decision_specialized2_sroa_states_repr__dae_rule__0: -1;
@@ -319,6 +299,26 @@ loop_entry_decision(&states, 3): "), used: 34 }), "core:rt/core:rt/inspect_slot_
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32"($mv$v$kind, $mv$v$rule, $mv$v$decision, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$kind };
+    } else if index == 1 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$rule };
+    } else if @likely(index == 2) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$decision };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>"(v, index) {
+    return (if @likely(index == 3) -> ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" {
+        v.transitions;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/Transition$i32$sroa[v.kind]"(v, index) {

@@ -86,11 +86,11 @@ type "functype//./match_variant.wado/$test_3_a_match_in_statement_position__arms
 
 type "functype//./match_variant.wado/$test_4_a_null_arm_infers_its_option_inner_from_the_some_arm_s_payload$cold1" = fn(ref null "core:prelude/string.wado//String");  // TypeId(27)
 
-type "functype//./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$./match_variant.wado/Align$sroa[v.align]" = fn(ref "./match_variant.wado//Align", i32) -> ref "core:prelude//$Cell<./match_variant.wado/Align>";  // TypeId(28)
+type "functype//./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$char$sroa[v.fill]" = fn(char, i32) -> ref "core:prelude//$Cell<char>";  // TypeId(28)
 
 type "functype//./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$i32$sroa[v.width]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(29)
 
-type "functype//./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$char$sroa[v.fill]" = fn(char, i32) -> ref "core:prelude//$Cell<char>";  // TypeId(30)
+type "functype//./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$./match_variant.wado/Align$sroa[v.align]" = fn(ref "./match_variant.wado//Align", i32) -> ref "core:prelude//$Cell<./match_variant.wado/Align>";  // TypeId(30)
 
 type "functype//./match_variant.wado/apply_padding$specialized0$sroa[spec.align]" = fn(ref "core:prelude/string.wado//String", ref "./match_variant.wado//Align") -> ref "core:prelude/string.wado//String";  // TypeId(31)
 
@@ -186,9 +186,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::clo
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(77)
 
-type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(78)
+type "functype//core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn(char, ref "core:prelude/string.wado//String");  // TypeId(78)
 
-type "functype//core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn(char, ref "core:prelude/string.wado//String");  // TypeId(79)
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(79)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(80)
 
@@ -860,9 +860,9 @@ some_value: "), used: 189 }, "core:rt/core:rt/inspect_slot_value<core:prelude/op
     unreachable;
 }
 
-fn "./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$./match_variant.wado/Align$sroa[v.align]"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./match_variant.wado/Align>" {
-        struct.new "core:prelude//$Cell<./match_variant.wado/Align>" { value: v };
+fn "./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$char$sroa[v.fill]"(v, index) {
+    return (if @likely(index == 2) -> ref "core:prelude//$Cell<char>" {
+        struct.new "core:prelude//$Cell<char>" { value: v };
     } else {
         unreachable;
     });
@@ -876,9 +876,9 @@ fn "./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$i32$sroa[v.w
     });
 }
 
-fn "./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$char$sroa[v.fill]"(v, index) {
-    return (if @likely(index == 2) -> ref "core:prelude//$Cell<char>" {
-        struct.new "core:prelude//$Cell<char>" { value: v };
+fn "./match_variant.wado/$field_ref$./match_variant.wado/FormatSpec$./match_variant.wado/Align$sroa[v.align]"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./match_variant.wado/Align>" {
+        struct.new "core:prelude//$Cell<./match_variant.wado/Align>" { value: v };
     } else {
         unreachable;
     });
@@ -1906,22 +1906,6 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
     return self;
 }
 
-fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
-    let n_6: i32;
-    let new_used: i32;
-    let start_11: i32;
-    $inline_core_prelude_string_wado_String__internal_push_string_1: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_string_1 local.tee n_6(self.used) == 0;
-        if @unlikely(local.tee new_used(out.used + n_6) > builtin::array_len(out.repr)) {
-            cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
-        }
-        start_11 = out.used;
-        out.used = new_used;
-        builtin::array_copy<u8>(out.repr, start_11, self.repr, 0, n_6);
-    };
-}
-
 fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]"(self, f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f, 39);
     if self == 39 {
@@ -1943,6 +1927,22 @@ fn "core:prelude/primitive.wado/char^core:prelude/traits.wado/Inspect::inspect$s
         "core:prelude/string.wado/core:prelude/string.wado/String::push"(f, self);
     }
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f, 39);
+}
+
+fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
+    let n_6: i32;
+    let new_used: i32;
+    let start_11: i32;
+    $inline_core_prelude_string_wado_String__internal_push_string_1: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_1 local.tee n_6(self.used) == 0;
+        if @unlikely(local.tee new_used(out.used + n_6) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_11 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_11, self.repr, 0, n_6);
+    };
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(self, is_negative) {

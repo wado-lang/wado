@@ -14,7 +14,7 @@ use std::slice::SliceIndex;
 /// decide what one would mean. Arguments can be replaced but not reordered.
 /// [`Self::retain_positions`] keeps the receiver flag in step with what it
 /// drops, and [`Self::push`] adds one only at the end.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CallArgs<A> {
     list: Vec<A>,
     has_receiver: bool,

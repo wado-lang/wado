@@ -89,9 +89,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./or_pattern_mut_binding.wado/run" = fn();  // TypeId(20)
 
-type "functype//./or_pattern_mut_binding.wado/$case_ref$./or_pattern_mut_binding.wado/S$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./or_pattern_mut_binding.wado/S>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(21)
+type "functype//./or_pattern_mut_binding.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//./or_pattern_mut_binding.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//./or_pattern_mut_binding.wado/$case_ref$./or_pattern_mut_binding.wado/S$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./or_pattern_mut_binding.wado/S>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(22)
 
 type "functype//./or_pattern_mut_binding.wado/run$cold1" = fn(i32);  // TypeId(23)
 
@@ -405,6 +405,11 @@ string_payload(S::Q(\"abc\")): "), used: 30 }), "core:rt/core:rt/inspect_slot_va
     }
 }
 
+fn "./or_pattern_mut_binding.wado/$cm_export__run"() {
+    "./or_pattern_mut_binding.wado/run"();
+    "wasi/task-return"(0);
+}
+
 fn "./or_pattern_mut_binding.wado/$case_ref$./or_pattern_mut_binding.wado/S$core:prelude/string.wado/String"(v, index) {
     if @unlikely(v.value.discriminant != index) {
         unreachable;
@@ -416,11 +421,6 @@ fn "./or_pattern_mut_binding.wado/$case_ref$./or_pattern_mut_binding.wado/S$core
     } else {
         unreachable;
     });
-}
-
-fn "./or_pattern_mut_binding.wado/$cm_export__run"() {
-    "./or_pattern_mut_binding.wado/run"();
-    "wasi/task-return"(0);
 }
 
 fn "./or_pattern_mut_binding.wado/run$cold1"($v_34) {
