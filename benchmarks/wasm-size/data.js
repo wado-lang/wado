@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798576958391,
+  "lastUpdate": 1798578536932,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106273,6 +106273,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9f032ee2cb7e084d52343ce350dfd18b5f59b233"
         },
         "date": 1798576957664,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d3d07837a49de282d45884613ab4214d0bedd859",
+          "message": "Merge pull request #3396 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a resumed stream's checksum and output extend what came before",
+          "timestamp": "2026-12-30T05:49:49+09:00",
+          "tree_id": "412e36f24f9983f710b0d7c051ae0753b73bb77d",
+          "url": "https://github.com/wado-lang/wado/commit/d3d07837a49de282d45884613ab4214d0bedd859"
+        },
+        "date": 1798578536273,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
