@@ -16,6 +16,7 @@ use crate::loader::resolve_use_decl_source;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId, ParseModules};
 use crate::name;
 use crate::resolve::{Resolution, Resolutions, head_site};
+use crate::stdlib_snapshot::judged_modules;
 use crate::tir::{TemplateId, TypeId};
 use crate::token::Span;
 use crate::type_table::{DeclaredAsk, DeclaredMember, TypeTable};
@@ -984,10 +985,8 @@ impl TraitEnv {
         let variadic_targets = check_variadic_impl_targets(&impl_headers);
         let (supertrait_closures, cycles) =
             build_supertrait_closures(defs, &trait_decl_headers, &resolve_trait);
-        let judged = modules
-            .iter()
-            .filter(|(source, _)| !served.contains(*source));
-        let unnamed_traits = check_bounds_name_traits(judged, &resolve_trait);
+        let unnamed_traits =
+            check_bounds_name_traits(judged_modules(modules, served), &resolve_trait);
 
         let env = Arc::new(Self {
             by_receiver: index_by_receiver(&impl_index, &impl_headers, defs),

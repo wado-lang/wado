@@ -26,6 +26,7 @@ use crate::name::{
 use crate::path::is_cwd_relative;
 use crate::reach::{Reach, Reaches};
 use crate::remote::is_remote;
+use crate::stdlib_snapshot::judged_modules;
 use crate::symbol::{
     EffectSymbol, EnumSymbol, FlagsSymbol, FunctionSymbol, GlobalSymbol, NewtypeSymbol,
     ResourceSymbol, StructSymbol, Symbol, SymbolKind, SymbolTable, TraitSymbol, VariantSymbol,
@@ -1064,10 +1065,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             self.process_reexports(module, source, modules);
         }
 
-        let judged: Vec<(&ModuleSource, &Module)> = modules
-            .iter()
-            .filter(|(source, _)| !self.served.contains(*source))
-            .collect();
+        let judged: Vec<(&ModuleSource, &Module)> = judged_modules(modules, &self.served).collect();
 
         // `is_prelude_type` resolves re-exports from core:prelude, so this
         // follows the re-export pass.

@@ -43,7 +43,9 @@ use crate::name::RefKind;
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::source_place::{self, Step};
-use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
+use crate::stdlib_snapshot::{
+    get_or_init_snapshot, judged_modules, reparsed_snapshot_module, snapshot_sources,
+};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
 use crate::tir::{
@@ -140,7 +142,7 @@ pub struct Semantics {
     pub(crate) coverage: Option<CoverageMap>,
     /// Where the profile this compile applied marked code rare.
     pub(crate) marks: Option<MarkMap>,
-    /// The modules served from the stdlib snapshot, whose own build checked
+    /// The modules served from the snapshot seeding this, whose build checked
     /// them: a user's code cannot change what a check finds in one.
     pub(crate) snapshot_modules: IndexSet<ModuleSource>,
     /// What the effect check found of the bodies of `snapshot_modules`. A
@@ -205,12 +207,9 @@ impl TirMutVisitor for EffectRowWriter<'_> {
 }
 
 impl Semantics {
-    /// The modules a check of the program judges: all but those a snapshot
-    /// serves.
+    /// The modules a check of the program judges.
     pub(crate) fn judged_modules(&self) -> impl Iterator<Item = (&ModuleSource, &Module)> {
-        self.modules
-            .iter()
-            .filter(|(source, _)| !self.snapshot_modules.contains(*source))
+        judged_modules(&self.modules, &self.snapshot_modules)
     }
 
     /// Keep what [`check_bodies`] found of a snapshot's modules, for the

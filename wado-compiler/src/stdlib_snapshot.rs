@@ -260,6 +260,17 @@ pub(crate) fn snapshot_sources(snap: &Semantics) -> IndexSet<ModuleSource> {
         .collect()
 }
 
+/// The entries of `modules` a check judges: all but those a snapshot serves,
+/// whose build checked them.
+pub(crate) fn judged_modules<'m>(
+    modules: &'m IndexMap<ModuleSource, ast::Module>,
+    served: &IndexSet<ModuleSource>,
+) -> impl Iterator<Item = (&'m ModuleSource, &'m ast::Module)> {
+    modules
+        .iter()
+        .filter(|(source, _)| !served.contains(*source))
+}
+
 /// The first module `snap` cached that `modules` carries as a different parse —
 /// the condition the snapshot may seed a compile under, its facts keying on
 /// `DefId`s only that parse mints (WEP 2026-08-12 §1).
