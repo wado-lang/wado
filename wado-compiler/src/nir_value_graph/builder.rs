@@ -1675,10 +1675,7 @@ impl<'a> Builder<'a> {
             "vg_field",
             "[{}] seed local {root} ({}): {seeded} of {attempted} fields, recv={recv:?}",
             self.trace_id,
-            match &self.body.exprs[producer].kind {
-                ExprKind::StructLiteral { struct_name, .. } => struct_name.as_str(),
-                _ => "",
-            }
+            self.type_table.name(owner)
         );
     }
 

@@ -205,6 +205,15 @@ pub struct TypeParamId {
 }
 
 impl TypeParamId {
+    /// The parameter in slot `index` of `owner`.
+    #[must_use]
+    pub fn nth(owner: DefId, index: usize) -> Self {
+        Self {
+            owner,
+            index: u32::try_from(index).expect("a declaration's parameters fit u32"),
+        }
+    }
+
     /// A trait's `Self`, the first of its parameters.
     #[must_use]
     pub fn trait_self(trait_: DefId) -> Self {
@@ -3127,6 +3136,8 @@ pub fn initializer_body(value: TirExpr, span: Span) -> TirBlock {
 #[derive(Debug, Clone)]
 pub struct TirGlobal {
     pub name: String,
+    /// The source declaration. `None` for one the compiler synthesizes.
+    pub def_id: Option<DefId>,
     pub ty: TypeId,
     pub init: GlobalInit<TirExpr>,
     /// `Some` when the global carries a `#[param]` attribute. Drives the
@@ -3239,41 +3250,6 @@ pub struct TirFunction {
     /// optimizer can apply targeted transformations (e.g. freshness-based
     /// elision for `ValueCopy`).
     pub kind: FunctionKind,
-
-    /// ABI for delivering the function's return value at WIR / Wasm level.
-    /// Defaults to [`ReturnAbi::Single`]; an analysis pass sets
-    /// [`ReturnAbi::MultiValue`] for tuple- or user-struct-returning
-    /// functions whose every call site destructures the result via
-    /// `FieldAccess` and whose body's returns produce a fresh
-    /// `TupleLiteral` / `StructLiteral`. WIR build then emits a
-    /// multi-value Wasm result signature (no heap struct round-trip).
-    pub return_abi: ReturnAbi,
-}
-
-/// How a function delivers its return value at the Wasm level.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum ReturnAbi {
-    /// Single Wasm return value. The function's TIR `return_type` is taken
-    /// as-is; tuple / user-struct types lower to a heap struct ref.
-    #[default]
-    Single,
-    /// Multi-value Wasm return: each tuple element / struct field becomes a
-    /// separate Wasm result. Carries the per-element TIR type ids and field
-    /// names for WIR-build's signature emission and call-site split-local
-    /// generation. The function's TIR `return_type` is unchanged (it remains
-    /// the tuple / struct type) — only the WIR-level ABI shifts.
-    ///
-    /// For tuple returns, `field_names` is `["0", "1", ...]` (matching the
-    /// numeric field names tuple structs carry). For user-struct returns,
-    /// `field_names` is the struct's fields in declaration order.
-    MultiValue {
-        /// TIR types of each result, in declaration order.
-        result_types: Vec<TypeId>,
-        /// Field names matching the source aggregate's declaration order.
-        /// Used by WIR build to look up the right split local from a
-        /// `FieldAccess` access on a multi-value-bound temp.
-        field_names: Vec<String>,
-    },
 }
 
 /// Semantic category of a `TirFunction`. Carries the type operand so the
@@ -3988,7 +3964,6 @@ impl TirFunction {
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,
-            return_abi: ReturnAbi::default(),
         }
     }
 

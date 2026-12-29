@@ -79,11 +79,11 @@ type "functype//./value_copy_replace_takes_storage.wado/whole_holding_lent_field
 
 type "functype//./value_copy_replace_takes_storage.wado/whole_holding_a_cell" = fn();  // TypeId(21)
 
-type "functype//./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_takes_storage.wado/Bag$core:prelude/string.wado/String" = fn(ref "./value_copy_replace_takes_storage.wado//Bag", i32) -> ref "core:prelude/string.wado//String";  // TypeId(22)
+type "functype//./value_copy_replace_takes_storage.wado/$cm_export__run" = fn();  // TypeId(22)
 
-type "functype//./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_takes_storage.wado/Bag$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_replace_takes_storage.wado//Bag", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(23)
+type "functype//./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_takes_storage.wado/Bag$core:prelude/string.wado/String" = fn(ref "./value_copy_replace_takes_storage.wado//Bag", i32) -> ref "core:prelude/string.wado//String";  // TypeId(23)
 
-type "functype//./value_copy_replace_takes_storage.wado/$cm_export__run" = fn();  // TypeId(24)
+type "functype//./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_takes_storage.wado/Bag$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_replace_takes_storage.wado//Bag", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(24)
 
 type "functype//./value_copy_replace_takes_storage.wado/whole_holding_a_cell$cold0" = fn(i32, bool, i32, bool, bool, bool, bool, i32, bool, bool, bool);  // TypeId(25)
 
@@ -1594,6 +1594,18 @@ held.pair == [2, \"b\"]: "), used: 24 }), $v_16_text, struct.new "core:prelude/s
     }
 }
 
+fn "./value_copy_replace_takes_storage.wado/$cm_export__run"() {
+    if @unlikely("./value_copy_replace_takes_storage.wado/exchanged"() == 0) {
+        cold_path;
+        "./value_copy_replace_takes_storage.wado/run$cold0"();
+        unreachable;
+    }
+    "./value_copy_replace_takes_storage.wado/read_before"();
+    "./value_copy_replace_takes_storage.wado/whole_holding_lent_fields"();
+    "./value_copy_replace_takes_storage.wado/whole_holding_a_cell"();
+    "wasi/task-return"(0);
+}
+
 fn "./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_takes_storage.wado/Bag$core:prelude/string.wado/String"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
         v.label;
@@ -1608,18 +1620,6 @@ fn "./value_copy_replace_takes_storage.wado/$field_ref$./value_copy_replace_take
     } else {
         unreachable;
     });
-}
-
-fn "./value_copy_replace_takes_storage.wado/$cm_export__run"() {
-    if @unlikely("./value_copy_replace_takes_storage.wado/exchanged"() == 0) {
-        cold_path;
-        "./value_copy_replace_takes_storage.wado/run$cold0"();
-        unreachable;
-    }
-    "./value_copy_replace_takes_storage.wado/read_before"();
-    "./value_copy_replace_takes_storage.wado/whole_holding_lent_fields"();
-    "./value_copy_replace_takes_storage.wado/whole_holding_a_cell"();
-    "wasi/task-return"(0);
 }
 
 fn "./value_copy_replace_takes_storage.wado/whole_holding_a_cell$cold0"($v_18, $v_19, $v_20, $v_20_seen, $v_21, $v_21_seen, $v_22, $v_23, $v_23_seen, $v_24, $v_24_seen) {
@@ -2211,7 +2211,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(index, $v_1) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in List::index_assign at core:prelude/list.wado:399
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in List::index_assign at core:prelude/list.wado:401
 condition: 0 <= index < self.used
 index: "), used: 110 }, "core:rt/core:rt/inspect_slot_value<i32>"(index), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 self.used: "), used: 12 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);

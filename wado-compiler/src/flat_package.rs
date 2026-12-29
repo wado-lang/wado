@@ -17,6 +17,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
+use crate::param_roles::ParamRoles;
 use crate::pgo::HeatMap;
 use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
 use crate::tir::{
@@ -151,14 +152,15 @@ impl FlatPackage {
             .collect()
     }
 
-    /// Erase newtypes and `flags`, and rewrite every type the functions,
-    /// globals, structs and variants hold to its erased id, so one type has
-    /// one id there, and one struct declaration: instances whose arguments
-    /// differed only by a newtype erase to one type. A `flags` declaration
-    /// keeps its own id: it declares that type rather than holding one.
-    pub fn erase_newtypes_and_flags(&mut self) {
+    /// Erase newtypes and `flags`, and the arguments `roles` says no value
+    /// holds, and rewrite every type the functions, globals, structs and
+    /// variants hold to its erased id, so one type has one id there, and one
+    /// struct declaration: instances whose values hold the same data erase to
+    /// one type. A `flags` declaration keeps its own id: it declares that type
+    /// rather than holding one.
+    pub fn erase_newtypes_and_flags(&mut self, roles: ParamRoles) {
         let table = Rc::clone(&self.type_table);
-        table.borrow_mut().erase_newtypes_and_flags();
+        table.borrow_mut().erase_newtypes_and_flags(roles);
         self.rewrite_erased(&mut table.borrow_mut());
     }
 
@@ -194,7 +196,9 @@ impl FlatPackage {
             eraser.walk_global(global);
         }
         for decl in &mut self.structs {
+            let type_args = eraser.0.erase_arguments(decl.def, &decl.type_args);
             eraser.walk_struct(decl);
+            decl.type_args = type_args;
         }
         for decl in &mut self.variants {
             eraser.walk_variant_decl(decl);

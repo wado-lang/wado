@@ -210,12 +210,12 @@ fn a_dependencys_git_dependency_is_materialized() {
     run.stderr(predicate::str::contains("warning").not());
 }
 
-/// A package a path reaches, which no manifest declares, has its own git
+/// A package an inline source names, which no manifest declares, has its own git
 /// dependency materialized by the consumer's build, as a declared one does.
 /// `wado update` builds the consumer, so its lock pins that dependency.
 #[test]
 fn an_undeclared_packages_git_dependency_is_materialized() {
-    let (_tmp, app, _, run) = run_through_mid("", "../../mid/src/lib.wado");
+    let (_tmp, app, _, run) = run_through_mid("", "./inline.wado");
     run.stderr(predicate::str::contains("warning").not());
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
     assert!(lock.contains("/greet\"\n"), "{lock}");
@@ -225,7 +225,7 @@ fn an_undeclared_packages_git_dependency_is_materialized() {
 /// so a frozen build from a fresh cache needs nothing more.
 #[test]
 fn a_fetch_takes_the_pins_no_manifest_declares() {
-    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let (tmp, app, _, _) = run_through_mid("", "./inline.wado");
     let cache = tmp.path().join("fresh-cache");
     let wado = |args: &[&str]| {
         wado_in(&app)
@@ -244,7 +244,7 @@ fn a_fetch_takes_the_pins_no_manifest_declares() {
 /// rather than read it.
 #[test]
 fn a_reader_fails_while_an_update_runs_elsewhere() {
-    let (_tmp, app, cache, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let (_tmp, app, cache, _) = run_through_mid("", "./inline.wado");
     fs::create_dir_all(app.join("build")).unwrap();
     let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
     update.lock().unwrap();
@@ -267,7 +267,7 @@ fn an_offline_update_keeps_the_lock_pins() {
             "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
             "lib:mid",
         ),
-        ("", "../../mid/src/lib.wado"),
+        ("", "./inline.wado"),
     ] {
         let (_tmp, app, cache, _) = run_through_mid(dependencies, specifier);
         let before = fs::read_to_string(app.join("wado.lock")).unwrap();
@@ -334,6 +334,18 @@ fn a_fetch_fails_on_a_generator_it_cannot_fetch() {
         .stderr(predicate::str::contains("build-dependencies"));
 }
 
+/// Write `inline.wado` into the app under `root`, re-exporting `item` of `mid`
+/// from an inline source, under a key no manifest of these tests declares.
+fn write_inline(root: &Path, item: &str) {
+    let src = root.join("app/src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        src.join("inline.wado"),
+        format!("pub use {{ {item} }} from \"lib:inline\" with {{ path: \"../../mid\" }};\n"),
+    )
+    .unwrap();
+}
+
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
 /// `dependencies`, where `mid` depends on a git package no build has
 /// materialized yet. Answers the directory the run is in, with the app's
@@ -372,6 +384,7 @@ fn run_through_mid(
         "use { hello } from \"lib:greet\";\npub fn mid() -> String { return hello(); }\n",
     )
     .unwrap();
+    write_inline(root, "mid");
 
     let app = root.join("app");
     write_app(
@@ -1124,10 +1137,10 @@ export fn generate(req: Request) -> Result<Response, Error> {
     let app = root.join("app");
     write_app(
         &app,
-        "",
+        "[build-dependencies]\n\"lib:outer\" = { path = \"../outer\" }\n",
         r#"use { println, Stdout } from "core:cli";
 use { shout } from "./model.spec"
-    with { generator: { module: "../../outer/src/generator.wado" } };
+    with { generator: { module: "lib:outer" } };
 
 export fn run() with Stdout {
     println(shout());
@@ -1198,8 +1211,9 @@ fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
             "an undeclared package's dependency",
             |root, url| {
                 greet_through_mid(root, url);
+                write_inline(root, "hello");
                 let app = root.join("app");
-                write_app(&app, "", &printing_hello_of("../../mid/src/lib.wado"));
+                write_app(&app, "", &printing_hello_of("./inline.wado"));
                 app
             },
             Section::Package,
@@ -1246,7 +1260,11 @@ fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
                     "generator.wado",
                     &greeting_generator("use { hello } from \"lib:greet\";"),
                 );
-                consumer_of_generator(root, "", "module: \"../../mid/src/generator.wado\"")
+                consumer_of_generator(
+                    root,
+                    "[build-dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
+                    "module: \"lib:mid\"",
+                )
             },
             Section::Package,
         ),
@@ -1500,11 +1518,11 @@ fn run_two_locks_through_mid(
         write_package(
             &app,
             name,
-            "",
+            "\n[build-dependencies]\n\"lib:mid\" = { path = \"../../mid\" }\n",
             "greeting_test.wado",
             &format!(
                 "use {{ greeting }} from \"./schema.idl\" \
-                 with {{ generator: {{ module: \"../../../mid/src/generator.wado\" }} }};\n\
+                 with {{ generator: {{ module: \"lib:mid\" }} }};\n\
                  test {{ assert greeting() == \"{says}\"; }}\n"
             ),
         );
@@ -1767,7 +1785,7 @@ fn two_refs_of_one_git_package_in_a_build_are_an_error() {
 /// package no manifest declares, which the build acquires after the walk.
 #[test]
 fn two_refs_of_one_git_package_through_an_undeclared_package_are_an_error() {
-    two_refs_through_mid("", "../../mid/src/lib.wado");
+    two_refs_through_mid("", "./inline.wado");
 }
 
 /// An app taking `greet` at `v0.2.0` reaches it through `mid` as `specifier`,
@@ -1778,6 +1796,7 @@ fn two_refs_through_mid(mid_dependency: &str, specifier: &str) {
     let url = tagged_greet_repository(tmp.path());
     let mid = tmp.path().join("mid");
     write_library(&mid, "mid", "pub use { hello } from \"lib:greet\";\n");
+    write_inline(tmp.path(), "hello");
     let mid_takes = |git_ref: &str| {
         fs::write(
             mid.join("wado.toml"),

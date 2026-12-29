@@ -1,0 +1,679 @@
+//! How a JPEG 2000 divides a tile into code-blocks, and the packets that hold
+//! them: Annex B of ITU-T T.800.
+
+use { ImageError, Work } from "./image.wado";
+use { BYPASS, BandKind, CODED_PASSES, Segment, TERMINATE } from "./jpeg2000_block.wado";
+use { StuffedBits } from "./jpeg2000_bits.wado";
+
+/// From `left` and `top` to before `right` and `bottom`.
+pub struct Rect {
+    pub left: i64,
+    pub top: i64,
+    pub right: i64,
+    pub bottom: i64,
+}
+
+impl Rect {
+    internal fn width(&self) -> i32 {
+        return i64::max(self.right - self.left, 0) as i32;
+    }
+
+    internal fn height(&self) -> i32 {
+        return i64::max(self.bottom - self.top, 0) as i32;
+    }
+
+    internal fn is_empty(&self) -> bool {
+        return self.width() == 0 || self.height() == 0;
+    }
+
+    /// The places of a grid whose steps are `across` and `down` that are within.
+    internal fn over(&self, across: i64, down: i64) -> Rect {
+        return Rect {
+            left: self.left.div_ceil(across),
+            top: self.top.div_ceil(down),
+            right: self.right.div_ceil(across),
+            bottom: self.bottom.div_ceil(down),
+        };
+    }
+
+    fn and(&self, other: &Rect) -> Rect {
+        return Rect {
+            left: i64::max(self.left, other.left),
+            top: i64::max(self.top, other.top),
+            right: i64::min(self.right, other.right),
+            bottom: i64::min(self.bottom, other.bottom),
+        };
+    }
+
+    /// The cells of `1 << across` by `1 << down` that it lies in.
+    fn cells(&self, across: i32, down: i32) -> Rect {
+        let [width, height] = [1 as i64 << across as i64, 1 as i64 << down as i64];
+        return Rect {
+            left: self.left / width,
+            top: self.top / height,
+            right: self.right.div_ceil(width),
+            bottom: self.bottom.div_ceil(height),
+        };
+    }
+}
+
+/// The cell at `column` and `row` of a grid of `1 << across` by `1 << down`.
+fn cell(column: i64, row: i64, across: i32, down: i32) -> Rect {
+    return Rect {
+        left: column << across as i64,
+        top: row << down as i64,
+        right: column + 1 << across as i64,
+        bottom: row + 1 << down as i64,
+    };
+}
+
+/// How the samples of a component are coded: the "SPcod" of Table A.15.
+pub struct CodingStyle {
+    pub levels: i32,
+    /// The exponents of the width and the height of a code-block.
+    pub block: [i32, i32],
+    pub block_style: i32,
+    pub is_reversible: bool,
+    /// The exponents of the width and the height of a precinct in each
+    /// resolution level, or none where each is 15.
+    pub precincts: List<[i32, i32]>,
+}
+
+/// How many samples a resolution level, a precinct and a code-block count as.
+/// They take from a hundred bytes to a few thousand each while the samples of the
+/// tile are in memory too, so each counts as at least its bytes.
+global LEVEL_WEIGHT: i64 = 2048;
+global PRECINCT_WEIGHT: i64 = 8192;
+global BLOCK_WEIGHT: i64 = 256;
+
+/// How many samples they count as by the time it takes to make one, or to come to
+/// one in the order of the packets.
+global PLACE_WORK: i64 = 32;
+global BLOCK_WORK: i64 = 8;
+
+/// How many parts a component in a tile is divided into.
+pub struct Division {
+    /// The resolution levels, which are there even where they are empty.
+    levels: i64,
+    precincts: i64,
+    blocks: i64,
+}
+
+impl Division {
+    /// How many samples it counts as in memory.
+    internal fn weight(&self) -> i64 {
+        return self.levels * LEVEL_WEIGHT + self.precincts * PRECINCT_WEIGHT + self.blocks * BLOCK_WEIGHT;
+    }
+
+    /// How many samples it counts as in time.
+    internal fn work(&self) -> i64 {
+        return (self.levels + self.precincts) * PLACE_WORK + self.blocks * BLOCK_WORK;
+    }
+}
+
+impl CodingStyle {
+    /// The exponents of the width and the height of a precinct in resolution
+    /// level `r`, or null where the style states none.
+    fn precinct(&self, r: i32) -> Option<[i32, i32]> {
+        return if self.precincts.is_empty() { Option::Some([15, 15]) } else { self.precincts.get(r) };
+    }
+
+    /// How the style divides `rect`, into precincts and code-blocks that may be as
+    /// small as a sample.
+    internal fn division(&self, rect: &Rect) -> Option<Division> {
+        let mut division = Division { levels: self.levels as i64 + 1, precincts: 0, blocks: 0 };
+        for let r of 0..=self.levels {
+            let level = 1 as i64 << (self.levels - r) as i64;
+            let reduced = rect.over(level, level);
+            if reduced.is_empty() {
+                continue;
+            }
+            let [across, down] = self.precinct(r)?;
+            // A code-block of a sub-band is over twice its size in the level.
+            let halved = (r > 0) as i32;
+            let precincts = reduced.cells(across, down);
+            let blocks = reduced.cells(
+                i32::min(self.block.0 + halved, across),
+                i32::min(self.block.1 + halved, down),
+            );
+            let bands = (if r == 0 { 1 } else { 3 }) as i64;
+            division.precincts += precincts.width() as i64 * precincts.height() as i64;
+            division.blocks += blocks.width() as i64 * blocks.height() as i64 * bands;
+        }
+        return Option::Some(division);
+    }
+}
+
+/// The samples of a component in a tile, as its packets have them.
+pub struct TileComponent {
+    pub rect: Rect,
+    pub resolutions: List<Resolution>,
+}
+
+/// A resolution level.
+pub struct Resolution {
+    pub rect: Rect,
+    /// The exponents of the width and the height of a precinct.
+    precinct: [i32, i32],
+    pub bands: List<SubBand>,
+    /// "numprecinctswide", and the precincts row by row.
+    across: i32,
+    pub precincts: List<Precinct>,
+}
+
+/// A sub-band.
+pub struct SubBand {
+    pub kind: BandKind,
+    /// "nb" of Table F.1.
+    pub level: i32,
+    rect: Rect,
+    /// Where its coefficients are among those of the tile, whose rows have the
+    /// sub-bands of low-pass coefficients before the others.
+    pub left: i32,
+    pub top: i32,
+    /// "log2(gainb)" of Table E.1.
+    pub gain: i32,
+}
+
+pub struct Precinct {
+    /// Which layer its next packet is of.
+    layer: i32,
+    /// What it has of each sub-band.
+    pub parts: List<Part>,
+}
+
+pub struct Part {
+    /// How many code-blocks a row has.
+    across: i32,
+    pub blocks: List<Block>,
+    /// "the number of the layer in which the current code-block is first
+    /// included", and "the number of missing most significant bit-planes".
+    inclusion: TagTree,
+    missing: TagTree,
+}
+
+pub struct Block {
+    /// Its place in the sub-band.
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+    /// How many bit-planes of the sub-band it does not have.
+    pub missing: i32,
+    /// "Lblock", or 0 before the code-block is in a packet.
+    length_bits: i32,
+    passes: i32,
+    pub segments: List<Segment>,
+    /// The number of passes before its last segment ends.
+    segment_end: i32,
+}
+
+impl TileComponent {
+    /// The code-blocks of the samples in `rect`, which no packet has filled, or
+    /// null where `style` does not state a division.
+    internal fn of(rect: Rect, style: &CodingStyle) -> Option<TileComponent> {
+        let mut resolutions: List<Resolution> = [];
+        for let r of 0..=style.levels {
+            let precinct = style.precinct(r)?;
+            if r > 0 && (precinct.0 == 0 || precinct.1 == 0) {
+                return null;
+            }
+            resolutions.push(Resolution::of(&rect, r, precinct, style));
+        }
+        return Option::Some(TileComponent { rect, resolutions });
+    }
+}
+
+impl Resolution {
+    fn of(samples: &Rect, r: i32, precinct: [i32, i32], style: &CodingStyle) -> Resolution {
+        let reduced = |level: i32| samples.over(1 as i64 << level as i64, 1 as i64 << level as i64);
+        let rect = reduced(style.levels - r);
+        let mut bands: List<SubBand> = [];
+        if r == 0 {
+            bands.push(SubBand { kind: BandKind::Vertical, level: style.levels, rect, left: 0, top: 0, gain: 0 });
+        } else {
+            let level = style.levels - r + 1;
+            let low = reduced(level);
+            let kinds: List<[i32, i32, BandKind]> = [
+                [1, 0, BandKind::Horizontal],
+                [0, 1, BandKind::Vertical],
+                [1, 1, BandKind::Diagonal],
+            ];
+            for let [x, y, kind] of kinds {
+                let half = 1 as i64 << (level - 1) as i64;
+                let [right, down] = [half * x as i64, half * y as i64];
+                let moved = Rect {
+                    left: samples.left - right,
+                    top: samples.top - down,
+                    right: samples.right - right,
+                    bottom: samples.bottom - down,
+                };
+                bands.push(SubBand {
+                    kind,
+                    level,
+                    rect: moved.over(2 * half, 2 * half),
+                    left: x * low.width(),
+                    top: y * low.height(),
+                    gain: x + y,
+                });
+            }
+        }
+        let cells = rect.cells(precinct.0, precinct.1);
+        // A precinct has half its size in each sub-band of a level above 0.
+        let halved = (r > 0) as i32;
+        let size = [precinct.0 - halved, precinct.1 - halved];
+        let block = [
+            i32::min(style.block.0, size.0),
+            i32::min(style.block.1, size.1),
+        ];
+        let mut precincts: List<Precinct> = [];
+        if !rect.is_empty() {
+            for let row of cells.top..<cells.bottom {
+                for let column of cells.left..<cells.right {
+                    let within = cell(column, row, size.0, size.1);
+                    let parts: List<Part> = bands
+                        .into_iter()
+                        .map(|band| Part::of(&band.rect, &band.rect.and(&within), block))
+                        .collect();
+                    precincts.push(Precinct { layer: 0, parts });
+                }
+            }
+        }
+        return Resolution { rect, precinct, bands, across: cells.width(), precincts };
+    }
+}
+
+impl Part {
+    /// The code-blocks of `1 << size.0` by `1 << size.1` that `within` of a
+    /// sub-band over `band` has.
+    fn of(band: &Rect, within: &Rect, size: [i32, i32]) -> Part {
+        let mut blocks: List<Block> = [];
+        if within.is_empty() {
+            return Part {
+                across: 0,
+                blocks,
+                inclusion: TagTree::over(0, 0),
+                missing: TagTree::over(0, 0),
+            };
+        }
+        let cells = within.cells(size.0, size.1);
+        for let row of cells.top..<cells.bottom {
+            for let column of cells.left..<cells.right {
+                let rect = cell(column, row, size.0, size.1).and(within);
+                blocks.push(Block {
+                    left: (rect.left - band.left) as i32,
+                    top: (rect.top - band.top) as i32,
+                    width: rect.width(),
+                    height: rect.height(),
+                    missing: 0,
+                    length_bits: 0,
+                    passes: 0,
+                    segments: [],
+                    segment_end: 0,
+                });
+            }
+        }
+        let tree = TagTree::over(cells.width(), cells.height());
+        return Part { across: cells.width(), blocks, inclusion: tree, missing: tree };
+    }
+}
+
+/// "B.10.2 Tag trees".
+struct TagTree {
+    /// Where the nodes of each level start and how many a row has, from the
+    /// array itself to the top node.
+    levels: List<[i32, i32]>,
+    /// The least that the bits read so far leave each node, and whether it is
+    /// the node's value.
+    values: List<i32>,
+    is_known: List<bool>,
+}
+
+impl TagTree {
+    fn over(across: i32, down: i32) -> TagTree {
+        let mut levels: List<[i32, i32]> = [];
+        let mut nodes = 0;
+        let mut [width, height] = [across, down];
+        while width * height > 0 {
+            levels.push([nodes, width]);
+            nodes += width * height;
+            if width * height == 1 {
+                break;
+            }
+            [width, height] = [
+                width.div_ceil(2),
+                height.div_ceil(2),
+            ];
+        }
+        return TagTree {
+            levels,
+            values: List::<i32>::filled(nodes, 0),
+            is_known: List::<bool>::filled(nodes, false),
+        };
+    }
+
+    /// The number at `x` and `y` of the array, or null where it is not below
+    /// `end`.
+    fn read_below(&mut self, bits: &mut StuffedBits, x: i32, y: i32, end: i32) -> Option<i32> {
+        let mut least = 0;
+        let mut is_known = false;
+        for let mut level = self.levels.len() - 1; level >= 0; level -= 1 {
+            let [start, width] = self.levels[level];
+            let node = start + (y >> level) * width + (x >> level);
+            least = i32::max(least, self.values[node]);
+            is_known = self.is_known[node];
+            while !is_known && least < end {
+                if bits.read() == 1 {
+                    is_known = true;
+                } else {
+                    least += 1;
+                }
+            }
+            self.values[node] = least;
+            self.is_known[node] = is_known;
+        }
+        return if is_known && least < end { Option::Some(least) } else { null };
+    }
+}
+
+/// The passes a packet has of a code-block, in one coded segment.
+struct Contribution {
+    part: i32,
+    block: i32,
+    passes: i32,
+    length: i32,
+}
+
+impl Block {
+    /// Before which pass the segment that pass `pass` is in ends: "Table D.8" and
+    /// "Table D.9".
+    fn end_of_segment(pass: i32, style: i32) -> i32 {
+        if style & TERMINATE != 0 {
+            return pass + 1;
+        }
+        if style & BYPASS == 0 {
+            return i32::MAX;
+        }
+        if pass < CODED_PASSES {
+            return CODED_PASSES;
+        }
+        // The two raw passes of a bit-plane end together, then its cleanup pass.
+        let of_plane = (pass - CODED_PASSES) % 3;
+        return pass - of_plane + if of_plane < 2 { 2 } else { 3 };
+    }
+
+    fn take(&mut self, passes: i32, bytes: &ByteSlice, style: i32) {
+        if self.passes == self.segment_end {
+            self.segment_end = Block::end_of_segment(self.passes, style);
+            self.segments.push(Segment { passes: 0, bytes: b"" });
+        }
+        self.passes += passes;
+        let last = self.segments.len() - 1;
+        self.segments[last].passes += passes;
+        self.segments[last].bytes.extend_from_slice(*bytes as Slice<u8>);
+    }
+}
+
+impl Precinct {
+    /// "B.10.8 Order of information within packet header", or null where a number
+    /// is beyond the format.
+    fn read_header(&mut self, bits: &mut StuffedBits, style: i32) -> Option<List<Contribution>> {
+        let mut contributions: List<Contribution> = [];
+        if bits.read() == 0 {
+            return Option::Some(contributions);
+        }
+        for let p of 0..<self.parts.len() {
+            let part = &mut self.parts[p];
+            for let i of 0..<part.blocks.len() {
+                let [x, y] = [i % part.across, i / part.across];
+                let is_first = part.blocks[i].length_bits == 0;
+                let is_included = if is_first {
+                    part.inclusion.read_below(bits, x, y, self.layer + 1) matches { Some(_) };
+                } else {
+                    bits.read() == 1;
+                };
+                if !is_included {
+                    continue;
+                }
+                let block = &mut part.blocks[i];
+                if is_first {
+                    block.missing = part.missing.read_below(bits, x, y, MOST_MISSING)?;
+                    // "The value of Lblock is initially set to three."
+                    block.length_bits = 3;
+                }
+                let mut passes = read_passes(bits);
+                while bits.read() == 1 {
+                    block.length_bits += 1;
+                    if block.length_bits > MOST_LENGTH_BITS {
+                        return null;
+                    }
+                }
+                let mut pass = block.passes;
+                let mut end = block.segment_end;
+                while passes > 0 {
+                    if pass == end {
+                        end = Block::end_of_segment(pass, style);
+                    }
+                    let taken = i32::min(passes, end - pass);
+                    // "bits = Lblock + ⌊log2 coding passes added⌋".
+                    let length = bits.number(block.length_bits + 31 - i32::clz(taken));
+                    contributions.push(Contribution { part: p, block: i, passes: taken, length });
+                    pass += taken;
+                    passes -= taken;
+                }
+            }
+        }
+        return Option::Some(contributions);
+    }
+}
+
+/// More bit-planes than a sub-band has: 7 guard bits, an exponent of 31 and a
+/// region of interest shifted by 255.
+global MOST_MISSING: i32 = 300;
+
+/// With the 7 bits that 164 passes add, a length is within an i32.
+global MOST_LENGTH_BITS: i32 = 24;
+
+/// "Codewords for the number of coding passes for each code-block", of Table B.4.
+fn read_passes(bits: &mut StuffedBits) -> i32 {
+    if bits.read() == 0 {
+        return 1;
+    }
+    if bits.read() == 0 {
+        return 2;
+    }
+    let few = bits.number(2);
+    if few < 3 {
+        return 3 + few;
+    }
+    let more = bits.number(5);
+    if more < 31 {
+        return 6 + more;
+    }
+    return 37 + bits.number(7);
+}
+
+/// The packets of a tile, one after another.
+pub struct Packets {
+    pub data: ByteList,
+    /// The packet headers, where a marker segment has them.
+    pub headers: Option<ByteList>,
+    /// How much of each was read.
+    pub at: i32,
+    pub header_at: i32,
+    /// Whether "SOP marker segments may be used" and an "EPH marker shall be
+    /// used".
+    pub may_start: bool,
+    pub has_end: bool,
+}
+
+impl Packets {
+    /// Read the packet of `precinct` in its next layer, or answer false where the
+    /// data have none left: "any number of whole packets (in order) may be dropped
+    /// and the final packet appearing in the tile may be partially truncated".
+    /// Null where the packet breaks its format.
+    fn read(&mut self, precinct: &mut Precinct, style: i32) -> Option<bool> {
+        let is_marked = |bytes: &ByteSlice, at: i32, mark: u8| at + 2 <= bytes.len()
+            && bytes[at] == 0xFF
+            && bytes[at + 1] == mark;
+        if self.may_start && is_marked(&self.data.as_byte_slice(), self.at, 0x91) {
+            self.at += 6;
+        }
+        // Views, as a copy for each packet would be of all of them.
+        let [source, from] = match &self.headers {
+            Some(headers) => [headers.as_byte_slice(), self.header_at],
+            null => [self.data.as_byte_slice(), self.at],
+        };
+        if from >= source.len() {
+            return Option::Some(false);
+        }
+        let mut bits = StuffedBits::over(source.slice(from, source.len()));
+        let read = precinct.read_header(&mut bits, style);
+        // Past the end of the data a header may read as broken.
+        if bits.is_spent() {
+            return Option::Some(false);
+        }
+        let contributions = read?;
+        let mut end = from + bits.end();
+        if self.has_end && is_marked(&source, end, 0x92) {
+            end += 2;
+        }
+        if &self.headers matches { Some(_) } {
+            self.header_at = end;
+        } else {
+            self.at = end;
+        }
+        for let c of contributions {
+            if c.length > self.data.len() - self.at {
+                return Option::Some(false);
+            }
+            let bytes = self.data.as_byte_slice().slice(self.at, self.at + c.length);
+            precinct.parts[c.part].blocks[c.block].take(c.passes, &bytes, style);
+            self.at += c.length;
+        }
+        precinct.layer += 1;
+        return Option::Some(true);
+    }
+}
+
+/// A "progression order volume": from `start` to before `end`, over resolution
+/// levels and components, and to before layer `layers`.
+pub struct Progression {
+    pub order: i32,
+    pub resolutions: [i32, i32],
+    pub components: [i32, i32],
+    pub layers: i32,
+}
+
+/// A precinct in the order of a progression, by `place` first.
+struct Visit {
+    place: List<i64>,
+    component: i32,
+    resolution: i32,
+    precinct: i32,
+}
+
+/// What the packets need to know of a component.
+pub struct Coded {
+    pub tile: TileComponent,
+    pub block_style: i32,
+    pub levels: i32,
+    /// "XRsiz" and "YRsiz".
+    pub steps: [i64, i64],
+}
+
+/// Read the packets `packets` holds of the tile over `tile` in the order that
+/// `progressions` states. A progression, a layer and a packet may each go over
+/// every precinct or code-block and take no more than a few bits of the file.
+internal fn read_packets(
+    packets: &mut Packets,
+    coded: &mut List<Coded>,
+    tile: &Rect,
+    progressions: &List<Progression>,
+    work: &mut Work,
+) -> Result<(), ImageError> {
+    for let progression of progressions {
+        for let visits of progression.rounds(coded, tile, work)? {
+            for let layer of 0..<progression.layers {
+                work.spend(visits.len() as i64)?;
+                for let visit of &visits {
+                    let of = &mut coded[visit.component];
+                    let style = of.block_style;
+                    let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
+                    // "No packet is ever repeated in the codestream."
+                    if next.layer != layer {
+                        continue;
+                    }
+                    let mut blocks = 0;
+                    for let part of &next.parts {
+                        blocks += part.blocks.len();
+                    }
+                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+                    if !packets.read(next, style).ok_or(ImageError::Malformed)? {
+                        return Result::Ok(());
+                    }
+                }
+            }
+        }
+    }
+    return Result::Ok(());
+}
+
+impl Progression {
+    /// The precincts in order, in rounds that each go through every layer.
+    fn rounds(&self, coded: &List<Coded>, tile: &Rect, work: &mut Work) -> Result<List<List<Visit>>, ImageError> {
+        let mut visits: List<Visit> = [];
+        for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
+            work.spend(1)?;
+            for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
+                let resolution = &coded[i].tile.resolutions[r];
+                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
+                for let k of 0..<resolution.precincts.len() {
+                    let [x, y] = coded[i].reference_of(r, k, tile);
+                    let [component, level, precinct] = [i as i64, r as i64, k as i64];
+                    let place: List<i64> = match self.order {
+                        0 | 1 => [level, component, precinct],
+                        2 => [level, y, x, component],
+                        3 => [y, x, component, level],
+                        _ => [component, y, x, level],
+                    };
+                    visits.push(Visit { place, component: i, resolution: r, precinct: k });
+                }
+            }
+        }
+        visits.sort_by(&|a, b| a.place.cmp(&b.place));
+        // Layers come first, then after a resolution level, and last after a
+        // precinct.
+        let mut rounds: List<List<Visit>> = [];
+        for let [i, visit] of visits.into_iter().enumerate() {
+            let is_new = match self.order {
+                0 => i == 0,
+                1 => i == 0 || visits[i - 1].resolution != visit.resolution,
+                _ => true,
+            };
+            if is_new {
+                rounds.push([]);
+            }
+            rounds[rounds.len() - 1].push(visit);
+        }
+        return Result::Ok(rounds);
+    }
+}
+
+impl Coded {
+    /// Where the loops of "B.12.1.3" to "B.12.1.5" come to precinct `k` of
+    /// resolution level `r`: "y divisible by YRsiz(i) · 2^(PPy + NL - r)", or "y =
+    /// ty0" for precincts that start before the tile.
+    fn reference_of(&self, r: i32, k: i32, tile: &Rect) -> [i64, i64] {
+        let resolution = &self.tile.resolutions[r];
+        let { rect, precinct, .. } = resolution;
+        let across = resolution.across;
+        let cells = rect.cells(precinct.0, precinct.1);
+        let place = cell(cells.left + (k % across) as i64, cells.top + (k / across) as i64, precinct.0, precinct.1);
+        let reduced = (self.levels - r) as i64;
+        return [
+            if place.left < rect.left { tile.left } else { (place.left << reduced) * self.steps.0 },
+            if place.top < rect.top { tile.top } else { (place.top << reduced) * self.steps.1 },
+        ];
+    }
+}

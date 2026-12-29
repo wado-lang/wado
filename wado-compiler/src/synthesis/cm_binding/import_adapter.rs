@@ -39,7 +39,6 @@ use crate::ast::Visibility;
 use crate::cm_abi::{CmValType, layout_tuple_with_registry};
 use crate::compiler_item::{CompilerItem, ListViewField};
 use crate::component_model::{cm_layout_with_registry, cm_return_needs_outptr};
-use crate::tir;
 
 /// Functions produced by [`synthesize_adapter`] for a single WASI import:
 /// the user-visible `$cm_binding__*` adapter, plus any auxiliaries (for
@@ -132,8 +131,6 @@ pub(super) fn make_binding_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }))
 }
 

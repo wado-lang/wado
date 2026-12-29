@@ -30,7 +30,7 @@ use super::arena_query::{
 use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULE_INIT_FUNCTION, MODULES_INIT_FUNCTION};
-use crate::nir::aggregate_field_info;
+use crate::nir::aggregate_fields;
 use crate::nir::{FuncId, StructDecls};
 use crate::nir_arena::ArenaCallArg;
 use crate::nir_value_graph::builder::is_const_value;
@@ -695,13 +695,23 @@ fn in_place_value_candidates(
         ExprKind::Call { func_id, args, .. } => {
             call_arg_candidates(body, *func_id, args, gate, siblings)
         }
-        ExprKind::StructLiteral { fields, .. } => fields
+        ExprKind::StructLiteral {
+            struct_type,
+            fields,
+            ..
+        } => fields
             .iter()
-            .filter_map(|f| field_value_candidate(body, &f.name, f.value, gate, siblings))
+            .filter_map(|f| {
+                let field = (*struct_type, f.field_index);
+                field_value_candidate(body, field, f.value, gate, siblings)
+            })
             .collect(),
         ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
-            ExprKind::FieldAccess { field_name, .. } => {
-                field_value_candidate(body, field_name, *value, gate, siblings)
+            ExprKind::FieldAccess {
+                expr, field_index, ..
+            } => {
+                let field = (body.operand_type(*expr), *field_index);
+                field_value_candidate(body, field, *value, gate, siblings)
                     .into_iter()
                     .collect()
             }
@@ -720,7 +730,7 @@ fn in_place_value_candidates(
 /// constant pays only if it owns storage.
 fn field_value_candidate(
     body: &Body,
-    field: &str,
+    (holder, index): (TypeId, u32),
     value: Operand,
     gate: &Gate<'_>,
     siblings: &SiblingConsts,
@@ -728,7 +738,7 @@ fn field_value_candidate(
     let value = value.as_expr()?;
     (is_closed_const_aggregate(body, value, gate, siblings)
         && worth_hoisting(body, value, gate, Reach::Transient)
-        && gate.shared_escape.field_shareable(field))
+        && gate.shared_escape.field_shareable(holder, index))
     .then_some(value)
 }
 
@@ -1659,11 +1669,10 @@ impl Gate<'_> {
         if let Some(inner) = inner {
             return self.owns_heap_storage_inner(inner, seen);
         }
-        let fields = aggregate_field_info(ty, tt, self.structs);
-        match fields {
-            Some((field_types, _, _)) => field_types
+        match aggregate_fields(ty, tt, self.structs) {
+            Some((fields, _)) => fields
                 .into_iter()
-                .any(|f| self.owns_heap_storage_inner(f, seen)),
+                .any(|f| self.owns_heap_storage_inner(f.type_id, seen)),
             None => true,
         }
     }

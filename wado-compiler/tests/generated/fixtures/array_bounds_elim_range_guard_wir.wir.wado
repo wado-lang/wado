@@ -76,6 +76,7 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./array_bounds_elim_range_guard_wir.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:./array_bounds_elim_range_guard_wir.wado::$const_obj_2: ref Array<i32> = array.new_fixed<i32>(10, 20, 30);
 
 fn "./array_bounds_elim_range_guard_wir.wado/at_or_zero"($mv$xs$repr, $mv$xs$used, i) {
     if i <u $mv$xs$used {
@@ -99,7 +100,7 @@ fn "./array_bounds_elim_range_guard_wir.wado/$cm_export__run"() {
     let x_118: i64;
     let $sroa_write_back_1398: ref "core:prelude/string.wado//String";
     let xs: ref "core:prelude/list.wado//List<i32>";
-    $sroa_t_h0_1448 = "./array_bounds_elim_range_guard_wir.wado/at_or_zero"(local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30), used: 3 })).repr, xs.used, black_box(1));
+    $sroa_t_h0_1448 = "./array_bounds_elim_range_guard_wir.wado/at_or_zero"(local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./array_bounds_elim_range_guard_wir.wado::$const_obj_2, used: 3 })).repr, xs.used, black_box(1));
     $sroa_t_h1_1449 = "./array_bounds_elim_range_guard_wir.wado/at_or_zero"(xs.repr, xs.used, black_box(-1));
     $sroa_t_h2_1450 = "./array_bounds_elim_range_guard_wir.wado/at_or_zero"(xs.repr, xs.used, black_box(3));
     $sroa_out_repr_1394 = builtin::array_new<u8>(50);

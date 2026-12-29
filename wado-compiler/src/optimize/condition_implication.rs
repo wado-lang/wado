@@ -771,7 +771,7 @@ fn struct_field_init(
     engine: &Engine,
     binds: &Binds,
     recv: Operand,
-    field_name: &str,
+    field_index: u32,
 ) -> Option<Operand> {
     let mut cur = resolve(engine, binds, recv);
     for _ in 0..MAX_BIND_CHAIN {
@@ -790,7 +790,7 @@ fn struct_field_init(
     };
     fields
         .iter()
-        .find(|f| f.name == field_name)
+        .find(|f| f.field_index == field_index)
         .map(|f| f.value)
 }
 
@@ -807,17 +807,16 @@ fn bound_offset_over(
     };
     let ExprKind::FieldAccess {
         expr: recv,
-        field_name,
+        field_index,
         ..
     } = &engine.body.exprs[e].kind
     else {
         return None;
     };
-    let (recv, field_name) = (*recv, field_name.clone());
     if !is_seq_length(engine, binds, Operand::Expr(e)) {
         return None;
     }
-    let init = struct_field_init(engine, binds, recv, &field_name)?;
+    let init = struct_field_init(engine, binds, *recv, *field_index)?;
     match parse_var_offset(engine, binds, init) {
         Some((v, c)) if v == guard_var => Some(c),
         _ => None,

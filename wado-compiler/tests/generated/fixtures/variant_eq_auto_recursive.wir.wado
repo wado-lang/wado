@@ -74,11 +74,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(16)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData" = fn(ref "core:prelude//$Cell<./variant_eq_auto_recursive.wado/Node>", i32) -> ref "./variant_eq_auto_recursive.wado//BranchData";  // TypeId(18)
+type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq" = fn();  // TypeId(18)
 
-type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq" = fn();  // TypeId(19)
+type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_nested" = fn();  // TypeId(19)
 
-type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_nested" = fn();  // TypeId(20)
+type "functype//./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData" = fn(ref "core:prelude//$Cell<./variant_eq_auto_recursive.wado/Node>", i32) -> ref "./variant_eq_auto_recursive.wado//BranchData";  // TypeId(20)
 
 type "functype//./variant_eq_auto_recursive.wado/$test_0_recursive_variant_eq$cold0" = fn(ref "./variant_eq_auto_recursive.wado//Node", ref "./variant_eq_auto_recursive.wado//Node", bool);  // TypeId(21)
 
@@ -154,9 +154,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(57)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(58)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(58)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(59)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(59)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(60)
 
@@ -251,17 +251,6 @@ global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Bran
 global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Branch$1: ref "./variant_eq_auto_recursive.wado//Node::Branch" = struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 1 }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 3 }) }) };
 global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Branch$2: ref "./variant_eq_auto_recursive.wado//Node::Branch" = struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 10 }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 20 }) }) }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 30 }) }) };
 
-fn "./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "./variant_eq_auto_recursive.wado//BranchData" {
-        ref.cast "./variant_eq_auto_recursive.wado//Node::Branch"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq"() {
     let a: ref "./variant_eq_auto_recursive.wado//Node";
     let b: ref "./variant_eq_auto_recursive.wado//Node";
@@ -288,6 +277,17 @@ fn "./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_ne
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "./variant_eq_auto_recursive.wado//BranchData" {
+        ref.cast "./variant_eq_auto_recursive.wado//Node::Branch"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./variant_eq_auto_recursive.wado/$test_0_recursive_variant_eq$cold0"(a, c, $v_5) {
@@ -761,6 +761,11 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("BranchData"), used: 10 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -773,11 +778,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("BranchData"), used: 10 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -826,7 +826,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     self.byte_index = self.byte_index + $mv$$pattern_temp_0$1;
     return 1, if @unlikely("core:prelude/primitive.wado/char::is_scalar_value"($load_7) == 0) {
         cold_path;
-        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:323"), used: 28 });
+        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:325"), used: 28 });
         unreachable;
     }; $load_7;
 }
@@ -858,7 +858,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -945,7 +945,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1789"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1791"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }
@@ -1021,7 +1021,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     if self.zero_pad {
         other_47 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"(view_2, 0, if @unlikely(((0 <= local.tee $mv_byte_index_3("core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]"(view_2, view_2.end - view_2.start))) & ($mv_byte_index_3 <= local.tee $v_2_13(view_2.end - view_2.start))) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, $mv_byte_index_3, $v_2_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:164"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, $mv_byte_index_3, $v_2_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:173"), used: 28 });
             unreachable;
         }; if @unlikely((if local.tee $v_2_13("core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"(view_2.repr, view_2.start, view_2.end, 0)) -> i32 {
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"(view_2.repr, view_2.start, view_2.end, $mv_byte_index_3);
@@ -1029,14 +1029,14 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
             0;
         }) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_2_13, view_2, $mv_byte_index_3, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:164"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_2_13, view_2, $mv_byte_index_3, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:173"), used: 28 });
             unreachable;
         }; $mv_byte_index_3);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, other_47.repr, other_47.start, other_47.end);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self.buf, 48, $mv_used_2);
         view_2 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"(view_2, $mv_byte_index_3, if @unlikely((((0 <= $mv_byte_index_3) & ($mv_byte_index_3 <= local.tee $mv_used_2(view_2.end - view_2.start))) & ($mv_used_2 <= local.tee $v_2_13(view_2.end - view_2.start))) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"($mv_byte_index_3, $mv_used_2, $v_2_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:166"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"($mv_byte_index_3, $mv_used_2, $v_2_13, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:175"), used: 28 });
             unreachable;
         }; if @unlikely((if local.tee $v_2_13("core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"(view_2.repr, view_2.start, view_2.end, $mv_byte_index_3)) -> i32 {
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"(view_2.repr, view_2.start, view_2.end, $mv_used_2);
@@ -1044,7 +1044,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
             0;
         }) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_2_13, view_2, $mv_used_2, $mv_byte_index_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:166"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"($v_2_13, view_2, $mv_used_2, $mv_byte_index_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:175"), used: 28 });
             unreachable;
         }; $mv_used_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, view_2.repr, view_2.start, view_2.end);

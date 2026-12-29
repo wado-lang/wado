@@ -65,11 +65,11 @@ type "functype//./value_copy_reference_part_of_fresh_value.wado/via_variant" = f
 
 type "functype//./value_copy_reference_part_of_fresh_value.wado/read" = fn(i32, ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(18)
 
-type "functype//./value_copy_reference_part_of_fresh_value.wado/$field_ref$./value_copy_reference_part_of_fresh_value.wado/Pair$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_reference_part_of_fresh_value.wado//Pair", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(19)
+type "functype//./value_copy_reference_part_of_fresh_value.wado/$cm_export__$test_0_a_reference_read_out_of_a_fresh_tuple" = fn();  // TypeId(19)
 
-type "functype//./value_copy_reference_part_of_fresh_value.wado/$cm_export__$test_0_a_reference_read_out_of_a_fresh_tuple" = fn();  // TypeId(20)
+type "functype//./value_copy_reference_part_of_fresh_value.wado/$cm_export__$test_1_a_reference_bound_out_of_a_fresh_variant" = fn();  // TypeId(20)
 
-type "functype//./value_copy_reference_part_of_fresh_value.wado/$cm_export__$test_1_a_reference_bound_out_of_a_fresh_variant" = fn();  // TypeId(21)
+type "functype//./value_copy_reference_part_of_fresh_value.wado/$field_ref$./value_copy_reference_part_of_fresh_value.wado/Pair$core:prelude/list.wado/List<i32>" = fn(ref "./value_copy_reference_part_of_fresh_value.wado//Pair", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(21)
 
 type "functype//./value_copy_reference_part_of_fresh_value.wado/$test_0_a_reference_read_out_of_a_fresh_tuple$cold0" = fn(ref "./value_copy_reference_part_of_fresh_value.wado//Pair", i32);  // TypeId(22)
 
@@ -214,14 +214,6 @@ fn "./value_copy_reference_part_of_fresh_value.wado/read"($mv$p$a, $mv$p$s) {
     return ($mv$p$a * 10) + $mv$p$s.used;
 }
 
-fn "./value_copy_reference_part_of_fresh_value.wado/$field_ref$./value_copy_reference_part_of_fresh_value.wado/Pair$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<i32>" {
-        v.s;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./value_copy_reference_part_of_fresh_value.wado/$cm_export__$test_0_a_reference_read_out_of_a_fresh_tuple"() {
     let $sroa_s_a_11: i32;
     let $v_1: i32;
@@ -274,6 +266,14 @@ read(y): "), used: 10 }), "core:rt/core:rt/inspect_slot_value<i32>"($sroa_t_a_11
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./value_copy_reference_part_of_fresh_value.wado/$field_ref$./value_copy_reference_part_of_fresh_value.wado/Pair$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<i32>" {
+        v.s;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./value_copy_reference_part_of_fresh_value.wado/$test_0_a_reference_read_out_of_a_fresh_tuple$cold0"(s, $v_1) {
@@ -716,7 +716,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

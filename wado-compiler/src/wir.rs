@@ -709,15 +709,10 @@ impl WirStructType {
         &self.fields[field.0 as usize]
     }
 
-    /// The field named `name`, which the struct declares: resolved once, where
-    /// a builder turns a source-level field into an instruction.
-    pub fn field_index(&self, name: &str) -> WirFieldIdx {
-        let position = self
-            .fields
-            .iter()
-            .position(|f| f.name == name)
-            .unwrap_or_else(|| panic!("[WIR] struct `{}` has no field `{name}`", self.name.fq));
-        WirFieldIdx(u32::try_from(position).expect("a struct's fields fit a u32"))
+    /// The last field.
+    pub fn last_field(&self) -> WirFieldIdx {
+        let last = self.fields.len().checked_sub(1).expect("a field to name");
+        WirFieldIdx(u32::try_from(last).expect("a struct's fields fit a u32"))
     }
 }
 
@@ -749,6 +744,9 @@ impl WirFieldIdx {
     /// A variant's discriminant, first in its base struct and in every case
     /// struct.
     pub const VARIANT_DISCRIMINANT: Self = Self(0);
+
+    /// What a cell holds, its one field.
+    pub const CELL_VALUE: Self = Self(0);
 
     pub const fn new(index: u32) -> Self {
         Self(index)

@@ -632,7 +632,6 @@ impl Rewrite<'_> {
     ) {
         let ExprKind::StructLiteral {
             struct_type,
-            struct_name,
             fields,
         } = body.exprs[e].kind.clone()
         else {
@@ -656,7 +655,6 @@ impl Rewrite<'_> {
             let kept = fields.iter().filter_map(renumbered).collect();
             body.exprs[e].kind = ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields: kept,
             };
             return;
@@ -688,7 +686,6 @@ impl Rewrite<'_> {
         let literal = body.exprs.push(ExprNode {
             kind: ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields: kept,
             },
             type_id,

@@ -821,7 +821,7 @@ impl Translator<'_> {
             allocator_tag: func.allocator_tag.clone(),
             kind: convert_function_kind(&func.kind),
             scalarized_from: None,
-            return_abi: convert_return_abi(&func.return_abi),
+            return_abi: nir::ReturnAbi::Single,
         }
     }
 
@@ -864,6 +864,7 @@ impl Translator<'_> {
         let fctx = FunctionTranslator::for_top_level(self);
         NirStruct {
             def: s.def,
+            type_args: s.type_args.clone(),
             name: s.name.clone(),
             module_source: s.module_source.clone(),
             visibility: s.visibility,
@@ -1173,7 +1174,6 @@ impl FunctionTranslator<'_, '_> {
         self.alloc_expr(
             ExprKind::StructLiteral {
                 struct_type: cell,
-                struct_name: name::CELL_STRUCT.to_string(),
                 fields: vec![ArenaStructField {
                     name: name::CELL_FIELD.to_string(),
                     value,
@@ -2339,7 +2339,6 @@ impl FunctionTranslator<'_, '_> {
             let nir_struct = self.alloc_expr(
                 ExprKind::StructLiteral {
                     struct_type: functor.struct_type_id,
-                    struct_name: functor.struct_name.clone(),
                     fields: self.build_arena_capture_fields(captures, expr.span),
                 },
                 functor.ref_type_id,
@@ -2603,11 +2602,10 @@ impl FunctionTranslator<'_, '_> {
             },
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name,
+                struct_name: _,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,
-                struct_name: struct_name.clone(),
                 fields: fields
                     .iter()
                     .map(|f| self.convert_struct_field(f))
@@ -3051,12 +3049,7 @@ impl FunctionTranslator<'_, '_> {
         self.base
             .struct_fields_map
             .get(&(string_head, Vec::new()))
-            .and_then(|fields| {
-                fields
-                    .iter()
-                    .find(|f| f.name == SeqField::Backing.field_name())
-            })
-            .map(|f| f.type_id)
+            .map(|fields| fields[SeqField::Backing.index() as usize].type_id)
             .expect("String struct (repr field) is always loaded")
     }
 
@@ -3098,11 +3091,6 @@ impl FunctionTranslator<'_, '_> {
         );
         let kind = ExprKind::StructLiteral {
             struct_type: seq_type_id,
-            struct_name: self
-                .base
-                .type_table
-                .borrow()
-                .struct_type_mangled_name(seq_type_id),
             fields: vec![
                 ArenaStructField {
                     name: SeqField::Backing.field_name().to_string(),
@@ -3530,19 +3518,6 @@ fn convert_inline_hint(hint: tir::InlineHint) -> nir::InlineHint {
         tir::InlineHint::Hint => nir::InlineHint::Hint,
         tir::InlineHint::Always => nir::InlineHint::Always,
         tir::InlineHint::Never => nir::InlineHint::Never,
-    }
-}
-
-fn convert_return_abi(abi: &tir::ReturnAbi) -> nir::ReturnAbi {
-    match abi {
-        tir::ReturnAbi::Single => nir::ReturnAbi::Single,
-        tir::ReturnAbi::MultiValue {
-            result_types,
-            field_names,
-        } => nir::ReturnAbi::MultiValue {
-            result_types: result_types.clone(),
-            field_names: field_names.clone(),
-        },
     }
 }
 

@@ -10,10 +10,8 @@ use { Table } from "./table.wado";
 struct Thread {
     pc: i32,
     slots: List<i32>,
-    /// How many optional iterations guarded by a `Progress` this thread
-    /// entered at the current position. Each is one it cannot leave without
-    /// consuming, so they are the innermost of those around `pc`, and the
-    /// count says which.
+    /// How many iterations this thread entered at the current position, as
+    /// `Inst::Progress` asks.
     entered: i32,
 }
 
@@ -153,12 +151,10 @@ internal fn search(program: &Program, cache: &mut Cache, start: i32, within: Wit
                     }
                 },
                 _::Match => {
-                    let mut slots = t.slots;
-                    slots.truncate(program.captures);
                     if goal == Goal::Any {
-                        return Some(slots);
+                        return Some(t.slots);
                     }
-                    matched = Some(slots);
+                    matched = Some(t.slots);
                     // A thread of lower priority can still match further on.
                     if goal != Goal::Longest {
                         break;
@@ -203,9 +199,7 @@ fn add(program: &Program, table: &Table, to: &mut Threads, pc: i32, slots: List<
             Save(slot) => {
                 let mut s = t.slots;
                 s[slot] = pos;
-                // A `Progress` slot opens an optional iteration.
-                let opened = if slot >= program.captures { 1 } else { 0 };
-                stack.push(Thread { pc: t.pc + 1, slots: s, entered: t.entered + opened });
+                stack.push(t.at(t.pc + 1, s));
             },
             Clear([from, until]) => {
                 let mut s = t.slots;
@@ -228,8 +222,9 @@ fn add(program: &Program, table: &Table, to: &mut Threads, pc: i32, slots: List<
                     stack.push(t.at(t.pc + 1, s));
                 }
             },
-            Progress(slot) => {
-                if t.slots[slot] != pos {
+            _::Enter => stack.push(Thread { pc: t.pc + 1, slots: t.slots, entered: t.entered + 1 }),
+            _::Progress => {
+                if t.entered == 0 {
                     stack.push(t.at(t.pc + 1, t.slots));
                 }
             },

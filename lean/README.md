@@ -371,10 +371,15 @@ toolchain that the libraries the task builds import, those included.
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
-  It fails with the state's table and an output in a block of the heap as they
-  were (`Kept`), for the drops that follow. It needs the spec's fuel past the
-  bits left, which `blocks` gives `codes`. Each symbol's `reserve` may move
-  the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
+  Where the spec runs out of input, it fails with `TruncatedDeflateData` or
+  `OutputExceedsMax`, never as if the data were invalid. Where it fails with
+  `TruncatedDeflateData`, its bit position and output are a point from which
+  the spec's `codesRest`, on that input followed by any more, ends as it does
+  from where the call started (`Rel`). It fails with the state as it was but
+  for its input position and bit buffer, and with an output in a block of the
+  heap as it was (`Kept`). It needs the spec's fuel past the bits left, which
+  `blocks` gives `codes`. Each symbol's `reserve` may move the output to a
+  bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past an output of `M` bytes
   grows to (`Room`: `base + 8 * (M + 273) + 1024`, with `M = min max Lc`),
   and a frame that reads
@@ -395,7 +400,8 @@ toolchain that the libraries the task builds import, those included.
   past `data.size * 8 + 2 ^ 16`, on a piece (`TranslatedInflateBits`, above),
   the translated `read_dynamic_tables` ends as the spec's `dynamicTables` does
   (`DynPost`). Where the spec errs, it fails,
-  at a cursor not stated, with the state's table and the frame kept.
+  at a cursor not stated, with the state's table and the frame kept, and with
+  `TruncatedDeflateData` where the spec runs out of input.
   Otherwise it reaches the spec's bit position, under 8 bits held, and leaves
   the spec's two codes: the literal/length table complete at the area's
   start, and the distance table after it (`DistTab`). That table is of a code
@@ -422,13 +428,20 @@ toolchain that the libraries the task builds import, those included.
   and the input's bytes in a block of their own (`Loop`), the translated
   `InflateStream::decode_blocks` of a stream with no block in hand decodes the
   blocks from bit `pos`, on a piece (`TranslatedInflateBits`, above), as the
-  spec's `blocks` does: to the byte boundary past
-  the final block, within `max`, or out on an error, and only where `ErrOk`
-  allows (`Done`). The bit buffer holds under 8 bits between blocks, which is
+  spec's `blocks` does: to the byte boundary past the final block, within
+  `max`, or out on an error, and only where `ErrOk` allows (`Done`). Where it
+  fails with `TruncatedDeflateData`, it stops at a point (`Stop`) whose block
+  in hand says how the spec goes on from there (`Cont`): from the next block's
+  header, through the bytes left of a stored block, or through a compressed
+  block by tables whose offsets and root widths the state's fields hold and
+  whose words the table block holds. On that input followed by any more, the
+  spec's `rest` from where the call started ends as that continuation does
+  from the stop. The bit buffer holds under 8 bits between blocks, which is
   what makes the count whole bytes: `inflate_fast` hands back whole bytes, and
   the slow path pulls one at a time.
   `TranslatedInflateStream.decode_body_runs` adds the member's checksum and
-  size over what the blocks wrote (`BodyDone`, `chkOf`).
+  size over what the blocks wrote (`BodyDone`, `chkOf`), and keeps the
+  `Stop` where the blocks ran out of input.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

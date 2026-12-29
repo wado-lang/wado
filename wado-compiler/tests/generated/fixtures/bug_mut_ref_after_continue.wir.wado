@@ -53,9 +53,9 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./bug_mut_ref_after_continue.wado/run" = fn();  // TypeId(14)
 
-type "functype//./bug_mut_ref_after_continue.wado/$template_segment$./bug_mut_ref_after_continue.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
+type "functype//./bug_mut_ref_after_continue.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//./bug_mut_ref_after_continue.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./bug_mut_ref_after_continue.wado/$template_segment$./bug_mut_ref_after_continue.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
 
 type "functype//./bug_mut_ref_after_continue.wado/run$cold0" = fn(i32);  // TypeId(17)
 
@@ -227,6 +227,15 @@ fn "./bug_mut_ref_after_continue.wado/run"() with Stdout {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos_1);
 }
 
+fn "./bug_mut_ref_after_continue.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./bug_mut_ref_after_continue.wado/$cm_export__run"() {
+    "./bug_mut_ref_after_continue.wado/run"();
+    "wasi/task-return"(0);
+}
+
 fn "./bug_mut_ref_after_continue.wado/$template_segment$./bug_mut_ref_after_continue.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
         $mv$v$s0;
@@ -239,15 +248,6 @@ fn "./bug_mut_ref_after_continue.wado/$template_segment$./bug_mut_ref_after_cont
     } else {
         unreachable;
     });
-}
-
-fn "./bug_mut_ref_after_continue.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "./bug_mut_ref_after_continue.wado/$cm_export__run"() {
-    "./bug_mut_ref_after_continue.wado/run"();
-    "wasi/task-return"(0);
 }
 
 fn "./bug_mut_ref_after_continue.wado/run$cold0"(pos) with Stdout {

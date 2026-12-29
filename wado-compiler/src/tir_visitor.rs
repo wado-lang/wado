@@ -4,8 +4,8 @@
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
 use crate::tir::{
-    FunctionKind, MonomorphInfo, ReturnAbi, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal,
-    TirLocal, TirPattern, TirStmt, TirStmtKind, TirStruct, TirTypeParam, TirVariantDecl, TypeId,
+    FunctionKind, MonomorphInfo, TirBlock, TirExpr, TirExprKind, TirFunction, TirGlobal, TirLocal,
+    TirPattern, TirStmt, TirStmtKind, TirStruct, TirTypeParam, TirVariantDecl, TypeId,
 };
 
 /// Trait for mutable traversal of TIR trees.
@@ -73,7 +73,6 @@ pub trait TirMutVisitor {
             export_name: _,
             allocator_tag: _,
             kind,
-            return_abi,
         } = func;
         self.walk_type_params(type_params);
         self.walk_type_params(impl_type_params);
@@ -100,13 +99,6 @@ pub trait TirMutVisitor {
             | FunctionKind::TraitDefault { of: _ }
             | FunctionKind::ContractReport
             | FunctionKind::Dispatcher { slot: _ } => {}
-        }
-        match return_abi {
-            ReturnAbi::MultiValue {
-                result_types,
-                field_names: _,
-            } => self.visit_type_ids(result_types),
-            ReturnAbi::Single => {}
         }
         if let Some(body) = body {
             self.visit_block(body);

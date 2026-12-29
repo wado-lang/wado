@@ -368,13 +368,12 @@ export fn run() with Stdout {
         "the dependency's tree is not written"
     );
 
-    // Reached by a path rather than by its specifier, the file is still the
-    // dependency's, and so is its clause.
-    fs::remove_dir_all(app.join("build")).unwrap();
+    // Reached by a path from a file in no package, the package still resolves its
+    // clause through its own manifest.
     fs::write(
-        app.join("src/main.wado"),
+        tmp.path().join("main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { hello } from "../../lib/src/lib.wado";
+use { hello } from "./lib/src/lib.wado";
 
 export fn run() with Stdout {
     println(hello());
@@ -382,26 +381,8 @@ export fn run() with Stdout {
 "#,
     )
     .unwrap();
-    wado_in(&app)
-        .args(["run", "src/main.wado"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("hi from a dependency"));
-    assert!(
-        !lib.join("build").exists(),
-        "the dependency's tree is not written"
-    );
-
-    // Undeclared, the package still resolves its clause through its own manifest.
-    fs::remove_dir_all(app.join("build")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-    )
-    .unwrap();
-    wado_in(&app)
-        .args(["run", "src/main.wado"])
+    wado_in(tmp.path())
+        .args(["run", "main.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains("hi from a dependency"));
@@ -978,24 +959,6 @@ export fn run() with Stdout {{
         .success()
         .stdout("4\n");
 
-    // Named by a path and by its reference, the file is one primary.
-    fs::write(
-        app.join("src/main.wado"),
-        r#"use { a } from "../../schemas/assets/a.idl" with { generator: { module: "lib:gen" } };
-use { a as again } from "lib:schemas/assets/a.idl" with {
-    generator: { module: "lib:gen", inputs: ["lib:schemas/assets/b.idl"] },
-};
-
-export fn run() {}
-"#,
-    )
-    .unwrap();
-    wado_in(root)
-        .args(["run", "app/src/main.wado"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("disagree"));
-
     main("assets/hidden.idl")
         .failure()
         .stderr(predicate::str::contains(
@@ -1028,13 +991,14 @@ pub fn part() -> String {
         app.join("wado.toml"),
         "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
          [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"lib:part\" = { path = \"../loose/part.wado\" }\n\n\
          [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
     )
     .unwrap();
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { part } from "../../loose/part.wado";
+use { part } from "lib:part";
 
 export fn run() with Stdout {
     println(part());
@@ -1053,8 +1017,8 @@ export fn run() with Stdout {
 }
 
 /// One schema two packages generate from: each clause resolves its generator
-/// through its own package and names the schema from its own root, so each
-/// generates its own output, whichever generator the other resolves.
+/// through its own package and names the schema its own way, so each generates
+/// its own output, whichever generator the other resolves.
 #[test]
 fn two_packages_clauses_on_one_schema_each_generate_their_own() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1066,7 +1030,8 @@ fn two_packages_clauses_on_one_schema_each_generate_their_own() {
     fs::create_dir_all(lib.join("src")).unwrap();
     fs::write(
         lib.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
+        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\
+         exports = [\"src/schema.idl\"]\n\n\
          [build-dependencies]\n\"lib:gen\" = { path = \"../gen_b\" }\n",
     )
     .unwrap();
@@ -1088,6 +1053,7 @@ pub fn hello() -> String {
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:lib\" = {{ path = \"../lib\" }}\n\n\
              [build-dependencies]\n\"lib:gen\" = {{ path = \"../{generator}\" }}\n"
         )
     };
@@ -1095,8 +1061,8 @@ pub fn hello() -> String {
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { greeting } from "../../lib/src/schema.idl" with { generator: { module: "lib:gen" } };
-use { hello } from "../../lib/src/lib.wado";
+use { greeting } from "lib:lib/src/schema.idl" with { generator: { module: "lib:gen" } };
+use { hello } from "lib:lib";
 
 export fn run() with Stdout {
     println(`${greeting()} ${hello()}`);

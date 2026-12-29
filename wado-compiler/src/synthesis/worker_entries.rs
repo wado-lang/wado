@@ -334,6 +334,7 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
             ))));
         flat.globals.push(TirGlobal {
             name,
+            def_id: None,
             ty,
             init: GlobalInit::Deferred(placeholder_value(ty, &type_table, span)),
             param: None,

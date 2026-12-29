@@ -111,6 +111,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./generic_assoc_type_bounds.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(3, 4);
+
 fn "./generic_assoc_type_bounds.wado/$cm_export__$test_0_the_type_s_own_bound_answers_for_each_member_of_the_family"() {
     let total: i32;
     let $sroa_$iter_0_index_14: i32;
@@ -118,7 +120,7 @@ fn "./generic_assoc_type_bounds.wado/$cm_export__$test_0_the_type_s_own_bound_an
     let $v_1: ref "core:prelude/list.wado//List<i32>";
     let $sroa_$iter_0_repr_13: ref Array<i32>;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    $v_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(3, 4), used: 2 };
+    $v_1 = struct.new "core:prelude/list.wado//List<i32>" { repr: global:./generic_assoc_type_bounds.wado::$const_obj_0, used: 2 };
     total = 0;
     $sroa_$iter_0_repr_13 = $v_1.repr;
     $sroa_$iter_0_index_14 = 0;
@@ -431,7 +433,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

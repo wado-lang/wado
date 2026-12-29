@@ -883,24 +883,33 @@ owns the string being built. It is in the prelude:
 ```wado
 pub struct Formatter {
     /// Fill character for padding (default: ' ')
+    #[compiler_item("formatter_fill")]
     pub fill: char,
     /// Text alignment mode
+    #[compiler_item("formatter_align")]
     pub align: Alignment,
     /// Whether to always show `+` sign for positive numbers
+    #[compiler_item("formatter_sign_plus")]
     pub sign_plus: bool,
     /// Whether the spec asked for the alternate form (`#` flag): a radix
     /// prefix, or the indented multi-line `Inspect`.
+    #[compiler_item("formatter_alternate")]
     pub alternate: bool,
     /// Whether to use zero-padding (`0` flag)
+    #[compiler_item("formatter_zero_pad")]
     pub zero_pad: bool,
     /// Minimum field width in characters; `NO_WIDTH` for none
+    #[compiler_item("formatter_width")]
     pub width: i32,
     /// Decimal places for floats; max rendered length for sequences (chars /
     /// elements). Negative values are the sentinels below.
+    #[compiler_item("formatter_precision")]
     pub precision: i32,
     /// Current indentation level for the alternate (`#`) `Inspect`
+    #[compiler_item("formatter_indent")]
     pub indent: i32,
     /// The text written so far
+    #[compiler_item("formatter_buf")]
     pub buf: String,
 }
 ```

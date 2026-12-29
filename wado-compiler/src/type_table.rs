@@ -27,6 +27,7 @@ use crate::name::{
     mangle_local_item_name, mangle_tuple_type, minted_name, pack_element_key, pack_element_name,
     ref_type_name, template_shape_name, type_pack_name, written_param_name,
 };
+use crate::param_roles::ParamRoles;
 use crate::primitive::PrimitiveType;
 use crate::symbol_notation::render;
 use crate::token::{Delimiter, Quote, Span};
@@ -137,9 +138,9 @@ pub struct TypeTable {
     /// annotate pass from `#[compiler_item("...")]` attributes; see
     /// [`crate::compiler_item`].
     compiler_items: CompilerItems,
-    /// The generic declarations whose reflection kind synthesis derived, each
-    /// instance of which needs its own field or case bridges.
-    reflected_generics: IndexSet<DefId>,
+    /// The structs, shapes and variants whose reflection kind synthesis
+    /// derived, each type of which needs its own field or case bridges.
+    reflected: IndexSet<StructDef>,
     /// What each trait declares of its associated types, by declaring trait and
     /// name. See [`AssocTypeSig`].
     assoc_type_sigs: IndexMap<DefId, IndexMap<String, Arc<AssocTypeSig>>>,
@@ -171,6 +172,8 @@ pub struct TypeTable {
     /// The handler context every function type takes last, once
     /// [`Self::pass_context`] gives it one.
     context: Option<TypeId>,
+    /// What erasure may drop from an instance's arguments.
+    roles: ParamRoles,
     /// The `&mut T` cell a slot holds a value in, for the types
     /// [`Self::boxes_slot`] names, keyed by the type.
     slot_boxes: IndexMap<TypeId, TypeId>,
@@ -355,7 +358,7 @@ impl TypeTable {
             row_flows: IndexSet::default(),
             row_flows_by_var: IndexMap::default(),
             compiler_items: CompilerItems::new(),
-            reflected_generics: IndexSet::default(),
+            reflected: IndexSet::default(),
             assoc_type_sigs: IndexMap::default(),
             trait_frames: IndexMap::default(),
             supertrait_clauses: IndexMap::default(),
@@ -365,6 +368,7 @@ impl TypeTable {
             asked_before_solver: false,
             member_answers: IndexMap::default(),
             cells_erased: false,
+            roles: ParamRoles::default(),
             context: None,
             slot_boxes: IndexMap::default(),
             newtype_decls: IndexMap::default(),
@@ -468,11 +472,11 @@ impl TypeTable {
             },
             ResolvedType::Variant { def, type_args } => ResolvedType::Variant {
                 def: *def,
-                type_args: self.erase_types(type_args),
+                type_args: self.erase_arguments(StructDef::Decl(*def), type_args),
             },
             ResolvedType::Struct { def, type_args } => ResolvedType::Struct {
                 def: *def,
-                type_args: self.erase_types(type_args),
+                type_args: self.erase_arguments(*def, type_args),
             },
             ResolvedType::Ref(inner) => ResolvedType::Ref(self.erase_type(*inner)),
             ResolvedType::MutRef(inner) => ResolvedType::MutRef(self.erase_type(*inner)),
@@ -530,6 +534,130 @@ impl TypeTable {
             self.intern_erased(shared);
         }
         id
+    }
+
+    /// What the arguments of an instance of the struct or variant `def` erase
+    /// to: `()` for one no value holds, the argument as written where an
+    /// instance at its erasure would hold other data, and its erasure
+    /// elsewhere. So two instances of one spelling hold the same data.
+    pub fn erase_arguments(&mut self, def: StructDef, args: &[TypeId]) -> Vec<TypeId> {
+        let StructDef::Decl(def) = def else {
+            return self.erase_types(args);
+        };
+        let projecting = self.roles.projecting.contains_key(&def);
+        let mut kept = args.to_vec();
+        for (index, &arg) in args.iter().enumerate() {
+            if self.roles.unheld.contains(&TypeParamId::nth(def, index)) {
+                kept[index] = Self::UNIT;
+                continue;
+            }
+            let erased = self.erase_type(arg);
+            if erased == arg {
+                continue;
+            }
+            let mut at_erased = kept.clone();
+            at_erased[index] = erased;
+            if !projecting || self.same_data_in(def, &kept, &at_erased, &mut IndexSet::default()) {
+                kept = at_erased;
+            }
+        }
+        kept
+    }
+
+    /// Whether values of `a` and `b` hold the same data: the two differ only by
+    /// what erasure drops. A pair in `compared` is under way or done, so a type
+    /// that reaches itself is compared once.
+    fn same_data(
+        &mut self,
+        a: TypeId,
+        b: TypeId,
+        compared: &mut IndexSet<(TypeId, TypeId)>,
+    ) -> bool {
+        let [a, b] = [a, b].map(|ty| self.representation_head(ty));
+        if a == b || !compared.insert((a, b)) {
+            return true;
+        }
+        if self.cells_erased
+            && let [Some(a), Some(b)] = [a, b].map(|ty| self.stored_mut_ref(ty))
+        {
+            return self.same_data(a, b, compared);
+        }
+        if let (Some((def, a)), Some((other, b))) = (self.instance_parts(a), self.instance_parts(b))
+        {
+            let (a, b) = (a.to_vec(), b.to_vec());
+            return def == other && a.len() == b.len() && self.same_data_in(def, &a, &b, compared);
+        }
+        let pairs = match (self.get(a), self.get(b)) {
+            (ResolvedType::Ref(a), ResolvedType::Ref(b))
+            | (ResolvedType::MutRef(a), ResolvedType::MutRef(b))
+            | (ResolvedType::BuiltinArray(a), ResolvedType::BuiltinArray(b)) => {
+                (vec![*a], vec![*b])
+            }
+            (
+                ResolvedType::Function {
+                    params: a,
+                    return_type: a_result,
+                    ..
+                },
+                ResolvedType::Function {
+                    params: b,
+                    return_type: b_result,
+                    ..
+                },
+            ) => {
+                let [a, b] = [a, b].map(|params| self.written_params(params, |&param| param));
+                if a.len() != b.len() {
+                    return false;
+                }
+                (
+                    a.iter().chain([a_result]).copied().collect(),
+                    b.iter().chain([b_result]).copied().collect(),
+                )
+            }
+            _ => return false,
+        };
+        (pairs.0.into_iter().zip(pairs.1)).all(|(a, b)| self.same_data(a, b, compared))
+    }
+
+    /// [`Self::same_data`] of the instances of `def` at `a` and at `b`: of
+    /// their members where one reaches a projection, and else of what the
+    /// arguments hold.
+    fn same_data_in(
+        &mut self,
+        def: DefId,
+        a: &[TypeId],
+        b: &[TypeId],
+        compared: &mut IndexSet<(TypeId, TypeId)>,
+    ) -> bool {
+        let Some(members) = self.roles.projecting.get(&def).cloned() else {
+            return a.iter().zip(b).enumerate().all(|(index, (&a, &b))| {
+                self.roles.unheld.contains(&TypeParamId::nth(def, index))
+                    || self.same_data(a, b, compared)
+            });
+        };
+        let [a, b] = [a, b].map(|args| positional_substitution(def, args));
+        members.into_iter().all(|member| {
+            // Erasing a member may ask for the very instance being erased.
+            let [a, b] = [&a, &b]
+                .map(|args| self.as_written(|table| table.substitute_type_params(member, args)));
+            self.same_data(a, b, compared)
+        })
+    }
+
+    /// The `T` of the `&mut T` a value of `ty` is stored as: a cell's, or a
+    /// `&mut T`'s own.
+    fn stored_mut_ref(&self, ty: TypeId) -> Option<TypeId> {
+        match self.get(ty) {
+            ResolvedType::MutRef(inner) => Some(*inner),
+            _ => self.cell_value(ty),
+        }
+    }
+
+    /// The type `id` erased to, for a reader that cannot erase: every type
+    /// that stood when erasure ran, or was made since, has one.
+    #[must_use]
+    pub fn erased_type(&self, id: TypeId) -> TypeId {
+        self.erasures.get(id).copied().unwrap_or(id)
     }
 
     fn erase_types(&mut self, ids: &[TypeId]) -> Vec<TypeId> {
@@ -1934,10 +2062,6 @@ impl TypeTable {
     /// writes as `{ repr, used }`. Shape does not identify one: a struct over
     /// an array and an `i32` looks the same and means something else, so the
     /// answer comes from the registered item rather than the field positions.
-    ///
-    /// By declared name, as everywhere else the compiler asks this — a
-    /// monomorphized instance carries the instantiation's module, not the one
-    /// the generic was declared in.
     #[must_use]
     pub fn is_seq_container(&self, type_id: TypeId) -> bool {
         self.is_string(type_id) || self.is_list(type_id)
@@ -1953,7 +2077,8 @@ impl TypeTable {
         // cannot intern ([`Self::answered_projection`]).
         let mut answered: IndexMap<TypeId, Vec<TypeId>> = IndexMap::default();
         for (question, &(_, answer)) in &self.member_answers {
-            answered.entry(question.base).or_default().push(answer);
+            let kept = answered.entry(question.base).or_default();
+            kept.extend([answer, self.erased_type(answer)]);
         }
         let mut effective_keep: IndexSet<TypeId> = keep.clone();
         let mut queue: Vec<TypeId> = keep.iter().copied().collect();
@@ -4584,13 +4709,33 @@ impl TypeTable {
         })
     }
 
+    /// [`Self::written_answer`], erased once erasure has run.
+    fn answer(
+        &mut self,
+        question: MemberQuestion,
+        ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
+    ) -> Option<(DefId, TypeId)> {
+        let (trait_, answer) = self.as_written(|table| table.written_answer(question, ask))?;
+        Some((trait_, self.as_it_stands(answer)))
+    }
+
+    /// Run `read` with every type it answers left as written: what an instance
+    /// holds is compared before any of it is erased, and an answer erased where
+    /// it is kept would read a newtype as its base from then on.
+    fn as_written<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let erased = std::mem::replace(&mut self.erased, false);
+        let answer = read(self);
+        self.erased = erased;
+        answer
+    }
+
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
     /// found, about types naming no parameter and nothing undecided. A
     /// parameter's answer reads the frame it is declared in, and a miss may be
     /// a newtype whose base is not resolved yet, or a body-local type the
     /// solver learns later. Nothing answers before a solver stands.
-    fn answer(
+    fn written_answer(
         &mut self,
         question: MemberQuestion,
         ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
@@ -4634,19 +4779,18 @@ impl TypeTable {
         };
         self.member_answers
             .get(&question)
-            .map(|&(_, answer)| answer)
+            .map(|&(_, answer)| self.erased_type(answer))
     }
 
     /// Record that synthesis derived `decl`'s reflection kind.
-    pub fn record_reflected_generic(&mut self, decl: DefId) {
-        self.reflected_generics.insert(decl);
+    pub fn record_reflected(&mut self, decl: StructDef) {
+        self.reflected.insert(decl);
     }
 
-    /// Whether synthesis derived the generic declaration `decl`'s reflection
-    /// kind.
+    /// Whether synthesis derived `decl`'s reflection kind.
     #[must_use]
-    pub fn is_reflected_generic(&self, decl: DefId) -> bool {
-        self.reflected_generics.contains(&decl)
+    pub fn is_reflected(&self, decl: StructDef) -> bool {
+        self.reflected.contains(&decl)
     }
 
     /// Record `trait_`'s frame.
@@ -4793,7 +4937,15 @@ impl TypeTable {
         owner: DefId,
         args: &[TypeId],
     ) -> TypeId {
-        self.substitute_type_params(type_id, &positional_substitution(owner, args))
+        let read = self.substitute_type_params(type_id, &positional_substitution(owner, args));
+        // An argument may stand as written ([`Self::erase_arguments`]); what
+        // is read at it does not.
+        self.as_it_stands(read)
+    }
+
+    /// `ty` as a reader now sees it: erased once erasure has run.
+    fn as_it_stands(&mut self, ty: TypeId) -> TypeId {
+        if self.erased { self.erase_type(ty) } else { ty }
     }
 
     /// Substitute `TypeParam`s and `TypePack`s in `type_id`, descending
@@ -5551,10 +5703,13 @@ impl TypeTable {
     /// it erases to: from here on the IR holds no newtype and no `flags`. A
     /// cell stays a `Shared<T>` until [`Self::erase_cells`].
     ///
+    /// `roles` says what an argument may lose with it.
+    ///
     /// Must be called after monomorphize, whose dispatch reads the identities
     /// this replaces.
-    pub fn erase_newtypes_and_flags(&mut self) {
+    pub fn erase_newtypes_and_flags(&mut self, roles: ParamRoles) {
         self.erased = true;
+        self.roles = roles;
         self.erase_all();
     }
 
@@ -5605,7 +5760,7 @@ impl TypeTable {
     fn erase_member_tables(&mut self) {
         let fields = std::mem::take(&mut self.struct_field_index);
         for ((def, args), types) in fields {
-            let args: Vec<TypeId> = args.iter().map(|&arg| self.erase_type(arg)).collect();
+            let args = self.erase_arguments(def, &args);
             let types = types.iter().map(|&ty| self.erase_type(ty)).collect();
             self.register_struct_fields(def, args, types);
         }
@@ -5616,7 +5771,7 @@ impl TypeTable {
         self.variant_case_index = cases;
         let payloads = std::mem::take(&mut self.variant_payload_index);
         for ((def, args), types) in payloads {
-            let args = args.iter().map(|&arg| self.erase_type(arg)).collect();
+            let args = self.erase_arguments(StructDef::Decl(def), &args);
             let types = types.iter().map(|&ty| self.erase_type(ty)).collect();
             self.variant_payload_index.insert((def, args), types);
         }
@@ -6717,18 +6872,6 @@ impl TypeTable {
             .collect()
     }
 
-    /// [`Self::mangle_type_arg_for_generic`] as it reads *after*
-    /// [`Self::erase_newtypes_and_flags`]: every `Newtype` collapses to its
-    /// ultimate base, every `Flags` to `u32`, every `Shared<T>` to `&mut T`
-    /// and every function row to none, recursively through composite types.
-    /// Lets pre-erasure synthesis (the `StructField::get` bridge helpers) mint a
-    /// name that matches the post-erasure call site, whose `field_ty` is
-    /// erased.
-    pub fn mangle_type_arg_erased(&self, id: TypeId) -> String {
-        self.fq_type_name_spelled_in(id, TypeSpelling::Erased)
-            .to_mangled()
-    }
-
     /// The base type name without type arguments: the head's own name, so
     /// `Option<String>` answers `"Option"`. Everything else falls back to
     /// `mangle_type_name`.
@@ -6907,19 +7050,6 @@ impl TypeTable {
         let args_of = |type_args: &[TypeId]| -> Vec<FqTypeName> {
             type_args.iter().map(|&t| name_of(t)).collect()
         };
-        let id = match spelling {
-            TypeSpelling::Full | TypeSpelling::Solved => id,
-            TypeSpelling::Erased => {
-                if let Some(held) = self.cell_value(id) {
-                    return name_of(held).with_reference(RefKind::Mut);
-                }
-                self.representation_head(id)
-            }
-        };
-        // The erased view, unlike [`Self::fq_base_type_name`]: this spelling
-        // also names representation-level functions minted after erasure — a
-        // canonical `$case_extract$` among them — where two ids that erase
-        // together must answer one name.
         match self.get(id) {
             ResolvedType::Primitive(prim) => FqTypeName::builtin(prim.as_str()),
             ResolvedType::Unit => FqTypeName::builtin(UNIT_TYPE_NAME),
@@ -6991,7 +7121,6 @@ impl TypeTable {
                     TypeSpelling::Solved => {
                         effects.iter().filter(|e| !e.is_var()).cloned().collect()
                     }
-                    TypeSpelling::Erased => Vec::new(),
                 },
             ),
             ResolvedType::InferVar(var) | ResolvedType::PackVar { var, .. } => {
@@ -8513,8 +8642,6 @@ enum TypeSpelling {
     Full,
     /// Every effect of a row but a variable.
     Solved,
-    /// A type as [`TypeTable::erase_type`] leaves it, cells included.
-    Erased,
 }
 
 /// Which of two types matched against each other writes binders. An effect
@@ -8708,7 +8835,7 @@ mod tests {
     #[test]
     fn erasure_keeps_every_type_that_is_its_own_erasure() {
         let mut table = TypeTable::new();
-        table.erase_newtypes_and_flags();
+        table.erase_newtypes_and_flags(ParamRoles::default());
         assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
         table.erase_cells();
         assert!(table.iter_type_ids().any(|id| id == TypeTable::BOOL));
