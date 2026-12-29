@@ -433,11 +433,12 @@ toolchain that the libraries the task builds import, those included.
   fails with `TruncatedDeflateData`, it stops at a point (`Stop`) whose block
   in hand says how the spec goes on from there (`Cont`): from the next block's
   header, through the bytes left of a stored block, or through a compressed
-  block by the tables the state's fields name. On that input followed by any
-  more, the spec's `rest` from where the call started ends as that
-  continuation does from the stop. The bit buffer holds under 8 bits between
-  blocks, which is what makes the count whole bytes: `inflate_fast` hands back
-  whole bytes, and the slow path pulls one at a time.
+  block by tables whose offsets and root widths the state's fields hold, with
+  nothing said of the memory there. On that input followed by any more, the
+  spec's `rest` from where the call started ends as that continuation does
+  from the stop. The bit buffer holds under 8 bits between blocks, which is
+  what makes the count whole bytes: `inflate_fast` hands back whole bytes, and
+  the slow path pulls one at a time.
   `TranslatedInflateStream.decode_body_runs` adds the member's checksum and
   size over what the blocks wrote (`BodyDone`, `chkOf`).
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and

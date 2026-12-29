@@ -388,7 +388,8 @@ theorem after_afterB {fin : Nat} (h : fin < 2) : Zlib.Resume.after fin = afterB 
 
 /-- How the spec goes on from a stop with the block `blk` in hand, `lb` its
 `BFINAL`: from the next block's header, through the `r` bytes left of a stored
-block, or through a compressed block by the tables `st`'s fields name. -/
+block, or through a compressed block by tables `lt` and `dt` whose offsets and
+root widths `st`'s fields hold. It says nothing of the memory there. -/
 def Cont (st : St) : OB → Bool → Dec Unit → Prop
   | .None, _, k => k = Zlib.Resume.rest
   | .Stored len, lb, k => ∃ r, len = Int32.ofNat r ∧ r < 2 ^ 16 ∧ k = (Zlib.Extend.copy r >>= fun _ => afterB lb)
