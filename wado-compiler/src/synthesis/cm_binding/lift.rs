@@ -413,14 +413,7 @@ fn try_lift_wasi_struct(
         .cm_interface_registry
         .get_struct_fields_by_source(source, &named.name)?;
 
-    // Resolve field types through newtypes and compute the record layout
-    let resolved_fields: Vec<Type> = fields
-        .iter()
-        .map(|(_, ty)| ctx.cm_interface_registry.value_type(ty))
-        .collect();
-    let offsets =
-        cm_abi::layout_fields_with_registry(resolved_fields.iter(), ctx.cm_interface_registry)
-            .offsets;
+    let (resolved_fields, offsets) = cm_abi::record_value_layout(fields, ctx.cm_interface_registry);
 
     // Create the struct type in the type table using the exact source
     // interface — no scan across packages. Covers both `wasi:*` and

@@ -1656,15 +1656,8 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
                 ctx.cm_interface_registry
                     .get_struct_fields_by_source(s, &n.name)
             }) {
-                let resolved_fields: Vec<Type> = fields
-                    .iter()
-                    .map(|(_, ty)| ctx.cm_interface_registry.value_type(ty))
-                    .collect();
-                let offsets = cm_abi::layout_fields_with_registry(
-                    resolved_fields.iter(),
-                    ctx.cm_interface_registry,
-                )
-                .offsets;
+                let (resolved_fields, offsets) =
+                    cm_abi::record_value_layout(fields, ctx.cm_interface_registry);
                 let mut stmts = Vec::new();
                 let value_type_id = value.type_id;
                 let val_local = alloc_local(next_local, locals, value_type_id);

@@ -748,21 +748,21 @@ fn synthesize_reflect_kind(
     run_reflect_synthesis(project, &trait_name, &requested, generate_impls);
 }
 
-/// `members()` for a payload-free kind: one member struct literal per case /
-/// bit, packed into the trait's `Members` tuple.
+/// `members()` for any reflected kind: a `member_struct_name` literal per row,
+/// each of its own type, packed into the trait's `Members` tuple.
 fn generate_reflect_member_tuple_fn(
     method_info: LocalMethodName,
     member_struct_name: &str,
-    member_type: TypeId,
+    member_types: &[TypeId],
     members_tuple_type: TypeId,
     rows: Vec<Vec<TirStructField>>,
     span: Span,
 ) -> TirFunction {
-    let qualified_name = method_info.to_mangled_name();
-
+    assert_eq!(rows.len(), member_types.len());
     let elements = rows
         .into_iter()
-        .map(|fields| {
+        .zip(member_types)
+        .map(|(fields, &member_type)| {
             TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type: member_type,
@@ -779,17 +779,7 @@ fn generate_reflect_member_tuple_fn(
         members_tuple_type,
         span,
     );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
-    )
+    constant_method(method_info, tuple)
 }
 
 /// The enum case a compiler item anchors, as a value of `enum_type`.
@@ -848,14 +838,10 @@ fn generate_struct_members_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, reflect_trait_name, &env.members_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = fields
+    let rows = fields
         .iter()
-        .zip(member_types)
-        .map(|(f, member_type)| {
-            let field_fields = positional_fields([
+        .map(|f| {
+            positional_fields([
                 reflect_meta_int(i64::from(f.index), TypeTable::I32, span),
                 env.root.string_literal(&f.name, span),
                 env.root
@@ -863,33 +849,16 @@ fn generate_struct_members_fn(
                 bool_lit(f.has_default, span),
                 bool_lit(f.is_secret, span),
                 env.root.optional_string(type_table, &f.doc, span),
-            ]);
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: field_fields,
-                },
-                *member_type,
-                span,
-            )
+            ])
         })
         .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
+    generate_reflect_member_tuple_fn(
+        trait_method_info(receiver, reflect_trait_name, &env.members_method),
+        &env.member_struct_name,
+        member_types,
         members_tuple_type,
+        rows,
         span,
-    );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
     )
 }
 
@@ -1664,37 +1633,13 @@ fn generate_template_members_fn(
             ])
         })
         .collect();
-    // One member type per row; the tuple builder takes the common handle
-    // type and every element carries its own instantiation.
-    let qualified_name = method_info.to_mangled_name();
-    let elements = rows
-        .into_iter()
-        .zip(member_types)
-        .map(|(fields, &member_type)| {
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: member_type,
-                    struct_name: hole_struct_name.to_string(),
-                    fields,
-                },
-                member_type,
-                span,
-            )
-        })
-        .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
-        members_tuple_type,
-        span,
-    );
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-    make_synthetic_method(
-        qualified_name,
+    generate_reflect_member_tuple_fn(
         method_info,
-        vec![],
+        hole_struct_name,
+        member_types,
         members_tuple_type,
-        body,
-        vec![],
+        rows,
+        span,
     )
 }
 
@@ -1928,48 +1873,27 @@ fn generate_variant_cases_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(&target.receiver, variant_trait_name, &env.cases_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = target
+    let rows = target
         .cases
         .iter()
-        .zip(member_types)
-        .map(|(case, member_type)| {
-            let case_fields = positional_fields([
+        .map(|case| {
+            positional_fields([
                 reflect_meta_int(i64::from(case.index), TypeTable::I32, span),
                 env.root.string_literal(&case.name, span),
                 env.root
                     .optional_string(type_table, &case.wire_name_override, span),
                 bool_lit(case.payload == TypeTable::UNIT, span),
                 env.root.optional_string(type_table, &case.doc, span),
-            ]);
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: case_fields,
-                },
-                *member_type,
-                span,
-            )
+            ])
         })
         .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
+    generate_reflect_member_tuple_fn(
+        trait_method_info(&target.receiver, variant_trait_name, &env.cases_method),
+        &env.member_struct_name,
+        member_types,
         members_tuple_type,
+        rows,
         span,
-    );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
     )
 }
 
@@ -2539,7 +2463,7 @@ fn generate_enum_members_fn(
     generate_reflect_member_tuple_fn(
         method_info,
         &env.member_struct_name,
-        member_type,
+        &vec![member_type; target.cases.len()],
         members_tuple_type,
         rows,
         span,
@@ -2906,7 +2830,7 @@ fn generate_flags_members_fn(
     generate_reflect_member_tuple_fn(
         method_info,
         &env.member_struct_name,
-        member_type,
+        &vec![member_type; target.members.len()],
         members_tuple_type,
         rows,
         span,
