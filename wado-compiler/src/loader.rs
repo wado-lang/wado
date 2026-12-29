@@ -2488,8 +2488,10 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             path: import_source.to_string(),
             reason,
         })?;
-        if let ModuleSource::Dependency { path, .. } = &resolved
-            && is_cwd_relative(import_source)
+        if is_cwd_relative(import_source)
+            && resolved.is_user_authored()
+            && let ModuleSource::Local { path, .. } | ModuleSource::Dependency { path, .. } =
+                &resolved
         {
             self.interner
                 .check_in_package(from_module_source, import_source, path, self.host)?;
@@ -2501,10 +2503,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             if !resolved.is_user_authored() {
                 return Ok(resolved);
             }
-            let path = path.to_string();
-            self.interner
-                .check_in_package(from_module_source, import_source, &path, self.host)?;
-            return Ok(self.interner.place(&path, self.host));
+            return Ok(self.interner.place(path, self.host));
         }
         // A dependency of a package a path reached first, placed in it.
         if self.interner.is_placed(path) {
