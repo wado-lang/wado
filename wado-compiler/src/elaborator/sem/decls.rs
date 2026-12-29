@@ -114,9 +114,6 @@ pub(crate) struct ModuleDecls {
     /// in the declaration's frame. Either way a use site instantiates
     /// instead of re-resolving the method AST.
     pub(crate) method_sigs: IndexMap<DefId, MethodSig>,
-    /// A declaration paired with an operation name → the operation, so a
-    /// caller holding only a name reaches its `method_sigs` entry.
-    pub(crate) resource_method_ids: IndexMap<(DefId, String), DefId>,
     /// Facts of this module's `impl` blocks that belong to the block rather
     /// than to one method — its target and trait type arguments and its
     /// associated-type bindings — resolved once in the block's own frame and

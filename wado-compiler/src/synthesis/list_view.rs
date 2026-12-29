@@ -14,7 +14,7 @@ use crate::synthesis::common::{
     block, entry_call, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
 };
 use crate::synthesis::traits::trait_call_on_type;
-use crate::tir::{TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
+use crate::tir::{FunctionKind, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::{TirOptVisitor, opt_walk_expr};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -141,6 +141,7 @@ pub fn lending_function(
         local_count: params.len() as u32,
         params,
         body: Some(block(vec![return_stmt(Some(call))])),
+        kind: FunctionKind::Regular,
         ..callee.clone()
     })
 }

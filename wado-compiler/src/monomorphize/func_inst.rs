@@ -3611,6 +3611,7 @@ fn instance_kind(kind: &FunctionKind) -> FunctionKind {
         | FunctionKind::UncheckedTwin { .. }
         | FunctionKind::ContractReport
         | FunctionKind::TraitDefault { .. }
-        | FunctionKind::FnCanonicalDispatch { .. } => FunctionKind::Regular,
+        | FunctionKind::FnCanonicalDispatch { .. }
+        | FunctionKind::Dispatcher { .. } => FunctionKind::Regular,
     }
 }

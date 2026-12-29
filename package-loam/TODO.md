@@ -67,10 +67,16 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
      the run knows. Loam refuses both.
-   - Images: `ImageDecoder` over a JPEG 2000, a TIFF or a WebP, and over a JPEG
-     that is lossless, hierarchical or in arithmetic codes, of 12-bit samples, of
-     the colors CMYK, or that states its height after its first scan. The run
-     stops where the file is one.
+   - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
+     hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
+     or that states its height after its first scan, over a TIFF in another
+     compression than PackBits, LZW and Deflate, of other colors than gray, RGB
+     and a palette of it, of samples that are floats, signed or of another depth
+     than 1, 2, 4, 8 or 16 bits, of more than 8 bytes a pixel, or whose
+     `Predictor` is that of floats or whose `FillOrder` is 2, and over a JPEG 2000
+     of samples or a palette that are signed or of more than 16 bits, of more than
+     30 bit-planes in a code-block, of other colors than gray, sRGB and sYCC, or
+     that uses a later part of its standard. The run stops where the file is one.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
@@ -189,19 +195,18 @@ beside the roadmap and holds no item up.
      the mean and the inverse deviation training reads.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
-   - `MatMulIntegerToFloat`, without a scale for each column of its first
-     operand.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
      weights packed in blocks, routed by an unscaled softmax: without another
      activation or routing, separate gate weights or router weights, a sparse
      mixer, a prepacked weight, or a bit width apart for each projection.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
-   - `Attention` and `MultiHeadAttention`, without a buffer the past and the
-     present share, or a mask of `(3 * batch_size + 2)` or of rank 4;
-     `Attention` without `do_rotary`, and `MultiHeadAttention` without a bias
-     beside operands split by heads already. `QAttention`,
-     `DecoderMaskedSelfAttention` and `DecoderMaskedMultiHeadAttention`, which
-     are such attentions, lack the same.
+   - `Attention`, `QAttention` and `DecoderMaskedSelfAttention`, without
+     `do_rotary`: the documentation does not say which elements of a head it
+     turns together, and onnxruntime's CPU refuses it.
+   - `QAttention`, without a buffer the past and the present share, since no
+     operand says how much of it is past.
+   - `MultiHeadAttention` and `DecoderMaskedMultiHeadAttention`, without a bias
+     beside a packed key or a query packed by heads.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
    - `CausalConvWithState`, only over one axis: without the attributes of its
      extended path, or more than one state in its window over a sequence whose

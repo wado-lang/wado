@@ -3311,6 +3311,9 @@ pub enum FunctionKind {
     /// `CanonicalClosure_K`'s vtable slot. `(arity, return_type)` are
     /// structured so nobody parses the mangle.
     FnCanonicalDispatch { arity: usize, return_type: TypeId },
+    /// An operation's dispatcher, which reads the record installed in `slot`,
+    /// an index into the package's `handler_slots`.
+    Dispatcher { slot: u32 },
 }
 
 /// Inline hint for a function, extracted from `#[inline(...)]` attributes.
@@ -4045,6 +4048,16 @@ impl TirFunction {
         })
     }
 
+    /// The slot this function reads, if it is an operation's dispatcher.
+    #[must_use]
+    pub fn dispatched_slot(&self) -> Option<u32> {
+        if let FunctionKind::Dispatcher { slot } = self.kind {
+            Some(slot)
+        } else {
+            None
+        }
+    }
+
     /// The identity a call of this function records: its declaration and block,
     /// or the name synthesis gave it. `None` for an instance.
     pub fn template_id(&self) -> Option<TemplateId> {
@@ -4065,7 +4078,8 @@ impl TirFunction {
             | FunctionKind::ValueCopy { .. }
             | FunctionKind::ContractReport
             | FunctionKind::TraitDefault { .. }
-            | FunctionKind::FnCanonicalDispatch { .. } => {}
+            | FunctionKind::FnCanonicalDispatch { .. }
+            | FunctionKind::Dispatcher { .. } => {}
         }
         Some(match self.def_id {
             Some(def) => TemplateId::Declared {

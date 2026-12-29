@@ -1,0 +1,361 @@
+//! The coefficients of a code-block, from its coding passes: Annex D of ITU-T
+//! T.800.
+
+use { ArithmeticBits, StuffedBits } from "./jpeg2000_bits.wado";
+use { undecoded } from "./raster.wado";
+
+/// The bits of a "code-block style", of Table A.19.
+internal global BYPASS: i32 = 1 << 0;
+global RESET: i32 = 1 << 1;
+internal global TERMINATE: i32 = 1 << 2;
+global CAUSAL: i32 = 1 << 3;
+global SEGMENT_SYMBOLS: i32 = 1 << 5;
+
+/// The passes before the first that may bypass the arithmetic decoder: "The
+/// first cleanup pass [...] and the next three sets".
+internal global CODED_PASSES: i32 = 10;
+
+/// The most bit-planes a code-block may have here: twice a magnitude and the
+/// half of a step above it are within an i32.
+global MOST_PLANES: i32 = 30;
+
+/// What the contexts of a sub-band look at.
+pub enum BandKind {
+    /// Low-pass across: LL and LH.
+    Vertical,
+    /// HL.
+    Horizontal,
+    /// HH.
+    Diagonal,
+}
+
+/// What a code-block has of a coded segment, which ends where the arithmetic
+/// coder does.
+pub struct Segment {
+    pub passes: i32,
+    pub bytes: ByteList,
+}
+
+/// The marks of a coefficient. The lowest eight say which of its neighbors are
+/// significant, and the next four which of the first four are negative.
+global WEST: i32 = 1 << 0;
+global EAST: i32 = 1 << 1;
+global NORTH: i32 = 1 << 2;
+global SOUTH: i32 = 1 << 3;
+global NORTHWEST: i32 = 1 << 4;
+global NORTHEAST: i32 = 1 << 5;
+global SOUTHWEST: i32 = 1 << 6;
+global SOUTHEAST: i32 = 1 << 7;
+global NEIGHBORS: i32 = 0xFF;
+global NEGATIVE: i32 = 8;
+global SIGNIFICANT: i32 = 1 << 12;
+/// The significance propagation pass of the bit-plane had it.
+global VISITED: i32 = 1 << 13;
+/// A magnitude refinement pass had it.
+global REFINED: i32 = 1 << 14;
+
+/// The labels of the contexts: 0 to 8 are of Table D.1, 9 to 13 of Table D.3,
+/// and 14 to 16 of Table D.4.
+global RUN_LENGTH: i32 = 17;
+global UNIFORM: i32 = 18;
+
+/// The "Initial states for all contexts", of Table D.7.
+global FIRST_INDICES: List<i32> = [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 46];
+
+/// The label of Table D.1 for each set of significant neighbors.
+global VERTICAL_LABELS: List<i32> = (0..=NEIGHBORS).into_iter().map(|n| zero_label(n, BandKind::Vertical)).collect();
+global HORIZONTAL_LABELS: List<i32> = (0..=NEIGHBORS).into_iter().map(|n| zero_label(n, BandKind::Horizontal)).collect();
+global DIAGONAL_LABELS: List<i32> = (0..=NEIGHBORS).into_iter().map(|n| zero_label(n, BandKind::Diagonal)).collect();
+
+fn zero_label(neighbors: i32, kind: BandKind) -> i32 {
+    let count = |of: i32| i32::popcnt(neighbors & of);
+    let [across, down] = [
+        count(WEST | EAST),
+        count(NORTH | SOUTH),
+    ];
+    let diagonal = count(NORTHWEST | NORTHEAST | SOUTHWEST | SOUTHEAST);
+    let [first, second] = match kind {
+        _::Diagonal => {
+            let beside = across + down;
+            return match diagonal {
+                0 => i32::min(beside, 2),
+                1 => 3 + i32::min(beside, 2),
+                2 => 6 + i32::min(beside, 1),
+                _ => 8,
+            };
+        },
+        _::Vertical => [across, down],
+        _::Horizontal => [down, across],
+    };
+    return match first {
+        0 => if second > 0 { 2 + second } else { i32::min(diagonal, 2) },
+        1 => if second > 0 { 7 } else { 5 + i32::min(diagonal, 1) },
+        _ => 8,
+    };
+}
+
+/// Twice the label of Table D.3 and its "XORbit", by which of the four nearest
+/// neighbors are significant, then which are negative.
+global SIGN_LABELS: List<i32> = (0..=NEIGHBORS)
+    .into_iter()
+    .map(|marks| {
+        // "1 if the sign is positive or -1 if the sign is negative".
+        let of = |mark: i32| if marks & mark == 0 {
+            0;
+        } else if marks & mark << 4 == 0 {
+            1;
+        } else {
+            -1;
+        };
+        let across = i32::clamp(of(WEST) + of(EAST), -1, 1);
+        let down = i32::clamp(of(NORTH) + of(SOUTH), -1, 1);
+        let is_flipped = across < 0 || across == 0 && down < 0;
+        let sign = if is_flipped { -1 } else { 1 };
+        return 2 * (9 + sign * (3 * across + down)) + is_flipped as i32;
+    })
+    .collect();
+
+/// Which decoder a pass reads.
+enum Coding {
+    Arithmetic,
+    Raw,
+}
+
+/// Decodes one code-block after another.
+pub struct BlockDecoder {
+    width: i32,
+    height: i32,
+    /// A row of marks, with a coefficient outside the code-block at each end.
+    stride: i32,
+    marks: List<i32>,
+    /// Twice each magnitude as far as it is decoded, and the half of the last
+    /// bit-plane it is decoded to. "A common value is r = 1/2."
+    doubled: List<i32>,
+    is_negative: List<bool>,
+    /// Where the marks of a kind of sub-band have their labels.
+    labels: List<i32>,
+    is_causal: bool,
+    coded: ArithmeticBits,
+    raw: StuffedBits,
+}
+
+impl BlockDecoder {
+    internal fn new() -> BlockDecoder {
+        return BlockDecoder {
+            width: 0,
+            height: 0,
+            stride: 0,
+            marks: [],
+            doubled: [],
+            is_negative: [],
+            labels: [],
+            is_causal: false,
+            coded: ArithmeticBits::idle(),
+            raw: StuffedBits::over(b"".as_byte_slice()),
+        };
+    }
+
+    /// Twice the coefficient at `x` and `y` of the code-block, as `doubled`.
+    internal fn doubled_at(&self, x: i32, y: i32) -> i32 {
+        let at = (y + 1) * self.stride + x + 1;
+        return if self.is_negative[at] { -self.doubled[at] } else { self.doubled[at] };
+    }
+
+    /// Decode the code-block of `segments`, whose highest bit-plane of `planes`
+    /// is the first coded. Whether it keeps its format.
+    internal fn decode(
+        &mut self,
+        size: [i32, i32],
+        kind: BandKind,
+        style: i32,
+        planes: i32,
+        segments: List<Segment>,
+    ) -> bool {
+        if planes > MOST_PLANES {
+            undecoded("a JPEG 2000 of more than 30 bit-planes in a code-block");
+        }
+        [self.width, self.height] = size;
+        self.stride = self.width + 2;
+        let held = self.stride * (self.height + 2);
+        self.marks = List::<i32>::filled(held, 0);
+        self.doubled = List::<i32>::filled(held, 0);
+        self.is_negative = List::<bool>::filled(held, false);
+        self.labels = match kind {
+            _::Vertical => VERTICAL_LABELS,
+            _::Horizontal => HORIZONTAL_LABELS,
+            _::Diagonal => DIAGONAL_LABELS,
+        };
+        self.is_causal = style & CAUSAL != 0;
+        self.coded.reset(&FIRST_INDICES);
+        // "The first bit-plane [...] has a cleanup pass only."
+        let mut pass = 2;
+        for let segment of &segments {
+            let coding = if style & BYPASS != 0 && pass - 2 >= CODED_PASSES && pass % 3 != 2 {
+                Coding::Raw;
+            } else {
+                Coding::Arithmetic;
+            };
+            if coding == Coding::Raw {
+                self.raw = StuffedBits::over(segment.bytes.as_byte_slice());
+            } else {
+                let mut bytes = segment.bytes;
+                bytes.push(0xFF);
+                bytes.push(0xFF);
+                self.coded.start(bytes);
+            }
+            for let _ of 0..<segment.passes {
+                let plane = planes - 1 - pass / 3;
+                if plane < 0 {
+                    return false;
+                }
+                match pass % 3 {
+                    0 => self.propagate(plane, coding),
+                    1 => self.refine(plane, coding),
+                    _ => {
+                        self.clean_up(plane);
+                        // The symbol only tells of errors, and an encoder may cut
+                        // the bits of the last one off.
+                        if style & SEGMENT_SYMBOLS != 0 {
+                            self.uniform(4);
+                        }
+                    },
+                }
+                if style & RESET != 0 {
+                    self.coded.reset(&FIRST_INDICES);
+                }
+                pass += 1;
+            }
+        }
+        return true;
+    }
+
+    /// The number the next `count` bits of the context `UNIFORM` store.
+    fn uniform(&mut self, count: i32) -> i32 {
+        let mut value = 0;
+        for let _ of 0..<count {
+            value = value << 1 | self.coded.read(UNIFORM);
+        }
+        return value;
+    }
+
+    fn bit(&mut self, context: i32, coding: Coding) -> i32 {
+        return if coding == Coding::Raw { self.raw.read() } else { self.coded.read(context) };
+    }
+
+    /// "D.3.1 Significance propagation decoding pass".
+    fn propagate(&mut self, plane: i32, coding: Coding) {
+        for let mut top = 0; top < self.height; top += 4 {
+            let bottom = i32::min(top + 4, self.height);
+            for let x of 0..<self.width {
+                let mut at = (top + 1) * self.stride + x + 1;
+                for let y of top..<bottom {
+                    let marks = self.marks[at];
+                    if marks & SIGNIFICANT == 0 && marks & NEIGHBORS != 0 {
+                        if self.bit(self.labels[marks & NEIGHBORS], coding) == 1 {
+                            self.signify(at, y, plane, coding);
+                        }
+                        self.marks[at] |= VISITED;
+                    }
+                    at += self.stride;
+                }
+            }
+        }
+    }
+
+    /// "D.3.3 Magnitude refinement pass".
+    fn refine(&mut self, plane: i32, coding: Coding) {
+        for let mut top = 0; top < self.height; top += 4 {
+            let bottom = i32::min(top + 4, self.height);
+            for let x of 0..<self.width {
+                let mut at = (top + 1) * self.stride + x + 1;
+                for let _ of top..<bottom {
+                    let marks = self.marks[at];
+                    if marks & (SIGNIFICANT | VISITED) == SIGNIFICANT {
+                        let label = if marks & REFINED != 0 {
+                            16;
+                        } else if marks & NEIGHBORS != 0 {
+                            15;
+                        } else {
+                            14;
+                        };
+                        // The bit takes the place of the half of the plane above.
+                        let half = 1 << plane;
+                        self.doubled[at] += if self.bit(label, coding) == 1 { half } else { -half };
+                        self.marks[at] = marks | REFINED;
+                    }
+                    at += self.stride;
+                }
+            }
+        }
+    }
+
+    /// "D.3.4 Cleanup pass".
+    fn clean_up(&mut self, plane: i32) {
+        for let mut top = 0; top < self.height; top += 4 {
+            let bottom = i32::min(top + 4, self.height);
+            for let x of 0..<self.width {
+                let mut at = (top + 1) * self.stride + x + 1;
+                let mut y = top;
+                if bottom - top == 4 && self.is_untouched(at) {
+                    if self.coded.read(RUN_LENGTH) == 0 {
+                        continue;
+                    }
+                    let run = self.uniform(2);
+                    y += run;
+                    at += run * self.stride;
+                    self.signify(at, y, plane, Coding::Arithmetic);
+                    y += 1;
+                    at += self.stride;
+                }
+                while y < bottom {
+                    let marks = self.marks[at];
+                    if marks & (SIGNIFICANT | VISITED) == 0 && self.coded.read(self.labels[marks & NEIGHBORS]) == 1 {
+                        self.signify(at, y, plane, Coding::Arithmetic);
+                    }
+                    self.marks[at] &= ~VISITED;
+                    y += 1;
+                    at += self.stride;
+                }
+            }
+        }
+    }
+
+    /// Whether the four coefficients down from `at` are "all decoded in the
+    /// cleanup pass and the context label for all is 0".
+    fn is_untouched(&self, at: i32) -> bool {
+        let below = at + 2 * self.stride;
+        let marks = self.marks[at] | self.marks[at + self.stride] | self.marks[below] | self.marks[below + self.stride];
+        return marks & (SIGNIFICANT | VISITED | NEIGHBORS) == 0;
+    }
+
+    /// Read the sign of the coefficient at `at`, in row `y`, whose highest bit is
+    /// in bit-plane `plane`.
+    fn signify(&mut self, at: i32, y: i32, plane: i32, coding: Coding) {
+        let marks = self.marks[at];
+        let nearest = marks & 15 | (marks >> NEGATIVE & 15) << 4;
+        let sign = if coding == Coding::Raw {
+            self.raw.read();
+        } else {
+            let label = SIGN_LABELS[nearest];
+            self.coded.read(label >> 1) ^ label & 1;
+        };
+        self.is_negative[at] = sign == 1;
+        self.doubled[at] = 3 << plane;
+        self.marks[at] = marks | SIGNIFICANT;
+        self.marks[at - 1] |= EAST | sign * (EAST << NEGATIVE);
+        self.marks[at + 1] |= WEST | sign * (WEST << NEGATIVE);
+        let below = at + self.stride;
+        self.marks[below] |= NORTH | sign * (NORTH << NEGATIVE);
+        self.marks[below - 1] |= NORTHEAST;
+        self.marks[below + 1] |= NORTHWEST;
+        // "any coefficient from the next code-block scan is considered to be
+        // insignificant".
+        if self.is_causal && y % 4 == 0 {
+            return;
+        }
+        let above = at - self.stride;
+        self.marks[above] |= SOUTH | sign * (SOUTH << NEGATIVE);
+        self.marks[above - 1] |= SOUTHEAST;
+        self.marks[above + 1] |= SOUTHWEST;
+    }
+}

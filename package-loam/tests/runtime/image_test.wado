@@ -47,6 +47,8 @@ global CHECKERBOARD_BMP: String = #include_str("../images/checkerboard.bmp.hex")
 global CHECKERBOARD_PNG: String = #include_str("../images/checkerboard.png.hex");
 global CHECKERBOARD_PNM: String = #include_str("../images/checkerboard.pnm.hex");
 global CHECKERBOARD_JPEG: String = #include_str("../images/checkerboard.jpeg.hex");
+global CHECKERBOARD_WEBP: String = #include_str("../images/checkerboard.webp.hex");
+global CHECKERBOARD_TIFF: String = #include_str("../images/checkerboard.tiff.hex");
 
 test "the lossless files of ONNX's tests hold their image" {
     let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
@@ -54,6 +56,7 @@ test "the lossless files of ONNX's tests hold their image" {
     assert rows(&hex(&CHECKERBOARD_BMP)) == expected;
     assert rows(&hex(&CHECKERBOARD_PNG)) == expected;
     assert rows(&hex(&CHECKERBOARD_PNM)) == expected;
+    assert rows(&hex(&CHECKERBOARD_TIFF)) == expected;
 }
 
 test "a file cut short anywhere holds no image" {
@@ -62,6 +65,7 @@ test "a file cut short anywhere holds no image" {
         hex(&CHECKERBOARD_PNG),
         hex(&CHECKERBOARD_PNM),
         hex(&CHECKERBOARD_JPEG),
+        hex(&CHECKERBOARD_WEBP),
     ] {
         for let mut length = 0; length < whole.len(); length += 1 + length / 40 {
             let cut = whole.slice(0, length).to_list() as ByteList;
@@ -90,16 +94,6 @@ test "bytes of no image format hold no image" {
         assert is_empty(&file);
         assert decoded(&file, PixelFormat::Grayscale).extents == [0, 0, 1] as List<i32>;
     }
-}
-
-#[expect_trap]
-test "a format that is not decoded yet ends the run" {
-    decoded(&b"II*\x00");
-}
-
-#[expect_trap]
-test "a WebP is not decoded yet" {
-    decoded(&b"RIFF\x04\x00\x00\x00WEBP");
 }
 
 test "a RIFF file of another kind holds no image" {
@@ -603,7 +597,7 @@ test "a JPEG of each kind of subsampling, scan and restart interval" {
     }
 }
 
-/// A marker segment.
+/// A marker segment, of a JPEG or a JPEG 2000.
 fn segment(marker: u8, data: &ByteList) -> ByteList {
     let mut all: ByteList = [0xFF, marker];
     all.push_be((data.len() + 2) as u16);
@@ -755,4 +749,642 @@ test "a JPEG of the colors CMYK is not decoded yet" {
     decoded(&jpeg({
         components: [1, 2, 3, 4],
     }));
+}
+
+// WebP
+
+/// How far two decoders of a lossy WebP may part. The planes are exact, and the
+/// conversion to RGB "may differ among decoders": a sample of a plane rounds
+/// either way, and a color takes up to 2.018 of a chroma's.
+global WEBP_TOLERANCE: i32 = 3;
+
+global WAVES_LOSSY: String = #include_str("../images/waves-lossy.webp.hex");
+global WAVES_LOSSY_RGB: String = #include_str("../images/waves-lossy.rgb.hex");
+global WAVES_LOSSLESS: String = #include_str("../images/waves-lossless.webp.hex");
+
+test "the WebP of ONNX's tests holds its image" {
+    assert farthest(&CHECKERBOARD_WEBP, &#include_str("../images/checkerboard-webp.rgb.hex")) <= WEBP_TOLERANCE;
+}
+
+test "a lossy WebP of each filter, segment and partition" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSY, WAVES_LOSSY_RGB],
+        [#include_str("../images/waves-coarse.webp.hex"), #include_str("../images/waves-coarse.rgb.hex")],
+        [#include_str("../images/random-simple.webp.hex"), #include_str("../images/random-simple.rgb.hex")],
+        [#include_str("../images/random-normal.webp.hex"), #include_str("../images/random-normal.rgb.hex")],
+        [#include_str("../images/random-shifted.webp.hex"), #include_str("../images/random-shifted.rgb.hex")],
+        [#include_str("../images/random-quantized.webp.hex"), #include_str("../images/random-quantized.rgb.hex")],
+        [#include_str("../images/random-unfiltered.webp.hex"), #include_str("../images/random-unfiltered.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= WEBP_TOLERANCE, `${i}`;
+    }
+}
+
+test "a lossless WebP is exact" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSLESS, #include_str("../images/waves-lossless.rgb.hex")],
+        [#include_str("../images/stripes-indexed.webp.hex"), #include_str("../images/stripes-indexed.rgb.hex")],
+        [#include_str("../images/random-lossless-1.webp.hex"), #include_str("../images/random-lossless-1.rgb.hex")],
+        [#include_str("../images/random-lossless-2.webp.hex"), #include_str("../images/random-lossless-2.rgb.hex")],
+        [#include_str("../images/random-lossless-3.webp.hex"), #include_str("../images/random-lossless-3.rgb.hex")],
+        [#include_str("../images/random-lossless-4.webp.hex"), #include_str("../images/random-lossless-4.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// A WebP of `chunks`, each of a kind and data.
+fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
+    let mut body: ByteList = b"WEBP";
+    for let [kind, data] of chunks {
+        body.extend(&kind);
+        body.push_le(data.len());
+        body.extend(&data);
+        if data.len() % 2 == 1 {
+            body.push(0);
+        }
+    }
+    let mut file: ByteList = b"RIFF";
+    file.push_le(body.len());
+    file.extend(&body);
+    return file;
+}
+
+/// The data of the only chunk of the WebP `file`, without what pads it.
+fn only_chunk(file: &String) -> ByteList {
+    let bytes = hex(file);
+    let size = bytes[16] as i32 | bytes[17] as i32 << 8;
+    return bytes.slice(20, 20 + size).to_list() as ByteList;
+}
+
+test "the chunks beside a WebP's image are passed over" {
+    let extended: ByteList = b"\x10\x00\x00\x00\x24\x00\x00\x22\x00\x00";
+    let file = webp([
+        [b"VP8X", extended],
+        // An opacity of a byte, which another byte pads.
+        [b"ALPH", b"\x00"],
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"XYZW", b"\x01\x02"],
+    ]);
+    assert rows(&file) == rows(&hex(&WAVES_LOSSY));
+    assert is_empty(&webp([
+        [b"VP8X", extended],
+    ]));
+    assert is_empty(&webp([
+        [b"VP8X", b""],
+    ]));
+}
+
+test "a WebP whose image breaks its format holds none" {
+    for let [kind, whole] of [
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"VP8L", only_chunk(&WAVES_LOSSLESS)],
+    ] {
+        for let mut length = 0; length < whole.len() * 3 / 4; length += 1 + length / 20 {
+            assert is_empty(&webp([
+                [kind, whole.slice(0, length).to_list() as ByteList],
+            ])), `${length}`;
+        }
+    }
+    // An interframe, a frame not for display, a later version, and a signature
+    // of each that is not its own.
+    let lossy = only_chunk(&WAVES_LOSSY);
+    for let [at, flipped] of [
+        [0, 0x01],
+        [0, 0x10],
+        [0, 0x08],
+        [3, 0x01],
+    ] as List<[i32, u8]> {
+        let mut broken = lossy;
+        broken[at] ^= flipped;
+        assert is_empty(&webp([
+            [b"VP8 ", broken],
+        ])), `${at} ${flipped}`;
+    }
+    let mut lossless = only_chunk(&WAVES_LOSSLESS);
+    lossless[0] ^= 1;
+    assert is_empty(&webp([
+        [b"VP8L", lossless],
+    ]));
+    // A code of the distances whose one symbol is none of the 40, and a color
+    // table that has another use for it.
+    let mut indexed = only_chunk(&#include_str("../images/stripes-indexed.webp.hex"));
+    indexed[4] = 0x04;
+    indexed[53] = 0x56;
+    assert is_empty(&webp([
+        [b"VP8L", indexed],
+    ]));
+}
+
+#[expect_trap]
+test "an animated WebP is not decoded yet" {
+    decoded(&webp([
+        [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
+    ]));
+}
+
+// TIFF
+
+test "a TIFF in each kind of color, compression and layout" {
+    let files: List<[String, String]> = [
+        [#include_str("../images/samples-bilevel.tiff.hex"), #include_str("../images/samples-bilevel.rgb.hex")],
+        [#include_str("../images/samples-deep.tiff.hex"), #include_str("../images/samples-deep.rgb.hex")],
+        [#include_str("../images/samples-planar.tiff.hex"), #include_str("../images/samples-planar.rgb.hex")],
+        [#include_str("../images/samples-palette.tiff.hex"), #include_str("../images/samples-palette.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// A TIFF of one strip, `data`, of a gray image of `width` by `height` samples
+/// of 8 bits, where `fields` states nothing else: each is a tag and its value.
+fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = []) -> ByteList {
+    let mut stated: List<[i32, i32]> = [
+        [256, width],
+        [257, height],
+        [258, 8],
+        [262, 1],
+        [273, 8],
+        [279, data.len()],
+    ];
+    for let field of fields {
+        stated = stated.into_iter().filter(|s| s.0 != field.0).collect();
+        stated.push(field);
+    }
+    let mut file: ByteList = b"II*\x00";
+    file.push_le(8 + data.len());
+    file.extend(data);
+    file.push_le(stated.len() as u16);
+    for let [tag, value] of stated {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(1);
+        file.push_le(value);
+    }
+    file.push_le(0);
+    return file;
+}
+
+test "a TIFF takes what a field leaves out from its default" {
+    let file = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06");
+    assert rows(&file, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
+    // More rows to a strip than the image has.
+    let same = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [278, 1000],
+    ]);
+    assert rows(&same, PixelFormat::Grayscale) == ["010203", "040506"] as List<String>;
+}
+
+test "the predictor of a TIFF is of the compressions that take one" {
+    let plain: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let [compression, predictor, data, held] of [
+        [
+            1,
+            2,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            1,
+            3,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            32773,
+            2,
+            b"\x05\x01\x02\x03\x04\x05\x06",
+            ["010203", "040506"],
+        ],
+        [
+            5,
+            2,
+            lzw(&plain),
+            ["010306", "04090f"],
+        ],
+    ] as List<[i32, i32, ByteList, List<String>]> {
+        let file = tiff(3, 2, &data, [
+            [259, compression],
+            [317, predictor],
+        ]);
+        assert rows(&file, PixelFormat::Grayscale) == held, `${compression} ${predictor}`;
+    }
+}
+
+test "a TIFF whose fields do not fit one another holds no image" {
+    let data: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let field of [
+        // No extents, more than the data has, and more than any image has.
+        [256, 0],
+        [257, 0],
+        [257, 3],
+        [256, -1],
+        // A strip past the end of the file, and fewer strips than rows.
+        [273, 1000],
+        [279, -1],
+        [278, 1],
+        // No samples, and fewer than the color has.
+        [277, 0],
+        [262, 2],
+        // A palette the file lacks.
+        [262, 3],
+        // Tiles without a length.
+        [322, 16],
+        // Data that is not in its compression.
+        [259, 5],
+        [259, 8],
+        [259, 32773],
+    ] as List<[i32, i32]> {
+        assert is_empty(&tiff(3, 2, &data, [field])), `${field:?}`;
+    }
+    // A directory past the end of the file.
+    assert is_empty(&b"II*\x00\xff\xff\xff\x7f");
+}
+
+/// `data` as LZW codes of a byte each, which still fill the table of strings
+/// until it is cleared.
+fn lzw(data: &ByteList) -> ByteList {
+    let mut packed: ByteList = [];
+    let mut held = 0;
+    let mut held_bits = 0;
+    let mut next = 4096;
+    let mut codes: List<i32> = [];
+    for let byte of data {
+        // A code after the last of 12 bits would take 13.
+        if next > 4094 {
+            codes.push(256);
+            next = 257;
+        }
+        codes.push(*byte as i32);
+        next += 1;
+    }
+    codes.push(257);
+    next = 257;
+    for let code of codes {
+        let width = if next < 511 {
+            9;
+        } else if next < 1023 {
+            10;
+        } else if next < 2047 {
+            11;
+        } else {
+            12;
+        };
+        held = held << width | code;
+        held_bits += width;
+        while held_bits >= 8 {
+            held_bits -= 8;
+            packed.push((held >> held_bits) as u8);
+            held &= (1 << held_bits) - 1;
+        }
+        next = if code == 256 { 257 } else { next + 1 };
+    }
+    packed.push((held << 8 - held_bits) as u8);
+    return packed;
+}
+
+test "the codes of LZW grow to 12 bits and start over" {
+    let mut data: ByteList = [];
+    for let i of 0..<10000 {
+        data.push((i * 7 + i / 256) as u8);
+    }
+    let file = tiff(100, 100, &lzw(&data), [
+        [259, 5],
+    ]);
+    assert decoded(&file, PixelFormat::Grayscale).data == data as List<u8>;
+}
+
+#[expect_trap]
+test "a TIFF of the colors CMYK is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [262, 5],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF in a compression of facsimiles is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [259, 4],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF of floats is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [339, 3],
+    ]));
+}
+
+#[expect_trap]
+test "a TIFF whose bytes hold their first pixel lowest is not decoded yet" {
+    decoded(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [266, 2],
+    ]));
+}
+
+// JPEG 2000
+
+test "a JPEG 2000 of ONNX's own tests" {
+    assert farthest(&#include_str("../images/checkerboard.jp2.hex"), &CHECKERBOARD) == 0;
+}
+
+test "a JPEG 2000 of each order, style and transformation" {
+    let files: List<[String, String, i32]> = [
+        [#include_str("../images/fading-tiles.jp2.hex"), #include_str("../images/fading.rgb.hex"), 0],
+        [#include_str("../images/fading-styles.jp2.hex"), #include_str("../images/fading.rgb.hex"), 0],
+        [
+            #include_str("../images/fading-progressions.jp2.hex"), #include_str("../images/fading-progressions.rgb.hex"),
+            0,
+        ],
+        [#include_str("../images/fading-deep.jp2.hex"), #include_str("../images/fading-deep.rgb.hex"), 0],
+        [
+            #include_str("../images/fading-irreversible.jp2.hex"), #include_str("../images/fading-irreversible.rgb.hex"),
+            1,
+        ],
+        [#include_str("../images/fading-region.jp2.hex"), #include_str("../images/fading-region.rgb.hex"), 1],
+        [#include_str("../images/fading-subsampled.jp2.hex"), #include_str("../images/fading-subsampled.rgb.hex"), 1],
+    ];
+    for let [i, [file, expected, most]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= most, `${i}`;
+    }
+}
+
+/// The parts of the codestream that J.10 of ITU-T T.800 decodes, "1
+/// sample horizontally, and 9 samples vertically": the parameters of its size,
+/// its other marker segments, and its two packets as header and body.
+global COLUMN_SIZE: ByteList = b"\x00\x00\x00\x00\x00\x01\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x07\x01\x01";
+global COLUMN_CODING: ByteList = b"\xff\x5c\x00\x07\x40\x40\x48\x48\x50\xff\x52\x00\x0c\x00\x00\x00\x01\x00\x01\x04\x04\x00\x01";
+global COLUMN_HEADERS: [ByteList, ByteList] = [b"\xc7\xd4\x0c", b"\xc0\x7c\x21\x80"];
+global COLUMN_BODIES: [ByteList, ByteList] = [b"\x01\x8f\x0d\xc8\x75\x5d", b"\x0f\xb1\x76"];
+
+/// "the component samples in decimal are".
+global COLUMN: ByteList = [101, 103, 104, 105, 96, 97, 96, 102, 109];
+
+fn joined(parts: List<ByteList>) -> ByteList {
+    let mut bytes: ByteList = [];
+    for let part of parts {
+        bytes.extend(&part);
+    }
+    return bytes;
+}
+
+fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList {
+    let mut content: ByteList = [0, 0];
+    content.push_be(14 + header.len() + data.len());
+    content.push(index);
+    content.push(0);
+    return joined([segment(0x90, &content), *header, b"\xff\x93", *data]);
+}
+
+fn codestream(size: &ByteList, coding: &ByteList, parts: List<ByteList>) -> ByteList {
+    return joined([
+        b"\xff\x4f",
+        segment(0x51, size),
+        *coding,
+        joined(parts),
+        b"\xff\xd9",
+    ]);
+}
+
+/// The codestream of J.10.
+fn column() -> ByteList {
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    return codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &b"", &data)]);
+}
+
+fn grays_of(file: &ByteList) -> ByteList {
+    return decoded(file, PixelFormat::Grayscale).data as ByteList;
+}
+
+test "the example of ITU-T T.800" {
+    assert column().len() == 0o144;
+    assert grays_of(&column()) == COLUMN;
+}
+
+test "a tile in parts, and a last part that states no length" {
+    let parts = [
+        tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0])),
+        b"\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x00\x01\x02\xff\x93",
+        COLUMN_HEADERS.1,
+        COLUMN_BODIES.1,
+    ] as List<ByteList>;
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, parts)) == COLUMN;
+}
+
+test "packet headers apart from their packets" {
+    let headers = joined([COLUMN_HEADERS.0, COLUMN_HEADERS.1]);
+    let bodies = joined([COLUMN_BODIES.0, COLUMN_BODIES.1]);
+
+    let of_all = segment(0x60, &joined([b"\x00\x00\x00\x00\x07", headers]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, of_all]), [tile_part(0, &b"", &bodies)])) == COLUMN;
+
+    let of_tile = joined([
+        segment(0x61, &joined([b"\x01", COLUMN_HEADERS.1])),
+        segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])),
+    ]);
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &of_tile, &bodies)])) == COLUMN;
+
+    let split = [
+        tile_part(0, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])), &COLUMN_BODIES.0),
+        tile_part(1, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.1])), &COLUMN_BODIES.1),
+    ] as List<ByteList>;
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, split)) == COLUMN;
+}
+
+test "a JPEG 2000 without its last packets is decoded from the others" {
+    let first = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0]));
+    let few = grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [first]));
+    assert few.len() == 9 && few != COLUMN;
+    // The body of the second packet is cut.
+    let cut = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, b"\x0f"]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [cut])) == few;
+    // Its header is.
+    let begun = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, b"\xc0"]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [begun])) == few;
+}
+
+test "what a tile states goes before what the image does" {
+    // An exponent more for each sub-band has the coefficients one bit-plane up.
+    let doubled = segment(0x5c, &b"\x40\x48\x50\x50\x58");
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    let own = grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &doubled, &data)]));
+    assert own != COLUMN;
+    // "Tile-part QCC > Tile-part QCD > Main QCC > Main QCD".
+    let right = segment(0x5d, &b"\x00\x40\x40\x48\x48\x50");
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &joined([right, doubled]), &data)])) == COLUMN;
+    assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, right]), [tile_part(0, &doubled, &data)])) == own;
+}
+
+fn file_box(kind: ByteList, content: &ByteList) -> ByteList {
+    let mut bytes: ByteList = [];
+    bytes.push_be(8 + content.len());
+    return joined([bytes, kind, *content]);
+}
+
+/// A JP2 file of the codestream of J.10, with `boxes` in its header.
+fn jp2(boxes: List<ByteList>) -> ByteList {
+    return joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"ftyp", &b"jp2 \x00\x00\x00\x00jp2 "),
+        file_box(b"jp2h", &joined(boxes)),
+        file_box(b"jp2c", &column()),
+    ]);
+}
+
+global GRAYSCALE: ByteList = b"\x01\x00\x00\x00\x00\x00\x11";
+global SRGB: ByteList = b"\x01\x00\x00\x00\x00\x00\x10";
+
+test "the colors a JP2 file states" {
+    assert grays_of(&jp2([file_box(b"colr", &GRAYSCALE)])) == COLUMN;
+    // A box of an unknown method is ignored, and so is every one after the first.
+    let boxes = [
+        file_box(b"colr", &b"\x09\x00\x00"),
+        file_box(b"colr", &GRAYSCALE),
+        file_box(b"colr", &SRGB),
+    ] as List<ByteList>;
+    assert grays_of(&jp2(boxes)) == COLUMN;
+    // An ICC profile.
+    assert grays_of(&jp2([file_box(b"colr", &b"\x02\x00\x00")])) == COLUMN;
+    // Three colors of one component.
+    assert is_empty(&jp2([file_box(b"colr", &SRGB)]));
+    assert is_empty(&jp2([file_box(b"colr", &b"\x01\x00\x00\x00")]));
+}
+
+test "a JP2 file of a palette" {
+    // 110 entries of red in 8 bits, green in 4 and blue in 12: entry i is i,
+    // i % 16 and i * 16.
+    let mut palette: ByteList = b"\x00\x6e\x03\x07\x03\x0b";
+    for let i of 0..<110 {
+        palette.push(i as u8);
+        palette.push((i % 16) as u8);
+        palette.push_be((i * 16) as u16);
+    }
+    let colors = file_box(b"colr", &SRGB);
+    let mapped = file_box(b"cmap", &b"\x00\x00\x01\x00\x00\x00\x01\x01\x00\x00\x01\x02");
+    let image = rows(&jp2([colors, file_box(b"pclr", &palette), mapped]));
+    // 101: 101, 5 of 15 and 1616 of 4095. 109: 109, 13 of 15 and 1744 of 4095.
+    assert image[0] == "655565";
+    assert image[8] == "6ddd6d";
+
+    // The second channel of the file is its red, and the first its green.
+    let defined = file_box(
+        b"cdef",
+        &b"\x00\x03\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x02\x00\x02\x00\x00\x00\x03",
+    );
+    assert rows(&jp2([colors, file_box(b"pclr", &palette), mapped, defined]))[0] == "556565";
+
+    // One entry fewer than the samples need.
+    let few = joined([b"\x00\x6d", palette.slice(2, palette.len() - 4).to_list() as ByteList]);
+    assert is_empty(&jp2([colors, file_box(b"pclr", &few), mapped]));
+    assert is_empty(&jp2([colors, mapped]));
+}
+
+test "a channel of opacity is not a color" {
+    let gray = file_box(b"colr", &GRAYSCALE);
+    let opaque = file_box(b"cdef", &b"\x00\x01\x00\x00\x00\x01\x00\x00");
+    assert is_empty(&jp2([gray, opaque]));
+}
+
+test "a JP2 file of sYCC takes time by its pixels" {
+    // Three components of 512 by 512, and a tile of the same without a packet, so
+    // each sample is the middle one.
+    let size = joined([
+        b"\x00\x00\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x03\x07\x01\x01\x07\x01\x01\x07\x01\x01",
+    ]);
+    let file = joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"jp2h", &file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x12")),
+        file_box(b"jp2c", &codestream(&size, &COLUMN_CODING, [tile_part(0, &b"", &b"")])),
+    ]);
+    let image = decoded(&file);
+    assert image.extents == [512, 512, 3];
+    assert image.data.into_iter().all(&|v| v == 128);
+}
+
+test "a box that states a long length, or none" {
+    let header = file_box(b"jp2h", &file_box(b"colr", &GRAYSCALE));
+    let mark = b"\x00\x00\x00\x0cjP  \r\n\x87\n";
+    let to_end = joined([mark, header, b"\x00\x00\x00\x00jp2c", column()]);
+    assert grays_of(&to_end) == COLUMN;
+    let mut long: ByteList = b"\x00\x00\x00\x01jp2c\x00\x00\x00\x00";
+    long.push_be(16 + column().len());
+    assert grays_of(&joined([mark, header, long, column()])) == COLUMN;
+    // What follows the codestream is not read.
+    assert grays_of(&joined([jp2([file_box(b"colr", &GRAYSCALE)]), b"\x00\x00"])) == COLUMN;
+    assert is_empty(&joined([mark, header, b"\x00\x00\x00\x07jp2c", column()]));
+    assert is_empty(&joined([mark, header, b"\x7f\x00\x00\x00jp2c", column()]));
+    // The codestream has no header before it.
+    assert is_empty(&joined([mark, b"\x00\x00\x00\x00jp2c", column()]));
+    assert is_empty(&joined([mark, header]));
+}
+
+/// The parameters of the size of J.10, but for `value` at `at`.
+fn sized(at: i32, value: ByteList) -> ByteList {
+    let mut size = COLUMN_SIZE;
+    for let [i, byte] of value.into_iter().enumerate() {
+        size[at + i] = byte;
+    }
+    return size;
+}
+
+test "a JPEG 2000 that breaks its format has no image" {
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    let parts = [tile_part(0, &b"", &data)] as List<ByteList>;
+    // No pixel, a tile that starts beyond the image, more tiles than an index
+    // tells apart, more pixels than an image has, a component without a step, and
+    // no component.
+    let sizes = [
+        sized(2, b"\x00\x00\x00\x00"),
+        sized(26, b"\x00\x00\x00\x01"),
+        joined([
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+            COLUMN_SIZE.slice(18, COLUMN_SIZE.len()).to_list() as ByteList,
+        ]),
+        sized(2, b"\x7f\xff\xff\xff\x7f\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x7f\xff\xff\xff\x7f\xff\xff\xff"),
+        sized(37, b"\x00"),
+        sized(34, b"\x00\x00"),
+    ] as List<ByteList>;
+    for let [i, size] of sizes.into_iter().enumerate() {
+        assert is_empty(&codestream(&size, &COLUMN_CODING, parts)), `${i}`;
+    }
+    // Neither quantization nor coding style.
+    assert is_empty(&codestream(&COLUMN_SIZE, &b"", parts));
+    // No tile, and one that is not of the image.
+    assert is_empty(&codestream(&COLUMN_SIZE, &COLUMN_CODING, []));
+    let other = joined([b"\xff\x90\x00\x0a\x00\x01", parts[0].slice(6, parts[0].len()).to_list() as ByteList]);
+    assert is_empty(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [parts[0], other]));
+    // Code-blocks of more than 4096 coefficients.
+    let large = joined([COLUMN_CODING, segment(0x53, &b"\x00\x00\x01\x05\x04\x00\x01")]);
+    assert is_empty(&codestream(&COLUMN_SIZE, &large, parts));
+    // Cut anywhere before the data ends.
+    let whole = column();
+    for let count of 4..<whole.len() - 2 {
+        assert is_empty(&(whole.slice(0, count).to_list() as ByteList)), `${count}`;
+    }
+}
+
+#[expect_trap]
+test "a JPEG 2000 of signed samples is not decoded yet" {
+    decoded(&codestream(&sized(36, b"\x87"), &COLUMN_CODING, []));
+}
+
+#[expect_trap]
+test "a JPEG 2000 of samples of more than 16 bits is not decoded yet" {
+    decoded(&codestream(&sized(36, b"\x10"), &COLUMN_CODING, []));
+}
+
+#[expect_trap]
+test "a JPEG 2000 of a later part's marker segment is not decoded yet" {
+    let later = segment(0x76, &b"\x00\x00");
+    decoded(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, later]), []));
+}
+
+#[expect_trap]
+test "a JP2 file of other colors is not decoded yet" {
+    decoded(&jp2([file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x0c")]));
 }

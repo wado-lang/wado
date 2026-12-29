@@ -1,11 +1,11 @@
 //! The cases of the attentions onnxruntime's transformer optimizer writes.
 
-use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, UINT8, node};
+use loam_oracle::model::{Attr, FLOAT, FLOAT16, INT8, INT32, Node, UINT8, node};
 
 use super::contrib_quantization::small as small_bytes;
 use super::quantization::{below_half, byte, over, scale};
 use super::{
-    Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
+    Named, Oracle, Spec, T, count, f, float, floats, halves, i, int64, integers, ints, named, one,
     over_halves, to,
 };
 
@@ -27,6 +27,8 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     given_apart(add);
     given_in_order(add);
     given_one(add);
+    shared_buffers(add);
+    searches(add);
     multimodal_rotations(add);
     gemma_rotations(add);
 }
@@ -58,11 +60,12 @@ fn attending(
 
 /// `Attention` of 2 batches and 3 tokens.
 fn projecting(operands: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]) -> Spec {
-    let shapes: [(&str, &[i64]); 5] = [
+    let shapes: [(&str, &[i64]); 6] = [
         ("A", &[2, 3, 5]),
         ("W", &[5, 12]),
         ("B", &[12]),
         ("P", &[2, 2, 2, 2, 2]),
+        ("BP", &[2, 2, 2, 6, 2]),
         ("E", &[1, 2, 3, 3]),
     ];
     attending("com.microsoft.Attention", &shapes, operands, outputs, attrs)
@@ -138,6 +141,7 @@ fn projected(add: &mut impl FnMut(&str, Spec)) {
     held("Ends", mask(&[2], &[2, 3]), &[]);
     held("Range", mask(&[4], &[3, 2, 1, 0]), &[]);
     held("RangeFill", mask(&[4], &[3, 2, 1, 0]), &[fill]);
+    held("PackedEnds", mask(&[8], &[3, 2, 0, 1, 2, 0, 3, 1]), &[]);
     add(
         "ContribAttentionAdded",
         projecting(&["A", "W", "B", "", "", "E"], &["Y"], &[]),
@@ -147,6 +151,22 @@ fn projected(add: &mut impl FnMut(&str, Spec)) {
         "ContribAttentionPast",
         projecting(&past, &["Y", "R"], std::slice::from_ref(&causal)),
     );
+    // onnxruntime's CPU takes no mask of every position by every other, so it
+    // takes the rows and the columns the 3 queries after 2 positions read.
+    let kept = |row: i64, column: i64| i64::from((row * 5 + column * 3) % 4 != 1);
+    let of = |rows: std::ops::Range<i64>, columns: i64| -> Vec<i64> {
+        (0..2)
+            .flat_map(|b| rows.clone().map(move |r| r + b))
+            .flat_map(|r| (0..columns).map(move |c| kept(r, c)))
+            .collect()
+    };
+    let mut every = projecting(&["A", "W", "B", "M", "P"], &["Y", "R"], &[])
+        .inits(&mask(&[2, 1, 6, 6], &of(0..6, 6)));
+    every.oracle = Some(Oracle {
+        inits: Some(named(&mask(&[2, 3, 5], &of(2..5, 5)))),
+        ..Oracle::default()
+    });
+    add("ContribAttentionMaskEvery", every);
     add(
         "ContribAttentionPresent",
         projecting(&past, &["R", "Y"], &[]),
@@ -321,17 +341,20 @@ fn given_one(add: &mut impl FnMut(&str, Spec)) {
 
 /// `MultiHeadAttention` of 2 batches, 3 queries over 5 keys.
 fn apart(operands: &[&str], outputs: &[&str], attrs: &[(&str, Attr)]) -> Spec {
-    let shapes: [(&str, &[i64]); 11] = [
+    let shapes: [(&str, &[i64]); 14] = [
         ("A", &[2, 3, 4]),
         ("K", &[2, 5, 4]),
         ("V", &[2, 5, 6]),
         ("B", &[14]),
+        ("BH", &[12]),
         ("E", &[2, 1, 3, 5]),
         ("KV", &[2, 5, 2, 2, 2]),
         ("KH", &[2, 2, 5, 2]),
         ("VH", &[2, 2, 5, 2]),
         ("PK", &[2, 2, 2, 2]),
         ("PV", &[2, 2, 2, 2]),
+        ("BK", &[2, 2, 6, 2]),
+        ("BV", &[2, 2, 6, 2]),
         ("QKV", &[2, 3, 2, 3, 2]),
     ];
     attending(
@@ -395,6 +418,10 @@ fn given_apart(add: &mut impl FnMut(&str, Spec)) {
         apart(&["A", "KH", "VH"], &["Y"], &[]),
     );
     add(
+        "MultiHeadAttentionByHeadBias",
+        apart(&["A", "KH", "VH", "BH"], &["Y"], &[]),
+    );
+    add(
         "MultiHeadAttentionEnds",
         apart(&masked, &["Y"], &[]).inits(&mask(&[2], &[4, 2])),
     );
@@ -455,6 +482,167 @@ fn given_in_order(add: &mut impl FnMut(&str, Spec)) {
             apart(&past, &outputs, &causal),
         );
     }
+}
+
+/// How many of the 6 positions of the buffers of `shared_buffers` and
+/// `searches` are past.
+fn past_length() -> (&'static str, T) {
+    ("N", integers(INT32, &[1], &[2]))
+}
+
+/// Attentions whose past and present are one buffer. onnxruntime computes one
+/// only where it gives both presents.
+fn shared_buffers(add: &mut impl FnMut(&str, Spec)) {
+    let causal = [("unidirectional", i(1))];
+    let of = |masked: [&str; 2], outputs: &[&str], attrs: &[(&str, Attr)]| {
+        let [mask, added] = masked;
+        let operands = ["A", "A", "A", "", mask, added, "BK", "BV", "N"];
+        apart(&operands, outputs, attrs).inits(&[past_length()])
+    };
+    let outputs = ["Y", "RK", "RV"];
+    add("MultiHeadAttentionShared", of(["", ""], &outputs, &[]));
+    let mut masked = of(["M", "E"], &outputs, &[]);
+    masked
+        .inits
+        .extend(named(&mask(&[2, 5], &[1, 0, 1, 1, 0, 0, 1, 1, 0, 1])));
+    add("MultiHeadAttentionSharedMask", masked);
+    let mut ends = of(["M", ""], &outputs, &[]);
+    ends.inits.extend(named(&mask(&[2], &[4, 5])));
+    add("MultiHeadAttentionSharedEnds", ends);
+    add(
+        "MultiHeadAttentionSharedCausal",
+        of(["", ""], &["R", "RK", "Y"], &causal),
+    );
+    // The run alone knows how much is past.
+    let counted = |spec: Spec| {
+        let mut spec = Spec {
+            inits: Vec::new(),
+            ..spec
+        };
+        spec.inputs.extend(named(&[("G", int64(&[1], &[2]))]));
+        spec.nodes
+            .insert(0, node("Cast", &["G"], &["N"], &[to(INT32)]));
+        spec
+    };
+    add(
+        "MultiHeadAttentionSharedGiven",
+        counted(of(["", ""], &outputs, &[])),
+    );
+    let scores = ["R", "RK", "RV", "Y"];
+    add("MultiHeadAttentionSharedScores", of(["", ""], &scores, &[]));
+    add(
+        "MultiHeadAttentionSharedScoresGiven",
+        counted(of(["", ""], &scores, &[])).counted(),
+    );
+
+    // onnxruntime's CPU shares no buffer of an `Attention`, but one of the
+    // `MultiHeadAttention` it is of the rows it projects.
+    let whole = |outputs: &[&str]| {
+        let share = [&causal[..], &[("past_present_share_buffer", i(1))]].concat();
+        let operands = ["A", "W", "B", "", "BP", "", "N"];
+        let mut spec = projecting(&operands, outputs, &share).inits(&[past_length()]);
+        let rows = ["Q", "K", "V", "", "", "", "PK", "PV", "N"];
+        let mut nodes = projected_apart(&["PK", "PV"]);
+        nodes.extend(apart(&rows, &[outputs[0], "RK", "RV"], &causal).nodes);
+        nodes.extend(stacked(outputs[1]));
+        spec.oracle = Some(Oracle {
+            inits: Some([spec.inits.clone(), whole_numbers()].concat()),
+            nodes: Some(nodes),
+            ..Oracle::default()
+        });
+        spec
+    };
+    add("ContribAttentionShared", whole(&["Y", "R"]));
+    add("ContribAttentionSharedPresent", whole(&["R", "Y"]));
+}
+
+/// The numbers the nodes of `projected_apart` and `stacked` read.
+fn whole_numbers() -> Named {
+    named(&[
+        ("I0", int64(&[], &[0])),
+        ("I1", int64(&[], &[1])),
+        ("U", int64(&[1], &[0])),
+    ])
+}
+
+/// The nodes that project `A` by `W` and `B` into `Q`, `K` and `V`, and split the
+/// buffer `BP` into `past`, its keys and its values.
+fn projected_apart(past: &[&str; 2]) -> Vec<Node> {
+    vec![
+        node("MatMul", &["A", "W"], &["AW"], &[]),
+        node("Add", &["AW", "B"], &["AB"], &[]),
+        node("Split", &["AB"], &["Q", "K", "V"], &[("axis", i(2))]),
+        node("Gather", &["BP", "I0"], &[past[0]], &[]),
+        node("Gather", &["BP", "I1"], &[past[1]], &[]),
+    ]
+}
+
+/// The nodes that stack the presents `RK` and `RV` into `present`.
+fn stacked(present: &str) -> Vec<Node> {
+    vec![
+        node("Unsqueeze", &["RK", "U"], &["UK"], &[]),
+        node("Unsqueeze", &["RV", "U"], &["UV"], &[]),
+        node("Concat", &["UK", "UV"], &[present], &[("axis", i(0))]),
+    ]
+}
+
+/// Attentions of a search of 2 beams, whose second read its first two tokens of
+/// both. Only the entries of the past are read.
+fn searches(add: &mut impl FnMut(&str, Spec)) {
+    let sources = [0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 1, 0];
+    let given = [
+        past_length(),
+        ("I", integers(INT32, &[1], &[2])),
+        ("C", integers(INT32, &[1, 2, 6], &sources)),
+    ];
+    let share = [("past_present_share_buffer", i(1))];
+    let shapes: [(&str, &[i64]); 7] = [
+        ("A", &[2, 1, 4]),
+        ("K", &[2, 1, 4]),
+        ("V", &[2, 1, 4]),
+        ("E", &[2, 1, 1, 3]),
+        ("BK", &[2, 2, 6, 2]),
+        ("BV", &[2, 2, 6, 2]),
+        ("X", &[2, 1, 5]),
+    ];
+    let op = "com.microsoft.DecoderMaskedMultiHeadAttention";
+    let of = |operands: [&str; 7], outputs: &[&str]| {
+        let operands = [&operands[..], &["N", "I", "C"]].concat();
+        attending(op, &shapes, &operands, outputs, &share).inits(&given)
+    };
+    let plain = ["A", "K", "V", "", "", "BK", "BV"];
+    let outputs = ["Y", "RK", "RV"];
+    add("DecoderMultiHeadBeams", of(plain, &outputs));
+    add("DecoderMultiHeadBeamsPresent", of(plain, &["R", "RK", "Y"]));
+    let mut masked = of(["A", "K", "V", "M", "E", "BK", "BV"], &outputs);
+    masked
+        .inits
+        .extend(named(&mask(&[2, 3], &[0, 1, 1, 1, 0, 1])));
+    add("DecoderMultiHeadBeamsMasked", masked);
+    let mut scores = of(plain, &["R", "RK", "RV", "Y"]);
+    scores.nodes[0].attrs.push(("output_qk".into(), i(1)));
+    add("DecoderMultiHeadBeamsScores", scores);
+
+    // onnxruntime computes this one on CUDA alone, as it does the one above of
+    // the rows it projects.
+    let shapes: [(&str, &[i64]); 4] = [
+        ("A", &[2, 1, 5]),
+        ("W", &[5, 12]),
+        ("B", &[12]),
+        ("BP", &[2, 2, 2, 6, 2]),
+    ];
+    let operands = ["A", "W", "B", "", "BP", "", "N", "I", "C"];
+    let own = "com.microsoft.DecoderMaskedSelfAttention";
+    let mut projected = attending(own, &shapes, &operands, &["Y", "R"], &share).inits(&given);
+    let mut nodes = projected_apart(&["BK", "BV"]);
+    let rows = ["Q", "K", "V", "", "", "BK", "BV"];
+    nodes.extend(of(rows, &outputs).nodes);
+    projected.oracle = Some(Oracle {
+        inits: Some([projected.inits.clone(), whole_numbers()].concat()),
+        nodes: Some(nodes),
+        ..Oracle::default()
+    });
+    add("DecoderSelfBeams", projected);
 }
 
 /// `MRotaryEmbedding` of 2 batches of 3 tokens, by tables of 6 positions.

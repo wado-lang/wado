@@ -958,7 +958,6 @@ impl<'a> Reify<'a> {
                     // the prune after reify keeps it.
                     self.reify_operation_defaults(
                         &effect_decl.name,
-                        effect_decl.id,
                         &effect_decl.methods,
                         &mut tir_module,
                     );
@@ -967,7 +966,6 @@ impl<'a> Reify<'a> {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
                     self.reify_operation_defaults(
                         &resource_decl.name,
-                        resource_decl.id,
                         &resource_decl.methods,
                         &mut tir_module,
                     );
@@ -1722,7 +1720,6 @@ impl<'a> Reify<'a> {
     fn reify_operation_defaults(
         &mut self,
         owner: &str,
-        owner_id: ast::AstId,
         methods: &[ast::Function],
         tir_module: &mut TirModule,
     ) {
@@ -1734,15 +1731,12 @@ impl<'a> Reify<'a> {
                 }
             }
         }
-        let decl = self.tysys.def_at(owner_id);
         self.reify_declared_defaults_holders(
             bodiless_with_defaults(methods),
             |this, method| {
-                let sig = (this
-                    .tysys
-                    .signatures
-                    .resource_method_sig(decl, &method.name))
-                .expect("an operation's declaration records its signature");
+                let sig = (this.tysys.signatures)
+                    .method_sig(this.tysys.def_at(method.id))
+                    .expect("an operation's declaration records its signature");
                 sig.decl.param_types.clone()
             },
             tir_module,

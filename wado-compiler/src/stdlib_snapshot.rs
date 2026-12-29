@@ -340,7 +340,8 @@ pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
         FunctionKind::Regular
         | FunctionKind::ValueCopy { .. }
         | FunctionKind::ContractReport
-        | FunctionKind::FnCanonicalDispatch { .. } => f.def_id,
+        | FunctionKind::FnCanonicalDispatch { .. }
+        | FunctionKind::Dispatcher { .. } => f.def_id,
     };
     declaration
         .is_none_or(|def| f.declared.is_some() || live.is_none_or(|live| live.contains(&def)))

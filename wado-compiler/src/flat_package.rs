@@ -18,7 +18,7 @@ use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
 use crate::pgo::HeatMap;
-use crate::synthesis::effect_dispatch::{HandlerSlots, ResourceWrapperIndex};
+use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
 use crate::tir::{
     BuiltinDeclarations, StructDef, TirEnum, TirFlags, TirFunction, TirGlobal, TirStruct, TirTest,
     TirVariantDecl, TypeId,
@@ -52,7 +52,7 @@ pub struct FlatPackage {
 
     /// The slots of the handler context, which `synthesis::handler_context`
     /// lays out.
-    pub handler_slots: HandlerSlots,
+    pub handler_slots: Vec<HandlerSlot>,
 
     /// All functions from all modules. Each `TirFunction` carries its own `module_source`.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,

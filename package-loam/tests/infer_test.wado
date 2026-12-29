@@ -3008,7 +3008,7 @@ test "onnxruntime's Attention refuses a mask and a bias its tokens do not fit" {
     assert length == "Y = com.microsoft.Attention: axis 1 of O must be 3, and it is not", length;
     let batch = refused(attended("int32[1, 3]", masked, ""));
     assert batch == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", batch;
-    let ends = refused(attended("int32[8]", masked, ""));
+    let ends = refused(attended("int32[7]", masked, ""));
     assert ends == "Y = com.microsoft.Attention: axis 0 of O must be axis 0 of X, and it is not", ends;
     let bias = refused(attended("float[1, 2, 1, 3]", `"", "", "", O`, ""));
     assert bias == "Y = com.microsoft.Attention: axis 2 of O must be axis 1 of X, and it is not", bias;
@@ -3106,14 +3106,11 @@ test "a zero point given as a Constant quantizes as an initializer does" {
     assert y_axes(source).unwrap() == "X0=2,X1=3";
 }
 
-test "a decoder's attention takes one token, and no buffer the past shares" {
-    let own = |length: i32, rest: String| refused(
-        `g (float[2, ${length}, 5] X, float[5, 12] W, float[12] B, float[2, 2, 2, 3, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y, R = com.microsoft.DecoderMaskedSelfAttention <num_heads = 2> (X, W, B, "", P, "", L ${rest}) }`,
+test "a decoder's attention takes one token, whose cache and row hold as many heads" {
+    let tokens = refused(
+        `g (float[2, 3, 5] X, float[5, 12] W, float[12] B, float[2, 2, 2, 3, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y, R = com.microsoft.DecoderMaskedSelfAttention <num_heads = 2> (X, W, B, "", P, "", L) }`,
     );
-    let tokens = own(3, "");
     assert tokens == "Y = com.microsoft.DecoderMaskedSelfAttention: axis 1 of X must be 1, and it is not", tokens;
-    let beams = own(1, ", L");
-    assert beams == "Y = com.microsoft.DecoderMaskedSelfAttention: beam_width, which a shared buffer reads, is not compiled", beams;
 
     let packed = |width: i32, past: String| `g (float[2, 1, ${width}] X, float[2, 2, 3, 2] K, float[2, 2, 3, 3] V) => (float[?, ?, ?] Y) { Y = com.microsoft.DecoderMaskedMultiHeadAttention <num_heads = 2> (X ${past}) }`;
     let past = `, "", "", "", "", K, V`;
@@ -3123,6 +3120,56 @@ test "a decoder's attention takes one token, and no buffer the past shares" {
     assert short == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 8 elements of the query are no Q, K and V of 4", short;
     let uneven = refused(packed(14, ""));
     assert uneven == "Y = com.microsoft.DecoderMaskedMultiHeadAttention: the 14 elements of the query are no Q, K and V of 4", uneven;
+}
+
+test "an attention refuses a shared buffer it cannot read" {
+    let decoder = |attrs: String, rest: String, returned: String| refused(
+        `g (float[2, 1, 4] X, float[2, 2, 6, 2] P, int32[1] L, int32[1, 2, 6] C, int32[1, 3, 6] D) => (float[?, ?, ?] Y) { W = Constant <value = int32[1] {2}> () ${returned} = com.microsoft.DecoderMaskedMultiHeadAttention <num_heads = 2 ${attrs}> (X, X, X, "", "" ${rest}) }`,
+    )
+        .trim_prefix("Y = com.microsoft.DecoderMaskedMultiHeadAttention: ")
+        .to_string();
+    let share = ", past_present_share_buffer = 1";
+    let apart = decoder("", `, P, P, L, "", C`, "Y");
+    assert apart == "is given a cache_indirection, which only a shared buffer has a use for", apart;
+    let unknown = decoder(share, ", P, P", "Y");
+    assert unknown == "is not given how much of the shared buffer is past", unknown;
+    let several = decoder(share, ", P, P, L, W", "Y");
+    assert several == "is given several beams, and no cache_indirection to tell their tokens by", several;
+    let entries = decoder(share, ", P, P, L, W, D", "Y");
+    assert entries == "axis 0 of X must be 3, and it is not", entries;
+    let first = decoder(share, "", "Y, R");
+    assert first == "gives a present in the buffer of a past, and is given none", first;
+    let long = refused(
+        `g (float[2, 7, 4] X, float[2, 2, 6, 2] P, int32[1] L) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", "", "", P, P, L) }`,
+    );
+    assert long == "Y = com.microsoft.MultiHeadAttention: a buffer of 6 must hold the 7 keys, and it is not", long;
+}
+
+test "an attention holds the lengths a shared buffer gives where the build knows them" {
+    let shared = |past: String, mask: String, given: String| y_axes(
+        `g (float[2, 3, 4] X, float[2, 2, 6, 2] P, int32[2, ${mask}] M) => (float[?, ?, ?] Y) { ${past} Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", ${given}, "", P, P, L) }`,
+    );
+    let known = |past: i32| `L = Constant <value = int32[1] {${past}}> ()`;
+    assert shared(known(3), "6", "M").is_ok();
+    let full = shared(known(4), "6", `""`).unwrap_err();
+    assert full.ends_with("a buffer of 6 must hold the 7 keys, and it is not"), full;
+    let short = shared(known(2), "3", "M").unwrap_err();
+    assert short.ends_with("axis 1 of M must be 5, and it is not"), short;
+    // As a decoder's graph computes it, from the mask of the whole sequence.
+    let counted = `N = Shape <start = 1> (M) U = Constant <value = int64[1] {4}> () D = Sub (N, U) L = Cast <to = 6> (D)`;
+    let own = shared(counted, "T", "M").unwrap_err();
+    assert own.ends_with("axis 1 of M must be T - 1, and it is not"), own;
+}
+
+test "a MultiHeadAttention refuses a bias beside packed heads and a mask of five axes" {
+    let biased = refused(
+        `g (float[2, 3, 2, 3, 2] X, float[12] B) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, "", "", B) }`,
+    );
+    assert biased == "Y = com.microsoft.MultiHeadAttention: a bias of packed heads is not compiled", biased;
+    let masked = refused(
+        `g (float[2, 3, 4] X, int32[1, 1, 1, 3, 3] M) => (float[?, ?, ?] Y) { Y = com.microsoft.MultiHeadAttention <num_heads = 2> (X, X, X, "", M) }`,
+    );
+    assert masked == "Y = com.microsoft.MultiHeadAttention: a mask has rank 1 to 4, and not 5", masked;
 }
 
 test "an AttentionResidual refuses sources and rows that do not fit" {
