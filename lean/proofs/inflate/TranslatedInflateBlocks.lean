@@ -541,6 +541,59 @@ theorem fixedTabs_seekIn {st : St} {Q : Nat} {mem : Mem} (data : ByteArray) (a p
   let ⟨la0, wa0, wr, h1, h2, h3, h4⟩ := h
   ⟨la0, wa0, wr, h1, h2, congrArg (seekIn · data a p b) h3, h4⟩
 
+/-- The fixed tables are where they were, wherever the state's buffer is. -/
+theorem fixedTabs_pos {st : St} {Q : Nat} {mem : Mem} (n e : Int32) (h : UInt64) (b : Int32)
+    (hT : FixedTabs st st Q mem) :
+    FixedTabs { st with next := n, «end» := e, hold := h, bits := b } { st with next := n, «end» := e, hold := h, bits := b }
+      Q mem := by
+  obtain ⟨la0, wa0, wr, h1, h2, h3, rest⟩ := hT
+  refine ⟨la0, wa0, wr, h1, h2, ?_, rest⟩
+  cases st
+  simp only [TranslatedInflateDynamic.setTabs, TranslatedInflateDynamic.withArrs,
+    «core:deflate/InflateState».mk.injEq] at h3 ⊢
+  simp only [h3, and_self]
+
+/-- How the spec goes on from a stop reads no field of the buffer. -/
+theorem Cont.pos {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit} (n e : Int32)
+    (h : UInt64) (bb : Int32) (hc : Cont st Q mem pos b blk lb k) :
+    Cont { st with next := n, «end» := e, hold := h, bits := bb } Q mem pos b blk lb k := by
+  cases blk with
+  | None => exact hc
+  | Stored _ => exact hc
+  | Coded =>
+    obtain ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hT, hk⟩ := hc
+    exact ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
+      fun hf m w1 w2 => fixedTabs_pos n e h bb (hT hf m w1 w2), hk⟩
+
+/-- A stop in `data`, once its unread bytes from `a'` start the next piece
+and `piece` follows them: the same stop in `data ++ piece`, with `next` counted
+from `a'` and `end` the piece's, where the run goes on through `piece`. -/
+theorem Stop.reanchor {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (piece : ByteArray) (a' : Nat) (h : Stop data a w run0 Q st blk lb out mem)
+    (hn : st.next = Int32.ofNat (a' - a)) (ha : a ≤ a') (ha' : a' ≤ data.size)
+    (h31 : (data ++ piece).size - a' < 2 ^ 31) :
+    Stop (data ++ piece) a' w (fun more => run0 (piece ++ more)) Q
+      { st with next := 0, «end» := Int32.ofNat ((data ++ piece).size - a') } blk lb out mem := by
+  obtain ⟨pos, b, k, hst, hB, hT, hf, hlo, hb, hk, hrun⟩ := h
+  have hpb : (pos + b) / 8 = a' := by
+    have h1 : st.next = Int32.ofNat ((pos + b) / 8 - a) := by rw [hst]; rfl
+    have := hf.1; have := hf.2.2.1
+    have := i32_ofNat_inj (h1.symm.trans hn) (by omega) (by omega)
+    omega
+  have hsz : (data ++ piece).size = data.size + piece.size := ByteArray.size_append
+  have hE : { st with next := 0, «end» := Int32.ofNat ((data ++ piece).size - a') } =
+      seekIn { st with next := 0, «end» := Int32.ofNat ((data ++ piece).size - a') } (data ++ piece) a' pos b := by
+    conv => lhs; rw [hst]
+    rw [seekIn_reanchor st data piece a pos b _ hf.2.2.1, hpb]
+    rfl
+  have hT' := fun hf => fixedTabs_pos 0 (Int32.ofNat ((data ++ piece).size - a')) st.hold st.bits (hT hf)
+  have hk' := hk.pos 0 (Int32.ofNat ((data ++ piece).size - a')) st.hold st.bits
+  have := hf.2.2.1
+  refine ⟨pos, b, k, hE, ⟨hB.hc, hB.hm, rfl, ⟨hB.ha.hl, hB.ha.hw⟩⟩, hT', ⟨h31, hf.2.1, by omega, hf.2.2.2⟩,
+    by omega, hb, hk', fun more => ?_⟩
+  show run0 (piece ++ more) = _
+  rw [hrun, ByteArray.append_assoc]
+
 /-- A block's header the input holds: `rest` goes on with the block. -/
 theorem rest_at {data : ByteArray} {w pos : Nat} {out : ByteArray} (more : ByteArray) (hp : pos + 3 ≤ data.size * 8) :
     Zlib.Resume.rest ⟨data ++ more, w⟩ ⟨pos, out⟩ =

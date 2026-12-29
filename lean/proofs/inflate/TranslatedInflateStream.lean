@@ -382,14 +382,8 @@ theorem seek_start (st : St) (data : ByteArray) (t : Nat) (hh : st.hold = 0) (hb
 
 /-- The tables a state keeps, past a move of its position. -/
 theorem kept_pos {data : ByteArray} {a Pi Q : Nat} {st : St} (n e : Int32) (h : UInt64) (b : Int32) {mem : Mem}
-    (hk : Kept data a Pi Q st mem) : Kept data a Pi Q { st with next := n, «end» := e, hold := h, bits := b } mem := by
-  refine ⟨hk.1, fun hf => ?_⟩
-  obtain ⟨la0, wa0, wr, h1, h2, h3, rest⟩ := hk.2 hf
-  refine ⟨la0, wa0, wr, h1, h2, ?_, rest⟩
-  cases st
-  simp only [TranslatedInflateDynamic.setTabs, TranslatedInflateDynamic.withArrs,
-    «core:deflate/InflateState».mk.injEq] at h3 ⊢
-  simp only [h3, and_self]
+    (hk : Kept data a Pi Q st mem) : Kept data a Pi Q { st with next := n, «end» := e, hold := h, bits := b } mem :=
+  ⟨hk.1, fun hf => fixedTabs_pos n e h b (hk.2 hf)⟩
 
 theorem kept_seek {data : ByteArray} {a Pi Q : Nat} {st : St} (p b : Nat) {mem : Mem}
     (hk : Kept data a Pi Q st mem) : Kept data a Pi Q (seekIn st data a p b) mem :=
