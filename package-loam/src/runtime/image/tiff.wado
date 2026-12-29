@@ -29,7 +29,7 @@ global SAMPLE_FORMAT: i32 = 339;
 /// The image of `file`, whose numbers are in `order`, or null where it breaks
 /// its format.
 internal fn decode_tiff(file: &ByteSlice, order: ByteOrder) -> Option<Raster> {
-    let directory = Directory::first(file, order)?;
+    let directory = Directory::first(&file, order)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::read(&directory, layout.depth)?;
@@ -44,7 +44,7 @@ internal fn decode_tiff(file: &ByteSlice, order: ByteOrder) -> Option<Raster> {
     let mut unpacked: List<ByteList> = [];
     for let i of 0..<if layout.is_planar { covering * taken } else { covering } {
         let count = layout.row_bytes() * layout.rows_of(i % covering, area) as i64;
-        unpacked.push(layout.pieces[i].unpacked(file, layout.compression, count)?);
+        unpacked.push(layout.pieces[i].unpacked(&file, layout.compression, count)?);
     }
     let mut raster = Raster::black(area, channels);
     let most = (1 as i64 << layout.depth as i64) - 1;
@@ -245,7 +245,7 @@ impl Piece {
             1 => stored.to_list() as ByteList,
             5 => unpacked_lzw(&stored, count)?,
             8 | 32946 => {
-                let Ok(inflated) = decode(&(stored.to_list() as ByteList), Format::Zlib, count as i32) else {
+                let Ok(inflated) = decode(stored.to_list() as ByteList, Format::Zlib, count as i32) else {
                     return null;
                 };
                 inflated.output;
@@ -357,16 +357,16 @@ impl Directory {
         if file.len() < 8 {
             return null;
         }
-        let at = order.number(file, 4, 4);
+        let at = order.number(&file, 4, 4);
         if at + 2 > file.len() as i64 {
             return null;
         }
-        let count = order.number(file, at as i32, 2);
+        let count = order.number(&file, at as i32, 2);
         if at + 2 + count * 12 > file.len() as i64 {
             return null;
         }
         let entries = (0..<count as i32).into_iter().map(|i| at as i32 + 2 + i * 12).collect();
-        return Option::Some(Directory { file: *file, order, entries });
+        return Option::Some(Directory { file: file, order, entries });
     }
 
     /// Where the entry of `tag` is.

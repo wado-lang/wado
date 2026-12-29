@@ -59,12 +59,12 @@ impl CacheScales {
     fn codes(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, heads: &Heads) -> Result<CacheCodes, String> {
         let node = decomposed.node;
         let site = node.site();
-        let { index, by_channel, form } = *self;
+        let { index, by_channel, form } = self;
         if form != CodeForm::Byte && heads.width % 2 != 0 {
             return Result::Err(`${site}: heads of ${heads.width} elements do not fill the bytes of an int4 cache`);
         }
         if !by_channel {
-            return Result::Ok(CacheCodes { form, step: single(decomposed, body, index)? });
+            return Result::Ok(CacheCodes { form, step: single(&mut decomposed, &mut body, index)? });
         }
         let rank = decomposed.extents_of(index)?.len();
         if rank == 1 {
@@ -102,9 +102,9 @@ impl CacheCodes {
     fn stored(&self, body: &mut FunctionBody, heads: &Heads) -> Heads {
         let steps = body.binary(_::Div, &body.cast(heads.tensor), &self.step);
         if self.form == CodeForm::Byte {
-            return Heads { ..*heads, tensor: quantized(body, &steps, null, ElementKind::I8) };
+            return Heads { ..heads, tensor: quantized(&mut body, &steps, null, ElementKind::I8) };
         }
-        let code = body.cast_to(saturated(body, &steps, null, [-8, 7]), ElementKind::I64);
+        let code = body.cast_to(saturated(&mut body, &steps, null, [-8, 7]), ElementKind::I64);
         let sixteen = body.whole(16);
         let bits = if self.form == CodeForm::RaisedNibble {
             body.binary(_::Add, &code, &body.whole(8));
@@ -122,21 +122,21 @@ impl CacheCodes {
             of_pair(1),
         ];
         let byte = body.binary(_::Add, &low, &body.binary(_::Mul, &high, &sixteen));
-        return Heads { ..*heads, tensor: body.cast_to(byte, ElementKind::U8), width };
+        return Heads { ..heads, tensor: body.cast_to(byte, ElementKind::U8), width };
     }
 
     /// What the rows `held` of a cache of these stand for, in f32.
     fn reals(&self, body: &mut FunctionBody, held: &String) -> String {
         if self.form == CodeForm::Byte {
-            return body.binary(_::Mul, &body.cast(*held), &self.step);
+            return body.binary(_::Mul, &body.cast(held), &self.step);
         }
-        let byte = body.cast_to(*held, ElementKind::I64);
+        let byte = body.cast_to(held, ElementKind::I64);
         let sixteen = body.whole(16);
         let last = body.ints([-1]);
         let low = body.binary(_::Unsqueeze, &body.binary(_::Mod, &byte, &sixteen), &last);
         let high = body.binary(_::Unsqueeze, &body.binary(_::Div, &byte, &sixteen), &last);
         let pairs = body.node(_::Concat, [low, high], [int_holder("axis", -1)]);
-        let bits = body.shaped(&pairs, [body.extents(held, 0, Option::Some(-1)), last]);
+        let bits = body.shaped(&pairs, [body.extents(&held, 0, Option::Some(-1)), last]);
         let eight = body.whole(8);
         let raised = if self.form == CodeForm::RaisedNibble {
             bits;
@@ -165,7 +165,7 @@ impl CacheRows {
     ) -> Result<CacheRows, String> {
         // Without a past, the present takes the element of the query.
         let element = decomposed.element_of(if decomposed.node.has_operand(index) { index } else { 0 })?;
-        let is_right = match scales {
+        let is_right = match &scales {
             Some(s) => element == if s.form == CodeForm::Byte { ElementKind::I8 } else { ElementKind::U8 },
             null => element.is_float(),
         };
@@ -175,11 +175,11 @@ impl CacheRows {
             );
         }
         let Some(scales) = scales else {
-            return Result::Ok(CacheRows { codes: null, heads: *heads });
+            return Result::Ok(CacheRows { codes: null, heads: heads });
         };
-        let codes = scales.codes(decomposed, body, heads)?;
+        let codes = scales.codes(&mut decomposed, &mut body, &heads)?;
         return Result::Ok(CacheRows {
-            heads: codes.stored(body, heads),
+            heads: codes.stored(&mut body, &heads),
             codes: Option::Some(codes),
         });
     }
@@ -187,8 +187,8 @@ impl CacheRows {
     /// What the rows `held` of the cache stand for, in f32.
     internal fn reals(&self, body: &mut FunctionBody, held: &String) -> String {
         return match &self.codes {
-            Some(codes) => codes.reals(body, held),
-            null => body.cast(*held),
+            Some(codes) => codes.reals(&mut body, &held),
+            null => body.cast(held),
         };
     }
 }
@@ -206,9 +206,9 @@ internal struct CacheLength {
 /// written in, by the `total` keys that `total_sequence_length` counts, and not
 /// one that grows by them. `null` where the build cannot tell.
 internal fn is_buffer(held: &Poly, sequence: &Poly, total: &Poly) -> Option<bool> {
-    let room = held.try_sub(total)?;
+    let room = held.try_sub(&total)?;
     // The keys before the sequence, where the total counts both.
-    if room.try_add(sequence)?.as_constant() == Option::Some(0) {
+    if room.try_add(&sequence)?.as_constant() == Option::Some(0) {
         return Option::Some(false);
     }
     if room.is_nonnegative() {
@@ -238,9 +238,9 @@ impl MainCache {
     ) -> Result<MainCache, String> {
         let node = decomposed.node;
         let site = node.site();
-        let { total: at, is_bound } = *length;
+        let { total: at, is_bound } = length;
         let has_past = node.has_operand(index);
-        let heads = &new.heads;
+        let heads = new.heads;
         // It is an int32, and every length fits one.
         let stated = decomposed.polys_of(at)?[0];
         let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
@@ -248,7 +248,7 @@ impl MainCache {
         let mut into_buffer = false;
         let mut joined = sequence;
         if has_past {
-            fits_cache(decomposed, index, heads)?;
+            fits_cache(&mut decomposed, index, &heads)?;
             let held = decomposed.extent_of(index, 2)?.poly();
             // Where the build cannot tell, the past grows, which the run checks
             // unless the total is a bound alone.
@@ -261,7 +261,7 @@ impl MainCache {
                     );
                 },
             };
-            joined = length_after(decomposed, &held)?;
+            joined = length_after(&decomposed, &held)?;
         }
         if !into_buffer && !is_bound {
             let condition = "total_sequence_length must be the past and the sequence";
@@ -269,12 +269,12 @@ impl MainCache {
         }
         let present = if has_past {
             let past = node.inputs[index];
-            let cache = if into_buffer { past } else { appended(body, &past, heads) };
-            written(body, &cache, heads, first);
+            let cache = if into_buffer { past } else { appended(&mut body, &past, &heads) };
+            written(&mut body, &cache, &heads, &first);
         } else {
             body.binary(_::CastLike, &heads.tensor, &node.inputs[0]);
         };
-        let mut rows = new.reals(body, &present);
+        let mut rows = new.reals(&mut body, &present);
         if into_buffer || is_bound {
             let until = body.shaped(&body.cast_to(node.inputs[at], ElementKind::I64), [body.ints([1])]);
             rows = body.node(_::Slice, [
@@ -290,8 +290,8 @@ impl MainCache {
 
 /// The rows of `heads` after those of `past`, in its element.
 fn appended(body: &mut FunctionBody, past: &String, heads: &Heads) -> String {
-    let rows = body.binary(_::CastLike, &heads.tensor, past);
-    return body.node(_::Concat, [*past, rows], [int_holder("axis", 2)]);
+    let rows = body.binary(_::CastLike, &heads.tensor, &past);
+    return body.node(_::Concat, [past, rows], [int_holder("axis", 2)]);
 }
 
 /// A cache of the last tokens of each batch entry alone. "After a step, rows [0,
@@ -325,24 +325,24 @@ impl WindowedCache {
             let site = decomposed.node.site();
             return Result::Err(`${site}: a windowed cache of ${capacity} rows does not hold a window of ${window}`);
         }
-        let before = resident(body, first, capacity, window);
-        let after = resident(body, until, capacity, window);
+        let before = resident(&mut body, &first, capacity, window);
+        let after = resident(&mut body, &until, capacity, window);
         let row = body.counted_to(0, &body.ints([capacity]));
-        let start = body.binary(_::Sub, first, &before);
+        let start = body.binary(_::Sub, &first, &before);
         let past = body.node(_::Where, [
             body.binary(_::Less, &row, &before),
             body.binary(_::Add, &start, &row),
-            *until,
+            until,
         ], []);
         let sequence = body.extents(&heads.tensor, 2, Option::Some(3));
-        let new = body.binary(_::Add, first, &body.counted_to(0, &sequence));
+        let new = body.binary(_::Add, &first, &body.counted_to(0, &sequence));
         let places = body.node(_::Concat, [past, new], [int_holder("axis", 1)]);
 
-        let place = body.binary(_::Add, &body.binary(_::Sub, until, &after), &row);
+        let place = body.binary(_::Add, &body.binary(_::Sub, &until, &after), &row);
         let source = body.node(_::Where, [
-            body.binary(_::Less, &place, first),
+            body.binary(_::Less, &place, &first),
             body.binary(_::Sub, &place, &start),
-            body.binary(_::Add, &body.binary(_::Sub, &place, first), &body.whole(capacity)),
+            body.binary(_::Add, &body.binary(_::Sub, &place, &first), &body.whole(capacity)),
         ], []);
         let kept = body.held_within(&source, &body.extent(&places, 1));
         return Result::Ok(WindowedCache { places, kept });
@@ -356,8 +356,8 @@ impl WindowedCache {
         index: i32,
         new: &CacheRows,
     ) -> Result<MainCache, String> {
-        fits_cache(decomposed, index, &new.heads)?;
-        let every = appended(body, &decomposed.node.inputs[index], &new.heads);
+        fits_cache(&mut decomposed, index, &new.heads)?;
+        let every = appended(&mut body, &decomposed.node.inputs[index], &new.heads);
         let present = body.gathered_at(
             &every,
             [
@@ -367,7 +367,7 @@ impl WindowedCache {
             ],
             [],
         );
-        return Result::Ok(MainCache { present, rows: new.reals(body, &every) });
+        return Result::Ok(MainCache { present, rows: new.reals(&mut body, &every) });
     }
 }
 
@@ -376,10 +376,10 @@ impl WindowedCache {
 /// = T - G * ceil((T - C) / G) otherwise".
 fn resident(body: &mut FunctionBody, tokens: &String, capacity: i64, window: i64) -> String {
     let stride = body.whole(capacity - window + 1);
-    let over = body.binary(_::Max, &body.binary(_::Sub, tokens, &body.whole(capacity)), &body.whole(0));
+    let over = body.binary(_::Max, &body.binary(_::Sub, &tokens, &body.whole(capacity)), &body.whole(0));
     // What rounds the quotient up is `G - 1`.
     let steps = body.binary(_::Div, &body.binary(_::Add, &over, &body.whole(capacity - window)), &stride);
-    return body.binary(_::Sub, tokens, &body.binary(_::Mul, &stride, &steps));
+    return body.binary(_::Sub, &tokens, &body.binary(_::Mul, &stride, &steps));
 }
 
 /// The row from which the first `valid` of `sequence` new rows of a batch entry
@@ -388,7 +388,7 @@ fn resident(body: &mut FunctionBody, tokens: &String, capacity: i64, window: i64
 /// seqlens_k + 1) of each batch entry", and a first prompt's "from row 0".
 internal fn new_rows(body: &mut FunctionBody, until: &String, valid: &String, sequence: &String) -> [String, String] {
     let zero = body.whole(0);
-    let before = body.binary(_::Sub, until, valid);
+    let before = body.binary(_::Sub, &until, &valid);
     let first = body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
-    return [first, body.binary(_::Add, &first, &body.counted_to(0, sequence))];
+    return [first, body.binary(_::Add, &first, &body.counted_to(0, &sequence))];
 }

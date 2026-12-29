@@ -35,7 +35,7 @@ global UNASSOCIATED_ALPHA: i64 = 2;
 
 /// The image of `file`, whose numbers are in `order`, of `limit` samples at most.
 internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(file, order).ok_or(ImageError::Malformed)?;
+    let directory = Directory::first(&file, order).ok_or(ImageError::Malformed)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::<S>::read(&directory, layout.depth)?;
@@ -67,7 +67,9 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
-            unpacked.push(layout.pieces[plane * covering + place].unpacked(file, layout.compression, count, &mut work)?);
+            unpacked.push(
+                layout.pieces[plane * covering + place].unpacked(&file, layout.compression, count, &mut work)?,
+            );
         }
     }
     let mut image = Image::<S>::over(area, color);
@@ -75,14 +77,13 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     let most = (1 as i64 << layout.depth as i64) - 1;
     // By place, as `enumerate` copies what it walks.
     for let i of 0..<unpacked.len() {
-        let bytes = &unpacked[i];
         let [plane, place] = [i / covering, i % covering];
         let [left, top] = [
             place % layout.across * layout.size.width(),
             place / layout.across * layout.size.height(),
         ];
         for let row of 0..<i32::min(layout.size.height(), area.height() - top) {
-            let numbers = layout.row(bytes, row, order);
+            let numbers = layout.row(&unpacked[i], row, order);
             for let column of 0..<i32::min(layout.size.width(), area.width() - left) {
                 let to = image.index_of(left + column, top + row);
                 for let c of if layout.is_planar { plane..<plane + 1 } else { 0..<taken.len() } {
@@ -427,16 +428,16 @@ impl Directory {
         if file.len() < 8 {
             return null;
         }
-        let at = order.number(file, 4, 4);
+        let at = order.number(&file, 4, 4);
         if at + 2 > file.len() as i64 {
             return null;
         }
-        let count = order.number(file, at as i32, 2);
+        let count = order.number(&file, at as i32, 2);
         if at + 2 + count * 12 > file.len() as i64 {
             return null;
         }
         let entries = (0..<count as i32).into_iter().map(|i| at as i32 + 2 + i * 12).collect();
-        return Option::Some(Directory { file: *file, order, entries });
+        return Option::Some(Directory { file: file, order, entries });
     }
 
     /// Where the entry of `tag` is.

@@ -16,50 +16,28 @@ internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     let word = word_bits(storage).ok_or(`${site}: output_type ${storage} does not store codes`)?;
 
     body.computes_in(ElementKind::I64);
-<<<<<<< HEAD
     let rows = PackedRows::of(&decomposed, &mut body, axis)?;
-||||||| 764a44b7780
-    let rows = PackedRows::of(decomposed, body, axis)?;
-=======
-    let rows = PackedRows::of(decomposed, body, axis)?;
-    let groups = pieces(body, &body.extents(&rows.tensor, rows.last as i64, null), coding.size);
-    let words = pieces(body, &multiple(body, &groups, coding.width), word);
->>>>>>> origin/main
+    let groups = pieces(&mut body, &body.extents(&rows.tensor, rows.last as i64, null), coding.size);
+    let words = pieces(&mut body, &multiple(&mut body, &groups, coding.width), word);
     // "Zero-pad the last group if incomplete."
-<<<<<<< HEAD
-    let codes = rows.filled(&mut body, &rows.tensor, groups * coding.size - count);
-    let indices = body.undigitized(&rows.split(&mut body, &codes, [groups, coding.size]), coding.radix, coding.size);
-    let bits = rows.digits_of(&mut body, &indices, 2, [groups, coding.width]);
-    let whole = rows.filled(&mut body, &bits, words * word - groups * coding.width);
-    let stored = body.undigitized(&rows.split(&mut body, &whole, [words, word]), 2, word);
+    let codes = rows.filled(&mut body, &rows.tensor, &multiple(&mut body, &groups, coding.size));
+    let indices = rows.undigitized(&mut body, &codes, coding.radix, &groups, coding.size);
+    let bits = rows.digits_of(&mut body, &indices, 2, &groups, coding.width);
+    let whole = rows.filled(&mut body, &bits, &multiple(&mut body, &words, word));
+    let stored = rows.undigitized(&mut body, &whole, 2, &words, word);
     body.output(body.cast_to(rows.restored(&mut body, &stored), storage), &node);
-||||||| 764a44b7780
-    let codes = rows.filled(body, &rows.tensor, groups * coding.size - count);
-    let indices = body.undigitized(&rows.split(body, &codes, [groups, coding.size]), coding.radix, coding.size);
-    let bits = rows.digits_of(body, &indices, 2, [groups, coding.width]);
-    let whole = rows.filled(body, &bits, words * word - groups * coding.width);
-    let stored = body.undigitized(&rows.split(body, &whole, [words, word]), 2, word);
-    body.output(body.cast_to(rows.restored(body, &stored), storage), &node);
-=======
-    let codes = rows.filled(body, &rows.tensor, &multiple(body, &groups, coding.size));
-    let indices = rows.undigitized(body, &codes, coding.radix, &groups, coding.size);
-    let bits = rows.digits_of(body, &indices, 2, &groups, coding.width);
-    let whole = rows.filled(body, &bits, &multiple(body, &words, word));
-    let stored = rows.undigitized(body, &whole, 2, &words, word);
-    body.output(body.cast_to(rows.restored(body, &stored), storage), &node);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// How many pieces of `size` hold `count`, a list of one, as a length.
 fn pieces(body: &mut FunctionBody, count: &String, size: i64) -> String {
-    let above = body.binary(_::Add, count, &body.ints([size - 1]));
+    let above = body.binary(_::Add, &count, &body.ints([size - 1]));
     return body.length(&body.binary(_::Div, &above, &body.ints([size])));
 }
 
 /// `count`, a list of one, times `by`.
 fn multiple(body: &mut FunctionBody, count: &String, by: i64) -> String {
-    return body.binary(_::Mul, count, &body.ints([by]));
+    return body.binary(_::Mul, &count, &body.ints([by]));
 }
 
 /// The bits of a word of `storage`, where it stores codes.
@@ -88,33 +66,15 @@ internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     };
 
     body.computes_in(ElementKind::I64);
-<<<<<<< HEAD
     let rows = PackedRows::of(&decomposed, &mut body, axis)?;
-    let bits = rows.digits_of(&mut body, &rows.tensor, 2, [words, word]);
-    let held = body.sliced(&bits, rows.last, 0, groups * coding.width);
-    let indices = body.undigitized(&rows.split(&mut body, &held, [groups, coding.width]), 2, coding.width);
-    let codes = rows.digits_of(&mut body, &indices, coding.radix, [groups, coding.size]);
-    let y = body.sliced(&codes, rows.last, 0, count);
-    body.output(body.cast_to(rows.restored(&mut body, &y), ElementKind::U8), &node);
-||||||| 764a44b7780
-    let rows = PackedRows::of(decomposed, body, axis)?;
-    let bits = rows.digits_of(body, &rows.tensor, 2, [words, word]);
-    let held = body.sliced(&bits, rows.last, 0, groups * coding.width);
-    let indices = body.undigitized(&rows.split(body, &held, [groups, coding.width]), 2, coding.width);
-    let codes = rows.digits_of(body, &indices, coding.radix, [groups, coding.size]);
-    let y = body.sliced(&codes, rows.last, 0, count);
-    body.output(body.cast_to(rows.restored(body, &y), ElementKind::U8), &node);
-=======
-    let rows = PackedRows::of(decomposed, body, axis)?;
-    let groups = pieces(body, &count, coding.size);
+    let groups = pieces(&mut body, &count, coding.size);
     let words = body.extents(&rows.tensor, rows.last as i64, null);
-    let bits = rows.digits_of(body, &rows.tensor, 2, &words, word);
-    let held = rows.first(body, &bits, &multiple(body, &groups, coding.width));
-    let indices = rows.undigitized(body, &held, 2, &groups, coding.width);
-    let codes = rows.digits_of(body, &indices, coding.radix, &groups, coding.size);
-    let y = rows.first(body, &codes, &count);
-    body.output(body.cast_to(rows.restored(body, &y), ElementKind::U8), &node);
->>>>>>> origin/main
+    let bits = rows.digits_of(&mut body, &rows.tensor, 2, &words, word);
+    let held = rows.first(&mut body, &bits, &multiple(&mut body, &groups, coding.width));
+    let indices = rows.undigitized(&mut body, &held, 2, &groups, coding.width);
+    let codes = rows.digits_of(&mut body, &indices, coding.radix, &groups, coding.size);
+    let y = rows.first(&mut body, &codes, &count);
+    body.output(body.cast_to(rows.restored(&mut body, &y), ElementKind::U8), &node);
     return Result::Ok(());
 }
 
@@ -178,24 +138,12 @@ impl PackedRows {
         return Result::Ok(PackedRows { tensor, axis, last });
     }
 
-<<<<<<< HEAD
-    /// `x`, its rows of as many elements as `extents` hold in place of its own,
-    /// split into them.
-    fn split(&self, body: &mut FunctionBody, x: &String, extents: List<i64>) -> String {
-        return body.shaped(&x, [
-||||||| 764a44b7780
-    /// `x`, its rows of as many elements as `extents` hold in place of its own,
-    /// split into them.
-    fn split(&self, body: &mut FunctionBody, x: &String, extents: List<i64>) -> String {
-        return body.shaped(x, [
-=======
     /// The integers that each `size` elements of a row of `x` in turn are the
     /// digits of in `radix`, `count` of them, the least significant first.
     fn undigitized(&self, body: &mut FunctionBody, x: &String, radix: i64, count: &String, size: i64) -> String {
-        let split = body.shaped(x, [
->>>>>>> origin/main
+        let split = body.shaped(&x, [
             body.extents(&self.tensor, 0, Option::Some(self.last as i64)),
-            *count,
+            count,
             body.ints([size]),
         ]);
         return body.undigitized(&split, radix, size);
@@ -204,53 +152,27 @@ impl PackedRows {
     /// `size` digits in `radix` of each of the `count` elements of a row of `x`,
     /// one after another, the least significant first.
     fn digits_of(&self, body: &mut FunctionBody, x: &String, radix: i64, count: &String, size: i64) -> String {
-        let each = body.binary(_::Unsqueeze, x, &body.ints([-1]));
+        let each = body.binary(_::Unsqueeze, &x, &body.ints([-1]));
         let digits = body.digits(&each, &body.powers_of(radix, size), radix);
         return body.shaped(&digits, [
             body.extents(&self.tensor, 0, Option::Some(self.last as i64)),
-            multiple(body, count, size),
+            multiple(&mut body, &count, size),
         ]);
     }
 
-<<<<<<< HEAD
-    /// `counts[1]` digits in `radix` of each of the `counts[0]` elements of a row
-    /// of `x`, one after another, the least significant first.
-    fn digits_of(&self, body: &mut FunctionBody, x: &String, radix: i64, counts: [i64, i64]) -> String {
-        let each = body.binary(_::Unsqueeze, &x, &body.ints([-1]));
-        let digits = body.digits(&each, &body.powers_of(radix, counts.1), radix);
-        return self.split(&mut body, &digits, [counts.0 * counts.1]);
-||||||| 764a44b7780
-    /// `counts[1]` digits in `radix` of each of the `counts[0]` elements of a row
-    /// of `x`, one after another, the least significant first.
-    fn digits_of(&self, body: &mut FunctionBody, x: &String, radix: i64, counts: [i64, i64]) -> String {
-        let each = body.binary(_::Unsqueeze, x, &body.ints([-1]));
-        let digits = body.digits(&each, &body.powers_of(radix, counts.1), radix);
-        return self.split(body, &digits, [counts.0 * counts.1]);
-=======
     /// The first `count` elements of each row of `x`.
     fn first(&self, body: &mut FunctionBody, x: &String, count: &String) -> String {
-        return body.node(_::Gather, [*x, body.counted_to(0, count)], [int_holder("axis", self.last as i64)]);
->>>>>>> origin/main
+        return body.node(_::Gather, [x, body.counted_to(0, &count)], [int_holder("axis", self.last as i64)]);
     }
 
-<<<<<<< HEAD
-    /// `x` with `count` zeros after each of its rows.
-    fn filled(&self, body: &mut FunctionBody, x: &String, count: i64) -> String {
-        return body.resized(&x, self.last, [0, count], &body.constant(0.0));
-||||||| 764a44b7780
-    /// `x` with `count` zeros after each of its rows.
-    fn filled(&self, body: &mut FunctionBody, x: &String, count: i64) -> String {
-        return body.resized(x, self.last, [0, count], &body.constant(0.0));
-=======
     /// `x` with zeros after each of its rows, up to `count` elements.
     fn filled(&self, body: &mut FunctionBody, x: &String, count: &String) -> String {
-        let held = body.extents(x, self.last as i64, null);
+        let held = body.extents(&x, self.last as i64, null);
         let zeros = body.binary(_::Expand, &body.constant(0.0), &body.joined([
             body.extents(&self.tensor, 0, Option::Some(self.last as i64)),
-            body.length(&body.binary(_::Sub, count, &held)),
+            body.length(&body.binary(_::Sub, &count, &held)),
         ]));
-        return self.first(body, &body.node(_::Concat, [*x, zeros], [int_holder("axis", self.last as i64)]), count);
->>>>>>> origin/main
+        return self.first(&mut body, &body.node(_::Concat, [x, zeros], [int_holder("axis", self.last as i64)]), &count);
     }
 
     /// `x` with its rows back along the axis operand 0 had them.

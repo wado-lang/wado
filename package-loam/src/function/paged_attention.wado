@@ -312,7 +312,7 @@ impl Stored {
             }
         }
         let form = if logical == "int4" { CodeForm::Nibble } else { CodeForm::Byte };
-        let scales = CacheScales::asked(decomposed, name, scales, form)?;
+        let scales = CacheScales::asked(&mut decomposed, name, scales, form)?;
         if scales matches { Some(_) } {
             decomposed.required(index)?;
         }
@@ -444,44 +444,10 @@ impl Paged {
         heads: &Heads,
     ) -> Result<Kept, String> {
         let cache = decomposed.required(at.index)?;
-        let new = CacheRows::of(decomposed, body, at.index, heads, &at.scales)?;
+        let new = CacheRows::of(&mut decomposed, &mut body, at.index, &heads, &at.scales)?;
         let { tensor: rows, width, .. } = new.heads;
         decomposed.extent_is([at.index, 2], &Poly::constant(heads.count))?;
-<<<<<<< HEAD
-        decomposed.extent_is([at.index, 3], &Poly::constant(heads.width))?;
-        let mut rows = heads.tensor;
-        let mut step = "";
-        if at.is_whole {
-            step = decomposed.required(at.scales)?;
-            if at.by_channel {
-                decomposed.ranked(at.scales, 3)?;
-                decomposed.extent_is([at.scales, 0], &Poly::constant(heads.count))?;
-                decomposed.extent_is([at.scales, 1], &Poly::constant(1))?;
-                decomposed.extent_is([at.scales, 2], &Poly::constant(heads.width))?;
-            } else {
-                decomposed.lists(at.scales, 1)?;
-            }
-            rows = quantized(&mut body, &body.binary(_::Div, &body.cast(rows), &step), null, ElementKind::I8);
-        }
-||||||| 764a44b7780
-        decomposed.extent_is([at.index, 3], &Poly::constant(heads.width))?;
-        let mut rows = heads.tensor;
-        let mut step = "";
-        if at.is_whole {
-            step = decomposed.required(at.scales)?;
-            if at.by_channel {
-                decomposed.ranked(at.scales, 3)?;
-                decomposed.extent_is([at.scales, 0], &Poly::constant(heads.count))?;
-                decomposed.extent_is([at.scales, 1], &Poly::constant(1))?;
-                decomposed.extent_is([at.scales, 2], &Poly::constant(heads.width))?;
-            } else {
-                decomposed.lists(at.scales, 1)?;
-            }
-            rows = quantized(body, &body.binary(_::Div, &body.cast(rows), &step), null, ElementKind::I8);
-        }
-=======
         decomposed.extent_is([at.index, 3], &Poly::constant(width))?;
->>>>>>> origin/main
         let by_token = body.permuted(&body.binary(_::Squeeze, &rows, &body.ints([0])), [1, 0, 2]);
         let row = body.ints([heads.count, width]);
         let flat = body.shaped(&cache, [self.length, row]);
@@ -490,13 +456,7 @@ impl Paged {
         let by_head = body.binary(_::Unsqueeze, &body.permuted(&filled, [1, 0, 2]), &body.ints([0]));
         return Result::Ok(Kept {
             present,
-<<<<<<< HEAD
-            heads: Heads { ..heads, tensor },
-||||||| 764a44b7780
-            heads: Heads { ..*heads, tensor },
-=======
-            heads: Heads { ..*heads, tensor: new.reals(body, &by_head) },
->>>>>>> origin/main
+            heads: Heads { ..heads, tensor: new.reals(&mut body, &by_head) },
         });
     }
 

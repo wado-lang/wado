@@ -2238,16 +2238,22 @@ impl OperatorCase for RoiAlignEdgeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = RoiAlignEdgeGraph::Model::new(RoiAlignEdgeGraph::Params::embedded(backend));
-        return Computed::floats(RoiAlignEdgeGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.ints(
-            2,
-        ), &mut model));
+        let mut model = RoiAlignEdgeGraph::Model::new(RoiAlignEdgeGraph::Params::embedded(&mut backend));
+        return Computed::floats(RoiAlignEdgeGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.ints(
+                2,
+            ),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = RoiAlignEdgeGraph::Params::embedded(cpu);
+        let params = RoiAlignEdgeGraph::Params::embedded(&mut cpu);
         let output = RoiAlignEdgeGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.ints(2)),

@@ -111,8 +111,8 @@ impl Rebuilt {
         for let i of 0..<5 {
             e.push(self.samples[at - self.stride - 1 + i] as i32);
         }
-        for let sample of beyond {
-            e.push(*sample);
+        for let sample of &beyond {
+            e.push(sample);
         }
         // The averages of two and of three, by where the edge has the first of
         // two and the middle of three.
@@ -188,7 +188,7 @@ impl Rebuilt {
     internal fn add_residue(&mut self, at: i32, coefficients: &List<i32>, from: i32) {
         let mut columns = List::<i32>::filled(16, 0);
         for let i of 0..<4 {
-            let [a, b, c, d] = inverse_dct(coefficients, from + i, 4);
+            let [a, b, c, d] = inverse_dct(&coefficients, from + i, 4);
             columns[i] = a;
             columns[4 + i] = b;
             columns[8 + i] = c;
@@ -221,7 +221,7 @@ fn inverse_dct(values: &List<i32>, at: i32, step: i32) -> [i32, i32, i32, i32] {
 internal fn spread_means(coefficients: &mut List<i32>, from: i32) {
     let mut columns = List::<i32>::filled(16, 0);
     for let i of 0..<4 {
-        let [a, b, c, d] = inverse_wht(coefficients, from + i, 4);
+        let [a, b, c, d] = inverse_wht(&coefficients, from + i, 4);
         columns[i] = a;
         columns[4 + i] = b;
         columns[8 + i] = c;

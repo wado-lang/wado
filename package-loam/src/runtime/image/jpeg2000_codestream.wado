@@ -42,7 +42,7 @@ pub struct StreamComponent {
 
 /// The image of the codestream `bytes`, or null where it breaks its format.
 internal fn decode_codestream(bytes: &ByteSlice) -> Option<Codestream> {
-    let mut reader = Reader { bytes: *bytes, at: 0 };
+    let mut reader = Reader { bytes: bytes, at: 0 };
     if reader.number(2)? != START || reader.number(2)? != SIZE {
         return null;
     }
@@ -93,7 +93,7 @@ internal fn decode_codestream(bytes: &ByteSlice) -> Option<Codestream> {
         }
         // "If the Psot is 0, this tile-part is assumed to contain all data until
         // the EOC marker."
-        let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(bytes, bytes.len() - 2, 2) as i32 == END;
+        let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(&bytes, bytes.len() - 2, 2) as i32 == END;
         let end = if length == 0 {
             (if is_ended { bytes.len() - 2 } else { bytes.len() }) as i64;
         } else {
@@ -544,7 +544,7 @@ impl Tile {
             may_start: style.may_start,
             has_end: style.has_end,
         };
-        read_packets(&mut packets, &mut coded, rect, &progressions)?;
+        read_packets(&mut packets, &mut coded, &rect, &progressions)?;
         let mut samples: List<TileSamples> = [];
         for let [i, of] of coded.into_iter().enumerate() {
             let coding = self.header.coding.before(&main.coding, i)?;
@@ -552,9 +552,18 @@ impl Tile {
             let shift = self.header.shift.before(&main.shift, i).unwrap_or(0);
             let depth = components[i].depth;
             samples.push(if coding.is_reversible {
-                TileSamples::Reversible(samples_of::<i32>(&of.tile, &coding, &quantization, shift, depth, decoder)?);
+                TileSamples::Reversible(
+                    samples_of::<i32>(&of.tile, &coding, &quantization, shift, depth, &mut decoder)?,
+                );
             } else {
-                TileSamples::Irreversible(samples_of::<f32>(&of.tile, &coding, &quantization, shift, depth, decoder)?);
+                TileSamples::Irreversible(samples_of::<f32>(
+                    &of.tile,
+                    &coding,
+                    &quantization,
+                    shift,
+                    depth,
+                    &mut decoder,
+                )?);
             });
         }
         if style.is_mixed {
@@ -579,8 +588,10 @@ fn samples_of<N: Coefficient>(
     let stride = tile.rect.width();
     let mut values = List::<N>::filled(stride * tile.rect.height(), N::default());
     let mut index = 0;
-    for let [r, resolution] of (&tile.resolutions).into_iter().enumerate() {
-        for let [b, band] of (&resolution.bands).into_iter().enumerate() {
+    let mut r = 0;
+    for let resolution of &tile.resolutions {
+        let mut b = 0;
+        for let band of &resolution.bands {
             let [exponent, mantissa] = quantization.step(index, coding.levels - band.level)?;
             index += 1;
             // "Mb = G + εb - 1".
@@ -613,12 +624,14 @@ fn samples_of<N: Coefficient>(
                     }
                 }
             }
+            b += 1;
         }
         if r > 0 && !resolution.rect.is_empty() {
             let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
             let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
             rebuild(&mut values, stride, across, down);
         }
+        r += 1;
     }
     return Option::Some(values);
 }
@@ -691,7 +704,7 @@ impl StreamComponent {
             let from = y * width;
             let to = ((rect.top - self.rect.top) as i32 + y) * stride + (rect.left - self.rect.left) as i32;
             for let x of 0..<width {
-                let value = match samples {
+                let value = match &samples {
                     Reversible(values) => values[from + x],
                     Irreversible(values) => f32::round_ties_even(values[from + x]) as i32,
                 };

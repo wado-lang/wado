@@ -343,9 +343,9 @@ impl OperatorCase for SkipLayerNormMeanCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SkipLayerNormMeanGraph::Model::new(SkipLayerNormMeanGraph::Params::embedded(backend));
+        let mut model = SkipLayerNormMeanGraph::Model::new(SkipLayerNormMeanGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipLayerNormMeanGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -353,9 +353,9 @@ impl OperatorCase for SkipLayerNormMeanCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SkipLayerNormMeanGraph::Params::embedded(cpu);
+        let params = SkipLayerNormMeanGraph::Params::embedded(&mut cpu);
         let output = SkipLayerNormMeanGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &params,
@@ -383,9 +383,9 @@ impl OperatorCase for SkipLayerNormInverseCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SkipLayerNormInverseGraph::Model::new(SkipLayerNormInverseGraph::Params::embedded(backend));
+        let mut model = SkipLayerNormInverseGraph::Model::new(SkipLayerNormInverseGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipLayerNormInverseGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -393,8 +393,8 @@ impl OperatorCase for SkipLayerNormInverseCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SkipLayerNormInverseGraph::Params::embedded(cpu);
-        let output = SkipLayerNormInverseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = SkipLayerNormInverseGraph::Params::embedded(&mut cpu);
+        let output = SkipLayerNormInverseGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));

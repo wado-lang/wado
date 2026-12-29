@@ -2524,10 +2524,10 @@ impl OperatorCase for ContribAttentionPackedEndsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionPackedEndsGraph::Model::new(ContribAttentionPackedEndsGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(ContribAttentionPackedEndsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2536,8 +2536,8 @@ impl OperatorCase for ContribAttentionPackedEndsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribAttentionPackedEndsGraph::Params::embedded(cpu);
-        let output = ContribAttentionPackedEndsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribAttentionPackedEndsGraph::Params::embedded(&mut cpu);
+        let output = ContribAttentionPackedEndsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2646,10 +2646,10 @@ impl OperatorCase for ContribAttentionMaskEveryCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionMaskEveryGraph::Model::new(ContribAttentionMaskEveryGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(ContribAttentionMaskEveryGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2659,8 +2659,8 @@ impl OperatorCase for ContribAttentionMaskEveryCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribAttentionMaskEveryGraph::Params::embedded(cpu);
-        let output = ContribAttentionMaskEveryGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribAttentionMaskEveryGraph::Params::embedded(&mut cpu);
+        let output = ContribAttentionMaskEveryGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -3299,10 +3299,10 @@ impl OperatorCase for MultiHeadAttentionByHeadBiasCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionByHeadBiasGraph::Model::new(
-            MultiHeadAttentionByHeadBiasGraph::Params::embedded(backend),
+            MultiHeadAttentionByHeadBiasGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(MultiHeadAttentionByHeadBiasGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -3312,8 +3312,8 @@ impl OperatorCase for MultiHeadAttentionByHeadBiasCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionByHeadBiasGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionByHeadBiasGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionByHeadBiasGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionByHeadBiasGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4005,10 +4005,10 @@ impl OperatorCase for MultiHeadAttentionSharedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedGraph::Model::new(MultiHeadAttentionSharedGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(MultiHeadAttentionSharedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4017,8 +4017,8 @@ impl OperatorCase for MultiHeadAttentionSharedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4045,10 +4045,10 @@ impl OperatorCase for MultiHeadAttentionSharedMaskCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedMaskGraph::Model::new(
-            MultiHeadAttentionSharedMaskGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedMaskGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(MultiHeadAttentionSharedMaskGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4058,8 +4058,8 @@ impl OperatorCase for MultiHeadAttentionSharedMaskCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedMaskGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedMaskGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedMaskGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedMaskGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4086,10 +4086,10 @@ impl OperatorCase for MultiHeadAttentionSharedEndsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedEndsGraph::Model::new(
-            MultiHeadAttentionSharedEndsGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedEndsGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(MultiHeadAttentionSharedEndsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4098,8 +4098,8 @@ impl OperatorCase for MultiHeadAttentionSharedEndsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedEndsGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedEndsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedEndsGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedEndsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4126,16 +4126,22 @@ impl OperatorCase for MultiHeadAttentionSharedCausalCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedCausalGraph::Model::new(
-            MultiHeadAttentionSharedCausalGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedCausalGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(MultiHeadAttentionSharedCausalGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &mut model));
+        return Computed::floats(MultiHeadAttentionSharedCausalGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedCausalGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedCausalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedCausalGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedCausalGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4162,16 +4168,23 @@ impl OperatorCase for MultiHeadAttentionSharedGivenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedGivenGraph::Model::new(
-            MultiHeadAttentionSharedGivenGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedGivenGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(MultiHeadAttentionSharedGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.ints(3), &mut model));
+        return Computed::floats(MultiHeadAttentionSharedGivenGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.ints(3),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedGivenGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedGivenGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedGivenGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedGivenGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.ints(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4198,16 +4211,22 @@ impl OperatorCase for MultiHeadAttentionSharedScoresCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedScoresGraph::Model::new(
-            MultiHeadAttentionSharedScoresGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedScoresGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(MultiHeadAttentionSharedScoresGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &mut model));
+        return Computed::floats(MultiHeadAttentionSharedScoresGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MultiHeadAttentionSharedScoresGraph::Params::embedded(cpu);
-        let output = MultiHeadAttentionSharedScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = MultiHeadAttentionSharedScoresGraph::Params::embedded(&mut cpu);
+        let output = MultiHeadAttentionSharedScoresGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4234,10 +4253,10 @@ impl OperatorCase for MultiHeadAttentionSharedScoresGivenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedScoresGivenGraph::Model::new(
-            MultiHeadAttentionSharedScoresGivenGraph::Params::embedded(backend),
+            MultiHeadAttentionSharedScoresGivenGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(MultiHeadAttentionSharedScoresGivenGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4247,7 +4266,7 @@ impl OperatorCase for MultiHeadAttentionSharedScoresGivenCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return MultiHeadAttentionSharedScoresGivenCase::computed(cpu, inputs);
+        return MultiHeadAttentionSharedScoresGivenCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -4270,9 +4289,11 @@ impl OperatorCase for ContribAttentionSharedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = ContribAttentionSharedGraph::Model::new(ContribAttentionSharedGraph::Params::embedded(backend));
+        let mut model = ContribAttentionSharedGraph::Model::new(ContribAttentionSharedGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(ContribAttentionSharedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4282,10 +4303,12 @@ impl OperatorCase for ContribAttentionSharedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribAttentionSharedGraph::Params::embedded(cpu);
-        let output = ContribAttentionSharedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let params = ContribAttentionSharedGraph::Params::embedded(&mut cpu);
+        let output = ContribAttentionSharedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -4310,16 +4333,23 @@ impl OperatorCase for ContribAttentionSharedPresentCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionSharedPresentGraph::Model::new(
-            ContribAttentionSharedPresentGraph::Params::embedded(backend),
+            ContribAttentionSharedPresentGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ContribAttentionSharedPresentGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        return Computed::floats(ContribAttentionSharedPresentGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribAttentionSharedPresentGraph::Params::embedded(cpu);
-        let output = ContribAttentionSharedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribAttentionSharedPresentGraph::Params::embedded(&mut cpu);
+        let output = ContribAttentionSharedPresentGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4345,9 +4375,11 @@ impl OperatorCase for DecoderMultiHeadBeamsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DecoderMultiHeadBeamsGraph::Model::new(DecoderMultiHeadBeamsGraph::Params::embedded(backend));
+        let mut model = DecoderMultiHeadBeamsGraph::Model::new(DecoderMultiHeadBeamsGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(DecoderMultiHeadBeamsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4358,10 +4390,12 @@ impl OperatorCase for DecoderMultiHeadBeamsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DecoderMultiHeadBeamsGraph::Params::embedded(cpu);
-        let output = DecoderMultiHeadBeamsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        let params = DecoderMultiHeadBeamsGraph::Params::embedded(&mut cpu);
+        let output = DecoderMultiHeadBeamsGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -4386,10 +4420,10 @@ impl OperatorCase for DecoderMultiHeadBeamsPresentCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = DecoderMultiHeadBeamsPresentGraph::Model::new(
-            DecoderMultiHeadBeamsPresentGraph::Params::embedded(backend),
+            DecoderMultiHeadBeamsPresentGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(DecoderMultiHeadBeamsPresentGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4400,8 +4434,8 @@ impl OperatorCase for DecoderMultiHeadBeamsPresentCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DecoderMultiHeadBeamsPresentGraph::Params::embedded(cpu);
-        let output = DecoderMultiHeadBeamsPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = DecoderMultiHeadBeamsPresentGraph::Params::embedded(&mut cpu);
+        let output = DecoderMultiHeadBeamsPresentGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4428,10 +4462,10 @@ impl OperatorCase for DecoderMultiHeadBeamsMaskedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = DecoderMultiHeadBeamsMaskedGraph::Model::new(DecoderMultiHeadBeamsMaskedGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(DecoderMultiHeadBeamsMaskedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4443,8 +4477,8 @@ impl OperatorCase for DecoderMultiHeadBeamsMaskedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DecoderMultiHeadBeamsMaskedGraph::Params::embedded(cpu);
-        let output = DecoderMultiHeadBeamsMaskedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = DecoderMultiHeadBeamsMaskedGraph::Params::embedded(&mut cpu);
+        let output = DecoderMultiHeadBeamsMaskedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -4473,10 +4507,10 @@ impl OperatorCase for DecoderMultiHeadBeamsScoresCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = DecoderMultiHeadBeamsScoresGraph::Model::new(DecoderMultiHeadBeamsScoresGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(DecoderMultiHeadBeamsScoresGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4487,8 +4521,8 @@ impl OperatorCase for DecoderMultiHeadBeamsScoresCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DecoderMultiHeadBeamsScoresGraph::Params::embedded(cpu);
-        let output = DecoderMultiHeadBeamsScoresGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = DecoderMultiHeadBeamsScoresGraph::Params::embedded(&mut cpu);
+        let output = DecoderMultiHeadBeamsScoresGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
@@ -4514,9 +4548,9 @@ impl OperatorCase for DecoderSelfBeamsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = DecoderSelfBeamsGraph::Model::new(DecoderSelfBeamsGraph::Params::embedded(backend));
+        let mut model = DecoderSelfBeamsGraph::Model::new(DecoderSelfBeamsGraph::Params::embedded(&mut backend));
         return Computed::floats(DecoderSelfBeamsGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -4526,9 +4560,9 @@ impl OperatorCase for DecoderSelfBeamsCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = DecoderSelfBeamsGraph::Params::embedded(cpu);
+        let params = DecoderSelfBeamsGraph::Params::embedded(&mut cpu);
         let output = DecoderSelfBeamsGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),

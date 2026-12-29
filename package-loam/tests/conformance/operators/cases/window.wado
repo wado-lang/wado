@@ -2557,10 +2557,10 @@ impl OperatorCase for ContribCausalConvWindowGivenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvWindowGivenGraph::Model::new(
-            ContribCausalConvWindowGivenGraph::Params::embedded(backend),
+            ContribCausalConvWindowGivenGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvWindowGivenGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2571,7 +2571,7 @@ impl OperatorCase for ContribCausalConvWindowGivenCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return ContribCausalConvWindowGivenCase::computed(cpu, inputs);
+        return ContribCausalConvWindowGivenCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -2595,10 +2595,10 @@ impl OperatorCase for ContribCausalConvSlicedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvSlicedGraph::Model::new(
-            ContribCausalConvSlicedGraph::Params::embedded(backend),
+            ContribCausalConvSlicedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvSlicedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2608,8 +2608,8 @@ impl OperatorCase for ContribCausalConvSlicedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvSlicedGraph::Params::embedded(cpu);
-        let output = ContribCausalConvSlicedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribCausalConvSlicedGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvSlicedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2636,10 +2636,10 @@ impl OperatorCase for ContribCausalConvSlicedStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvSlicedStateGraph::Model::new(
-            ContribCausalConvSlicedStateGraph::Params::embedded(backend),
+            ContribCausalConvSlicedStateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvSlicedStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2649,8 +2649,8 @@ impl OperatorCase for ContribCausalConvSlicedStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvSlicedStateGraph::Params::embedded(cpu);
-        let output = ContribCausalConvSlicedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribCausalConvSlicedStateGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvSlicedStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2677,16 +2677,23 @@ impl OperatorCase for ContribCausalConvSlicedUpdateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvSlicedUpdateGraph::Model::new(
-            ContribCausalConvSlicedUpdateGraph::Params::embedded(backend),
+            ContribCausalConvSlicedUpdateGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(ContribCausalConvSlicedUpdateGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        return Computed::floats(ContribCausalConvSlicedUpdateGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvSlicedUpdateGraph::Params::embedded(cpu);
-        let output = ContribCausalConvSlicedUpdateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribCausalConvSlicedUpdateGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvSlicedUpdateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2713,10 +2720,10 @@ impl OperatorCase for ContribCausalConvSlicedUpdateShortCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvSlicedUpdateShortGraph::Model::new(
-            ContribCausalConvSlicedUpdateShortGraph::Params::embedded(backend),
+            ContribCausalConvSlicedUpdateShortGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvSlicedUpdateShortGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2726,10 +2733,17 @@ impl OperatorCase for ContribCausalConvSlicedUpdateShortCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvSlicedUpdateShortGraph::Params::embedded(cpu);
-        let output = ContribCausalConvSlicedUpdateShortGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let params = ContribCausalConvSlicedUpdateShortGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvSlicedUpdateShortGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -2754,10 +2768,10 @@ impl OperatorCase for ContribCausalConvStateTurnedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvStateTurnedGraph::Model::new(
-            ContribCausalConvStateTurnedGraph::Params::embedded(backend),
+            ContribCausalConvStateTurnedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvStateTurnedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2767,8 +2781,8 @@ impl OperatorCase for ContribCausalConvStateTurnedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvStateTurnedGraph::Params::embedded(cpu);
-        let output = ContribCausalConvStateTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = ContribCausalConvStateTurnedGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvStateTurnedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2795,10 +2809,10 @@ impl OperatorCase for ContribCausalConvStateTurnedStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribCausalConvStateTurnedStateGraph::Model::new(
-            ContribCausalConvStateTurnedStateGraph::Params::embedded(backend),
+            ContribCausalConvStateTurnedStateGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(ContribCausalConvStateTurnedStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2808,10 +2822,17 @@ impl OperatorCase for ContribCausalConvStateTurnedStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = ContribCausalConvStateTurnedStateGraph::Params::embedded(cpu);
-        let output = ContribCausalConvStateTurnedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
-            &inputs.floats(1),
-        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let params = ContribCausalConvStateTurnedStateGraph::Params::embedded(&mut cpu);
+        let output = ContribCausalConvStateTurnedStateGraph::build(
+            &mut cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(
+                &inputs.floats(1),
+            ),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &params,
+        );
         return Computed::floats(cpu.download(&output));
     }
 }

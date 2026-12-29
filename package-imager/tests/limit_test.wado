@@ -5,13 +5,13 @@ use { hex } from "./hex.wado";
 use { joined, overlapping_strips, segment, webp } from "./parts.wado";
 
 fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
-    return decode::<S>(file, max_bytes) matches { Err(_::TooLarge) };
+    return decode::<S>(&file, max_bytes) matches { Err(_::TooLarge) };
 }
 
 /// Whether `file` decodes in as many bytes as its image has, and in none less.
 fn is_exact<S: Sample>(file: &ByteList, sample_bytes: i32) -> bool {
-    let bytes = (decode::<S>(file).unwrap().samples.len() * sample_bytes) as i64;
-    return decode::<S>(file, bytes) matches { Ok(_) } && is_too_large::<S>(file, bytes - 1);
+    let bytes = (decode::<S>(&file).unwrap().samples.len() * sample_bytes) as i64;
+    return decode::<S>(&file, bytes) matches { Ok(_) } && is_too_large::<S>(&file, bytes - 1);
 }
 
 test "the bytes of an image are what its limit counts" {
@@ -36,7 +36,7 @@ test "the bytes of an image are what its limit counts" {
 /// The bytes of `text` with `value` in place of those `skip` past the first
 /// `mark`.
 fn changed(text: &String, mark: ByteList, skip: i32, value: ByteList) -> ByteList {
-    let mut file = hex(text);
+    let mut file = hex(&text);
     let mut at = 0;
     while file.as_byte_slice().slice(at, at + mark.len()) != mark.as_byte_slice() {
         at += 1;

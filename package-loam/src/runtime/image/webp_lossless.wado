@@ -10,7 +10,7 @@ internal fn decode_lossless(chunk: &ByteSlice) -> Option<Raster> {
     if chunk.get(0)? != 0x2F {
         return null;
     }
-    let mut bits = LowBits { bytes: *chunk, at: 1, held: 0, count: 0, is_broken: false };
+    let mut bits = LowBits { bytes: chunk, at: 1, held: 0, count: 0, is_broken: false };
     let width = bits.read(14) + 1;
     let height = bits.read(14) + 1;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
@@ -134,7 +134,7 @@ impl PrefixCode {
     /// binary tree".
     fn of(lengths: &List<i32>) -> Option<PrefixCode> {
         let mut counts = List::<i32>::filled(16, 0);
-        for let length of *lengths {
+        for let length of lengths {
             counts[length] += 1;
         }
         counts[0] = 0;
@@ -257,11 +257,11 @@ struct PrefixGroup {
 impl PrefixGroup {
     fn read(bits: &mut LowBits, cached: i32) -> Option<PrefixGroup> {
         return Option::Some(PrefixGroup {
-            green: PrefixCode::read(bits, 256 + LENGTH_CODES + cached)?,
-            red: PrefixCode::read(bits, 256)?,
-            blue: PrefixCode::read(bits, 256)?,
-            alpha: PrefixCode::read(bits, 256)?,
-            distance: PrefixCode::read(bits, DISTANCE_CODES)?,
+            green: PrefixCode::read(&mut bits, 256 + LENGTH_CODES + cached)?,
+            red: PrefixCode::read(&mut bits, 256)?,
+            blue: PrefixCode::read(&mut bits, 256)?,
+            alpha: PrefixCode::read(&mut bits, 256)?,
+            distance: PrefixCode::read(&mut bits, DISTANCE_CODES)?,
         });
     }
 }
@@ -288,7 +288,7 @@ fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Opt
     if is_main && bits.read(1) == 1 {
         group_bits = bits.read(3) + 2;
         let columns = blocks_over(width, group_bits);
-        for let pixel of read_image(bits, columns, blocks_over(height, group_bits), false)? {
+        for let pixel of read_image(&mut bits, columns, blocks_over(height, group_bits), false)? {
             // "The red and green components of a pixel define a 16-bit meta
             // prefix code".
             let group = pixel >> 8 & 0xFFFF;
@@ -298,7 +298,7 @@ fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Opt
     }
     let mut groups: List<PrefixGroup> = [];
     for let _ of 0..<group_count {
-        groups.push(PrefixGroup::read(bits, cached)?);
+        groups.push(PrefixGroup::read(&mut bits, cached)?);
         if bits.is_broken {
             return null;
         }
@@ -310,25 +310,25 @@ fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Opt
     while pixels.len() < count {
         let at = pixels.len();
         let [x, y] = [at % width, at / width];
-        let group = &groups[if group_of.is_empty() {
+        let group = if group_of.is_empty() {
             0;
         } else {
             group_of[(y >> group_bits) * columns + (x >> group_bits)] as i32;
-        }];
-        let symbol = bits.symbol(&group.green);
+        };
+        let symbol = bits.symbol(&groups[group].green);
         let mut times = 1;
         if symbol < 256 {
-            let red = bits.symbol(&group.red) as u32;
-            let blue = bits.symbol(&group.blue) as u32;
-            let alpha = bits.symbol(&group.alpha) as u32;
+            let red = bits.symbol(&groups[group].red) as u32;
+            let blue = bits.symbol(&groups[group].blue) as u32;
+            let alpha = bits.symbol(&groups[group].alpha) as u32;
             pixels.push(alpha << 24 | red << 16 | symbol as u32 << 8 | blue);
         } else if symbol < 256 + LENGTH_CODES {
-            times = number_of(bits, symbol - 256);
-            let code = bits.symbol(&group.distance);
+            times = number_of(&mut bits, symbol - 256);
+            let code = bits.symbol(&groups[group].distance);
             if code >= DISTANCE_CODES {
                 return null;
             }
-            let distance = pixel_distance(number_of(bits, code), width);
+            let distance = pixel_distance(number_of(&mut bits, code), width);
             if distance > at || times > count - at {
                 return null;
             }
@@ -537,7 +537,7 @@ impl Transform {
         }
         if kind == TransformKind::ColorIndexing {
             let size = bits.read(8) + 1;
-            let mut colors = read_image(bits, size, 1, false)?;
+            let mut colors = read_image(&mut bits, size, 1, false)?;
             // "every final color in the color table can be obtained by adding the
             // previous color component values by each ARGB component separately"
             for let i of 1..<size {
@@ -555,7 +555,7 @@ impl Transform {
             return Option::Some(Transform { kind, width, size_bits, data: colors });
         }
         let size_bits = bits.read(3) + 2;
-        let data = read_image(bits, blocks_over(width, size_bits), blocks_over(height, size_bits), false)?;
+        let data = read_image(&mut bits, blocks_over(width, size_bits), blocks_over(height, size_bits), false)?;
         return Option::Some(Transform { kind, width, size_bits, data });
     }
 
@@ -563,9 +563,9 @@ impl Transform {
     fn invert(&self, pixels: &mut List<u32>) -> Option<()> {
         match self.kind {
             _::SubtractGreen => {
-                for let pixel of &mut *pixels {
-                    let green = *pixel >> 8 & 0xFF;
-                    *pixel = added(*pixel, green << 16 | green);
+                for let pixel of &mut pixels {
+                    let green = pixel >> 8 & 0xFF;
+                    pixel = added(pixel, green << 16 | green);
                 }
             },
             _::Color => {
@@ -575,11 +575,11 @@ impl Transform {
             },
             _::Predictor => {
                 for let i of 0..<pixels.len() {
-                    pixels[i] = added(pixels[i], self.predicted(pixels, i)?);
+                    pixels[i] = added(pixels[i], self.predicted(&pixels, i)?);
                 }
             },
             _::ColorIndexing => {
-                *pixels = self.unbundled(pixels);
+                pixels = self.unbundled(&pixels);
             },
         }
         return Option::Some(());

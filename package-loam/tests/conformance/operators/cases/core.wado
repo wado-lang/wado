@@ -2816,14 +2816,19 @@ impl OperatorCase for SkipNormMeanCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormMeanGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(&mut backend));
+        return Computed::floats(SkipNormMeanGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SkipNormMeanGraph::Params::embedded(cpu);
+        let params = SkipNormMeanGraph::Params::embedded(&mut cpu);
         let output = SkipNormMeanGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &params,
@@ -2851,16 +2856,16 @@ impl OperatorCase for SkipNormInverseCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(backend));
+        let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(&mut backend));
         return Computed::floats(
-            SkipNormInverseGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+            SkipNormInverseGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
         );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SkipNormInverseGraph::Params::embedded(cpu);
+        let params = SkipNormInverseGraph::Params::embedded(&mut cpu);
         let output = SkipNormInverseGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &params,

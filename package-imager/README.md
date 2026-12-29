@@ -11,7 +11,7 @@ use { Color, Image, ImageError, decode, encode_png } from "wado-lang:imager";
 
 /// A PNG file of the image `file` holds, upside down.
 fn flipped(file: &ByteList) -> Result<ByteList, ImageError> {
-    let image = decode::<u8>(file)?;
+    let image = decode::<u8>(&file)?;
     let mut out = Image::<u8>::new(image.width, image.height, image.color);
     for let y of 0..<image.height {
         for let x of 0..<image.width {

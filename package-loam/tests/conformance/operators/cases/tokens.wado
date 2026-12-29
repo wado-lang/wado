@@ -1052,10 +1052,10 @@ impl OperatorCase for VarlenNGramHashMappingCaptureCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenNGramHashMappingCaptureGraph::Model::new(
-            VarlenNGramHashMappingCaptureGraph::Params::embedded(backend),
+            VarlenNGramHashMappingCaptureGraph::Params::embedded(&mut backend),
         );
         return Computed::ints(VarlenNGramHashMappingCaptureGraph::compute(
-            backend,
+            &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
             &inputs.ints(2),
@@ -1071,8 +1071,8 @@ impl OperatorCase for VarlenNGramHashMappingCaptureCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenNGramHashMappingCaptureGraph::Params::embedded(cpu);
-        let output = VarlenNGramHashMappingCaptureGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+        let params = VarlenNGramHashMappingCaptureGraph::Params::embedded(&mut cpu);
+        let output = VarlenNGramHashMappingCaptureGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
             &inputs.ints(1),
         ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
             &inputs.ints(5),
@@ -1103,10 +1103,10 @@ impl OperatorCase for VarlenNGramHashMappingCaptureEndCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenNGramHashMappingCaptureEndGraph::Model::new(
-            VarlenNGramHashMappingCaptureEndGraph::Params::embedded(backend),
+            VarlenNGramHashMappingCaptureEndGraph::Params::embedded(&mut backend),
         );
         return Computed::ints(VarlenNGramHashMappingCaptureEndGraph::compute(
-            backend,
+            &mut backend,
             &inputs.ints(0),
             &inputs.ints(1),
             &inputs.ints(2),
@@ -1119,8 +1119,8 @@ impl OperatorCase for VarlenNGramHashMappingCaptureEndCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenNGramHashMappingCaptureEndGraph::Params::embedded(cpu);
-        let output = VarlenNGramHashMappingCaptureEndGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+        let params = VarlenNGramHashMappingCaptureEndGraph::Params::embedded(&mut cpu);
+        let output = VarlenNGramHashMappingCaptureEndGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
             &inputs.ints(1),
         ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
             &inputs.ints(5),

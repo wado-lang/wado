@@ -1985,9 +1985,11 @@ impl OperatorCase for GqaRaggedBidirectionalCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaRaggedBidirectionalGraph::Model::new(GqaRaggedBidirectionalGraph::Params::embedded(backend));
+        let mut model = GqaRaggedBidirectionalGraph::Model::new(GqaRaggedBidirectionalGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(GqaRaggedBidirectionalGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -1999,10 +2001,12 @@ impl OperatorCase for GqaRaggedBidirectionalCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaRaggedBidirectionalGraph::Params::embedded(cpu);
-        let output = GqaRaggedBidirectionalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+        let params = GqaRaggedBidirectionalGraph::Params::embedded(&mut cpu);
+        let output = GqaRaggedBidirectionalGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.ints(5),
         ), &params);
         return Computed::floats(cpu.download(&output));
@@ -2280,9 +2284,9 @@ impl OperatorCase for GqaSharedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSharedGraph::Model::new(GqaSharedGraph::Params::embedded(backend));
+        let mut model = GqaSharedGraph::Model::new(GqaSharedGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSharedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2295,9 +2299,9 @@ impl OperatorCase for GqaSharedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSharedGraph::Params::embedded(cpu);
+        let params = GqaSharedGraph::Params::embedded(&mut cpu);
         let output = GqaSharedGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2330,9 +2334,9 @@ impl OperatorCase for GqaSharedPresentKeyCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSharedPresentKeyGraph::Model::new(GqaSharedPresentKeyGraph::Params::embedded(backend));
+        let mut model = GqaSharedPresentKeyGraph::Model::new(GqaSharedPresentKeyGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSharedPresentKeyGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2345,9 +2349,9 @@ impl OperatorCase for GqaSharedPresentKeyCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSharedPresentKeyGraph::Params::embedded(cpu);
+        let params = GqaSharedPresentKeyGraph::Params::embedded(&mut cpu);
         let output = GqaSharedPresentKeyGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2380,9 +2384,9 @@ impl OperatorCase for GqaSharedChunkCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSharedChunkGraph::Model::new(GqaSharedChunkGraph::Params::embedded(backend));
+        let mut model = GqaSharedChunkGraph::Model::new(GqaSharedChunkGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSharedChunkGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2393,9 +2397,9 @@ impl OperatorCase for GqaSharedChunkCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSharedChunkGraph::Params::embedded(cpu);
+        let params = GqaSharedChunkGraph::Params::embedded(&mut cpu);
         let output = GqaSharedChunkGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2426,9 +2430,9 @@ impl OperatorCase for GqaInt8Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt8Graph::Model::new(GqaInt8Graph::Params::embedded(backend));
+        let mut model = GqaInt8Graph::Model::new(GqaInt8Graph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt8Graph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2439,9 +2443,9 @@ impl OperatorCase for GqaInt8Case {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt8Graph::Params::embedded(cpu);
+        let params = GqaInt8Graph::Params::embedded(&mut cpu);
         let output = GqaInt8Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2472,9 +2476,9 @@ impl OperatorCase for GqaInt8PresentKeyCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt8PresentKeyGraph::Model::new(GqaInt8PresentKeyGraph::Params::embedded(backend));
+        let mut model = GqaInt8PresentKeyGraph::Model::new(GqaInt8PresentKeyGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt8PresentKeyGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2485,9 +2489,9 @@ impl OperatorCase for GqaInt8PresentKeyCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt8PresentKeyGraph::Params::embedded(cpu);
+        let params = GqaInt8PresentKeyGraph::Params::embedded(&mut cpu);
         let output = GqaInt8PresentKeyGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2518,9 +2522,9 @@ impl OperatorCase for GqaInt8ByChannelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt8ByChannelGraph::Model::new(GqaInt8ByChannelGraph::Params::embedded(backend));
+        let mut model = GqaInt8ByChannelGraph::Model::new(GqaInt8ByChannelGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt8ByChannelGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2531,9 +2535,9 @@ impl OperatorCase for GqaInt8ByChannelCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt8ByChannelGraph::Params::embedded(cpu);
+        let params = GqaInt8ByChannelGraph::Params::embedded(&mut cpu);
         let output = GqaInt8ByChannelGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2565,10 +2569,10 @@ impl OperatorCase for GqaInt8ByChannelPresentValueCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GqaInt8ByChannelPresentValueGraph::Model::new(
-            GqaInt8ByChannelPresentValueGraph::Params::embedded(backend),
+            GqaInt8ByChannelPresentValueGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(GqaInt8ByChannelPresentValueGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2579,8 +2583,8 @@ impl OperatorCase for GqaInt8ByChannelPresentValueCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt8ByChannelPresentValueGraph::Params::embedded(cpu);
-        let output = GqaInt8ByChannelPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = GqaInt8ByChannelPresentValueGraph::Params::embedded(&mut cpu);
+        let output = GqaInt8ByChannelPresentValueGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2606,9 +2610,9 @@ impl OperatorCase for GqaInt4Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt4Graph::Model::new(GqaInt4Graph::Params::embedded(backend));
+        let mut model = GqaInt4Graph::Model::new(GqaInt4Graph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt4Graph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2619,9 +2623,9 @@ impl OperatorCase for GqaInt4Case {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt4Graph::Params::embedded(cpu);
+        let params = GqaInt4Graph::Params::embedded(&mut cpu);
         let output = GqaInt4Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2652,9 +2656,9 @@ impl OperatorCase for GqaInt4PresentKeyCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt4PresentKeyGraph::Model::new(GqaInt4PresentKeyGraph::Params::embedded(backend));
+        let mut model = GqaInt4PresentKeyGraph::Model::new(GqaInt4PresentKeyGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt4PresentKeyGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2665,9 +2669,9 @@ impl OperatorCase for GqaInt4PresentKeyCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt4PresentKeyGraph::Params::embedded(cpu);
+        let params = GqaInt4PresentKeyGraph::Params::embedded(&mut cpu);
         let output = GqaInt4PresentKeyGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2698,9 +2702,9 @@ impl OperatorCase for GqaInt4ByChannelCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaInt4ByChannelGraph::Model::new(GqaInt4ByChannelGraph::Params::embedded(backend));
+        let mut model = GqaInt4ByChannelGraph::Model::new(GqaInt4ByChannelGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaInt4ByChannelGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2711,9 +2715,9 @@ impl OperatorCase for GqaInt4ByChannelCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt4ByChannelGraph::Params::embedded(cpu);
+        let params = GqaInt4ByChannelGraph::Params::embedded(&mut cpu);
         let output = GqaInt4ByChannelGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2745,10 +2749,10 @@ impl OperatorCase for GqaInt4ByChannelPresentValueCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GqaInt4ByChannelPresentValueGraph::Model::new(
-            GqaInt4ByChannelPresentValueGraph::Params::embedded(backend),
+            GqaInt4ByChannelPresentValueGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(GqaInt4ByChannelPresentValueGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2759,8 +2763,8 @@ impl OperatorCase for GqaInt4ByChannelPresentValueCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaInt4ByChannelPresentValueGraph::Params::embedded(cpu);
-        let output = GqaInt4ByChannelPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = GqaInt4ByChannelPresentValueGraph::Params::embedded(&mut cpu);
+        let output = GqaInt4ByChannelPresentValueGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));
@@ -2786,16 +2790,26 @@ impl OperatorCase for GqaSlidingCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSlidingGraph::Model::new(GqaSlidingGraph::Params::embedded(backend));
-        return Computed::floats(GqaSlidingGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
-            2,
-        ), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+        let mut model = GqaSlidingGraph::Model::new(GqaSlidingGraph::Params::embedded(&mut backend));
+        return Computed::floats(GqaSlidingGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(
+                2,
+            ),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingGraph::Params::embedded(cpu);
+        let params = GqaSlidingGraph::Params::embedded(&mut cpu);
         let output = GqaSlidingGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2828,9 +2842,9 @@ impl OperatorCase for GqaSlidingPresentKeyCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSlidingPresentKeyGraph::Model::new(GqaSlidingPresentKeyGraph::Params::embedded(backend));
+        let mut model = GqaSlidingPresentKeyGraph::Model::new(GqaSlidingPresentKeyGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSlidingPresentKeyGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2844,8 +2858,8 @@ impl OperatorCase for GqaSlidingPresentKeyCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingPresentKeyGraph::Params::embedded(cpu);
-        let output = GqaSlidingPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = GqaSlidingPresentKeyGraph::Params::embedded(&mut cpu);
+        let output = GqaSlidingPresentKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -2873,9 +2887,9 @@ impl OperatorCase for GqaSlidingPromptCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSlidingPromptGraph::Model::new(GqaSlidingPromptGraph::Params::embedded(backend));
+        let mut model = GqaSlidingPromptGraph::Model::new(GqaSlidingPromptGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSlidingPromptGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2888,9 +2902,9 @@ impl OperatorCase for GqaSlidingPromptCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingPromptGraph::Params::embedded(cpu);
+        let params = GqaSlidingPromptGraph::Params::embedded(&mut cpu);
         let output = GqaSlidingPromptGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2923,9 +2937,9 @@ impl OperatorCase for GqaSlidingChunkCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSlidingChunkGraph::Model::new(GqaSlidingChunkGraph::Params::embedded(backend));
+        let mut model = GqaSlidingChunkGraph::Model::new(GqaSlidingChunkGraph::Params::embedded(&mut backend));
         return Computed::floats(GqaSlidingChunkGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2939,9 +2953,9 @@ impl OperatorCase for GqaSlidingChunkCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingChunkGraph::Params::embedded(cpu);
+        let params = GqaSlidingChunkGraph::Params::embedded(&mut cpu);
         let output = GqaSlidingChunkGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -2976,10 +2990,10 @@ impl OperatorCase for GqaSlidingChunkPresentKeyCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GqaSlidingChunkPresentKeyGraph::Model::new(GqaSlidingChunkPresentKeyGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(GqaSlidingChunkPresentKeyGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -2993,8 +3007,8 @@ impl OperatorCase for GqaSlidingChunkPresentKeyCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingChunkPresentKeyGraph::Params::embedded(cpu);
-        let output = GqaSlidingChunkPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = GqaSlidingChunkPresentKeyGraph::Params::embedded(&mut cpu);
+        let output = GqaSlidingChunkPresentKeyGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),
@@ -3022,9 +3036,9 @@ impl OperatorCase for GqaSlidingInt8Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = GqaSlidingInt8Graph::Model::new(GqaSlidingInt8Graph::Params::embedded(backend));
+        let mut model = GqaSlidingInt8Graph::Model::new(GqaSlidingInt8Graph::Params::embedded(&mut backend));
         return Computed::floats(GqaSlidingInt8Graph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -3038,9 +3052,9 @@ impl OperatorCase for GqaSlidingInt8Case {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingInt8Graph::Params::embedded(cpu);
+        let params = GqaSlidingInt8Graph::Params::embedded(&mut cpu);
         let output = GqaSlidingInt8Graph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &cpu.upload(&inputs.floats(2)),
@@ -3075,10 +3089,10 @@ impl OperatorCase for GqaSlidingInt8PresentValueCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GqaSlidingInt8PresentValueGraph::Model::new(GqaSlidingInt8PresentValueGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(GqaSlidingInt8PresentValueGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -3092,8 +3106,8 @@ impl OperatorCase for GqaSlidingInt8PresentValueCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = GqaSlidingInt8PresentValueGraph::Params::embedded(cpu);
-        let output = GqaSlidingInt8PresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = GqaSlidingInt8PresentValueGraph::Params::embedded(&mut cpu);
+        let output = GqaSlidingInt8PresentValueGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
             &inputs.floats(5),

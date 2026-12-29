@@ -89,7 +89,7 @@ internal fn packed_sparse_attention_indexer(decomposed: &mut Decomposed, body: &
     let site = node.site();
     let { ratio, kept, epsilon, scale } = Policy::of(&mut decomposed, [8, 9, 10, 11, 14], 4)?;
     let capacity = decomposed.count_attr("state_capacity")?;
-    let updates = states_held(decomposed, "state_update_capacity")?;
+    let updates = states_held(&mut decomposed, "state_update_capacity")?;
     for let name of ["indexshare_state_policy", "max_output_entries"] as List<String> {
         if decomposed.attr(name) matches { Some(_) } {
             return Result::Err(`${site}: ${name} of the IndexShare interface is not compiled`);
@@ -423,30 +423,12 @@ impl Pending {
     ) -> Result<String, String> {
         let node = self.node;
         let column = body.ints([1]);
-<<<<<<< HEAD
         let mut by_request = |x: &String| body.binary(_::Unsqueeze, &x, &column);
-        let place = body.counted_to(0, &body.ints([most]));
-        let mut is_captured = body.folded(_::And, [
-            by_request(&self.is_applied),
-            body.binary(_::Less, &place, &by_request(&asked)),
-            body.binary(_::Less, &place, &by_request(&self.added)),
-        ]);
-||||||| 764a44b7780
-        let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
-        let place = body.counted_to(0, &body.ints([most]));
-        let mut is_captured = body.folded(_::And, [
-            by_request(&self.is_applied),
-            body.binary(_::Less, &place, &by_request(&asked)),
-            body.binary(_::Less, &place, &by_request(&self.added)),
-        ]);
-=======
-        let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
         let mut is_captured = body.binary(
             _::And,
             &by_request(&self.is_applied),
-            &self.requests.captured(decomposed, body, 16, most)?,
+            &self.requests.captured(&mut decomposed, &mut body, 16, most)?,
         );
->>>>>>> origin/main
         if node.has_operand(17) {
             decomposed.lists(17, 1)?;
             let is_active = body.negated(&body.binary(_::Equal, &node.inputs[17], &body.cast_to(
@@ -460,7 +442,7 @@ impl Pending {
         let position = body.binary(_::Add, &by_request(&before), &body.counted_to(0, &body.ints([most])));
         let after = body.binary(_::Add, &position, &body.whole(1));
         let closes = body.binary(_::Equal, &body.binary(_::Mod, &after, &each), &body.whole(0));
-        let token = self.requests.leading(body, most);
+        let token = self.requests.leading(&mut body, most);
         let raw = body.binary(_::Gather, &self.keys, &body.held_within(&token, &body.extent(&self.keys, 0)));
         let entry = body.held_within(&body.binary(_::Div, &position, &each), &body.whole(self.capacity));
         let block = body.gathered_at(&state, [body.positions_along(&state, 0, 2), entry], []);

@@ -2272,14 +2272,14 @@ impl OperatorCase for MatMulIntegerToFloatEachColumnCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MatMulIntegerToFloatEachColumnGraph::Model::new(
-            MatMulIntegerToFloatEachColumnGraph::Params::embedded(backend),
+            MatMulIntegerToFloatEachColumnGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(MatMulIntegerToFloatEachColumnGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(MatMulIntegerToFloatEachColumnGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = MatMulIntegerToFloatEachColumnGraph::Params::embedded(cpu);
-        let output = MatMulIntegerToFloatEachColumnGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = MatMulIntegerToFloatEachColumnGraph::Params::embedded(&mut cpu);
+        let output = MatMulIntegerToFloatEachColumnGraph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

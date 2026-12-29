@@ -433,10 +433,10 @@ impl OperatorCase for VarlenCausalConvCaptureCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvCaptureGraph::Model::new(
-            VarlenCausalConvCaptureGraph::Params::embedded(backend),
+            VarlenCausalConvCaptureGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvCaptureGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -444,8 +444,8 @@ impl OperatorCase for VarlenCausalConvCaptureCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvCaptureGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvCaptureGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvCaptureGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvCaptureGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &params);
         return Computed::floats(cpu.download(&output));
@@ -472,10 +472,10 @@ impl OperatorCase for VarlenCausalConvSharedStateCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvSharedStateGraph::Model::new(VarlenCausalConvSharedStateGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(VarlenCausalConvSharedStateGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -484,8 +484,8 @@ impl OperatorCase for VarlenCausalConvSharedStateCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvSharedStateGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvSharedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvSharedStateGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvSharedStateGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -512,16 +512,23 @@ impl OperatorCase for VarlenCausalConvSharedCaptureCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvSharedCaptureGraph::Model::new(
-            VarlenCausalConvSharedCaptureGraph::Params::embedded(backend),
+            VarlenCausalConvSharedCaptureGraph::Params::embedded(&mut backend),
         );
-        return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(
+                1,
+            ),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvSharedCaptureGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvSharedCaptureGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvSharedCaptureGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvSharedCaptureGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -548,10 +555,10 @@ impl OperatorCase for VarlenCausalConvSharedOutputCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvSharedOutputGraph::Model::new(
-            VarlenCausalConvSharedOutputGraph::Params::embedded(backend),
+            VarlenCausalConvSharedOutputGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvSharedOutputGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -560,8 +567,8 @@ impl OperatorCase for VarlenCausalConvSharedOutputCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvSharedOutputGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvSharedOutputGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvSharedOutputGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvSharedOutputGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &params);
         return Computed::floats(cpu.download(&output));
@@ -587,9 +594,11 @@ impl OperatorCase for VarlenCausalConvMovingCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = VarlenCausalConvMovingGraph::Model::new(VarlenCausalConvMovingGraph::Params::embedded(backend));
+        let mut model = VarlenCausalConvMovingGraph::Model::new(VarlenCausalConvMovingGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(VarlenCausalConvMovingGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -599,10 +608,12 @@ impl OperatorCase for VarlenCausalConvMovingCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvMovingGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvMovingGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        let params = VarlenCausalConvMovingGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvMovingGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(
+                1,
+            ),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -627,10 +638,10 @@ impl OperatorCase for VarlenCausalConvMovingSharedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvMovingSharedGraph::Model::new(
-            VarlenCausalConvMovingSharedGraph::Params::embedded(backend),
+            VarlenCausalConvMovingSharedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvMovingSharedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -640,8 +651,8 @@ impl OperatorCase for VarlenCausalConvMovingSharedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvMovingSharedGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvMovingSharedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvMovingSharedGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvMovingSharedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -668,10 +679,10 @@ impl OperatorCase for VarlenCausalConvMovingHalfCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvMovingHalfGraph::Model::new(VarlenCausalConvMovingHalfGraph::Params::embedded(
-            backend,
+            &mut backend,
         ));
         return Computed::floats(VarlenCausalConvMovingHalfGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -681,8 +692,8 @@ impl OperatorCase for VarlenCausalConvMovingHalfCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvMovingHalfGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvMovingHalfGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvMovingHalfGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvMovingHalfGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -709,10 +720,10 @@ impl OperatorCase for VarlenCausalConvMovingTurnedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvMovingTurnedGraph::Model::new(
-            VarlenCausalConvMovingTurnedGraph::Params::embedded(backend),
+            VarlenCausalConvMovingTurnedGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvMovingTurnedGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -722,8 +733,8 @@ impl OperatorCase for VarlenCausalConvMovingTurnedCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvMovingTurnedGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvMovingTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvMovingTurnedGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvMovingTurnedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));
@@ -750,10 +761,10 @@ impl OperatorCase for VarlenCausalConvMovingScaledCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = VarlenCausalConvMovingScaledGraph::Model::new(
-            VarlenCausalConvMovingScaledGraph::Params::embedded(backend),
+            VarlenCausalConvMovingScaledGraph::Params::embedded(&mut backend),
         );
         return Computed::floats(VarlenCausalConvMovingScaledGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &inputs.floats(2),
@@ -764,8 +775,8 @@ impl OperatorCase for VarlenCausalConvMovingScaledCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = VarlenCausalConvMovingScaledGraph::Params::embedded(cpu);
-        let output = VarlenCausalConvMovingScaledGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+        let params = VarlenCausalConvMovingScaledGraph::Params::embedded(&mut cpu);
+        let output = VarlenCausalConvMovingScaledGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
         return Computed::floats(cpu.download(&output));

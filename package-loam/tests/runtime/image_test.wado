@@ -814,7 +814,7 @@ fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
 
 /// The data of the only chunk of the WebP `file`, without what pads it.
 fn only_chunk(file: &String) -> ByteList {
-    let bytes = hex(file);
+    let bytes = hex(&file);
     let size = bytes[16] as i32 | bytes[17] as i32 << 8;
     return bytes.slice(20, 20 + size).to_list() as ByteList;
 }
@@ -916,7 +916,7 @@ fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = [])
     }
     let mut file: ByteList = b"II*\x00";
     file.push_le(8 + data.len());
-    file.extend(data);
+    file.extend(&data);
     file.push_le(stated.len() as u16);
     for let [tag, value] of stated {
         file.push_le(tag as u16);
@@ -1012,13 +1012,13 @@ fn lzw(data: &ByteList) -> ByteList {
     let mut held_bits = 0;
     let mut next = 4096;
     let mut codes: List<i32> = [];
-    for let byte of data {
+    for let byte of &data {
         // A code after the last of 12 bits would take 13.
         if next > 4094 {
             codes.push(256);
             next = 257;
         }
-        codes.push(*byte as i32);
+        codes.push(byte as i32);
         next += 1;
     }
     codes.push(257);
@@ -1136,14 +1136,14 @@ fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList {
     content.push_be(14 + header.len() + data.len());
     content.push(index);
     content.push(0);
-    return joined([segment(0x90, &content), *header, b"\xff\x93", *data]);
+    return joined([segment(0x90, &content), header, b"\xff\x93", data]);
 }
 
 fn codestream(size: &ByteList, coding: &ByteList, parts: List<ByteList>) -> ByteList {
     return joined([
         b"\xff\x4f",
-        segment(0x51, size),
-        *coding,
+        segment(0x51, &size),
+        coding,
         joined(parts),
         b"\xff\xd9",
     ]);
@@ -1156,7 +1156,7 @@ fn column() -> ByteList {
 }
 
 fn grays_of(file: &ByteList) -> ByteList {
-    return decoded(file, PixelFormat::Grayscale).data as ByteList;
+    return decoded(&file, PixelFormat::Grayscale).data as ByteList;
 }
 
 test "the example of ITU-T T.800" {
@@ -1221,7 +1221,7 @@ test "what a tile states goes before what the image does" {
 fn file_box(kind: ByteList, content: &ByteList) -> ByteList {
     let mut bytes: ByteList = [];
     bytes.push_be(8 + content.len());
-    return joined([bytes, kind, *content]);
+    return joined([bytes, kind, content]);
 }
 
 /// A JP2 file of the codestream of J.10, with `boxes` in its header.

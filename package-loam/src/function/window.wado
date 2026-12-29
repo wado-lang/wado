@@ -334,7 +334,7 @@ internal fn states_held(decomposed: &mut Decomposed, name: String) -> Result<i64
 /// `capture_count`, operand `count` of a node that takes one, is "Required
 /// exactly when state_update_capacity is positive".
 internal fn updates_held(decomposed: &mut Decomposed, updates: List<i32>, count: Option<i32>) -> Result<i64, String> {
-    let capacity = states_held(decomposed, "state_update_capacity")?;
+    let capacity = states_held(&mut decomposed, "state_update_capacity")?;
     let node = decomposed.node;
     let site = node.site();
     if let Some(index) = count && (capacity > 0) != node.has_operand(index) {
@@ -364,17 +364,11 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
     if rank < 3 || !last && rank != 3 {
         return Result::Err(`${site}: ${given} has rank ${rank}, which holds no batch of sequences of channels`);
     }
-<<<<<<< HEAD
-    let causal = Causal::of(&mut decomposed, 1, decomposed.count_attr("dilation")?)?;
-||||||| 764a44b7780
-    let causal = Causal::of(decomposed, 1, decomposed.count_attr("dilation")?)?;
-=======
-    let mut causal = Causal::of(decomposed, 1, decomposed.count_attr("dilation")?)?;
-    causal.keeps_length(decomposed)?;
->>>>>>> origin/main
+    let mut causal = Causal::of(&mut decomposed, 1, decomposed.count_attr("dilation")?)?;
+    causal.keeps_length(&mut decomposed)?;
     let activation = decomposed.string_attr("activation")?;
-    let window = states_held(decomposed, "state_window")?;
-    let capacity = updates_held(decomposed, [2], null)?;
+    let window = states_held(&mut decomposed, "state_window")?;
+    let capacity = updates_held(&mut decomposed, [2], null)?;
     let offset = decomposed.int_given("input_channel_offset")?.unwrap_or(0);
     let width = decomposed.int_given("input_channels")?.unwrap_or(0);
     let layout = decomposed.int_given("state_channels_last")?.unwrap_or(-1);
@@ -406,16 +400,8 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
     } else {
         decomposed.fitted([1, 0], [0, 1], _::Equal)?;
     }
-<<<<<<< HEAD
-    let sequence = if last { 1 } else { 2 };
-    let window = states_held(&mut decomposed, "state_window")?;
-||||||| 764a44b7780
-    let sequence = if last { 1 } else { 2 };
-    let window = states_held(decomposed, "state_window")?;
-=======
     let rows_last = if layout == -1 { last } else { layout != 0 };
     let sequence = if rows_last { 1 } else { 2 };
->>>>>>> origin/main
 
     let mut past: Option<String> = null;
     if node.has_operand(3) {
@@ -436,82 +422,16 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
             decomposed.extent_is([3, 0], &Poly::constant(window))?;
             state = body.binary(_::Gather, &state, &body.whole(window - 1));
         }
-<<<<<<< HEAD
-        past = Option::Some(if last { channels_second(&mut body, &state, causal.channels) } else { state });
-||||||| 764a44b7780
-        past = Option::Some(if last { channels_second(body, &state, causal.channels) } else { state });
-=======
-        past = Option::Some(if rows_last { channels_second(body, &state, causal.channels) } else { state });
->>>>>>> origin/main
+        past = Option::Some(if rows_last { channels_second(&mut body, &state, causal.channels) } else { state });
     }
     let input = if last { channels_second(&mut body, &given, causal.channels) } else { given };
     let joined = causal.joined(&mut body, &input, &past);
     if node.has_output(1) {
-<<<<<<< HEAD
-        let as_given = |body: &mut FunctionBody, left: i64| {
-            let state = causal.state(&mut body, &joined, left);
-            return if last { channels_back(&mut body, &state, &given) } else { state };
-        };
-        let newest = as_given(&mut body, 0);
-        let state = if window == 0 {
-            newest;
-||||||| 764a44b7780
-        let as_given = |body: &mut FunctionBody, left: i64| {
-            let state = causal.state(body, &joined, left);
-            return if last { channels_back(body, &state, &given) } else { state };
-        };
-        let newest = as_given(body, 0);
-        let state = if window == 0 {
-            newest;
-=======
         let states = if window == 0 {
-            [causal.state(body, &joined, 0)] as List<String>;
->>>>>>> origin/main
+            [causal.state(&mut body, &joined, 0)] as List<String>;
         } else {
-<<<<<<< HEAD
-            // The run has a position at least, which is all one state needs.
-            let held = if window == 1 { 1 as i64 } else { decomposed.known_extent(0, sequence)? };
-            let mut slots: List<String> = [];
-            for let slot of 0..<window {
-                // "slot j is the state after position (seq_len - W + j)".
-                let left = window - 1 - slot;
-                // "Slots below max(0, W - seq_len) hold no position from this
-                // call and are filled with zeros."
-                let kept = if left == 0 {
-                    newest;
-                } else if left < held {
-                    as_given(&mut body, left);
-                } else {
-                    let zero = body.binary(_::CastLike, &body.constant(0.0), &given);
-                    body.binary(_::Expand, &zero, &body.unary(_::Shape, &newest));
-                };
-                slots.push(body.binary(_::Unsqueeze, &kept, &body.ints([0])));
-            }
-            body.joined(slots);
-||||||| 764a44b7780
-            // The run has a position at least, which is all one state needs.
-            let held = if window == 1 { 1 as i64 } else { decomposed.known_extent(0, sequence)? };
-            let mut slots: List<String> = [];
-            for let slot of 0..<window {
-                // "slot j is the state after position (seq_len - W + j)".
-                let left = window - 1 - slot;
-                // "Slots below max(0, W - seq_len) hold no position from this
-                // call and are filled with zeros."
-                let kept = if left == 0 {
-                    newest;
-                } else if left < held {
-                    as_given(body, left);
-                } else {
-                    let zero = body.binary(_::CastLike, &body.constant(0.0), &given);
-                    body.binary(_::Expand, &zero, &body.unary(_::Shape, &newest));
-                };
-                slots.push(body.binary(_::Unsqueeze, &kept, &body.ints([0])));
-            }
-            body.joined(slots);
-=======
             let held = decomposed.extent_of(0, if last { 1 } else { 2 })?.poly().as_constant();
-            causal.states(body, &joined, &input, held, window);
->>>>>>> origin/main
+            causal.states(&mut body, &joined, &input, held, window);
         };
         let mut slots: List<String> = [];
         for let state of states {
@@ -520,7 +440,7 @@ internal fn contrib_causal_conv_with_state(decomposed: &mut Decomposed, body: &m
             } else if rank == 3 {
                 body.permuted(&state, [0, 2, 1]);
             } else {
-                channels_back(body, &state, &given);
+                channels_back(&mut body, &state, &given);
             };
             slots.push(if window == 0 { slot } else { body.binary(_::Unsqueeze, &slot, &body.ints([0])) });
         }
@@ -636,27 +556,27 @@ impl Causal {
         held: Option<i64>,
         window: i64,
     ) -> List<String> {
-        let latest = self.state(body, joined, 0);
-        let zero = body.binary(_::CastLike, &body.constant(0.0), x);
+        let latest = self.state(&mut body, &joined, 0);
+        let zero = body.binary(_::CastLike, &body.constant(0.0), &x);
         // "Slots below max(0, W - seq_len) hold no position from this call and
         // are filled with zeros."
         let zeros = body.binary(_::Expand, &zero, &body.unary(_::Shape, &latest));
         // Long enough for every state, however few positions the run has.
-        let long = body.resized(joined, 2, [window - 1, 0], &zero);
-        let count = body.extent(x, 2);
+        let long = body.resized(&joined, 2, [window - 1, 0], &zero);
+        let count = body.extent(&x, 2);
         let mut states: List<String> = [];
         for let slot of 1..<window {
             let left = window - slot;
             states.push(if let Some(n) = held {
                 if left < n {
-                    self.state(body, joined, left);
+                    self.state(&mut body, &joined, left);
                 } else {
                     zeros;
                 }
             } else {
                 body.node(_::Where, [
                     body.binary(_::Less, &body.whole(left), &count),
-                    self.state(body, &long, left),
+                    self.state(&mut body, &long, left),
                     zeros,
                 ], []);
             });

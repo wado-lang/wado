@@ -80,10 +80,10 @@ impl ExpertProduct {
         decomposed.ranked(self.weight, 3)?;
         decomposed.fitted([self.weight, 0], [1, 1], _::Equal)?;
         let reals = match &self.codes {
-            Some(codes) => codes.reals(decomposed, body, self.weight)?,
+            Some(codes) => codes.reals(&mut decomposed, &mut body, self.weight)?,
             null => body.cast(weight),
         };
-        let product = body.binary(_::MatMul, x, &body.permuted(&reals, [0, 2, 1]));
+        let product = body.binary(_::MatMul, &x, &body.permuted(&reals, [0, 2, 1]));
         if !decomposed.node.has_operand(self.bias) {
             return Result::Ok(product);
         }
@@ -127,8 +127,8 @@ impl WeightCodes {
     fn reals(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
         let node = decomposed.node;
         let site = node.site();
-        let { scales, zero_points, bits, block } = *self;
-        integer_of(decomposed, at, &([ElementKind::U8] as List<ElementKind>))?;
+        let { scales, zero_points, bits, block } = self;
+        integer_of(&decomposed, at, &([ElementKind::U8] as List<ElementKind>))?;
         let rows = decomposed.known_extent(at, 1)?;
         let bytes = decomposed.known_extent(at, 2)?;
         let columns = bytes * 8 / bits;
@@ -152,17 +152,17 @@ impl WeightCodes {
             // Without blocks, the zero points of an expert's rows are one row.
             let last = if block matches { null } { 1 } else { 2 };
             let held = if block matches { null } { rows } else { blocks };
-            integer_of(decomposed, zero_points, &([ElementKind::U8] as List<ElementKind>))?;
+            integer_of(&decomposed, zero_points, &([ElementKind::U8] as List<ElementKind>))?;
             decomposed.ranked(zero_points, last + 1)?;
             for let axis of 0..<last {
                 decomposed.fitted([zero_points, axis], [at, axis], _::Equal)?;
             }
             decomposed.extent_is([zero_points, last], &Poly::constant((held * bits).div_ceil(8)))?;
-            body.shaped(&codes_of(body, &node.inputs[zero_points], last, bits, held), [leading, one_each]);
+            body.shaped(&codes_of(&mut body, &node.inputs[zero_points], last, bits, held), [leading, one_each]);
         } else {
             body.whole(1 << bits - 1);
         };
-        let codes = codes_of(body, &node.inputs[at], 2, bits, columns);
+        let codes = codes_of(&mut body, &node.inputs[at], 2, bits, columns);
         let by_block = body.shaped(&codes, [leading, body.ints([blocks, size])]);
         let steps = body.shaped(&body.cast(node.inputs[scales]), [leading, one_each]);
         let reals = body.binary(_::Mul, &body.cast(body.binary(_::Sub, &by_block, &zero)), &steps);
@@ -175,10 +175,10 @@ impl WeightCodes {
 fn codes_of(body: &mut FunctionBody, bytes: &String, last: i32, bits: i64, count: i64) -> String {
     // A code of 3 bits may lie in two bytes, so its bits are read apart.
     let unit: i64 = if 8 % bits == 0 { bits } else { 1 };
-    let each = body.binary(_::Unsqueeze, &body.cast_to(*bytes, ElementKind::I64), &body.ints([-1]));
+    let each = body.binary(_::Unsqueeze, &body.cast_to(bytes, ElementKind::I64), &body.ints([-1]));
     let radix = 1 as i64 << unit;
     let digits = body.digits(&each, &body.powers_of(radix, 8 / unit), radix);
-    let leading = body.extents(bytes, 0, Option::Some(last as i64));
+    let leading = body.extents(&bytes, 0, Option::Some(last as i64));
     let row = body.shaped(&digits, [leading, body.ints([-1])]);
     let parts = bits / unit;
     let held = body.sliced(&row, last, 0, count * parts);

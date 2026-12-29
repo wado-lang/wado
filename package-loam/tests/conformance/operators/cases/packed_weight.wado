@@ -624,12 +624,12 @@ impl OperatorCase for PackCountedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = PackCountedGraph::Model::new(PackCountedGraph::Params::embedded(backend));
-        return Computed::ints(PackCountedGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+        let mut model = PackCountedGraph::Model::new(PackCountedGraph::Params::embedded(&mut backend));
+        return Computed::ints(PackCountedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return PackCountedCase::computed(cpu, inputs);
+        return PackCountedCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -652,12 +652,12 @@ impl OperatorCase for UnpackCountedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = UnpackCountedGraph::Model::new(UnpackCountedGraph::Params::embedded(backend));
-        return Computed::ints(UnpackCountedGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &mut model));
+        let mut model = UnpackCountedGraph::Model::new(UnpackCountedGraph::Params::embedded(&mut backend));
+        return Computed::ints(UnpackCountedGraph::compute(&mut backend, &inputs.ints(0), &inputs.ints(1), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return UnpackCountedCase::computed(cpu, inputs);
+        return UnpackCountedCase::computed(&mut cpu, &inputs);
     }
 }
 

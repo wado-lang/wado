@@ -362,7 +362,7 @@ impl Laid {
                     body.extents(&part, 0, Option::Some(1)),
                     body.ints([size]),
                 ]);
-                let at = requests.leading(body, capacity);
+                let at = requests.leading(&mut body, capacity);
                 let own = body.binary(_::Less, &at, &body.binary(_::Unsqueeze, &requests.ends, &body.ints([1])));
                 // The row of zeros after the last token.
                 let place = body.node(_::Where, [own, at, body.extent(&part, 0)], []);
@@ -487,19 +487,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let gate = decomposed.string_attr("gate_activation")?;
     let lower = decomposed.float_attr("gate_lower_bound")?;
     let beta = decomposed.string_attr("beta_activation")?;
-<<<<<<< HEAD
-    let capacity = updates_held(&mut decomposed, CAPTURE_COUNT)?;
-    if node.has_output(2) && capacity == 0 {
-        return Result::Err(`${site}: names state_update, which no capture fills`);
-    }
-||||||| 764a44b7780
-    let capacity = updates_held(decomposed, CAPTURE_COUNT)?;
-    if node.has_output(2) && capacity == 0 {
-        return Result::Err(`${site}: names state_update, which no capture fills`);
-    }
-=======
-    let capacity = updates_held(decomposed, [2], Option::Some(CAPTURE_COUNT))?;
->>>>>>> origin/main
+    let capacity = updates_held(&mut decomposed, [2], Option::Some(CAPTURE_COUNT))?;
     let packed = !node.has_operand(1);
     if packed == node.has_operand(2) {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
@@ -673,34 +661,6 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-/// The node's `state_update_capacity`. Its `capture_count`, operand `count`, is
-/// "Required exactly when state_update_capacity is positive".
-fn updates_held(decomposed: &mut Decomposed, count: i32) -> Result<i64, String> {
-    let capacity = states_held(&mut decomposed, "state_update_capacity")?;
-    if (capacity > 0) != decomposed.node.has_operand(count) {
-        return Result::Err(
-            `${decomposed.node.site()}: capture_count is given exactly where state_update_capacity is positive`,
-        );
-    }
-    return Result::Ok(capacity);
-}
-
-||||||| 764a44b7780
-/// The node's `state_update_capacity`. Its `capture_count`, operand `count`, is
-/// "Required exactly when state_update_capacity is positive".
-fn updates_held(decomposed: &mut Decomposed, count: i32) -> Result<i64, String> {
-    let capacity = states_held(decomposed, "state_update_capacity")?;
-    if (capacity > 0) != decomposed.node.has_operand(count) {
-        return Result::Err(
-            `${decomposed.node.site()}: capture_count is given exactly where state_update_capacity is positive`,
-        );
-    }
-    return Result::Ok(capacity);
-}
-
-=======
->>>>>>> origin/main
 /// Owes that operand `index` has the first `lead` axes of operand 0, its tokens.
 fn owes_tokens(decomposed: &mut Decomposed, index: i32, lead: i32) -> Result<(), String> {
     for let axis of 0..<lead {
@@ -771,44 +731,12 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let epsilon = decomposed.float_attr("epsilon")?;
     let scale = decomposed.asked_scale()?;
     let turned = decomposed.int_attr("transpose_value_heads")? != 0;
-<<<<<<< HEAD
-    let length = decomposed.int_attr("state_length")?;
-    let capacity = updates_held(&mut decomposed, count)?;
-    if capacity == 0 && (node.has_output(3) || node.has_output(4)) {
-        return Result::Err(`${site}: names an update of a state, which no capture fills`);
-    }
-||||||| 764a44b7780
-    let length = decomposed.int_attr("state_length")?;
-    let capacity = updates_held(decomposed, count)?;
-    if capacity == 0 && (node.has_output(3) || node.has_output(4)) {
-        return Result::Err(`${site}: names an update of a state, which no capture fills`);
-    }
-=======
-    let capacity = updates_held(decomposed, [3, 4], Option::Some(count))?;
->>>>>>> origin/main
+    let capacity = updates_held(&mut decomposed, [3, 4], Option::Some(count))?;
     for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
         decomposed.required(index)?;
     }
-<<<<<<< HEAD
     let mut causal = Causal::of(&mut decomposed, 4, 1)?;
-    if length != 0 {
-        if length < causal.history {
-            return Result::Err(`${site}: state_length ${length} is under the ${causal.history} the convolution reads`);
-        }
-        causal.history = length;
-    }
-||||||| 764a44b7780
-    let mut causal = Causal::of(decomposed, 4, 1)?;
-    if length != 0 {
-        if length < causal.history {
-            return Result::Err(`${site}: state_length ${length} is under the ${causal.history} the convolution reads`);
-        }
-        causal.history = length;
-    }
-=======
-    let mut causal = Causal::of(decomposed, 4, 1)?;
-    causal.keeps_length(decomposed)?;
->>>>>>> origin/main
+    causal.keeps_length(&mut decomposed)?;
 
     // "Head counts and sizes come from the shapes".
     decomposed.ranked(a_log, 1)?;

@@ -106,16 +106,8 @@ fn masked(
     }
     if causal || bounds.0 >= 0 || bounds.1 >= 0 {
         // "A query at absolute position `p = offset + query_index`."
-<<<<<<< HEAD
-        let past = if node.has_operand(4) { Option::Some(node.inputs[4]) } else { Option::None };
-        let mut p = query_positions(&mut body, &q, &past);
-||||||| 764a44b7780
-        let past = if node.has_operand(4) { Option::Some(node.inputs[4]) } else { Option::None };
-        let mut p = query_positions(body, q, &past);
-=======
         let past = if node.has_operand(4) { Option::Some(body.extent(&node.inputs[4], 2)) } else { Option::None };
-        let mut p = query_positions(body, q, &past);
->>>>>>> origin/main
+        let mut p = query_positions(&mut body, &q, &past);
         if past matches { null } && let Some(valid) = lengths {
             let offset = body.binary(_::Sub, &valid, &body.extent(&q.tensor, 2));
             p = body.binary(_::Add, &p, &offset);

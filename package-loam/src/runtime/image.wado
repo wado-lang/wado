@@ -55,32 +55,20 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
         return decode_netpbm(&file);
     }
-<<<<<<< HEAD
-    for let u of &UNWRITTEN {
-        if u.marks.into_iter().all(&|m| is_marked(&file, m.0, &m.1)) {
-            undecoded(u.format);
-        }
-||||||| 764a44b7780
-    for let u of &UNWRITTEN {
-        if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {
-            undecoded(u.format);
-        }
-=======
-    if is_marked(file, 0, &b"RIFF") && is_marked(file, 8, &b"WEBP") {
-        return decode_webp(file);
+    if is_marked(&file, 0, &b"RIFF") && is_marked(&file, 8, &b"WEBP") {
+        return decode_webp(&file);
     }
-    if is_marked(file, 0, &b"II*\x00") {
-        return decode_tiff(file, ByteOrder::LeastFirst);
+    if is_marked(&file, 0, &b"II*\x00") {
+        return decode_tiff(&file, ByteOrder::LeastFirst);
     }
-    if is_marked(file, 0, &b"MM\x00*") {
-        return decode_tiff(file, ByteOrder::MostFirst);
+    if is_marked(&file, 0, &b"MM\x00*") {
+        return decode_tiff(&file, ByteOrder::MostFirst);
     }
-    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
-        return decode_jp2(file);
+    if is_marked(&file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
+        return decode_jp2(&file);
     }
-    if is_marked(file, 0, &b"\xff\x4f\xff\x51") {
-        return decode_j2k(file);
->>>>>>> origin/main
+    if is_marked(&file, 0, &b"\xff\x4f\xff\x51") {
+        return decode_j2k(&file);
     }
     return null;
 }

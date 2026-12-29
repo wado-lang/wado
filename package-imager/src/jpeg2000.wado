@@ -12,7 +12,7 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>,
     let mut header: Option<List<FileBox>> = null;
     let mut at = 0;
     while at < file.len() {
-        let part = FileBox::read(file, at).ok_or(ImageError::Malformed)?;
+        let part = FileBox::read(&file, at).ok_or(ImageError::Malformed)?;
         if part.is(b"jp2h") && header matches { null } {
             header = Option::Some(boxes_of(&part.content).ok_or(ImageError::Malformed)?);
         }
@@ -28,7 +28,7 @@ internal fn read_jp2<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>,
 /// The image of the codestream `file`, of gray samples or of red, green and blue,
 /// `most` at most.
 internal fn read_j2k<S: Sample>(file: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
-    return image_of::<S>(&decode_codestream(file, most)?, &[], most);
+    return image_of::<S>(&decode_codestream(&file, most)?, &[], most);
 }
 
 /// "I.4 Box definition".
@@ -47,13 +47,13 @@ impl FileBox {
             return null;
         }
         let kind = bytes.slice(at + 4, at + 8);
-        let [length, start] = match ByteOrder::MostFirst.number(bytes, at, 4) {
+        let [length, start] = match ByteOrder::MostFirst.number(&bytes, at, 4) {
             // "the length of the box was not known": it goes to the end.
             0 => [left as i64, 8],
             1 => if left < 16 {
                 return null;
             } else {
-                [ByteOrder::MostFirst.number(bytes, at + 8, 8), 16];
+                [ByteOrder::MostFirst.number(&bytes, at + 8, 8), 16];
             },
             length => [length, 8],
         };
@@ -74,7 +74,7 @@ fn boxes_of(bytes: &ByteSlice) -> Option<List<FileBox>> {
     let mut boxes: List<FileBox> = [];
     let mut at = 0;
     while at < bytes.len() {
-        let part = FileBox::read(bytes, at)?;
+        let part = FileBox::read(&bytes, at)?;
         at = part.end;
         boxes.push(part);
     }
@@ -91,8 +91,8 @@ enum ColorSpace {
 }
 
 fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64) -> Result<Image<S>, ImageError> {
-    let space = space_of(boxes)?;
-    let channels = Channels::<S>::read(codestream.components.len(), boxes)?;
+    let space = space_of(&boxes)?;
+    let channels = Channels::<S>::read(codestream.components.len(), &boxes)?;
     let is_gray = match space {
         _::Counted => channels.colors() < 3,
         _::Gray => true,
@@ -106,11 +106,14 @@ fn image_of<S: Sample>(codestream: &Codestream, boxes: &List<FileBox>, most: i64
     if let Some(definition) = opacity {
         sources.push(channels.sources.get(definition.channel).ok_or(ImageError::Malformed)?);
     }
-    let mut image = drawn(codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
+    let mut image = drawn(&codestream, &channels, &sources, Color::of(is_gray, opacity matches { Some(_) }), most)?;
     if space == ColorSpace::Ycc {
-        let samples = &mut image.samples;
-        for let mut i = 0; i < samples.len(); i += sources.len() {
-            [samples[i], samples[i + 1], samples[i + 2]] = rgb_of_ycbcr(samples[i], samples[i + 1], samples[i + 2]);
+        for let mut i = 0; i < image.samples.len(); i += sources.len() {
+            [image.samples[i], image.samples[i + 1], image.samples[i + 2]] = rgb_of_ycbcr(
+                image.samples[i],
+                image.samples[i + 1],
+                image.samples[i + 2],
+            );
         }
     }
     if let Some(definition) = opacity && definition.kind == MULTIPLIED_OPACITY {
@@ -140,19 +143,19 @@ fn drawn<S: Sample>(
         if component >= codestream.components.len() {
             return malformed();
         }
-        let component = &codestream.components[component];
-        let samples = channels.samples(component, column).ok_or(ImageError::Malformed)?;
-        let width = component.rect.width();
+        let samples = channels.samples(&codestream.components[component], column).ok_or(ImageError::Malformed)?;
+        let { rect: own, steps, .. } = codestream.components[component];
+        let width = own.width();
         if samples.is_empty() {
             return malformed();
         }
         // The sample at or before a pixel on the grid, or else the first.
         let columns: List<i32> = (0..<area.width())
             .into_iter()
-            .map(|x| nearest(rect.left + x as i64, unit, component.steps.0, component.rect.left))
+            .map(|x| nearest(rect.left + x as i64, unit, steps.0, own.left))
             .collect();
         for let y of 0..<area.height() {
-            let row = nearest(rect.top + y as i64, unit, component.steps.1, component.rect.top) * width;
+            let row = nearest(rect.top + y as i64, unit, steps.1, own.top) * width;
             for let x of 0..<area.width() {
                 image.samples[(y * area.width() + x) * sources.len() + channel] = samples[row + columns[x]];
             }
@@ -180,7 +183,7 @@ fn common_divisor(a: i64, b: i64) -> i64 {
 /// conforming JP2 reader shall ignore all Colour Specification boxes after the
 /// first."
 fn space_of(boxes: &List<FileBox>) -> Result<ColorSpace, ImageError> {
-    for let part of boxes {
+    for let part of &boxes {
         if !part.is(b"colr") {
             continue;
         }
@@ -237,7 +240,7 @@ impl<S: Sample> Channels<S> {
             palette: null,
             definitions: null,
         };
-        for let part of boxes {
+        for let part of &boxes {
             let content = part.content;
             let short = |at: i32| ByteOrder::MostFirst.number(&content, at, 2) as i32;
             if part.is(b"pclr") {
@@ -305,13 +308,13 @@ impl<S: Sample> Channels<S> {
         let Some(column) = column else {
             let most = (1 as i64 << component.depth as i64) - 1;
             for let sample of &component.samples {
-                samples.push(to_sample::<S>(*sample as i64, most));
+                samples.push(to_sample::<S>(sample as i64, most));
             }
             return Option::Some(samples);
         };
         let values = self.palette?.get(column)?;
         for let sample of &component.samples {
-            samples.push(values.get(*sample as i32)?);
+            samples.push(values.get(sample as i32)?);
         }
         return Option::Some(samples);
     }
@@ -322,7 +325,7 @@ fn read_palette<S: Sample>(content: &ByteSlice) -> Result<List<List<S>>, ImageEr
     if content.len() < 3 {
         return malformed();
     }
-    let entries = ByteOrder::MostFirst.number(content, 0, 2) as i32;
+    let entries = ByteOrder::MostFirst.number(&content, 0, 2) as i32;
     let count = content[2] as i32;
     let mut at = 3 + count;
     // "NE" is "1 to 1024", and "NPC" "1 to 255".
@@ -342,7 +345,7 @@ fn read_palette<S: Sample>(content: &ByteSlice) -> Result<List<List<S>>, ImageEr
                 return malformed();
             }
             let most = (1 as i64 << depth as i64) - 1;
-            let value = ByteOrder::MostFirst.number(content, at, size);
+            let value = ByteOrder::MostFirst.number(&content, at, size);
             if value > most {
                 return malformed();
             }

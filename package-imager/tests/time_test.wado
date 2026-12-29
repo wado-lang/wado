@@ -7,7 +7,7 @@ use { decode } from "../src/lib.wado";
 use { codestream, joined, overlapping_strips, segment, square, tile_part } from "./parts.wado";
 
 fn is_too_large(file: &ByteList) -> bool {
-    return decode::<u8>(file, 1024 * 1024 * 16) matches { Err(_::TooLarge) };
+    return decode::<u8>(&file, 1024 * 1024 * 16) matches { Err(_::TooLarge) };
 }
 
 /// A code table of the kind and place `target`, whose only code is `0`.

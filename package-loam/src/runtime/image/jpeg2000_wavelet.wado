@@ -69,12 +69,12 @@ impl Coefficient for f32 {
     fn synthesize(line: &mut List<f32>, first: i32, last: i32) {
         let low = first / 2 * 2;
         let high = last / 2 * 2;
-        scale(line, low - 2, high + 2, K);
-        scale(line, low - 3, high + 3, 1.0 / K);
-        lift(line, low - 2, high + 2, DELTA);
-        lift(line, low - 1, high + 1, GAMMA);
-        lift(line, low, high, BETA);
-        lift(line, low + 1, high - 1, ALPHA);
+        scale(&mut line, low - 2, high + 2, K);
+        scale(&mut line, low - 3, high + 3, 1.0 / K);
+        lift(&mut line, low - 2, high + 2, DELTA);
+        lift(&mut line, low - 1, high + 1, GAMMA);
+        lift(&mut line, low, high, BETA);
+        lift(&mut line, low + 1, high - 1, ALPHA);
     }
 }
 
@@ -108,8 +108,8 @@ pub struct LevelAxis {
 /// `values` are `stride` apart, and those of its sub-bands LL and HL are above
 /// those of LH and HH, left and right.
 internal fn rebuild<N: Coefficient>(values: &mut List<N>, stride: i32, across: LevelAxis, down: LevelAxis) {
-    rebuild_along(values, 1, across, stride, down.length);
-    rebuild_along(values, stride, down, 1, across.length);
+    rebuild_along(&mut values, 1, across, stride, down.length);
+    rebuild_along(&mut values, stride, down, 1, across.length);
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients

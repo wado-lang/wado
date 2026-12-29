@@ -44,7 +44,7 @@ pub struct StreamComponent {
 /// The image of the codestream `bytes`, whose components have `most` samples at
 /// most, all together.
 internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream, ImageError> {
-    let mut reader = Reader { bytes: *bytes, at: 0 };
+    let mut reader = Reader { bytes: bytes, at: 0 };
     if reader.number(2)? != START || reader.number(2)? != SIZE {
         return malformed();
     }
@@ -73,7 +73,7 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
         }
         // "If the Psot is 0, this tile-part is assumed to contain all data until
         // the EOC marker."
-        let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(bytes, bytes.len() - 2, 2) as i32 == END;
+        let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(&bytes, bytes.len() - 2, 2) as i32 == END;
         let end = if length == 0 {
             (if is_ended { bytes.len() - 2 } else { bytes.len() }) as i64;
         } else {
@@ -101,10 +101,11 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
     let mut decoder = BlockDecoder::new();
     let mut work = Work::of(most);
     for let index of 0..<tiles.len() {
-        let Some(tile) = &tiles[index] else {
+        if let Some(tile) = &tiles[index] {
+            tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, &mut decoder, most, &mut work)?;
+        } else {
             return malformed();
-        };
-        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, &mut decoder, most, &mut work)?;
+        }
     }
     return Result::Ok(image);
 }
@@ -509,11 +510,11 @@ impl Tile {
         self.header.pieces = [];
         let mut marker = reader.number(2)?;
         while marker != DATA {
-            self.header.read(marker, reader)?;
+            self.header.read(marker, &mut reader)?;
             marker = reader.number(2)?;
         }
         let mut headers = self.header.packet_headers();
-        if let Some(all) = all_headers {
+        if let Some(all) = &mut all_headers {
             let count = all.number(4)?;
             headers = Option::Some(all.take(count)?.to_list() as ByteList);
         }
@@ -562,10 +563,11 @@ impl Tile {
                 steps,
             });
         }
-        let own = &self.header.progressions;
-        let stated = if own.is_empty() { &main.progressions } else { own };
-        work.spend(stated.len() as i64)?;
-        let mut progressions = *stated;
+        let mut progressions = self.header.progressions;
+        if progressions.is_empty() {
+            progressions = main.progressions;
+        }
+        work.spend(progressions.len() as i64)?;
         if progressions.is_empty() {
             progressions.push(Progression {
                 order: style.order,
@@ -585,20 +587,30 @@ impl Tile {
             may_start: style.may_start,
             has_end: style.has_end,
         };
-        read_packets(&mut packets, &mut coded, rect, &progressions, work)?;
+        read_packets(&mut packets, &mut coded, &rect, &progressions, &mut work)?;
         let mut samples: List<TileSamples> = [];
         // By place here and below, as `enumerate` copies what it walks.
         for let i of 0..<coded.len() {
-            let tile = &coded[i].tile;
             let coding = self.header.coding.before(&main.coding, i).ok_or(ImageError::Malformed)?;
             let quantization = self.header.quantization.before(&main.quantization, i).ok_or(ImageError::Malformed)?;
             let shift = self.header.shift.before(&main.shift, i).unwrap_or(0);
             let depth = components[i].depth;
-            samples.push(if coding.is_reversible {
-                TileSamples::Reversible(samples_of::<i32>(tile, &coding, &quantization, shift, depth, decoder)?);
-            } else {
-                TileSamples::Irreversible(samples_of::<f32>(tile, &coding, &quantization, shift, depth, decoder)?);
-            });
+            samples.push(
+                if coding.is_reversible {
+                    TileSamples::Reversible(
+                        samples_of::<i32>(&coded[i].tile, &coding, &quantization, shift, depth, &mut decoder)?,
+                    );
+                } else {
+                    TileSamples::Irreversible(samples_of::<f32>(
+                        &coded[i].tile,
+                        &coding,
+                        &quantization,
+                        shift,
+                        depth,
+                        &mut decoder,
+                    )?);
+                },
+            );
         }
         if style.is_mixed {
             unmix(&mut samples)?;
@@ -622,8 +634,10 @@ fn samples_of<N: Coefficient>(
     let stride = tile.rect.width();
     let mut values = List::<N>::filled(stride * tile.rect.height(), N::default());
     let mut index = 0;
-    for let [r, resolution] of (&tile.resolutions).into_iter().enumerate() {
-        for let [b, band] of (&resolution.bands).into_iter().enumerate() {
+    let mut r = 0;
+    for let resolution of &tile.resolutions {
+        let mut b = 0;
+        for let band of &resolution.bands {
             let [exponent, mantissa] = quantization
                 .step(index, coding.levels - band.level)
                 .ok_or(ImageError::Malformed)?;
@@ -656,12 +670,14 @@ fn samples_of<N: Coefficient>(
                     }
                 }
             }
+            b += 1;
         }
         if r > 0 && !resolution.rect.is_empty() {
             let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
             let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
             rebuild(&mut values, stride, across, down);
         }
+        r += 1;
     }
     return Result::Ok(values);
 }
@@ -682,9 +698,9 @@ fn unmix(samples: &mut List<TileSamples>) -> Result<(), ImageError> {
     if samples.len() < 3 {
         return malformed();
     }
-    if let Reversible(first) = &mut samples[0]
-        && let Reversible(second) = &mut samples[1]
-        && let Reversible(third) = &mut samples[2] {
+    if let Reversible(mut first) = samples[0]
+        && let Reversible(mut second) = samples[1]
+        && let Reversible(mut third) = samples[2] {
         if first.len() != second.len() || first.len() != third.len() {
             return malformed();
         }
@@ -695,11 +711,14 @@ fn unmix(samples: &mut List<TileSamples>) -> Result<(), ImageError> {
             third[i] = second[i] + green;
             second[i] = green;
         }
+        samples[0] = TileSamples::Reversible(first);
+        samples[1] = TileSamples::Reversible(second);
+        samples[2] = TileSamples::Reversible(third);
         return Result::Ok(());
     }
-    if let Irreversible(first) = &mut samples[0]
-        && let Irreversible(second) = &mut samples[1]
-        && let Irreversible(third) = &mut samples[2] {
+    if let Irreversible(mut first) = samples[0]
+        && let Irreversible(mut second) = samples[1]
+        && let Irreversible(mut third) = samples[2] {
         if first.len() != second.len() || first.len() != third.len() {
             return malformed();
         }
@@ -710,6 +729,9 @@ fn unmix(samples: &mut List<TileSamples>) -> Result<(), ImageError> {
             second[i] = y - 0.34413 * cb - 0.71414 * cr;
             third[i] = y + 1.772 * cb;
         }
+        samples[0] = TileSamples::Irreversible(first);
+        samples[1] = TileSamples::Irreversible(second);
+        samples[2] = TileSamples::Irreversible(third);
         return Result::Ok(());
     }
     return malformed();
@@ -731,7 +753,7 @@ impl StreamComponent {
             let from = y * width;
             let to = ((rect.top - self.rect.top) as i32 + y) * stride + (rect.left - self.rect.left) as i32;
             for let x of 0..<width {
-                let value = match samples {
+                let value = match &samples {
                     Reversible(values) => values[from + x],
                     Irreversible(values) => f32::round_ties_even(values[from + x]) as i32,
                 };

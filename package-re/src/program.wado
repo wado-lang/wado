@@ -527,19 +527,9 @@ impl Compiler {
     }
 
     fn repeat(&mut self, body: &Node, min: u32, max: Option<u32>, greedy: bool) -> Result<(), PatternError> {
-<<<<<<< HEAD
         self.copies(min, |c| c.iteration(&body))?;
-        let progress: Option<i32> = if can_match_empty(&body) { Some(self.slot()) } else { null };
-        let optional = |c: &mut Compiler| c.optional_iteration(&body, progress);
-||||||| 764a44b7780
-        self.copies(min, |c| c.iteration(body))?;
-        let progress: Option<i32> = if can_match_empty(body) { Some(self.slot()) } else { null };
-        let optional = |c: &mut Compiler| c.optional_iteration(body, progress);
-=======
-        self.copies(min, |c| c.iteration(body))?;
-        let guarded = can_match_empty(body);
-        let optional = |c: &mut Compiler| c.optional_iteration(body, guarded);
->>>>>>> origin/main
+        let guarded = can_match_empty(&body);
+        let optional = |c: &mut Compiler| c.optional_iteration(&body, guarded);
         let Some(max) = max else {
             // body*: L: split(body, end); body; jump L
             let top = self.pc();
@@ -565,33 +555,13 @@ impl Compiler {
     /// something.
     fn optional_iteration(&mut self, body: &Node, guarded: bool) -> Result<(), PatternError> {
         self.push(Inst::Split([0, 0]))?;
-<<<<<<< HEAD
-        let Some(k) = progress else {
-            return self.iteration(&body);
-        };
-        self.push(Inst::Save(k))?;
-||||||| 764a44b7780
-        let Some(k) = progress else {
-            return self.iteration(body);
-        };
-        self.push(Inst::Save(k))?;
-=======
         if !guarded {
-            return self.iteration(body);
+            return self.iteration(&body);
         }
         self.push(Inst::Enter)?;
->>>>>>> origin/main
         self.depth += 1;
-<<<<<<< HEAD
         self.iteration(&body)?;
-        self.push(Inst::Progress(k))?;
-||||||| 764a44b7780
-        self.iteration(body)?;
-        self.push(Inst::Progress(k))?;
-=======
-        self.iteration(body)?;
         self.push(Inst::Progress)?;
->>>>>>> origin/main
         self.depth -= 1;
         return Ok(());
     }

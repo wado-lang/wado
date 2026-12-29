@@ -2479,52 +2479,6 @@ fn packed_gather_shape(operation: &CoreNode<CoreOp>, q: &Quantization, scope: &m
 /// operands' extents and the packing say.
 fn mixture(operation: &CoreNode<CoreOp>, m: &ExpertMixture, scope: &mut Checked) -> Result<Shape, InferError> {
     let [options, q] = [m.options, m.q];
-<<<<<<< HEAD
-    for let index of [EXPERTS_UP.weight.scales, EXPERTS_DOWN.weight.packed, EXPERTS_DOWN.weight.scales] {
-        if !operation.has_operand(index) {
-            return Result::Err(refusal(
-                &operation,
-                `operand ${index} is absent, which only a weight without scales leaves`,
-            ));
-        }
-    }
-    // The input and the router, then the experts' weights.
-    let mut read: List<i32> = [0, 1];
-    read.extend(&expert_operands());
-    for let index of (0..<operation.operands.len()).into_iter().filter(|i| !read.contains(&i)) {
-        if operation.has_operand(index) {
-            return Result::Err(
-                refusal(
-                    &operation,
-                    `operand ${index} is given, and separate gate weights, router weights and scales of other formats are not supported`,
-                ),
-            );
-        }
-    }
-||||||| 764a44b7780
-    for let index of [EXPERTS_UP.weight.scales, EXPERTS_DOWN.weight.packed, EXPERTS_DOWN.weight.scales] {
-        if !operation.has_operand(index) {
-            return Result::Err(refusal(
-                operation,
-                `operand ${index} is absent, which only a weight without scales leaves`,
-            ));
-        }
-    }
-    // The input and the router, then the experts' weights.
-    let mut read: List<i32> = [0, 1];
-    read.extend(&expert_operands());
-    for let index of (0..<operation.operands.len()).into_iter().filter(|i| !read.contains(&i)) {
-        if operation.has_operand(index) {
-            return Result::Err(
-                refusal(
-                    operation,
-                    `operand ${index} is given, and separate gate weights, router weights and scales of other formats are not supported`,
-                ),
-            );
-        }
-    }
-=======
->>>>>>> origin/main
     let shape = |index: i32| scope.shapes[operation.operands[index]];
     let x = shape(0);
     if !(x.rank() == 2 || x.rank() == 3) {

@@ -27,7 +27,7 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
     if bytes.len() < FILE_HEADER + CORE_HEADER {
         return malformed();
     }
-    let header_size = unsigned(bytes, FILE_HEADER, 4);
+    let header_size = unsigned(&bytes, FILE_HEADER, 4);
     let is_core = header_size == CORE_HEADER as i64;
     if !is_core && header_size < INFO_HEADER as i64 || header_size > (bytes.len() - FILE_HEADER) as i64 {
         return malformed();
@@ -37,15 +37,15 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
     // bitmap is a top-down DIB".
     let [width, height, depth] = if is_core {
         [
-            unsigned(bytes, 18, 2),
-            unsigned(bytes, 20, 2),
-            unsigned(bytes, 24, 2),
+            unsigned(&bytes, 18, 2),
+            unsigned(&bytes, 20, 2),
+            unsigned(&bytes, 24, 2),
         ];
     } else {
         [
-            unsigned(bytes, 18, 4),
-            signed(bytes, 22),
-            unsigned(bytes, 28, 2),
+            unsigned(&bytes, 18, 4),
+            signed(&bytes, 22),
+            unsigned(&bytes, 28, 2),
         ];
     };
     let form = PixelForm {
@@ -54,12 +54,12 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
         is_top_down: height < 0,
     };
     let masks: List<i64> = if form.depth > 8 {
-        masks_of(bytes, header_size as i32, form.depth).ok_or(ImageError::Malformed)?;
+        masks_of(&bytes, header_size as i32, form.depth).ok_or(ImageError::Malformed)?;
     } else {
         [];
     };
     form.area.check(color_of(&masks).channels(), most)?;
-    return read_pixels::<S>(bytes, header_size as i32, &form, &masks).ok_or(ImageError::Malformed);
+    return read_pixels::<S>(&bytes, header_size as i32, &form, &masks).ok_or(ImageError::Malformed);
 }
 
 /// The color of the pixels that `masks` take apart, or of those that are places
@@ -70,38 +70,38 @@ fn color_of(masks: &List<i64>) -> Color {
 
 /// "biCompression", which a `BITMAPCOREHEADER` lacks.
 fn compression_of(bytes: &ByteSlice, header_size: i32) -> i64 {
-    return if header_size == CORE_HEADER { RGB } else { unsigned(bytes, 30, 4) };
+    return if header_size == CORE_HEADER { RGB } else { unsigned(&bytes, 30, 4) };
 }
 
 /// The image whose pixels are as `form` says, or null where the file breaks its
 /// format.
 fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm, masks: &List<i64>) -> Option<Image<S>> {
-    let pixels_at = unsigned(bytes, 10, 4);
+    let pixels_at = unsigned(&bytes, 10, 4);
     if pixels_at > bytes.len() as i64 {
         return null;
     }
     let pixels = bytes.slice(pixels_at as i32, bytes.len());
     let depth = form.depth;
     if depth > 8 {
-        return direct::<S>(&pixels, form, masks);
+        return direct::<S>(&pixels, &form, &masks);
     }
     let is_core = header_size == CORE_HEADER;
-    let used = if is_core { 0 } else { unsigned(bytes, 46, 4) };
+    let used = if is_core { 0 } else { unsigned(&bytes, 46, 4) };
     let colors = Colors {
-        bytes: *bytes,
+        bytes: bytes,
         at: FILE_HEADER + header_size,
         size: if is_core { 3 } else { 4 },
         count: if used == 0 { 1 << depth as i64 } else { used },
     };
-    let compression = compression_of(bytes, header_size);
+    let compression = compression_of(&bytes, header_size);
     if compression == RGB {
-        return indexed::<S>(&pixels, form, &colors);
+        return indexed::<S>(&pixels, &form, &colors);
     }
     // "Top-down DIBs cannot be compressed."
     if !(compression == RLE8 && depth == 8 || compression == RLE4 && depth == 4) || form.is_top_down {
         return null;
     }
-    return colored::<S>(&run_lengths(&pixels, form)?, form, &colors);
+    return colored::<S>(&run_lengths(&pixels, &form)?, &form, &colors);
 }
 
 /// The masks of a bitmap of `depth` bits a pixel. One that states none has five
@@ -109,19 +109,19 @@ fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm,
 /// bits, followed by five bits each for green and red", and a byte each, blue
 /// first, for 24 and 32.
 fn masks_of(bytes: &ByteSlice, header_size: i32, depth: i32) -> Option<List<i64>> {
-    let compression = compression_of(bytes, header_size);
+    let compression = compression_of(&bytes, header_size);
     if compression == BITFIELDS && (depth == 16 || depth == 32) {
         if bytes.len() < MASKS + 12 {
             return null;
         }
         let mut stated: List<i64> = [
-            unsigned(bytes, MASKS, 4),
-            unsigned(bytes, MASKS + 4, 4),
-            unsigned(bytes, MASKS + 8, 4),
+            unsigned(&bytes, MASKS, 4),
+            unsigned(&bytes, MASKS + 4, 4),
+            unsigned(&bytes, MASKS + 8, 4),
         ];
         // An empty mask says that there is no alpha.
-        if header_size >= V4_HEADER && unsigned(bytes, MASKS + 12, 4) != 0 {
-            stated.push(unsigned(bytes, MASKS + 12, 4));
+        if header_size >= V4_HEADER && unsigned(&bytes, MASKS + 12, 4) != 0 {
+            stated.push(unsigned(&bytes, MASKS + 12, 4));
         }
         return Option::Some(stated);
     }
@@ -166,13 +166,13 @@ impl PixelForm {
 fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>>
     contract form.depth % 8 == 0
 {
-    let rows = form.rows(pixels)?;
+    let rows = form.rows(&pixels)?;
     let mut samples = List::<S>::with_capacity(form.area.pixels() * stated.len());
     let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
     let pixel_bytes = form.depth / 8;
     for let row of rows {
         for let x of 0..<form.area.width() {
-            let pixel = unsigned(pixels, row + x * pixel_bytes, pixel_bytes);
+            let pixel = unsigned(&pixels, row + x * pixel_bytes, pixel_bytes);
             for let mask of &masks {
                 samples.push(mask.sample::<S>(pixel));
             }
@@ -181,7 +181,7 @@ fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -
     return Option::Some(Image::<S> {
         width: form.area.width(),
         height: form.area.height(),
-        color: color_of(stated),
+        color: color_of(&stated),
         samples,
     });
 }
@@ -219,12 +219,12 @@ fn indexed<S: Sample>(pixels: &ByteSlice, form: &PixelForm, colors: &Colors) -> 
         return null;
     }
     let mut places = ByteList::with_capacity(form.area.pixels());
-    for let row of form.rows(pixels)? {
+    for let row of form.rows(&pixels)? {
         for let x of 0..<form.area.width() {
-            places.push(packed_number(pixels, row, x, form.depth) as u8);
+            places.push(packed_number(&pixels, row, x, form.depth) as u8);
         }
     }
-    return colored::<S>(&places, form, colors);
+    return colored::<S>(&places, &form, &colors);
 }
 
 /// The image whose pixels are at `places` in `colors`, or null where `colors`
@@ -299,9 +299,9 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
         }
         for let i of 0..<drawn {
             let place = if is_encoded {
-                packed_number(pixels, at - 1, i % (8 / depth), depth);
+                packed_number(&pixels, at - 1, i % (8 / depth), depth);
             } else {
-                packed_number(pixels, at, i, depth);
+                packed_number(&pixels, at, i, depth);
             };
             places[(height - 1 - up) * width + x + i] = place as u8;
         }
@@ -311,10 +311,10 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
 }
 
 fn unsigned(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
-    return ByteOrder::LeastFirst.number(bytes, at, count);
+    return ByteOrder::LeastFirst.number(&bytes, at, count);
 }
 
 /// A `LONG`.
 fn signed(bytes: &ByteSlice, at: i32) -> i64 {
-    return unsigned(bytes, at, 4) as i32 as i64;
+    return unsigned(&bytes, at, 4) as i32 as i64;
 }

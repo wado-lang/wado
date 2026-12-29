@@ -218,7 +218,7 @@ impl TileComponent {
             if r > 0 && (precinct.0 == 0 || precinct.1 == 0) {
                 return null;
             }
-            resolutions.push(Resolution::of(&rect, r, precinct, style));
+            resolutions.push(Resolution::of(&rect, r, precinct, &style));
         }
         return Option::Some(TileComponent { rect, resolutions });
     }
@@ -299,7 +299,7 @@ impl Part {
         let cells = within.cells(size.0, size.1);
         for let row of cells.top..<cells.bottom {
             for let column of cells.left..<cells.right {
-                let rect = cell(column, row, size.0, size.1).and(within);
+                let rect = cell(column, row, size.0, size.1).and(&within);
                 blocks.push(Block {
                     left: (rect.left - band.left) as i32,
                     top: (rect.top - band.top) as i32,
@@ -410,7 +410,7 @@ impl Block {
         self.passes += passes;
         let last = self.segments.len() - 1;
         self.segments[last].passes += passes;
-        self.segments[last].bytes.extend_from_slice(*bytes as Slice<u8>);
+        self.segments[last].bytes.extend_from_slice(bytes as Slice<u8>);
     }
 }
 
@@ -422,46 +422,47 @@ impl Precinct {
         if bits.read() == 0 {
             return Option::Some(contributions);
         }
-        for let p of 0..<self.parts.len() {
-            let part = &mut self.parts[p];
+        let mut p = 0;
+        for let part of &mut self.parts {
             for let i of 0..<part.blocks.len() {
                 let [x, y] = [i % part.across, i / part.across];
                 let is_first = part.blocks[i].length_bits == 0;
                 let is_included = if is_first {
-                    part.inclusion.read_below(bits, x, y, self.layer + 1) matches { Some(_) };
+                    part.inclusion.read_below(&mut bits, x, y, self.layer + 1) matches { Some(_) };
                 } else {
                     bits.read() == 1;
                 };
                 if !is_included {
                     continue;
                 }
-                let block = &mut part.blocks[i];
                 if is_first {
-                    block.missing = part.missing.read_below(bits, x, y, MOST_MISSING)?;
-                    // "The value of Lblock is initially set to three."
-                    block.length_bits = 3;
+                    part.blocks[i].missing = part.missing.read_below(&mut bits, x, y, MOST_MISSING)?;
                 }
-                let mut passes = read_passes(bits);
+                // "The value of Lblock is initially set to three."
+                let mut length_bits = if is_first { 3 } else { part.blocks[i].length_bits };
+                let mut passes = read_passes(&mut bits);
                 while bits.read() == 1 {
-                    block.length_bits += 1;
-                    if block.length_bits > MOST_LENGTH_BITS {
+                    length_bits += 1;
+                    if length_bits > MOST_LENGTH_BITS {
                         return null;
                     }
                 }
-                let mut pass = block.passes;
-                let mut end = block.segment_end;
+                part.blocks[i].length_bits = length_bits;
+                let mut pass = part.blocks[i].passes;
+                let mut end = part.blocks[i].segment_end;
                 while passes > 0 {
                     if pass == end {
                         end = Block::end_of_segment(pass, style);
                     }
                     let taken = i32::min(passes, end - pass);
                     // "bits = Lblock + ⌊log2 coding passes added⌋".
-                    let length = bits.number(block.length_bits + 31 - i32::clz(taken));
+                    let length = bits.number(length_bits + 31 - i32::clz(taken));
                     contributions.push(Contribution { part: p, block: i, passes: taken, length });
                     pass += taken;
                     passes -= taken;
                 }
             }
+            p += 1;
         }
         return Option::Some(contributions);
     }
@@ -508,6 +509,21 @@ pub struct Packets {
 }
 
 impl Packets {
+    /// Read the packet of `precinct` in layer `layer`, and answer false where the
+    /// data have none left. One read before is passed over: "No packet is ever
+    /// repeated in the codestream."
+    fn visit(&mut self, precinct: &mut Precinct, layer: i32, style: i32, work: &mut Work) -> Result<bool, ImageError> {
+        if precinct.layer != layer {
+            return Result::Ok(true);
+        }
+        let mut blocks = 0;
+        for let part of &precinct.parts {
+            blocks += part.blocks.len();
+        }
+        work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+        return self.read(&mut precinct, style).ok_or(ImageError::Malformed);
+    }
+
     /// Read the packet of `precinct` in its next layer, or answer false where the
     /// data have none left: "any number of whole packets (in order) may be dropped
     /// and the final packet appearing in the tile may be partially truncated".
@@ -592,24 +608,18 @@ internal fn read_packets(
     progressions: &List<Progression>,
     work: &mut Work,
 ) -> Result<(), ImageError> {
-    for let progression of progressions {
-        for let visits of progression.rounds(coded, tile, work)? {
+    for let progression of &progressions {
+        for let visits of progression.rounds(&coded, &tile, &mut work)? {
             for let layer of 0..<progression.layers {
                 work.spend(visits.len() as i64)?;
                 for let visit of &visits {
-                    let of = &mut coded[visit.component];
-                    let style = of.block_style;
-                    let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
-                    // "No packet is ever repeated in the codestream."
-                    if next.layer != layer {
-                        continue;
-                    }
-                    let mut blocks = 0;
-                    for let part of &next.parts {
-                        blocks += part.blocks.len();
-                    }
-                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
-                    if !packets.read(next, style).ok_or(ImageError::Malformed)? {
+                    let style = coded[visit.component].block_style;
+                    if !packets.visit(
+                        &mut coded[visit.component].tile.resolutions[visit.resolution].precincts[visit.precinct],
+                        layer,
+                        style,
+                        &mut work,
+                    )? {
                         return Result::Ok(());
                     }
                 }
@@ -626,10 +636,10 @@ impl Progression {
         for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
             work.spend(1)?;
             for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
-                let resolution = &coded[i].tile.resolutions[r];
-                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
-                for let k of 0..<resolution.precincts.len() {
-                    let [x, y] = coded[i].reference_of(r, k, tile);
+                let count = coded[i].tile.resolutions[r].precincts.len();
+                work.spend(1 + count as i64 * PLACE_WORK)?;
+                for let k of 0..<count {
+                    let [x, y] = coded[i].reference_of(r, k, &tile);
                     let [component, level, precinct] = [i as i64, r as i64, k as i64];
                     let place: List<i64> = match self.order {
                         0 | 1 => [level, component, precinct],
@@ -665,9 +675,7 @@ impl Coded {
     /// resolution level `r`: "y divisible by YRsiz(i) · 2^(PPy + NL - r)", or "y =
     /// ty0" for precincts that start before the tile.
     fn reference_of(&self, r: i32, k: i32, tile: &Rect) -> [i64, i64] {
-        let resolution = &self.tile.resolutions[r];
-        let { rect, precinct, .. } = resolution;
-        let across = resolution.across;
+        let { rect, precinct, across, .. } = self.tile.resolutions[r];
         let cells = rect.cells(precinct.0, precinct.1);
         let place = cell(cells.left + (k % across) as i64, cells.top + (k / across) as i64, precinct.0, precinct.1);
         let reduced = (self.levels - r) as i64;

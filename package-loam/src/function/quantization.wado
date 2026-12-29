@@ -361,19 +361,13 @@ fn quantized_by(
 /// `y`, in units of the scale, rounded to the nearest even, moved by
 /// `zero_point` and saturated to `target`.
 internal fn quantized(body: &mut FunctionBody, y: &String, zero_point: Option<String>, target: ElementKind) -> String {
-<<<<<<< HEAD
-    let mut rounded = body.cast(body.unary(_::Round, &y));
-||||||| 764a44b7780
-    let mut rounded = body.cast(body.unary(_::Round, y));
-=======
-    return body.cast_to(saturated(body, y, zero_point, integer_range(target)), target);
+    return body.cast_to(saturated(&mut body, &y, zero_point, integer_range(target)), target);
 }
 
 /// `y` rounded as `quantized` does, and saturated to the integers from `least` to
 /// `greatest`, in f32.
 internal fn saturated(body: &mut FunctionBody, y: &String, zero_point: Option<String>, range: [i64, i64]) -> String {
-    let mut rounded = body.cast(body.unary(_::Round, y));
->>>>>>> origin/main
+    let mut rounded = body.cast(body.unary(_::Round, &y));
     if let Some(z) = zero_point {
         rounded = body.binary(_::Add, &rounded, &body.cast(z));
     }

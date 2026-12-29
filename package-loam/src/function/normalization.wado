@@ -239,21 +239,10 @@ internal fn lp_normalized(body: &mut FunctionBody, x: &String, p: f32, axis: &St
 internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let epsilon = decomposed.float_attr("epsilon")?;
-<<<<<<< HEAD
-    let sum = skipped(&node, &mut body, 3)?;
-||||||| 764a44b7780
-    let sum = skipped(&node, body, 3)?;
-=======
-    let sum = skipped(&node, body, 3);
+    let sum = skipped(&node, &mut body, 3);
     let last = body.ints([-1]);
->>>>>>> origin/main
     if node.has_output(0) {
-<<<<<<< HEAD
-        body.output(rms_scaled(&mut body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]), &node);
-||||||| 764a44b7780
-        body.output(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]), &node);
-=======
-        body.output(rms_scaled(body, &sum, &last, epsilon, &node.inputs[2]), &node);
+        body.output(rms_scaled(&mut body, &sum, &last, epsilon, &node.inputs[2]), &node);
     }
     if node.has_output(1) || node.has_output(2) {
         // It takes no mean from the sum, of which onnxruntime gives 0.
@@ -262,7 +251,6 @@ internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut Funct
             body.binary(_::Mul, &root, &body.constant(0.0)),
             body.binary(_::Div, &body.constant(1.0), &root),
         ]);
->>>>>>> origin/main
     }
     return Result::Ok(());
 }
@@ -272,26 +260,14 @@ internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut Funct
 internal fn skip_layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let epsilon = decomposed.float_attr("epsilon")?;
-<<<<<<< HEAD
-    let sum = skipped(&node, &mut body, 4)?;
-||||||| 764a44b7780
-    let sum = skipped(&node, body, 4)?;
-=======
-    let sum = skipped(&node, body, 4);
+    let sum = skipped(&node, &mut body, 4);
     let moments = body.moments(&sum, &body.ints([-1]), epsilon);
     body.outputs_after(&node, [moments.mean, moments.inverse]);
->>>>>>> origin/main
     if !node.has_output(0) {
         return Result::Ok(());
     }
     let shift = if node.has_operand(3) { Option::Some(body.cast(node.inputs[3])) } else { null };
-<<<<<<< HEAD
-    let y = standardized(&mut body, &sum, &body.ints([-1]), epsilon, [body.cast(node.inputs[2]), shift]);
-||||||| 764a44b7780
-    let y = standardized(body, &sum, &body.ints([-1]), epsilon, [body.cast(node.inputs[2]), shift]);
-=======
-    let y = moments.standardized(body, [body.cast(node.inputs[2]), shift]);
->>>>>>> origin/main
+    let y = moments.standardized(&mut body, [body.cast(node.inputs[2]), shift]);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -305,25 +281,7 @@ internal fn standardized(
     epsilon: f32,
     by: [String, Option<String>],
 ) -> String {
-<<<<<<< HEAD
-    let { centered, inverse, .. } = body.moments(&x, &axes, epsilon);
-    let y = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &by.0);
-    return if let Some(shift) = by.1 {
-        body.binary(_::Add, &y, &shift);
-    } else {
-        y;
-    };
-||||||| 764a44b7780
-    let { centered, inverse, .. } = body.moments(x, axes, epsilon);
-    let y = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &by.0);
-    return if let Some(shift) = by.1 {
-        body.binary(_::Add, &y, &shift);
-    } else {
-        y;
-    };
-=======
-    return body.moments(x, axes, epsilon).standardized(body, by);
->>>>>>> origin/main
+    return body.moments(&x, &axes, epsilon).standardized(&mut body, by);
 }
 
 /// onnxruntime's `EmbedLayerNormalization`: the ids "look up word_embedding,
@@ -422,13 +380,7 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
 /// output.
 fn skipped(node: &Node, body: &mut FunctionBody, bias: i32) -> String {
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    return Result::Ok(residual(&node, &mut body, [1, bias], 3));
-||||||| 764a44b7780
-    return Result::Ok(residual(node, body, [1, bias], 3));
-=======
-    return residual(node, body, [1, bias], 3);
->>>>>>> origin/main
+    return residual(&node, &mut body, [1, bias], 3);
 }
 
 /// The first operand plus each of the operands `added` the node gives, which is

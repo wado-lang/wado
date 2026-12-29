@@ -12,7 +12,7 @@ internal fn read_webp(file: &ByteSlice, most: i64) -> Result<Image<u8>, ImageErr
     // The chunks follow "RIFF", the size of the file and "WEBP".
     let mut at = 12;
     while at + 8 <= file.len() {
-        let size = ByteOrder::LeastFirst.number(file, at + 4, 4);
+        let size = ByteOrder::LeastFirst.number(&file, at + 4, 4);
         let start = at + 8;
         if size > (file.len() - start) as i64 {
             return malformed();
