@@ -191,6 +191,7 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./value_copy_elide_multi_assign_site.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
+global global:./value_copy_elide_multi_assign_site.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(0, 1);
 
 fn "./value_copy_elide_multi_assign_site.wado/make$sroa[return]"(n) {
     return 0, struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(n, n + 1), used: 2 }, 0;
@@ -208,7 +209,7 @@ fn "./value_copy_elide_multi_assign_site.wado/run"() with Stdout {
     let $sroa_write_back_917: ref "core:prelude/string.wado//String";
     let result: ref "core:prelude/list.wado//List<i32>";
     let $mv$self_18$1: ref null "core:prelude/list.wado//List<i32>";
-    result = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(0, 1), used: 2 };
+    result = struct.new "core:prelude/list.wado//List<i32>" { repr: global:./value_copy_elide_multi_assign_site.wado::$const_obj_1, used: 2 };
     i = 0;
     b0: block {
         l1: loop {

@@ -28,7 +28,6 @@ use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
 use crate::name::{minted_name, value_copy_helper_name};
 use crate::optimize::pass_dump;
-use crate::tir;
 
 pub fn synthesize_helpers(
     project: &mut FlatPackage,
@@ -212,8 +211,6 @@ fn generate_copy_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::ValueCopy { type_id },
-
-        return_abi: tir::ReturnAbi::default(),
     };
     (func, key)
 }
@@ -472,17 +469,7 @@ fn make_seq_backing_copy(
             struct_def.name
         );
     };
-    let used_field = struct_def
-        .fields
-        .iter()
-        .find(|f| f.name == SeqField::Len.field_name())
-        .unwrap_or_else(|| {
-            panic!(
-                "seq container `{}` has no `{}` field",
-                struct_def.name,
-                SeqField::Len.field_name()
-            )
-        });
+    let used_field = &struct_def.fields[SeqField::Len.index() as usize];
     build_array_clone(
         make_field_access(v_local, field, type_table, span),
         field.type_id,
@@ -506,7 +493,7 @@ fn build_struct_copy(
         .fields
         .iter()
         .map(|field| {
-            let value = if right_size_backing && field.name == SeqField::Backing.field_name() {
+            let value = if right_size_backing && field.index == SeqField::Backing.index() {
                 make_seq_backing_copy(struct_def, v_local, field, type_table, span)
             } else {
                 make_field_copy(v_local.clone(), field, type_table, span)

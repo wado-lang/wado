@@ -9,18 +9,16 @@ use std::array;
 
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    BACKED_HANDLE_CLASS_FIELD, CELL_FIELD, ExternHostQuery, MangledName, cm_import_alias,
-};
+use crate::name::{ExternHostQuery, MangledName, cm_import_alias};
 use crate::rarity::Mark;
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 use crate::wir::{WirFieldIdx, WirInstr, WirMemoryRef, WirType, WirTypeDef, WirTypeId};
 
-use super::context::{CLOSURE_ENV_FIELD, CLOSURE_FUNC_FIELD, WirContext};
+use super::context::{CLOSURE_ENV, WirContext};
 use super::primitive_ops::{FloatWidth, Narrowing};
 use super::translate::{FunctionTranslator, LabelEntry, local_get, local_set};
-use super::types::ResourceField;
+use super::types::{BackedHandleField, ResourceField};
 use crate::lower::plan::value_copy;
 use crate::lower::wide_int_literal::{WideIntCtor, classify_ctor};
 use crate::nir;
@@ -698,8 +696,7 @@ impl FunctionTranslator<'_, '_> {
                     .body
                     .operand_const_int(args[1].expr)
                     .expect("`field_slot` takes a constant field index");
-                let field =
-                    self.field_index(&type_id, &self.nir_field_name(&type_id, field_index as u32));
+                let field = self.ctx.nir_field(&type_id, field_index as u32);
                 Some(self.ctx.struct_get(type_id, field, holder))
             }
             Intrinsic::ArrayGetRef | Intrinsic::ArrayGetRefMut => {
@@ -959,7 +956,7 @@ impl FunctionTranslator<'_, '_> {
             }
             Intrinsic::ExternHandleBackedClass => {
                 let handle = self.translate_operand(args[0].expr);
-                Some(self.backed_handle_field(handle, BACKED_HANDLE_CLASS_FIELD, WirType::I32))
+                Some(self.backed_handle_field(handle, BackedHandleField::Class))
             }
             Intrinsic::ExternHandleSameBacking => {
                 let [a, b] = [0, 1].map(|i| {
@@ -1076,7 +1073,6 @@ impl FunctionTranslator<'_, '_> {
             type_id: slot_box.clone(),
             nullable: true,
         };
-        let value = self.field_index(&slot_box, CELL_FIELD);
         let value_ty = self.cell_value_type(&slot_box).as_nullable();
         let (mut seq, read) = self.spill(boxed, box_ty, "slot_box");
         seq.push(WirInstr::If {
@@ -1085,7 +1081,7 @@ impl FunctionTranslator<'_, '_> {
             then_body: vec![value_ty.default_value()],
             else_body: Some(vec![WirInstr::StructGet {
                 type_id: slot_box,
-                field: value,
+                field: WirFieldIdx::CELL_VALUE,
                 expr: Box::new(read),
                 result_ty: value_ty,
             }]),
@@ -1095,7 +1091,7 @@ impl FunctionTranslator<'_, '_> {
 
     /// The type of what the cell struct `cell` holds.
     fn cell_value_type(&self, cell: &WirTypeId) -> WirType {
-        self.struct_field_wir_type(cell, self.field_index(cell, CELL_FIELD))
+        self.struct_field_wir_type(cell, WirFieldIdx::CELL_VALUE)
     }
 
     /// The box a slot of WIR type `slot_ty` holds a `type_id` in. The slot's
@@ -1157,7 +1153,7 @@ impl FunctionTranslator<'_, '_> {
                 self.struct_new(slot_box.clone(), vec![value.clone()]),
             )],
             else_body: Some(vec![WirInstr::StructSet {
-                field: self.field_index(&slot_box, CELL_FIELD),
+                field: WirFieldIdx::CELL_VALUE,
                 type_id: slot_box,
                 expr: Box::new(held),
                 value: Box::new(value),
@@ -1532,7 +1528,7 @@ impl FunctionTranslator<'_, '_> {
         // Build args: env, then user args
         let env_arg = self.ctx.struct_get(
             closure_struct_type_id.clone(),
-            self.field_index(&closure_struct_type_id, CLOSURE_ENV_FIELD),
+            CLOSURE_ENV,
             local_get(temp, &callee_ref_type),
         );
 
@@ -1549,8 +1545,8 @@ impl FunctionTranslator<'_, '_> {
         let mut call_args = vec![env_arg];
         call_args.extend(user_args);
 
-        // func_ref = struct.get $closure "func"
-        let func_field = self.field_index(&closure_struct_type_id, CLOSURE_FUNC_FIELD);
+        // A closure struct's function reference is last in every layout.
+        let func_field = self.ctx.struct_def(&closure_struct_type_id).last_field();
         let func_ref = self.ctx.struct_get(
             closure_struct_type_id,
             func_field,

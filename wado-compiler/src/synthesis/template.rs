@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::compiler_item::{CompilerItem, FormatterField};
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
@@ -57,7 +57,6 @@ impl FormatStdlibNames {
                 index,
             }
         };
-        assert_formatter_layout(type_table);
         Self {
             formatter: items.struct_name(CompilerItem::Formatter).to_string(),
             alignment_cases: [
@@ -76,24 +75,6 @@ impl FormatStdlibNames {
             Align::Right => &self.alignment_cases[2],
         }
     }
-}
-
-/// A field reordered on the Wado side would otherwise turn every `Formatter`
-/// literal built here into a silently wrong one.
-fn assert_formatter_layout(type_table: &TypeTable) {
-    let def = type_table.require_compiler_item_def(CompilerItem::Formatter);
-    let defs = type_table.defs();
-    let declared: Vec<&str> = defs
-        .members(def)
-        .iter()
-        .filter(|m| defs.kind(**m) == DefKind::Field)
-        .map(|m| defs.name(*m))
-        .collect();
-    let expected: Vec<&str> = FormatterField::ALL.iter().map(|f| f.field_name()).collect();
-    assert_eq!(
-        declared, expected,
-        "`Formatter`'s fields no longer match `FormatterField`"
-    );
 }
 
 /// Mint `$hole_fmt$<shape>(t: &S, index: i32, f: &mut Formatter)` for every

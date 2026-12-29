@@ -34,7 +34,6 @@ use crate::synthesis::template::{
     ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance, trait_call_template,
     written_impl_at, written_newtype_link,
 };
-use crate::tir;
 use crate::token::Span;
 
 /// Lower the comparison operators left on non-primitive types in what is
@@ -1196,8 +1195,6 @@ impl Monomorphizer {
             export_name: generic.export_name.clone(),
             allocator_tag: generic.allocator_tag.clone(),
             kind: instance_kind(&generic.kind),
-
-            return_abi: tir::ReturnAbi::default(),
         }
     }
 
