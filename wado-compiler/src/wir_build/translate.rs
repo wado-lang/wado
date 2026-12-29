@@ -3823,7 +3823,14 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
             && matches!(seq.last(), Some(WirInstr::Br { depth }) if *depth == target_depth)
     }
 
-    /// Lift the value such a `Seq` carries and drop the `Br` it ends with.
+    /// What stands where the `Br` after `lifted` did. A `Br` leaves the stack
+    /// polymorphic, and a value read in its place validates only for that. The
+    /// `end` of an `if` or a block does not, even where every path returns.
+    fn in_place_of_br(lifted: &WirInstr) -> Option<WirInstr> {
+        (!lifted.ends_with_terminator()).then_some(WirInstr::Unreachable)
+    }
+
+    /// Lift the value such a `Seq` carries and replace the `Br` it ends with.
     fn lift_seq_exit(instr: &mut WirInstr) -> bool {
         let WirInstr::Seq(seq) = instr else {
             return false;
@@ -3833,6 +3840,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
             return false;
         }
         seq.pop();
+        seq.extend(in_place_of_br(&seq[value]));
         true
     }
 
@@ -3842,7 +3850,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
         // The value an exit carries can exit to the same target itself, and
         // that one the lift has not rewritten — so it is still counted.
         if br_follows(instrs, i, target_depth) && lifted(&mut instrs[i]) {
-            instrs[i + 1] = WirInstr::Nop;
+            instrs[i + 1] = in_place_of_br(&instrs[i]).unwrap_or(WirInstr::Nop);
             all_rewritten &= !instrs[i].branches_to(target_depth);
             i += 2;
             continue;

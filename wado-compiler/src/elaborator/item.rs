@@ -3366,8 +3366,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             ctx.delivers = ReturnKeyword::Resume;
             let async_op = self
                 .tysys
-                .signatures
-                .resource_method_sig(handled, &func.name)
+                .answered_operation_sig(handled, func.id)
                 .filter(|op| op.is_async)
                 .map(|op| op.cm_name.is_some());
             if async_op == Some(false) {

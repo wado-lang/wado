@@ -268,13 +268,13 @@ type "functype//core:prelude/traits.wado/./opt_sroa_single_field.wado/Wrapper^co
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(118)
 
-type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(119)
+type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(119)
 
-type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(120)
+type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(120)
 
-type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(121)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(121)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(122)
+type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(122)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$sroa[&mut(self.buf.repr)]" = fn(ref Array<u8>, i32, i32, char);  // TypeId(123)
 
@@ -2063,6 +2063,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     }
 }
 
+<<<<<<< HEAD
 fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
     if self < 128 {
         return 1;
@@ -2074,6 +2075,50 @@ fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
         return 3;
     }
     return 4;
+||||||| 764a44b7780
+fn "core:prelude/traits.wado/./opt_sroa_single_field.wado/Wrapper^core:prelude/traits.wado/Inspect::inspect$sroa[self.inner]"(self, f) {
+    let $sroa_field_field_name_66: ref "core:prelude/string.wado//String";
+    if f.alternate {
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./opt_sroa_single_field.wado/Wrapper,[i32]>$sroa[v.inner]"(self, f);
+        return;
+    }
+    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./opt_sroa_single_field.wado/Wrapper>$sroa[&mut(f.buf)]"(f.buf);
+    $sroa_field_field_name_66 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("inner"), used: 5 };
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_field_field_name_66);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./opt_sroa_single_field.wado/$field_ref$./opt_sroa_single_field.wado/Wrapper$i32$sroa[v.inner]"(self, 0).value, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
+}
+
+fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
+    if self < 128 {
+        return 1;
+    }
+    if self < 2048 {
+        return 2;
+    }
+    if self < 65536 {
+        return 3;
+    }
+    return 4;
+}
+
+=======
+fn "core:prelude/traits.wado/./opt_sroa_single_field.wado/Wrapper^core:prelude/traits.wado/Inspect::inspect$sroa[self.inner]"(self, f) {
+    let $sroa_field_field_name_66: ref "core:prelude/string.wado//String";
+    if f.alternate {
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./opt_sroa_single_field.wado/Wrapper,[i32]>$sroa[v.inner]"(self, f);
+        return;
+    }
+    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./opt_sroa_single_field.wado/Wrapper>$sroa[&mut(f.buf)]"(f.buf);
+    $sroa_field_field_name_66 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("inner"), used: 5 };
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_field_field_name_66);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./opt_sroa_single_field.wado/$field_ref$./opt_sroa_single_field.wado/Wrapper$i32$sroa[v.inner]"(self, 0).value, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
+>>>>>>> origin/main
 }
 
 fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f) {
@@ -2142,6 +2187,19 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     }));
+}
+
+fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
+    if self < 128 {
+        return 1;
+    }
+    if self < 2048 {
+        return 2;
+    }
+    if self < 65536 {
+        return 3;
+    }
+    return 4;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$sroa[&mut(self.buf.repr)]"(self, at, n, c) {

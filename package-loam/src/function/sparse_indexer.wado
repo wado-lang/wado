@@ -5,12 +5,12 @@ use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Heads, length_after, rows_of, scored, split, split_beside } from "./heads.wado";
+use { Heads, length_after, rows_of, scored, split, split_beside, written } from "./heads.wado";
 use { rms_scaled } from "./normalization.wado";
 use { Element, History, Packed, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
 use { placed, replaced } from "./selection.wado";
-use { written } from "./sparse_attention.wado";
+use { states_held } from "./window.wado";
 
 /// `SparseAttentionIndexer` under the policy `qsa`: "Groups the tokens that are
 /// visible to a query into complete blocks of compress_ratio tokens, mean-pools
@@ -89,10 +89,7 @@ internal fn packed_sparse_attention_indexer(decomposed: &mut Decomposed, body: &
     let site = node.site();
     let { ratio, kept, epsilon, scale } = Policy::of(&mut decomposed, [8, 9, 10, 11, 14], 4)?;
     let capacity = decomposed.count_attr("state_capacity")?;
-    let updates = decomposed.int_attr("state_update_capacity")?;
-    if updates < 0 || updates > 8 {
-        return Result::Err(`${site}: state_update_capacity ${updates} is not in [0, 8]`);
-    }
+    let updates = states_held(decomposed, "state_update_capacity")?;
     for let name of ["indexshare_state_policy", "max_output_entries"] as List<String> {
         if decomposed.attr(name) matches { Some(_) } {
             return Result::Err(`${site}: ${name} of the IndexShare interface is not compiled`);
@@ -425,9 +422,8 @@ impl Pending {
         most: i64,
     ) -> Result<String, String> {
         let node = self.node;
-        let asked = body.cast_to(decomposed.required(16)?, ElementKind::I64);
-        decomposed.spans(16, 7, [0])?;
         let column = body.ints([1]);
+<<<<<<< HEAD
         let mut by_request = |x: &String| body.binary(_::Unsqueeze, &x, &column);
         let place = body.counted_to(0, &body.ints([most]));
         let mut is_captured = body.folded(_::And, [
@@ -435,6 +431,22 @@ impl Pending {
             body.binary(_::Less, &place, &by_request(&asked)),
             body.binary(_::Less, &place, &by_request(&self.added)),
         ]);
+||||||| 764a44b7780
+        let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
+        let place = body.counted_to(0, &body.ints([most]));
+        let mut is_captured = body.folded(_::And, [
+            by_request(&self.is_applied),
+            body.binary(_::Less, &place, &by_request(&asked)),
+            body.binary(_::Less, &place, &by_request(&self.added)),
+        ]);
+=======
+        let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
+        let mut is_captured = body.binary(
+            _::And,
+            &by_request(&self.is_applied),
+            &self.requests.captured(decomposed, body, 16, most)?,
+        );
+>>>>>>> origin/main
         if node.has_operand(17) {
             decomposed.lists(17, 1)?;
             let is_active = body.negated(&body.binary(_::Equal, &node.inputs[17], &body.cast_to(
@@ -445,10 +457,10 @@ impl Pending {
         }
         let each = body.whole(self.ratio);
         let before = body.binary(_::Add, &body.binary(_::Mul, &self.entries, &each), &self.rest);
-        let position = body.binary(_::Add, &by_request(&before), &place);
+        let position = body.binary(_::Add, &by_request(&before), &body.counted_to(0, &body.ints([most])));
         let after = body.binary(_::Add, &position, &body.whole(1));
         let closes = body.binary(_::Equal, &body.binary(_::Mod, &after, &each), &body.whole(0));
-        let token = body.binary(_::Add, &by_request(&self.requests.starts), &place);
+        let token = self.requests.leading(body, most);
         let raw = body.binary(_::Gather, &self.keys, &body.held_within(&token, &body.extent(&self.keys, 0)));
         let entry = body.held_within(&body.binary(_::Div, &position, &each), &body.whole(self.capacity));
         let block = body.gathered_at(&state, [body.positions_along(&state, 0, 2), entry], []);

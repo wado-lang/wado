@@ -601,6 +601,7 @@ pub affine trait Graph: Holds with _ {
         &mut self,
         inputs: &AttentionInputs<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>,
         options: &Attention,
+<<<<<<< HEAD
     ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>]
         contract inputs.past_length matches { null } || options.causal, "a shared buffer's padding is masked causally"
     {
@@ -609,6 +610,15 @@ pub affine trait Graph: Holds with _ {
             &inputs,
             &options,
         );
+||||||| 764a44b7780
+    ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>]
+        contract inputs.past_length matches { null } || options.causal, "a shared buffer's padding is masked causally"
+    {
+        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(self, inputs, options);
+=======
+    ) -> [Self::Tensor<E, [B, S, Q]>, Self::Tensor<E, [B, H, T, D]>, Self::Tensor<E, [B, H, T, D]>] {
+        return decomposed_attention::<Self, E, B, S, Q, K, H, P, T, D, Pos, Half, BB, BH, BS, SH>(self, inputs, options);
+>>>>>>> origin/main
     }
 
     /// onnxruntime's `MatMulNBits`: `a` times the transpose of the `[N, K]`
@@ -682,7 +692,6 @@ pub fn ragged_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, Pos, 
     sequence: Option<G::Tensor<i64, [Slots]>>,
 ) -> [G::Tensor<E, [B, S, Q]>, G::Tensor<E, [B, H, T, D]>, G::Tensor<E, [B, H, T, D]>] with _
     contract inputs.reach matches { Some(_) }, "each row's length is given"
-    contract options.causal, "a row's padding is masked causally"
 {
     let [batch, s] = [
         g.extents_of(&inputs.q)[0],
@@ -780,6 +789,7 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
     if let Some(b) = &wide_bias && bias_first {
         scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(&mut g, &scores, &b, &score_extents);
     }
+<<<<<<< HEAD
     if options.causal || options.window > 0 {
         let hidden = attention_mask::<G, B, Heads, S, T>(&mut g, &first, &options, &score_extents);
         let lowest = full::<G, f32, [B, Heads, S, T]>(
@@ -789,6 +799,25 @@ pub fn decomposed_attention<affine G: Graph, E: Float, B, S, Q, K, H, P, T, D, P
         );
         scores = g.select(&hidden, &lowest, &scores);
     }
+||||||| 764a44b7780
+    if options.causal || options.window > 0 {
+        let hidden = attention_mask::<G, B, Heads, S, T>(g, &first, options, &score_extents);
+        let lowest = full::<G, f32, [B, Heads, S, T]>(
+            g,
+            options.hidden.unwrap_or(f32::NEG_INFINITY),
+            score_extents,
+        );
+        scores = g.select(&hidden, &lowest, &scores);
+    }
+=======
+    let hidden = attention_mask::<G, B, Heads, S, T>(g, &first, options, &score_extents);
+    let lowest = full::<G, f32, [B, Heads, S, T]>(
+        g,
+        options.hidden.unwrap_or(f32::NEG_INFINITY),
+        score_extents,
+    );
+    scores = g.select(&hidden, &lowest, &scores);
+>>>>>>> origin/main
     if let Some(b) = &wide_bias && !bias_first {
         scores = biased::<G, f32, [B, Heads, S, T], [BB, BH, BS, T]>(&mut g, &scores, &b, &score_extents);
     }
@@ -1699,8 +1728,7 @@ fn turned<affine G: Graph, E: Float, B, N, S, D, Half>(
 }
 
 /// Where a query at row `i` after its batch row's `first` positions may not
-/// read key `j`: past it where `causal`, and `window` or more before it where
-/// there is a window.
+/// read key `j`: past it, and `window` or more before it where there is a window.
 fn attention_mask<affine G: Graph, B, N, S, T>(
     g: &mut G,
     first: &G::Tensor<i64, [Slots]>,
@@ -1711,11 +1739,21 @@ fn attention_mask<affine G: Graph, B, N, S, T>(
     let row: G::Tensor<i64, [Slots, S, T]> = g.iota(plane, 1);
     let position = g.binary(Binary::Add, &row, &g.broadcast_in_dim(&first, plane, [0]));
     let key: G::Tensor<i64, [Slots, S, T]> = g.iota(plane, 2);
+<<<<<<< HEAD
     let mut hidden: G::Tensor<bool, [Slots, S, T]> = if options.causal {
         g.compare(Comparison::Gt, &key, &position);
     } else {
         full::<G, bool, [Slots, S, T]>(&mut g, false, plane);
     };
+||||||| 764a44b7780
+    let mut hidden: G::Tensor<bool, [Slots, S, T]> = if options.causal {
+        g.compare(Comparison::Gt, &key, &position);
+    } else {
+        full::<G, bool, [Slots, S, T]>(g, false, plane);
+    };
+=======
+    let mut hidden: G::Tensor<bool, [Slots, S, T]> = g.compare(Comparison::Gt, &key, &position);
+>>>>>>> origin/main
     if options.window > 0 {
         let behind = g.binary(Binary::Subtract, &position, &key);
         let far = g.compare(Comparison::Ge, &behind, &full::<G, i64, [Slots, S, T]>(

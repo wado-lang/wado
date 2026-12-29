@@ -90,6 +90,7 @@ test "onnxruntime's Attention under a mask" {
     agrees_on_cpu::<cases::ContribAttentionMaskCase>();
     agrees_on_cpu::<cases::ContribAttentionMaskNoneCase>();
     agrees_on_cpu::<cases::ContribAttentionMaskEachCase>();
+    agrees_on_cpu::<cases::ContribAttentionMaskEveryCase>();
     agrees_on_cpu::<cases::ContribAttentionAddedCase>();
 }
 
@@ -105,12 +106,18 @@ test "onnxruntime's Attention under the ends of its keys" {
     agrees_on_cpu::<cases::ContribAttentionEndsCase>();
     agrees_on_cpu::<cases::ContribAttentionRangeCase>();
     agrees_on_cpu::<cases::ContribAttentionRangeFillCase>();
+    agrees_on_cpu::<cases::ContribAttentionPackedEndsCase>();
 }
 
 test "onnxruntime's Attention over a cache it extends" {
     agrees_on_cpu::<cases::ContribAttentionPastCase>();
     agrees_on_cpu::<cases::ContribAttentionPresentCase>();
     agrees_on_cpu::<cases::ContribAttentionPastMaskCase>();
+}
+
+test "onnxruntime's Attention over a buffer its past and its present share" {
+    agrees_on_cpu::<cases::ContribAttentionSharedCase>();
+    agrees_on_cpu::<cases::ContribAttentionSharedPresentCase>();
 }
 
 test "MultiHeadAttention over queries, keys and values apart" {
@@ -133,6 +140,7 @@ test "MultiHeadAttention over packed and split operands" {
     agrees_on_cpu::<cases::MultiHeadAttentionPackedCase>();
     agrees_on_cpu::<cases::MultiHeadAttentionPackedKeysCase>();
     agrees_on_cpu::<cases::MultiHeadAttentionByHeadCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionByHeadBiasCase>();
 }
 
 test "MultiHeadAttention under a mask and a bias" {
@@ -146,6 +154,22 @@ test "MultiHeadAttention over a cache it extends" {
     agrees_on_cpu::<cases::MultiHeadAttentionPastCase>();
     agrees_on_cpu::<cases::MultiHeadAttentionPresentKeyCase>();
     agrees_on_cpu::<cases::MultiHeadAttentionPresentValueCase>();
+}
+
+test "MultiHeadAttention over a buffer its past and its present share" {
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedCausalCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedGivenCase>();
+}
+
+test "MultiHeadAttention over a shared buffer under a mask and a bias" {
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedMaskCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedEndsCase>();
+}
+
+test "MultiHeadAttention gives the scores of what a shared buffer holds" {
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedScoresCase>();
+    agrees_on_cpu::<cases::MultiHeadAttentionSharedScoresGivenCase>();
 }
 
 test "MultiHeadAttention gives its scores" {
@@ -184,6 +208,17 @@ test "DecoderMaskedMultiHeadAttention over a cache it extends" {
 test "DecoderMaskedMultiHeadAttention over a cross attention and a packed query" {
     agrees_on_cpu::<cases::DecoderMultiHeadCrossCase>();
     agrees_on_cpu::<cases::DecoderMultiHeadPackedCase>();
+}
+
+test "DecoderMaskedMultiHeadAttention reads each past token from the beam it came from" {
+    agrees_on_cpu::<cases::DecoderMultiHeadBeamsCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadBeamsPresentCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadBeamsMaskedCase>();
+    agrees_on_cpu::<cases::DecoderMultiHeadBeamsScoresCase>();
+}
+
+test "DecoderMaskedSelfAttention reads each past token from the beam it came from" {
+    agrees_on_cpu::<cases::DecoderSelfBeamsCase>();
 }
 
 test "GemmaRotaryEmbedding turns queries and keys in f16" {

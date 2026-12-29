@@ -106,11 +106,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(23)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
-type "functype//./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./spec_literals_null_value.wado/Value>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(25)
+type "functype//./spec_literals_null_value.wado/$cm_export__$test_0" = fn();  // TypeId(25)
 
-type "functype//./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>" = fn(ref "core:prelude//$Cell<./spec_literals_null_value.wado/Value>", i32) -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>";  // TypeId(26)
+type "functype//./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./spec_literals_null_value.wado/Value>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(26)
 
-type "functype//./spec_literals_null_value.wado/$cm_export__$test_0" = fn();  // TypeId(27)
+type "functype//./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>" = fn(ref "core:prelude//$Cell<./spec_literals_null_value.wado/Value>", i32) -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>";  // TypeId(27)
 
 type "functype//./spec_literals_null_value.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>" = fn(ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>") -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>";  // TypeId(28)
 
@@ -272,28 +272,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:./spec_literals_null_value.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(110, 105, 99, 107, 110, 97, 109, 101);
 global global:core:builtin::$shared$./spec_literals_null_value.wado//Value$0: ref "./spec_literals_null_value.wado//Value" = struct.new "./spec_literals_null_value.wado//Value" { 0 };
 
-fn "./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:prelude/string.wado/String"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
-        ref.cast "./spec_literals_null_value.wado//Value::String"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
-fn "./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 2) -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>" {
-        ref.cast "./spec_literals_null_value.wado//Value::Object"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
     let i: i32;
     let x: u8;
@@ -324,21 +302,21 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
         $licm_kids_13 = fields.kids;
         $licm_lens_47 = fields.lens;
         $licm_nkeys_48 = fields.nkeys;
-        l6: loop {
+        l2: loop {
             $cse_51 = n_17 * 31;
             lo = 0;
             if local.tee lo($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0: block -> i32 {
                 hi = builtin::array_get_value<i32>($licm_lens_47, n_17);
-                b8: block {
-                    l9: loop {
-                        break_if b8 lo >= hi;
+                b4: block {
+                    l5: loop {
+                        break_if b4 lo >= hi;
                         min_len = select i32(8 < b_end, 8, local.tee b_end(local.tee other(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_48, $cse_51 + local.tee mid((lo + hi) >> 1))).used));
                         i = 0;
                         if local.tee b_end($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
                             $licm_repr_32 = other.repr;
-                            b11: block {
-                                l12: loop {
-                                    break_if b11 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
+                            b7: block {
+                                l8: loop {
+                                    break_if b7 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
                                     if local.tee x(builtin::array_get_value<u8>(global:./spec_literals_null_value.wado::$const_obj_0, i)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_32, i)) {
                                         break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: 0;
                                     }
@@ -364,12 +342,12 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
                                         break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: 2;
                                     }
                                     i = i + 1;
-                                    continue l12;
+                                    continue l8;
                                 };
                             };
-                            b21: block {
-                                l22: loop {
-                                    break_if b21 i >= min_len;
+                            b17: block {
+                                l18: loop {
+                                    break_if b17 i >= min_len;
                                     if local.tee x(builtin::array_get_value<u8>(global:./spec_literals_null_value.wado::$const_obj_0, i)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_32, i)) {
                                         break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: 0;
                                     }
@@ -377,7 +355,7 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
                                         break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: 2;
                                     }
                                     i = i + 1;
-                                    continue l22;
+                                    continue l18;
                                 };
                             };
                             if 8 < b_end {
@@ -394,7 +372,7 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
                         } else {
                             break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0: mid;
                         }
-                        continue l9;
+                        continue l5;
                     };
                 };
                 break $inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___find_index_0__$inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String___spec_literals_null_value_wado_Value___search_node_0: -1 - lo;
@@ -406,7 +384,7 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
             }
             n_17 = builtin::array_get_value<i32>($licm_kids_13, ((n_17 * 32) - 1) - lo);
             depth = depth + 1;
-            continue l6;
+            continue l2;
         };
         unreachable;
     }) < 0) {
@@ -420,6 +398,28 @@ fn "./spec_literals_null_value.wado/$cm_export__$test_0"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:prelude/string.wado/String"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
+        ref.cast "./spec_literals_null_value.wado//Value::String"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
+}
+
+fn "./spec_literals_null_value.wado/$case_ref$./spec_literals_null_value.wado/Value$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 2) -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>" {
+        ref.cast "./spec_literals_null_value.wado//Value::Object"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./spec_literals_null_value.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,./spec_literals_null_value.wado/Value>"(v) {

@@ -56,9 +56,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./global_init_names_a_function.wado/$template_segment$./global_init_names_a_function.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
+type "functype//./global_init_names_a_function.wado/$cm_export__$test_0" = fn();  // TypeId(15)
 
-type "functype//./global_init_names_a_function.wado/$cm_export__$test_0" = fn();  // TypeId(16)
+type "functype//./global_init_names_a_function.wado/$template_segment$./global_init_names_a_function.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
 
 type "functype//./global_init_names_a_function.wado/$initialize_module" = fn();  // TypeId(17)
 
@@ -170,20 +170,6 @@ global mut global:./global_init_names_a_function.wado::FROM_COUNTDOWN: i32 = 0;
 global mut global:./global_init_names_a_function.wado::BASE: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:./global_init_names_a_function.wado::$modules_initialized: bool = 0;
 
-fn "./global_init_names_a_function.wado/$template_segment$./global_init_names_a_function.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./global_init_names_a_function.wado/$cm_export__$test_0"() {
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./global_init_names_a_function.wado::$modules_initialized);
@@ -197,6 +183,20 @@ fn "./global_init_names_a_function.wado/$cm_export__$test_0"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./global_init_names_a_function.wado/$template_segment$./global_init_names_a_function.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./global_init_names_a_function.wado/$initialize_module"() {

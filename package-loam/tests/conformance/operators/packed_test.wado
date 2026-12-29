@@ -26,3 +26,21 @@ test "VarlenCausalConvWithState hands on each sequence's last samples" {
     agrees_on_cpu::<cases::VarlenCausalConvStateCase>();
     agrees_on_cpu::<cases::VarlenCausalConvStateDilatedCase>();
 }
+
+test "VarlenCausalConvWithState captures the samples a request asks for" {
+    agrees_on_cpu::<cases::VarlenCausalConvCaptureCase>();
+}
+
+test "VarlenCausalConvWithState moves its kernel by token" {
+    agrees_on_cpu::<cases::VarlenCausalConvMovingCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvMovingSharedCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvMovingHalfCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvMovingTurnedCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvMovingScaledCase>();
+}
+
+test "VarlenCausalConvWithState keeps its channels among those of other convolutions" {
+    agrees_on_cpu::<cases::VarlenCausalConvSharedStateCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvSharedCaptureCase>();
+    agrees_on_cpu::<cases::VarlenCausalConvSharedOutputCase>();
+}

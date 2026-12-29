@@ -75,6 +75,7 @@ pub mod optimize;
 pub mod package;
 pub mod parallel;
 pub mod param_resolution;
+pub mod param_roles;
 pub mod parser;
 pub mod path;
 pub mod pgo;
@@ -111,6 +112,7 @@ use crate::defs::DefId;
 use crate::elaborator::liveness::{LivenessScope, PackageScope};
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
+use crate::param_roles::ParamRoles;
 use crate::resolve::Shadowed;
 use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
@@ -2622,6 +2624,7 @@ fn build_after_load<H: CompilerHost>(
         .map(|func| func.borrow().module_source.clone())
         .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
         .collect();
+    let param_roles = ParamRoles::of(&flat);
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
@@ -2663,8 +2666,14 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 9a: Erase Newtypes and Flags ===
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
+<<<<<<< HEAD
     flat.erase_newtypes_and_flags();
     lend_order::order_lends(&mut flat);
+||||||| 764a44b7780
+    flat.erase_newtypes_and_flags();
+=======
+    flat.erase_newtypes_and_flags(param_roles);
+>>>>>>> origin/main
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
@@ -2679,11 +2688,11 @@ fn build_after_load<H: CompilerHost>(
     }
     flat.erase_cells();
 
-    // === Phase 9b: Reflect bridges of monomorphized structs ===
-    // A generic type's value bridges are keyed by its concrete member types,
-    // so they follow monomorphize. It must follow erasure
-    // too, since lowering names the call from the erased mangle.
-    synthesis::reflect_bridge::synthesize_monomorphized_reflect_bridges(&mut flat);
+    // === Phase 9b: Reflect bridges ===
+    // A type's value bridges are named after it and its member types, and
+    // lowering spells the call to one from the erased types, so they are minted
+    // once erasure has run.
+    synthesis::reflect_bridge::synthesize_reflect_bridges(&mut flat);
     synthesis::widen::expand_widenings(&mut flat);
     #[cfg(debug_assertions)]
     link::assert_no_stub_shadowing(&flat.functions, "reflect bridges");

@@ -353,14 +353,13 @@ impl Dfa {
                     stack.push(first);
                     stack.push(entered);
                 },
-                Save(slot) => {
-                    let opened = if forward && slot >= self.program.captures { 1 } else { 0 };
-                    stack.push(pc + 1);
-                    stack.push(entered + opened);
-                },
-                Clear(_) => {
+                Save(_) | Clear(_) => {
                     stack.push(pc + 1);
                     stack.push(entered);
+                },
+                _::Enter => {
+                    stack.push(pc + 1);
+                    stack.push(entered + 1);
                 },
                 Assert(look) => {
                     if look == start_look {
@@ -376,10 +375,7 @@ impl Dfa {
                         out.push(entered);
                     }
                 },
-                Progress(_) => {
-                    // The thread entered this iteration at this position
-                    // exactly when it entered any here: one entered here and
-                    // not left is the innermost around the thread.
+                _::Progress => {
                     if entered == 0 {
                         stack.push(pc + 1);
                         stack.push(entered);

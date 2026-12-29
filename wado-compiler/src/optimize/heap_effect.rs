@@ -1174,7 +1174,7 @@ impl HeapEffects<'_> {
                 id.owner, variant,
                 "a payload names its variant's parameters"
             );
-            args.get(id.index as usize).copied()
+            args.get(id.index as usize).map(|&arg| tt.erased_type(arg))
         };
         match tt.get(payload) {
             ResolvedType::TypeParam { .. } => arg_of(payload),

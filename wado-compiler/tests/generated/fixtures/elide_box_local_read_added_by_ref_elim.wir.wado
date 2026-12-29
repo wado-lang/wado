@@ -56,11 +56,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_read_added_by_ref_elim.wado/Vec3$Array<i32>" = fn(ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3", i32) -> ref Array<i32>;  // TypeId(15)
+type "functype//./elide_box_local_read_added_by_ref_elim.wado/$cm_export__$test_0_the_alias_s_read_keeps_the_binding" = fn();  // TypeId(15)
 
-type "functype//./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_read_added_by_ref_elim.wado/S$./elide_box_local_read_added_by_ref_elim.wado/Vec3" = fn(ref "./elide_box_local_read_added_by_ref_elim.wado//S", i32) -> ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3";  // TypeId(16)
+type "functype//./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_read_added_by_ref_elim.wado/Vec3$Array<i32>" = fn(ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3", i32) -> ref Array<i32>;  // TypeId(16)
 
-type "functype//./elide_box_local_read_added_by_ref_elim.wado/$cm_export__$test_0_the_alias_s_read_keeps_the_binding" = fn();  // TypeId(17)
+type "functype//./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_read_added_by_ref_elim.wado/S$./elide_box_local_read_added_by_ref_elim.wado/Vec3" = fn(ref "./elide_box_local_read_added_by_ref_elim.wado//S", i32) -> ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3";  // TypeId(17)
 
 type "functype//./elide_box_local_read_added_by_ref_elim.wado/moved_into_a_literal$sroa[s.buf]" = fn(ref Array<i32>, i32) -> i32;  // TypeId(18)
 
@@ -183,6 +183,21 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+fn "./elide_box_local_read_added_by_ref_elim.wado/$cm_export__$test_0_the_alias_s_read_keeps_the_binding"() {
+    let $sroa_s_buf_4: ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3";
+    let $v_1: i32;
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    if @unlikely(local.tee $v_1("./elide_box_local_read_added_by_ref_elim.wado/moved_into_a_literal$sroa[s.buf]"(local.tee $sroa_s_buf_4(struct.new "./elide_box_local_read_added_by_ref_elim.wado//Vec3" { repr: builtin::array_new<i32>(3), used: black_box(3) }).repr, $sroa_s_buf_4.used)) != 3) {
+        cold_path;
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_the_alias_s_read_keeps_the_binding at ./elide_box_local_read_added_by_ref_elim.wado:47
+condition: moved_into_a_literal(&s) == 3
+s: "), used: 159 }, "core:rt/core:rt/inspect_slot<./elide_box_local_read_added_by_ref_elim.wado/S>"(struct.new "./elide_box_local_read_added_by_ref_elim.wado//S" { buf: $sroa_s_buf_4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+moved_into_a_literal(&s): "), used: 27 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+        unreachable;
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_read_added_by_ref_elim.wado/Vec3$Array<i32>"(v, index) {
     return (if @likely(index == 0) -> ref Array<i32> {
         v.repr;
@@ -197,21 +212,6 @@ fn "./elide_box_local_read_added_by_ref_elim.wado/$field_ref$./elide_box_local_r
     } else {
         unreachable;
     });
-}
-
-fn "./elide_box_local_read_added_by_ref_elim.wado/$cm_export__$test_0_the_alias_s_read_keeps_the_binding"() {
-    let $sroa_s_buf_4: ref "./elide_box_local_read_added_by_ref_elim.wado//Vec3";
-    let $v_1: i32;
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee $v_1("./elide_box_local_read_added_by_ref_elim.wado/moved_into_a_literal$sroa[s.buf]"(local.tee $sroa_s_buf_4(struct.new "./elide_box_local_read_added_by_ref_elim.wado//Vec3" { repr: builtin::array_new<i32>(3), used: black_box(3) }).repr, $sroa_s_buf_4.used)) != 3) {
-        cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_the_alias_s_read_keeps_the_binding at ./elide_box_local_read_added_by_ref_elim.wado:47
-condition: moved_into_a_literal(&s) == 3
-s: "), used: 159 }, "core:rt/core:rt/inspect_slot<./elide_box_local_read_added_by_ref_elim.wado/S>"(struct.new "./elide_box_local_read_added_by_ref_elim.wado//S" { buf: $sroa_s_buf_4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-moved_into_a_literal(&s): "), used: 27 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
-        unreachable;
-    }
-    "wasi/task-return"(0);
 }
 
 fn "./elide_box_local_read_added_by_ref_elim.wado/moved_into_a_literal$sroa[s.buf]"($mv$s$repr, $mv$s$used) {

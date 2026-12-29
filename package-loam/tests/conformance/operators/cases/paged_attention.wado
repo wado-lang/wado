@@ -709,6 +709,130 @@ impl OperatorCase for PagedAttentionInt8PresentValueCase {
     }
 }
 
+use PagedAttentionInt4Graph from "../PagedAttentionInt4.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt4Case {
+}
+
+impl OperatorCase for PagedAttentionInt4Case {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt4.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt4Graph::Model::new(PagedAttentionInt4Graph::Params::embedded(backend));
+        return Computed::floats(PagedAttentionInt4Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt4Graph::Params::embedded(cpu);
+        let output = PagedAttentionInt4Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionInt4PresentKeyGraph from "../PagedAttentionInt4PresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt4PresentKeyCase {
+}
+
+impl OperatorCase for PagedAttentionInt4PresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt4PresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt4PresentKeyGraph::Model::new(
+            PagedAttentionInt4PresentKeyGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionInt4PresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt4PresentKeyGraph::Params::embedded(cpu);
+        let output = PagedAttentionInt4PresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use PagedAttentionInt4PresentValueGraph from "../PagedAttentionInt4PresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct PagedAttentionInt4PresentValueCase {
+}
+
+impl OperatorCase for PagedAttentionInt4PresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../PagedAttentionInt4PresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = PagedAttentionInt4PresentValueGraph::Model::new(
+            PagedAttentionInt4PresentValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(PagedAttentionInt4PresentValueGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = PagedAttentionInt4PresentValueGraph::Params::embedded(cpu);
+        let output = PagedAttentionInt4PresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use PagedAttentionLatentGraph from "../PagedAttentionLatent.onnx"
     with {
         type: "onnx",

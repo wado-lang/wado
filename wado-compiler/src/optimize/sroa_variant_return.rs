@@ -3048,7 +3048,6 @@ fn bind_payload_before(
             Operand::Expr(body.exprs.push(ExprNode {
                 kind: ExprKind::StructLiteral {
                     struct_type: cell,
-                    struct_name: name::CELL_STRUCT.to_string(),
                     fields: vec![ArenaStructField {
                         name: name::CELL_FIELD.to_string(),
                         value: Operand::Expr(read),

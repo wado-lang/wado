@@ -55,9 +55,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./local_item_struct_field_access_through_generic.wado/$field_ref$./local_item_struct_field_access_through_generic.wado/Point@37$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(15)
+type "functype//./local_item_struct_field_access_through_generic.wado/$cm_export__$test_0_field_access_on_a_local_struct_reached_through_a_generic_instantiation" = fn();  // TypeId(15)
 
-type "functype//./local_item_struct_field_access_through_generic.wado/$cm_export__$test_0_field_access_on_a_local_struct_reached_through_a_generic_instantiation" = fn();  // TypeId(16)
+type "functype//./local_item_struct_field_access_through_generic.wado/$field_ref$./local_item_struct_field_access_through_generic.wado/Point@37$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(16)
 
 type "functype//./local_item_struct_field_access_through_generic.wado/$test_0_field_access_on_a_local_struct_reached_through_a_generic_instantiation$cold0" = fn(ref null "./local_item_struct_field_access_through_generic.wado//Point@37");  // TypeId(17)
 
@@ -177,16 +177,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:builtin::$shared$./local_item_struct_field_access_through_generic.wado//Point@37$0: ref "./local_item_struct_field_access_through_generic.wado//Point@37" = struct.new "./local_item_struct_field_access_through_generic.wado//Point@37" { x: 1, y: 2 };
 global global:core:builtin::$shared$./local_item_struct_field_access_through_generic.wado//Point@37$1: ref "./local_item_struct_field_access_through_generic.wado//Point@37" = struct.new "./local_item_struct_field_access_through_generic.wado//Point@37" { x: 3, y: 4 };
 
-fn "./local_item_struct_field_access_through_generic.wado/$field_ref$./local_item_struct_field_access_through_generic.wado/Point@37$i32"($mv$v$x, $mv$v$y, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./local_item_struct_field_access_through_generic.wado/$cm_export__$test_0_field_access_on_a_local_struct_reached_through_a_generic_instantiation"() {
     let wrapped: ref null "./local_item_struct_field_access_through_generic.wado//Point@37";
     let p_1: ref "./local_item_struct_field_access_through_generic.wado//Point@37";
@@ -200,9 +190,9 @@ fn "./local_item_struct_field_access_through_generic.wado/$cm_export__$test_0_fi
     $sroa_values_repr_22 = array.new_fixed<ref "./local_item_struct_field_access_through_generic.wado//Point@37">(global:core:builtin::$shared$./local_item_struct_field_access_through_generic.wado//Point@37$1);
     if @unlikely((if ref.is_null(local.tee wrapped($inline___local_item_struct_field_access_through_generic_wado_first___local_item_struct_field_access_through_generic_wado_Point_37__specialized0_lend_0: block -> ref null "./local_item_struct_field_access_through_generic.wado//Point@37" {
         $sroa_$iter_0_index_11 = 0;
-        b5: block {
+        b3: block {
             loop {
-                break_if b5 $sroa_$iter_0_index_11 >= 1;
+                break_if b3 $sroa_$iter_0_index_11 >= 1;
                 break $inline___local_item_struct_field_access_through_generic_wado_first___local_item_struct_field_access_through_generic_wado_Point_37__specialized0_lend_0: builtin::array_get_value<ref "./local_item_struct_field_access_through_generic.wado//Point@37">($sroa_values_repr_22, $sroa_$iter_0_index_11);
             };
         };
@@ -217,6 +207,16 @@ fn "./local_item_struct_field_access_through_generic.wado/$cm_export__$test_0_fi
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./local_item_struct_field_access_through_generic.wado/$field_ref$./local_item_struct_field_access_through_generic.wado/Point@37$i32"($mv$v$x, $mv$v$y, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./local_item_struct_field_access_through_generic.wado/$test_0_field_access_on_a_local_struct_reached_through_a_generic_instantiation$cold0"(listed) {

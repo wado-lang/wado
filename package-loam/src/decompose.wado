@@ -66,6 +66,7 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
+use { expert_widths } from "./function/expert_weight.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
 use { holder_op } from "./holder_ops.wado";
@@ -733,8 +734,15 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {
         return Result::Err(refusal(&node, `${heads} heads do not share ${kv_heads} key heads evenly`));
     }
+<<<<<<< HEAD
     let causal = int_attr(&node, "causal")? != 0;
     let window = int_attr(&node, "local_window_size")?;
+||||||| 764a44b7780
+    let causal = int_attr(node, "causal")? != 0;
+    let window = int_attr(node, "local_window_size")?;
+=======
+    let window = int_attr(node, "local_window_size")?;
+>>>>>>> origin/main
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(&node, `local_window_size ${window} is no window`));
     }
@@ -745,17 +753,25 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
         scale: attr_read(&node, node.asked_scale())?,
         softcap: float_attr(&node, "softcap")?,
         window: i32::max(window as i32, -1),
-        causal,
     };
     return Result::Ok([options, operands]);
 }
 
 /// A quantized operator's `bits` and `block_size`, which onnxruntime defines
-/// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
-/// bits `expert_weight_bits`.
+/// for 2, 4 or 8 bits in blocks of a power of two from 16. The products of a
+/// `QMoE` that `is_past_experts` leaves to its kernel share their bits.
 fn quantization(node: &Node) -> Result<Quantization, InferError> {
+<<<<<<< HEAD
     let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
     let bits = int_attr(&node, named)?;
+||||||| 764a44b7780
+    let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
+    let bits = int_attr(node, named)?;
+=======
+    let is_mixture = node.op == OnnxOp::ComMicrosoftQMoE;
+    let named = if is_mixture { "expert_weight_bits" } else { "bits" };
+    let bits = if is_mixture { attr_read(node, expert_widths(node))?[0] } else { int_attr(node, named)? };
+>>>>>>> origin/main
     if !(bits == 2 || bits == 4 || bits == 8) {
         return Result::Err(attribute_error(&node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }
@@ -808,11 +824,9 @@ fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
     return Result::Ok(q);
 }
 
-/// A `QMoE`'s options, refusing an attribute that asks for what the
-/// decomposition does not compute: anything but integer weights in blocks
-/// through an interleaved SwiGLU, routed by an unscaled softmax, the one form
-/// onnxruntime's CPU kernel runs.
+/// A `QMoE`'s options, of the form `is_past_core` leaves to the kernel.
 fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
+<<<<<<< HEAD
     for let [attr, wanted] of [
         ["activation_type", "swiglu"],
         ["quant_type", "int"],
@@ -847,6 +861,44 @@ fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
         }
     }
     let k = int_attr(&node, "k")?;
+||||||| 764a44b7780
+    for let [attr, wanted] of [
+        ["activation_type", "swiglu"],
+        ["quant_type", "int"],
+        ["routing_type", "softmax"],
+    ] as List<[String, String]> {
+        let given = string_attr(node, attr)?;
+        if given != wanted {
+            return Result::Err(refusal(node, `${attr} ${given} is not supported`));
+        }
+    }
+    for let [attr, wanted] of [
+        ["swiglu_fusion", 1],
+        ["use_sparse_mixer", 0],
+        ["swiglu_limit_after_activation", 0],
+    ] as List<[String, i64]> {
+        if int_attr(node, attr)? != wanted {
+            return Result::Err(refusal(node, `${attr} is not ${wanted}, which alone is supported`));
+        }
+    }
+    let scaling = float_attr(node, "routed_scaling_factor")?;
+    if scaling != 1.0 {
+        return Result::Err(refusal(node, `routed_scaling_factor ${scaling} is not supported`));
+    }
+    if int_attr(node, "weights_prepacked")? == 1 {
+        return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
+    }
+    // Each projection's bits are expert_weight_bits where it names none.
+    let bits = quantization(node)?.bits as i64;
+    for let attr of ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"] {
+        if let Some(a) = node.attr(attr) && attr_read(node, a.int())? != bits {
+            return Result::Err(refusal(node, `${attr} differs from expert_weight_bits, which is not supported`));
+        }
+    }
+    let k = int_attr(node, "k")?;
+=======
+    let k = int_attr(node, "k")?;
+>>>>>>> origin/main
     if !(1 <= k <= i32::MAX as i64) {
         return Result::Err(attribute_error(&node, "k", `is ${k}, and a token picks at least one expert`));
     }
@@ -960,10 +1012,18 @@ fn int_attr(node: &Node, name: String) -> Result<i64, InferError> {
     return attr_read(&node, node.int_attr(name));
 }
 
+<<<<<<< HEAD
 fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
     return attr_read(&node, node.string_attr(name));
 }
 
+||||||| 764a44b7780
+fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
+    return attr_read(node, node.string_attr(name));
+}
+
+=======
+>>>>>>> origin/main
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
 /// is a single axis only where `axis` is the last.
 internal fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<SoftmaxLane, InferError> {

@@ -21,6 +21,7 @@ internal variant Inst {
     /// Both targets, the first preferred.
     Split([i32, i32]),
     Jump(i32),
+    /// Leaves the position in this slot, one end of a group.
     Save(i32),
     /// Unset the capture slots `[from, to)`, as each iteration of a quantified
     /// atom does (RepeatMatcher, step 4).
@@ -30,9 +31,16 @@ internal variant Inst {
     /// is not negative is the slot it leaves its position in, for the groups
     /// it holds to be read there once the match is known.
     Lookaround([i32, i32]),
-    /// Passes only past the position slot `k` holds: an optional iteration
-    /// that matched empty fails (RepeatMatcher, step 2.b).
-    Progress(i32),
+    /// Enters an optional iteration whose body can match empty, which the
+    /// `Progress` after that body leaves.
+    Enter,
+    /// Passes only a thread that consumed something since the `Enter` of its
+    /// iteration: an optional iteration that matched empty fails
+    /// (RepeatMatcher, step 2.b). A thread counts the iterations it entered at
+    /// its position. Each is one it cannot leave there, so they are the
+    /// innermost around it, and it entered this one there exactly when it
+    /// entered any.
+    Progress,
     /// What an empty set compiles to: no thread passes.
     Fail,
     Match,
@@ -50,18 +58,15 @@ impl Inst {
             Jump(target) => to.push(target),
             _::Fail | _::Match => {
             },
-            Byte(_) | Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to.push(pc + 1),
+            Byte(_) | Save(_) | Clear(_) | Assert(_) | Lookaround(_) | _::Enter | _::Progress => to.push(pc + 1),
         }
     }
 }
 
 internal struct Program {
     internal insts: List<Inst>,
-    /// Two per group, group 0 being the whole match, then one per
-    /// `Progress`.
+    /// Two per group, group 0 being the whole match.
     internal slots: i32,
-    /// How many of `slots` are the groups'.
-    internal captures: i32,
     /// Where each instruction's states start, then how many there are. A
     /// thread's state at an instruction is how many of the optional iterations
     /// around it it entered at the current position: past a `Progress`,
@@ -152,14 +157,12 @@ internal fn compile(
     flags: Flag = Flag::none(),
     used: i32 = 0,
 ) -> Result<Program, PatternError> {
-    let captures = 2 * (groups + 1);
     let mut c = Compiler {
         insts: [],
         depths: [],
         state_base: [0],
         depth: 0,
         flags,
-        slots: captures,
         direction,
         used,
     };
@@ -174,8 +177,7 @@ internal fn compile(
     collect_marked(&node, &mut marked);
     return Ok(Program {
         insts: c.insts,
-        slots: c.slots,
-        captures,
+        slots: 2 * (groups + 1),
         state_base: c.state_base,
         shortest,
         longest,
@@ -288,7 +290,7 @@ fn match_lens(insts: &List<Inst>) -> [i32, i32] {
                     i32::max(a.1, b.1),
                 ];
             },
-            Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to_match[pc + 1],
+            Save(_) | Clear(_) | Assert(_) | Lookaround(_) | _::Enter | _::Progress => to_match[pc + 1],
         };
     }
     return to_match[0];
@@ -302,7 +304,6 @@ struct Compiler {
     state_base: List<i32>,
     depth: i32,
     flags: Flag,
-    slots: i32,
     direction: Direction,
     /// How many states the pattern's programs before this one hold.
     used: i32,
@@ -526,9 +527,19 @@ impl Compiler {
     }
 
     fn repeat(&mut self, body: &Node, min: u32, max: Option<u32>, greedy: bool) -> Result<(), PatternError> {
+<<<<<<< HEAD
         self.copies(min, |c| c.iteration(&body))?;
         let progress: Option<i32> = if can_match_empty(&body) { Some(self.slot()) } else { null };
         let optional = |c: &mut Compiler| c.optional_iteration(&body, progress);
+||||||| 764a44b7780
+        self.copies(min, |c| c.iteration(body))?;
+        let progress: Option<i32> = if can_match_empty(body) { Some(self.slot()) } else { null };
+        let optional = |c: &mut Compiler| c.optional_iteration(body, progress);
+=======
+        self.copies(min, |c| c.iteration(body))?;
+        let guarded = can_match_empty(body);
+        let optional = |c: &mut Compiler| c.optional_iteration(body, guarded);
+>>>>>>> origin/main
         let Some(max) = max else {
             // body*: L: split(body, end); body; jump L
             let top = self.pc();
@@ -550,16 +561,37 @@ impl Compiler {
     }
 
     /// An iteration a quantifier may skip, led by the split that skips it.
-    /// One whose body can match empty must consume something.
-    fn optional_iteration(&mut self, body: &Node, progress: Option<i32>) -> Result<(), PatternError> {
+    /// One that is `guarded`, as its body can match empty, must consume
+    /// something.
+    fn optional_iteration(&mut self, body: &Node, guarded: bool) -> Result<(), PatternError> {
         self.push(Inst::Split([0, 0]))?;
+<<<<<<< HEAD
         let Some(k) = progress else {
             return self.iteration(&body);
         };
         self.push(Inst::Save(k))?;
+||||||| 764a44b7780
+        let Some(k) = progress else {
+            return self.iteration(body);
+        };
+        self.push(Inst::Save(k))?;
+=======
+        if !guarded {
+            return self.iteration(body);
+        }
+        self.push(Inst::Enter)?;
+>>>>>>> origin/main
         self.depth += 1;
+<<<<<<< HEAD
         self.iteration(&body)?;
         self.push(Inst::Progress(k))?;
+||||||| 764a44b7780
+        self.iteration(body)?;
+        self.push(Inst::Progress(k))?;
+=======
+        self.iteration(body)?;
+        self.push(Inst::Progress)?;
+>>>>>>> origin/main
         self.depth -= 1;
         return Ok(());
     }
@@ -584,11 +616,6 @@ impl Compiler {
             }
         }
         return Ok(to - from);
-    }
-
-    fn slot(&mut self) -> i32 {
-        self.slots += 1;
-        return self.slots - 1;
     }
 
     /// A choice among `set`'s UTF-8 sequences, lowest first.

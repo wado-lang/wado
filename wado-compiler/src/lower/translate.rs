@@ -864,6 +864,7 @@ impl Translator<'_> {
         let fctx = FunctionTranslator::for_top_level(self);
         NirStruct {
             def: s.def,
+            type_args: s.type_args.clone(),
             name: s.name.clone(),
             module_source: s.module_source.clone(),
             visibility: s.visibility,
@@ -1173,7 +1174,6 @@ impl FunctionTranslator<'_, '_> {
         self.alloc_expr(
             ExprKind::StructLiteral {
                 struct_type: cell,
-                struct_name: name::CELL_STRUCT.to_string(),
                 fields: vec![ArenaStructField {
                     name: name::CELL_FIELD.to_string(),
                     value,
@@ -2339,7 +2339,6 @@ impl FunctionTranslator<'_, '_> {
             let nir_struct = self.alloc_expr(
                 ExprKind::StructLiteral {
                     struct_type: functor.struct_type_id,
-                    struct_name: functor.struct_name.clone(),
                     fields: self.build_arena_capture_fields(captures, expr.span),
                 },
                 functor.ref_type_id,
@@ -2603,11 +2602,10 @@ impl FunctionTranslator<'_, '_> {
             },
             TirExprKind::StructLiteral {
                 struct_type,
-                struct_name,
+                struct_name: _,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,
-                struct_name: struct_name.clone(),
                 fields: fields
                     .iter()
                     .map(|f| self.convert_struct_field(f))
@@ -3098,11 +3096,6 @@ impl FunctionTranslator<'_, '_> {
         );
         let kind = ExprKind::StructLiteral {
             struct_type: seq_type_id,
-            struct_name: self
-                .base
-                .type_table
-                .borrow()
-                .struct_type_mangled_name(seq_type_id),
             fields: vec![
                 ArenaStructField {
                     name: SeqField::Backing.field_name().to_string(),
@@ -3504,9 +3497,9 @@ pub(super) fn convert_function_ref(func: &FunctionRef) -> nir::FunctionRef {
 
 fn convert_function_kind(kind: &tir::FunctionKind) -> nir::FunctionKind {
     match kind {
-        tir::FunctionKind::Regular | tir::FunctionKind::UncheckedTwin { .. } => {
-            nir::FunctionKind::Regular
-        }
+        tir::FunctionKind::Regular
+        | tir::FunctionKind::UncheckedTwin { .. }
+        | tir::FunctionKind::Dispatcher { .. } => nir::FunctionKind::Regular,
         tir::FunctionKind::ValueCopy { type_id } => {
             nir::FunctionKind::ValueCopy { type_id: *type_id }
         }

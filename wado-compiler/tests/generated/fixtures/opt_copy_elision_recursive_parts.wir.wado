@@ -37,9 +37,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$core:prelude/list.wado/List<./opt_copy_elision_recursive_parts.wado/Tree>" = fn(ref "./opt_copy_elision_recursive_parts.wado//Tree", i32) -> ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>";  // TypeId(12)
+type "functype//./opt_copy_elision_recursive_parts.wado/$cm_export__$test_0_the_parts_read_as_their_sources" = fn();  // TypeId(12)
 
-type "functype//./opt_copy_elision_recursive_parts.wado/$cm_export__$test_0_the_parts_read_as_their_sources" = fn();  // TypeId(13)
+type "functype//./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$core:prelude/list.wado/List<./opt_copy_elision_recursive_parts.wado/Tree>" = fn(ref "./opt_copy_elision_recursive_parts.wado//Tree", i32) -> ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>";  // TypeId(13)
 
 type "functype//./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$i32$sroa[v.label]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(14)
 
@@ -141,14 +141,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:./opt_copy_elision_recursive_parts.wado::$const_obj_0: ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" = struct.new "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" { repr: array.new_fixed<ref "./opt_copy_elision_recursive_parts.wado//Tree">(), used: 0 };
 global global:./opt_copy_elision_recursive_parts.wado::$const_obj_1: ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" = struct.new "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" { repr: array.new_fixed<ref "./opt_copy_elision_recursive_parts.wado//Tree">(struct.new "./opt_copy_elision_recursive_parts.wado//Tree" { label: 3, kids: struct.new "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" { repr: array.new_fixed<ref "./opt_copy_elision_recursive_parts.wado//Tree">(), used: 0 } }), used: 1 };
 
-fn "./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$core:prelude/list.wado/List<./opt_copy_elision_recursive_parts.wado/Tree>"(v, index) {
-    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" {
-        v.kids;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_copy_elision_recursive_parts.wado/$cm_export__$test_0_the_parts_read_as_their_sources"() {
     let $v_1: i32;
     let $v_2: i32;
@@ -164,6 +156,14 @@ suffix_size(&src, builtin::black_box(1)): "), used: 43 }), "core:rt/core:rt/insp
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$core:prelude/list.wado/List<./opt_copy_elision_recursive_parts.wado/Tree>"(v, index) {
+    return (if @likely(index == 1) -> ref "core:prelude/list.wado//List<./opt_copy_elision_recursive_parts.wado/Tree>" {
+        v.kids;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_copy_elision_recursive_parts.wado/$field_ref$./opt_copy_elision_recursive_parts.wado/Tree$i32$sroa[v.label]"(v, index) {

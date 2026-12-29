@@ -324,6 +324,83 @@ impl OperatorCase for SkipLayerNormShiftedCase {
     }
 }
 
+use SkipLayerNormMeanGraph from "../SkipLayerNormMean.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormMeanCase {
+}
+
+impl OperatorCase for SkipLayerNormMeanCase {
+    fn oracle() -> String {
+        return #include_str("../SkipLayerNormMean.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormMeanGraph::Model::new(SkipLayerNormMeanGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormMeanGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormMeanGraph::Params::embedded(cpu);
+        let output = SkipLayerNormMeanGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormInverseGraph from "../SkipLayerNormInverse.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormInverseCase {
+}
+
+impl OperatorCase for SkipLayerNormInverseCase {
+    fn oracle() -> String {
+        return #include_str("../SkipLayerNormInverse.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormInverseGraph::Model::new(SkipLayerNormInverseGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormInverseGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormInverseGraph::Params::embedded(cpu);
+        let output = SkipLayerNormInverseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use SkipLayerNormSumGraph from "../SkipLayerNormSum.onnx"
     with {
         type: "onnx",

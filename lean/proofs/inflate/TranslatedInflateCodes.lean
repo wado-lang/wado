@@ -152,10 +152,10 @@ def outAt (o : Output) (n : Nat) : Output := { o with len := Int32.ofNat n }
 
 @[simp] theorem outAt_len (o : Output) (n : Nat) : (outAt o n).len = Int32.ofNat n := rfl
 
-/-- What an error leaves for the drops after it: the state's table and the
-output `o` as they were. -/
+/-- What an error leaves: the state as it was but for its input position and
+bit buffer, and the output `o` as it was. -/
 def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
-  x.1.codes = st.codes ∧ x.1.«$moved» = st.«$moved» ∧ x.2 = o
+  x.1 = { st with next := x.1.next, hold := x.1.hold, bits := x.1.bits } ∧ x.2 = o
 
 /-- What `inflate_symbol` leaves, by what the spec's `symbol` does, on the
 piece from byte `a`. -/
@@ -170,7 +170,8 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o :
       Outs P cap s out Fr mem)
   | .ok true ⟨pos', out'⟩, r, mem => out' = out ∧ ∃ b', FitsIn data a pos' b' ∧ 8 * a ≤ pos' + b' ∧ b' < 8 ∧
       r = (.Ok true, seekIn st data a pos' b', outAt o (s + out.size)) ∧ Outs P cap s out Fr mem
-  | .error _ _, r, mem => ∃ e, r.1 = .Err e ∧ Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
+  | .error e0 _, r, mem => ∃ e, r.1 = .Err e ∧ (e0 = .truncated → e = .TruncatedDeflateData) ∧
+      Kept st (outAt o (s + out.size)) r.2 ∧ Outs P cap s out Fr mem
 
 @[simp] theorem seekIn_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).lencode_off = st.lencode_off := rfl
@@ -233,7 +234,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
     refine Reaches.of_returns (Returns.pure _ _ _) (fun _ h => h) ?_
     intro mem hm
     rw [symbol_dec_err _ _ _ _ _ e hd]
-    exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+    exact ⟨_, rfl, fun _ => rfl, ⟨rfl, rfl⟩, hm⟩
   | ok v st1 =>
     obtain ⟨hv, hL1, hL15, rfl, -, hin⟩ := Zlib.Canonical.decode_sound _ data pos out v st1 hd
     rw [hd] at hdy
@@ -269,7 +270,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       · refine Reaches.bind_returns (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
           (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
         refine Reaches.of_returns (Returns.pure _ _ _) (fun _ h => h) fun mem hm =>
-          ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
+          ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl⟩, hm⟩⟩
         simp only [ByteArray.size_push] at h; omega
     by_cases hend : v = 256
     · subst hend
@@ -290,7 +291,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
         show (Int32.ofNat 204 == Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 32 != Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, Bool.false_eq_true, ↓reduceIte] <;>
-      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, nofun, ⟨rfl, rfl⟩, hm⟩
     -- A length: its extra bits, then a distance.
     rw [symbol_len lt.huff dt.huff ⟨data, w⟩ _ _ v hd (by omega) (by omega)]
     obtain ⟨hlx, hlb, he5, hlen258, hhigh⟩ := len_rows (v - 257) (by omega)
@@ -323,7 +324,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
         simp only [hh, ↓reduceIte] at hvr
         refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
         simp only [hvr, Dec.bind_run]
-        exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+        exact ⟨_, rfl, nofun, ⟨rfl, rfl⟩, hm⟩
       have hok : (if decide (row.low + x = 258) = true then decide (row.extra = 5) else false) = false := by
         by_cases h258 : row.low + x = 258
         · simp only [h258, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -342,13 +343,13 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
       rw [Dec.bind_run]
       refine Reaches.bind_returns hdy (fun _ h => h) ?_
       cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
-      | error e _ =>
-        rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
+      | error e st1 =>
+        rcases hrno e st1 hdd with ⟨-, h1⟩ | ⟨rfl, h1⟩ <;> obtain ⟨r1, r2⟩ := rd <;>
           dsimp only at h1 hrs <;> subst h1 hrs
-        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, fun _ => rfl, ⟨rfl, rfl⟩, hm⟩
         · simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
             show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-          exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+          exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, nofun, ⟨rfl, rfl⟩, hm⟩
       | ok d st2 =>
         obtain ⟨hdv, hD1, hD15, rfl, -, hdin⟩ := Zlib.Canonical.decode_sound _ data _ out d st2 hdd
         rw [hrok d _ hdd]
@@ -399,7 +400,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
                 (by omega) hfar
               rw [hcb]
               refine Reaches.bind_returns hy (fun _ h => h) ?_
-              exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+              exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, nofun, ⟨rfl, rfl⟩, hm⟩
             have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
               (by omega) (by omega)
             rw [hcb]
@@ -408,7 +409,7 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
                 out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
                 (fun _ h => h) ?_
               refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm =>
-                ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
+                ⟨fun h => ?_, fun _ => ⟨rfl, ⟨rfl, rfl⟩, hm⟩⟩
               simp only [copied_size] at h; omega
             obtain ⟨-, hr⟩ := copy_match_runs (outAt o (s + out.size)) P cap s mx (row.low + x) (drow.low + x2) F out Fr
               data w (pos + L + row.extra + L2 + drow.extra) oc.hFr oc.hpo oc.hs rfl oc.hm oc.hwin (by omega)
@@ -420,16 +421,16 @@ theorem symbol_reaches {st : TranslatedInflateBits.State} {input : Input} {data 
             · simp only [copied_size, ← Nat.add_assoc]; rfl
             · simp only [copied_size] at h; omega
           · simp only [ht2, ↓reduceIte, show data.size * 8 < pos + L + row.extra + L2 + drow.extra by omega]
-            exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+            exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, rfl, fun _ => rfl, ⟨rfl, rfl⟩, hm⟩
         · have hop : (symEnt 2 d).1 = 64 := by
             rcases show d = 30 ∨ d = 31 by omega with rfl | rfl <;> decide +kernel
           simp only [hop, show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
           refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
           simp only [hd30, ↓reduceIte]
-          exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+          exact ⟨_, rfl, nofun, ⟨rfl, rfl⟩, hm⟩
     · simp only [ht, ↓reduceIte, show data.size * 8 < pos + L + row.extra by omega] at hvr ⊢
       refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
       simp only [hvr, Dec.bind_run]
-      exact ⟨_, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
+      exact ⟨_, rfl, fun _ => rfl, ⟨rfl, rfl⟩, hm⟩
 
 end TranslatedInflateCodes

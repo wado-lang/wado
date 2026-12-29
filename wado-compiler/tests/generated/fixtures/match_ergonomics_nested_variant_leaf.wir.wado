@@ -78,9 +78,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(17)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./match_ergonomics_nested_variant_leaf.wado/Choice>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(19)
+type "functype//./match_ergonomics_nested_variant_leaf.wado/$cm_export__$test_0_a_primitive_leaf_under_two_variant_patterns_binds_by_reference" = fn();  // TypeId(19)
 
-type "functype//./match_ergonomics_nested_variant_leaf.wado/$cm_export__$test_0_a_primitive_leaf_under_two_variant_patterns_binds_by_reference" = fn();  // TypeId(20)
+type "functype//./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./match_ergonomics_nested_variant_leaf.wado/Choice>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(20)
 
 type "functype//./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$i32$sroa[v.value]" = fn(ref "./match_ergonomics_nested_variant_leaf.wado//Choice", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(21)
 
@@ -225,17 +225,6 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 global global:core:builtin::$shared$./match_ergonomics_nested_variant_leaf.wado//Choice::Num$2: ref "./match_ergonomics_nested_variant_leaf.wado//Choice::Num" = struct.new "./match_ergonomics_nested_variant_leaf.wado//Choice::Num" { discriminant: 0, payload_0: 7 };
 
-fn "./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$core:prelude/string.wado/String"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
-        ref.cast "./match_ergonomics_nested_variant_leaf.wado//Choice::Text"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./match_ergonomics_nested_variant_leaf.wado/$cm_export__$test_0_a_primitive_leaf_under_two_variant_patterns_binds_by_reference"() {
     let $sroa_v_value_43: i32;
     let $sroa_v_value_45: i32;
@@ -366,6 +355,17 @@ choice_width(&Option::Some(Choice::Text(\"ab\"))): "), used: 50 }), "core:rt/cor
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$core:prelude/string.wado/String"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
+        ref.cast "./match_ergonomics_nested_variant_leaf.wado//Choice::Text"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./match_ergonomics_nested_variant_leaf.wado/$case_ref$./match_ergonomics_nested_variant_leaf.wado/Choice$i32$sroa[v.value]"(v, index) {

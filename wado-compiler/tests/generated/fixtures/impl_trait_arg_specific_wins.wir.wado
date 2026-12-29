@@ -57,11 +57,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./impl_trait_arg_specific_wins.wado/$test_0" = fn();  // TypeId(14)
 
-type "functype//./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_wins.wado/Name$core:prelude/string.wado/String" = fn(ref "./impl_trait_arg_specific_wins.wado//Name", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
+type "functype//./impl_trait_arg_specific_wins.wado/$cm_export__$test_0" = fn();  // TypeId(15)
 
-type "functype//./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_wins.wado/Tag$core:prelude/string.wado/String" = fn(ref "./impl_trait_arg_specific_wins.wado//Tag", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
+type "functype//./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_wins.wado/Name$core:prelude/string.wado/String" = fn(ref "./impl_trait_arg_specific_wins.wado//Name", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
 
-type "functype//./impl_trait_arg_specific_wins.wado/$cm_export__$test_0" = fn();  // TypeId(17)
+type "functype//./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_wins.wado/Tag$core:prelude/string.wado/String" = fn(ref "./impl_trait_arg_specific_wins.wado//Tag", i32) -> ref "core:prelude/string.wado//String";  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -430,6 +430,11 @@ joined(t, Name { s: \"y\" }) == \"x~y\": "), used: 38 }), $v_5_text, struct.new 
     }
 }
 
+fn "./impl_trait_arg_specific_wins.wado/$cm_export__$test_0"() {
+    "./impl_trait_arg_specific_wins.wado/$test_0"();
+    "wasi/task-return"(0);
+}
+
 fn "./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_wins.wado/Name$core:prelude/string.wado/String"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
         v.s;
@@ -444,11 +449,6 @@ fn "./impl_trait_arg_specific_wins.wado/$field_ref$./impl_trait_arg_specific_win
     } else {
         unreachable;
     });
-}
-
-fn "./impl_trait_arg_specific_wins.wado/$cm_export__$test_0"() {
-    "./impl_trait_arg_specific_wins.wado/$test_0"();
-    "wasi/task-return"(0);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

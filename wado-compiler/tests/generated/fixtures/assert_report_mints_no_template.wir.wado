@@ -61,9 +61,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./assert_report_mints_no_template.wado/$field_ref$./assert_report_mints_no_template.wado/Point$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(15)
+type "functype//./assert_report_mints_no_template.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//./assert_report_mints_no_template.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//./assert_report_mints_no_template.wado/$field_ref$./assert_report_mints_no_template.wado/Point$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(16)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(17)
 
@@ -198,16 +198,6 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./assert_report_mints_no_template.wado/$field_ref$./assert_report_mints_no_template.wado/Point$i32"($mv$v$x, $mv$v$y, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./assert_report_mints_no_template.wado/$cm_export__run"() {
     let $v_6: bool;
     let $v_8_seen: bool;
@@ -262,6 +252,16 @@ o == null: "), used: 12 }), $v_9_text, struct.new "core:prelude/string.wado//Str
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./assert_report_mints_no_template.wado/$field_ref$./assert_report_mints_no_template.wado/Point$i32"($mv$v$x, $mv$v$y, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

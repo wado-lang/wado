@@ -51,9 +51,9 @@ type "functype//./inline_cold_function.wado/mix" = fn(i32, i32) -> i32;  // Type
 
 type "functype//./inline_cold_function.wado/report" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
 
-type "functype//./inline_cold_function.wado/$template_segment$./inline_cold_function.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./inline_cold_function.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./inline_cold_function.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./inline_cold_function.wado/$template_segment$./inline_cold_function.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./inline_cold_function.wado/run$cold0" = fn(i32);  // TypeId(16)
 
@@ -156,6 +156,19 @@ fn "./inline_cold_function.wado/report"(x) {
     return "core:prelude/string.wado/core:prelude/string.wado/String::format<./inline_cold_function.wado/$tmpl$fb51c04d54491732,[i32]>"(struct.new "./inline_cold_function.wado//$tmpl$fb51c04d54491732" { h0: "./inline_cold_function.wado/mix"(x, x + 1), s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("mixed: "), used: 7 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("mixed: "), used: 7 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
 }
 
+fn "./inline_cold_function.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "./inline_cold_function.wado/$cm_export__run"() {
+    let v: i32;
+    if @unlikely(local.tee v(black_box(5)) > 100) {
+        cold_path;
+        "./inline_cold_function.wado/run$cold0"(v);
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./inline_cold_function.wado/$template_segment$./inline_cold_function.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
         $mv$v$s0;
@@ -168,19 +181,6 @@ fn "./inline_cold_function.wado/$template_segment$./inline_cold_function.wado/$t
     } else {
         unreachable;
     });
-}
-
-fn "./inline_cold_function.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "./inline_cold_function.wado/$cm_export__run"() {
-    let v: i32;
-    if @unlikely(local.tee v(black_box(5)) > 100) {
-        cold_path;
-        "./inline_cold_function.wado/run$cold0"(v);
-    }
-    "wasi/task-return"(0);
 }
 
 fn "./inline_cold_function.wado/run$cold0"(v) with Stdout {

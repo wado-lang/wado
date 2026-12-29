@@ -556,20 +556,27 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         ("v_head_size", i(3)),
         ("v_offset", i(1)),
     ];
-    for (name, rows, past, short, offset, checked) in [
-        ("", 3, 0, 0, 1, 0),
-        ("Padded", 3, 0, 1, 1, 0),
-        ("Present", 3, 0, 0, 1, 1),
-        ("Past", 1, 2, 0, 1, 0),
-        ("PastRows", 2, 2, 0, 0, 0),
-        ("PastPresent", 2, 2, 0, 0, 1),
-        ("PastPadded", 2, 2, 1, 1, 0),
-        ("PastPaddedPresent", 2, 2, 1, 1, 1),
+    // Each cache holds `past` rows, of which the total leaves `spare` out: one
+    // that spares the rows is a buffer the new ones are written in.
+    for (name, rows, past, spare, short, offset, checked) in [
+        ("", 3, 0, 0, 0, 1, 0),
+        ("Padded", 3, 0, 0, 1, 1, 0),
+        ("Present", 3, 0, 0, 0, 1, 1),
+        ("Past", 1, 2, 0, 0, 1, 0),
+        ("PastRows", 2, 2, 0, 0, 0, 0),
+        ("PastPresent", 2, 2, 0, 0, 0, 1),
+        ("PastPadded", 2, 2, 0, 1, 1, 0),
+        ("PastPaddedPresent", 2, 2, 0, 1, 1, 1),
+        ("Shared", 2, 5, 3, 0, 1, 0),
+        ("SharedPresent", 2, 5, 3, 0, 1, 1),
+        ("SharedPadded", 2, 5, 3, 1, 1, 0),
+        ("SharedPaddedPresent", 2, 5, 3, 1, 1, 1),
     ] {
         let mut inputs = vec![("Q", float(&[2, rows, 8])), ("K", float(&[2, rows, 4]))];
-        let total = rows + past;
-        // The last batch entry is `short` of the total. Only lengths the run
-        // computes may part from it.
+        let total = rows + past - spare;
+        let held = if spare > 0 { past } else { total };
+        // The last batch entry is `short` of the total. The run computes the
+        // lengths of the one cache, and the build knows those of the other.
         let last = [total - 1, total - 1 - short];
         // "the new rows in 'key' are written at rows [seqlens_k + 1 -
         // sequence_length, seqlens_k + 1) of each batch entry", and a first
@@ -577,7 +584,7 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         let first = last.map(|l| (l + 1 - rows).max(0));
         let mut inits = vec![("T", integers(INT32, &[], &[total]))];
         let mut only = Vec::new();
-        if short > 0 {
+        if short > 0 && spare == 0 {
             inputs.push(("LI", int64(&[2], &last)));
             only.push(node("Cast", &["LI"], &["L"], &[to(INT32)]));
         } else {
@@ -594,23 +601,28 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         nodes.extend(latent_nodes());
         nodes.push(node("Identity", &[["O", "C"][checked]], &["Y"], &[]));
         // A row attends to the filled ones up to itself.
-        let mask: Vec<f64> = (0..2 * rows * total)
+        let mask: Vec<f64> = (0..2 * rows * held)
             .map(|at| {
-                let [batch, row, column] = [at / (rows * total), at / total % rows, at % total];
+                let [batch, row, column] = [at / (rows * held), at / held % rows, at % held];
                 let [first, last] = [first, last].map(|of| of[batch as usize]);
                 let filled = column <= first + row && column <= last;
                 if filled { 0.0 } else { -1e9 }
             })
             .collect();
         // Where among the past and the new rows each cached row comes from. The
-        // documentation leaves the ones after an entry's last open, and they
-        // hold the newest row here.
-        let places: Vec<i64> = (0..2 * total)
+        // documentation leaves the ones after an entry's last open: they hold the
+        // newest row here, and a buffer's what it held.
+        let places: Vec<i64> = (0..2 * held)
             .flat_map(|at| {
-                let [batch, row] = [at / total, at % total];
-                let first = first[batch as usize];
-                let from = if row < first { row } else { row - first + past };
-                [batch, 0, from.min(total - 1)]
+                let [batch, row] = [at / held, at % held];
+                let new = row - first[batch as usize];
+                let is_kept = new < 0 || spare > 0 && new >= rows;
+                let from = if is_kept {
+                    row
+                } else {
+                    past + new.min(rows - 1)
+                };
+                [batch, 0, from]
             })
             .collect();
         only.push(node(
@@ -624,12 +636,12 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
             ("ONE", int64(&[1], &[1])),
             ("HEADS", int64(&[4], &[2, rows, 2, 4])),
             ("SCALE", floats(&[], &[0.3])),
-            ("MASK", floats(&[2, 1, rows, total], &mask)),
+            ("MASK", floats(&[2, 1, rows, held], &mask)),
             ("FROM", int64(&[1], &[offset])),
             ("UNTIL", int64(&[1], &[offset + 3])),
             ("AXIS", int64(&[1], &[3])),
             ("MERGED", int64(&[3], &[2, rows, 6])),
-            ("PLACES", int64(&[2, 1, total, 3], &places)),
+            ("PLACES", int64(&[2, 1, held, 3], &places)),
         ];
         add(&format!("LatentAttention{name}"), case.by(&inits, nodes));
     }

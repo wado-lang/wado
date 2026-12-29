@@ -3073,7 +3073,7 @@ fn attention_call(
     };
     let options = `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
         a.softcap,
-    )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`;
+    )}, window: ${a.window}, hidden: ${hidden} }`;
     let mut turbofish = [
         `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, pos, half,
     ] as List<String>;
@@ -3086,10 +3086,7 @@ fn attention_call(
         .collect();
     let inputs = `&AttentionInputs { ${fields.join(", ")} }`;
     // Lengths the run computes may end each row's past before the others'.
-    let is_ragged = reach != "null"
-        && given.sequence_lengths matches { Some(_) }
-        && given.past matches { Some(_) }
-        && a.causal;
+    let is_ragged = reach != "null" && given.sequence_lengths matches { Some(_) } && given.past matches { Some(_) };
     let call = if is_ragged {
         let new_rows = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
         `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(&mut backend, ${inputs}, ${options}, ${new_rows})`;

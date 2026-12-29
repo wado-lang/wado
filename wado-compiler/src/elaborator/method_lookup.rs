@@ -4606,7 +4606,7 @@ impl TypeSystem {
         method_name: &str,
         receiver_type_args: Option<&[TypeId]>,
     ) -> Option<MethodInfo> {
-        let sig = self.signatures.resource_method_sig(def, method_name)?;
+        let sig = self.operation_sig(def, method_name)?;
         if sig.self_kind == ast::SelfKind::None {
             return None;
         }
@@ -4627,9 +4627,20 @@ impl TypeSystem {
         method_name: &str,
     ) -> Option<(DefId, MethodSig)> {
         self.resource_chain_of(def).into_iter().find_map(|current| {
-            let sig = self.signatures.resource_method_sig(current, method_name)?;
+            let sig = self.operation_sig(current, method_name)?;
             (sig.self_kind != ast::SelfKind::None).then(|| (current, sig.clone()))
         })
+    }
+
+    /// The signature of the static `method_name` the resource at `key`
+    /// declares.
+    pub(super) fn static_operation_sig(
+        &self,
+        key: &ImplTargetKey,
+        method_name: &str,
+    ) -> Option<&MethodSig> {
+        self.operation_sig(key.decl()?, method_name)
+            .filter(|sig| sig.self_kind == ast::SelfKind::None)
     }
 
     /// The trait whose direct impl for `type_key` declares `method_name`. A

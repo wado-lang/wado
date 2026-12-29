@@ -2797,6 +2797,78 @@ impl OperatorCase for SkipNormBiasCase {
     }
 }
 
+use SkipNormMeanGraph from "../SkipNormMean.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipNormMeanCase {
+}
+
+impl OperatorCase for SkipNormMeanCase {
+    fn oracle() -> String {
+        return #include_str("../SkipNormMean.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(backend));
+        return Computed::floats(SkipNormMeanGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipNormMeanGraph::Params::embedded(cpu);
+        let output = SkipNormMeanGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipNormInverseGraph from "../SkipNormInverse.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipNormInverseCase {
+}
+
+impl OperatorCase for SkipNormInverseCase {
+    fn oracle() -> String {
+        return #include_str("../SkipNormInverse.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(backend));
+        return Computed::floats(
+            SkipNormInverseGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+        );
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipNormInverseGraph::Params::embedded(cpu);
+        let output = SkipNormInverseGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use SkipNormSumGraph from "../SkipNormSum.onnx"
     with {
         type: "onnx",

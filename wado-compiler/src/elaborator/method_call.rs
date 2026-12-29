@@ -1708,11 +1708,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys
                     .resource_chain_of(def)
                     .into_iter()
-                    .find_map(|resource| {
-                        self.tysys
-                            .signatures
-                            .resource_method_sig(resource, method_name)
-                    })
+                    .find_map(|resource| self.tysys.operation_sig(resource, method_name))
                     .is_some_and(|sig| (sig.self_kind != ast::SelfKind::None) == takes_receiver)
             });
             if inherent || resource {

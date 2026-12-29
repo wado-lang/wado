@@ -827,9 +827,6 @@ impl Graph for WebGpuBackend {
         let AttentionInputs { q, k, v, past_k, past_v, past_length, reach, rotary, bias, sinks } = inputs;
         let shared = past_length matches { Some(_) };
         kernels: {
-            if shared && !options.causal {
-                break kernels;
-            }
             let positions = self.extents_of(&past_k)[2];
             let queries = self.extents_of(&q);
             let [rows, fresh] = [queries[0], queries[1]];

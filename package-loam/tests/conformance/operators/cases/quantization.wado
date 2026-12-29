@@ -2252,6 +2252,38 @@ impl OperatorCase for MatMulIntegerToFloatColumnsCase {
     }
 }
 
+use MatMulIntegerToFloatEachColumnGraph from "../MatMulIntegerToFloatEachColumn.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MatMulIntegerToFloatEachColumnCase {
+}
+
+impl OperatorCase for MatMulIntegerToFloatEachColumnCase {
+    fn oracle() -> String {
+        return #include_str("../MatMulIntegerToFloatEachColumn.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MatMulIntegerToFloatEachColumnGraph::Model::new(
+            MatMulIntegerToFloatEachColumnGraph::Params::embedded(backend),
+        );
+        return Computed::floats(MatMulIntegerToFloatEachColumnGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MatMulIntegerToFloatEachColumnGraph::Params::embedded(cpu);
+        let output = MatMulIntegerToFloatEachColumnGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use DynamicQuantizeMatMulGraph from "../DynamicQuantizeMatMul.onnx"
     with {
         type: "onnx",

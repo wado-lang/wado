@@ -49,9 +49,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//./opt_hfs_labeled_block_match.wado/$template_segment$./opt_hfs_labeled_block_match.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
+type "functype//./opt_hfs_labeled_block_match.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//./opt_hfs_labeled_block_match.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./opt_hfs_labeled_block_match.wado/$template_segment$./opt_hfs_labeled_block_match.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
 
 type "functype//./opt_hfs_labeled_block_match.wado/./opt_hfs_labeled_block_match.wado/Parser::advance$cold0$sroa[self.pos]" = fn(i32, i32);  // TypeId(15)
 
@@ -158,29 +158,15 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:./opt_hfs_labeled_block_match.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(10, 20, 30, 40, 50, 60, 70, 80, -1);
 
-fn "./opt_hfs_labeled_block_match.wado/$template_segment$./opt_hfs_labeled_block_match.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_hfs_labeled_block_match.wado/$cm_export__run"() {
     let $sroa_p_pos_230: i32;
     let $licm_pos_74: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     $sroa_p_pos_230 = 0;
     $licm_pos_74 = 0;
-    b4: block {
-        l5: loop {
-            break_if b4 if @unlikely($licm_pos_74 >=u 9) {
+    b0: block {
+        l1: loop {
+            break_if b0 if @unlikely($licm_pos_74 >=u 9) {
                 cold_path;
                 "./opt_hfs_labeled_block_match.wado/./opt_hfs_labeled_block_match.wado/Parser::current$cold0$sroa[self.pos]"($licm_pos_74, 9);
                 unreachable;
@@ -220,7 +206,7 @@ fn "./opt_hfs_labeled_block_match.wado/$cm_export__run"() {
             }
             drop(builtin::array_get_value<i32>(global:./opt_hfs_labeled_block_match.wado::$const_obj_0, $sroa_p_pos_230));
             $licm_pos_74 = $sroa_p_pos_230;
-            continue l5;
+            continue l1;
         };
     };
     if @unlikely($sroa_p_pos_230 != 8) {
@@ -231,6 +217,20 @@ p.pos: "), used: 30 }), "core:rt/core:rt/inspect_slot_value<i32>"($sroa_p_pos_23
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_hfs_labeled_block_match.wado/$template_segment$./opt_hfs_labeled_block_match.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_hfs_labeled_block_match.wado/./opt_hfs_labeled_block_match.wado/Parser::advance$cold0$sroa[self.pos]"(self, $v_1) {

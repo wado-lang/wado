@@ -1239,14 +1239,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// or an imported `[ns::]op` through its own.
     pub(super) fn effect_operation_of(&self, ident: &ast::IdentExpr) -> Option<EffectOperation> {
         let resolutions = &self.tysys.resolutions;
-        let signatures = &self.tysys.signatures;
         let decl = resolutions
             .operation_owner(ident)
             .filter(|d| resolutions.defs().kind(*d).is_effect())?;
         let sig = if resolutions.owner_decl(ident).is_some() {
-            signatures.resource_method_sig(decl, &ident.segments.last()?.name)?
+            self.tysys
+                .operation_sig(decl, &ident.segments.last()?.name)?
         } else {
-            signatures.method_sig(resolutions.declared_if_walked(ident.id)?)?
+            self.tysys
+                .signatures
+                .method_sig(resolutions.declared_if_walked(ident.id)?)?
         };
         Some(EffectOperation { decl, op: sig.def })
     }
@@ -4619,7 +4621,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         receiver_args: &[TypeId],
     ) -> Option<MethodSig> {
-        let trait_env = &self.tysys.trait_env;
         // Receiver-less first: an instance method reaches the impl ladder
         // below, which declines an overloaded name rather than taking the
         // first indexed one.
@@ -4629,12 +4630,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return self.tysys.signatures.method_sig(entry.method_id).cloned();
         }
-        if let Some((_, _, decl_id, _)) = trait_env.resource_static(key, method_name) {
-            return self
-                .tysys
-                .signatures
-                .resource_method_sig(*decl_id, method_name)
-                .cloned();
+        if let Some(sig) = self.tysys.static_operation_sig(key, method_name) {
+            return Some(sig.clone());
         }
         // One name over several impls is an overload only an argument
         // separates, so a single signature is not this lookup's to pick.
@@ -4652,14 +4649,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let &ImplTargetKey::Decl(def) = key else {
             return None;
         };
-        // A resource declares its own statics whether or not the static index
-        // classified them, so the signature table answers directly for the
-        // ones it did not.
-        if let Some(sig) = self.tysys.signatures.resource_method_sig(def, method_name)
-            && sig.self_kind == ast::SelfKind::None
-        {
-            return Some(sig.clone());
-        }
         self.tysys
             .resource_instance_method(def, method_name)
             .map(|(_, sig)| sig)

@@ -74,11 +74,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(16)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData" = fn(ref "core:prelude//$Cell<./variant_eq_auto_recursive.wado/Node>", i32) -> ref "./variant_eq_auto_recursive.wado//BranchData";  // TypeId(18)
+type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq" = fn();  // TypeId(18)
 
-type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq" = fn();  // TypeId(19)
+type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_nested" = fn();  // TypeId(19)
 
-type "functype//./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_nested" = fn();  // TypeId(20)
+type "functype//./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData" = fn(ref "core:prelude//$Cell<./variant_eq_auto_recursive.wado/Node>", i32) -> ref "./variant_eq_auto_recursive.wado//BranchData";  // TypeId(20)
 
 type "functype//./variant_eq_auto_recursive.wado/$test_0_recursive_variant_eq$cold0" = fn(ref "./variant_eq_auto_recursive.wado//Node", ref "./variant_eq_auto_recursive.wado//Node", bool);  // TypeId(21)
 
@@ -154,9 +154,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(57)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(58)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(58)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(59)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(59)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(60)
 
@@ -251,17 +251,6 @@ global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Bran
 global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Branch$1: ref "./variant_eq_auto_recursive.wado//Node::Branch" = struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 1 }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 3 }) }) };
 global global:core:builtin::$shared$./variant_eq_auto_recursive.wado//Node::Branch$2: ref "./variant_eq_auto_recursive.wado//Node::Branch" = struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Branch" { discriminant: 1, payload_0: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//BranchData" { left: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 10 }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 20 }) }) }), right: ref.as_non_null(struct.new "./variant_eq_auto_recursive.wado//Node::Leaf" { discriminant: 0, payload_0: 30 }) }) };
 
-fn "./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "./variant_eq_auto_recursive.wado//BranchData" {
-        ref.cast "./variant_eq_auto_recursive.wado//Node::Branch"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./variant_eq_auto_recursive.wado/$cm_export__$test_0_recursive_variant_eq"() {
     let a: ref "./variant_eq_auto_recursive.wado//Node";
     let b: ref "./variant_eq_auto_recursive.wado//Node";
@@ -288,6 +277,17 @@ fn "./variant_eq_auto_recursive.wado/$cm_export__$test_1_recursive_variant_eq_ne
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./variant_eq_auto_recursive.wado/$case_ref$./variant_eq_auto_recursive.wado/Node$./variant_eq_auto_recursive.wado/BranchData"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "./variant_eq_auto_recursive.wado//BranchData" {
+        ref.cast "./variant_eq_auto_recursive.wado//Node::Branch"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./variant_eq_auto_recursive.wado/$test_0_recursive_variant_eq$cold0"(a, c, $v_5) {
@@ -761,6 +761,11 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("BranchData"), used: 10 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -773,11 +778,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./variant_eq_auto_recursive.wado/BranchData>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("BranchData"), used: 10 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {

@@ -140,14 +140,26 @@ def emit (byte : UInt8) : Dec Unit :=
 (section 3.2.7), the `MAX_BITS` of section 3.2.2. -/
 def maxBits : Nat := 15
 
-/-- A code, kept as what decoding needs: how many codes each length has, and
-the symbols sorted by length and then by value, which is the order section
-3.2.2 hands out codes in. `Canonical.decode_canonical` and
-`Canonical.decode_sound` prove that `decode` reads exactly the codes section
-3.2.2 assigns. -/
+/-- Of codes with `count[l]` codes of each length `l`, how many strings of
+`len` bits start a code of `len` bits or more: the codes of length `len`, then
+those that start a longer code. By the rules of section 3.2.2, each length's
+codes follow those of the length before, so these strings are consecutive from
+the first code of length `len`. For counts that ask for more codes than there
+are, it is a count of no strings, and can pass `2 ^ len`; `Huffman.check`
+refuses such counts. -/
+def reachOf (count : Array Nat) (len : Nat) : Nat :=
+  if len ≤ maxBits then count[len]! + (reachOf count (len + 1) + 1) / 2 else 0
+termination_by maxBits + 1 - len
+
+/-- A code, kept as what decoding needs: how many codes each length has, the
+symbols sorted by length and then by value, which is the order section 3.2.2
+hands out codes in, and `reachOf` of each length. `Canonical.decode_canonical`
+and `Canonical.decode_sound` prove that `decode` reads exactly the codes
+section 3.2.2 assigns. -/
 structure Huffman where
   count : Array Nat
   symbol : Array Nat
+  reach : Array Nat
   deriving Repr, Inhabited
 
 /-- The symbols whose code is `l` bits long, in increasing order. -/
@@ -157,8 +169,10 @@ def withLength (lengths : Array Nat) (l : Nat) : List Nat :=
 /-- A length of 0 means the symbol "should not participate in the Huffman code
 construction algorithm" (section 3.2.7). -/
 def Huffman.ofLengths (lengths : Array Nat) : Huffman :=
-  { count := (List.range (maxBits + 1)).map (fun l => if l = 0 then 0 else (withLength lengths l).length) |>.toArray,
-    symbol := (List.range maxBits).flatMap (fun l => withLength lengths (l + 1)) |>.toArray }
+  let count := (List.range (maxBits + 1)).map (fun l => if l = 0 then 0 else (withLength lengths l).length) |>.toArray
+  { count,
+    symbol := (List.range maxBits).flatMap (fun l => withLength lengths (l + 1)) |>.toArray,
+    reach := (List.range (maxBits + 1)).map (reachOf count) |>.toArray }
 
 /-- How many bit strings of length `maxBits` no code is a prefix of, as a
 negative number when the lengths ask for more codes than exist. -/
@@ -185,7 +199,9 @@ def Huffman.check (h : Huffman) (isDistance : Bool) : Dec Unit := do
 packed starting with the most-significant bit of the code." By the rules of
 section 3.2.2, codes of one length are consecutive from the first code of that
 length, which is `(first + count) * 2` of the length before (step 2), so the
-code read so far either is one of them or is longer. -/
+code read so far is one of them, starts a longer one, or starts none. The last
+is an unused code of an incomplete code (section 3.2.7), invalid whatever bits
+follow, so decoding fails on its last bit. -/
 def Huffman.decode (h : Huffman) : Dec Nat :=
   go 1 0 0 0
 where
@@ -195,7 +211,9 @@ where
       let count := h.count[len]!
       if first ≤ code && code < first + count then
         return h.symbol[index + (code - first)]!
-      go (len + 1) (code * 2) ((first + count) * 2) (index + count)
+      else if first + h.reach[len]! ≤ code then
+        throw .invalidCode
+      else go (len + 1) (code * 2) ((first + count) * 2) (index + count)
     else throw .invalidCode
   termination_by maxBits + 1 - len
 

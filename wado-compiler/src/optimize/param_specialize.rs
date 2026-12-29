@@ -97,7 +97,6 @@ enum ConstLiteral {
     Packed(PackedData, TypeId),
     Struct {
         struct_type: TypeId,
-        struct_name: String,
         /// Index, name, value and type of each field.
         fields: Vec<(u32, String, FieldConst, TypeId)>,
     },
@@ -171,11 +170,9 @@ impl FieldConst {
             }
             ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => ConstLiteral::Struct {
                 struct_type: *struct_type,
-                struct_name: struct_name.clone(),
                 fields: fields
                     .iter()
                     .map(|f| {
@@ -279,7 +276,6 @@ impl ConstLiteral {
             ConstLiteral::Packed(data, _) => ExprKind::PackedArray(data.clone()),
             ConstLiteral::Struct {
                 struct_type,
-                struct_name,
                 fields,
             } => {
                 let fields = fields
@@ -294,7 +290,6 @@ impl ConstLiteral {
                     .collect::<Option<_>>()?;
                 ExprKind::StructLiteral {
                     struct_type: *struct_type,
-                    struct_name: struct_name.clone(),
                     fields,
                 }
             }

@@ -48,9 +48,9 @@ type "functype//./diverging_split_argument.wado/ref_sum" = fn(i32, i32) -> i32; 
 
 type "functype//./diverging_split_argument.wado/owned_sum" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//./diverging_split_argument.wado/$field_ref$./diverging_split_argument.wado/Pair$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(14)
+type "functype//./diverging_split_argument.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./diverging_split_argument.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./diverging_split_argument.wado/$field_ref$./diverging_split_argument.wado/Pair$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(15)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(16)
 
@@ -165,16 +165,6 @@ fn "./diverging_split_argument.wado/owned_sum"($mv$p$a, $mv$p$b) {
     return $mv$p$a + $mv$p$b;
 }
 
-fn "./diverging_split_argument.wado/$field_ref$./diverging_split_argument.wado/Pair$i32"($mv$v$a, $mv$v$b, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./diverging_split_argument.wado/$cm_export__run"() {
     let $v_1: i32;
     let $sroa_p_a_5: i32;
@@ -202,6 +192,16 @@ owned_sum(p): "), used: 15 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), 
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./diverging_split_argument.wado/$field_ref$./diverging_split_argument.wado/Pair$i32"($mv$v$a, $mv$v$b, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

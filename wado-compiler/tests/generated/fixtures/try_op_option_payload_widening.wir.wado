@@ -70,9 +70,9 @@ type "functype//./try_op_option_payload_widening.wado/$cm_export__$test_1_the_pa
 
 type "functype//./try_op_option_payload_widening.wado/$cm_export__$test_2_the_payload_type_widens_to_a_string" = fn();  // TypeId(19)
 
-type "functype//./try_op_option_payload_widening.wado/$field_ref$./try_op_option_payload_widening.wado/Sh$i32$sroa[v.v]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(20)
+type "functype//./try_op_option_payload_widening.wado/$case_ref$./try_op_option_payload_widening.wado/Shape$i32$sroa[v.value]" = fn(ref "./try_op_option_payload_widening.wado//Shape", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(20)
 
-type "functype//./try_op_option_payload_widening.wado/$case_ref$./try_op_option_payload_widening.wado/Shape$i32$sroa[v.value]" = fn(ref "./try_op_option_payload_widening.wado//Shape", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(21)
+type "functype//./try_op_option_payload_widening.wado/$field_ref$./try_op_option_payload_widening.wado/Sh$i32$sroa[v.v]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(21)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(22)
 
@@ -130,7 +130,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(49)
 
+<<<<<<< HEAD
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./try_op_option_payload_widening.wado/Sh>$sroa[payload.v]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(50)
+||||||| 764a44b7780
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./try_op_option_payload_widening.wado/Shape>$./try_op_option_payload_widening.wado/Shape$sroa[v.value]" = fn(ref null "./try_op_option_payload_widening.wado//Shape", i32) -> ref "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>";  // TypeId(50)
+=======
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./try_op_option_payload_widening.wado/Shape>$sroa[payload.value]" = fn(ref "./try_op_option_payload_widening.wado//Shape", ref "core:prelude/format.wado//Formatter");  // TypeId(50)
+>>>>>>> origin/main
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./try_op_option_payload_widening.wado/Shape>$./try_op_option_payload_widening.wado/Shape$sroa[v.value]" = fn(ref null "./try_op_option_payload_widening.wado//Shape", i32) -> ref "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>";  // TypeId(51)
 
@@ -368,20 +374,20 @@ Option::None: "), used: 15 }), struct.new "core:prelude/string.wado//String" { r
     "wasi/task-return"(0);
 }
 
-fn "./try_op_option_payload_widening.wado/$field_ref$./try_op_option_payload_widening.wado/Sh$i32$sroa[v.v]"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: v };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./try_op_option_payload_widening.wado/$case_ref$./try_op_option_payload_widening.wado/Shape$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./try_op_option_payload_widening.wado//Shape::Circle"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./try_op_option_payload_widening.wado/$field_ref$./try_op_option_payload_widening.wado/Sh$i32$sroa[v.v]"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: v };
     } else {
         unreachable;
     });
@@ -778,6 +784,60 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+<<<<<<< HEAD
+||||||| 764a44b7780
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./try_op_option_payload_widening.wado/Shape>$./try_op_option_payload_widening.wado/Shape$sroa[v.value]"(v, index) {
+    if @unlikely((ref.is_null(v) == 0) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>" {
+        struct.new "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>" { value: ref.as_non_null(v) };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./try_op_option_payload_widening.wado/Shape>$sroa[payload.value]"(payload, f) {
+    if f.alternate {
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
+        "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(payload, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+    "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(payload, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+}
+
+=======
+fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./try_op_option_payload_widening.wado/Shape>$sroa[payload.value]"(payload, f) {
+    if f.alternate {
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
+        "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(payload, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+    "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(payload, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./try_op_option_payload_widening.wado/Shape>$./try_op_option_payload_widening.wado/Shape$sroa[v.value]"(v, index) {
+    if @unlikely((ref.is_null(v) == 0) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>" {
+        struct.new "core:prelude//$Cell<./try_op_option_payload_widening.wado/Shape>" { value: ref.as_non_null(v) };
+    } else {
+        unreachable;
+    });
+}
+
+>>>>>>> origin/main
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./try_op_option_payload_widening.wado/Sh>$sroa[payload.v]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -1139,12 +1199,22 @@ fn "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Sh^core:prelu
 }
 
 fn "core:prelude/traits.wado/./try_op_option_payload_widening.wado/Shape^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
+<<<<<<< HEAD
     let $sroa_case_case_name_31: ref "core:prelude/string.wado//String";
     $sroa_case_case_name_31 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Circle"), used: 6 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_case_case_name_31);
+||||||| 764a44b7780
+=======
+    let $sroa_case_case_name_35: ref "core:prelude/string.wado//String";
+    $sroa_case_case_name_35 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Circle"), used: 6 };
+    if self.discriminant == 0 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_case_case_name_35);
+>>>>>>> origin/main
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"("./try_op_option_payload_widening.wado/$case_ref$./try_op_option_payload_widening.wado/Shape$i32$sroa[v.value]"(self, 0).value, f);
     }
 }

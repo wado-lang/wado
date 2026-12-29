@@ -479,6 +479,28 @@ impl TypeSystem {
         self.resolutions.defs().answering_method(owner, name)
     }
 
+    /// The signature of the operation a call naming `name` reaches on `owner`,
+    /// where that is an `interface` or a `resource`.
+    pub(crate) fn operation_sig(&self, owner: DefId, name: &str) -> Option<&MethodSig> {
+        if !self.resolutions.defs().kind(owner).is_effect() {
+            return None;
+        }
+        self.signatures
+            .method_sig(self.answering_method(owner, name)?)
+    }
+
+    /// The signature of the operation of `handled` that `method`, written in a
+    /// handler of it, answers.
+    pub(crate) fn answered_operation_sig(
+        &self,
+        handled: DefId,
+        method: AstId,
+    ) -> Option<&MethodSig> {
+        let defs = self.resolutions.defs();
+        let operation = defs.answered_method(handled, defs.def_at(method))?;
+        self.signatures.method_sig(operation)
+    }
+
     /// Those of `methods`, the ones `owner` writes, a call can reach.
     pub(crate) fn answering_methods<'m>(
         &self,

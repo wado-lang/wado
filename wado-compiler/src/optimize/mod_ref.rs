@@ -1180,7 +1180,6 @@ mod tests {
             body,
             ExprKind::StructLiteral {
                 struct_type: ty(),
-                struct_name: "T".to_string(),
                 fields,
             },
         )

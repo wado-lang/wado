@@ -2,9 +2,12 @@
 
 use { decode_bmp } from "./image/bmp.wado";
 use { decode_jpeg } from "./image/jpeg.wado";
+use { decode_j2k, decode_jp2 } from "./image/jpeg2000.wado";
 use { decode_netpbm } from "./image/netpbm.wado";
 use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
-use { Raster, undecoded } from "./image/raster.wado";
+use { ByteOrder, Raster } from "./image/raster.wado";
+use { decode_tiff } from "./image/tiff.wado";
+use { decode_webp } from "./image/webp.wado";
 use { Tensor } from "./tensor.wado";
 
 /// What the samples of a pixel are, in order.
@@ -39,47 +42,6 @@ pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Ten
     };
 }
 
-/// A format `ImageDecoder` reads that this file does not, by the bytes that
-/// mark a file of it, each where it stands.
-struct Unwritten {
-    format: String,
-    marks: List<[i32, ByteList]>,
-}
-
-global UNWRITTEN: List<Unwritten> = [
-    Unwritten {
-        format: "a JPEG 2000",
-        marks: [
-            [0, b"\x00\x00\x00\x0cjP  \r\n\x87\n"],
-        ],
-    },
-    Unwritten {
-        format: "a JPEG 2000",
-        marks: [
-            [0, b"\xff\x4f\xff\x51"],
-        ],
-    },
-    Unwritten {
-        format: "a TIFF",
-        marks: [
-            [0, b"II*\x00"],
-        ],
-    },
-    Unwritten {
-        format: "a TIFF",
-        marks: [
-            [0, b"MM\x00*"],
-        ],
-    },
-    Unwritten {
-        format: "a WebP",
-        marks: [
-            [0, b"RIFF"],
-            [8, b"WEBP"],
-        ],
-    },
-];
-
 fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if is_marked(&file, 0, &PNG_SIGNATURE) {
         return decode_png(&file);
@@ -93,10 +55,32 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
         return decode_netpbm(&file);
     }
+<<<<<<< HEAD
     for let u of &UNWRITTEN {
         if u.marks.into_iter().all(&|m| is_marked(&file, m.0, &m.1)) {
             undecoded(u.format);
         }
+||||||| 764a44b7780
+    for let u of &UNWRITTEN {
+        if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {
+            undecoded(u.format);
+        }
+=======
+    if is_marked(file, 0, &b"RIFF") && is_marked(file, 8, &b"WEBP") {
+        return decode_webp(file);
+    }
+    if is_marked(file, 0, &b"II*\x00") {
+        return decode_tiff(file, ByteOrder::LeastFirst);
+    }
+    if is_marked(file, 0, &b"MM\x00*") {
+        return decode_tiff(file, ByteOrder::MostFirst);
+    }
+    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
+        return decode_jp2(file);
+    }
+    if is_marked(file, 0, &b"\xff\x4f\xff\x51") {
+        return decode_j2k(file);
+>>>>>>> origin/main
     }
     return null;
 }

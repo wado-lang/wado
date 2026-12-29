@@ -304,7 +304,7 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
     // "Numerical mode controls do not change the FP32-intermediate path."
     let prefill = if wide || !node.has_operand(5) {
         Prefill::Known(false);
-    } else if let Ok(prefills) = decomposed.number_of(5) {
+    } else if let Some(prefills) = decomposed.constant_of(5)? {
         Prefill::Known(prefills != 0);
     } else {
         Prefill::Asked(body.cast_to(single(&mut decomposed, &mut body, 5)?, ElementKind::Bool));

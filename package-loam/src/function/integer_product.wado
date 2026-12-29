@@ -76,14 +76,35 @@ internal fn q_linear_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBod
 }
 
 /// `MatMulIntegerToFloat`: `MatMulInteger` as the reals it stands for, and a
-/// bias. Each zero point is "a scalar or a 1-D tensor, which means a per-tensor
-/// or per-column quantization".
+/// bias. Each scale and zero point is "a scalar or a 1-D tensor, which means a
+/// per-tensor or per-column quantization".
 internal fn mat_mul_integer_to_float(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let a = left_matrix(&mut decomposed, &mut body, 4, 1)?;
     let scale = single(&mut decomposed, &mut body, 2)?;
     let y = real_product(&mut decomposed, &mut body, &a, &scale, [3, 5], 6)?;
+||||||| 764a44b7780
+    let a = left_matrix(decomposed, body, 4, 1)?;
+    let scale = single(decomposed, body, 2)?;
+    let y = real_product(decomposed, body, &a, &scale, [3, 5], 6)?;
+=======
+    let a = left_matrix(decomposed, body, 4, 1)?;
+    let given = decomposed.extents_of(2)?;
+    let y = if given.is_empty() || given[0].is_one() {
+        let scale = single(decomposed, body, 2)?;
+        real_product(decomposed, body, &a, &scale, [3, 5], 6)?;
+    } else {
+        // A sum of products of several units has none, so it is of reals.
+        let units = matrix_parameter(decomposed, body, 2, [0, 1], null)?;
+        let rows = body.binary(_::Mul, &a.tensor, &body.cast(units));
+        let b = right_matrix(decomposed, body, [1, 5])?;
+        let by_column = matrix_parameter(decomposed, body, 3, [1, 1], Option::Some(0))?;
+        let sums = body.binary(_::MatMul, &rows, &b.tensor);
+        biased(decomposed, body, &body.binary(_::Mul, &sums, &body.cast(by_column)), 6)?;
+    };
+>>>>>>> origin/main
     body.output(body.binary(_::CastLike, &y, &node.inputs[2]), &node);
     return Result::Ok(());
 }
@@ -140,15 +161,30 @@ fn real_product(
     right: [i32, i32],
     bias: i32,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let sums = matrix_sums(&mut decomposed, &mut body, &a, [1, right.1])?;
     let by_column = matrix_parameter(&mut decomposed, &mut body, right.0, [1, 1], Option::Some(0))?;
     let y = in_units(&mut body, &sums, [scale, by_column]);
+||||||| 764a44b7780
+    let sums = matrix_sums(decomposed, body, a, [1, right.1])?;
+    let by_column = matrix_parameter(decomposed, body, right.0, [1, 1], Option::Some(0))?;
+    let y = in_units(body, &sums, [*scale, by_column]);
+=======
+    let sums = matrix_sums(decomposed, body, a, [1, right.1])?;
+    let by_column = matrix_parameter(decomposed, body, right.0, [1, 1], Option::Some(0))?;
+    return biased(decomposed, body, &in_units(body, &sums, [*scale, by_column]), bias);
+}
+
+/// `y`, a product by operand 1, plus the operand `bias` where the node gives
+/// one.
+fn biased(decomposed: &mut Decomposed, body: &mut FunctionBody, y: &String, bias: i32) -> Result<String, String> {
+>>>>>>> origin/main
     if !decomposed.node.has_operand(bias) {
-        return Result::Ok(y);
+        return Result::Ok(*y);
     }
     // "1D input tensor, whose dimension is same as B's last dimension".
     decomposed.spans(bias, 1, [decomposed.last_axis(1)?])?;
-    return Result::Ok(body.binary(_::Add, &y, &body.cast(decomposed.node.inputs[bias])));
+    return Result::Ok(body.binary(_::Add, y, &body.cast(decomposed.node.inputs[bias])));
 }
 
 /// `sums`, whose unit is the product of `scales`, as reals.
@@ -414,11 +450,27 @@ fn matrix_sums(
     a: &Centered,
     right: [i32, i32],
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let count = products_summed(&mut decomposed)?;
     let b = Centered::of(&mut decomposed, &mut body, right, |d, b| matrix_parameter(&mut d, &mut b, right.1, [
         right.0, 1,
     ], null))?;
     return Result::Ok(exact_sums(&mut body, &a, &b, count, |body, x, y| body.binary(_::MatMul, &x, &y)));
+||||||| 764a44b7780
+    let count = products_summed(decomposed)?;
+    let b = Centered::of(decomposed, body, right, |d, b| matrix_parameter(d, b, right.1, [right.0, 1], null))?;
+    return Result::Ok(exact_sums(body, a, &b, count, |body, x, y| body.binary(_::MatMul, x, y)));
+=======
+    let count = products_summed(decomposed)?;
+    let b = right_matrix(decomposed, body, right)?;
+    return Result::Ok(exact_sums(body, a, &b, count, |body, x, y| body.binary(_::MatMul, x, y)));
+>>>>>>> origin/main
+}
+
+/// Operand `right.0`, the right side of a matrix product, less its zero point,
+/// operand `right.1`.
+fn right_matrix(decomposed: &mut Decomposed, body: &mut FunctionBody, right: [i32, i32]) -> Result<Centered, String> {
+    return Centered::of(decomposed, body, right, |d, b| matrix_parameter(d, b, right.1, [right.0, 1], null));
 }
 
 /// The most products each element of a matrix product by operand 0 sums.

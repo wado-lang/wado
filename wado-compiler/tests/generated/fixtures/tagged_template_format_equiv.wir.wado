@@ -187,7 +187,13 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(52)
 
+<<<<<<< HEAD
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<./tagged_template_format_equiv.wado/$tmpl$5d99f25d60351c8b,[f64,i32,i32,i32,i32,i32,i32,core:prelude/string.wado/String,core:prelude/string.wado/String,./tagged_template_format_equiv.wado/Pt,./tagged_template_format_equiv.wado/Pt,./tagged_template_format_equiv.wado/Pt,./tagged_template_format_equiv.wado/Meters,core:prelude/string.wado/String,core:prelude/string.wado/String,bool,char,i32]>" = fn(ref "./tagged_template_format_equiv.wado//$tmpl$5d99f25d60351c8b") -> ref "core:prelude/string.wado//String";  // TypeId(53)
+||||||| 764a44b7780
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(53)
+=======
+type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(53)
+>>>>>>> origin/main
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(54)
 
@@ -2610,6 +2616,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<./tagged_te
     return out_3;
 }
 
+fn "core:prelude/string.wado/&core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]"(self, out) {
+    let n_6: i32;
+    let new_used: i32;
+    let start_11: i32;
+    $inline_core_prelude_string_wado_String__internal_push_string_1: block {
+        break_if $inline_core_prelude_string_wado_String__internal_push_string_1 local.tee n_6(self.used) == 0;
+        if @unlikely(local.tee new_used(out.used + n_6) > builtin::array_len(out.repr)) {
+            cold_path;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out, new_used);
+        }
+        start_11 = out.used;
+        out.used = new_used;
+        builtin::array_copy<u8>(out.repr, start_11, self.repr, 0, n_6);
+    };
+}
+
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
     let $hfs_used_78: i32;
     let i: i32;
@@ -2637,11 +2659,25 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     $licm_arith_76 = 240 | (c >>u 18);
     $licm_arith_77 = 128 | ((c >>u 12) & 63);
     $hfs_used_78 = self.used;
+<<<<<<< HEAD
     b313: block {
         l314: loop {
+||||||| 764a44b7780
+    b327: block {
+        l328: loop {
+=======
+    b328: block {
+        l329: loop {
+>>>>>>> origin/main
             if i >= n {
                 self.used = $hfs_used_78;
+<<<<<<< HEAD
                 break b313;
+||||||| 764a44b7780
+                break b327;
+=======
+                break b328;
+>>>>>>> origin/main
             }
             $inline_core_prelude_string_wado_String__push_0: block {
                 if $licm_arith_33 {
@@ -2686,7 +2722,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                 };
             };
             i = i + 1;
+<<<<<<< HEAD
             continue l314;
+||||||| 764a44b7780
+            continue l328;
+=======
+            continue l329;
+>>>>>>> origin/main
         };
     };
 }

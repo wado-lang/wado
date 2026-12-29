@@ -272,6 +272,34 @@ fn codes(add: &mut impl FnMut(&str, Spec)) {
         "UnpackUint32",
         coded_as(UINT32, "Unpack", back(words()), Some(8), &bits(5)),
     );
+    // As many codes as the run is told, 7 of the 8.
+    for (name, op, given, made) in [
+        (
+            "PackCounted",
+            "Pack",
+            vec![0, 1, 2, 0, 1, 1, 2, 2],
+            ternary().1,
+        ),
+        ("UnpackCounted", "Unpack", vec![102, 7], ternary().0),
+    ] {
+        let mut nodes = vec![node("Cast", &["A"], &["H"], &[to(UINT8)])];
+        if op == "Pack" {
+            nodes.push(node("Range", &["ZERO", "E", "ONE"], &["PLACES"], &[]));
+            nodes.push(node("Gather", &["H", "PLACES"], &["TAKEN"], &[]));
+        }
+        let operands = [&["TAKEN"][..], &["H", "E"]][usize::from(op == "Unpack")];
+        nodes.push(node(op, operands, &["R"], &grouped(3, 5)));
+        nodes.push(node("Cast", &["R"], &["Y"], &[to(INT64)]));
+        let codes = int64(&[given.len() as i64], &given);
+        let case = Spec::new(&[("A", codes), ("E", int64(&[], &[7]))], nodes)
+            .inits(&[("ZERO", int64(&[], &[0])), ("ONE", int64(&[], &[1]))])
+            .out(INT64)
+            .counted();
+        add(
+            name,
+            already(case, made, vec![node("Identity", &["MADE"], &["Y"], &[])]),
+        );
+    }
 }
 
 fn dequantized(add: &mut impl FnMut(&str, Spec)) {

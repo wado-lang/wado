@@ -60,9 +60,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./match_catch_all_binding_referenced.wado/$test_0_a_referenced_catch_all_binding_is_the_variant_itself" = fn();  // TypeId(15)
 
-type "functype//./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_binding_referenced.wado/Shape$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./match_catch_all_binding_referenced.wado/Shape>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
+type "functype//./match_catch_all_binding_referenced.wado/$cm_export__$test_0_a_referenced_catch_all_binding_is_the_variant_itself" = fn();  // TypeId(16)
 
-type "functype//./match_catch_all_binding_referenced.wado/$cm_export__$test_0_a_referenced_catch_all_binding_is_the_variant_itself" = fn();  // TypeId(17)
+type "functype//./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_binding_referenced.wado/Shape$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<./match_catch_all_binding_referenced.wado/Shape>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(17)
 
 type "functype//./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_binding_referenced.wado/Shape$i32$sroa[v.value]" = fn(ref "./match_catch_all_binding_referenced.wado//Shape", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
 
@@ -383,6 +383,11 @@ name_of_value(Shape::Label(\"y\")): "), used: 35 }), "core:rt/core:rt/inspect_sl
     }
 }
 
+fn "./match_catch_all_binding_referenced.wado/$cm_export__$test_0_a_referenced_catch_all_binding_is_the_variant_itself"() {
+    "./match_catch_all_binding_referenced.wado/$test_0_a_referenced_catch_all_binding_is_the_variant_itself"();
+    "wasi/task-return"(0);
+}
+
 fn "./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_binding_referenced.wado/Shape$core:prelude/string.wado/String"(v, index) {
     if @unlikely(v.value.discriminant != index) {
         unreachable;
@@ -392,11 +397,6 @@ fn "./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_bindin
     } else {
         unreachable;
     });
-}
-
-fn "./match_catch_all_binding_referenced.wado/$cm_export__$test_0_a_referenced_catch_all_binding_is_the_variant_itself"() {
-    "./match_catch_all_binding_referenced.wado/$test_0_a_referenced_catch_all_binding_is_the_variant_itself"();
-    "wasi/task-return"(0);
 }
 
 fn "./match_catch_all_binding_referenced.wado/$case_ref$./match_catch_all_binding_referenced.wado/Shape$i32$sroa[v.value]"(v, index) {
