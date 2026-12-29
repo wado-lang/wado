@@ -3,7 +3,7 @@
 //! number: "alpha in bits 31..24, red in bits 23..16, green in bits 15..8, and
 //! blue in bits 7..0".
 
-use { Color, Image, ImageError, malformed } from "./image.wado";
+use { Color, Image, ImageError, check_beside, malformed } from "./image.wado";
 use { Area } from "./numbers.wado";
 
 /// The image of a `VP8L` chunk, of `most` samples at most.
@@ -21,7 +21,7 @@ internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, Ima
     }
     let area = Area::of(width as i64, height as i64)?;
     area.check(3, most)?;
-    let pixels = read_stream(&mut bits, width, height).ok_or(ImageError::Malformed)?;
+    let pixels = read_stream(&mut bits, width, height, most)?;
     // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
     let has_alpha = is_alpha_used || pixels.into_iter().any(&|pixel| pixel >> 24 != 255);
     let color = Color::of(false, has_alpha);
@@ -41,27 +41,27 @@ internal fn read_lossless(chunk: &ByteSlice, most: i64) -> Result<Image<u8>, Ima
 }
 
 /// The opacity of each pixel of an image of `width` and `height` that an `ALPH`
-/// chunk holds, or null where the chunk breaks its format.
-internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32) -> Option<ByteList> {
-    let head = chunk.get(0)? as i32;
+/// chunk holds, where the image may have `most` samples.
+internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32, most: i64) -> Result<ByteList, ImageError> {
+    let head = chunk.get(0).ok_or(ImageError::Malformed)? as i32;
     let mut alphas = match head & 3 {
         0 => chunk.slice(1, chunk.len()).to_list() as ByteList,
         // "the transparency information must be extracted from the green channel
         // of the ARGB quadruplet".
-        1 => read_stream(&mut LowBits::from(chunk, 1), width, height)?
+        1 => read_stream(&mut LowBits::from(chunk, 1), width, height, most)?
             .into_iter()
             .map(|pixel| (pixel >> 8 & 0xFF) as u8)
             .collect() as ByteList,
         _ => {
-            return null;
+            return malformed();
         },
     };
     if alphas.len() != width * height {
-        return null;
+        return malformed();
     }
     let filter = head >> 2 & 3;
     if filter == 0 {
-        return Option::Some(alphas);
+        return Result::Ok(alphas);
     }
     for let i of 1..<alphas.len() {
         let is_top = i < width;
@@ -78,32 +78,32 @@ internal fn read_alpha(chunk: &ByteSlice, width: i32, height: i32) -> Option<Byt
         };
         alphas[i] = (predictor + alphas[i] as i32 & 0xFF) as u8;
     }
-    return Option::Some(alphas);
+    return Result::Ok(alphas);
 }
 
-/// The pixels of an image of `width` and `height`: its transforms, then what
-/// they made of it.
-fn read_stream(bits: &mut LowBits, width: i32, height: i32) -> Option<List<u32>> {
+/// The pixels of an image of `width` and `height`, of which there may be `most`
+/// samples: its transforms, then what they made of it.
+fn read_stream(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
     let mut transforms: List<Transform> = [];
     let mut stored_width = width;
     while bits.read(1) == 1 {
-        let transform = Transform::read(bits, stored_width, height)?;
+        let transform = Transform::read(bits, stored_width, height).ok_or(ImageError::Malformed)?;
         // "Each transform is allowed to be used only once."
         if transforms.into_iter().any(&|t| t.kind == transform.kind) {
-            return null;
+            return malformed();
         }
         if transform.kind == TransformKind::ColorIndexing {
             stored_width = blocks_over(width, transform.size_bits);
         }
         transforms.push(transform);
     }
-    let mut pixels = read_image(bits, stored_width, height, true)?;
+    let mut pixels = read_main(bits, stored_width, height, most)?;
     // "The inverse transforms are applied in the reverse order that they are
     // read from the bitstream, that is, last one first."
     while let Some(transform) = transforms.pop() {
-        transform.invert(&mut pixels)?;
+        transform.invert(&mut pixels).ok_or(ImageError::Malformed)?;
     }
-    return Option::Some(pixels);
+    return Result::Ok(pixels);
 }
 
 /// Reads bits "in least-significant-bit-first order". Past the last byte come
@@ -332,26 +332,22 @@ impl PrefixGroup {
 global LENGTH_CODES: i32 = 24;
 global DISTANCE_CODES: i32 = 40;
 
-/// Read `width * height` pixels, coded alike in each of an image's roles, but
-/// that "Meta prefix codes may be used only when the image is being used in the
-/// role of an ARGB image", where `is_main`.
-fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Option<List<u32>> {
-    let mut cache_bits = 0;
-    if bits.read(1) == 1 {
-        cache_bits = bits.read(4);
-        // "The range of allowed values for color_cache_code_bits is [1..11]."
-        if !(1 <= cache_bits <= 11) {
-            return null;
-        }
-    }
-    let cached = if cache_bits == 0 { 0 } else { 1 << cache_bits };
+/// How many samples a group of prefix codes counts as: about the bytes it takes.
+global GROUP_WEIGHT: i64 = 8192;
+
+/// Read the pixels of an ARGB image, of which there may be `most` samples. "Meta
+/// prefix codes may be used only when the image is being used in the role of an
+/// ARGB image".
+fn read_main(bits: &mut LowBits, width: i32, height: i32, most: i64) -> Result<List<u32>, ImageError> {
+    let cache_bits = read_cache_bits(bits).ok_or(ImageError::Malformed)?;
     let mut group_bits = 0;
     let mut group_of: List<u32> = [];
     let mut group_count = 1;
-    if is_main && bits.read(1) == 1 {
+    if bits.read(1) == 1 {
         group_bits = bits.read(3) + 2;
         let columns = blocks_over(width, group_bits);
-        for let pixel of read_image(bits, columns, blocks_over(height, group_bits), false)? {
+        let groups = read_image(bits, columns, blocks_over(height, group_bits)).ok_or(ImageError::Malformed)?;
+        for let pixel of groups {
             // "The red and green components of a pixel define a 16-bit meta
             // prefix code".
             let group = pixel >> 8 & 0xFFFF;
@@ -359,6 +355,43 @@ fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Opt
             group_count = i32::max(group_count, group as i32 + 1);
         }
     }
+    check_beside(group_count as i64 * GROUP_WEIGHT, most)?;
+    let coding = PixelCoding { cache_bits, group_bits, group_of, group_count };
+    return read_pixels(bits, width, height, coding).ok_or(ImageError::Malformed);
+}
+
+/// Read the pixels of an image in any other role.
+fn read_image(bits: &mut LowBits, width: i32, height: i32) -> Option<List<u32>> {
+    let cache_bits = read_cache_bits(bits)?;
+    return read_pixels(bits, width, height, PixelCoding { cache_bits, group_bits: 0, group_of: [], group_count: 1 });
+}
+
+/// `color_cache_code_bits`, 0 where there is no color cache, or null where it is
+/// out of its range.
+fn read_cache_bits(bits: &mut LowBits) -> Option<i32> {
+    if bits.read(1) == 0 {
+        return Option::Some(0);
+    }
+    let cache_bits = bits.read(4);
+    // "The range of allowed values for color_cache_code_bits is [1..11]."
+    return if 1 <= cache_bits <= 11 { Option::Some(cache_bits) } else { null };
+}
+
+/// How the pixels of an image are coded.
+struct PixelCoding {
+    /// The color cache holds `1 << cache_bits` colors, or none where this is 0.
+    cache_bits: i32,
+    /// The group of prefix codes of each block of `1 << group_bits` pixels a
+    /// side, or none where there is one group.
+    group_bits: i32,
+    group_of: List<u32>,
+    group_count: i32,
+}
+
+/// Read `width * height` pixels.
+fn read_pixels(bits: &mut LowBits, width: i32, height: i32, coding: PixelCoding) -> Option<List<u32>> {
+    let { cache_bits, group_bits, group_of, group_count } = coding;
+    let cached = if cache_bits == 0 { 0 } else { 1 << cache_bits };
     let mut groups: List<PrefixGroup> = [];
     for let _ of 0..<group_count {
         groups.push(PrefixGroup::read(bits, cached)?);
@@ -600,7 +633,7 @@ impl Transform {
         }
         if kind == TransformKind::ColorIndexing {
             let size = bits.read(8) + 1;
-            let mut colors = read_image(bits, size, 1, false)?;
+            let mut colors = read_image(bits, size, 1)?;
             // "every final color in the color table can be obtained by adding the
             // previous color component values by each ARGB component separately"
             for let i of 1..<size {
@@ -618,7 +651,7 @@ impl Transform {
             return Option::Some(Transform { kind, width, size_bits, data: colors });
         }
         let size_bits = bits.read(3) + 2;
-        let data = read_image(bits, blocks_over(width, size_bits), blocks_over(height, size_bits), false)?;
+        let data = read_image(bits, blocks_over(width, size_bits), blocks_over(height, size_bits))?;
         return Option::Some(Transform { kind, width, size_bits, data });
     }
 

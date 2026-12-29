@@ -904,6 +904,22 @@ test "a TIFF takes what a field leaves out from its default" {
     assert rows(&same, Color::Gray) == ["010203", "040506"] as List<String>;
 }
 
+test "a TIFF strip may hold more than its rows" {
+    let padded: ByteList = b"\x01\x02\x03\x04\x05\x06\x00\x00\x00";
+    let packed_bits: ByteList = b"\x08\x01\x02\x03\x04\x05\x06\x00\x00\x00";
+    for let [data, compression] of [
+        [padded, 1],
+        [compress(&padded, Format::Zlib), 8],
+        [packed_bits, 32773],
+    ] as List<[ByteList, i32]> {
+        let file = tiff(3, 2, &data, [
+            [259, compression],
+            [278, 3],
+        ]);
+        assert rows(&file, Color::Gray) == ["010203", "040506"] as List<String>, `${compression}`;
+    }
+}
+
 test "the predictor of a TIFF is of the compressions that take one" {
     let plain: ByteList = b"\x01\x02\x03\x04\x05\x06";
     for let [compression, predictor, data, held] of [

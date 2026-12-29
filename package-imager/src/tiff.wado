@@ -4,7 +4,7 @@
 //! file has them, whatever its `Orientation`, and of the extra samples only the
 //! opacity is kept.
 
-use { Format, decode } from "core:deflate";
+use { Format, InflateStream } from "core:deflate";
 use { Color, Image, ImageError, Sample, check_beside, malformed, to_sample, unsupported } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
@@ -279,14 +279,9 @@ impl Piece {
         }
         let stored = file.slice(self.offset as i32, (self.offset + self.count) as i32);
         let bytes = match compression {
-            1 => stored.to_list() as ByteList,
+            1 => stored.slice(0, i64::min(count, self.count) as i32).to_list() as ByteList,
             5 => unpacked_lzw(&stored, count).ok_or(ImageError::Malformed)?,
-            8 | 32946 => {
-                let Ok(inflated) = decode(&(stored.to_list() as ByteList), Format::Zlib, count as i32) else {
-                    return malformed();
-                };
-                inflated.output;
-            },
+            8 | 32946 => unpacked_deflate(&stored, count).ok_or(ImageError::Malformed)?,
             32773 => unpacked_bits(&stored, count).ok_or(ImageError::Malformed)?,
             2..=4 => {
                 return unsupported("a TIFF in a compression of facsimiles");
@@ -298,8 +293,34 @@ impl Piece {
                 return unsupported("a TIFF in a compression that TIFF 6.0 does not define");
             },
         };
-        return if count > bytes.len() as i64 { malformed() } else { Result::Ok(bytes) };
+        if count > bytes.len() as i64 {
+            return malformed();
+        }
+        // Some writers pad the last strip, and what is left over is not to stay
+        // in memory: pieces may be many, and each hold all of the file.
+        let is_whole = bytes.len() as i64 == count;
+        return Result::Ok(if is_whole { bytes } else { bytes.slice(0, count as i32).to_list() as ByteList });
     }
+}
+
+/// Undo Deflate until there are more than `count` bytes or the stream ends, whose
+/// last bytes check the others.
+fn unpacked_deflate(stored: &ByteSlice, count: i64) -> Option<ByteList> {
+    let mut stream = InflateStream::new(Format::Zlib);
+    let mut bytes: ByteList = [];
+    let mut at = 0;
+    while !stream.is_finished() && bytes.len() as i64 <= count {
+        if at == stored.len() {
+            return null;
+        }
+        let end = i32::min(at + 4096, stored.len());
+        let Ok(part) = stream.update(stored.slice(at, end)) else {
+            return null;
+        };
+        bytes.extend(&part.output);
+        at = end;
+    }
+    return Option::Some(bytes);
 }
 
 /// Undo "PackBits Compression" until there are `count` bytes.

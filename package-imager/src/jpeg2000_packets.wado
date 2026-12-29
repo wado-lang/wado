@@ -78,9 +78,10 @@ pub struct CodingStyle {
     pub precincts: List<[i32, i32]>,
 }
 
-/// How many samples a precinct and a code-block count as. They take some hundred
-/// bytes each while the samples of the tile are in memory too, so each counts as
-/// a few times its bytes.
+/// How many samples a resolution level, a precinct and a code-block count as.
+/// They take from a hundred bytes to a few thousand each while the samples of the
+/// tile are in memory too, so each counts as at least its bytes.
+global LEVEL_WEIGHT: i64 = 2048;
 global PRECINCT_WEIGHT: i64 = 8192;
 global BLOCK_WEIGHT: i64 = 256;
 
@@ -91,10 +92,11 @@ impl CodingStyle {
         return if self.precincts.is_empty() { Option::Some([15, 15]) } else { self.precincts.get(r) };
     }
 
-    /// How many samples the precincts and the code-blocks over `rect` count as.
-    /// The style may make them as small as a sample.
+    /// How many samples the division of `rect` counts as: its resolution levels,
+    /// which are there even where they are empty, and their precincts and
+    /// code-blocks, which the style may make as small as a sample.
     internal fn weight(&self, rect: &Rect) -> Option<i64> {
-        let mut sum = 0 as i64;
+        let mut sum = (self.levels + 1) as i64 * LEVEL_WEIGHT;
         for let r of 0..=self.levels {
             let level = 1 as i64 << (self.levels - r) as i64;
             let reduced = rect.over(level, level);

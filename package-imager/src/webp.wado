@@ -25,7 +25,7 @@ internal fn read_webp(file: &ByteSlice, most: i64) -> Result<Image<u8>, ImageErr
             let Some(coded) = alpha else {
                 return Result::Ok(image);
             };
-            let alphas = read_alpha(&coded, image.width, image.height).ok_or(ImageError::Malformed)?;
+            let alphas = read_alpha(&coded, image.width, image.height, most)?;
             return Result::Ok(with_alpha(&image, &alphas));
         }
         if kind == b"VP8L".as_byte_slice() {

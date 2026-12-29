@@ -65,3 +65,108 @@ test "a small file that states a huge image is too large" {
         assert decode::<u8>(&file) matches { Err(_::TooLarge) }, `${i}`;
     }
 }
+
+fn joined(parts: List<ByteList>) -> ByteList {
+    let mut bytes: ByteList = [];
+    for let part of parts {
+        bytes.extend(&part);
+    }
+    return bytes;
+}
+
+test "the strips of a TIFF may each claim the whole file" {
+    // One pixel a row and a row a strip, whose offsets and byte counts follow the
+    // directory.
+    let rows = 20000;
+    let lists_at = 8 + 2 + 8 * 12 + 4;
+    let mut file: ByteList = b"II*\x00\x08\x00\x00\x00\x08\x00";
+    for let [tag, count, value] of [
+        [256, 1, 1],
+        [257, 1, rows],
+        [258, 1, 8],
+        [259, 1, 1],
+        [262, 1, 1],
+        [273, rows, lists_at],
+        [278, 1, 1],
+        [279, rows, lists_at + rows * 4],
+    ] as List<[i32, i32, i32]> {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(count);
+        file.push_le(value);
+    }
+    file.push_le(0);
+    file.extend(&ByteList::filled(rows * 4, 0));
+    let length = lists_at + rows * 8;
+    for let _ of 0..<rows {
+        file.push_le(length);
+    }
+    let image = decode::<u8>(&file).unwrap();
+    assert image.samples.len() == rows && image.samples[rows - 1] == b'I';
+}
+
+test "the prefix codes of a WebP count" {
+    // 4 by 4 pixels, no transform and no color cache, then an entropy image of
+    // one pixel, whose red and green are 255: the group 65535. Each code but
+    // those two is of the symbol 0, and so are all of the groups.
+    let mut bits: List<i32> = [];
+    let mut put = |value: i32, count: i32| {
+        for let i of 0..<count {
+            bits.push(value >> i & 1);
+        }
+    };
+    put(3, 14);
+    put(3, 14);
+    put(0, 4);
+    put(0, 2);
+    put(1, 1);
+    put(0, 3);
+    put(0, 1);
+    for let symbol of [255, 255, 0, 0, 0] as List<i32> {
+        put(0b101, 3);
+        put(symbol, 8);
+    }
+    for let _ of 0..<65536 * 5 {
+        put(0b0001, 4);
+    }
+    let mut chunk: ByteList = [0x2F];
+    for let i of 0..<bits.len() / 8 {
+        let mut byte = 0;
+        for let j of 0..<8 {
+            byte |= bits[i * 8 + j] << j;
+        }
+        chunk.push(byte as u8);
+    }
+    chunk.extend(&b"\x00\x00");
+    let mut size: ByteList = [];
+    size.push_le(chunk.len());
+    let file = joined([b"RIFF\x00\x00\x00\x00WEBPVP8L", size, chunk, b"\x00"]);
+    assert is_too_large::<u8>(&file, 1024);
+}
+
+test "the resolution levels of a JPEG 2000 count where they are empty" {
+    // One pixel, and 16384 components of which all but the first have none.
+    let mut size: ByteList = [];
+    for let value of [2, 2, 1, 1, 2, 2, 0, 0] as List<i32> {
+        size.push_be(value);
+    }
+    size.push_be(16384 as u16);
+    size.extend(&b"\x07\x01\x01");
+    for let _ of 1..<16384 {
+        size.extend(&b"\x07\xff\xff");
+    }
+    let mut length: ByteList = [];
+    length.push_be((size.len() + 4) as u16);
+    let file = joined([
+        b"\xff\x4f\xff\x51",
+        length,
+        b"\x00\x00",
+        size,
+        b"\xff\x5c\x00\x04\x40\x40",
+        b"\xff\x52\x00\x0c\x00\x00\x00\x01\x00\x20\x04\x04\x00\x01",
+        b"\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x01\xff\x93",
+        ByteList::filled(40000, 0),
+        b"\xff\xd9",
+    ]);
+    assert is_too_large::<u8>(&file, 1024);
+}
