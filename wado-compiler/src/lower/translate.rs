@@ -133,7 +133,6 @@ pub fn translate(
         skip_validation,
         target_world,
         export_binding_names,
-        member_adapters: _,
         component_plan,
         builtin_registry,
         wasm_assets,

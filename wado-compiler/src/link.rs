@@ -96,19 +96,6 @@ pub fn link(package: Package) -> FlatPackage {
         &package.guest_callbacks,
     );
 
-    let member_adapters = if package.test_members.is_empty() {
-        IndexMap::default()
-    } else {
-        package
-            .exported_tests()
-            .into_iter()
-            .map(|test| {
-                let adapter = package.export_binding_names[&test.name].clone();
-                (adapter, test.module.clone())
-            })
-            .collect()
-    };
-
     // Flatten all per-module TIR into flat lists.
     let mut functions = Vec::new();
     let mut structs = Vec::new();
@@ -183,7 +170,6 @@ pub fn link(package: Package) -> FlatPackage {
         skip_validation: package.skip_validation,
         target_world: package.target_world,
         export_binding_names: package.export_binding_names,
-        member_adapters,
         component_plan,
         builtin_registry: package.builtin_registry,
         wasm_assets: package.wasm_assets,

@@ -261,13 +261,23 @@ pub fn extract(flat: &mut FlatPackage) -> MemberInits {
     member_inits
 }
 
-/// The modules whose initializers the tests of each member need, in a compile
-/// that exports the tests of several. A member's tests run no initializer that
-/// only another's reach, so one that traps fails no more than it does where
-/// each member compiles alone.
+/// The adapter of each test a member declares, and the member, in a compile
+/// that exports the tests of several modules.
+fn member_adapters(flat: &FlatPackage) -> IndexMap<String, ModuleSource> {
+    flat.component_plan
+        .test_exports
+        .iter()
+        .filter(|test| test.module != flat.entry_module_source)
+        .map(|test| (test.core_func_name.clone(), test.module.clone()))
+        .collect()
+}
+
+/// The modules whose initializers each member's tests need. A module only
+/// another member's tests reach is not one, so its global that traps fails
+/// those alone.
 type MemberInits = IndexMap<ModuleSource, IndexSet<ModuleSource>>;
 
-/// Read before closure lifting, which hides what a closure's body reads.
+/// Must run before closure lifting, which hides what a closure's body reads.
 fn member_inits(
     flat: &FlatPackage,
     sites: &[InitSite],
@@ -278,9 +288,9 @@ fn member_inits(
         globals.map(|(module_source, _)| module_source)
     };
     let mut members = MemberInits::default();
-    for (adapter, member) in &flat.member_adapters {
-        let adapter = FunctionId::from_module_source(&flat.entry_module_source, adapter);
-        let inits = members.entry(member.clone()).or_default();
+    for (adapter, member) in member_adapters(flat) {
+        let adapter = FunctionId::from_module_source(&flat.entry_module_source, &adapter);
+        let inits = members.entry(member).or_default();
         let mut pending: Vec<&ModuleSource> = modules_of(&adapter).collect();
         while let Some(module_source) = pending.pop() {
             if !inits.insert(module_source.clone()) {
@@ -763,13 +773,14 @@ pub fn build_initialize_modules(flat: &mut FlatPackage, member_inits: &MemberIni
         flat.functions.push(Rc::new(RefCell::new(aggregator)));
     }
 
+    let member_adapters = member_adapters(flat);
     for func_rc in &flat.functions {
         let mut func = func_rc.borrow_mut();
         if func.module_source != entry_source || !func.is_export {
             continue;
         }
-        let holder = flat.member_adapters.get(&func.name);
-        let holder = holder.unwrap_or(&entry_source).clone();
+        let member = member_adapters.get(&func.name);
+        let holder = member.unwrap_or(&entry_source).clone();
         if let Some(ref mut body) = func.body {
             body.stmts
                 .insert(0, call_init(holder, MODULES_INIT_FUNCTION, span));

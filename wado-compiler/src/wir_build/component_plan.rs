@@ -7,6 +7,7 @@ use crate::ast::Type;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::{CmInterfaceRegistry, cm_primitive_of};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::module_source::ModuleSource;
 use crate::name::{test_export_name, to_cm_name};
 use crate::package::ExportedTest;
 use crate::world_registry::{ComponentExport, GuestCallback};
@@ -164,6 +165,9 @@ pub struct TestExportPlan {
     pub function_name: String,
     /// The adapter, in the entry module
     pub core_func_name: String,
+    /// The module declaring the test: the entry, or a member of a compile that
+    /// exports the tests of several.
+    pub module: ModuleSource,
     /// Component export name in kebab-case (e.g., "test-0-simple", "test-trap-0-panics", "test-todo-0-not-yet")
     pub export_name: String,
     /// Original, lossless `test "name"` string (`None` for unnamed tests).
@@ -212,9 +216,10 @@ pub fn build_component_plan(
 
     let test_exports: Vec<TestExportPlan> = tests
         .iter()
-        .map(|ExportedTest { name, test, .. }| TestExportPlan {
+        .map(|ExportedTest { name, module, test }| TestExportPlan {
             function_name: name.clone(),
             core_func_name: export_binding_names[name].clone(),
+            module: (*module).clone(),
             export_name: test_export_name(name),
             original_name: test.name.clone(),
             expect_trap: test.expect_trap,

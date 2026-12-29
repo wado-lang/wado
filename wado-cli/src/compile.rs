@@ -50,13 +50,13 @@ use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
-use wado_path_pattern::WadoPath;
 
 use wado_host::fingerprint::Input;
 use wado_host::kiln::driver::{
     Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
     harvest_invocations, merge_across_packages, run_generators, unrun,
 };
+use wado_path_pattern::WadoPath;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OutputFormat {
