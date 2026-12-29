@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798533454655,
+  "lastUpdate": 1798536834283,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105633,6 +105633,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "328114280dcea50b531a03918f104ed5a472b35a",
+          "message": "Merge pull request #3378 from wado-lang/gfx/gracious-brahmagupta-ao7a9x\n\nrefactor(re): all three engines tell an empty iteration by one rule",
+          "timestamp": "2026-12-29T06:50:14Z",
+          "tree_id": "aa073306368a995c89c125557337d90a68f9c318",
+          "url": "https://github.com/wado-lang/wado/commit/328114280dcea50b531a03918f104ed5a472b35a"
+        },
+        "date": 1798536833473,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
             "unit": "bytes"
           }
         ]
