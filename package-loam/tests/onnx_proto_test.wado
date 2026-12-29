@@ -883,3 +883,51 @@ test "a Constant may hold a sparse tensor, and a value be of one" {
     assert known.extents == [2, 3];
     assert known.elements == Elements::Floats([0.0, 0.0, 7.0, 8.0, 0.0, 0.0]);
 }
+
+test "a sparse tensor's values come out of the typed field of their element" {
+    let of = |values: onnx::TensorProto| {
+        let given = onnx::TensorProto {
+            ..values,
+            name: Option::Some("S"),
+            dims: [2],
+        };
+        let g = read_sparse(onnx::SparseTensorProto {
+            ..sparse_pair([2], [2, 3]),
+            values: Option::Some(given),
+        }).unwrap();
+        return g.constants["S"].elements;
+    };
+    let whole = Elements::Ints([0, 0, 7, -8, 0, 0]);
+    assert of(onnx::TensorProto {
+        data_type: typed(Int32),
+        int32_data: [7, -8],
+    }) == whole;
+    assert of(onnx::TensorProto {
+        data_type: typed(Int64),
+        int64_data: [7, -8],
+    }) == whole;
+    let unsigned = of(onnx::TensorProto {
+        data_type: typed(Uint32),
+        uint64_data: [7, 4294967295],
+    });
+    assert unsigned == Elements::Ints([0, 0, 7, 4294967295, 0, 0]);
+}
+
+test "a sparse tensor whose values are no list, or whose whole a list cannot hold, names itself" {
+    let matrix = onnx::TensorProto {
+        dims: [2, 3],
+        data_type: typed(Float),
+        name: Option::Some("S"),
+        float_data: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    };
+    let listed = onnx::SparseTensorProto {
+        ..sparse_pair([2], [2, 3]),
+        values: Option::Some(matrix),
+    };
+    assert read_sparse(listed).unwrap_err().reason == "S: the values of a sparse tensor are a list, and these have 2 axes";
+    let large = onnx::SparseTensorProto {
+        ..sparse_pair([2], [2, 3]),
+        dims: [32768, 32768],
+    };
+    assert read_sparse(large).unwrap_err().reason == "S: a sparse tensor of [32768, 32768] holds too many elements";
+}

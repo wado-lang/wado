@@ -11,39 +11,59 @@ fn reads_bits(node: &Node, index: i32) -> bool {
     return node.op matches { _::ComMicrosoftMatMulBlockQuantizedFp8Weight } && index == 1;
 }
 
-/// `graph`, whose every input and weight of float 8s holds their bits.
+/// `graph`, whose every input and weight of float 8s holds their bits, as do
+/// those of the graphs its nodes hold.
 pub fn float8_as_bits(mut graph: Graph<Node>) -> Result<Graph<Node>, String> {
-    let nodes = graph.nodes;
-    for let vi of &mut graph.inputs {
-        hold_bits(vi, &nodes)?;
-    }
-    for let vi of &mut graph.initializers {
-        hold_bits(vi, &nodes)?;
-    }
+    hold_bits(&mut graph)?;
     return Result::Ok(graph);
 }
 
-fn hold_bits(vi: &mut ValueInfo, nodes: &List<Node>) -> Result<(), String> {
-    if vi.dtype != FLOAT8_DTYPE {
-        return Result::Ok(());
+fn hold_bits(graph: &mut Graph<Node>) -> Result<(), String> {
+    let mut held: List<String> = [];
+    for let vi of &mut graph.inputs {
+        as_bits(vi, &mut held);
     }
-    read_as_bits(&vi.name, nodes)?;
-    vi.dtype = ElementKind::U8.dtype();
+    for let vi of &mut graph.initializers {
+        as_bits(vi, &mut held);
+    }
+    for let tensor of &held {
+        read_as_bits(tensor, graph)?;
+    }
+    for let node of &mut graph.nodes {
+        for let attr of &mut node.attrs {
+            if let Some(body) = &mut attr.graph {
+                hold_bits(body)?;
+            }
+        }
+    }
     return Result::Ok(());
 }
 
-/// Refused where one of `nodes`, or of the graphs they hold, reads `tensor` as
+/// Declares `vi` as its bits where it is a float 8, and adds its name to `held`.
+fn as_bits(vi: &mut ValueInfo, held: &mut List<String>) {
+    if vi.dtype == FLOAT8_DTYPE {
+        vi.dtype = ElementKind::U8.dtype();
+        held.push(vi.name);
+    }
+}
+
+/// Refused where `graph`, or one its nodes hold, returns `tensor` or reads it as
 /// anything but bits.
-fn read_as_bits(tensor: &String, nodes: &List<Node>) -> Result<(), String> {
-    for let node of nodes {
+fn read_as_bits(tensor: &String, graph: &Graph<Node>) -> Result<(), String> {
+    for let output of &graph.outputs {
+        if output.name == *tensor {
+            return Result::Err(`${graph.name} returns ${*tensor}, a ${FLOAT8_DTYPE}, which it is not lowered for`);
+        }
+    }
+    for let node of &graph.nodes {
         for let [index, operand] of node.inputs.into_iter().enumerate() {
             if operand == *tensor && !reads_bits(node, index) {
                 return Result::Err(`${node.site()}: reads ${*tensor}, a ${FLOAT8_DTYPE}, which it is not lowered for`);
             }
         }
-        for let attr of node.attrs {
-            if let Some(body) = attr.graph {
-                read_as_bits(tensor, &body.nodes)?;
+        for let attr of &node.attrs {
+            if let Some(body) = &attr.graph {
+                read_as_bits(tensor, body)?;
             }
         }
     }

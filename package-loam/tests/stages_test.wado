@@ -287,3 +287,22 @@ test "a float 8 is held as its bits, and refused by an operator that reads none"
     ).unwrap_err();
     assert within.contains("a = Cast: reads B, a float8e4m3fn"), within;
 }
+
+test "a float 8 of a branch's own is held as its bits, and none leaves a graph as numbers" {
+    let of = |branch: String| checked(
+        `g (float16[3, 4] X, float8e4m3fn[3, 4] B, float[3, 1] S, bool C) => (float16[3, 3] Y) {
+        Y = If<then_branch = t () => (float16[3, 3] a) ${branch}, else_branch = e () => (float16[3, 3] b) {
+            b = com.microsoft.MatMulBlockQuantizedFp8Weight(X, B, S)
+        }>(C)
+    }`,
+    );
+    let own = of(`<float8e4m3fn[3, 4] W = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}> {
+        a = com.microsoft.MatMulBlockQuantizedFp8Weight(X, W, S)
+    }`);
+    let ready = own.map(&|model| generated(&model)).unwrap();
+    assert ready matches { Ok(_) }, `${ready:?}`;
+    let returned = checked(
+        "g (float8e4m3fn[3, 4] B, bool C) => (float[3, 4] Y) { F = If<then_branch = t () => (float8e4m3fn[3, 4] B) {}, else_branch = e () => (float8e4m3fn[3, 4] B) {}>(C) Y = Cast<to = 1>(F) }",
+    ).unwrap_err();
+    assert returned.contains("t returns B, a float8e4m3fn"), returned;
+}
