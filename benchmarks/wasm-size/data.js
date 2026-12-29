@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798532342802,
+  "lastUpdate": 1798533454655,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105569,6 +105569,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1a2ddc2feb9de88021fa3e85b0b87e751a73fd25"
         },
         "date": 1798532341685,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab83bebc9b57599c61ba9095ec04c04e4436d011",
+          "message": "Merge pull request #3382 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove core:deflate's block decoder reports a cut-short stream as short input",
+          "timestamp": "2026-12-29T16:59:18+09:00",
+          "tree_id": "9e48767b16f3469c7377cdc432fff03ea830ff85",
+          "url": "https://github.com/wado-lang/wado/commit/ab83bebc9b57599c61ba9095ec04c04e4436d011"
+        },
+        "date": 1798533454223,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
