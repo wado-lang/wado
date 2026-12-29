@@ -192,8 +192,9 @@ structure Loop (input : Input) (data : ByteArray) (a Pi mi Q : Nat) (o : Output)
   hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32
   hF : 2 ^ 27 + 33 < F
   hFd : data.size * 8 + 2 ^ 16 < F
-  /-- Two passes a block, and a block a bit at most. -/
-  hFl : 2 * (data.size * 8 + 1) + 1 < F
+  /-- Two passes a block, and a block a bit at most, from a block's header or
+  from within a block. -/
+  hFl : 2 * (data.size * 8 + 2) < F
 
 /-- The blocks the loop's frame reads: the table block and the input's. -/
 def blks (Pi mi Q : Nat) : List (Nat × Nat) := [(Q, 5800), (Pi, mi)]
@@ -975,6 +976,76 @@ theorem at_step (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib
     exact fun _ h => ⟨_, _, rfl, done_err hK _ (by exact hB.hc) (by exact hB.hm) bytes out _ _ _
       (by rw [← hR, he]; exact errOk_err fun _ => rfl) (fun _ => hS0 _ h) h⟩
 
+/-- A state already holding tables at offset 0 is what `setTabs` makes of them. -/
+theorem setTabs_self {st : St} {la wr : Array UInt16} (hl : st.lens = { repr := la, used := Int32.ofNat 320 })
+    (hw : st.work = { repr := wr, used := Int32.ofNat 288 }) (ho : st.lencode_off = Int32.ofNat 0) :
+    setTabs st la wr st.lenbits st.distcode_off st.distbits = st := by
+  cases st
+  dsimp only at hl hw ho
+  subst hl hw ho
+  rfl
+
+/-- What follows a block from `pos`, given fuel past every bit left there. -/
+theorem then_after {m : Dec Unit} (hm : Rem m) {data : ByteArray} {w f fin pos : Nat} {out : ByteArray}
+    (hn : data.size * 8 - pos < f) :
+    (m >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos, out⟩ =
+      (m >>= fun _ => Zlib.Resume.after fin) ⟨data, w⟩ ⟨pos, out⟩ := by
+  refine Zlib.Resume.bind_congr_ok fun _ t ht => ?_
+  have hp := (hm.safe ⟨data, w⟩ ⟨pos, out⟩).2.2 _ _ ht
+  dsimp only at hp
+  simp only [Zlib.Resume.after]
+  split
+  · rw [Zlib.Resume.rest_eq]
+    exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (Nat.lt_succ_self _)
+  · rfl
+
+/-- The pass from a stop with a stored or compressed block in hand reaches
+what a pass from `At` does. -/
+theorem held_mid (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib.Result Unit)
+    (hc : CapOk R s Lc) {st : St} {pos b : Nat} {out : ByteArray} {bytes : Arr} {blk : OB} {lb : Bool}
+    {k : Dec Unit} {mem : Mem} (hst : st = seekIn st data a pos b) (hB : Base st data a Q)
+    (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8) (hs : s + out.size ≤ mx)
+    (hO : OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem)
+    (hk : Cont st Q mem pos b blk lb k) (hblk : blk ≠ .None) (hR : k ⟨data, w⟩ ⟨pos, out⟩ = R) :
+    Mid input F data a Pi mi Q z o base s mx w pre E R (fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩)
+      (data.size * 8 + 1 + 1) (withB z st (outWith o bytes (s + out.size)) blk lb, default) mem := by
+  obtain ⟨fin, hfin, rfl⟩ : ∃ fin, fin < 2 ∧ (Int32.ofNat fin != 0) = lb := by
+    cases lb
+    · exact ⟨0, by decide, by decide⟩
+    · exact ⟨1, by decide, by decide⟩
+  have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
+  cases blk with
+  | None => exact absurd rfl hblk
+  | Stored len =>
+    obtain ⟨r, rfl, hr, hp8, rfl, rfl⟩ := hk
+    obtain ⟨q, rfl⟩ : ∃ q, pos = q * 8 := ⟨pos / 8, by omega⟩
+    have g : Stage data w (Zlib.Extend.copy r) fin (data.size * 8 + 1) ⟨q * 8, out⟩ R :=
+      ⟨rem_copy, by rw [← hR, then_after rem_copy (by omega), after_afterB hfin], by dsimp only; omega, hfin⟩
+    have hres : Past data w (fun more => (Zlib.Extend.copy r >>= fun _ => afterB (Int32.ofNat fin != 0))
+        ⟨data ++ more, w⟩ ⟨q * 8, out⟩) (Zlib.Extend.copy r) fin ⟨q * 8, out⟩ := fun _ => by
+      dsimp only; rw [after_afterB hfin]
+    rw [hst]
+    exact mid_of (copy_tail L g hres hB hf.1 hr (by omega) (by omega) hs hc) hO
+  | Coded =>
+    obtain ⟨lt, dt, hlc, hdc, hlo0, hts, ho, hlb, hdo, hdb, hW1, hW2, hfx, rfl⟩ := hk
+    obtain ⟨la, hl, hla⟩ := hB.ha.hl
+    obtain ⟨wr, hw, hwr⟩ := hB.ha.hw
+    have hself := setTabs_self hl hw (by rw [ho, hlo0])
+    have g : Stage data w (Zlib.Resume.codesRest lt.huff dt.huff) fin (data.size * 8 + 1) ⟨pos, out⟩ R :=
+      ⟨rem_codesRest, by rw [← hR, then_after rem_codesRest (by omega), after_afterB hfin], by dsimp only; omega,
+        hfin⟩
+    have hres : Past data w (fun more => (Zlib.Resume.codesRest lt.huff dt.huff >>= fun _ =>
+        afterB (Int32.ofNat fin != 0)) ⟨data ++ more, w⟩ ⟨pos, out⟩) (Zlib.Resume.codesRest lt.huff dt.huff) fin
+        ⟨pos, out⟩ := fun _ => by
+      dsimp only; rw [after_afterB hfin]
+    have hst' : st = seekIn (setTabs st la wr st.lenbits st.distcode_off st.distbits) data a pos b := by
+      rw [hself]; exact hst
+    refine mid_of (P := OutG base s pre (blks Pi mi Q) E
+      (fun m => Piece data a Pi m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) bytes out) ?_
+      (OutG.imp hO fun h => ⟨h.1, hW1, hW2⟩)
+    rw [body_coded, hst']
+    exact codes_tail L g hres hB hla hwr hlc hdc hlo0 hlb hdo hdb hts (by rw [hself]; exact hfx) hf hlo hb hs hc
+
 /-- Two passes a block: `At` before the header, `Mid` past it. -/
 def Inv (input : Input) (F : Nat) (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s mx w : Nat)
     (pre : ByteArray) (E : List (Nat × Nat)) (R : Zlib.Result Unit) (run0 : Run) (k : Nat) (x : IS × RU)
@@ -985,12 +1056,11 @@ def Inv (input : Input) (F : Nat) (data : ByteArray) (a Pi mi Q : Nat) (z : IS) 
 /-- `decode_blocks`'s loop ends where the spec's `blocks` does, or fails
 where `ErrOk` allows. -/
 theorem loop_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib.Result Unit)
-    (hc : CapOk R s Lc) (x : IS × RU) :
-    Reaches F (Wado.loop x (body input)) (At data a Pi mi Q z o base s mx w pre E R run0 (data.size * 8 + 1) x)
+    (hc : CapOk R s Lc) (k : Nat) (hk : k < F) (x : IS × RU) :
+    Reaches F (Wado.loop x (body input)) (Inv input F data a Pi mi Q z o base s mx w pre E R run0 k x)
       (Done data a Pi mi Q z o base s mx w pre E R run0) := by
-  refine (loop_measure (body input) (Inv input F data a Pi mi Q z o base s mx w pre E R run0)
-    (Done data a Pi mi Q z o base s mx w pre E R run0) F (fun k x => ?_) _ x L.hFl).mono
-    (fun _ h => .inl ⟨_, rfl, h⟩) (fun _ _ h => h)
+  refine loop_measure (body input) (Inv input F data a Pi mi Q z o base s mx w pre E R run0)
+    (Done data a Pi mi Q z o base s mx w pre E R run0) F (fun k x => ?_) k x hk
   intro mem hI
   rcases hI with ⟨n, rfl, hA⟩ | ⟨n, rfl, hM⟩
   · obtain ⟨r, mem', e, hq⟩ := at_step L R hc n x mem hA
@@ -1006,6 +1076,44 @@ theorem loop_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zl
       exact ⟨2 * n' + 1, by omega, .inl ⟨n', rfl, hA⟩⟩
     | done e y => exact hq
 
+/-- `decode_blocks`, on a stream `z` stopped at `pos` in the piece of the input
+from byte `a` with the block `z.block` in hand, decodes on as the spec's run
+`k` from there does (`Cont`): to the byte boundary past the final block, or out
+on an error `ErrOk` allows, at a `Stop` from which `k` resumes on more input
+where it ran out. -/
+theorem decode_blocks_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F pre) (R : Zlib.Result Unit)
+    (hc : CapOk R s Lc) {st : St} {pos b : Nat} {out : ByteArray} {bytes : Arr} {k : Dec Unit} (z : IS)
+    (hst : z.state = st) (hout : z.output = outWith o bytes (s + out.size)) (hseek : st = seekIn st data a pos b)
+    (hB : Base st data a Q) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8) (hs : s + out.size ≤ mx)
+    (hR : k ⟨data, w⟩ ⟨pos, out⟩ = R) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_blocks» z input)
+      (fun mem => OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem ∧
+        Cont st Q mem pos b z.block z.last_block k)
+      (fun r mem => Done data a Pi mi Q z o base s mx w pre E R (fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩)
+        (1, (r.2, r.1)) mem) := by
+  have hz : z = withB z st (outWith o bytes (s + out.size)) z.block z.last_block := by
+    rw [← hst, ← hout]; cases z; rfl
+  have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
+  have hF := L.hFl
+  simp only [«core:deflate/core:deflate/InflateStream::decode_blocks»]
+  refine Reaches.bind (Q := Done data a Pi mi Q z o base s mx w pre E R
+    (fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩)) (fun mem ⟨hO, hk⟩ => ?_) ?_
+  · by_cases hN : z.block = .None
+    · rw [hN] at hk
+      subst hk
+      refine loop_runs L R hc (2 * (data.size * 8 + 1) + 1) (by omega) _ mem (.inl ⟨_, rfl, st, pos, b, out, bytes,
+        z.last_block, by rw [← hseek, ← hN, ← hz], hB, hf, hlo, hb, hs, hO, ?_, by omega, fun _ => rfl⟩)
+      rw [← hR, Zlib.Resume.rest_eq]
+      exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (by simp only [Zlib.Fuel.left]; omega)
+    · have hM := held_mid (z := z) L R hc hseek hB hf hlo hb hs hO hk hN hR
+      rw [← hz] at hM
+      exact loop_runs L R hc (2 * (data.size * 8 + 1 + 1)) (by omega) _ mem (.inr ⟨_, rfl, hM⟩)
+  · rintro ⟨e, y, ret⟩ mem hD
+    rcases e with _ | _ | e
+    · exact hD.elim
+    · exact ⟨_, _, rfl, hD⟩
+    · exact hD.elim
+
 /-- `decode_blocks`, on a stream `z` with no block in hand, decodes the blocks
 from `pos` in the piece of the input from byte `a`, as the spec's `blocks` does:
 to the byte boundary past the final block, or out on an error `ErrOk` allows,
@@ -1018,16 +1126,12 @@ theorem decode_blocks_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre
     Reaches F («core:deflate/core:deflate/InflateStream::decode_blocks» z input)
       (OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out)
       (fun r mem => Done data a Pi mi Q z o base s mx w pre E R (restFrom data w ⟨pos, out⟩) (1, (r.2, r.1)) mem) := by
-  have hz : z = withB z (seekIn st data a pos b) (outWith o bytes (s + out.size)) .None z.last_block := by
-    rw [← hst, ← hout, ← hblk]; cases z; rfl
-  simp only [«core:deflate/core:deflate/InflateStream::decode_blocks»]
-  refine Reaches.bind ((loop_runs (z := z) L R hc _).mono (fun mem h => ⟨st, pos, b, out, bytes, z.last_block,
-    by rw [← hz], hB, hf, hlo, hb, hs, h, hR, by omega, fun _ => rfl⟩) (fun _ _ h => h)) ?_
-  rintro ⟨e, y, ret⟩ mem hD
-  rcases e with _ | _ | e
-  · exact hD.elim
-  · exact ⟨_, _, rfl, hD⟩
-  · exact hD.elim
+  have hpos : pos ≤ data.size * 8 := by have := hf.2.2.1; omega
+  refine (decode_blocks_resumes L R hc z hst hout rfl (hB.of rfl rfl rfl rfl rfl) hf hlo hb hs ?_).mono
+    (fun _ h => ⟨OutG.imp h fun h => ⟨h.1, fun e => fixedTabs_seekIn data a pos b (h.2 e)⟩, by rw [hblk]; rfl⟩)
+    (fun _ _ h => h)
+  rw [← hR, Zlib.Resume.rest_eq]
+  exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (by simp only [Zlib.Fuel.left]; omega)
 
 end
 
