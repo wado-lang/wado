@@ -77,10 +77,34 @@ impl Sample for u16 {
 /// may make `most` for the image. `FREE_SAMPLES` are always allowed: a limit that
 /// an ordinary image just fits is not to refuse it for its tiles.
 internal fn check_beside(samples: i64, most: i64) -> Result<(), ImageError> {
-    return if samples > i64::max(most, FREE_SAMPLES) { Result::Err(ImageError::TooLarge) } else { Result::Ok(()) };
+    return Work::of(most).spend(samples);
 }
 
 global FREE_SAMPLES: i64 = 1 << 24;
+
+/// What a decoder may still do where a file, by a few bytes, makes it go over the
+/// image again or build what it then does not use. It is counted in samples, each
+/// about the time of decoding one, so the limit a caller states for the image is
+/// one on the time too.
+pub struct Work {
+    left: i64,
+}
+
+impl Work {
+    /// For an image of `most` samples at most.
+    internal fn of(most: i64) -> Work {
+        return Work { left: i64::max(most, FREE_SAMPLES) };
+    }
+
+    /// Count what takes the time of `samples`, before doing it.
+    internal fn spend(&mut self, samples: i64) -> Result<(), ImageError> {
+        if samples > self.left {
+            return Result::Err(ImageError::TooLarge);
+        }
+        self.left -= samples;
+        return Result::Ok(());
+    }
+}
 
 /// How many bytes an image stores a sample in.
 internal fn sample_bytes<S: Sample>() -> i32 {

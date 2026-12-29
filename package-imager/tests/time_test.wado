@@ -1,0 +1,122 @@
+//! What a decoder does is bounded by the size of the file and the limit of the
+//! caller, however few bytes ask for more. A test that decodes more than it is to
+//! do runs into its timeout.
+
+use { decode } from "../src/lib.wado";
+use { codestream, joined, overlapping_strips, segment, square, tile_part } from "./parts.wado";
+
+fn is_too_large(file: &ByteList) -> bool {
+    return decode::<u8>(file, 1024 * 1024 * 16) matches { Err(_::TooLarge) };
+}
+
+/// A code table of the kind and place `target`, whose only code is `0`.
+fn one_code(target: u8, value: u8) -> ByteList {
+    return segment(0xC4, &joined([
+        [target, 1],
+        ByteList::filled(15, 0),
+        [value],
+    ]));
+}
+
+/// The start of a progressive gray JPEG of `side` pixels square.
+fn progressive(side: i32) -> ByteList {
+    let mut frame: ByteList = [8];
+    frame.push_be(side as u16);
+    frame.push_be(side as u16);
+    frame.extend(&b"\x01\x01\x11\x00");
+    let steps = joined([
+        [0],
+        ByteList::filled(64, 1),
+    ]);
+    // A DC difference of 0, and a run of blocks without AC coefficients whose
+    // length has 14 bits.
+    return joined([
+        b"\xff\xd8",
+        segment(0xDB, &steps),
+        segment(0xC2, &frame),
+        one_code(0x00, 0),
+        one_code(0x10, 0xE0),
+    ]);
+}
+
+test "a scan of a JPEG that refines it again" {
+    let blocks = 256 * 256;
+    let first = joined([
+        segment(0xDA, &b"\x01\x01\x00\x00\x00\x01"),
+        ByteList::filled(blocks / 8, 0),
+    ]);
+    // Runs of 16384 blocks, each in 15 bits.
+    let again = joined([
+        segment(0xDA, &b"\x01\x01\x00\x01\x3f\x10"),
+        ByteList::filled(blocks / 16384 * 2, 0),
+    ]);
+    let end: ByteList = b"\xff\xd9";
+    let few = joined([progressive(2048), first, again, again, end]);
+    assert decode::<u8>(&few) matches { Ok(image) && image.samples[0] == 128 };
+    let many = joined([
+        progressive(2048),
+        first,
+        joined(List::<ByteList>::filled(2000, again)),
+        end,
+    ]);
+    assert is_too_large(&many);
+}
+
+test "a table of a JPEG that no scan reads" {
+    assert is_too_large(&joined([
+        progressive(8),
+        joined(List::<ByteList>::filled(50000, one_code(0x00, 0))),
+    ]));
+}
+
+test "a strip of a TIFF that spells nothing for long" {
+    // A PackBits "No operation" is the byte 0x80.
+    let data = joined([ByteList::filled(100000, 0x80), b"\x00\x07"]);
+    assert decode::<u8>(&overlapping_strips(20000, 32773, &data)) matches { Err(_::Malformed) };
+}
+
+/// The coding of a JPEG 2000 of `layers`, without decomposition, in precincts of
+/// `1 << precinct` samples square and code-blocks of 4.
+fn undivided(layers: i32, precinct: u8) -> ByteList {
+    let mut style: ByteList = [1, 0];
+    style.push_be(layers as u16);
+    style.extend(&([0, 0, 0, 0, 0, 1, precinct << 4 | precinct] as ByteList));
+    return joined([
+        segment(0x5C, &b"\x40\x40"),
+        segment(0x52, &style),
+    ]);
+}
+
+global GRAY: ByteList = b"\x07\x01\x01";
+
+test "the packet headers of a JPEG 2000 in many marker segments" {
+    let headers = joined(List::<ByteList>::filled(40000, segment(0x60, &b"\x00\x00")));
+    // Four bytes of them state the length of those of the tile-part, 0.
+    let file = codestream(&square(8, 8, [GRAY]), &joined([undivided(1, 3), headers]), [tile_part(0, &b"", &b"")]);
+    assert decode::<u8>(&file) matches { Ok(image) && image.samples[0] == 128 };
+}
+
+test "a progression of a JPEG 2000 that has no packet" {
+    let none = joined(List::<ByteList>::filled(9000, b"\x00\x00\x00\x00\x01\x01\x00"));
+    let progressions = joined(List::<ByteList>::filled(4, segment(0x5F, &none)));
+    let file = codestream(&square(256, 256, [GRAY]), &joined([undivided(1, 3), progressions]), [
+        tile_part(0, &b"", &b""),
+    ]);
+    assert is_too_large(&file);
+}
+
+test "a packet of a JPEG 2000 that has nothing of its code-blocks" {
+    // `1`, that it is not empty, and `0`, that the least of the numbers of the
+    // layers in which each is first included is past this one.
+    let file = codestream(&square(512, 512, [GRAY]), &undivided(60000, 9), [
+        tile_part(0, &b"", &ByteList::filled(60000, 0x80)),
+    ]);
+    assert is_too_large(&file);
+}
+
+test "a tile of a JPEG 2000 in many parts" {
+    let headers = segment(0x61, &joined([b"\x00", ByteList::filled(60000, 0)]));
+    let parts = joined(List::<ByteList>::filled(40000, tile_part(0, &b"", &b"")));
+    let file = codestream(&square(8, 8, [GRAY]), &undivided(1, 3), [tile_part(0, &headers, &b""), parts]);
+    assert decode::<u8>(&file) matches { Ok(image) && image.samples[0] == 128 };
+}

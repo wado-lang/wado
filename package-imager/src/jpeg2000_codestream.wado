@@ -1,7 +1,7 @@
 //! The codestream of a JPEG 2000: the marker segments of Annex A of ITU-T T.800,
 //! and the samples of its tiles.
 
-use { ImageError, check_beside, malformed, unsupported } from "./image.wado";
+use { ImageError, Work, check_beside, malformed, unsupported } from "./image.wado";
 use { BlockDecoder } from "./jpeg2000_block.wado";
 use { Coded, CodingStyle, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
 use { Coefficient, LevelAxis, rebuild } from "./jpeg2000_wavelet.wado";
@@ -61,10 +61,7 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
         marker = reader.number(2)?;
     }
     let mut tiles = List::<Option<Tile>>::filled(grid.across * grid.down, null);
-    let mut all_headers = match &main.packet_headers {
-        Some(headers) => Option::Some(Reader { bytes: headers.as_byte_slice(), at: 0 }),
-        null => null,
-    };
+    let mut all_headers = main.packet_headers().map(&|headers| Reader { bytes: headers.as_byte_slice(), at: 0 });
     // "tile-parts from other tiles may be interleaved in the codestream."
     while marker == TILE_PART {
         let start = reader.at - 2;
@@ -74,29 +71,6 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
         if index >= tiles.len() {
             return malformed();
         }
-        let mut tile = match tiles[index].take() {
-            Some(tile) => tile,
-            null => Tile { header: Header::of(image.components.len()), data: b"" },
-        };
-        marker = reader.number(2)?;
-        // The headers of a tile-part go behind those of the parts before.
-        let headers = tile.header.packet_headers;
-        tile.header.packet_headers = null;
-        tile.header.pieces = [];
-        while marker != DATA {
-            tile.header.read(marker, &mut reader)?;
-            marker = reader.number(2)?;
-        }
-        if let Some(all) = &mut all_headers {
-            let count = all.number(4)?;
-            tile.header.packet_headers = Option::Some(all.take(count)?.to_list() as ByteList);
-        }
-        if let Some(mut before) = headers {
-            if let Some(more) = tile.header.packet_headers {
-                before.extend(&more);
-            }
-            tile.header.packet_headers = Option::Some(before);
-        }
         // "If the Psot is 0, this tile-part is assumed to contain all data until
         // the EOC marker."
         let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(bytes, bytes.len() - 2, 2) as i32 == END;
@@ -105,20 +79,32 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
         } else {
             start as i64 + length;
         };
-        if end < reader.at as i64 || end > bytes.len() as i64 {
+        if end > bytes.len() as i64 {
             return malformed();
         }
-        tile.data.extend_from_slice(reader.take(end as i32 - reader.at)? as Slice<u8>);
-        tiles[index] = Option::Some(tile);
+        if tiles[index] matches { null } {
+            tiles[index] = Option::Some(Tile {
+                header: Header::of(image.components.len()),
+                packet_headers: null,
+                data: b"",
+            });
+        }
+        // In place, as a tile may have many parts, and a copy takes all of them.
+        if let Some(tile) = &mut tiles[index] {
+            tile.read_part(&mut reader, &mut all_headers, end as i32)?;
+        }
         marker = if reader.at == bytes.len() { END } else { reader.number(2)? };
     }
     if marker != END {
         return malformed();
     }
     let mut decoder = BlockDecoder::new();
-    for let [index, tile] of tiles.into_iter().enumerate() {
-        let held = tile.ok_or(ImageError::Malformed)?;
-        held.decode(&grid.tile(index, &image.rect), &main, &mut image.components, &mut decoder, most)?;
+    let mut work = Work::of(most);
+    for let index of 0..<tiles.len() {
+        let Some(tile) = &tiles[index] else {
+            return malformed();
+        };
+        tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, &mut decoder, most, &mut work)?;
     }
     return Result::Ok(image);
 }
@@ -311,9 +297,8 @@ struct Header {
     /// "Binary shifting of ROI coefficients above the background".
     shift: Setting<i32>,
     progressions: List<Progression>,
-    /// The packet headers it holds, and the marker segments they came in, by
-    /// "Zppm" or "Zppt".
-    packet_headers: Option<ByteList>,
+    /// The packet headers it holds, by the "Zppm" or "Zppt" of the marker segment
+    /// each came in.
     pieces: List<[i32, ByteList]>,
 }
 
@@ -325,9 +310,20 @@ impl Header {
             quantization: Setting::unset(components),
             shift: Setting::unset(components),
             progressions: [],
-            packet_headers: null,
             pieces: [],
         };
+    }
+
+    /// The packet headers of all its marker segments, or null where it has none.
+    fn packet_headers(&self) -> Option<ByteList> {
+        if self.pieces.is_empty() {
+            return null;
+        }
+        let mut joined = b"";
+        for let [_, bytes] of self.pieces.sorted_by(&|a, b| a.0.cmp(&b.0)) {
+            joined.extend(&bytes);
+        }
+        return Option::Some(joined);
     }
 
     /// Read the marker segment of `marker`.
@@ -406,12 +402,6 @@ impl Header {
                 let place = segment.number(1)?;
                 let count = segment.left();
                 self.pieces.push([place, segment.take(count)?.to_list() as ByteList]);
-                self.pieces.sort_by(&|a, b| a.0.cmp(&b.0));
-                let mut joined = b"";
-                for let [_, bytes] of self.pieces {
-                    joined.extend(&bytes);
-                }
-                self.packet_headers = Option::Some(joined);
             },
             // What this part of the standard defines beside the above is not needed.
             0xFF4F..=0xFF6F | 0xFF90..=0xFF93 => {
@@ -494,7 +484,8 @@ impl Quantization {
 
 struct Tile {
     header: Header,
-    /// The data of its parts, one after another.
+    /// The packet headers and the data of its parts, one after another.
+    packet_headers: Option<ByteList>,
     data: ByteList,
 }
 
@@ -505,6 +496,32 @@ variant TileSamples {
 }
 
 impl Tile {
+    /// Read what follows the first segment of a tile-part, which ends at `end`.
+    /// `all_headers` are the packet headers the main header has.
+    fn read_part(&mut self, reader: &mut Reader, all_headers: &mut Option<Reader>, end: i32) -> Result<(), ImageError> {
+        self.header.pieces = [];
+        let mut marker = reader.number(2)?;
+        while marker != DATA {
+            self.header.read(marker, reader)?;
+            marker = reader.number(2)?;
+        }
+        let mut headers = self.header.packet_headers();
+        if let Some(all) = all_headers {
+            let count = all.number(4)?;
+            headers = Option::Some(all.take(count)?.to_list() as ByteList);
+        }
+        // They go behind those of the parts before.
+        if let Some(more) = headers {
+            if let Some(before) = &mut self.packet_headers {
+                before.extend(&more);
+            } else {
+                self.packet_headers = Option::Some(more);
+            }
+        }
+        self.data.extend_from_slice(reader.take(end - reader.at)? as Slice<u8>);
+        return Result::Ok(());
+    }
+
     /// Write the samples of the tile over `rect` into `components`, where an
     /// image has `most` samples at most.
     fn decode(
@@ -514,6 +531,7 @@ impl Tile {
         components: &mut List<StreamComponent>,
         decoder: &mut BlockDecoder,
         most: i64,
+        work: &mut Work,
     ) -> Result<(), ImageError> {
         let style = if let Some(own) = self.header.style {
             own;
@@ -526,8 +544,10 @@ impl Tile {
             let coding = self.header.coding.before(&main.coding, i).ok_or(ImageError::Malformed)?;
             let steps = components[i].steps;
             let within = rect.over(steps.0, steps.1);
-            parts += coding.weight(&within).ok_or(ImageError::Malformed)?;
+            let division = coding.division(&within).ok_or(ImageError::Malformed)?;
+            parts += division.weight();
             check_beside(parts, most)?;
+            work.spend(division.work())?;
             coded.push(Coded {
                 tile: TileComponent::of(within, &coding).ok_or(ImageError::Malformed)?,
                 block_style: coding.block_style,
@@ -535,10 +555,10 @@ impl Tile {
                 steps,
             });
         }
-        let mut progressions = self.header.progressions;
-        if progressions.is_empty() {
-            progressions = main.progressions;
-        }
+        let own = &self.header.progressions;
+        let stated = if own.is_empty() { &main.progressions } else { own };
+        work.spend(stated.len() as i64)?;
+        let mut progressions = *stated;
         if progressions.is_empty() {
             progressions.push(Progression {
                 order: style.order,
@@ -552,13 +572,13 @@ impl Tile {
         }
         let mut packets = Packets {
             data: self.data,
-            headers: self.header.packet_headers,
+            headers: self.packet_headers,
             at: 0,
             header_at: 0,
             may_start: style.may_start,
             has_end: style.has_end,
         };
-        read_packets(&mut packets, &mut coded, rect, &progressions).ok_or(ImageError::Malformed)?;
+        read_packets(&mut packets, &mut coded, rect, &progressions, work)?;
         let mut samples: List<TileSamples> = [];
         // By place here and below, as `enumerate` copies what it walks.
         for let i of 0..<coded.len() {

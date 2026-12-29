@@ -2,7 +2,7 @@
 
 use { Color, Image, Sample, decode, encode_png } from "../src/lib.wado";
 use { hex } from "./hex.wado";
-use { joined, segment, webp } from "./parts.wado";
+use { joined, overlapping_strips, segment, webp } from "./parts.wado";
 
 fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
     return decode::<S>(file, max_bytes) matches { Err(_::TooLarge) };
@@ -67,35 +67,10 @@ test "a small file that states a huge image is too large" {
     }
 }
 
-test "the strips of a TIFF may each claim the whole file" {
-    // One pixel a row and a row a strip, whose offsets and byte counts follow the
-    // directory.
+test "the strips of a TIFF may each claim the same data" {
     let rows = 20000;
-    let lists_at = 8 + 2 + 8 * 12 + 4;
-    let mut file: ByteList = b"II*\x00\x08\x00\x00\x00\x08\x00";
-    for let [tag, count, value] of [
-        [256, 1, 1],
-        [257, 1, rows],
-        [258, 1, 8],
-        [259, 1, 1],
-        [262, 1, 1],
-        [273, rows, lists_at],
-        [278, 1, 1],
-        [279, rows, lists_at + rows * 4],
-    ] as List<[i32, i32, i32]> {
-        file.push_le(tag as u16);
-        file.push_le(4 as u16);
-        file.push_le(count);
-        file.push_le(value);
-    }
-    file.push_le(0);
-    file.extend(&ByteList::filled(rows * 4, 0));
-    let length = lists_at + rows * 8;
-    for let _ of 0..<rows {
-        file.push_le(length);
-    }
-    let image = decode::<u8>(&file).unwrap();
-    assert image.samples.len() == rows && image.samples[rows - 1] == b'I';
+    let image = decode::<u8>(&overlapping_strips(rows, 1, &ByteList::filled(160000, 7))).unwrap();
+    assert image.samples.len() == rows && image.samples[rows - 1] == 7;
 }
 
 test "the prefix codes of a WebP count" {

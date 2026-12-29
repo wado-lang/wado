@@ -1,6 +1,7 @@
 //! How a JPEG 2000 divides a tile into code-blocks, and the packets that hold
 //! them: Annex B of ITU-T T.800.
 
+use { ImageError, Work } from "./image.wado";
 use { BYPASS, BandKind, CODED_PASSES, Segment, TERMINATE } from "./jpeg2000_block.wado";
 use { StuffedBits } from "./jpeg2000_bits.wado";
 
@@ -85,6 +86,31 @@ global LEVEL_WEIGHT: i64 = 2048;
 global PRECINCT_WEIGHT: i64 = 8192;
 global BLOCK_WEIGHT: i64 = 256;
 
+/// How many samples they count as by the time it takes to make one, or to come to
+/// one in the order of the packets.
+global PLACE_WORK: i64 = 32;
+global BLOCK_WORK: i64 = 8;
+
+/// How many parts a component in a tile is divided into.
+pub struct Division {
+    /// The resolution levels, which are there even where they are empty.
+    levels: i64,
+    precincts: i64,
+    blocks: i64,
+}
+
+impl Division {
+    /// How many samples it counts as in memory.
+    internal fn weight(&self) -> i64 {
+        return self.levels * LEVEL_WEIGHT + self.precincts * PRECINCT_WEIGHT + self.blocks * BLOCK_WEIGHT;
+    }
+
+    /// How many samples it counts as in time.
+    internal fn work(&self) -> i64 {
+        return (self.levels + self.precincts) * PLACE_WORK + self.blocks * BLOCK_WORK;
+    }
+}
+
 impl CodingStyle {
     /// The exponents of the width and the height of a precinct in resolution
     /// level `r`, or null where the style states none.
@@ -92,11 +118,10 @@ impl CodingStyle {
         return if self.precincts.is_empty() { Option::Some([15, 15]) } else { self.precincts.get(r) };
     }
 
-    /// How many samples the division of `rect` counts as: its resolution levels,
-    /// which are there even where they are empty, and their precincts and
-    /// code-blocks, which the style may make as small as a sample.
-    internal fn weight(&self, rect: &Rect) -> Option<i64> {
-        let mut sum = (self.levels + 1) as i64 * LEVEL_WEIGHT;
+    /// How the style divides `rect`, into precincts and code-blocks that may be as
+    /// small as a sample.
+    internal fn division(&self, rect: &Rect) -> Option<Division> {
+        let mut division = Division { levels: self.levels as i64 + 1, precincts: 0, blocks: 0 };
         for let r of 0..=self.levels {
             let level = 1 as i64 << (self.levels - r) as i64;
             let reduced = rect.over(level, level);
@@ -112,10 +137,10 @@ impl CodingStyle {
                 i32::min(self.block.1 + halved, down),
             );
             let bands = (if r == 0 { 1 } else { 3 }) as i64;
-            sum += precincts.width() as i64 * precincts.height() as i64 * PRECINCT_WEIGHT;
-            sum += blocks.width() as i64 * blocks.height() as i64 * BLOCK_WEIGHT * bands;
+            division.precincts += precincts.width() as i64 * precincts.height() as i64;
+            division.blocks += blocks.width() as i64 * blocks.height() as i64 * bands;
         }
-        return Option::Some(sum);
+        return Option::Some(division);
     }
 }
 
@@ -488,20 +513,21 @@ impl Packets {
     /// and the final packet appearing in the tile may be partially truncated".
     /// Null where the packet breaks its format.
     fn read(&mut self, precinct: &mut Precinct, style: i32) -> Option<bool> {
-        let is_marked = |bytes: &ByteList, at: i32, mark: u8| at + 2 <= bytes.len()
+        let is_marked = |bytes: &ByteSlice, at: i32, mark: u8| at + 2 <= bytes.len()
             && bytes[at] == 0xFF
             && bytes[at + 1] == mark;
-        if self.may_start && is_marked(&self.data, self.at, 0x91) {
+        if self.may_start && is_marked(&self.data.as_byte_slice(), self.at, 0x91) {
             self.at += 6;
         }
-        let [source, from] = match self.headers {
-            Some(headers) => [headers, self.header_at],
-            null => [self.data, self.at],
+        // Views, as a copy for each packet would be of all of them.
+        let [source, from] = match &self.headers {
+            Some(headers) => [headers.as_byte_slice(), self.header_at],
+            null => [self.data.as_byte_slice(), self.at],
         };
         if from >= source.len() {
             return Option::Some(false);
         }
-        let mut bits = StuffedBits::over(source.as_byte_slice().slice(from, source.len()));
+        let mut bits = StuffedBits::over(source.slice(from, source.len()));
         let read = precinct.read_header(&mut bits, style);
         // Past the end of the data a header may read as broken.
         if bits.is_spent() {
@@ -512,7 +538,7 @@ impl Packets {
         if self.has_end && is_marked(&source, end, 0x92) {
             end += 2;
         }
-        if self.headers matches { Some(_) } {
+        if &self.headers matches { Some(_) } {
             self.header_at = end;
         } else {
             self.at = end;
@@ -557,38 +583,51 @@ pub struct Coded {
 }
 
 /// Read the packets `packets` holds of the tile over `tile` in the order that
-/// `progressions` states, or null where one breaks its format.
+/// `progressions` states. A progression, a layer and a packet may each go over
+/// every precinct or code-block and take no more than a few bits of the file.
 internal fn read_packets(
     packets: &mut Packets,
     coded: &mut List<Coded>,
     tile: &Rect,
     progressions: &List<Progression>,
-) -> Option<()> {
+    work: &mut Work,
+) -> Result<(), ImageError> {
     for let progression of progressions {
-        for let visits of progression.rounds(coded, tile) {
+        for let visits of progression.rounds(coded, tile, work)? {
             for let layer of 0..<progression.layers {
+                work.spend(visits.len() as i64)?;
                 for let visit of &visits {
                     let of = &mut coded[visit.component];
                     let style = of.block_style;
                     let next = &mut of.tile.resolutions[visit.resolution].precincts[visit.precinct];
                     // "No packet is ever repeated in the codestream."
-                    if next.layer == layer && !packets.read(next, style)? {
-                        return Option::Some(());
+                    if next.layer != layer {
+                        continue;
+                    }
+                    let mut blocks = 0;
+                    for let part of &next.parts {
+                        blocks += part.blocks.len();
+                    }
+                    work.spend(PLACE_WORK + blocks as i64 * BLOCK_WORK)?;
+                    if !packets.read(next, style).ok_or(ImageError::Malformed)? {
+                        return Result::Ok(());
                     }
                 }
             }
         }
     }
-    return Option::Some(());
+    return Result::Ok(());
 }
 
 impl Progression {
     /// The precincts in order, in rounds that each go through every layer.
-    fn rounds(&self, coded: &List<Coded>, tile: &Rect) -> List<List<Visit>> {
+    fn rounds(&self, coded: &List<Coded>, tile: &Rect, work: &mut Work) -> Result<List<List<Visit>>, ImageError> {
         let mut visits: List<Visit> = [];
         for let i of self.components.0..<i32::min(self.components.1, coded.len()) {
+            work.spend(1)?;
             for let r of self.resolutions.0..<i32::min(self.resolutions.1, coded[i].levels + 1) {
                 let resolution = &coded[i].tile.resolutions[r];
+                work.spend(1 + resolution.precincts.len() as i64 * PLACE_WORK)?;
                 for let k of 0..<resolution.precincts.len() {
                     let [x, y] = coded[i].reference_of(r, k, tile);
                     let [component, level, precinct] = [i as i64, r as i64, k as i64];
@@ -617,7 +656,7 @@ impl Progression {
             }
             rounds[rounds.len() - 1].push(visit);
         }
-        return rounds;
+        return Result::Ok(rounds);
     }
 }
 

@@ -1,7 +1,7 @@
 //! JPEG files of 8-bit samples in Huffman codes, sequential or progressive, as
 //! ITU-T T.81 defines them, with the colors ITU-T T.872 gives each.
 
-use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
+use { Color, Image, ImageError, Work, malformed, unsupported } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
 use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
@@ -23,8 +23,14 @@ global DRI: i32 = 0xDD;
 global DHP: i32 = 0xDE;
 global APP14: i32 = 0xEE;
 
+/// How many samples a Huffman table counts as, by the time it takes to build, or
+/// to give to a scan. Of a block that a scan goes over, 16 coefficients count as
+/// one, since an end-of-band run may pass over them without a bit.
+global TABLE_WORK: i64 = 1 << 12;
+
 /// The image of a file that begins with an SOI marker, of `most` samples at most.
 internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageError> {
+    let mut work = Work::of(most);
     let mut tables = Tables {
         steps: List::filled(4, []),
         dc: List::filled(4, null),
@@ -52,7 +58,7 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
         at += length;
         match marker.code {
             == DQT => tables.set_steps(&segment)?,
-            == DHT => tables.set_codes(&segment)?,
+            == DHT => tables.set_codes(&segment, &mut work)?,
             == DRI => {
                 if segment.len() != 2 {
                     return malformed();
@@ -72,7 +78,7 @@ internal fn read_jpeg(bytes: &ByteSlice, most: i64) -> Result<Image<u8>, ImageEr
                 }
                 let coded = Coded::from(bytes, at);
                 at = coded.end;
-                frames[0].decode(&segment, &tables, coded.intervals)?;
+                frames[0].decode(&segment, &tables, coded.intervals, &mut work)?;
             },
             code => {
                 // DAC, which conditions arithmetic codes, is among the markers of
@@ -137,9 +143,10 @@ impl Tables {
         return Result::Ok(());
     }
 
-    fn set_codes(&mut self, segment: &ByteSlice) -> Result<(), ImageError> {
+    fn set_codes(&mut self, segment: &ByteSlice, work: &mut Work) -> Result<(), ImageError> {
         let mut at = 0;
         while at < segment.len() {
+            work.spend(TABLE_WORK)?;
             let [kind, target] = nibbles(segment[at]);
             if kind > 1 || target > 3 || segment.len() - at < 17 {
                 return malformed();
@@ -276,7 +283,13 @@ impl Frame {
     }
 
     /// Decode the scan of header `segment`, whose data is `intervals`.
-    fn decode(&mut self, segment: &ByteSlice, tables: &Tables, intervals: List<ByteList>) -> Result<(), ImageError> {
+    fn decode(
+        &mut self,
+        segment: &ByteSlice,
+        tables: &Tables,
+        intervals: List<ByteList>,
+        work: &mut Work,
+    ) -> Result<(), ImageError> {
         let count = segment.get(0).ok_or(ImageError::Malformed)? as i32;
         if !(1 <= count <= 3) || segment.len() != 4 + 2 * count {
             return malformed();
@@ -287,6 +300,7 @@ impl Frame {
         }
         let mut parts: List<ScanPart> = [];
         for let i of 0..<count {
+            work.spend(TABLE_WORK)?;
             let name = segment[1 + 2 * i] as i32;
             let component = self.names.into_iter().position(&|n| n.0 == name).ok_or(ImageError::Malformed)?;
             let [dc, ac] = nibbles(segment[2 + 2 * i]);
@@ -321,6 +335,10 @@ impl Frame {
             [first.columns / first.across.factor, first.coefficients.len() / 64 / first.columns / first.down.factor];
         };
         let units = columns * rows;
+        for let part of &parts {
+            let blocks = units as i64 * (part.unit.0 * part.unit.1) as i64;
+            work.spend(blocks * (1 + (band.last - band.first) / 16) as i64)?;
+        }
         let each = if tables.restart == 0 { units } else { tables.restart };
         if intervals.len() != units.div_ceil(each) {
             return malformed();

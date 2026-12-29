@@ -277,9 +277,12 @@ impl Piece {
         if self.offset + self.count > file.len() as i64 {
             return malformed();
         }
-        let stored = file.slice(self.offset as i32, (self.offset + self.count) as i32);
+        // Every piece may be all of the file, so what no compression needs of it
+        // is left out: a byte takes 2 at most, beside the codes ahead of the data.
+        let used = i64::min(self.count, 2 * count + 1024);
+        let stored = file.slice(self.offset as i32, (self.offset + used) as i32);
         let bytes = match compression {
-            1 => stored.slice(0, i64::min(count, self.count) as i32).to_list() as ByteList,
+            1 => stored.slice(0, i64::min(count, used) as i32).to_list() as ByteList,
             5 => unpacked_lzw(&stored, count).ok_or(ImageError::Malformed)?,
             8 | 32946 => unpacked_deflate(&stored, count).ok_or(ImageError::Malformed)?,
             32773 => unpacked_bits(&stored, count).ok_or(ImageError::Malformed)?,

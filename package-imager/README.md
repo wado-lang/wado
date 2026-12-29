@@ -75,22 +75,22 @@ function instead.
 - `Malformed`: the file breaks its format, or ends early.
 - `Unsupported`: the file is of a kind that Imager does not decode, which the
   error names.
-- `TooLarge`: the image takes more bytes than the caller allows, or has more than
-  268 million pixels.
+- `TooLarge`: decoding the image takes more memory or time than the caller allows,
+  or it has more than 268 million pixels.
 
-## Size limit
+## Untrusted files
 
-A few bytes can hold a blank image of any size, so every decoder takes a limit,
-`decode::<u8>(&file, max_bytes)`. It refuses a larger image by its header, before
-it makes anything of that size.
+Imager may be given files from anyone. A malicious one gets an error, not a panic
+or a hang. A few bytes can ask for any amount of memory or time, so every decoder
+takes a limit, `decode::<u8>(&file, max_bytes)`, and gives `TooLarge` before it
+goes past it.
 
-`max_bytes` counts the samples of the image: width times height times channels,
-and twice that for `u16`. The default, `DEFAULT_MAX_BYTES`, is 256 MiB. What the
-file holds and the image leaves out counts as well where it is decoded, such as a
-component of no color, or the part of a tile outside the image. So does what a
-file divides or codes the image by, such as tiles or prefix codes, once it is
-past what an ordinary image needs.
+`max_bytes` is about the bytes of the image: width times height times channels,
+and twice that for `u16`. The default, `DEFAULT_MAX_BYTES`, is 256 MiB. It is a
+guide, not an exact count. What a file makes a decoder hold beside the image
+counts too, and so does going over the image again and again.
 
 A decoder takes several times the bytes of the image while it runs. An image at
-the default limit fits in the 4 GiB that wasmtime gives a heap. State a lower
-limit where the host gives less, or it traps.
+the default limit fits in the 4 GiB that wasmtime gives a heap, and takes from
+seconds to minutes. State a lower limit for a service, and where the host gives
+less memory, or it traps.

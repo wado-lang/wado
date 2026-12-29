@@ -4,8 +4,8 @@
 //! one format calls that format's function instead, and carries no decoder of
 //! another.
 //!
-//! A file that breaks its format gives an `ImageError`, never a panic, and so does
-//! one whose image takes more than `max_bytes`.
+//! A file may be malicious: it gives an `ImageError`, never a panic or a hang.
+//! `max_bytes` bounds the memory and the time a file may take.
 
 use { read_bmp } from "./bmp.wado";
 use { Image, ImageError, Sample, sample_bytes } from "./image.wado";
@@ -75,10 +75,10 @@ pub global DEFAULT_MAX_BYTES: i64 = 256 << 20;
 
 /// The image `file` holds, each sample the nearest `S` to the file's.
 ///
-/// An image of more than `max_bytes` is an `ImageError::TooLarge`. The bytes are
-/// those of `Image::samples`. What the file holds and the image leaves out, such
-/// as a component of no color, counts as well where it is decoded. A decoder
-/// takes several times as much memory while it runs.
+/// An image of more than about `max_bytes`, those of `Image::samples`, is an
+/// `ImageError::TooLarge`. So is a file that makes a decoder hold or do much more
+/// than such an image needs. A decoder takes several times as much memory while
+/// it runs.
 pub fn decode<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     return match format_of(file).ok_or(ImageError::UnknownFormat)? {
         _::Bmp => decode_bmp::<S>(file, max_bytes),
