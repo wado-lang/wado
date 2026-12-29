@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798569821850,
+  "lastUpdate": 1798573395595,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106141,6 +106141,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/384344dc2c1ee35e3b7830d7671aab92c9db14bc"
         },
         "date": 1798569820691,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "30a7172dd55dd0ad7a8a968a8caee1b23cee17c0",
+          "message": "Merge pull request #3386 from wado-lang/loam-random\n\nfeat(loam): build models that draw random numbers, repeatable by a seed",
+          "timestamp": "2026-12-29T17:48:14Z",
+          "tree_id": "f3b500810734ab686b146a365b94e6f51fa2efe8",
+          "url": "https://github.com/wado-lang/wado/commit/30a7172dd55dd0ad7a8a968a8caee1b23cee17c0"
+        },
+        "date": 1798573394693,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
