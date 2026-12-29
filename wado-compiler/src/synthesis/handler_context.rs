@@ -468,10 +468,10 @@ pub(super) struct Context {
     record: TypeId,
     /// `&$Context`, what every context argument is.
     pub(super) ty: TypeId,
-    /// Each live slot, with its field's name and type, in field order.
-    fields: IndexMap<u32, (String, TypeId)>,
+    /// Each live slot, with its field's type, in field order.
+    fields: IndexMap<u32, TypeId>,
     /// The fields of a context with no handler installed.
-    empty: Vec<(String, TirExpr)>,
+    empty: Vec<TirExpr>,
 }
 
 impl Context {
@@ -487,27 +487,24 @@ impl Context {
             let record = table.make_struct(def);
             (def, record, table.make_ref(record))
         };
-        let mut fields: IndexMap<u32, (String, TypeId)> = live
-            .iter()
-            .map(|&slot| {
-                let slot_of = &flat.handler_slots[slot as usize];
-                (slot, (slot_of.label.clone(), slot_of.record))
-            })
-            .collect();
-        flat.structs.push(synthetic_record(
+        let slots = || live.iter().map(|&slot| &flat.handler_slots[slot as usize]);
+        let declared = synthetic_record(
             def,
             CONTEXT_STRUCT,
             module,
-            fields.values().cloned(),
-        ));
+            slots().map(|s| (s.label.clone(), s.record)).collect(),
+            &mut flat.type_table.borrow_mut(),
+        );
+        let records: Vec<TypeId> = slots().map(|s| s.record).collect();
+        flat.structs.push(declared);
         flat.pass_context(ty);
         let mut table = flat.type_table.borrow_mut();
-        for (_, field) in fields.values_mut() {
-            *field = table.erase_type(*field);
-        }
+        let fields: IndexMap<u32, TypeId> = (live.iter().copied())
+            .zip(records.into_iter().map(|record| table.erase_type(record)))
+            .collect();
         let empty = fields
             .values()
-            .map(|(name, ty)| (name.clone(), option_none(*ty, table.compiler_items())))
+            .map(|ty| option_none(*ty, table.compiler_items()))
             .collect();
         Self {
             record,
@@ -518,7 +515,7 @@ impl Context {
     }
 
     /// `&$Context { fields }`.
-    fn built(&self, fields: impl IntoIterator<Item = (String, TirExpr)>) -> TirExpr {
+    fn built(&self, fields: impl IntoIterator<Item = TirExpr>) -> TirExpr {
         let record = struct_literal(self.record, CONTEXT_STRUCT, fields);
         ref_expr(record, self.ty, synth_span())
     }
@@ -532,16 +529,9 @@ impl Context {
     /// What `slot` of `context` holds, or `None` where no handler of its effect
     /// is ever installed.
     pub(super) fn slot(&self, context: TirExpr, slot: u32, table: &TypeTable) -> Option<TirExpr> {
-        let (index, _, (name, ty)) = self.fields.get_full(&slot)?;
+        let (index, _, ty) = self.fields.get_full(&slot)?;
         let index = u32::try_from(index).expect("a program's effects are few");
-        Some(field_access(
-            context,
-            index,
-            name.clone(),
-            *ty,
-            synth_span(),
-            table,
-        ))
+        Some(field_access(context, index, *ty, synth_span(), table))
     }
 
     fn param(&self) -> TirLocal {
@@ -720,18 +710,15 @@ impl BodyWriter<'_, '_> {
             .into_iter()
             .map(|install| (install.slot, install.record))
             .collect();
-        let fields: Vec<(String, TirExpr)> = context
+        let fields: Vec<TirExpr> = context
             .fields
-            .iter()
-            .map(|(&slot, (name, _))| {
-                let value = match installed.swap_remove(&slot) {
-                    Some(mut record) => {
-                        self.visit_expr(&mut record);
-                        record
-                    }
-                    None => self.read_slot(slot).expect("a field is a live slot"),
-                };
-                (name.clone(), value)
+            .keys()
+            .map(|&slot| match installed.swap_remove(&slot) {
+                Some(mut record) => {
+                    self.visit_expr(&mut record);
+                    record
+                }
+                None => self.read_slot(slot).expect("a field is a live slot"),
             })
             .collect();
         let made = let_stmt(CONTEXT_LOCAL, local, context.ty, context.built(fields));

@@ -29,7 +29,7 @@ use crate::type_table::TypeTable;
 
 use super::common::{
     FormatterWriteStr, deref_expr, make_synthetic_free_function, make_synthetic_method,
-    param_local, ref_expr, synth_span, write_str_stmt,
+    param_local, positional_fields, ref_expr, synth_span, write_str_stmt,
 };
 use crate::ast::{NamePolicy, Visibility};
 use crate::defs::DefId;
@@ -823,26 +823,16 @@ fn case_style_item(name_policy: Option<NamePolicy>) -> CompilerItem {
     }
 }
 
-/// A metadata-struct field holding an integer literal of type `ty`.
-fn reflect_meta_int_field(
-    name: &str,
-    value: i64,
-    ty: TypeId,
-    index: u32,
-    span: Span,
-) -> TirStructField {
-    TirStructField {
-        name: name.to_string(),
-        value: TirExpr::new(
-            TirExprKind::IntLiteral {
-                value: value.cast_unsigned(),
-                repr: value.to_string(),
-            },
-            ty,
-            span,
-        ),
-        field_index: index,
-    }
+/// An integer literal of type `ty`, which a metadata struct holds.
+fn reflect_meta_int(value: i64, ty: TypeId, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::IntLiteral {
+            value: value.cast_unsigned(),
+            repr: value.to_string(),
+        },
+        ty,
+        span,
+    )
 }
 
 /// Build `Struct^ReflectStruct::members()` as
@@ -865,36 +855,15 @@ fn generate_struct_members_fn(
         .iter()
         .zip(member_types)
         .map(|(f, member_type)| {
-            let field_fields = vec![
-                reflect_meta_int_field("index", i64::from(f.index), TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "field_name".to_string(),
-                    value: env.root.string_literal(&f.name, span),
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &f.wire_name_override, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "has_default".to_string(),
-                    value: bool_lit(f.has_default, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "is_secret".to_string(),
-                    value: bool_lit(f.is_secret, span),
-                    field_index: 4,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &f.doc, span),
-                    field_index: 5,
-                },
-            ];
+            let field_fields = positional_fields([
+                reflect_meta_int(i64::from(f.index), TypeTable::I32, span),
+                env.root.string_literal(&f.name, span),
+                env.root
+                    .optional_string(type_table, &f.wire_name_override, span),
+                bool_lit(f.has_default, span),
+                bool_lit(f.is_secret, span),
+                env.root.optional_string(type_table, &f.doc, span),
+            ]);
             TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type: *member_type,
@@ -1091,11 +1060,9 @@ fn generate_struct_from_fields_fn(
         .iter()
         .enumerate()
         .map(|(position, f)| TirStructField {
-            name: f.name.clone(),
             value: field_access(
                 local_expr(0, "fields", fields_tuple_type, span),
                 position as u32,
-                position.to_string(),
                 f.type_id,
                 span,
                 tt,
@@ -1142,8 +1109,7 @@ pub(super) fn generate_field_bridge_helpers(
 ) -> Vec<TirFunction> {
     let members: Vec<ReadBridgeMember> = fields
         .iter()
-        .map(|(name, field_type, index)| ReadBridgeMember {
-            name: name.clone(),
+        .map(|(field_type, index)| ReadBridgeMember {
             key: *index,
             index: *index,
             field_type: *field_type,
@@ -1200,8 +1166,7 @@ pub(super) fn generate_hole_bridge_helpers(
     let holes: Vec<ReadBridgeMember> = fields
         .iter()
         .zip(shape.hole_types())
-        .map(|((name, field_type, index), hole_type)| ReadBridgeMember {
-            name: name.clone(),
+        .map(|((field_type, index), hole_type)| ReadBridgeMember {
             key: *index,
             index: *index,
             field_type: *field_type,
@@ -1213,15 +1178,11 @@ pub(super) fn generate_hole_bridge_helpers(
         .make_compiler_struct(CompilerItem::String);
     let segments: Vec<ReadBridgeMember> = shape
         .segment_keys()
-        .map(|key| {
-            let (name, index) = shape.segment_field(key);
-            ReadBridgeMember {
-                name,
-                key,
-                index,
-                field_type: string_type,
-                value_type: string_type,
-            }
+        .map(|key| ReadBridgeMember {
+            key,
+            index: shape.segment_field(key),
+            field_type: string_type,
+            value_type: string_type,
         })
         .collect();
     let ref_struct_type = type_table.borrow_mut().make_ref(struct_type);
@@ -1255,7 +1216,6 @@ pub(super) enum Read {
 /// field it reads, and the type the read answers — the field's own, unless the
 /// field holds it by handle.
 pub(super) struct ReadBridgeMember {
-    pub name: String,
     pub key: u32,
     pub index: u32,
     pub field_type: TypeId,
@@ -1319,35 +1279,30 @@ fn generate_read_helper(
         Read::Value => value_type,
         Read::Ref => type_table.borrow_mut().make_ref(value_type),
     };
-    let cases: Vec<(String, u32)> = members.iter().map(|m| (m.name.clone(), m.key)).collect();
+    let cases = members.iter().map(|member| {
+        let access = field_access_local(
+            0,
+            "v",
+            ref_struct_type,
+            member.index,
+            member.field_type,
+            span,
+            &type_table.borrow(),
+        );
+        let value = if member.field_type == member.value_type {
+            access
+        } else {
+            deref_expr(access, member.value_type, span)
+        };
+        let answer = match read {
+            Read::Value => value,
+            Read::Ref => ref_expr(value, answer_type, span),
+        };
+        (member.key, answer)
+    });
     let dispatch = case_index_dispatch(
         local_expr(1, "index", TypeTable::I32, span),
-        &cases,
-        |name, key| {
-            let member = members
-                .iter()
-                .find(|m| m.key == key)
-                .expect("every case is a member of the group");
-            let access = field_access_local(
-                0,
-                "v",
-                ref_struct_type,
-                member.index,
-                name,
-                member.field_type,
-                span,
-                &type_table.borrow(),
-            );
-            let value = if member.field_type == member.value_type {
-                access
-            } else {
-                deref_expr(access, member.value_type, span)
-            };
-            match read {
-                Read::Value => value,
-                Read::Ref => ref_expr(value, answer_type, span),
-            }
-        },
+        cases,
         answer_type,
         span,
     );
@@ -1591,7 +1546,7 @@ fn generate_template_reflect_impls(
         let tail_fn = |method: &str, raw: bool| {
             let key = TemplateShape::segment_key(target.shape.holes.len(), raw);
             generate_template_tail_fn(
-                &target.shape.segment_field(key),
+                target.shape.segment_field(key),
                 ref_struct_type,
                 &tail_view,
                 trait_method_info(receiver, template_trait_name, method),
@@ -1644,9 +1599,9 @@ struct TailView {
 }
 
 /// Build `Shape^ReflectTemplate::tail(t: &Shape)` (or `raw_tail`): the view of
-/// the last segment's `field`.
+/// the last segment, which field `field_index` holds.
 fn generate_template_tail_fn(
-    (field_name, field_index): &(String, u32),
+    field_index: u32,
     ref_struct_type: TypeId,
     tail_view: &TailView,
     method_info: LocalMethodName,
@@ -1657,8 +1612,7 @@ fn generate_template_tail_fn(
         0,
         "t",
         ref_struct_type,
-        *field_index,
-        field_name,
+        field_index,
         tail_view.string_type,
         span,
         tt,
@@ -1704,14 +1658,10 @@ fn generate_template_members_fn(
         .iter()
         .enumerate()
         .map(|(k, hole)| {
-            vec![
-                reflect_meta_int_field("index", k as i64, TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "spec".to_string(),
-                    value: env.root.optional_string(type_table, &hole.spec, span),
-                    field_index: 1,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(k as i64, TypeTable::I32, span),
+                env.root.optional_string(type_table, &hole.spec, span),
+            ])
         })
         .collect();
     // One member type per row; the tuple builder takes the common handle
@@ -1986,31 +1936,14 @@ fn generate_variant_cases_fn(
         .iter()
         .zip(member_types)
         .map(|(case, member_type)| {
-            let case_fields = vec![
-                reflect_meta_int_field("index", i64::from(case.index), TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "case_name".to_string(),
-                    value: env.root.string_literal(&case.name, span),
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &case.wire_name_override, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "is_unit".to_string(),
-                    value: bool_lit(case.payload == TypeTable::UNIT, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &case.doc, span),
-                    field_index: 4,
-                },
-            ];
+            let case_fields = positional_fields([
+                reflect_meta_int(i64::from(case.index), TypeTable::I32, span),
+                env.root.string_literal(&case.name, span),
+                env.root
+                    .optional_string(type_table, &case.wire_name_override, span),
+                bool_lit(case.payload == TypeTable::UNIT, span),
+                env.root.optional_string(type_table, &case.doc, span),
+            ]);
             TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type: *member_type,
@@ -2114,21 +2047,20 @@ pub(super) fn generate_case_bridge_helpers(
     helpers
 }
 
-/// Dispatch `match index { k => <arm(k)>, _ => unreachable() }` over the
-/// cases sharing one payload type.
+/// Dispatch `match index { k => <body of k>, _ => unreachable() }` over `cases`,
+/// each an index and the body it runs.
 pub(super) fn case_index_dispatch(
     index_expr: TirExpr,
-    cases: &[(String, u32)],
-    arm_body: impl Fn(&str, u32) -> TirExpr,
+    cases: impl IntoIterator<Item = (u32, TirExpr)>,
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
     let mut arms: Vec<TirMatchArm> = cases
-        .iter()
-        .map(|(case_name, index)| TirMatchArm {
-            pattern: TirPattern::Literal(TirLiteralPattern::I128(i128::from(*index))),
+        .into_iter()
+        .map(|(index, body)| TirMatchArm {
+            pattern: TirPattern::Literal(TirLiteralPattern::I128(i128::from(index))),
             guard: None,
-            body: arm_body(case_name, *index),
+            body,
             span,
             consumes: true,
         })
@@ -2197,27 +2129,23 @@ fn generate_case_extract_helper(
         span,
     );
 
-    let dispatch = case_index_dispatch(
-        index_local(),
-        cases,
-        |_, index| {
-            let payload = TirExpr::new(
-                TirExprKind::VariantPayload {
-                    expr: Box::new(deref_v()),
-                    case_index: index,
-                    payload_type,
-                },
+    let reads = cases.iter().map(|&(_, index)| {
+        let payload = TirExpr::new(
+            TirExprKind::VariantPayload {
+                expr: Box::new(deref_v()),
+                case_index: index,
                 payload_type,
-                span,
-            );
-            match read {
-                Read::Value => payload,
-                Read::Ref => ref_expr(payload, answer_type, span),
-            }
-        },
-        answer_type,
-        span,
-    );
+            },
+            payload_type,
+            span,
+        );
+        let answer = match read {
+            Read::Value => payload,
+            Read::Ref => ref_expr(payload, answer_type, span),
+        };
+        (index, answer)
+    });
+    let dispatch = case_index_dispatch(index_local(), reads, answer_type, span);
 
     let body = TirBlock::new(vec![guard, return_stmt(dispatch, span)], span);
 
@@ -2258,27 +2186,28 @@ fn generate_case_construct_helper(
     span: Span,
 ) -> TirFunction {
     let is_unit_payload = payload_type == TypeTable::UNIT;
+    let constructs = cases.iter().map(|(case_name, index)| {
+        let construct = TirExpr::new(
+            TirExprKind::VariantConstruct {
+                variant_type,
+                case_index: *index,
+                case_name: case_name.clone(),
+                payload: if is_unit_payload {
+                    None
+                } else {
+                    Some(Box::new(
+                        local_expr(0, "payload", payload_type, span).moved(),
+                    ))
+                },
+            },
+            variant_type,
+            span,
+        );
+        (*index, construct)
+    });
     let dispatch = case_index_dispatch(
         local_expr(1, "index", TypeTable::I32, span),
-        cases,
-        |case_name, index| {
-            TirExpr::new(
-                TirExprKind::VariantConstruct {
-                    variant_type,
-                    case_index: index,
-                    case_name: case_name.to_string(),
-                    payload: if is_unit_payload {
-                        None
-                    } else {
-                        Some(Box::new(
-                            local_expr(0, "payload", payload_type, span).moved(),
-                        ))
-                    },
-                },
-                variant_type,
-                span,
-            )
-        },
+        constructs,
         variant_type,
         span,
     );
@@ -2596,37 +2525,14 @@ fn generate_enum_members_fn(
                 enum_type,
                 span,
             );
-            vec![
-                reflect_meta_int_field(
-                    "discriminant",
-                    i64::from(case.index),
-                    TypeTable::I32,
-                    0,
-                    span,
-                ),
-                TirStructField {
-                    name: "value".to_string(),
-                    value,
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "case_name".to_string(),
-                    value: env.root.string_literal(&case.name, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &case.wire_name_override, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &case.doc, span),
-                    field_index: 4,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(i64::from(case.index), TypeTable::I32, span),
+                value,
+                env.root.string_literal(&case.name, span),
+                env.root
+                    .optional_string(type_table, &case.wire_name_override, span),
+                env.root.optional_string(type_table, &case.doc, span),
+            ])
         })
         .collect();
 
@@ -2988,24 +2894,12 @@ fn generate_flags_members_fn(
                 span,
             );
             let value = common::convert(bit_u32, target.flags_type);
-            vec![
-                reflect_meta_int_field("bit", i64::from(member.bitmask), TypeTable::U64, 0, span),
-                TirStructField {
-                    name: "value".to_string(),
-                    value,
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "member_name".to_string(),
-                    value: env.root.string_literal(&member.name, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &member.doc, span),
-                    field_index: 3,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(i64::from(member.bitmask), TypeTable::U64, span),
+                value,
+                env.root.string_literal(&member.name, span),
+                env.root.optional_string(type_table, &member.doc, span),
+            ])
         })
         .collect();
 
@@ -3248,7 +3142,8 @@ fn make_type_param_ids(
         .collect()
 }
 
-type FieldInfo = (String, TypeId, u32);
+/// A field's type and index.
+type FieldInfo = (TypeId, u32);
 type VariantCaseInfo = (String, u32, TypeId);
 
 /// Collect non-generic struct info for trait synthesis.
@@ -3258,11 +3153,7 @@ fn collect_struct_fields(module: &TirModule) -> Vec<(String, Vec<FieldInfo>, Spa
         .iter()
         .filter(|s| s.type_params.is_empty() && s.monomorph_info.is_none())
         .map(|s| {
-            let fields = s
-                .fields
-                .iter()
-                .map(|f| (f.name.clone(), f.type_id, f.index))
-                .collect();
+            let fields = s.fields.iter().map(|f| (f.type_id, f.index)).collect();
             (s.name.clone(), fields, s.span, s.def)
         })
         .collect()
@@ -3277,11 +3168,7 @@ fn collect_generic_struct_fields(
         .iter()
         .filter(|s| !s.type_params.is_empty() && s.monomorph_info.is_none())
         .map(|s| {
-            let fields = s
-                .fields
-                .iter()
-                .map(|f| (f.name.clone(), f.type_id, f.index))
-                .collect();
+            let fields = s.fields.iter().map(|f| (f.type_id, f.index)).collect();
             (
                 s.name.clone(),
                 s.type_params.clone(),
@@ -3814,7 +3701,6 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
                 .iter()
                 .map(|f| {
                     f.default_expr.as_ref().map(|e| TirStructField {
-                        name: f.name.clone(),
                         value: (**e).clone(),
                         field_index: f.index,
                     })
@@ -4759,7 +4645,7 @@ fn cmp_call_expr(
 fn generate_struct_eq_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
@@ -4787,7 +4673,7 @@ fn generate_struct_eq_fn(
 /// Build the AND-chain `self.f0.eq(&other.f0) && self.f1.eq(&other.f1) && ...`
 /// for a struct's `Eq::eq` body. Returns `true` for an empty field list.
 fn build_struct_eq_chain(
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
@@ -4798,13 +4684,12 @@ fn build_struct_eq_chain(
         return bool_lit(true, span);
     }
 
-    let field_eq = |name: &str, field_type: TypeId, field_index: u32, tt: &mut TypeTable| {
+    let field_eq = |&(field_type, field_index): &FieldInfo, tt: &mut TypeTable| {
         let self_field = field_access_local(
             0,
             "self",
             ref_struct_type,
             field_index,
-            name,
             field_type,
             span,
             tt,
@@ -4814,7 +4699,6 @@ fn build_struct_eq_chain(
             "other",
             ref_struct_type,
             field_index,
-            name,
             field_type,
             span,
             tt,
@@ -4831,10 +4715,9 @@ fn build_struct_eq_chain(
     };
 
     let mut iter = fields.iter();
-    let (first_name, first_type, first_index) = iter.next().unwrap();
-    let mut result = field_eq(first_name, *first_type, *first_index, tt);
-    for (field_name, field_type, field_index) in iter {
-        let cmp = field_eq(field_name, *field_type, *field_index, tt);
+    let mut result = field_eq(iter.next().unwrap(), tt);
+    for field in iter {
+        let cmp = field_eq(field, tt);
         result = bool_op(TirBinaryOp::And, result, cmp, span);
     }
     result
@@ -4846,13 +4729,12 @@ fn field_access_local(
     local_name: &str,
     local_ref_type: TypeId,
     field_index: u32,
-    field_name: &str,
     field_type: TypeId,
     span: Span,
     tt: &TypeTable,
 ) -> TirExpr {
     let local = local_expr(local_index, local_name, local_ref_type, span);
-    field_access(local, field_index, field_name, field_type, span, tt)
+    field_access(local, field_index, field_type, span, tt)
 }
 
 /// Generate `StructName^Ord::cmp(&self, &Self) -> Ordering` for a non-generic
@@ -4861,7 +4743,7 @@ fn field_access_local(
 fn generate_struct_ord_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     ordering_type: TypeId,
     trait_env: &TraitEnv,
@@ -4905,7 +4787,7 @@ fn generate_struct_ord_fn(
 /// table (which includes the `c_i` slots for each field, starting at
 /// local index 2).
 fn build_struct_ord_body(
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     ordering_type: TypeId,
     trait_env: &TraitEnv,
@@ -4917,13 +4799,12 @@ fn build_struct_ord_body(
     let mut stmts = Vec::new();
     let mut locals = binary_method_locals(ref_struct_type);
 
-    for (local_idx, (field_name, field_type, field_index)) in (2_u32..).zip(fields.iter()) {
+    for (local_idx, (field_type, field_index)) in (2_u32..).zip(fields.iter()) {
         let self_field = field_access_local(
             0,
             "self",
             ref_struct_type,
             *field_index,
-            field_name,
             *field_type,
             span,
             tt,
@@ -4933,7 +4814,6 @@ fn build_struct_ord_body(
             "other",
             ref_struct_type,
             *field_index,
-            field_name,
             *field_type,
             span,
             tt,

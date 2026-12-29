@@ -1,6 +1,7 @@
 //! The type table: every `TypeId` the compiler interns, and the questions
 //! asked of them.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::hash::Hash;
 use std::sync::Arc;
@@ -1360,6 +1361,7 @@ impl TypeTable {
             open,
             written: false,
             substitutions: Vec::new(),
+            synthetic_fields: Vec::new(),
         });
         self.anon_struct_index.insert(key, id);
         id
@@ -1418,14 +1420,12 @@ impl TypeTable {
             AnonShape::Fields(fields) => fields,
             AnonShape::Template(shape) => {
                 let string_type = self.make_compiler_struct(CompilerItem::String);
-                let holes =
-                    shape.holes.iter().enumerate().map(|(k, hole)| {
-                        (TemplateShape::field_name(k), self.hole_field_type(hole.ty))
-                    });
-                let segments = shape
-                    .segment_keys()
-                    .map(|key| (shape.segment_field(key).0, string_type));
-                holes.chain(segments).collect()
+                let holes = shape.holes.iter().map(|hole| self.hole_field_type(hole.ty));
+                let segments = shape.segment_keys().map(|_| string_type);
+                (0..)
+                    .zip(holes.chain(segments))
+                    .map(|(index, ty)| (shape.field_name(index), ty))
+                    .collect()
             }
             AnonShape::Synthetic(name) => {
                 unreachable!("synthetic shape `{name}` carries its fields itself")
@@ -1571,6 +1571,59 @@ impl TypeTable {
         match &self.anon_structs[id.0 as usize].shape {
             AnonShape::Fields(fields) => fields,
             AnonShape::Synthetic(_) | AnonShape::Template(_) => &[],
+        }
+    }
+
+    /// Name the fields of the synthetic struct `def`, in order.
+    pub fn name_synthetic_fields(
+        &mut self,
+        def: StructDef,
+        names: impl IntoIterator<Item = String>,
+    ) {
+        let StructDef::Anon(id) = def else {
+            unreachable!("a synthetic struct has no declaration")
+        };
+        assert!(self.anon_struct_is_synthetic(id));
+        self.anon_structs[id.0 as usize].synthetic_fields = names.into_iter().collect();
+    }
+
+    /// What field `index` of the struct, tuple or cell `object` is, or refers
+    /// to, is named. A field is identified by its index; its name is for text
+    /// alone.
+    #[must_use]
+    pub fn field_name(&self, object: TypeId, index: u32) -> Cow<'_, str> {
+        if let Some(name) = self.undeclared_field_name(object, index) {
+            return name;
+        }
+        let (def, _) = self
+            .struct_parts(self.strip_handles(object))
+            .expect("a field is read off a struct, a tuple or a cell");
+        let position = index as usize;
+        let id = match def {
+            StructDef::Decl(def) => {
+                let member = self.defs.members(def)[position];
+                return Cow::Borrowed(self.defs.name(member));
+            }
+            StructDef::Anon(id) => id,
+        };
+        let entry = &self.anon_structs[id.0 as usize];
+        match &entry.shape {
+            AnonShape::Fields(fields) => Cow::Borrowed(&fields[position].0),
+            AnonShape::Synthetic(_) => Cow::Borrowed(&entry.synthetic_fields[position]),
+            AnonShape::Template(shape) => Cow::Owned(shape.field_name(index)),
+        }
+    }
+
+    /// [`Self::field_name`] where no struct declares the field: one of a tuple
+    /// or a cell, or one read off a value that never exists.
+    #[must_use]
+    pub fn undeclared_field_name(&self, object: TypeId, index: u32) -> Option<Cow<'_, str>> {
+        let object = self.strip_handles(object);
+        match self.get(object) {
+            ResolvedType::Never => Some(Cow::Owned(index.to_string())),
+            ResolvedType::Ref(_) | ResolvedType::MutRef(_) => Some(Cow::Borrowed(name::CELL_FIELD)),
+            _ if self.as_tuple(object).is_some() => Some(Cow::Owned(index.to_string())),
+            _ => None,
         }
     }
 
@@ -8263,6 +8316,9 @@ struct AnonEntry {
     /// The substitutions that make this shape, one per written origin: a
     /// concrete shape is where any number of open ones, and a literal, meet.
     substitutions: Vec<ShapeSubstitution>,
+    /// What the fields of a synthetic shape are named, which its identity does
+    /// not say. See [`TypeTable::name_synthetic_fields`].
+    synthetic_fields: Vec<String>,
 }
 
 /// A dense map from [`TypeId`] to `V`, backed by a `Vec` indexed by `TypeId.0`.

@@ -246,7 +246,6 @@ pub(super) fn synthesize_lower_tuple(
         let field_expr = field_access(
             local_ref(tuple_local, "$tuple", locals[tuple_local as usize].type_id),
             i as u32,
-            i.to_string(),
             field_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1012,7 +1011,6 @@ pub(super) fn synthesize_lower_map_to_buffer(
         let field = field_access(
             local_ref(pair_binding_local, &pair_binding_name, pair_tid),
             slot as u32,
-            slot.to_string(),
             slot_tid,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1246,7 +1244,7 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 .source_interface(n)
                 .is_some_and(|s| {
                     ctx.cm_interface_registry
-                        .get_struct_fields_with_wado_names_by_source(&s, &n.name)
+                        .get_struct_fields_by_source(&s, &n.name)
                         .is_some()
                 }) =>
         {
@@ -1256,7 +1254,7 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 .expect("matched above");
             let fields = ctx
                 .cm_interface_registry
-                .get_struct_fields_with_wado_names_by_source(&source, &n.name)
+                .get_struct_fields_by_source(&source, &n.name)
                 .expect("matched above");
             let value_type_id = value.type_id;
             let val_local = alloc_local(next_local, locals, value_type_id);
@@ -1315,7 +1313,6 @@ fn synthesize_flatten_tuple_to_flat_args(
         let elem_expr = field_access(
             local_ref(val_local, &val_name, tuple_type_id),
             i as u32,
-            i.to_string(),
             elem_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1340,7 +1337,7 @@ fn synthesize_flatten_tuple_to_flat_args(
 /// nested-field path here and the top-level struct-param path in
 /// `import_adapter`, so both flatten a record by exactly the same rule.
 pub(super) fn flatten_cm_record_fields(
-    fields: &[(String, String, Type)],
+    fields: &[(String, Type)],
     val_local: u32,
     val_name: &str,
     value_type_id: TypeId,
@@ -1351,7 +1348,7 @@ pub(super) fn flatten_cm_record_fields(
     flat_args: &mut Vec<TirExpr>,
     ctx: &LowerContext<'_>,
 ) {
-    for (field_idx, (wado_name, _, field_ty)) in fields.iter().enumerate() {
+    for (field_idx, (_, field_ty)) in fields.iter().enumerate() {
         let resolved_field = ctx.cm_interface_registry.value_type(field_ty);
         let field_type_id = {
             let mut tt = ctx.type_table.borrow_mut();
@@ -1360,7 +1357,6 @@ pub(super) fn flatten_cm_record_fields(
         let field_expr = field_access(
             local_ref(val_local, val_name, value_type_id),
             field_idx as u32,
-            wado_name,
             field_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1658,14 +1654,14 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
             let source = ctx.cm_interface_registry.source_interface(n);
             if let Some(fields) = source.as_deref().and_then(|s| {
                 ctx.cm_interface_registry
-                    .get_struct_fields_with_wado_names_by_source(s, &n.name)
+                    .get_struct_fields_by_source(s, &n.name)
             }) {
-                let resolved_fields: Vec<(String, Type)> = fields
+                let resolved_fields: Vec<Type> = fields
                     .iter()
-                    .map(|(wn, _, ft)| (wn.clone(), ctx.cm_interface_registry.value_type(ft)))
+                    .map(|(_, ty)| ctx.cm_interface_registry.value_type(ty))
                     .collect();
                 let offsets = cm_abi::layout_fields_with_registry(
-                    resolved_fields.iter().map(|(_, ty)| ty),
+                    resolved_fields.iter(),
                     ctx.cm_interface_registry,
                 )
                 .offsets;
@@ -1674,7 +1670,7 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
                 let val_local = alloc_local(next_local, locals, value_type_id);
                 stmts.push(let_stmt("$struct_val", val_local, value_type_id, value));
 
-                for (field_idx, (wado_name, field_ty)) in resolved_fields.iter().enumerate() {
+                for (field_idx, field_ty) in resolved_fields.iter().enumerate() {
                     let offset = offsets[field_idx];
                     let field_type_id = {
                         let mut tt = ctx.type_table.borrow_mut();
@@ -1683,7 +1679,6 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
                     let field_expr = field_access(
                         local_ref(val_local, "$struct_val", value_type_id),
                         field_idx as u32,
-                        wado_name.clone(),
                         field_type_id,
                         synth_span(),
                         &ctx.type_table.borrow(),

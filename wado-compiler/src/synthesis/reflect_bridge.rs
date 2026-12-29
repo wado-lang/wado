@@ -61,11 +61,7 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
     let mut seen_subjects: hashmap::IndexSet<String> = hashmap::IndexSet::default();
     for index in targets {
         let decl = &flat.structs[index];
-        let fields: Vec<(String, TypeId, u32)> = decl
-            .fields
-            .iter()
-            .map(|f| (f.name.clone(), f.type_id, f.index))
-            .collect();
+        let fields: Vec<(TypeId, u32)> = decl.fields.iter().map(|f| (f.type_id, f.index)).collect();
         let (subject, ref_subject) = {
             let mut tt = flat.type_table.borrow_mut();
             // The instantiation's own head and arguments are the intern key, so

@@ -151,8 +151,7 @@ fn read_capture_slot(
         self_type,
         span,
     );
-    let name = closure_capture_field(slot);
-    field_access(self_expr, slot, name, value_type, span, type_table)
+    field_access(self_expr, slot, value_type, span, type_table)
 }
 
 /// The expression filling one `$capture_<i>` field.
@@ -197,7 +196,6 @@ fn build_capture_fields(
         .iter()
         .enumerate()
         .map(|(i, cap)| TirStructField {
-            name: closure_capture_field(i as u32),
             value: capture_field_value(cap, enclosing_self, span, type_table),
             field_index: i as u32,
         })
@@ -611,6 +609,7 @@ impl ClosureLowerer {
                     )
                 })
                 .collect();
+            type_table.name_synthetic_fields(head, fields.iter().map(|f| f.name.clone()));
 
             self.generated_structs.push(TirStruct {
                 def: head,
@@ -936,7 +935,6 @@ impl ClosureLowerer {
         let alternate_field = field_access(
             fmt_local.clone(),
             FormatterField::Alternate.index(),
-            FormatterField::Alternate.field_name(),
             TypeTable::BOOL,
             span,
             type_table,

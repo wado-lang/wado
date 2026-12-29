@@ -25,7 +25,6 @@ use super::arena_query;
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_item::CompilerItem;
 use crate::compiler_trace;
-use crate::name;
 use crate::nir_visitor::reachable_exprs;
 use crate::parallel::Executor;
 
@@ -785,7 +784,6 @@ fn tuple_field(
         kind: ExprKind::FieldAccess {
             expr: Operand::Expr(recv),
             field_index: u32::try_from(field).expect("slot index overflow"),
-            field_name: field.to_string(),
         },
         type_id: field_type,
         span,
@@ -2898,7 +2896,6 @@ fn tag_read(body: &mut Body, local: u32, tuple_type: TypeId, cx: &SiteCx) -> Exp
     ExprKind::FieldAccess {
         expr: Operand::Expr(recv),
         field_index: 0,
-        field_name: "0".to_string(),
     }
 }
 
@@ -2909,13 +2906,11 @@ fn slot_read(body: &mut Body, local: u32, layout: &Layout, case_index: u32, cx: 
         return unit_block(body, cx.span);
     };
     let slot_type = layout.slot_types[slot.index];
-    let field = slot.index + 1;
     let recv = local_read(body, local, layout.tuple_type, cx);
     let read = body.exprs.push(ExprNode {
         kind: ExprKind::FieldAccess {
             expr: Operand::Expr(recv),
-            field_index: u32::try_from(field).expect("slot index overflow"),
-            field_name: field.to_string(),
+            field_index: u32::try_from(slot.index + 1).expect("slot index overflow"),
         },
         type_id: slot_type,
         span: cx.span,
@@ -3049,7 +3044,6 @@ fn bind_payload_before(
                 kind: ExprKind::StructLiteral {
                     struct_type: cell,
                     fields: vec![ArenaStructField {
-                        name: name::CELL_FIELD.to_string(),
                         value: Operand::Expr(read),
                         field_index: 0,
                     }],

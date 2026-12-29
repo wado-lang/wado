@@ -34,7 +34,7 @@ use crate::lower::plan::boxing::BoxPlan;
 use crate::lower::plan::string;
 use crate::lower::wide_int_literal::literal_from_repr;
 use crate::lower::{cold_paths, wide_arith, wide_int_literal};
-use crate::name::{self, FunctionId, closure_capture_field, variant_tag_helper_name};
+use crate::name::{FunctionId, variant_tag_helper_name};
 use crate::nir::{
     FuncCell, FuncId, FuncRef, NirEnum, NirEnumCase, NirField, NirFlags, NirFlagsMember,
     NirFunction, NirGlobal, NirLiteralPattern, NirLocal, NirParam, NirStruct, NirTest,
@@ -1175,7 +1175,6 @@ impl FunctionTranslator<'_, '_> {
             ExprKind::StructLiteral {
                 struct_type: cell,
                 fields: vec![ArenaStructField {
-                    name: name::CELL_FIELD.to_string(),
                     value,
                     field_index: 0,
                 }],
@@ -1186,40 +1185,35 @@ impl FunctionTranslator<'_, '_> {
     }
 
     /// The fields an in-place aggregate (`TypeTable::is_in_place_aggregate`) is
-    /// written through: a struct's from `struct_fields_map`, and a tuple's
-    /// positional ones.
-    fn aggregate_fields(&self, ty: tir::TypeId) -> Vec<(String, u32, tir::TypeId)> {
+    /// written through, by index and type: a struct's from `struct_fields_map`,
+    /// and a tuple's positional ones.
+    fn aggregate_fields(&self, ty: tir::TypeId) -> Vec<(u32, tir::TypeId)> {
         let resolved = self.base.type_table.borrow().get(ty).clone();
         if let ResolvedType::Struct { def, type_args } = resolved {
             return self.base.struct_fields_map[&(def, type_args)]
                 .iter()
-                .map(|f| (f.name.clone(), f.index, f.type_id))
+                .map(|f| (f.index, f.type_id))
                 .collect();
         }
-        self.base
-            .type_table
-            .borrow()
+        let elements = (self.base.type_table.borrow())
             .as_tuple(ty)
-            .expect("an in-place aggregate is a struct or a tuple")
-            .into_iter()
-            .enumerate()
-            .map(|(i, ty)| (i.to_string(), u32::try_from(i).expect("tuple arity"), ty))
-            .collect()
+            .expect("an in-place aggregate is a struct or a tuple");
+        (0..).zip(elements).collect()
     }
 
     /// The scalar and reference fields of an in-place `ty`, each as the chain
     /// of fields reaching it: a field of an in-place type is followed into its
     /// own fields. Writing every leaf writes a value into the storage already
     /// there at every depth, which any reference into it then reads.
-    fn leaf_paths(&self, ty: tir::TypeId) -> Vec<Vec<(String, u32, tir::TypeId)>> {
+    fn leaf_paths(&self, ty: tir::TypeId) -> Vec<Vec<(u32, tir::TypeId)>> {
         fn collect(
             this: &FunctionTranslator<'_, '_>,
             ty: tir::TypeId,
-            path: &mut Vec<(String, u32, tir::TypeId)>,
-            out: &mut Vec<Vec<(String, u32, tir::TypeId)>>,
+            path: &mut Vec<(u32, tir::TypeId)>,
+            out: &mut Vec<Vec<(u32, tir::TypeId)>>,
         ) {
             for field in this.aggregate_fields(ty) {
-                let field_type = field.2;
+                let field_type = field.1;
                 path.push(field);
                 // An affine field holds an object, which the write moves as a
                 // whole: the drop before the write has nulled the old one
@@ -1547,7 +1541,6 @@ impl FunctionTranslator<'_, '_> {
                 TirExprKind::FieldAccess {
                     expr: Box::new(local(list_idx, "list", list.type_id)),
                     field_index: field.index(),
-                    field_name: field.field_name().to_string(),
                 },
                 ty,
                 span,
@@ -1683,29 +1676,27 @@ impl FunctionTranslator<'_, '_> {
         span: Span,
         out: &mut Vec<StmtId>,
     ) {
-        let chain =
-            |local: u32, what: &str, ty: tir::TypeId, path: &[(String, u32, tir::TypeId)]| {
-                let mut expr = self.alloc_expr(
-                    ExprKind::Local {
-                        index: local,
-                        name: minted_name(what, local),
+        let chain = |local: u32, what: &str, ty: tir::TypeId, path: &[(u32, tir::TypeId)]| {
+            let mut expr = self.alloc_expr(
+                ExprKind::Local {
+                    index: local,
+                    name: minted_name(what, local),
+                },
+                ty,
+                span,
+            );
+            for &(field_index, field_type) in path {
+                expr = self.alloc_expr(
+                    ExprKind::FieldAccess {
+                        expr: expr.into(),
+                        field_index,
                     },
-                    ty,
+                    field_type,
                     span,
                 );
-                for (field_name, field_index, field_type) in path {
-                    expr = self.alloc_expr(
-                        ExprKind::FieldAccess {
-                            expr: expr.into(),
-                            field_index: *field_index,
-                            field_name: field_name.clone(),
-                        },
-                        *field_type,
-                        span,
-                    );
-                }
-                expr
-            };
+            }
+            expr
+        };
         let leaves = self.leaf_paths(val_type);
         let nested = leaves.iter().any(|path| path.len() > 1);
         let values: Vec<Operand> = leaves
@@ -1715,7 +1706,7 @@ impl FunctionTranslator<'_, '_> {
                 if !nested {
                     return read.into();
                 }
-                let leaf_type = path.last().expect("a leaf path names a field").2;
+                let leaf_type = path.last().expect("a leaf path names a field").1;
                 let temp = self.alloc_local(leaf_type, "$leaf".to_string());
                 out.push(self.synthesized_let(temp, "leaf", leaf_type, read.into(), span));
                 let local = self.alloc_expr(
@@ -1761,7 +1752,6 @@ impl FunctionTranslator<'_, '_> {
             ExprKind::FieldAccess {
                 expr: cell,
                 field_index: 0,
-                field_name: name::CELL_FIELD.to_string(),
             },
             held,
             span,
@@ -2571,14 +2561,9 @@ impl FunctionTranslator<'_, '_> {
                 target: target.clone(),
                 args: args.iter().map(|a| self.convert_operand(a)).collect(),
             },
-            TirExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name,
-            } => ExprKind::FieldAccess {
+            TirExprKind::FieldAccess { expr, field_index } => ExprKind::FieldAccess {
                 expr: self.convert_operand(expr),
                 field_index: *field_index,
-                field_name: field_name.clone(),
             },
             TirExprKind::Index { expr, index } => ExprKind::Index {
                 expr: self.convert_operand(expr),
@@ -2978,7 +2963,6 @@ impl FunctionTranslator<'_, '_> {
         field: &TirStructPatternField,
     ) -> ArenaStructPatternField {
         ArenaStructPatternField {
-            field_name: field.field_name.clone(),
             field_index: field.field_index,
             pattern: self.convert_pattern(&field.pattern),
         }
@@ -3000,7 +2984,6 @@ impl FunctionTranslator<'_, '_> {
 
     fn convert_struct_field(&self, field: &TirStructField) -> ArenaStructField {
         ArenaStructField {
-            name: field.name.clone(),
             value: self.convert_stored_operand(&field.value),
             field_index: field.field_index,
         }
@@ -3093,12 +3076,10 @@ impl FunctionTranslator<'_, '_> {
             struct_type: seq_type_id,
             fields: vec![
                 ArenaStructField {
-                    name: SeqField::Backing.field_name().to_string(),
                     value: Operand::Expr(packed),
                     field_index: SeqField::Backing.index(),
                 },
                 ArenaStructField {
-                    name: SeqField::Len.field_name().to_string(),
                     value: Operand::Value(used_val),
                     field_index: SeqField::Len.index(),
                 },
@@ -3151,7 +3132,6 @@ impl FunctionTranslator<'_, '_> {
                     CaptureSource::Capture(slot) => self.read_enclosing_capture(cap, slot, span),
                 };
                 ArenaStructField {
-                    name: closure_capture_field(i as u32),
                     value: value.into(),
                     field_index: i as u32,
                 }
@@ -3182,7 +3162,6 @@ impl FunctionTranslator<'_, '_> {
             ExprKind::FieldAccess {
                 expr: self_expr.into(),
                 field_index: slot,
-                field_name: closure_capture_field(slot),
             },
             cap.type_id,
             span,

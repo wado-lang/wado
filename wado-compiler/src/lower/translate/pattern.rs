@@ -63,7 +63,6 @@ fn project_field(
         TirExprKind::FieldAccess {
             expr: Box::new(base.clone()),
             field_index: field.field_index,
-            field_name: field.field_name.clone(),
         },
         fields[field.field_index as usize].type_id,
         span,
@@ -1024,7 +1023,6 @@ impl<'a> PatternLowerer<'a> {
                         TirExprKind::FieldAccess {
                             expr: Box::new(tuple.clone()),
                             field_index: i as u32,
-                            field_name: i.to_string(),
                         },
                         elem_type,
                         span,
@@ -1557,7 +1555,6 @@ impl<'a> PatternLowerer<'a> {
                 TirExprKind::FieldAccess {
                     expr: Box::new(base.clone()),
                     field_index: i as u32,
-                    field_name: i.to_string(),
                 },
                 *elem_type,
                 span,

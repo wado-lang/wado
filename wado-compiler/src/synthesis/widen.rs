@@ -111,14 +111,7 @@ impl Widener<'_> {
                 .enumerate()
                 .map(|(i, (&f, &t))| {
                     self.rebuilt(
-                        field_access(
-                            v(),
-                            i as u32,
-                            i.to_string(),
-                            f,
-                            synth_span(),
-                            &self.tt.borrow(),
-                        ),
+                        field_access(v(), i as u32, f, synth_span(), &self.tt.borrow()),
                         t,
                     )
                 })
@@ -153,14 +146,7 @@ impl Widener<'_> {
                 )
             };
             let seq_field = |field: SeqField, ty| {
-                field_access(
-                    v(),
-                    field.index(),
-                    field.field_name(),
-                    ty,
-                    synth_span(),
-                    &self.tt.borrow(),
-                )
+                field_access(v(), field.index(), ty, synth_span(), &self.tt.borrow())
             };
             let slots = || {
                 ref_expr(
@@ -175,10 +161,7 @@ impl Widener<'_> {
             stmts.push(return_stmt(Some(struct_literal(
                 to,
                 to_name,
-                [
-                    (SeqField::Backing.field_name(), out),
-                    (SeqField::Len.field_name(), used()),
-                ],
+                [out, used()],
             ))));
             stmts
         } else if let Some(cases) = self.variant_cases(from_head, to_head) {
@@ -229,16 +212,9 @@ impl Widener<'_> {
             let (to_name, fields) = self.struct_fields(from_head, to_head);
             let fields: Vec<_> = fields
                 .into_iter()
-                .map(|(index, field_name, f, t)| {
-                    let read = field_access(
-                        v(),
-                        index,
-                        field_name.clone(),
-                        f,
-                        synth_span(),
-                        &self.tt.borrow(),
-                    );
-                    (field_name, self.rebuilt(read, t))
+                .map(|(index, f, t)| {
+                    let read = field_access(v(), index, f, synth_span(), &self.tt.borrow());
+                    self.rebuilt(read, t)
                 })
                 .collect();
             vec![return_stmt(Some(struct_literal(to, to_name, fields)))]
@@ -335,12 +311,8 @@ impl Widener<'_> {
     }
 
     /// The name of `to`'s struct, and the fields of two instances of one
-    /// struct: index, name, and the type at each.
-    fn struct_fields(
-        &self,
-        from: TypeId,
-        to: TypeId,
-    ) -> (String, Vec<(u32, String, TypeId, TypeId)>) {
+    /// struct: index, and the type at each.
+    fn struct_fields(&self, from: TypeId, to: TypeId) -> (String, Vec<(u32, TypeId, TypeId)>) {
         let to_name = self
             .tt
             .borrow()
@@ -350,13 +322,13 @@ impl Widener<'_> {
             .fields_of(from)
             .into_iter()
             .zip(self.fields_of(to))
-            .map(|((index, name, f), (_, _, t))| (index, name, f, t))
+            .map(|((index, f), (_, t))| (index, f, t))
             .collect();
         (to_name, fields)
     }
 
     /// The listed struct instance's fields.
-    fn fields_of(&self, id: TypeId) -> Vec<(u32, String, TypeId)> {
+    fn fields_of(&self, id: TypeId) -> Vec<(u32, TypeId)> {
         let tt = self.tt.borrow();
         let ResolvedType::Struct { def, type_args } = tt.get(id) else {
             unreachable!("only a value holding an `Option<!>` widens")
@@ -366,7 +338,7 @@ impl Widener<'_> {
             .expect("monomorphization lists each struct instance")
             .fields
             .iter()
-            .map(|f| (f.index, f.name.clone(), f.type_id))
+            .map(|f| (f.index, f.type_id))
             .collect()
     }
 }

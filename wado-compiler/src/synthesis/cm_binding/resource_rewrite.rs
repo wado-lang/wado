@@ -589,19 +589,16 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
     stmts.push(return_stmt(Some(started_copy_literal(
         started_type_id,
         CompilerItem::StartedWrite,
-        vec![
-            (
-                "buffer",
-                copy_buffer(
-                    local_ref(handle_idx, "handle", TypeTable::I32),
-                    packed,
-                    local_ref(ptr_local, "$list_base", TypeTable::I32),
-                    byte_count,
-                    elem_align,
-                    type_table,
-                ),
+        [
+            copy_buffer(
+                local_ref(handle_idx, "handle", TypeTable::I32),
+                packed,
+                local_ref(ptr_local, "$list_base", TypeTable::I32),
+                byte_count,
+                elem_align,
+                type_table,
             ),
-            ("data", local_ref(data_idx, "data", list_type_id)),
+            local_ref(data_idx, "data", list_type_id),
         ],
         type_table,
     ))));
@@ -800,10 +797,7 @@ fn synthesize_future_write_func(payload_type_id: TypeId, ctx: &SynthCtx) -> TirF
     stmts.push(return_stmt(Some(struct_literal(
         write_type_id,
         write_name,
-        [
-            ("rest", rest()),
-            ("result", future_write_result_of(written(), type_table)),
-        ],
+        [rest(), future_write_result_of(written(), type_table)],
     ))));
 
     binding_function(
@@ -1200,22 +1194,16 @@ fn synthesize_stream_read_funcs(
     let started = started_copy_literal(
         started_type_id,
         CompilerItem::StartedRead,
-        vec![
-            (
-                "buffer",
-                copy_buffer(
-                    handle(),
-                    packed,
-                    ptr(),
-                    byte_count(),
-                    elem_align,
-                    type_table,
-                ),
+        [
+            copy_buffer(
+                handle(),
+                packed,
+                ptr(),
+                byte_count(),
+                elem_align,
+                type_table,
             ),
-            (
-                "items",
-                list_with_capacity(elem_type_id, i32_const(0), type_table),
-            ),
+            list_with_capacity(elem_type_id, i32_const(0), type_table),
         ],
         type_table,
     );
@@ -1448,7 +1436,7 @@ fn copy_buffer(
 fn started_copy_literal(
     type_id: TypeId,
     item: CompilerItem,
-    fields: Vec<(&str, TirExpr)>,
+    fields: [TirExpr; 2],
     type_table: &RefCell<TypeTable>,
 ) -> TirExpr {
     let struct_name = type_table.borrow().compiler_struct_name(item).to_string();

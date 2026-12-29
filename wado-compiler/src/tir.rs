@@ -520,12 +520,6 @@ pub struct TemplateShape {
 }
 
 impl TemplateShape {
-    /// The struct field holding hole `k`.
-    #[must_use]
-    pub fn field_name(k: usize) -> String {
-        format!("h{k}")
-    }
-
     /// Segment `k`, cooked or raw, as `builtin::template_segment` numbers it.
     #[must_use]
     pub fn segment_key(k: usize, raw: bool) -> u32 {
@@ -541,12 +535,20 @@ impl TemplateShape {
     /// The field holding the segment `key` numbers. The segments follow the
     /// holes, so a hole's field index is its own.
     #[must_use]
-    pub fn segment_field(&self, key: u32) -> (String, u32) {
-        let name = match Self::segment_of(key) {
-            (k, false) => format!("s{k}"),
-            (k, true) => format!("r{k}"),
-        };
-        (name, self.holes.len() as u32 + key)
+    pub fn segment_field(&self, key: u32) -> u32 {
+        self.holes.len() as u32 + key
+    }
+
+    /// The name of field `index`: a hole's or a segment's.
+    #[must_use]
+    pub fn field_name(&self, index: u32) -> String {
+        match index.checked_sub(self.holes.len() as u32) {
+            None => format!("h{index}"),
+            Some(key) => match Self::segment_of(key) {
+                (k, false) => format!("s{k}"),
+                (k, true) => format!("r{k}"),
+            },
+        }
     }
 
     /// The segment keys, one cooked and one raw per segment, in field order.
@@ -701,7 +703,6 @@ pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
-    field_name: impl Into<String>,
     field_type: TypeId,
     span: Span,
     type_table: &TypeTable,
@@ -710,7 +711,6 @@ pub fn field_access(
         TirExprKind::FieldAccess {
             expr: Box::new(deref_to_held(base, type_table)),
             field_index,
-            field_name: field_name.into(),
         },
         field_type,
         span,
@@ -1651,7 +1651,6 @@ pub enum TirExprKind {
     FieldAccess {
         expr: Box<TirExpr>,
         field_index: u32,
-        field_name: String,
     },
     Index {
         expr: Box<TirExpr>,
@@ -2215,7 +2214,6 @@ impl TirPattern {
 
 #[derive(Debug, Clone)]
 pub struct TirStructPatternField {
-    pub field_name: String,
     pub field_index: u32,
     pub pattern: TirPattern,
 }
@@ -2234,7 +2232,6 @@ pub enum TirLiteralPattern {
 
 #[derive(Debug, Clone)]
 pub struct TirStructField {
-    pub name: String,
     pub value: TirExpr,
     pub field_index: u32,
 }
@@ -2398,22 +2395,9 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                 .iter()
                 .enumerate()
                 .map(|(row, (row_type, cells))| {
-                    let row_access = field_access(
-                        receiver.clone(),
-                        row as u32,
-                        row.to_string(),
-                        *row_type,
-                        span,
-                        type_table,
-                    );
-                    let cell = field_access(
-                        row_access,
-                        col as u32,
-                        col.to_string(),
-                        cells[col],
-                        span,
-                        type_table,
-                    );
+                    let row_access =
+                        field_access(receiver.clone(), row as u32, *row_type, span, type_table);
+                    let cell = field_access(row_access, col as u32, cells[col], span, type_table);
                     // A receiver held by value hands each cell on, once.
                     if by_value { cell.moved() } else { cell }
                 })

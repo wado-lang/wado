@@ -300,8 +300,8 @@ fn lift_subtask(
     (result(), set)
 }
 
-/// The `Option<ResultBuffer>` an `AsyncCall` holds: the `size` bytes at
-/// `ptr`, or None for a call that returns nothing.
+/// The `Option<ResultBuffer>` an `AsyncCall` holds: `Some(ResultBuffer { ptr,
+/// size, align })`, or None for a call that returns nothing.
 fn result_buffer(type_table: &RefCell<TypeTable>, ptr: TirExpr, size: u32, align: u32) -> TirExpr {
     let mut tt = type_table.borrow_mut();
     let buffer_type = tt.make_result_buffer();
@@ -312,11 +312,7 @@ fn result_buffer(type_table: &RefCell<TypeTable>, ptr: TirExpr, size: u32, align
     let buffer = struct_literal(
         buffer_type,
         "ResultBuffer",
-        vec![
-            ("ptr", ptr),
-            ("size", i32_const(size as i32)),
-            ("align", i32_const(align as i32)),
-        ],
+        [ptr, i32_const(size as i32), i32_const(align as i32)],
     );
     option_some(buffer, option_type, tt.compiler_items())
 }
@@ -330,11 +326,7 @@ fn arg_buffer(type_table: &RefCell<TypeTable>, record: Option<(TirExpr, TirExpr)
     let Some((ptr, release)) = record else {
         return option_none(option_type, tt.compiler_items());
     };
-    let buffer = struct_literal(
-        buffer_type,
-        "ArgBuffer",
-        vec![("ptr", ptr), ("release", release)],
-    );
+    let buffer = struct_literal(buffer_type, "ArgBuffer", [ptr, release]);
     option_some(buffer, option_type, tt.compiler_items())
 }
 
@@ -364,14 +356,7 @@ fn make_async_call_literal(
     struct_literal(
         async_call_type,
         "AsyncCall",
-        vec![
-            ("subtask", subtask),
-            ("set", set),
-            ("buffer", buffer),
-            ("lift", lift),
-            ("args", args),
-            ("promise", promise),
-        ],
+        [subtask, set, buffer, lift, args, promise],
     )
 }
 
@@ -1174,14 +1159,7 @@ impl<'a> AdapterBuilder<'a> {
         let field = |this: &Self, field: ListViewField, ty: TypeId| {
             let view = deref_expr(this.param_ref(plan), view_type, synth_span());
             let tt = this.lower_ctx.type_table.borrow();
-            field_access(
-                view,
-                field.index(),
-                field.field_name(),
-                ty,
-                synth_span(),
-                &tt,
-            )
+            field_access(view, field.index(), ty, synth_span(), &tt)
         };
         let cell = self
             .lower_ctx

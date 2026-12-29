@@ -686,30 +686,32 @@ fn cm_target_call(target: CmCallTarget, args: Vec<TirExpr>, return_type: TypeId)
     )
 }
 
-/// A literal of the struct `name`, `fields` given in declaration order.
-pub fn struct_literal<S: Into<String>>(
+/// A literal of the struct `name`, the value of each field given in
+/// declaration order.
+pub fn struct_literal(
     struct_type: TypeId,
     name: impl Into<String>,
-    fields: impl IntoIterator<Item = (S, TirExpr)>,
+    values: impl IntoIterator<Item = TirExpr>,
 ) -> TirExpr {
-    let fields = fields
-        .into_iter()
-        .zip(0..)
-        .map(|((name, value), field_index)| TirStructField {
-            name: name.into(),
-            value,
-            field_index,
-        })
-        .collect();
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type,
             struct_name: name.into(),
-            fields,
+            fields: positional_fields(values),
         },
         struct_type,
         synth_span(),
     )
+}
+
+/// The fields of a struct literal, the value of each given in declaration
+/// order.
+pub fn positional_fields(values: impl IntoIterator<Item = TirExpr>) -> Vec<TirStructField> {
+    values
+        .into_iter()
+        .zip(0..)
+        .map(|(value, field_index)| TirStructField { value, field_index })
+        .collect()
 }
 
 /// Create an `Option::Some(value)` expression.
@@ -775,14 +777,16 @@ pub fn variant_payload(expr: TirExpr, case_index: u32, payload_type: TypeId) -> 
     )
 }
 
-/// The declaration of a record the compiler mints as `def`, its private
-/// `fields` given in order.
+/// Declare a record the compiler mints as `def`, its private `fields` given in
+/// order.
 pub fn synthetic_record(
     def: StructDef,
     name: &str,
     module_source: ModuleSource,
-    fields: impl IntoIterator<Item = (String, TypeId)>,
+    fields: Vec<(String, TypeId)>,
+    type_table: &mut TypeTable,
 ) -> TirStruct {
+    type_table.name_synthetic_fields(def, fields.iter().map(|(name, _)| name.clone()));
     TirStruct {
         def,
         type_args: Vec::new(),

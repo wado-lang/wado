@@ -202,7 +202,7 @@ struct Translator<'a> {
     /// global.
     touching_memory: IndexSet<FunctionId>,
     /// [`Translator::param_writes`], for each function asked.
-    param_writes: RefCell<IndexMap<FunctionId, Vec<(usize, Vec<String>)>>>,
+    param_writes: RefCell<IndexMap<FunctionId, Vec<(usize, Vec<u32>)>>>,
     defs: String,
     type_defs: String,
     /// The statements of `init`: one per deferred initializer reached.
@@ -381,7 +381,7 @@ impl<'a> Translator<'a> {
     /// the field path from there: a builtin's `&mut` parameters whole, and the
     /// paths a function's body writes under its own. A function on a cycle of
     /// calls reads as writing its `&mut` parameters whole while it is asked.
-    fn param_writes(&self, func: &FunctionRef) -> Result<Vec<(usize, Vec<String>)>, LeanError> {
+    fn param_writes(&self, func: &FunctionRef) -> Result<Vec<(usize, Vec<u32>)>, LeanError> {
         let whole = |params: IndexSet<usize>| params.into_iter().map(|i| (i, Vec::new())).collect();
         if func.intrinsic().is_some() {
             return Ok(whole(self.mut_params(func)?));
@@ -399,7 +399,7 @@ impl<'a> Translator<'a> {
         };
         let mut events = Events::summarizing(self);
         events.visit_block(body);
-        let writes: Vec<(usize, Vec<String>)> = callee
+        let writes: Vec<(usize, Vec<u32>)> = callee
             .params
             .iter()
             .enumerate()
@@ -2043,17 +2043,15 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 op: TirUnaryOp::Deref | TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr,
             } => self.place(expr),
-            TirExprKind::FieldAccess {
-                expr,
-                field_name,
-                field_index,
-            } => {
+            TirExprKind::FieldAccess { expr, field_index } => {
                 let mut place = self.place(expr)?;
                 match self.tr.tt.get(self.tr.tt.peel_spelled_refs(expr.type_id)) {
                     ResolvedType::Tuple(elems) => place
                         .fields
                         .extend(tuple_path(*field_index as usize, elems.len())),
-                    _ => place.fields.push(ident(field_name)),
+                    _ => place
+                        .fields
+                        .push(ident(&self.tr.tt.field_name(expr.type_id, *field_index))),
                 }
                 Some(place)
             }
@@ -2347,7 +2345,6 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             TirExprKind::Reinterpret { expr: inner } => self.cast(inner, expr.type_id)?,
             TirExprKind::FieldAccess {
                 expr: inner,
-                field_name,
                 field_index,
             } => {
                 let target = self.expr(inner)?;
@@ -2355,7 +2352,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     ResolvedType::Tuple(elems) => {
                         tuple_field(&target, *field_index as usize, elems.len())
                     }
-                    _ => format!("{target}.{}", ident(field_name)),
+                    _ => {
+                        let name = self.tr.tt.field_name(inner.type_id, *field_index);
+                        format!("{target}.{}", ident(&name))
+                    }
                 }
             }
             TirExprKind::ArrayLiteral { elements } => {
@@ -2386,7 +2386,10 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 let parts: Vec<String> = fields
                     .iter()
                     .zip(values)
-                    .map(|(field, value)| format!("{} := {value}", ident(&field.name)))
+                    .map(|(field, value)| {
+                        let name = self.tr.tt.field_name(expr.type_id, field.field_index);
+                        format!("{} := {value}", ident(&name))
+                    })
                     .collect();
                 format!("({{ {} }} : {ty})", parts.join(", "))
             }
@@ -3204,7 +3207,7 @@ impl Events<'_, '_> {
                                 }
                             }
                         }
-                        let under: Vec<&[String]> = match &written {
+                        let under: Vec<&[u32]> = match &written {
                             Some(written) => written
                                 .iter()
                                 .filter(|(j, _)| *j == i)
@@ -3306,8 +3309,8 @@ fn reached(func: &TirFunction, tr: &Translator<'_>, source: &TirExpr) -> Vec<Pat
     }
 }
 
-/// A local and the field path from it to a place.
-type Path = (u32, Vec<String>);
+/// A local and the field path from it to a place, each field by its index.
+type Path = (u32, Vec<u32>);
 
 /// The place `expr` names: a local, or a field path into one, through the
 /// references and casts that leave the place as it is.
@@ -3317,9 +3320,9 @@ fn place_path(expr: &TirExpr) -> Option<Path> {
         return local_index(expr).map(|index| (index, Vec::new()));
     };
     match (step, &expr.kind) {
-        (Step::Field, TirExprKind::FieldAccess { field_name, .. }) => {
+        (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
             let mut path = place_path(base)?;
-            path.1.push(field_name.clone());
+            path.1.push(*field_index);
             Some(path)
         }
         (Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
