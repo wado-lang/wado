@@ -111,6 +111,32 @@ def seekIn (st : State) (data : ByteArray) (a pos b : Nat) : State :=
 theorem seekIn_zero (st : State) (data : ByteArray) (pos b : Nat) : seekIn st data 0 pos b = seek st data pos b := by
   simp [seekIn, seek]
 
+theorem bitAt_append (data more : ByteArray) (p : Nat) (h : p < data.size * 8) :
+    bitAt (data ++ more) p = bitAt data p := by
+  have h1 : p / 8 < data.size := by omega
+  have h2 : p / 8 < (data ++ more).size := by rw [ByteArray.size_append]; omega
+  have : (data ++ more).get! (p / 8) = data.get! (p / 8) := by
+    simp only [ByteArray.get!, ByteArray.data_append]
+    rw [getElem!_pos (data.data ++ more.data) _ (by simpa using h2), getElem!_pos data.data _ (by simpa using h1),
+      Array.getElem_append_left]
+  simp only [bitAt, this]
+
+theorem lsb_append (data more : ByteArray) (p : Nat) : ∀ n, p + n ≤ data.size * 8 →
+    lsb (data ++ more) p n = lsb data p n
+  | 0, _ => rfl
+  | n + 1, h => by rw [lsb, lsb, lsb_append data more p n (by omega), bitAt_append data more _ (by omega)]
+
+/-- Bits the buffer holds are the same in any input that starts with `data`. -/
+theorem seekIn_append (st : State) (data more : ByteArray) (a pos b : Nat) (h : pos + b ≤ data.size * 8) :
+    seekIn st (data ++ more) a pos b = seekIn st data a pos b := by
+  simp only [seekIn, seek, lsb_append data more pos b h]
+
+/-- A stop's state, its unread bytes moved to the front of the next piece: the
+same buffer, with `next` counted from the byte past it. -/
+theorem seekIn_reanchor (st : State) (data : ByteArray) (a pos b : Nat) :
+    { seekIn st data a pos b with next := 0 } = seekIn st data ((pos + b) / 8) pos b := by
+  simp only [seekIn, Nat.sub_self]; rfl
+
 @[simp] theorem seekIn_codes (st : State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).codes = st.codes := rfl
 
