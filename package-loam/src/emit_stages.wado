@@ -608,7 +608,7 @@ impl Body {
 
         if operation.results.len() > looping.carried {
             // The nodes of the body named themselves.
-            self.lines.push(node_line(operation));
+            self.lines.push(node_line(&operation));
         }
         for let i of looping.carried..<operation.results.len() {
             let result = operation.results[i];
@@ -665,18 +665,12 @@ fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
     };
 }
 
-<<<<<<< HEAD
-/// The call that computes `operation`, its operands in the places `held` spells.
-||||||| 8137d8d67e6
-/// The call that computes `operation`, its operands as `held` spells them.
-=======
 /// The line that names the node `operation` comes from as the one the host runs.
 fn node_line(operation: &CoreNode) -> String {
     return `at_host_node(${quoted(&operation.origin.site())});`;
 }
 
-/// The call that computes `operation`, its operands as `held` spells them.
->>>>>>> origin/main
+/// The call that computes `operation`, its operands in the places `held` spells.
 fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, String>) -> String {
     let Host(op) = operation.op else {
         unreachable();

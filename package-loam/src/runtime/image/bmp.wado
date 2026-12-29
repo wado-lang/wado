@@ -31,16 +31,8 @@ internal fn decode_bmp(bytes: &ByteSlice) -> Option<Raster> {
         return null;
     }
     let colors_at = FILE_HEADER + header_size as i32;
-<<<<<<< HEAD
     let pixels_at = unsigned(&bytes, 10, 4);
-    if pixels_at > bytes.len() as i64 {
-||||||| 8137d8d67e6
-    let pixels_at = unsigned(bytes, 10, 4);
-    if pixels_at > bytes.len() as i64 {
-=======
-    let pixels_at = unsigned(bytes, 10, 4);
     if !(colors_at as i64 <= pixels_at <= bytes.len() as i64) {
->>>>>>> origin/main
         return null;
     }
     let pixels = bytes.slice(pixels_at as i32, bytes.len());

@@ -243,7 +243,6 @@ pub enum CompilerItem {
     FormatterBuf,
     ListViewPtr,
     ListViewLen,
-    ListViewReleased,
 
     // ── Resources ─────────────────────────────────────────────────────
     /// `Future<T>` — the CM future handle a `future` type lowers to.
@@ -944,7 +943,6 @@ impl CompilerItem {
         Self::FormatterBuf,
         Self::ListViewPtr,
         Self::ListViewLen,
-        Self::ListViewReleased,
         Self::Future,
         Self::FutureWritable,
         Self::Subtask,
@@ -1288,7 +1286,6 @@ impl CompilerItem {
             Self::FormatterBuf => "formatter_buf",
             Self::ListViewPtr => "list_view_ptr",
             Self::ListViewLen => "list_view_len",
-            Self::ListViewReleased => "list_view_released",
             Self::Future => "future",
             Self::FutureWritable => "future_writable",
             Self::Subtask => "subtask",
@@ -1568,10 +1565,6 @@ impl CompilerItem {
         const LIST_VIEW: &[(CompilerItem, u32)] = &[
             (CompilerItem::ListViewPtr, ListViewField::Ptr.index()),
             (CompilerItem::ListViewLen, ListViewField::Len.index()),
-            (
-                CompilerItem::ListViewReleased,
-                ListViewField::Released.index(),
-            ),
         ];
         match self {
             Self::List => LIST,
@@ -1851,7 +1844,6 @@ impl CompilerItem {
             | Self::ListView
             | Self::ListViewPtr
             | Self::ListViewLen
-            | Self::ListViewReleased
             | Self::LinearArray
             | Self::LinearArrayLen => false,
             // Loaded only when a module imports `core:worker`.
@@ -2264,8 +2256,7 @@ impl CompilerItem {
             | Self::FormatterIndent
             | Self::FormatterBuf
             | Self::ListViewPtr
-            | Self::ListViewLen
-            | Self::ListViewReleased => CompilerItemKind::Field,
+            | Self::ListViewLen => CompilerItemKind::Field,
             Self::Tuple => CompilerItemKind::TupleFamily,
             Self::Array => CompilerItemKind::BuiltinType,
             Self::OptionSome | Self::OptionNone | Self::ResultOk | Self::ResultErr => {

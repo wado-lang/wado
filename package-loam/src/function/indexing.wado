@@ -152,7 +152,7 @@ internal fn gather_block_quantized(decomposed: &mut Decomposed, body: &mut Funct
         operands[index] = body.shaped(&node.inputs[index], [body.ints([entries * each]), row]);
     }
 
-    let given = decomposed.indices(body)?;
+    let given = decomposed.indices(&mut body)?;
     let count = body.whole(entries);
     let place = body.from_start(&given, &count);
     // One past the entries names rows past the table's, which read zeros too.

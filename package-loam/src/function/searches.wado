@@ -318,16 +318,8 @@ impl Beams {
         ended: &Ended,
         walk: &mut TokenWalk,
         is_first: bool,
-<<<<<<< HEAD
-    ) -> [String, String, Ended] {
-        let count = ended.beams(&mut body);
-||||||| 8137d8d67e6
-    ) -> [String, String, Ended] {
-        let count = ended.beams(body);
-=======
     ) -> Stepped {
-        let count = ended.beams(body);
->>>>>>> origin/main
+        let count = ended.beams(&mut body);
         let twice = body.binary(_::Mul, &count, &body.ints([2]));
         let never = body.constant(f32::NEG_INFINITY);
         let mut chances = log_softmaxed(&mut body, &scores, &body.ints([-1]));
@@ -383,23 +375,13 @@ impl Beams {
         let kept = body.first_sorted(&rank, &count, 1, false);
         let from = body.binary(_::Reshape, &body.gathered_at(&from, [row, kept], []), &body.ints([-1]));
         let token = body.binary(_::Reshape, &body.gathered_at(&token, [row, kept], []), &body.ints([-1, 1]));
-<<<<<<< HEAD
         walk.follow(&mut body, &from);
-        let written = body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]);
-        return [written, body.gathered_at(&summed, [row, kept], []), held];
-||||||| 8137d8d67e6
-        walk.follow(body, &from);
-        let written = body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]);
-        return [written, body.gathered_at(&summed, [row, kept], []), held];
-=======
-        walk.follow(body, &from);
         return Stepped {
             written: body.node(_::Concat, [body.binary(_::Gather, &written, &from), token], [int_holder("axis", 1)]),
             sums: body.gathered_at(&summed, [row, kept], []),
             ended: held,
             totals: body.node(_::Where, [ended.done, body.constant(0.0), total], []),
         };
->>>>>>> origin/main
     }
 }
 
@@ -553,59 +535,21 @@ fn searched_beams(decomposed: &mut Decomposed, body: &mut FunctionBody, decoders
         tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
         done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
     };
-<<<<<<< HEAD
-    let [next, sums, ended] = beams.stepped(&shown, &mut body, scores, written, before, &none, &mut walk, true);
-    let mut initial = [next, sums, ended.scores, ended.tokens, ended.done] as List<String>;
-    let going = unended(&mut body, &ended.done);
-    let left = rest(&mut body, &search, &written);
-||||||| 8137d8d67e6
-    let [next, sums, ended] = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
-    let mut initial = [next, sums, ended.scores, ended.tokens, ended.done] as List<String>;
-    let going = unended(body, &ended.done);
-    let left = rest(body, &search, &written);
-=======
-    let first = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
+    let first = beams.stepped(&shown, &mut body, scores, written, before, &none, &mut walk, true);
     let mut initial = first.states();
     let own_states = initial.len();
-    let going = unended(body, &first.ended.done);
-    let left = rest(body, &search, &written);
->>>>>>> origin/main
+    let going = unended(&mut body, &first.ended.done);
+    let left = rest(&mut body, &search, &written);
     initial.extend(&walk.states());
     let gives_totals = node.has_output(2);
     let stacks = if gives_totals { 1 } else { 0 };
     let last = body.looped(&left, &going, initial, stacks, decoders.decoder.opsets, &|body, states| {
         let mut own = walk.at(states[own_states..<states.len()].to_list());
         let held = Ended { scores: states[2], tokens: states[3], done: states[4] };
-<<<<<<< HEAD
         let chances = own.advanced(&mut body, &decoders, &states[0]);
-        let [grown, totals, kept] = beams.stepped(
-            &shown,
-            &mut body,
-            chances,
-            states[0],
-            states[1],
-            &held,
-            &mut own,
-            false,
-        );
-        let mut gives: List<String> = [
-            unended(&mut body, &kept.done),
-            grown,
-            totals,
-            kept.scores,
-            kept.tokens,
-            kept.done,
-        ];
-||||||| 8137d8d67e6
-        let chances = own.advanced(body, &decoders, &states[0]);
-        let [grown, totals, kept] = beams.stepped(&shown, body, chances, states[0], states[1], &held, &mut own, false);
-        let mut gives: List<String> = [unended(body, &kept.done), grown, totals, kept.scores, kept.tokens, kept.done];
-=======
-        let chances = own.advanced(body, &decoders, &states[0]);
-        let step = beams.stepped(&shown, body, chances, states[0], states[1], &held, &mut own, false);
-        let mut gives: List<String> = [unended(body, &step.ended.done)];
+        let step = beams.stepped(&shown, &mut body, chances, states[0], states[1], &held, &mut own, false);
+        let mut gives: List<String> = [unended(&mut body, &step.ended.done)];
         gives.extend(&step.states());
->>>>>>> origin/main
         gives.extend(&own.states());
         if gives_totals {
             gives.push(step.totals);

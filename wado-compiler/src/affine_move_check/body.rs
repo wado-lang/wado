@@ -375,26 +375,6 @@ impl OwnerSite {
     }
 }
 
-<<<<<<< HEAD
-||||||| 8137d8d67e6
-/// A `&mut` use of a place: `via` is the binding it went through.
-#[derive(Clone, PartialEq)]
-struct Disturbance {
-    via: Var,
-    path: Vec<String>,
-    at: Event,
-}
-
-=======
-/// A `&mut` use of a place: `via` is the binding it went through.
-#[derive(Clone, PartialEq)]
-struct Disturbance {
-    via: Var,
-    path: Vec<u32>,
-    at: Event,
-}
-
->>>>>>> origin/main
 /// What a value refers into.
 type Owners = IndexMap<Owner, OwnerSite>;
 
@@ -957,74 +937,9 @@ impl<'t, 's> Walker<'t, 's> {
         {
             return Some(Gone::Ended);
         }
-<<<<<<< HEAD
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        self.moves_overlapping(owner.var, &path)
-||||||| 8137d8d67e6
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        if let Some(moved) = self
-            .moves_overlapping(owner.var, &path)
-=======
-        if let Some(moved) = self
-            .moves_overlapping(owner.var, &owner.path)
->>>>>>> origin/main
+        self.moves_overlapping(owner.var, &owner.path)
             .find(|event| !elsewhere.contains(&event.serial))
-<<<<<<< HEAD
             .map(|moved| Gone::Moved(moved.span))
-||||||| 8137d8d67e6
-        {
-            return Some(Gone::Moved(moved.span));
-        }
-        self.disturbed_since(holder, owner, elsewhere)
-    }
-
-    /// The `&mut` use, not through `holder`, that may have moved what `holder`
-    /// reads through `owner` out since it took the reference.
-    fn disturbed_since(
-        &self,
-        holder: Var,
-        owner: &Owner,
-        elsewhere: &IndexSet<u32>,
-    ) -> Option<Gone> {
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        self.flow
-            .disturbances
-            .get(&owner.var)?
-            .iter()
-            .find(|d| {
-                d.at.serial >= owner.since
-                    && !elsewhere.contains(&d.at.serial)
-                    && d.via != holder
-                    && paths_overlap(&d.path, &path)
-            })
-            .map(|d| Gone::Disturbed(d.at.span))
-=======
-        {
-            return Some(Gone::Moved(moved.span));
-        }
-        self.disturbed_since(holder, owner, elsewhere)
-    }
-
-    /// The `&mut` use, not through `holder`, that may have moved what `holder`
-    /// reads through `owner` out since it took the reference.
-    fn disturbed_since(
-        &self,
-        holder: Var,
-        owner: &Owner,
-        elsewhere: &IndexSet<u32>,
-    ) -> Option<Gone> {
-        self.flow
-            .disturbances
-            .get(&owner.var)?
-            .iter()
-            .find(|d| {
-                d.at.serial >= owner.since
-                    && !elsewhere.contains(&d.at.serial)
-                    && d.via != holder
-                    && paths_overlap(&d.path, &owner.path)
-            })
-            .map(|d| Gone::Disturbed(d.at.span))
->>>>>>> origin/main
     }
 
     /// The binding or global a write through `expr` starts from: through
@@ -1044,94 +959,6 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-<<<<<<< HEAD
-||||||| 8137d8d67e6
-    /// A `&mut` use of the place `expr` writes through, or lends as a `&mut`:
-    /// of the local it is rooted in, and of each affine local or temporary that
-    /// local writes through to.
-    fn disturb(&mut self, expr: &'t TirExpr) {
-        let Some(Root::Var(via)) = self.write_root(expr) else {
-            return;
-        };
-        let path = self
-            .place_of(borrowed(expr).unwrap_or(expr))
-            .map(|place| place.owned_fields())
-            .unwrap_or_default();
-        let at = self.event(expr.span);
-        let mut places = vec![(via, path, false)];
-        // A value holding no `&mut` reads alone through what it holds.
-        let writes_through = self
-            .local_type(via)
-            .is_none_or(|ty| self.sem().reaches_mut_ref(ty));
-        if writes_through && let Some(owners) = self.flow.holders.get(&via) {
-            places.extend(
-                owners
-                    .iter()
-                    .filter(|(_, site)| site.writes)
-                    .map(|(owner, site)| (owner.var, owner.path.clone(), site.region.is_some())),
-            );
-        }
-        for (var, path, temporary) in places {
-            if !temporary {
-                if !self.owns_drop_glue(var) {
-                    continue;
-                }
-                if !self.is_own_local(var) {
-                    self.disturbed_captures.insert(var);
-                }
-            }
-            self.flow
-                .disturbances
-                .entry(var)
-                .or_default()
-                .push(Disturbance { via, path, at });
-        }
-    }
-
-=======
-    /// A `&mut` use of the place `expr` writes through, or lends as a `&mut`:
-    /// of the local it is rooted in, and of each affine local or temporary that
-    /// local writes through to.
-    fn disturb(&mut self, expr: &'t TirExpr) {
-        let Some(Root::Var(via)) = self.write_root(expr) else {
-            return;
-        };
-        let path = self
-            .place_of(borrowed(expr).unwrap_or(expr))
-            .map(|place| place.fields)
-            .unwrap_or_default();
-        let at = self.event(expr.span);
-        let mut places = vec![(via, path, false)];
-        // A value holding no `&mut` reads alone through what it holds.
-        let writes_through = self
-            .local_type(via)
-            .is_none_or(|ty| self.sem().reaches_mut_ref(ty));
-        if writes_through && let Some(owners) = self.flow.holders.get(&via) {
-            places.extend(
-                owners
-                    .iter()
-                    .filter(|(_, site)| site.writes)
-                    .map(|(owner, site)| (owner.var, owner.path.clone(), site.region.is_some())),
-            );
-        }
-        for (var, path, temporary) in places {
-            if !temporary {
-                if !self.owns_drop_glue(var) {
-                    continue;
-                }
-                if !self.is_own_local(var) {
-                    self.disturbed_captures.insert(var);
-                }
-            }
-            self.flow
-                .disturbances
-                .entry(var)
-                .or_default()
-                .push(Disturbance { via, path, at });
-        }
-    }
-
->>>>>>> origin/main
     fn instance(&self, var: Var) -> u32 {
         self.instances.get(&var).copied().unwrap_or(0)
     }

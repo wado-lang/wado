@@ -86,16 +86,8 @@ fn prefill(
 ) -> [Tensor<f32, [prompt::BatchSize, prompt::SequenceLength, prompt::Logits2]>, step::Cache<CpuBackend>] {
     let [ids, extents] = ints_of(input_ids);
     let weights = prompt::Params::load(
-<<<<<<< HEAD
         &mut cpu,
-        &one_file("model.safetensors", #include_bytes("../models/tiny-gpt2/model.safetensors")),
-||||||| 8137d8d67e6
-        cpu,
-        &one_file("model.safetensors", #include_bytes("../models/tiny-gpt2/model.safetensors")),
-=======
-        cpu,
         &one_file("model.safetensors", #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/model.safetensors")),
->>>>>>> origin/main
     ).unwrap();
     let o = prompt::compute(
         &mut cpu,

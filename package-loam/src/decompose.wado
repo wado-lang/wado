@@ -432,13 +432,7 @@ internal fn decomposed(
             return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(&node)?), node.inputs)]);
         },
         _::ComMicrosoftGatherBlockQuantized => {
-<<<<<<< HEAD
-            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(&node)?), node.inputs)]);
-||||||| 8137d8d67e6
-            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(node)?), node.inputs)]);
-=======
-            return Result::Ok([typed(ComputedOp::PackedGather(quantization(node)?), node.inputs)]);
->>>>>>> origin/main
+            return Result::Ok([typed(ComputedOp::PackedGather(quantization(&node)?), node.inputs)]);
         },
         _::ComMicrosoftQMoE => {
             let experts = ExpertMixture {
@@ -797,44 +791,6 @@ fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
     return Result::Ok(PackedProduct { q, k: sizes[0], n: sizes[1] });
 }
 
-<<<<<<< HEAD
-/// A `GatherBlockQuantized`'s packing, refusing a table gathered or quantized
-/// along any axis but its rows.
-fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
-    let q = quantization(&node)?;
-    for let [attr, along] of [
-        ["gather_axis", 0],
-        ["quantize_axis", 1],
-    ] as List<[String, i64]> {
-        let written = int_attr(&node, attr)?;
-        if from_end(written, 2) != along {
-            let what = if along == 0 { "gathered along its rows" } else { "quantized along its rows" };
-            return Result::Err(attribute_error(&node, attr, `is ${written}, and a packed table is ${what}`));
-        }
-    }
-    return Result::Ok(q);
-}
-
-||||||| 8137d8d67e6
-/// A `GatherBlockQuantized`'s packing, refusing a table gathered or quantized
-/// along any axis but its rows.
-fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
-    let q = quantization(node)?;
-    for let [attr, along] of [
-        ["gather_axis", 0],
-        ["quantize_axis", 1],
-    ] as List<[String, i64]> {
-        let written = int_attr(node, attr)?;
-        if from_end(written, 2) != along {
-            let what = if along == 0 { "gathered along its rows" } else { "quantized along its rows" };
-            return Result::Err(attribute_error(node, attr, `is ${written}, and a packed table is ${what}`));
-        }
-    }
-    return Result::Ok(q);
-}
-
-=======
->>>>>>> origin/main
 /// A `QMoE`'s options, of the form `is_past_core` leaves to the kernel.
 fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
     let k = int_attr(&node, "k")?;

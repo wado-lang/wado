@@ -20,8 +20,8 @@ use crate::tir::{
     TirUnaryOp, TypeId, assign, field_access,
 };
 use crate::tir_place::{
-    PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root_local,
-    slots_mut, take_reborrowed,
+    PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut,
+    root_local, slots_mut, take_reborrowed,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;

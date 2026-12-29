@@ -22,13 +22,7 @@ mod exhaustiveness;
 mod expr;
 pub(crate) mod float_literal;
 mod handlers;
-<<<<<<< HEAD
-||||||| 8137d8d67e6
-mod held_mut_ref;
-=======
-mod held_mut_ref;
 mod held_types;
->>>>>>> origin/main
 mod infer;
 mod infer_hole;
 mod instantiate;

@@ -362,7 +362,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-compute-pass-encoder.insert-debug-marker")]` `#[cm_params("self", "marker-label")]`
 
-##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<&GpuBindGroup>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
+##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<Borrow<GpuBindGroup>>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-compute-pass-encoder.set-bind-group")]` `#[cm_params("self", "index", "bind-group", "dynamic-offsets-data", "dynamic-offsets-data-start", "dynamic-offsets-data-length")]`
 
@@ -582,7 +582,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub resource GpuQueue`
 
-##### `fn submit(&self, command_buffers: List<&GpuCommandBuffer>)`
+##### `fn submit(&self, command_buffers: List<Borrow<GpuCommandBuffer>>)`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-queue.submit")]` `#[cm_params("self", "command-buffers")]`
 
@@ -654,7 +654,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-bundle-encoder.insert-debug-marker")]` `#[cm_params("self", "marker-label")]`
 
-##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<&GpuBindGroup>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
+##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<Borrow<GpuBindGroup>>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-bundle-encoder.set-bind-group")]` `#[cm_params("self", "index", "bind-group", "dynamic-offsets-data", "dynamic-offsets-data-start", "dynamic-offsets-data-length")]`
 
@@ -670,7 +670,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-bundle-encoder.set-index-buffer")]` `#[cm_params("self", "buffer", "index-format", "offset", "size")]`
 
-##### `fn set_vertex_buffer(&self, slot: GpuIndex32, buffer: Option<&GpuBuffer>, offset: Option<GpuSize64>, size: Option<GpuSize64>)`
+##### `fn set_vertex_buffer(&self, slot: GpuIndex32, buffer: Option<Borrow<GpuBuffer>>, offset: Option<GpuSize64>, size: Option<GpuSize64>)`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-bundle-encoder.set-vertex-buffer")]` `#[cm_params("self", "slot", "buffer", "offset", "size")]`
 
@@ -722,7 +722,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.end-occlusion-query")]` `#[cm_params("self")]`
 
-##### `fn execute_bundles(&self, bundles: List<&GpuRenderBundle>)`
+##### `fn execute_bundles(&self, bundles: List<Borrow<GpuRenderBundle>>)`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.execute-bundles")]` `#[cm_params("self", "bundles")]`
 
@@ -750,7 +750,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.insert-debug-marker")]` `#[cm_params("self", "marker-label")]`
 
-##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<&GpuBindGroup>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
+##### `fn set_bind_group(&self, index: GpuIndex32, bind_group: Option<Borrow<GpuBindGroup>>, dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>, dynamic_offsets_data_start: Option<GpuSize64>, dynamic_offsets_data_length: Option<GpuSize32>) -> Result<(), SetBindGroupError>`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.set-bind-group")]` `#[cm_params("self", "index", "bind-group", "dynamic-offsets-data", "dynamic-offsets-data-start", "dynamic-offsets-data-length")]`
 
@@ -766,7 +766,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.set-index-buffer")]` `#[cm_params("self", "buffer", "index-format", "offset", "size")]`
 
-##### `fn set_vertex_buffer(&self, slot: GpuIndex32, buffer: Option<&GpuBuffer>, offset: Option<GpuSize64>, size: Option<GpuSize64>)`
+##### `fn set_vertex_buffer(&self, slot: GpuIndex32, buffer: Option<Borrow<GpuBuffer>>, offset: Option<GpuSize64>, size: Option<GpuSize64>)`
 
 `#[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.set-vertex-buffer")]` `#[cm_params("self", "slot", "buffer", "offset", "size")]`
 
@@ -1366,7 +1366,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuComputePassTimestampWrites`
 
-##### `query_set: &GpuQuerySet`
+##### `query_set: Borrow<GpuQuerySet>`
 
 ##### `beginning_of_pass_write_index: Option<GpuSize32>`
 
@@ -1388,7 +1388,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuPipelineLayoutDescriptor`
 
-##### `bind_group_layouts: List<Option<&GpuBindGroupLayout>>`
+##### `bind_group_layouts: List<Option<Borrow<GpuBindGroupLayout>>>`
 
 ##### `immediate_size: Option<GpuSize32>`
 
@@ -1404,7 +1404,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuRenderPassTimestampWrites`
 
-##### `query_set: &GpuQuerySet`
+##### `query_set: Borrow<GpuQuerySet>`
 
 ##### `beginning_of_pass_write_index: Option<GpuSize32>`
 
@@ -1412,7 +1412,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuBufferBinding`
 
-##### `buffer: &GpuBuffer`
+##### `buffer: Borrow<GpuBuffer>`
 
 ##### `offset: Option<GpuSize64>`
 
@@ -1448,7 +1448,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuTexelCopyBufferInfo`
 
-##### `buffer: &GpuBuffer`
+##### `buffer: Borrow<GpuBuffer>`
 
 ##### `offset: Option<GpuSize64>`
 
@@ -1466,7 +1466,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuTexelCopyTextureInfo`
 
-##### `texture: &GpuTexture`
+##### `texture: Borrow<GpuTexture>`
 
 ##### `mip_level: Option<GpuIntegerCoordinate>`
 
@@ -1526,7 +1526,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuBindGroupDescriptor`
 
-##### `layout: &GpuBindGroupLayout`
+##### `layout: Borrow<GpuBindGroupLayout>`
 
 ##### `entries: List<GpuBindGroupEntry>`
 
@@ -1534,11 +1534,11 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuRenderPassColorAttachment`
 
-##### `view: &GpuTextureView`
+##### `view: Borrow<GpuTextureView>`
 
 ##### `depth_slice: Option<GpuIntegerCoordinate>`
 
-##### `resolve_target: Option<&GpuTextureView>`
+##### `resolve_target: Option<Borrow<GpuTextureView>>`
 
 ##### `clear_value: Option<GpuColor>`
 
@@ -1548,7 +1548,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuRenderPassDepthStencilAttachment`
 
-##### `view: &GpuTextureView`
+##### `view: Borrow<GpuTextureView>`
 
 ##### `depth_clear_value: Option<f32>`
 
@@ -1572,7 +1572,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 ##### `depth_stencil_attachment: Option<GpuRenderPassDepthStencilAttachment>`
 
-##### `occlusion_query_set: Option<&GpuQuerySet>`
+##### `occlusion_query_set: Option<Borrow<GpuQuerySet>>`
 
 ##### `timestamp_writes: Option<GpuRenderPassTimestampWrites>`
 
@@ -1688,7 +1688,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub struct GpuCanvasConfiguration`
 
-##### `device: &GpuDevice`
+##### `device: Borrow<GpuDevice>`
 
 ##### `format: GpuTextureFormat`
 
@@ -1722,7 +1722,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 ##### `targets: List<Option<GpuColorTargetState>>`
 
-##### `module: &GpuShaderModule`
+##### `module: Borrow<GpuShaderModule>`
 
 ##### `entry_point: Option<String>`
 
@@ -1730,7 +1730,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub affine struct GpuProgrammableStage`
 
-##### `module: &GpuShaderModule`
+##### `module: Borrow<GpuShaderModule>`
 
 ##### `entry_point: Option<String>`
 
@@ -1748,7 +1748,7 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 ##### `buffers: Option<List<Option<GpuVertexBufferLayout>>>`
 
-##### `module: &GpuShaderModule`
+##### `module: Borrow<GpuShaderModule>`
 
 ##### `entry_point: Option<String>`
 
@@ -1832,21 +1832,21 @@ Drop the resource. Scope exit drops one that nothing moved.
 
 #### `pub variant GpuLayoutMode`
 
-##### `Specific(&GpuPipelineLayout)`
+##### `Specific(Borrow<GpuPipelineLayout>)`
 
 ##### `Auto`
 
 #### `pub variant GpuBindingResource`
 
-##### `GpuBuffer(&GpuBuffer)`
+##### `GpuBuffer(Borrow<GpuBuffer>)`
 
 ##### `GpuBufferBinding(GpuBufferBinding)`
 
-##### `GpuSampler(&GpuSampler)`
+##### `GpuSampler(Borrow<GpuSampler>)`
 
-##### `GpuTexture(&GpuTexture)`
+##### `GpuTexture(Borrow<GpuTexture>)`
 
-##### `GpuTextureView(&GpuTextureView)`
+##### `GpuTextureView(Borrow<GpuTextureView>)`
 
 #### `pub variant MapAsyncErrorKind`
 
