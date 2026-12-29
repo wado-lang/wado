@@ -540,8 +540,6 @@ test "QMoE gives each token back its hidden width" {
 test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from their packing" {
     let alpha = y_axes(experts("uint8[4, 64, 16] W1", ", activation_beta = 1.0")).unwrap_err();
     assert alpha == "Y = com.microsoft.QMoE: attribute activation_alpha is absent and the operator reads it";
-    let fusion = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("swiglu_fusion = 1", "swiglu_fusion = 2")).unwrap_err();
-    assert fusion == "Y = com.microsoft.QMoE: swiglu_fusion is not 1, which alone is supported";
     let k = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("k = 2", "k = 5")).unwrap_err();
     assert k == "Y = com.microsoft.QMoE: attribute k is 5, and there are 4 experts";
     let short = y_axes(experts("uint8[4, 64, 8] W1", SWIGLU)).unwrap_err();
@@ -552,16 +550,40 @@ test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from
             "(X, R, W1, S1, \"\", W2, S2, \"\", W3)",
         ),
     ).unwrap_err();
-    assert gate == "Y = com.microsoft.QMoE: operand 8 is given, and separate gate weights, router weights and scales of other formats are not supported";
+    assert gate == "Y = com.microsoft.QMoE: gives a third product, which only an unfused swiglu has";
 }
 
-test "QMoE routes by a softmax over the experts, unscaled, and refuses any other routing" {
+test "QMoE past its kernel refuses codes it does not read" {
+    let asked = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`)).unwrap_err();
+    let float = asked(", quant_type = \"fp8\"");
+    assert float == "Y = com.microsoft.QMoE: quant_type fp8 is not compiled: no tensor of Loam holds a float 8", float;
+    let device = asked(", weights_prepacked = 1");
+    assert device == "Y = com.microsoft.QMoE: a weight laid out for one device is not compiled", device;
+    let bits = asked(", fc2_expert_weight_bits = 5");
+    assert bits == "Y = com.microsoft.QMoE: codes of 5 bits are not of 2, 3, 4 or 8", bits;
+    let split = asked(", fc2_expert_weight_bits = 3");
+    assert split == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 3 bits", split;
+    let wide = asked(", fc2_expert_weight_bits = 8");
+    assert wide == "Y = com.microsoft.QMoE: rows of 16 bytes in W2 are not whole blocks of 32 codes of 8 bits", wide;
+    let third = asked(", fc3_expert_weight_bits = 8");
+    assert third == "Y = com.microsoft.QMoE: gives a third product a width other than the first's, which holds it", third;
+}
+
+test "QMoE keeps to its kernel where each product states the one width of its codes" {
+    let wide = y_axes(
+        experts("uint8[4, 64, 16] W1", `${SWIGLU}, fc1_expert_weight_bits = 8, fc2_expert_weight_bits = 8`),
+    ).unwrap_err();
+    assert wide == "Y = com.microsoft.QMoE: operand 2 is [4, 64, 16], and its packing makes it [4, 64, 32]", wide;
+}
+
+test "QMoE scales the weights of a sigmoid routing alone" {
     let routed = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`));
     assert routed(", routing_type = \"softmax\", routed_scaling_factor = 1.0").unwrap() == "T=T,X1=32";
-    let sigmoid = routed(", routing_type = \"sigmoid\"").unwrap_err();
-    assert sigmoid == "Y = com.microsoft.QMoE: routing_type sigmoid is not supported";
+    assert routed(", routing_type = \"sigmoid\", routed_scaling_factor = 2.5").unwrap() == "T=T,Y1=32";
     let scaled = routed(", routed_scaling_factor = 2.5").unwrap_err();
-    assert scaled == "Y = com.microsoft.QMoE: routed_scaling_factor 2.5 is not supported";
+    assert scaled == "Y = com.microsoft.QMoE: gives a softmax the routed_scaling_factor 2.5, which only a sigmoid takes", scaled;
+    let other = routed(", routing_type = \"hash\"").unwrap_err();
+    assert other == "Y = com.microsoft.QMoE: routing_type hash is not one it defines", other;
 }
 
 test "MatMulNBits packs 2, 4 or 8 bits in blocks of a power of two from 16" {
@@ -3211,6 +3233,25 @@ test "onnxruntime's CausalConvWithState keeps at most 8 states" {
     assert over == "Y = com.microsoft.CausalConvWithState: state_window 9 is not in [0, 8]", over;
 }
 
+test "onnxruntime's CausalConvWithState extends only rows of channels" {
+    let of = |attrs: String, results: String| -> String {
+        let refusal = refused(
+            `g (float[1, 5, 6] X) => (float[?, ?, ?] Y) <float[4, 1, 3] W> { ${results} = com.microsoft.CausalConvWithState <${attrs}> (X, W) }`,
+        );
+        return refusal.trim_prefix("Y = com.microsoft.CausalConvWithState: ").to_string();
+    };
+    let second = of("input_channels = 4", "Y, S");
+    assert second == "slices or captures an input whose channels are not last", second;
+    let window = of("channels_last = 1, input_channels = 4, state_window = 2", "Y, S");
+    assert window == "its extended attributes take an input of rank 3 and no state_window", window;
+    let past = of("channels_last = 1, input_channels = 4, input_channel_offset = 3", "Y, S");
+    assert past == "axis 2 of X must be at least 7, and it is not", past;
+    let few = of("channels_last = 1, input_channels = 3", "Y, S");
+    assert few == "reads 3 channels from 0, and the weight has 4", few;
+    let update = of("channels_last = 1, input_channels = 4", "Y, S, U");
+    assert update == "names U, which no capture fills", update;
+}
+
 test "a fused activation refuses a bias that is not one row" {
     let fused = |inputs: String, node: String| refused(
         `g (float[2, 3, 4] X, ${inputs}) => (float[?, ?, ?] Y) { ${node} }`,
@@ -3591,7 +3632,9 @@ test "a packed n-gram hash refuses states and segments it cannot follow" {
         `g (int64[8] I, int64[3] M, int64[4] V, int32[4] C, int32[3, 2] Q) => (int64[?, ?] Y) { Y = com.microsoft.VarlenNGramHashMapping <max_ngram_size = 3, n_head_per_ngram = 2, pad_id = 0${attrs}> (I, M, V, C${given}) }`,
     );
     let captured = packed(", state_update_capacity = 2", "");
-    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: captures the states after a prefix, which is not compiled", captured;
+    assert captured == "Y = com.microsoft.VarlenNGramHashMapping: capture_count is given exactly where state_update_capacity is positive", captured;
+    let bare = packed("", `, "", "", "", "", "", C`);
+    assert bare == captured, bare;
     let segments = packed("", `, "", "", "", "", Q`);
     assert segments == "Y = com.microsoft.VarlenNGramHashMapping: is given no segment_ids to follow past_segment_ids", segments;
 }
@@ -3879,9 +3922,35 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let state = convolved("dilation = 2", "3, 2, 2", "Y, S");
     assert state == "Y = com.microsoft.VarlenCausalConvWithState: axis 2 of P must be 4, and it is not", state;
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
-    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: state_slice_offset is not compiled", cut_state;
+    assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: channels 1 to 3 are not among the 2 of its state", cut_state;
+    let bare = convolved("state_slice_offset = 1, total_state_channels = 3", "3, 3, 2", "Y, S");
+    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no operand 9, which it needs", bare;
+    let own = convolved("total_state_channels = 3", "3, 2, 2", "Y, S");
+    assert own == "Y = com.microsoft.VarlenCausalConvWithState: axis 1 of P must be 3, and it is not", own;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
-    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names state_update, which no capture fills", captured;
+    assert captured == "Y = com.microsoft.VarlenCausalConvWithState: names U, which no capture fills", captured;
+}
+
+test "a convolution moves only a kernel of two taps, and by deltas that fit" {
+    let moved = |taps: i32, attrs: String, given: String| -> String {
+        let refusal = refused(
+            `g (float[7, 2] X, float[2, 1, ${taps}] W, int32[4] C, float[3, 2, ${taps - 1}] P, float[7, 3, 2] D, float[7, 1] M) => (float[?, ?] Y) { Y, S = com.microsoft.VarlenCausalConvWithState <${attrs}> (X, W, C, "", P, ""${given}) }`,
+        );
+        return refusal.trim_prefix("Y = com.microsoft.VarlenCausalConvWithState: ").to_string();
+    };
+    let both = ", D, M";
+    let alone = moved(2, "dilation = 1", ", D");
+    assert alone == "is given one of kernel_delta and previous_mask without the other", alone;
+    let wide = moved(3, "dilation = 1", both);
+    assert wide == "moves a kernel other than one of two taps a token apart", wide;
+    let activated = moved(2, "activation = \"silu\"", both);
+    assert activated == "moves its kernel and has a bias or an activation", activated;
+    let turned = moved(2, "delta_layout = \"rows\"", both);
+    assert turned == "delta_layout rows is not one it defines", turned;
+    let past = moved(2, "delta_offset = 2", both);
+    assert past == "axis 1 of D must be at least 4, and it is not", past;
+    let shared = moved(2, "group_size = 3", both);
+    assert shared == "group_size 3 does not divide 2 channels", shared;
 }
 
 test "packed operators take as many requests and tokens as the run gives" {
@@ -4070,7 +4139,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
 
 test "a GatedDeltaNet names an update only where it captures one" {
     let update = gated_delta_net("Y, L, U", "qk_l2_norm = 1", "Q, Q, V, \"\", D, D, S");
-    assert update == "Y = com.microsoft.GatedDeltaNet: names state_update, which no capture fills", update;
+    assert update == "Y = com.microsoft.GatedDeltaNet: names U, which no capture fills", update;
     let over = gated_delta_net("Y, L, U", "state_update_capacity = 9", "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
     assert over == "Y = com.microsoft.GatedDeltaNet: state_update_capacity 9 is not in [0, 8]", over;
 }

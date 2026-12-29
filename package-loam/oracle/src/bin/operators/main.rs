@@ -382,6 +382,18 @@ impl Spec {
         });
         self
     }
+    /// The initializers and the nodes onnxruntime runs of a case `by` gave them.
+    fn definition(&mut self) -> (&mut Named, &mut Vec<Node>) {
+        let Some(Oracle {
+            inits: Some(inits),
+            nodes: Some(nodes),
+            ..
+        }) = &mut self.oracle
+        else {
+            panic!("the case runs its definition");
+        };
+        (inits, nodes)
+    }
     fn holding(mut self, budget: &'static str) -> Spec {
         self.budget = Some(budget);
         self

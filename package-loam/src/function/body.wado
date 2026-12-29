@@ -398,6 +398,14 @@ impl Decomposed {
     }
 
     /// The attribute `name`, where the node carries it.
+    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
+        if self.attr(name) matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(Option::Some(self.int_attr(name)?));
+    }
+
+    /// The attribute `name`, where the node carries it.
     internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
         if self.attr(name) matches { null } {
             return Result::Ok(null);
@@ -1005,6 +1013,12 @@ impl FunctionBody {
         ] as List<[i32, Option<i64>]>;
         let kept = self.cropped(y, axis, &sides);
         return self.filled_around(&kept, axis, &self.ints([counts.0, counts.1]), &sides, value);
+    }
+
+    /// The first `count` elements of `x` along `axis`, `value` after them where it
+    /// has fewer.
+    internal fn leading(&mut self, x: &String, axis: i32, count: i64, value: &String) -> String {
+        return self.sliced(&self.resized(x, axis, [0, count], value), axis, 0, count);
     }
 
     /// `y` with `value` around it along `axis`. Each of `sides`, the one before

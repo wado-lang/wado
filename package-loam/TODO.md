@@ -192,10 +192,12 @@ beside the roadmap and holds no item up.
      quantized along its columns.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
-   - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
-     weights packed in blocks, routed by an unscaled softmax: without another
-     activation or routing, separate gate weights or router weights, a sparse
-     mixer, a prepacked weight, or a bit width apart for each projection.
+   - `QMoE`, without a weight of 4- or 8-bit floats, a prepacked one, a sparse
+     mixer, or a bias of its router, which the documentation does not say is
+     added to the logits or to their sigmoid. It skips the experts a token does
+     not pick only as a SwiGLU of interleaved gate and up rows over weights of
+     2, 4 or 8 bits in blocks, weighed by the softmax of its router: any other
+     form runs every expert on every token.
    - `Inverse`, only of matrices whose extent the build knows and is at most 64.
    - `Attention`, `QAttention` and `DecoderMaskedSelfAttention`, without
      `do_rotary`: the documentation does not say which elements of a head it
@@ -205,9 +207,8 @@ beside the roadmap and holds no item up.
    - `MultiHeadAttention` and `DecoderMaskedMultiHeadAttention`, without a bias
      beside a packed key or a query packed by heads.
    - `GatedRelativePositionBias`, without tokens packed by a `token_offset`.
-   - `CausalConvWithState`, only over one axis: without the attributes of its
-     extended path, or more than one state in its window over a sequence whose
-     length only the run knows.
+   - `CausalConvWithState`, only over one axis: the documentation does not say
+     how it pads the others.
    - `BiasDropout`, `BitmaskBiasDropout` and `BitmaskDropout`, only in
      inference, and the last two without their mask, which packs its bits.
    - `RMSNormRotary`, without a base position for more than one batch that
@@ -215,9 +216,9 @@ beside the roadmap and holds no item up.
      counts on.
    - `MurmurHash3`, only of float, uint32, int32, int64 and strings: not of
      uint64 or double.
-   - `VarlenNGramHashMapping` and `VarlenCausalConvWithState`, without the
-     states `capture_count` asks for, and the convolution without a kernel that
-     changes by token or a state several convolutions share.
+   - `VarlenCausalConvWithState`, without a scale or a skip connection beside a
+     kernel that changes by token in other than f32, which the documentation
+     does not say where to round.
    - `GatedDeltaNet`, without a `dt_bias` for each key element beside a decay
      for each head, whose sum the documentation does not say how to lay out, or
      tokens on one axis of a length the build cannot divide by the batch.

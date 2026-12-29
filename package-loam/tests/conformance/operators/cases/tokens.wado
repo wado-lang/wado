@@ -980,6 +980,103 @@ impl OperatorCase for VarlenNGramHashMappingPresentSegmentsCase {
     }
 }
 
+use VarlenNGramHashMappingCaptureGraph from "../VarlenNGramHashMappingCapture.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingCaptureCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingCaptureCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingCapture.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingCaptureGraph::Model::new(
+            VarlenNGramHashMappingCaptureGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingCaptureGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &inputs.ints(6),
+            &inputs.ints(7),
+            &inputs.ints(8),
+            &inputs.ints(9),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingCaptureGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingCaptureGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &cpu.upload(&inputs.ints(6)), &cpu.upload(&inputs.ints(7)), &cpu.upload(&inputs.ints(8)), &cpu.upload(
+            &inputs.ints(9),
+        ), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use VarlenNGramHashMappingCaptureEndGraph from "../VarlenNGramHashMappingCaptureEnd.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct VarlenNGramHashMappingCaptureEndCase {
+}
+
+impl OperatorCase for VarlenNGramHashMappingCaptureEndCase {
+    fn oracle() -> String {
+        return #include_str("../VarlenNGramHashMappingCaptureEnd.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = VarlenNGramHashMappingCaptureEndGraph::Model::new(
+            VarlenNGramHashMappingCaptureEndGraph::Params::embedded(backend),
+        );
+        return Computed::ints(VarlenNGramHashMappingCaptureEndGraph::compute(
+            backend,
+            &inputs.ints(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &inputs.ints(3),
+            &inputs.ints(4),
+            &inputs.ints(5),
+            &inputs.ints(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = VarlenNGramHashMappingCaptureEndGraph::Params::embedded(cpu);
+        let output = VarlenNGramHashMappingCaptureEndGraph::build(cpu, &cpu.upload(&inputs.ints(0)), &cpu.upload(
+            &inputs.ints(1),
+        ), &cpu.upload(&inputs.ints(2)), &cpu.upload(&inputs.ints(3)), &cpu.upload(&inputs.ints(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &cpu.upload(&inputs.ints(6)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use MurmurHash3Graph from "../MurmurHash3.onnx"
     with {
         type: "onnx",

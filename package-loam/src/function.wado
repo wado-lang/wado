@@ -199,7 +199,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
-use { moe, moe_group_router, moe_packed } from "./function/routing.wado";
+use { is_past_experts, moe, moe_group_router, moe_packed, quantized_moe } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -690,6 +690,7 @@ global PAST_CORE: List<Function> = [
     Function { op: _::Slice, needed: 3, stretched: [], write: slice_between },
     Function { op: _::ComMicrosoftGroupQueryAttention, needed: 1, stretched: [], write: grouped_attention },
     Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
+    Function { op: _::ComMicrosoftQMoE, needed: 3, stretched: [], write: quantized_moe },
 ];
 
 /// The operators over strings (`is_over_texts`), but for the ones whose own row
@@ -870,7 +871,8 @@ fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
 /// integer where the kernel takes a float alone, `Slice`'s bounds that the build
 /// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
 /// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
-/// the options `is_past_kernel` names of an attention.
+/// the options `is_past_kernel` names of an attention and `is_past_experts` of a
+/// `QMoE`.
 fn is_past_core(
     node: &Node,
     elements: &HashMap<String, ElementKind>,
@@ -886,6 +888,7 @@ fn is_past_core(
         _::Gemm => is_integer(0)
             || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
         _::ComMicrosoftGroupQueryAttention => is_past_kernel(node, known, extents),
+        _::ComMicrosoftQMoE => is_past_experts(node),
         _::ComMicrosoftMatMulNBits => node.has_operand(3)
             && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
             || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
