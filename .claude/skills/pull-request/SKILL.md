@@ -75,6 +75,9 @@ What the session tried, dropped, got wrong or changed in review is not in the
 branch's value, and the commit history holds it. Cut each sentence that only
 someone who followed the session would miss.
 
+Include each decision the user gave a reason for, with that reason, even a
+decision to change nothing. The diff does not show the reason. Never invent one.
+
 If the branch obviously closes a known issue, add a closing keyword
 (`Closes #N`). Do not go looking for one to attach.
 
@@ -97,6 +100,8 @@ edit nothing until this review is posted in the chat:
 2. The same for the description's first sentence.
 3. The sentences cut because they tell the session's story, or because a reader
    would skip them.
+4. Each decision the user gave a reason for, and the sentence that states it.
+   Reread the user's messages to find them.
 
 ## Just before opening
 
@@ -114,7 +119,8 @@ reaches included, and the fuel benchmarks.
 Read the title and description back with `gh pr view <N>`, after opening the
 PR and after each edit of either. Read what GitHub holds, not the draft: a
 reused `--body-file` posts whatever it last held. Check the text against this
-branch's diff, and correct a mismatch with `gh pr edit <N>`.
+branch's diff, and correct a mismatch with `gh pr edit <N>`. Add each decision
+the user makes after opening.
 
 Subscribe to the PR with `subscribe_pr_activity`. Handle every event it
 delivers; skipping one is a decision you state.
