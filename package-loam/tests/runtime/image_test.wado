@@ -56,15 +56,18 @@ test "the opacity of a pixel is left out" {
     assert samples(&colored, PixelFormat::Bgr) == "030201060504";
 }
 
-test "a file that holds no image gives an empty one" {
-    for let file of [b"", b"GIF89a", b"P5 2 1 255\n\x00"] as List<ByteList> {
+test "a file that is not decoded gives an empty image, whatever the reason" {
+    let files: List<ByteList> = [
+        b"",
+        b"GIF89a",
+        b"P5 2 1 255\n\x00",
+        b"P5 30000 30000 255\n",
+        // A JPEG in arithmetic codes, by its first markers.
+        b"\xff\xd8\xff\xc9\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xd9",
+    ];
+    for let file of files {
         assert decoded(&file).extents == [0, 0, 3] as List<i32>;
         let gray = decoded(&file, PixelFormat::Grayscale);
         assert gray.data.is_empty() && gray.extents == [0, 0, 1] as List<i32>;
     }
-}
-
-#[expect_trap]
-test "the run stops at an image of a size that is not decoded" {
-    decoded(&b"P5 30000 30000 255\n");
 }

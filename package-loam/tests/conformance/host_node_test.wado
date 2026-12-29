@@ -6,8 +6,7 @@ use { EvalHost, eval } from "core:eval";
 /// What the run of `steps` writes to stderr, which it must not outlive.
 fn said(steps: String) -> String with EvalHost {
     let program = `use {
-        CpuBackend, Each, PixelFormat, Tensor, at_host_node, image_decoded, integers_read, places_among, tensor_at,
-        tensors_joined,
+        CpuBackend, Each, Tensor, at_host_node, integers_read, places_among, tensor_at, tensors_joined,
     } from "wado-lang:loam";
 
     fn texts(data: List<String>) -> Tensor<String, [Each]> {
@@ -40,17 +39,4 @@ test "a run stops at the node of a step that calls another" {
         let y: Tensor<String, [Each]> = tensor_at(&[texts(["a"])], 3);`,
     );
     assert past.contains("Y = SequenceAt: position 3 is past the ends of 1"), past;
-}
-
-test "a run stops at an image that is not decoded, and says why" {
-    // A JPEG in arithmetic codes, by its first markers.
-    let undecoded = said(
-        `at_host_node("Y = ImageDecoder");
-        let data: List<u8> = [0xff, 0xd8, 0xff, 0xc9, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xff, 0xd9];
-        let count = data.len();
-        let file = Tensor::<u8, [Each]> { data, extents: [count] };
-        let y: Tensor<u8, [Each]> = image_decoded(&file, PixelFormat::Rgb);`,
-    );
-    let reason = "Y = ImageDecoder: the image is a lossless, a hierarchical or an arithmetic-coded JPEG, which is not supported";
-    assert undecoded.contains(reason), undecoded;
 }

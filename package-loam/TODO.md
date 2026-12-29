@@ -69,9 +69,7 @@ beside the roadmap and holds no item up.
      stop at more words than those codes fill, nor at a negative one.
    - Images: `ImageDecoder` over a kind of file that
      [`wado-lang:imager`](../package-imager/TODO.md) does not decode yet, or over
-     one whose image takes more than 256 MiB. The run stops where Imager gives
-     `Unsupported` or `TooLarge`. The image is empty where it gives `Malformed`,
-     as for a BMP that holds a JPEG or a PNG.
+     one whose image takes more than 256 MiB. The image is empty for each.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
