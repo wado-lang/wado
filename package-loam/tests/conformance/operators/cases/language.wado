@@ -1919,6 +1919,49 @@ impl OperatorCase for GqaRaggedCase {
     }
 }
 
+use GqaRaggedBidirectionalGraph from "../GqaRaggedBidirectional.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaRaggedBidirectionalCase {
+}
+
+impl OperatorCase for GqaRaggedBidirectionalCase {
+    fn oracle() -> String {
+        return #include_str("../GqaRaggedBidirectional.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaRaggedBidirectionalGraph::Model::new(GqaRaggedBidirectionalGraph::Params::embedded(backend));
+        return Computed::floats(GqaRaggedBidirectionalGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.ints(5),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaRaggedBidirectionalGraph::Params::embedded(cpu);
+        let output = GqaRaggedBidirectionalGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.ints(5),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use GqaRaggedRotaryGraph from "../GqaRaggedRotary.onnx"
     with {
         type: "onnx",
@@ -2163,6 +2206,847 @@ impl OperatorCase for GqaNormalizedCase {
             &cpu.upload(&inputs.floats(8)),
             &params,
         );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSharedGraph from "../GqaShared.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSharedCase {
+}
+
+impl OperatorCase for GqaSharedCase {
+    fn oracle() -> String {
+        return #include_str("../GqaShared.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSharedGraph::Model::new(GqaSharedGraph::Params::embedded(backend));
+        return Computed::floats(GqaSharedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSharedGraph::Params::embedded(cpu);
+        let output = GqaSharedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSharedPresentKeyGraph from "../GqaSharedPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSharedPresentKeyCase {
+}
+
+impl OperatorCase for GqaSharedPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSharedPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSharedPresentKeyGraph::Model::new(GqaSharedPresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(GqaSharedPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSharedPresentKeyGraph::Params::embedded(cpu);
+        let output = GqaSharedPresentKeyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSharedChunkGraph from "../GqaSharedChunk.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSharedChunkCase {
+}
+
+impl OperatorCase for GqaSharedChunkCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSharedChunk.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSharedChunkGraph::Model::new(GqaSharedChunkGraph::Params::embedded(backend));
+        return Computed::floats(GqaSharedChunkGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSharedChunkGraph::Params::embedded(cpu);
+        let output = GqaSharedChunkGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt8Graph from "../GqaInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt8Case {
+}
+
+impl OperatorCase for GqaInt8Case {
+    fn oracle() -> String {
+        return #include_str("../GqaInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt8Graph::Model::new(GqaInt8Graph::Params::embedded(backend));
+        return Computed::floats(GqaInt8Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt8Graph::Params::embedded(cpu);
+        let output = GqaInt8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt8PresentKeyGraph from "../GqaInt8PresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt8PresentKeyCase {
+}
+
+impl OperatorCase for GqaInt8PresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt8PresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt8PresentKeyGraph::Model::new(GqaInt8PresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(GqaInt8PresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt8PresentKeyGraph::Params::embedded(cpu);
+        let output = GqaInt8PresentKeyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt8ByChannelGraph from "../GqaInt8ByChannel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt8ByChannelCase {
+}
+
+impl OperatorCase for GqaInt8ByChannelCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt8ByChannel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt8ByChannelGraph::Model::new(GqaInt8ByChannelGraph::Params::embedded(backend));
+        return Computed::floats(GqaInt8ByChannelGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt8ByChannelGraph::Params::embedded(cpu);
+        let output = GqaInt8ByChannelGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt8ByChannelPresentValueGraph from "../GqaInt8ByChannelPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt8ByChannelPresentValueCase {
+}
+
+impl OperatorCase for GqaInt8ByChannelPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt8ByChannelPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt8ByChannelPresentValueGraph::Model::new(
+            GqaInt8ByChannelPresentValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GqaInt8ByChannelPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt8ByChannelPresentValueGraph::Params::embedded(cpu);
+        let output = GqaInt8ByChannelPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt4Graph from "../GqaInt4.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt4Case {
+}
+
+impl OperatorCase for GqaInt4Case {
+    fn oracle() -> String {
+        return #include_str("../GqaInt4.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt4Graph::Model::new(GqaInt4Graph::Params::embedded(backend));
+        return Computed::floats(GqaInt4Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt4Graph::Params::embedded(cpu);
+        let output = GqaInt4Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt4PresentKeyGraph from "../GqaInt4PresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt4PresentKeyCase {
+}
+
+impl OperatorCase for GqaInt4PresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt4PresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt4PresentKeyGraph::Model::new(GqaInt4PresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(GqaInt4PresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt4PresentKeyGraph::Params::embedded(cpu);
+        let output = GqaInt4PresentKeyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt4ByChannelGraph from "../GqaInt4ByChannel.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt4ByChannelCase {
+}
+
+impl OperatorCase for GqaInt4ByChannelCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt4ByChannel.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt4ByChannelGraph::Model::new(GqaInt4ByChannelGraph::Params::embedded(backend));
+        return Computed::floats(GqaInt4ByChannelGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt4ByChannelGraph::Params::embedded(cpu);
+        let output = GqaInt4ByChannelGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaInt4ByChannelPresentValueGraph from "../GqaInt4ByChannelPresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaInt4ByChannelPresentValueCase {
+}
+
+impl OperatorCase for GqaInt4ByChannelPresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../GqaInt4ByChannelPresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaInt4ByChannelPresentValueGraph::Model::new(
+            GqaInt4ByChannelPresentValueGraph::Params::embedded(backend),
+        );
+        return Computed::floats(GqaInt4ByChannelPresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaInt4ByChannelPresentValueGraph::Params::embedded(cpu);
+        let output = GqaInt4ByChannelPresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingGraph from "../GqaSliding.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingCase {
+}
+
+impl OperatorCase for GqaSlidingCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSliding.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingGraph::Model::new(GqaSlidingGraph::Params::embedded(backend));
+        return Computed::floats(GqaSlidingGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingGraph::Params::embedded(cpu);
+        let output = GqaSlidingGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingPresentKeyGraph from "../GqaSlidingPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingPresentKeyCase {
+}
+
+impl OperatorCase for GqaSlidingPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingPresentKeyGraph::Model::new(GqaSlidingPresentKeyGraph::Params::embedded(backend));
+        return Computed::floats(GqaSlidingPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.ints(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingPresentKeyGraph::Params::embedded(cpu);
+        let output = GqaSlidingPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.ints(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingPromptGraph from "../GqaSlidingPrompt.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingPromptCase {
+}
+
+impl OperatorCase for GqaSlidingPromptCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingPrompt.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingPromptGraph::Model::new(GqaSlidingPromptGraph::Params::embedded(backend));
+        return Computed::floats(GqaSlidingPromptGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingPromptGraph::Params::embedded(cpu);
+        let output = GqaSlidingPromptGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingChunkGraph from "../GqaSlidingChunk.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingChunkCase {
+}
+
+impl OperatorCase for GqaSlidingChunkCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingChunk.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingChunkGraph::Model::new(GqaSlidingChunkGraph::Params::embedded(backend));
+        return Computed::floats(GqaSlidingChunkGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingChunkGraph::Params::embedded(cpu);
+        let output = GqaSlidingChunkGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingChunkPresentKeyGraph from "../GqaSlidingChunkPresentKey.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingChunkPresentKeyCase {
+}
+
+impl OperatorCase for GqaSlidingChunkPresentKeyCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingChunkPresentKey.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingChunkPresentKeyGraph::Model::new(GqaSlidingChunkPresentKeyGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GqaSlidingChunkPresentKeyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingChunkPresentKeyGraph::Params::embedded(cpu);
+        let output = GqaSlidingChunkPresentKeyGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingInt8Graph from "../GqaSlidingInt8.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingInt8Case {
+}
+
+impl OperatorCase for GqaSlidingInt8Case {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingInt8.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingInt8Graph::Model::new(GqaSlidingInt8Graph::Params::embedded(backend));
+        return Computed::floats(GqaSlidingInt8Graph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingInt8Graph::Params::embedded(cpu);
+        let output = GqaSlidingInt8Graph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use GqaSlidingInt8PresentValueGraph from "../GqaSlidingInt8PresentValue.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct GqaSlidingInt8PresentValueCase {
+}
+
+impl OperatorCase for GqaSlidingInt8PresentValueCase {
+    fn oracle() -> String {
+        return #include_str("../GqaSlidingInt8PresentValue.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = GqaSlidingInt8PresentValueGraph::Model::new(GqaSlidingInt8PresentValueGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(GqaSlidingInt8PresentValueGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = GqaSlidingInt8PresentValueGraph::Params::embedded(cpu);
+        let output = GqaSlidingInt8PresentValueGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

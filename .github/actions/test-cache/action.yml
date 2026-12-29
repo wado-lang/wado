@@ -32,7 +32,8 @@ runs:
           ~/.cache/wado/test
         key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: wado-test-${{ inputs.name }}-
-    - if: inputs.mode == 'save'
+    # No later run can restore what a merge group saves.
+    - if: inputs.mode == 'save' && github.event_name != 'merge_group'
       uses: actions/cache/save@v6
       with:
         path: |

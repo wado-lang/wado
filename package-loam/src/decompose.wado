@@ -728,7 +728,6 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {
         return Result::Err(refusal(node, `${heads} heads do not share ${kv_heads} key heads evenly`));
     }
-    let causal = int_attr(node, "causal")? != 0;
     let window = int_attr(node, "local_window_size")?;
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(node, `local_window_size ${window} is no window`));
@@ -740,7 +739,6 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
         scale: attr_read(node, node.asked_scale())?,
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
-        causal,
     };
     return Result::Ok([options, operands]);
 }

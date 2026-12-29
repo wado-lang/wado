@@ -640,7 +640,8 @@ fn gelus(add: &mut impl FnMut(&str, Spec)) {
 
 /// `SkipLayerNormalization` of A and its skip B, scaled by G, with a shift E and
 /// a bias D where `optional` lists them. `output` names which result the case
-/// checks: the normalization, 0, or the sum it normalizes, 3.
+/// checks: the normalization, 0, its mean, 1, one over its deviation, 2, or the
+/// sum it normalizes, 3.
 fn skip_layer_norm(a: T, skip: T, optional: &[&str], output: usize) -> Spec {
     let given = |name: &'static str| if optional.contains(&name) { name } else { "" };
     let mut outputs = ["O", "", "", "Sum"];
@@ -672,6 +673,8 @@ fn skip_layer_norms(add: &mut impl FnMut(&str, Spec)) {
     let all = ["E", "D"];
     add("SkipLayerNorm", skip_layer_norm(x(), x(), &[], 0));
     add("SkipLayerNormShifted", skip_layer_norm(x(), x(), &all, 0));
+    add("SkipLayerNormMean", skip_layer_norm(x(), x(), &all, 1));
+    add("SkipLayerNormInverse", skip_layer_norm(x(), x(), &all, 2));
     add("SkipLayerNormSum", skip_layer_norm(x(), x(), &all, 3));
     // "or (1, sequence_length, hidden_size) or (sequence_length, hidden_size)".
     for (name, dims) in [("OneSkip", vec![1, 2, 3]), ("MatrixSkip", vec![2, 3])] {

@@ -571,7 +571,7 @@ pub fn attention_rows(pasts: List<i64>) -> AttentionCase {
             extents: [1, 1, s, capacity],
         },
         sinks: noisy([heads], 8),
-        options: Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1, causal: true },
+        options: Attention { heads, kv_heads: kv, scale: 0.5, softcap: 0.0, window: -1 },
     };
 }
 
@@ -1226,7 +1226,6 @@ global LOOPED_ATTENTION: Attention = Attention {
     scale: 0.5,
     softcap: 0.0,
     window: -1,
-    causal: true,
 };
 
 /// `repeating_attention`'s arguments, for `count` runs.

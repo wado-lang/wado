@@ -239,9 +239,18 @@ internal fn lp_normalized(body: &mut FunctionBody, x: &String, p: f32, axis: &St
 internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let epsilon = decomposed.float_attr("epsilon")?;
-    let sum = skipped(&node, body, 3)?;
+    let sum = skipped(&node, body, 3);
+    let last = body.ints([-1]);
     if node.has_output(0) {
-        body.output(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]), &node);
+        body.output(rms_scaled(body, &sum, &last, epsilon, &node.inputs[2]), &node);
+    }
+    if node.has_output(1) || node.has_output(2) {
+        // It takes no mean from the sum, of which onnxruntime gives 0.
+        let root = body.rms_root(&sum, &last, epsilon);
+        body.outputs_after(&node, [
+            body.binary(_::Mul, &root, &body.constant(0.0)),
+            body.binary(_::Div, &body.constant(1.0), &root),
+        ]);
     }
     return Result::Ok(());
 }
@@ -251,12 +260,14 @@ internal fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut Funct
 internal fn skip_layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let epsilon = decomposed.float_attr("epsilon")?;
-    let sum = skipped(&node, body, 4)?;
+    let sum = skipped(&node, body, 4);
+    let moments = body.moments(&sum, &body.ints([-1]), epsilon);
+    body.outputs_after(&node, [moments.mean, moments.inverse]);
     if !node.has_output(0) {
         return Result::Ok(());
     }
     let shift = if node.has_operand(3) { Option::Some(body.cast(node.inputs[3])) } else { null };
-    let y = standardized(body, &sum, &body.ints([-1]), epsilon, [body.cast(node.inputs[2]), shift]);
+    let y = moments.standardized(body, [body.cast(node.inputs[2]), shift]);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -270,13 +281,7 @@ internal fn standardized(
     epsilon: f32,
     by: [String, Option<String>],
 ) -> String {
-    let { centered, inverse, .. } = body.moments(x, axes, epsilon);
-    let y = body.binary(_::Mul, &body.binary(_::Mul, &centered, &inverse), &by.0);
-    return if let Some(shift) = by.1 {
-        body.binary(_::Add, &y, &shift);
-    } else {
-        y;
-    };
+    return body.moments(x, axes, epsilon).standardized(body, by);
 }
 
 /// onnxruntime's `EmbedLayerNormalization`: the ids "look up word_embedding,
@@ -373,12 +378,9 @@ internal fn embed_layer_normalization(decomposed: &mut Decomposed, body: &mut Fu
 /// The sum onnxruntime's skip normalizations normalize, of `input`, `skip` and
 /// the bias, operand `bias` where the node gives one, which is their fourth
 /// output.
-fn skipped(node: &Node, body: &mut FunctionBody, bias: i32) -> Result<String, String> {
-    if node.has_output(1) || node.has_output(2) {
-        return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
-    }
+fn skipped(node: &Node, body: &mut FunctionBody, bias: i32) -> String {
     body.computes_in(ElementKind::F32);
-    return Result::Ok(residual(node, body, [1, bias], 3));
+    return residual(node, body, [1, bias], 3);
 }
 
 /// The first operand plus each of the operands `added` the node gives, which is

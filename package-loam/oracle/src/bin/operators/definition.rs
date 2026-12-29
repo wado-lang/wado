@@ -107,11 +107,11 @@ pub(super) fn turn_pairs(
     }
 }
 
-/// `row` divided by the step of each element, rounded and "saturated to [-128,
-/// 127]".
-pub(super) fn quantize(row: &mut [f64], steps: &[f64]) {
+/// `row` divided by the step of each element, rounded and saturated to the
+/// integers from `-limit` up to `limit`, itself left out.
+pub(super) fn quantize(row: &mut [f64], steps: &[f64], limit: f64) {
     for (v, s) in row.iter_mut().zip(steps) {
-        *v = (*v / s).round_ties_even().clamp(-128.0, 127.0);
+        *v = (*v / s).round_ties_even().clamp(-limit, limit - 1.0);
     }
 }
 

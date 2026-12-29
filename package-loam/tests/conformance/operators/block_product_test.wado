@@ -76,6 +76,13 @@ test "MultiHeadLatentAttention writes each entry's rows after its own" {
     agrees_on_cpu::<cases::LatentAttentionPastPaddedPresentCase>();
 }
 
+test "MultiHeadLatentAttention writes its rows in a buffer" {
+    agrees_on_cpu::<cases::LatentAttentionSharedCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPresentCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPaddedCase>();
+    agrees_on_cpu::<cases::LatentAttentionSharedPaddedPresentCase>();
+}
+
 test "MoE runs the experts of each token through its activation" {
     agrees_on_cpu::<cases::MoECase>();
     agrees_on_cpu::<cases::MoEGeluCase>();

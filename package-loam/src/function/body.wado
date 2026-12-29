@@ -368,6 +368,15 @@ impl Decomposed {
         return Result::Ok(self.numbers_of(index)?[0]);
     }
 
+    /// The number operand `index` holds, a scalar, or `null` where only the run
+    /// knows it.
+    internal fn constant_of(&self, index: i32) -> Result<Option<i64>, String> {
+        if self.known[index] matches { null } {
+            return Result::Ok(null);
+        }
+        return Result::Ok(self.polys_of(index)?[0].as_constant());
+    }
+
     /// The floats operand `index` holds, which the build must know.
     internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
         let site = self.node.site();
@@ -471,6 +480,19 @@ internal struct Moments {
     internal mean: String,
     internal centered: String,
     internal inverse: String,
+}
+
+impl Moments {
+    /// The tensor these are of, standardized, scaled by `by.0` and shifted by
+    /// `by.1`, where there is one.
+    internal fn standardized(&self, body: &mut FunctionBody, by: [String, Option<String>]) -> String {
+        let y = body.binary(_::Mul, &body.binary(_::Mul, &self.centered, &self.inverse), &by.0);
+        return if let Some(shift) = by.1 {
+            body.binary(_::Add, &y, &shift);
+        } else {
+            y;
+        };
+    }
 }
 
 internal fn int_holder(name: String, value: i64) -> Attr {

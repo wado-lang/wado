@@ -162,7 +162,10 @@ toolchain that the libraries the task builds import, those included.
   reads the codes of section 3.2.2. On input that starts with a symbol's code,
   it returns that symbol and consumes the code's bits. Every symbol it returns
   is one whose code the input started with and holds whole, and it consumed
-  exactly that code.
+  exactly that code. `decode_fails` and `decode_dead`: over a code that leaves
+  no bit string unused, it fails only where the input ends; over one of no
+  codes longer than one bit, a first bit that is no code fails as
+  `invalidCode` on that bit.
 - `Encode.code_fits` and `Encode.decode_written`: lengths `Huffman.check`
   accepts give each symbol of length 1 to 15 a code that fits in that length.
   The code's bits (`codeBits`), written among any others and packed into
@@ -327,15 +330,18 @@ toolchain that the libraries the task builds import, those included.
   `InflateState::decode` does what `Huffman.decode` does. Where the spec reads
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
   its code, having pulled the bytes that code needs. Where the spec fails, the
-  input ends before any code does, and `decode` fails with
+  input ends before any code does (`Complete.fails`), and `decode` fails with
   `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
 - `TranslatedInflateDecode.ddecode_in_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
-  the spec's symbol where the spec reads one. Where the spec reads none, it
-  fails or returns the invalid-code entry, which `inflate_codes` refuses.
-  `dfast_decode` is the same for the lookup `inflate_fast` makes.
+  the spec's symbol where the spec reads one. Where the spec reads none, the
+  two fail for one reason: where the input ends first, the spec with `truncated`
+  and `decode` with `TruncatedDeflateData`; on an unused code, the spec with
+  `invalidCode` and `decode` by returning the invalid-code entry, which
+  `inflate_codes` refuses. `dfast_decode` is the same for the lookup
+  `inflate_fast` makes.
 - `TranslatedInflateOutput`: the translated `Output` holds the spec's output
   in linear memory from its `start` (`Outs`). `literal_runs`: a literal below
   `max` appends the byte `emit` does. `copy_match_runs`: a match whose
@@ -773,10 +779,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 30 MB/s  |
-| `core:deflate` inflate, `-O2` | 238 MB/s |
+| `core:deflate` deflate, `-O2` | 38 MB/s  |
+| `core:deflate` inflate, `-O2` | 223 MB/s |
 | Lean decoder (spec) inflate   | 31 MB/s  |
-| Lean Adler-32 and CRC-32      | 141 MB/s |
+| Lean Adler-32 and CRC-32      | 138 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
