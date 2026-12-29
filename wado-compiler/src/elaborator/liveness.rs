@@ -189,7 +189,7 @@ pub(crate) fn compute(
                     // wherever it is written. The last two catch roots with no
                     // visibility modifier (a misdeclared entry point, or a
                     // compiler item).
-                    let named = compiler_named.names_function(source, &func.name);
+                    let named = compiler_named.named_function(source, &func.name);
                     if roots.offers(func.visibility)
                         || func.is_export
                         || (roots.offers_pub && world_export_names.contains(&func.name))
@@ -202,7 +202,7 @@ pub(crate) fn compute(
                     // reaches it, like anything else.
                     if judged_whole || func.is_export {
                         graph.seed_emit(key);
-                    } else if let Some(head) = named {
+                    } else if let Some(&head) = named {
                         graph.held_emit_seeds.push((key, head));
                     }
                     // Bodyless functions are compiler builtins / imports, not
@@ -667,7 +667,8 @@ impl CompilerNamed {
         })
     }
 
-    fn names_function(&self, source: &ModuleSource, name: &str) -> Option<Option<Head>> {
-        self.functions.get(source)?.get(name).copied()
+    /// The entry of [`Self::functions`] for `name`, `None` where it has none.
+    fn named_function(&self, source: &ModuleSource, name: &str) -> Option<&Option<Head>> {
+        self.functions.get(source)?.get(name)
     }
 }
