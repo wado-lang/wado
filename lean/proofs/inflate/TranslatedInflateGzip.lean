@@ -1345,8 +1345,8 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
     refine (loopN_step' (P := fun m => m = mem) (show 1 ≤ G' by omega) (S' := fun s' mem => ∃ z' : IS, s' = ({ z' with
         part := if z'.format == «core:deflate/Format».Raw then «core:deflate/Part».End else .Trailer },
         (default : RU)) ∧
-      BodyDone data 0 Pi mi Q (hz (startAt z t data.size) i .Body w) o base s mx pre E (inflateRun data i) (.Ok, z')
-        mem)
+      BodyDone data 0 Pi mi Q (hz (startAt z t data.size) i .Body w) o base s mx 32768 pre E (inflateRun data i)
+        ⟨i * 8, .empty⟩ (.Ok, z') mem)
       ?_ ?_)
     · rw [parts_body input _ default rfl]
       refine Reaches.bind (Reaches.mono (decode_body_runs L (inflateRun data i) (hc h i hH) _ hst1
@@ -1356,7 +1356,7 @@ theorem decode_whole_gzip (L : Loop input data 0 Pi mi Q o base s mx Lc 32768 F 
       rcases r with _ | e
       · exact ⟨_, mem', rfl, z', rfl, hD⟩
       · refine ⟨_, mem', rfl, ?_⟩
-        obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO⟩ := hD
+        obtain ⟨he, st', o', blk, lb, bytes', out', ck, tot, rfl, hc', hm', rfl, hO, -⟩ := hD
         refine ⟨rfl, ?_⟩
         dsimp only
         refine ⟨fun _ => ⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun e' he' =>
