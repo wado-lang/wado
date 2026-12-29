@@ -75,8 +75,8 @@ A pattern may be read at run time, so its size cannot be trusted:
 
 A match takes O(m × n) steps for a pattern of size m and a text of n bytes, for
 every pattern and every text. A step that records a position copies the thread's
-slots, two per group and one per repetition of a body that can match empty. With
-s slots a match takes O(m × s × n) time in the worst case.
+slots, two per group. With s slots a match takes O(m × s × n) time in the worst
+case.
 
 A pattern compiles to a program over UTF-8 bytes: each character class becomes
 the byte sequences of its code points. So no engine decodes the text, and an
