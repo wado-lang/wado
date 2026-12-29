@@ -57,10 +57,10 @@ theorem runs_of_eq {α : Type} {F : Nat} {m : M α} {a b : α} {P Q : Mem → Pr
 /-- `main_loop_runs`, its loop's start and the arguments the code computes
 given by equations. -/
 theorem runs_loop_pass {F : Nat} {z : Nat × Locals} {P Q : Mem → Prop} {s s' : Locals} {ts o M : Int32}
-    {w e b l e' b' : L16} {mv mv' r r' E E' : Int32} {k k' : UInt32}
-    (h : Runs F (Wado.loop s (passBody l o ts w r M b e mv k E)) z P Q) (hs : s = s') (hmv : mv = mv')
+    {w l : L16} {b e b' e' : «core:prelude/slice.wado/Slice<u16>»} {mv mv' r r' E E' : Int32} {k k' : UInt32}
+    (h : Runs F (Wado.loop s (passBody l o ts w r M mv b e k E)) z P Q) (hs : s = s') (hmv : mv = mv')
     (he : e = e') (hb : b = b') (hr : r = r') (hk : k = k') (hE : E = E') :
-    Runs F (Wado.loop s' (passBody l o ts w r' M b' e' mv' k' E')) z P Q := by
+    Runs F (Wado.loop s' (passBody l o ts w r' M mv' b' e' k' E')) z P Q := by
   subst hs hmv he hb hr hk hE; exact h
 
 /-! ## The tables `inflate_table` selects -/
@@ -94,9 +94,10 @@ theorem tables_rows :
   decide
 
 /-- What `inflate_table` takes for `codetype` 0 (code lengths), 1 (lengths)
-and 2 (distances): the first symbol with a base, the extra bits and the bases. -/
-def selOf (ct : Nat) (wa : Array UInt16) : Nat × Array UInt16 × Array UInt16 :=
-  if ct = 0 then (20, wa, wa) else if ct = 1 then (257, lextArr, lbaseArr) else (0, dextArr, dbaseArr)
+and 2 (distances): the first symbol with a base, the extra bits and the bases.
+No code length symbol reaches 20, so `codetype` 0 reads neither table. -/
+def selOf (ct : Nat) : Nat × Array UInt16 × Array UInt16 :=
+  if ct = 0 then (20, dextArr, dbaseArr) else if ct = 1 then (257, lextArr, lbaseArr) else (0, dextArr, dbaseArr)
 
 /-- The entries `inflate_table` may use, by `codetype`. -/
 def enoughOf (ct : Nat) : Nat := if ct = 1 then 852 else if ct = 2 then 598 else 1450
@@ -110,7 +111,7 @@ theorem rootOf_def (R0 : Nat) (c : Nat → Nat) : max (min R0 (down c 15)) (blk 
 /-- The code sequence the main loop takes, for the lengths counted as `c` and
 the symbols sorted as `wa`. -/
 def paramsOf (ct R0 ts : Nat) (c : Nat → Nat) (wa : Array UInt16) : Params :=
-  { l := blk c, ent := entOf wa (selOf ct wa).2.1 (selOf ct wa).2.2 (selOf ct wa).1, M := down c 15,
+  { l := blk c, ent := entOf wa (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1, M := down c 15,
     R := rootOf R0 c, ts }
 
 theorem arr_lt (a : Array UInt16) (B : Nat) (hB : 0 < B) (h : ∀ j, j < a.size → a[j]!.toNat < B) (j : Nat) :
@@ -119,23 +120,26 @@ theorem arr_lt (a : Array UInt16) (B : Nat) (hB : 0 < B) (h : ∀ j, j < a.size 
   · exact h j hj
   · rw [getElem!_neg a j hj]; exact hB
 
-theorem sel_bounds (ct : Nat) (wa : Array UInt16) (hct : ct ≤ 2) (hct0 : ct ≠ 0) (j : Nat) :
-    (selOf ct wa).2.1[j]!.toNat < 256 ∧ (selOf ct wa).2.2[j]!.toNat < 2 ^ 15 := by
-  rcases (show ct = 1 ∨ ct = 2 by omega) with rfl | rfl
-  · exact ⟨arr_lt lextArr 256 (by decide) (by decide) j, arr_lt lbaseArr _ (by decide) (by decide) j⟩
-  · exact ⟨arr_lt dextArr 256 (by decide) (by decide) j, arr_lt dbaseArr _ (by decide) (by decide) j⟩
-
-theorem sel_size (ct : Nat) (wa : Array UInt16) (h : wa.size < 2 ^ 31) :
-    (selOf ct wa).2.1.size < 2 ^ 31 ∧ (selOf ct wa).2.2.size < 2 ^ 31 := by
+theorem sel_bounds (ct j : Nat) : (selOf ct).2.1[j]!.toNat < 256 ∧ (selOf ct).2.2[j]!.toNat < 2 ^ 15 := by
+  have hl := And.intro (arr_lt lextArr 256 (by decide) (by decide) j) (arr_lt lbaseArr (2 ^ 15) (by decide) (by decide) j)
+  have hd := And.intro (arr_lt dextArr 256 (by decide) (by decide) j) (arr_lt dbaseArr (2 ^ 15) (by decide) (by decide) j)
   simp only [selOf]
   split
-  · exact ⟨h, h⟩
+  · exact hd
+  · split
+    · exact hl
+    · exact hd
+
+theorem sel_size (ct : Nat) : (selOf ct).2.1.size < 2 ^ 31 ∧ (selOf ct).2.2.size < 2 ^ 31 := by
+  simp only [selOf]
+  split
+  · exact ⟨by decide, by decide⟩
   · split <;> exact ⟨by decide, by decide⟩
 
 /-- A symbol at or past the first with a base has one. -/
-theorem sel_heb (ct : Nat) (wa : Array UInt16) (w n : Nat) (hw : w < n)
-    (hsym : n ≤ if ct = 0 then 19 else if ct = 1 then 288 else 32) (hle : (selOf ct wa).1 ≤ w) :
-    w - (selOf ct wa).1 < (selOf ct wa).2.1.size ∧ w - (selOf ct wa).1 < (selOf ct wa).2.2.size := by
+theorem sel_heb (ct : Nat) (w n : Nat) (hw : w < n)
+    (hsym : n ≤ if ct = 0 then 19 else if ct = 1 then 288 else 32) (hle : (selOf ct).1 ≤ w) :
+    w - (selOf ct).1 < (selOf ct).2.1.size ∧ w - (selOf ct).1 < (selOf ct).2.2.size := by
   simp only [selOf] at hle ⊢
   by_cases h0 : ct = 0
   · simp only [h0, ↓reduceIte] at hle hsym; omega
@@ -145,18 +149,14 @@ theorem sel_heb (ct : Nat) (wa : Array UInt16) (w n : Nat) (hw : w < n)
     · simp only [h0, h1, ↓reduceIte] at hle hsym ⊢
       exact ⟨by simp [dextArr]; omega, by simp [dbaseArr]; omega⟩
 
-theorem sel_ent (ct : Nat) (hct : ct ≤ 2) (wa : Array UInt16) (i n : Nat) (hw : wa[i]!.toNat < n) (hn : n < 2 ^ 15)
-    (hsym : n ≤ if ct = 0 then 19 else if ct = 1 then 288 else 32) :
-    (entOf wa (selOf ct wa).2.1 (selOf ct wa).2.2 (selOf ct wa).1 i).1 < 256 ∧
-      (entOf wa (selOf ct wa).2.1 (selOf ct wa).2.2 (selOf ct wa).1 i).2 < 2 ^ 15 := by
+theorem sel_ent (ct : Nat) (wa : Array UInt16) (i n : Nat) (hw : wa[i]!.toNat < n) (hn : n < 2 ^ 15) :
+    (entOf wa (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1 i).1 < 256 ∧
+      (entOf wa (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1 i).2 < 2 ^ 15 := by
   simp only [entOf]
   split
   · exact ⟨by simp, by simp only; omega⟩
   · split
-    · rename_i hle
-      by_cases h0 : ct = 0
-      · simp only [selOf, h0, ↓reduceIte] at hle hsym; omega
-      · exact sel_bounds ct wa hct h0 _
+    · exact sel_bounds ct _
     · exact ⟨by decide, by decide⟩
 
 theorem mask_eq (R : Nat) (hR : R ≤ 15) :
@@ -333,7 +333,29 @@ macro "inflate_sort" : tactic => `(tactic| (
   extract_lets))
 
 set_option hygiene false in
-/-- What follows the bound `enough`, the same for each `codetype`: the
+/-- One value `inflate_table` selects by whether `codetype` is `LENS_TYPE`:
+`v`, by the branch `lens` takes. -/
+macro "inflate_pick " lens:ident ", " v:term : tactic => `(tactic| (
+  refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
+  extract_lets
+  refine $lens (by first | rfl | (subst hcc; rfl)) ?_
+  refine Runs.bind (a := $v) (Returns.runs (by first | exact fun _ _ => rfl | (subst hcc; exact fun _ _ => rfl))
+    (fun _ _ => trivial)) ?_))
+
+set_option hygiene false in
+/-- The tables `selOf` names and the bound `enoughOf` names, for the `codetype`
+`ct`: `codes` and `lens` are the branches its tests for `CODES_TYPE` and
+`LENS_TYPE` take. Reads `hcc : ct = _` where `ct` is a variable. -/
+macro "inflate_select " ct:term:max ", " codes:ident ", " lens:ident : tactic => `(tactic| (
+  refine $codes (by first | rfl | (subst hcc; rfl)) ?_
+  refine Runs.bind (a := Int32.ofNat (selOf $ct).1)
+    (Returns.runs (by first | exact fun _ _ => rfl | (subst hcc; exact fun _ _ => rfl)) (fun _ _ => trivial)) ?_
+  inflate_pick $lens, sliceOf (selOf $ct).2.2
+  inflate_pick $lens, sliceOf (selOf $ct).2.1
+  inflate_pick $lens, Int32.ofNat (enoughOf $ct)))
+
+set_option hygiene false in
+/-- What follows the bound `enough`,the same for each `codetype`: the
 assertion, the main loop and the last entry's check. -/
 local macro "inflate_tail" : tactic => `(tactic| (
   refine runs_if_false ?_ ?_
@@ -342,21 +364,19 @@ local macro "inflate_tail" : tactic => `(tactic| (
       show 2 ^ rootOf R0 (cntOf la lo n) ≤ enoughOf ct by omega, decide_true, Bool.not_true]
   refine Runs.bind (runs_loop_pass (main_loop_runs (paramsOf ct R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))
     n' hcodes.1 hfull hR0' hM hRle (cntOf la lo n) hcnt hc t ts (workArr la lo (cntOf la lo n) wa0 n) nw
-    (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
-    (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 la nl lo (enoughOf ct) F P N Fr
+    (selOf ct).1 (selOf ct).2.1 (selOf ct).2.2 la nl lo (enoughOf ct) F P N Fr
     hwa' hnw (by omega) hmv (fun _ _ => rfl) (fun i hi => by have := (hsorted i (by omega)).1; omega)
-    (fun i hi hle => sel_heb ct _ _ n (hsorted i (by omega)).1 hsym hle)
-    (sel_size ct _ (by omega)).1 (sel_size ct _ (by omega)).2
-    (fun i hi => (sel_ent ct hct _ i n (hsorted i (by omega)).1 hn hsym).1)
-    (fun i hi => (sel_ent ct hct _ i n (hsorted i (by omega)).1 hn hsym).2)
+    (fun i hi hle => sel_heb ct _ n (hsorted i (by omega)).1 hsym hle) (sel_size ct).1 (sel_size ct).2
+    (fun i hi => (sel_ent ct _ i n (hsorted i (by omega)).1 hn).1)
+    (fun i hi => (sel_ent ct _ i n (hsorted i (by omega)).1 hn).2)
     rfl htp htl hE hEb hEN hN hF (by omega) hFr hla hnl
     (fun i hi => ⟨by have := (hsorted i (by omega)).1; omega, (hsorted i (by omega)).2.symm⟩))
     ?_ ?_ ?_ ?_ ?_ ?_ ?_) ?_
   · simp (config := { zetaDelta := true }) only [enc, start, paramsOf, rootOf_def, i32_lit, u32_lit,
       i32_shl 1 (rootOf R0 (cntOf la lo n)) (by omega), Nat.one_mul] <;> rfl
-  · subst hcc; rfl
-  · subst hcc; simp (config := { zetaDelta := true }) only [selOf, ↓reduceIte, workArr_size, hwa] <;> rfl
-  · subst hcc; simp (config := { zetaDelta := true }) only [selOf, ↓reduceIte, workArr_size, hwa] <;> rfl
+  · rfl
+  · rfl
+  · rfl
   · rfl
   · simp (config := { zetaDelta := true }) only [paramsOf, rootOf_def, i32_lit,
       i32_shl 1 (rootOf R0 (cntOf la lo n)) (by omega), Nat.one_mul, mask_eq _ hRle]
@@ -417,15 +437,14 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
   have hEb : enoughOf ct < 2 ^ 15 := by simp only [enoughOf]; split <;> (try split) <;> decide
   obtain ⟨n', hn'⟩ : ∃ n', offOf (cntOf la lo n) 16 = n' + 1 := ⟨offOf (cntOf la lo n) 16 - 1, by omega⟩
   have hcodes := blk_codes (cntOf la lo n) (n' + 1) hn'.symm (by omega) hc16 hok hzero
-    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
-      (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1)
+    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1)
     (rootOf R0 (cntOf la lo n)) ts
   have hfull : seqCode (blk (cntOf la lo n)) n' + 1 = 2 ^ down (cntOf la lo n) 15 := by
     simpa using hcodes.2
   have hR0' : blk (cntOf la lo n) 0 ≤ rootOf R0 (cntOf la lo n) := by simp only [rootOf]; omega
   have hcnt := blk_rem (cntOf la lo n) (n' + 1) hn'.symm hc16
   have hwa' : (workArr la lo (cntOf la lo n) wa0 n).size = nw := by rw [workArr_size, hwa]
-  have hmv : (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1 < 2 ^ 15 := by
+  have hmv : (selOf ct).1 < 2 ^ 15 := by
     simp only [selOf]; split <;> (try split) <;> simp
   have hsorted : ∀ i, i < n' + 1 → (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat < n ∧
       la[lo + (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat]!.toNat = blk (cntOf la lo n) i :=
@@ -452,30 +471,11 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
   inflate_sort
   -- The tables and the bound `codetype` selects.
   rcases (show ct = 0 ∨ ct = 1 ∨ ct = 2 by omega) with hcc | hcc | hcc
-  · refine runs_if_true (by subst hcc; rfl) ?_
-    refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-    extract_lets
-    refine runs_if_false (by subst hcc; rfl) ?_
-    refine Runs.bind (a := Int32.ofNat (enoughOf ct)) (Returns.runs (by subst hcc; exact fun _ _ => rfl)
-      (fun _ _ => trivial)) ?_
+  · inflate_select ct, runs_if_true, runs_if_false
     inflate_tail
-  · refine runs_if_false (by subst hcc; rfl) ?_
-    refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-    refine runs_if_true (by subst hcc; rfl) ?_
-    refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-    extract_lets
-    refine runs_if_true (by subst hcc; rfl) ?_
-    refine Runs.bind (a := Int32.ofNat (enoughOf ct)) (Returns.runs (by subst hcc; exact fun _ _ => rfl)
-      (fun _ _ => trivial)) ?_
+  · inflate_select ct, runs_if_false, runs_if_true
     inflate_tail
-  · refine runs_if_false (by subst hcc; rfl) ?_
-    refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-    refine runs_if_false (by subst hcc; rfl) ?_
-    refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-    extract_lets
-    refine runs_if_false (by subst hcc; rfl) ?_
-    refine Runs.bind (a := Int32.ofNat (enoughOf ct)) (Returns.runs (by subst hcc; exact fun _ _ => rfl)
-      (fun _ _ => trivial)) ?_
+  · inflate_select ct, runs_if_false, runs_if_false
     inflate_tail
 
 end TranslatedInflateTableMain
