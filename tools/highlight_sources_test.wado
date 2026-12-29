@@ -1,0 +1,201 @@
+//! The Wado highlighter parses the examples and the standard library cleanly,
+//! and its output holds their text unchanged. This file is in no package, so it
+//! may read theirs.
+
+use { parse, highlight } from "wado-lang:gale-highlight-wado" with { path: "../package-gale-highlight-wado" };
+
+/// The visible text of a highlight fragment: strip the `<span>` tags and
+/// unescape the entities the highlighter emits (`&amp;` last, so an escaped
+/// `&` in the source round-trips).
+fn visible_text<S: AsStrSlice>(html: S) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for let c of html.chars() {
+        if in_tag {
+            if c == '>' {
+                in_tag = false;
+            }
+        } else if c == '<' {
+            in_tag = true;
+        } else {
+            out.push(c);
+        }
+    }
+    return out.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&");
+}
+
+/// A highlighter must parse the source and reproduce it losslessly: stripping
+/// the emitted spans yields exactly the input, so no token is dropped,
+/// duplicated, or reordered.
+fn assert_highlights<S: AsStrSlice>(src: S) {
+    assert parse(src).ok(), "parse failed";
+    let html = highlight(src.to_string());
+    assert visible_text(&html) == src.to_string(), "highlighting is not text-preserving";
+}
+
+test "highlight example/cat.wado" {
+    assert_highlights(&#include_str("../example/cat.wado"));
+}
+
+test "highlight example/closure_emit.wado" {
+    assert_highlights(&#include_str("../example/closure_emit.wado"));
+}
+
+test "highlight example/closure_iterators.wado" {
+    assert_highlights(&#include_str("../example/closure_iterators.wado"));
+}
+
+test "highlight example/closure_numerics.wado" {
+    assert_highlights(&#include_str("../example/closure_numerics.wado"));
+}
+
+test "highlight example/console_mock.wado" {
+    assert_highlights(&#include_str("../example/console_mock.wado"));
+}
+
+test "highlight example/fizzbuzz.wado" {
+    assert_highlights(&#include_str("../example/fizzbuzz.wado"));
+}
+
+test "highlight example/hello.wado" {
+    assert_highlights(&#include_str("../example/hello.wado"));
+}
+
+test "highlight example/hello_cm.wado" {
+    assert_highlights(&#include_str("../example/hello_cm.wado"));
+}
+
+test "highlight example/hello_tls.wado" {
+    assert_highlights(&#include_str("../example/hello_tls.wado"));
+}
+
+test "highlight example/http_bin.wado" {
+    assert_highlights(&#include_str("../example/http_bin.wado"));
+}
+
+test "highlight example/http_get.wado" {
+    assert_highlights(&#include_str("../example/http_get.wado"));
+}
+
+test "highlight example/http_mock.wado" {
+    assert_highlights(&#include_str("../example/http_mock.wado"));
+}
+
+test "highlight example/http_server.wado" {
+    assert_highlights(&#include_str("../example/http_server.wado"));
+}
+
+test "highlight example/iso8601.wado" {
+    assert_highlights(&#include_str("../example/iso8601.wado"));
+}
+
+test "highlight example/json.wado" {
+    assert_highlights(&#include_str("../example/json.wado"));
+}
+
+test "highlight example/llm.wado" {
+    assert_highlights(&#include_str("../example/llm.wado"));
+}
+
+// The stdlib's `core:log`, for the syntax no `example/` file carries:
+// effect handlers with `resume` and `..forward`, `#[ambient]`, `#[param]`.
+
+test "highlight core:log" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/log.wado"));
+}
+
+test "highlight example/mustache.wado" {
+    assert_highlights(&#include_str("../example/mustache.wado"));
+}
+
+test "highlight example/prng_bench.wado" {
+    assert_highlights(&#include_str("../example/prng_bench.wado"));
+}
+
+test "highlight example/router_bench.wado" {
+    assert_highlights(&#include_str("../example/router_bench.wado"));
+}
+
+test "highlight example/router_common.wado" {
+    assert_highlights(&#include_str("../example/router_common.wado"));
+}
+
+test "highlight example/router_dfa.wado" {
+    assert_highlights(&#include_str("../example/router_dfa.wado"));
+}
+
+test "highlight example/router_linear.wado" {
+    assert_highlights(&#include_str("../example/router_linear.wado"));
+}
+
+test "highlight example/router_radix.wado" {
+    assert_highlights(&#include_str("../example/router_radix.wado"));
+}
+
+test "highlight example/sha256.wado" {
+    assert_highlights(&#include_str("../example/sha256.wado"));
+}
+
+test "highlight example/simd_ascii.wado" {
+    assert_highlights(&#include_str("../example/simd_ascii.wado"));
+}
+
+test "highlight example/simd_color.wado" {
+    assert_highlights(&#include_str("../example/simd_color.wado"));
+}
+
+test "highlight example/simd_stats.wado" {
+    assert_highlights(&#include_str("../example/simd_stats.wado"));
+}
+
+test "highlight example/simd_vec2d.wado" {
+    assert_highlights(&#include_str("../example/simd_vec2d.wado"));
+}
+
+test "highlight example/tree.wado" {
+    assert_highlights(&#include_str("../example/tree.wado"));
+}
+
+test "highlight example/uuid_v7.wado" {
+    assert_highlights(&#include_str("../example/uuid_v7.wado"));
+}
+
+test "highlight stdlib core/allocator.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/allocator.wado"));
+}
+
+test "highlight stdlib core/json.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/json.wado"));
+}
+
+test "highlight stdlib core/kiln/worlds.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/kiln/worlds.wado"));
+}
+
+test "highlight stdlib core/prelude/string.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/prelude/string.wado"));
+}
+
+test "highlight stdlib core/prelude/traits.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/prelude/traits.wado"));
+}
+
+test "highlight stdlib core/prelude/option.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/prelude/option.wado"));
+}
+
+test "highlight stdlib core/prelude/async.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/prelude/async.wado"));
+}
+
+test "highlight stdlib core/serde.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/core/serde.wado"));
+}
+
+test "highlight stdlib wasi/filesystem/types.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/wasi/filesystem/types.wado"));
+}
+
+test "highlight stdlib wasi/sockets/types.wado" {
+    assert_highlights(&#include_str("../wado-compiler/lib/wasi/sockets/types.wado"));
+}

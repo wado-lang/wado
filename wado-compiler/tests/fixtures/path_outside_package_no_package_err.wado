@@ -1,0 +1,13 @@
+// The directory above the package lies in no package, which is no less outside.
+use { o } from "./sub/path_outside_package/lib.wado";
+
+test {
+    assert o() == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "package_roots": ["sub/path_outside_package"],
+  "compile_error": "lib.wado:1:25: analysis error: '../spec_packages_outside/o.wado' lies outside this package"
+}

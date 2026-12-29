@@ -25,7 +25,8 @@ Rationale: [WEP: Kiln](./wep-2026-04-12-kiln.md).
 ### The `generator` Fields
 
 The literal after `from` is the primary input. It is a `./` or `../` path
-resolved against the declaring file, like a local module import, the URL of a
+resolved against the declaring file, like a local module import and held to
+[the same package](./spec-modules.md#paths-stay-in-their-package), the URL of a
 [remote file](#remote-inputs), or a file a dependency exports, named
 `"<specifier>/<path>"` as an import names it
 ([Exported Files](./spec-packages.md#exported-files)). The `generator` object
@@ -381,9 +382,8 @@ A build runs the clauses of every source dependency it compiles, at any depth.
 Such a clause names its generator through the dependency's own
 `[build-dependencies]`, so the consumer declares none of them. Its output is
 written into the consumer's `build/kiln`, whatever `output_dir` the clause
-gives, and the dependency's tree is never written to. A clause in another
-package's file reached by a path is that package's, declared as a dependency or
-not.
+gives, and the dependency's tree is never written to. A clause in a package's
+file that a module in no package reaches by a path is that package's.
 
 The consumer's lock pins these generators as it pins its own, one version
 meeting every requirement of each, whichever package states it. A build in no

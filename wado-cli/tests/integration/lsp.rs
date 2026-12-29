@@ -3134,7 +3134,7 @@ fn query_scip_leaves_out_what_an_exclude_matches() {
     .unwrap();
     std::fs::write(
         fixtures.join("f.wado"),
-        "use { greet } from \"../../a.wado\";\nfn f() -> i32 {\n    return greet();\n}\n",
+        "fn f() -> i32 {\n    return 1;\n}\n",
     )
     .unwrap();
 

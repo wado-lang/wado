@@ -218,9 +218,14 @@ file.
 
 A directory must hold a `wado.toml`. A single `.wado` file is a package with no
 manifest, so it has no coordinate, and only a `lib:` key names it. A path
-dependency is read from disk on every build and is never locked. Packages that
-take each other by path, directly or through others, are an error naming the
-chain.
+dependency is read from disk on every build and is never locked.
+
+Packages whose `[dependencies]` take each other by path, directly or through
+others, are an error naming the chain. A cycle that passes through
+`[dev-dependencies]` or `[build-dependencies]` is not: a package's tests may use
+a package that depends on it. A generator whose own build needs its output is
+still an error
+([Generators That Use Generators](./spec-kiln.md#generators-that-use-generators)).
 
 A path source may also carry a git or registry source. The build uses the path,
 and ignores the other source. Publishing replaces the path with the other
@@ -670,10 +675,11 @@ A `use` resolves against the manifest of the package its module belongs to. A
 `use` inside a dependency resolves against that dependency's own
 `[dependencies]`, never the consumer's. A consumer cannot import a dependency's
 dependency without declaring it in its own manifest. The same holds for a file
-reached by a path: it belongs to the package whose tree holds it, declared as a
-dependency or not, and a file in no package declares nothing. A dependency's
-entry module reached by a path, a single-file dependency's included, is that
-dependency's module: one file is one module however a `use` reaches it.
+that a module in no package reaches by a path: it belongs to the package whose
+tree holds it, and a file in no package declares nothing. A dependency's
+entry module that a path reaches from a module in no package, a single-file
+dependency's included, is that dependency's module: one file is one module
+however a `use` reaches it.
 
 ### The Library World as a Component
 
@@ -834,8 +840,7 @@ pin another build added since this one read the lock.
 
 ### Undeclared Pins
 
-Some packages are out of the lock's reach: a package a `use` reaches by a
-relative path that no manifest declares, or one an inline source names. A pin
+A package that only an inline source names is out of the lock's reach. A pin
 taken for such a package, or for a generator only such a package declares, is
 marked `undeclared`, unless a manifest of the lock's scope reaches that package
 too. A resolution keeps it, since another build may reach that package where

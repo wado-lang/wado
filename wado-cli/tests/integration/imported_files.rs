@@ -186,12 +186,16 @@ fn a_file_imported_from_another_package_compiles_on_its_own() {
     let files = [
         LIB,
         (
+            "wado.toml",
+            "[package]\nnamespace = \"acme\"\nname = \"reach\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+        ),
+        (
             "other/wado.toml",
-            "[package]\nnamespace = \"acme\"\nname = \"other\"\nversion = \"0.1.0\"\n",
+            "[package]\nnamespace = \"acme\"\nname = \"other\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"acme:reach\" = { path = \"..\" }\n",
         ),
         (
             "other/lib_test.wado",
-            "use { one } from \"../src/lib.wado\";\n\ntest \"one\" {\n    assert one() == 1;\n}\n",
+            "use { one } from \"acme:reach\";\n\ntest \"one\" {\n    assert one() == 1;\n}\n",
         ),
     ];
     assert_eq!(

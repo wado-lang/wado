@@ -1492,10 +1492,10 @@ fn a_transitive_dependency_a_packaged_generator_s_output_imports_is_pinned_befor
     );
 }
 
-/// A package a relative path reaches brings its dependencies into the graph as
-/// a declared one does.
+/// A package an inline source names brings its dependencies into the graph as a
+/// declared one does.
 #[test]
-fn a_dependency_of_a_package_a_path_reaches_is_pinned_before_the_compile() {
+fn a_dependency_of_an_inline_sources_package_is_pinned_before_the_compile() {
     let server = Server::start();
     server.serve("util.wado", UTIL.as_bytes());
     let root = tempfile::tempdir().unwrap();
@@ -1529,7 +1529,7 @@ fn a_dependency_of_a_package_a_path_reaches_is_pinned_before_the_compile() {
         &project,
         "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
         "use { println, Stdout } from \"core:cli\";\n\
-         use { hello } from \"../../lib/src/lib.wado\";\n\n\
+         use { hello } from \"lib:lib\" with { path: \"../../lib\" };\n\n\
          export fn run() with Stdout {\n    println(hello());\n}\n",
     );
 

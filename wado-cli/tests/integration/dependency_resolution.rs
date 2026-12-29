@@ -401,8 +401,8 @@ fn a_package_two_inline_sources_reach_keeps_its_own() {
         .stdout(predicate::str::contains("cx dcx"));
 }
 
-/// A package that one a relative import reaches declares resolves the inline
-/// sources its own modules write.
+/// An entry in no package reaches a package by a path, and a dependency of that
+/// package resolves the inline sources its own modules write.
 #[test]
 fn a_dependency_of_a_package_reached_by_path_keeps_its_inline_sources() {
     let tmp = tempfile::tempdir().unwrap();
@@ -424,15 +424,15 @@ fn a_dependency_of_a_package_reached_by_path_keeps_its_inline_sources() {
         "use { c } from \"lib:c\";\n\n\
          pub fn a() -> String {\n    return `a${c()}`;\n}\n",
     );
-    write_app(
-        &root.join("app"),
-        "",
+    fs::write(
+        root.join("main.wado"),
         "use { println, Stdout } from \"core:cli\";\n\
-         use { a } from \"../../a/src/lib.wado\";\n\n\
+         use { a } from \"./a/src/lib.wado\";\n\n\
          export fn run() with Stdout {\n    println(a());\n}\n",
-    );
-    wado_in(&root.join("app"))
-        .args(["run", "src/main.wado"])
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["run", "main.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains("acd"));
@@ -628,37 +628,6 @@ fn a_path_and_a_registry_source_for_one_specifier_are_an_error() {
     offline_in(&script, &cache, &["check", "main.wado"])
         .failure()
         .stderr(predicate::str::contains("names two sources"));
-}
-
-#[test]
-fn a_module_in_no_package_resolves_its_inline_source_under_a_packaged_entry() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    library(
-        &root.join("greet"),
-        "",
-        "export fn hello() -> String {\n    return \"hello from greet\";\n}\n",
-    );
-    fs::create_dir_all(root.join("loose")).unwrap();
-    fs::write(
-        root.join("loose/helper.wado"),
-        "use { hello } from \"lib:greet\" with { path: \"../greet\" };\n\n\
-         pub fn helper() -> String {\n    return hello();\n}\n",
-    )
-    .unwrap();
-    let app = root.join("app");
-    write_app(
-        &app,
-        "",
-        "use { println, Stdout } from \"core:cli\";\n\
-         use { helper } from \"../../loose/helper.wado\";\n\n\
-         export fn run() with Stdout {\n    println(helper());\n}\n",
-    );
-    wado_in(&app)
-        .args(["run", "src/main.wado"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("hello from greet"));
 }
 
 /// A program printing `acme:demo-lib`'s greeting, importing it inline from
@@ -1087,41 +1056,8 @@ fn a_single_file_dependency_declares_nothing() {
         ));
 }
 
-/// A dependency's file reached by a path is still its module, and resolves
-/// against the dependency's `[dependencies]`.
-#[test]
-fn a_dependency_file_reached_by_path_resolves_against_its_package() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    library(
-        &root.join("leaf"),
-        "",
-        "pub fn leaf() -> i32 { return 1; }\n",
-    );
-    let mid = root.join("mid");
-    library(
-        &mid,
-        "\"lib:leaf\" = { path = \"../leaf\" }\n",
-        "pub fn m() {}\n",
-    );
-    fs::write(
-        mid.join("src/part.wado"),
-        "use { leaf } from \"lib:leaf\";\npub fn part() -> i32 { return leaf(); }\n",
-    )
-    .unwrap();
-    library(
-        &root.join("app"),
-        "\"lib:mid\" = { path = \"../mid\" }\n",
-        "use { part } from \"../../mid/src/part.wado\";\npub fn api() -> i32 { return part(); }\n",
-    );
-    wado_in(&root.join("app"))
-        .args(["check", "src/lib.wado"])
-        .assert()
-        .success();
-}
-
-/// A file of a package no manifest declares, reached by a path, resolves
-/// against that package's `[dependencies]`, never its importer's.
+/// A package's file that an entry in no package reaches by a path resolves
+/// against that package's `[dependencies]`.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -1137,29 +1073,22 @@ fn an_undeclared_package_file_resolves_against_its_own_manifest() {
     );
     let mid = root.join("mid");
     let part = "use { leaf } from \"lib:leaf\";\npub fn part() -> i32 { return leaf(); }\n";
-    let app_lib =
-        "use { part } from \"../../mid/src/part.wado\";\npub fn api() -> i32 { return part(); }\n";
+    fs::write(
+        root.join("app.wado"),
+        "use { part } from \"./mid/src/part.wado\";\npub fn api() -> i32 { return part(); }\n",
+    )
+    .unwrap();
     library(
         &mid,
         "\"lib:leaf\" = { path = \"../leaf\" }\n",
         "pub fn m() {}\n",
     );
     fs::write(mid.join("src/part.wado"), part).unwrap();
-    library(&root.join("app"), "", app_lib);
-    wado_in(&root.join("app"))
-        .args(["check", "src/lib.wado"])
-        .assert()
-        .success();
+    wado_in(root).args(["check", "app.wado"]).assert().success();
 
     library(&mid, "", "pub fn m() {}\n");
-    fs::write(mid.join("src/part.wado"), part).unwrap();
-    library(
-        &root.join("app"),
-        "\"lib:leaf\" = { path = \"../leaf\" }\n",
-        app_lib,
-    );
-    wado_in(&root.join("app"))
-        .args(["check", "src/lib.wado"])
+    wado_in(root)
+        .args(["check", "app.wado"])
         .assert()
         .failure()
         .stderr(predicate::str::contains(format!(
@@ -1185,14 +1114,15 @@ fn a_second_checkout_reached_by_a_path_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     two_checkouts(root);
-    library(
-        &root.join("app"),
-        "\"acme:dep\" = { path = \"../dep\" }\n",
-        "use { v } from \"acme:dep\";\nuse { v as w } from \"../../fork/src/lib.wado\";\n\
+    fs::write(
+        root.join("app.wado"),
+        "use { v } from \"acme:dep\" with { path: \"./dep\" };\n\
+         use { v as w } from \"./fork/src/lib.wado\";\n\
          pub fn api() -> i32 { return v() + w(); }\n",
-    );
-    wado_in(&root.join("app"))
-        .args(["check", "src/lib.wado"])
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["check", "app.wado"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("one coordinate is one package"));
@@ -1223,8 +1153,9 @@ fn a_package_reached_by_a_path_then_declared_is_one_package() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let b = root.join("b");
-    library(
+    exporting_library(
         &b,
+        &["src/x.wado"],
         "",
         "use { Token } from \"./x.wado\";\npub fn make() -> Token { return Token { v: 1 }; }\n",
     );
@@ -1237,20 +1168,17 @@ fn a_package_reached_by_a_path_then_declared_is_one_package() {
     );
     fs::write(
         a.join("src/y.wado"),
-        "use { make } from \"lib:b\";\nuse { Token } from \"../../b/src/x.wado\";\n\
+        "use { make } from \"lib:b\";\nuse { Token } from \"lib:b/src/x.wado\";\n\
          pub fn mint() -> Token { return make(); }\n",
     )
     .unwrap();
-    library(
-        &root.join("app"),
-        "",
-        "use { Token } from \"../../b/src/x.wado\";\nuse { mint } from \"../../a/src/y.wado\";\n\
+    fs::write(
+        root.join("app.wado"),
+        "use { Token } from \"./b/src/x.wado\";\nuse { mint } from \"./a/src/y.wado\";\n\
          pub fn api() -> i32 { let t: Token = mint(); return t.v; }\n",
-    );
-    wado_in(&root.join("app"))
-        .args(["check", "src/lib.wado"])
-        .assert()
-        .success();
+    )
+    .unwrap();
+    wado_in(root).args(["check", "app.wado"]).assert().success();
 }
 
 /// A file of such a package reached by its name is named by its package.
@@ -1276,14 +1204,14 @@ fn an_exported_file_of_a_package_reached_by_a_path_is_named_by_its_package() {
         "\"lib:b\" = { path = \"../b\" }\n",
         "use { x } from \"lib:b/src/sub/x.wado\";\npub fn ax() -> i32 { return x(); }\n",
     );
-    library(
-        &root.join("app"),
-        "",
-        "use { make } from \"../../b/src/lib.wado\";\nuse { ax } from \"../../a/src/lib.wado\";\n\
+    fs::write(
+        root.join("app.wado"),
+        "use { make } from \"./b/src/lib.wado\";\nuse { ax } from \"./a/src/lib.wado\";\n\
          export fn run() { let _ = make() + ax(); }\n",
-    );
-    wado_in(&root.join("app"))
-        .args(["dump", "--modules", "src/lib.wado"])
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["dump", "--modules", "app.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains(
@@ -1314,13 +1242,17 @@ fn a_single_file_dependency_reached_by_a_path_is_one_module() {
         .success();
 }
 
-/// A package reached back as a dependency of a package it reaches by a path is
-/// the entry's own package: its files keep one identity, so one type.
+/// A package reached back as a dependency of its own dev-dependency is the
+/// entry's own package: its files keep one identity, so one type.
 #[test]
 fn the_entry_package_reached_back_as_a_dependency_is_one_package() {
     let tmp = tempfile::tempdir().unwrap();
     let app = tmp.path().join("app");
-    library(&app, "", "pub use { Token } from \"./token.wado\";\n");
+    library(
+        &app,
+        "\n[dev-dependencies]\n\"lib:side\" = { path = \"side\" }\n",
+        "pub use { Token } from \"./token.wado\";\n",
+    );
     fs::write(
         app.join("src/token.wado"),
         "pub struct Token { pub v: i32 }\n",
@@ -1333,7 +1265,7 @@ fn the_entry_package_reached_back_as_a_dependency_is_one_package() {
     );
     fs::write(
         app.join("src/token_test.wado"),
-        "use { Token } from \"./token.wado\";\nuse { make } from \"../side/src/lib.wado\";\n\
+        "use { Token } from \"./token.wado\";\nuse { make } from \"lib:side\";\n\
          test { let t: Token = make(); assert t.v == 1; }\n",
     )
     .unwrap();
@@ -1355,27 +1287,30 @@ fn a_dependency_is_keyed_by_the_path_its_text_names() {
         "",
         "pub struct Token { pub v: i32 }\npub fn make() -> Token { return Token { v: 1 }; }\n",
     );
-    let leaf = "\"lib:leaf\" = { path = \"../leaf\" }\n";
     let mid = root.join("mid");
-    library(&mid, leaf, "pub fn m() {}\n");
+    library(
+        &mid,
+        "\"lib:leaf\" = { path = \"../leaf\" }\n",
+        "pub fn m() {}\n",
+    );
     fs::write(
         mid.join("src/part.wado"),
         "use { Token } from \"lib:leaf\";\npub fn take(t: Token) -> i32 { return t.v; }\n",
     )
     .unwrap();
     let app = root.join("app");
-    library(&app, leaf, "pub fn unused() {}\n");
+    fs::create_dir(&app).unwrap();
     // `src` lives two levels deeper than it appears, and `..` from it climbs
     // its spelling.
     let far = root.join("far/away/src");
     fs::create_dir_all(&far).unwrap();
     fs::write(
         far.join("lib.wado"),
-        "use { make } from \"lib:leaf\";\nuse { take } from \"../../mid/src/part.wado\";\n\
+        "use { make } from \"lib:leaf\" with { path: \"../../leaf\" };\n\
+         use { take } from \"../../mid/src/part.wado\";\n\
          pub fn api() -> i32 { return take(make()); }\n",
     )
     .unwrap();
-    fs::remove_dir_all(app.join("src")).unwrap();
     std::os::unix::fs::symlink(&far, app.join("src")).unwrap();
     wado_in(&app)
         .args(["check", "src/lib.wado"])
@@ -1383,8 +1318,8 @@ fn a_dependency_is_keyed_by_the_path_its_text_names() {
         .success();
 }
 
-/// A file in no package, reached by a path, declares no dependencies, whatever
-/// its importer declares.
+/// A file in no package declares no dependencies, whatever its importer
+/// declares.
 #[test]
 fn a_file_in_no_package_declares_nothing() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1402,8 +1337,8 @@ fn a_file_in_no_package_declares_nothing() {
     .unwrap();
     library(
         &root.join("app"),
-        "\"lib:leaf\" = { path = \"../leaf\" }\n",
-        "use { part } from \"../../loose/part.wado\";\npub fn api() -> i32 { return part(); }\n",
+        "\"lib:leaf\" = { path = \"../leaf\" }\n\"lib:part\" = { path = \"../loose/part.wado\" }\n",
+        "use { part } from \"lib:part\";\npub fn api() -> i32 { return part(); }\n",
     );
     wado_in(&root.join("app"))
         .args(["check", "src/lib.wado"])
