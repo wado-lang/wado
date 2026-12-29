@@ -334,12 +334,12 @@ def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (d
     (∀ k, k < acc.size → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ data.size * 8 - pos < f ∧
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩
 
-/-- Where the loop leaves: with an error the spec reports too, or with the
-`total` lengths the spec reads. -/
+/-- Where the loop leaves: with an error where the spec fails too, short input
+only where the spec runs out of it; or with the `total` lengths the spec reads. -/
 def LOut (st0 : State) (data : ByteArray) (a total : Nat) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) : Nat × (State × Int32 × Unit') → Prop
-  | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ state.codes = st0.codes ∧
-      state.«$moved» = st0.«$moved» ∧ ∃ err st, Rs = .error err st) ∨
+  | (e, (state, _, ret)) => (e = 1 ∧ state.codes = st0.codes ∧ state.«$moved» = st0.«$moved» ∧
+      ∃ werr err st, ret = .Err werr ∧ Rs = .error err st ∧ (err = .truncated → werr = .TruncatedDeflateData)) ∨
     (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seekIn (stL st0 la) data a pos b ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ la.size = 320 ∧
       acc.size = total ∧ (∀ k, k < total → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ Rs = .ok acc ⟨pos, out⟩)
@@ -418,7 +418,8 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
   rotate_left
   · rw [hd] at hdec hRs
     refine ⟨.done 1 (seekIn (stL st0 la) data a pos (data.size * 8 - pos), Int32.ofNat acc.size,
-      .Err .TruncatedDeflateData), Returns.bind hdec (Returns.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, _, hRs⟩⟩
+      .Err .TruncatedDeflateData), Returns.bind hdec (Returns.pure _ _ _), .inl ⟨rfl, rfl, rfl, _, e, _, rfl, hRs,
+        fun _ => rfl⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
   have hval := c.val pos out sym st1 hd
@@ -483,7 +484,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
     simp only [i32_add, i32_lt total (acc.size + (mn sym + x)) ht31 (by omega)]
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz.1, hz.2, decide_true, ↓reduceIte, and_self] at hRs ⊢
-      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, _, hRs⟩⟩
+      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun⟩⟩
     have hcond : (if decide (sym = 16) = true then decide (acc.size = 0) else false) = false := by
       by_cases e : sym = 16
       · simp only [e, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -492,7 +493,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     by_cases ho : total < acc.size + (mn sym + x)
     · simp only [ho, decide_true, ↓reduceIte] at hRs ⊢
-      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, _, hRs⟩⟩
+      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun⟩⟩
     simp only [ho, decide_false, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     have hr320 : acc.size + (mn sym + x) ≤ 320 := by omega
     have key : ∀ v : UInt16, v.toNat = (if sym = 16 then acc[acc.size - 1]! else 0) →
@@ -530,12 +531,12 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
         (b2 - ext sym) la acc.size 0 (mn sym + x) F H hla hr320 (by omega)) (Returns.pure _ _ _)), key 0 ?_⟩
       simp only [e, ↓reduceIte]; rfl
   · simp only [htr, ↓reduceIte]
-    refine ⟨_, Returns.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, ?_⟩⟩
+    refine ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, ?_⟩⟩
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz, and_self, ↓reduceIte] at hRs
-      exact ⟨_, _, hRs⟩
+      exact ⟨_, _, _, rfl, hRs, nofun⟩
     · simp only [hz, ↓reduceIte, bits_trunc data w (ext sym) ⟨pos1, out1⟩ hple (by dsimp only; omega)] at hRs
-      exact ⟨_, _, hRs⟩
+      exact ⟨_, _, _, rfl, hRs, fun _ => rfl⟩
 
 theorem lens_loop {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a P total R : Nat} {dec : Dec Nat}
     {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input a P total R dec E F H) (out : ByteArray)
