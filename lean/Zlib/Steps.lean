@@ -152,6 +152,12 @@ theorem symbol (lit dist : Huffman) : P (Zlib.Resume.symbol lit dist) := by
 theorem codesRest (lit dist : Huffman) : P (Zlib.Resume.codesRest lit dist) :=
   h.bind h.bitsLeft fun _ => h.codes _ _ _
 
+theorem body : ∀ bt, P (Zlib.Resume.body bt)
+  | 0 => h.stored
+  | 1 => h.codesRest _ _
+  | 2 => h.bind h.dynamicTables fun _ => h.codesRest _ _
+  | _ + 3 => h.throw _
+
 end Closed
 
 end Zlib.Steps

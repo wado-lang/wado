@@ -238,10 +238,12 @@ variable {input : Input} {data : ByteArray} {a Pi mi Q : Nat} {o : Output} {base
 
 /-- What is left of a block from a point in it, as the spec reads it: it never
 runs out of fuel or loses output, and where it succeeds, it ends no earlier
-than it started and succeeds the same on more input. -/
+than it started and succeeds the same on more input; and it only appends to
+the output. -/
 structure Rem (m : Dec Unit) : Prop where
   safe : Zlib.Fuel.Safe m
   ext : Zlib.Extend.Extends m m
+  grows : Zlib.Window.Grows m
 
 theorem body_ext : ∀ bt, Zlib.Extend.Extends (blockOf bt) (blockOf bt)
   | 0 => Zlib.Extend.stored_ext
@@ -249,12 +251,14 @@ theorem body_ext : ∀ bt, Zlib.Extend.Extends (blockOf bt) (blockOf bt)
   | 2 => Zlib.Extend.dynamicTables_ext.bind fun _ => Zlib.Resume.codesRest_ext _ _
   | _ + 3 => fun _ _ _ _ _ _ h => by cases h
 
-theorem rem_body (bt : Nat) : Rem (blockOf bt) := ⟨Zlib.Resume.body_safe bt, body_ext bt⟩
+theorem rem_body (bt : Nat) : Rem (blockOf bt) :=
+  ⟨Zlib.Resume.body_safe bt, body_ext bt, Zlib.Window.grows.body bt⟩
 
 theorem rem_codesRest {lit dist : Huffman} : Rem (Zlib.Resume.codesRest lit dist) :=
-  ⟨Zlib.Resume.codesRest_safe _ _, Zlib.Resume.codesRest_ext _ _⟩
+  ⟨Zlib.Resume.codesRest_safe _ _, Zlib.Resume.codesRest_ext _ _, Zlib.Window.grows.codesRest _ _⟩
 
-theorem rem_copy {len : Nat} : Rem (Zlib.Extend.copy len) := ⟨Zlib.Extend.copy_safe len, Zlib.Extend.copy_ext len⟩
+theorem rem_copy {len : Nat} : Rem (Zlib.Extend.copy len) :=
+  ⟨Zlib.Extend.copy_safe len, Zlib.Extend.copy_ext len, Zlib.Window.grows.copy len⟩
 
 /-- The spec's run from `s0` through what is left of a block, `m`, then, unless
 the block's `BFINAL` `fin` says it was the last, the blocks after it with `f`
