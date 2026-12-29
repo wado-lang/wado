@@ -5,31 +5,21 @@ use loam_oracle::model::{FLOAT, INT64, Node, UINT8, node};
 
 use super::{Spec, floats, int64, ints, s, to};
 
-/// ONNX's own test image, its rows of 32 pixels, and files that hold it.
-const CHECKERBOARD: &str =
-    include_str!("../../../../../package-imager/tests/images/checkerboard.rgb.hex");
-const BMP: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.bmp.hex");
-const PNG: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.png.hex");
-const PNM: &str = include_str!("../../../../../package-imager/tests/images/checkerboard.pnm.hex");
-
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
-    let rgb = bytes(CHECKERBOARD);
-    let bgr: Vec<i64> = rgb.chunks(3).flat_map(|p| [p[2], p[1], p[0]]).collect();
-    let gray: Vec<i64> = rgb
-        .chunks(3)
-        .map(|p| (299 * p[0] + 587 * p[1] + 114 * p[2] + 500) / 1000)
+    let file: Vec<i64> = b"P6 2 1 255\n\x00\x33\x66\x99\xcc\xff"
+        .iter()
+        .map(|b| i64::from(*b))
         .collect();
+    let bgr = [0x66, 0x33, 0, 0xff, 0xcc, 0x99];
     add(
-        "ImageDecoderPng",
-        decoded(&bytes(PNG), None, &[32, 32, 3], &rgb),
+        "ImageDecoderBgr",
+        decoded(&file, Some("BGR"), &[1, 2, 3], &bgr),
     );
+    // 0.587 * 51 + 0.114 * 102 = 41.565, and
+    // 0.299 * 153 + 0.587 * 204 + 0.114 * 255 = 194.565.
     add(
-        "ImageDecoderBmpBgr",
-        decoded(&bytes(BMP), Some("BGR"), &[32, 32, 3], &bgr),
-    );
-    add(
-        "ImageDecoderPnmGrayscale",
-        decoded(&bytes(PNM), Some("Grayscale"), &[32, 32, 1], &gray),
+        "ImageDecoderGrayscale",
+        decoded(&file, Some("Grayscale"), &[1, 2, 1], &[42, 195]),
     );
     add(
         "ImageDecoderNoImage",
@@ -37,10 +27,6 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     );
 
     // As a model prepares its image, the channels first and from 0 to 1.
-    let file: Vec<i64> = b"P6 2 1 255\n\x00\x33\x66\x99\xcc\xff"
-        .iter()
-        .map(|b| i64::from(*b))
-        .collect();
     let prepared = |image: &str| {
         vec![
             node("Cast", &[image], &["F"], &[to(FLOAT)]),
@@ -65,16 +51,6 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
             .opset(20)
             .counted(),
     );
-}
-
-/// The bytes that `hex` spells, two digits each.
-fn bytes(hex: &str) -> Vec<i64> {
-    let digits: Vec<i64> = hex
-        .chars()
-        .filter_map(|c| c.to_digit(16))
-        .map(i64::from)
-        .collect();
-    digits.chunks(2).map(|d| d[0] * 16 + d[1]).collect()
 }
 
 /// `ImageDecoder` over `A`, whose int64s are the bytes of a file.

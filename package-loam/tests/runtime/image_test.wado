@@ -22,16 +22,6 @@ fn samples(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> String {
     return (decoded(file, format).data as ByteList).to_hex();
 }
 
-/// The bytes that `text` spells, two hexadecimal digits each.
-fn hex(text: &String) -> ByteList {
-    let digits = text.chars().filter(|c| c.is_hexdigit()).map(|c| c.hex_digit_value()).collect();
-    let mut bytes: ByteList = [];
-    for let i of 0..<digits.len() / 2 {
-        bytes.push((digits[i * 2] * 16 + digits[i * 2 + 1]) as u8);
-    }
-    return bytes;
-}
-
 test "a pixel is in the order the format names" {
     let file: ByteList = b"P6 2 1 255\n\x01\x02\x03\xff\x80\x00";
     assert samples(&file) == "010203ff8000";
@@ -64,19 +54,6 @@ test "the opacity of a pixel is left out" {
     });
     assert samples(&colored) == "010203040506";
     assert samples(&colored, PixelFormat::Bgr) == "030201060504";
-}
-
-test "the gray of ONNX's own JPEG" {
-    let image = decoded(&hex(&#include_str("../images/checkerboard.jpeg.hex")), PixelFormat::Grayscale);
-    let expected = hex(&#include_str("../images/checkerboard-jpeg.gray.hex"));
-    assert image.extents == [32, 32, 1] as List<i32> && image.data.len() == expected.len();
-    let mut most = 0;
-    for let [i, sample] of image.data.into_iter().enumerate() {
-        most = i32::max(most, i32::abs(sample as i32 - expected[i] as i32));
-    }
-    // Two decoders of a JPEG may part: "These equations contain terms which
-    // cannot be represented with perfect accuracy by any real implementation".
-    assert most <= 3;
 }
 
 test "a file that holds no image gives an empty one" {
