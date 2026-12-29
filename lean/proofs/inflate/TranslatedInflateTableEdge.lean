@@ -155,8 +155,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
     (hla : la.size = nl) (hnl : nl < 2 ^ 31) :
     Runs F (Wado.loop (enc t (start p cnt)) (passBody { repr := la, used := Int32.ofNat nl }
         (Int32.ofNat off) (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
-        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
-        (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
+        (Int32.ofNat mv) (sliceOf ba) (sliceOf ea) (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
       (0, enc t (run p cnt 1)) (Tbl P N (fun _ => none) Fr) (Tbl P N (run p cnt 1).tab Fr) := by
   have hdone' : (start p cnt).done' p = true := by simp [St.done', St.cnt', start, hl0, hM, hc1]
   have hno : ¬ (start p cnt).Opening p := fun ho => by rw [ho.1] at hdone'; exact absurd hdone' (by decide)
@@ -314,32 +313,24 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   have hsym' : n ≤ if 2 = 0 then 19 else if 2 = 1 then 288 else 32 := by simpa using hsym
   have hwa' : (workArr la lo (cntOf la lo n) wa0 n).size = nw := by rw [workArr_size, hwa]
   have hE2 : 2 ≤ enoughOf 2 := by decide
-  refine runs_if_false rfl ?_
-  refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-  refine runs_if_false rfl ?_
-  refine Runs.bind (Returns.runs (Returns.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-  extract_lets
-  refine runs_if_false rfl ?_
-  refine Runs.bind (a := Int32.ofNat (enoughOf 2)) (Returns.runs (fun _ _ => rfl) (fun _ _ => trivial)) ?_
+  inflate_select 2, runs_if_false, runs_if_false
   refine runs_if_false ?_ ?_
   · simp (config := { zetaDelta := true }) only [rootOf_def, hroot, i32_lit, i32_shl 1 1 (by decide),
       Nat.one_mul, i32_le (2 ^ 1) (enoughOf 2) (by decide) (by decide),
       show 2 ^ 1 ≤ enoughOf 2 by decide, decide_true, Bool.not_true]
   refine Runs.bind (runs_loop_pass (one_loop_runs (paramsOf 2 R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))
     (cntOf la lo n) hb1 hd1 hroot hc1 hc t ts (workArr la lo (cntOf la lo n) wa0 n) nw
-    (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).1 (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).2.1
-    (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).2.2 la nl lo (enoughOf 2) F P N Fr
+    (selOf 2).1 (selOf 2).2.1 (selOf 2).2.2 la nl lo (enoughOf 2) F P N Fr
     hwa' hnw (by omega) (by simp [selOf]) rfl (by have := hsorted.1; omega)
-    (fun hle => sel_heb 2 _ _ n hsorted.1 hsym' hle)
-    (sel_size 2 _ (by omega)).1 (sel_size 2 _ (by omega)).2
-    (sel_ent 2 (by decide) _ 0 n hsorted.1 hn hsym').1 (sel_ent 2 (by decide) _ 0 n hsorted.1 hn hsym').2
+    (fun hle => sel_heb 2 _ n hsorted.1 hsym' hle) (sel_size 2).1 (sel_size 2).2
+    (sel_ent 2 _ 0 n hsorted.1 hn).1 (sel_ent 2 _ 0 n hsorted.1 hn).2
     rfl htp htl hE2 (by decide) (by omega) hN hF hFr hla hnl)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_) ?_
   · simp (config := { zetaDelta := true }) only [enc, start, paramsOf, rootOf_def, hroot, i32_lit, u32_lit,
       i32_shl 1 1 (by decide), Nat.one_mul] <;> rfl
   · rfl
-  · simp (config := { zetaDelta := true }) only [selOf] <;> rfl
-  · simp (config := { zetaDelta := true }) only [selOf] <;> rfl
+  · rfl
+  · rfl
   · rfl
   · simp (config := { zetaDelta := true }) only [paramsOf, rootOf_def, hroot, i32_lit,
       i32_shl 1 1 (by decide), Nat.one_mul, mask_eq _ (show 1 ≤ 15 by decide)]
