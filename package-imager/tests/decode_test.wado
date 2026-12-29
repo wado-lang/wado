@@ -1,6 +1,7 @@
 use { Format, compress, crc32, crc32_init } from "core:deflate";
 use { Color, Image, decode } from "../src/lib.wado";
 use { hex } from "./hex.wado";
+use { joined, segment, webp } from "./parts.wado";
 
 /// The image `file` holds without its opacity, a gray one as `color` has it.
 fn decoded(file: &ByteList, color: Color = Color::Rgb) -> Image<u8> {
@@ -601,14 +602,6 @@ test "a JPEG of each kind of subsampling, scan and restart interval" {
     }
 }
 
-/// A marker segment, of a JPEG or a JPEG 2000.
-fn segment(marker: u8, data: &ByteList) -> ByteList {
-    let mut all: ByteList = [0xFF, marker];
-    all.push_be((data.len() + 2) as u16);
-    all.extend(data);
-    return all;
-}
-
 struct JpegForm {
     width: u16 = 8,
     height: u16 = 8,
@@ -766,23 +759,6 @@ test "a lossless WebP is exact" {
     for let [i, [file, expected]] of files.into_iter().enumerate() {
         assert farthest(&file, &expected) == 0, `${i}`;
     }
-}
-
-/// A WebP of `chunks`, each of a kind and data.
-fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
-    let mut body: ByteList = b"WEBP";
-    for let [kind, data] of chunks {
-        body.extend(&kind);
-        body.push_le(data.len());
-        body.extend(&data);
-        if data.len() % 2 == 1 {
-            body.push(0);
-        }
-    }
-    let mut file: ByteList = b"RIFF";
-    file.push_le(body.len());
-    file.extend(&body);
-    return file;
 }
 
 /// The data of the only chunk of the WebP `file`, without what pads it.
@@ -1080,14 +1056,6 @@ global COLUMN_BODIES: [ByteList, ByteList] = [b"\x01\x8f\x0d\xc8\x75\x5d", b"\x0
 
 /// "the component samples in decimal are".
 global COLUMN: ByteList = [101, 103, 104, 105, 96, 97, 96, 102, 109];
-
-fn joined(parts: List<ByteList>) -> ByteList {
-    let mut bytes: ByteList = [];
-    for let part of parts {
-        bytes.extend(&part);
-    }
-    return bytes;
-}
 
 fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList {
     let mut content: ByteList = [0, 0];
