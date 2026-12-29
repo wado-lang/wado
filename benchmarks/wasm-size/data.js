@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798567770117,
+  "lastUpdate": 1798569821850,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106097,6 +106097,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/21d93f65a95c1fbdc9baf9add18176d1cfc1690d"
         },
         "date": 1798567768874,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "384344dc2c1ee35e3b7830d7671aab92c9db14bc",
+          "message": "Merge pull request #3394 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode_blocks resumes where short input stopped it",
+          "timestamp": "2026-12-30T03:10:34+09:00",
+          "tree_id": "dd7141b917f13ceb852a733cabe4580a8cc028de",
+          "url": "https://github.com/wado-lang/wado/commit/384344dc2c1ee35e3b7830d7671aab92c9db14bc"
+        },
+        "date": 1798569820691,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
