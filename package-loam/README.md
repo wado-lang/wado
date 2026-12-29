@@ -56,8 +56,8 @@ on to the next with the same model. The `RunError` says why there is no output:
 the input is longer than the model takes, or a node cannot compute over a value,
 as a `Cast` of a string that is no number.
 
-The shapes of the inputs are the caller's to get right. An input whose shape
-disagrees with the graph, or with another input, is a bug, and traps.
+The shapes the graph declares are the caller's to keep. An input of another
+shape is a bug, and traps.
 
 ### Random Numbers
 

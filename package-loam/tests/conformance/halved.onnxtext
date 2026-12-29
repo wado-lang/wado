@@ -1,0 +1,10 @@
+# The skip of a U-Net: a row halved, doubled and added to itself, which only a
+# row of even length takes.
+<ir_version: 8, opset_import: [ "" : 13 ]>
+halved (float[1, 1, N] X) => (float[1, 1, N] Y)
+<float[1, 1, 2] W = {1.0, 1.0}>
+{
+    D = MaxPool <kernel_shape = [2], strides = [2]> (X)
+    U = ConvTranspose <strides = [2]> (D, W)
+    Y = Add(X, U)
+}

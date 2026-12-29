@@ -16,7 +16,7 @@ use {
     wado,
 } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
-use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode, is_counted_length } from "./core.wado";
+use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode } from "./core.wado";
 use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
 use {
     Carrier,
@@ -123,9 +123,10 @@ impl Caller {
     }
 
     /// The line that runs `check`, which gives why the lengths miss what the graph
-    /// takes. `is_shape` says that it holds the inputs' shapes to the graph or to
-    /// one another. Those are a program's to keep, so it is stopped there. What an
-    /// entry hands on may be as long as a value it was given.
+    /// takes. `is_shape` says that it holds the inputs to the shapes the graph
+    /// declares them of. Those are a program's to keep, so it is stopped there.
+    /// What an operation takes no program can read off the declared shapes, and
+    /// what an entry hands on may be as long as a value it was given.
     internal fn check_line(&self, check: String, is_shape: bool) -> String {
         let is_owed = match self {
             _::Program => is_shape,
@@ -133,6 +134,15 @@ impl Caller {
             _::Recording => true,
         };
         return if is_owed { `refuse(${check});` } else { `expect_lengths(${check})?;` };
+    }
+
+    /// `call`, which gives a `Result`, as the value it holds. What a module
+    /// records is at lengths the graph admits.
+    fn value_of(&self, call: String) -> String {
+        return match self {
+            _::Program | _::Entry => `${call}?`,
+            _::Recording => `${call}.unwrap()`,
+        };
     }
 }
 
@@ -1367,7 +1377,7 @@ fn prepared_entry(
         }
         lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths, &caller)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(backend, cache);");
@@ -1649,7 +1659,7 @@ token's among them, and the cache the ones before it.";
         "rows";
     };
     let mut body: List<String> = [
-        `refuse(unmet(steps as i64 - 1, "decode takes at least one step"));`,
+        `refuse(unmet(steps as i64 - 1, "decode takes at least one step"));`, "capacity_within(steps as i64)?;",
         wado`refuse(extent_mismatch("${axes.ids}", "${ids_axis.name}", ${ids}.extents[1], "1", 1));`,
         `let rows = ${ids}.extents[0];`, `let ended = sampling.ended_held(&${ids}.data, ${held_rows});`,
     ];
@@ -1832,7 +1842,7 @@ returns.",
                 w,
                 &mut |w| {
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
-                    w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>();`);
+                    w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>(steps)?;`);
                     w.line(
                         `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model)?;`,
                     );
@@ -2055,7 +2065,15 @@ fn emit_least_extents(
     let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers));
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;
+    let mut capacities = at_capacities(
+        &mut symbols,
+        &mut lines,
+        padded,
+        grown,
+        names,
+        &EntryLengths::Given,
+        &Caller::Recording,
+    )?;
     let mut extents: List<String> = [];
     for let a of &arguments.taken {
         extents.push(if a.crossed matches { _::Length } {
@@ -2141,6 +2159,7 @@ fn at_capacities(
     grown: &List<GrownLength>,
     names: &Names,
     lengths: &EntryLengths,
+    caller: &Caller,
 ) -> Result<Symbols, EmitError> {
     let mut capacities = *symbols;
     let grows = |symbol: &String| grown.into_iter().find(&|g| g.grown.symbol == *symbol);
@@ -2156,13 +2175,12 @@ fn at_capacities(
         let capacity = names.get(&capacity_key(&symbol));
         let Some({ grown: g, .. }) = grows(&symbol) else {
             let own_more = if lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
-            lines.push(
-                `let ${capacity} = capacity_of(to_extent(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})) as i64;`,
-            );
+            let held = caller.value_of(`capacity_within(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})`);
+            lines.push(`let ${capacity} = ${held};`);
             capacities.spell_as(&symbol, capacity);
             continue;
         };
-        let present = `capacity_of(to_extent(${symbols.spell(&g.present)?}${more})) as i64`;
+        let present = caller.value_of(`capacity_within(${symbols.spell(&g.present)?}${more})`);
         lines.push(match g.present.linear_in(&symbol) {
             Some([1, rest]) => `let ${capacity} = ${present} - (${capacities.spell(&rest)?});`,
             _ => `let ${capacity} = ${present};`,
@@ -2822,7 +2840,6 @@ fn emit_passed(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, che
 
 /// The checks of what a scope owes, which run before any kernel in it.
 fn owed_checks(checked: &Checked, symbols: &mut Symbols, caller: &Caller) -> Result<List<String>, EmitError> {
-    let agreements = equalities(&checked.owed);
     let mut lines: List<String> = [];
     for let c of &checked.owed {
         // Its extents are capacities, which need not meet what the lengths
@@ -2830,21 +2847,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols, caller: &Caller) -> Res
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-        lines.push(check_of(c, agreements.contains(&c.slack), symbols, caller)?);
+        lines.push(check_of(c, symbols, caller)?);
     }
     return Result::Ok(lines);
 }
 
-/// The check of `c`, which `is_agreement` says is a half of an equality: of
-/// lengths of the inputs, unless the run counts one.
-internal fn check_of(
-    c: &Condition,
-    is_agreement: bool,
-    symbols: &mut Symbols,
-    caller: &Caller,
-) -> Result<String, EmitError> {
-    let is_shape = is_agreement && !c.slack.symbols().into_iter().any(&|s| is_counted_length(&s));
-    return Result::Ok(caller.check_line(wado`unmet(${symbols.spell(&c.slack)?}, "${c.reason}")`, is_shape));
+/// The check of `c`, which an operation takes of the lengths.
+internal fn check_of(c: &Condition, symbols: &mut Symbols, caller: &Caller) -> Result<String, EmitError> {
+    return Result::Ok(caller.check_line(wado`unmet(${symbols.spell(&c.slack)?}, "${c.reason}")`, false));
 }
 
 /// Each input among `inputs` some `If` in `graph` branches on, in the order

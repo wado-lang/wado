@@ -10,7 +10,8 @@ pub fn at_host_node(site: String) {
 
 /// Why a model gives no output for the input it was given.
 pub variant RunError {
-    /// The lengths of the input are past what the graph takes.
+    /// The graph does not take a length: the input's, or one the run counted
+    /// from its elements.
     Length(String),
     /// A node cannot compute over the values it was given.
     Operator(String),
@@ -33,7 +34,7 @@ pub fn failed(reason: String) -> RunError {
     return RunError::Operator(`${running}: ${reason}`);
 }
 
-/// Refused where the lengths of the input break what the graph takes, as
+/// Refused where the lengths of a pass break what the graph takes, as
 /// `mismatch` says.
 pub fn expect_lengths(mismatch: Option<String>) -> Result<(), RunError> {
     return match mismatch {

@@ -13,7 +13,7 @@ test "a slot holds its past and its last token, and decodes with its positions o
     slots.placed(1, 2, 7);
     let ids = slots.last_tokens::<[Rows, Positions]>();
     assert ids.data == [0, 7] && ids.extents == [2, 1];
-    let mask = slots.open_positions::<[Rows, Positions]>();
+    let mask = slots.open_positions::<[Rows, Positions]>(1).unwrap();
     assert mask.data == [1, 0, 0, 0, 1, 1, 1, 0] && mask.extents == [2, 4];
     slots.advanced(&Tensor::<i64, [Slots, Picks]> {
         data: [5, 6, 8, 9],
@@ -37,6 +37,16 @@ test "a prompt leaves its slot a position for its steps" {
     let slots = RequestSlots::new(2, 4);
     assert slots.expect_room(3) matches { Ok(_) };
     assert slots.expect_room(4) matches { Err(Length(_)) };
+}
+
+test "a full slot takes no more steps" {
+    let mut slots = RequestSlots::new(2, 4);
+    slots.placed(0, 3, 7);
+    slots.advanced(&Tensor {
+        data: [8, 0],
+        extents: [2, 1],
+    }, 1);
+    assert slots.open_positions::<[Rows, Positions]>(1) matches { Err(Length(_)) };
 }
 
 test "each row's past, then an empty one for each row a capacity adds" {

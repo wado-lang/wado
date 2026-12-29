@@ -18,6 +18,7 @@ use {
     WindowReduce,
     assembled,
     capacity_of,
+    capacity_within,
     fitted,
     from_end_indices,
     joined_at,
@@ -355,6 +356,13 @@ test "a capacity is the next power of two or one and a half of it, and 0 its own
     assert lengths.into_iter().map(|n| capacity_of(n)).collect() == [
         0, 1, 2, 3, 4, 6, 6, 8, 12, 16, 16, 24, 32, 1 << 30,
     ] as List<i32>;
+}
+
+test "a length past what a capacity holds is refused" {
+    assert capacity_within(5) matches { Ok(6) };
+    for let length of [-1, (1 << 30) + 1, i32::MAX as i64 * 2] as List<i64> {
+        assert capacity_within(length) matches { Err(Length(_)) }, `${length}`;
+    }
 }
 
 test "resizing pads each axis past its extent with zeros and cuts it short of it" {

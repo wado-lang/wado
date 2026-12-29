@@ -494,11 +494,9 @@ impl RequestSlots {
         yield &self.pasts;
     }
 
-    /// Refused where a prompt of `past` positions leaves its slot none for its
-    /// steps.
+    /// Refused where a prompt of `past` positions leaves its slot none to step.
     pub fn expect_room(&self, past: i64) -> Result<(), RunError> {
-        let room = self.capacity as i64 - past;
-        return expect_lengths(unmet(room - 1, "a prompt must leave its slot a position for its steps"));
+        return expect_fit(past, 1, self.capacity as i64);
     }
 
     /// A request in `slot`, its prompt `past` positions long, which leave the
@@ -528,18 +526,21 @@ impl RequestSlots {
     }
 
     /// Each slot's mask: its past and its last token open, the rest of its
-    /// capacity closed.
-    pub fn open_positions<Axes>(&self) -> Tensor<i64, Axes> {
+    /// capacity closed. Refused where a slot has no room for `steps` more.
+    pub fn open_positions<Axes>(&self, steps: i32) -> Result<Tensor<i64, Axes>, RunError>
+        contract steps >= 1
+    {
         let mut open: List<i64> = [];
         for let past of self.pasts {
             let reach = to_extent(past + 1);
             open.extend(&List::<i64>::filled(reach, 1));
+            expect_fit(past, steps, self.capacity as i64)?;
             open.extend(&List::<i64>::filled(self.capacity - reach, 0));
         }
-        return Tensor {
+        return Result::Ok(Tensor {
             data: open,
             extents: [self.pasts.len(), self.capacity],
-        };
+        });
     }
 
     /// Each active slot moved past the `steps` tokens it picked, its last one
@@ -554,14 +555,21 @@ impl RequestSlots {
     }
 }
 
-/// Each of the `rows` pasts, then an empty past for each row up to `held`, the
-/// rows a capacity adds. Refused where one and `steps` do not fit the mask's
+// Each of the `rows` pasts, then an empty past for each row up to `held`, the
+// rows a capacity adds. Refused where one and `steps` do not fit the mask's
+
+/// Refused where a row holding `past` positions cannot take `steps` more of the
+/// `total` it has.
+fn expect_fit(past: i64, steps: i32, total: i64) -> Result<(), RunError> {
+    return expect_lengths(unmet(total - past - steps as i64, "a row's past and its steps must fit its positions"));
+}
+
 /// `total` positions.
 pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> Result<List<i64>, RunError> {
     assert pasts.len() == rows, "decode_rows takes a past for each row";
     for let past of pasts {
         refuse(unmet(*past, "a row's past must not be negative"));
-        expect_lengths(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"))?;
+        expect_fit(*past, steps, total)?;
     }
     let mut all = *pasts;
     while all.len() < held {

@@ -91,6 +91,11 @@ use state from "./state.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use halved from "./halved.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use last from "./last.onnxtext"
     with {
         type: "onnxtext",
@@ -374,11 +379,10 @@ test "what one branch owes is not checked where the other runs" {
     assert o.Z.data == [-9.0, -18.0];
 }
 
-#[expect_trap]
 test "what a branch owes is checked where it runs" {
     let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
-    let _ = branch::compute(
+    let given = branch::compute(
         &mut cpu,
         &branch_cond(true),
         &branch_x([1.0, 2.0]),
@@ -386,6 +390,7 @@ test "what a branch owes is checked where it runs" {
         &branch_x([3.0, 4.0, 5.0, 6.0]),
         &mut m,
     );
+    assert given matches { Err(Length(_)) };
 }
 
 // An attention matched as the composite whose past is held outside the cache,
@@ -565,6 +570,22 @@ test "one position is its own last" {
 
 test "an empty sequence has no last position" {
     assert last_run(2, 0) matches { Err(Length(_)) };
+}
+
+fn halved_run(x: List<f32>) -> Result<Tensor<f32, [halved::X0, halved::X1, halved::N]>, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = halved::Model::new(halved::Params::embedded(&mut cpu));
+    let extents: List<i32> = [1, 1, x.len()];
+    return halved::compute(&mut cpu, &Tensor { data: x, extents }, &mut model);
+}
+
+test "a row of odd length is refused where only an even one meets itself again" {
+    assert halved_run([1.0, 2.0, 3.0]) matches { Err(Length(_)) };
+}
+
+test "a row of even length meets itself again" {
+    let given = halved_run([1.0, 2.0, 4.0, 3.0]).unwrap();
+    assert given.data == [3.0, 4.0, 8.0, 7.0] as List<f32>;
 }
 
 /// For each of 2 lanes of `seq` positions, the index of the greatest score
@@ -902,11 +923,11 @@ test "a count of the length the graph declares is taken" {
 }
 
 test "a count the host makes of another length than the graph declares is refused" {
-    assert over_declared([true, false, true, false], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]) matches { Err(_) };
+    assert over_declared([true, false, true, false], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]) matches { Err(Length(_)) };
 }
 
 test "a count a program makes of another length than the graph declares is refused" {
-    assert over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]) matches { Err(_) };
+    assert over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]) matches { Err(Length(_)) };
 }
 
 /// What the graph of loops computes over a matrix of one row, a sequence of

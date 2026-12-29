@@ -48,9 +48,9 @@ instance holds.
 - The rule covers the generated module and the part of `src/runtime/` it calls.
 - Where the specification says what an operator gives for input it cannot
   compute, the model gives that. Elsewhere the caller gets a `RunError`.
-- The shape of an input is the caller's to keep: its rank, its fixed extents,
-  its data count, and its agreement with the other inputs. A mismatch traps. A
-  length past a limit of the model is not one of these, and gives an error.
+- The shape the graph declares for an input is the caller's to keep: its rank,
+  its fixed extents, its data count, and the lengths it shares by name with other
+  inputs. A mismatch traps. A length an operation does not take gives an error.
 - A flaw in the logic does trap. An assertion or a contract states only what
   Loam's own code owes, so input is checked before it reaches one.
 - The generator may trap. It runs at build time, over a model its user chose.

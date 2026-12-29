@@ -139,19 +139,23 @@ has no second form to write.
 
 Whose fault an input is decides how it ends:
 
-| Input                                                                         | Outcome              |
-| ----------------------------------------------------------------------------- | -------------------- |
-| A rank, a fixed extent, a data count, or two inputs that disagree on a length | A trap: the caller's |
-| A length past what the model admits, such as its context                      | `RunError::Length`   |
-| An element a node cannot compute from                                         | `RunError::Operator` |
+| Input                                                             | Outcome              |
+| ----------------------------------------------------------------- | -------------------- |
+| A tensor of another shape than the graph declares                 | A trap: the caller's |
+| A length an operation does not take, such as one past the context | `RunError::Length`   |
+| An element a node cannot compute from                             | `RunError::Operator` |
 
-A user of a server chooses the last two, and its code settles the first.
+The declared shape is a tensor's rank, its fixed extents and the lengths it
+shares by name with other inputs. The generated signature states it, so the
+code that calls the model can keep it. A user of a server chooses the last two:
+an image of odd height, say, that a graph halves, doubles and adds to itself.
 Where the specification says what an operator gives, as for an image that does
 not decode, the model gives that instead of an error.
 
 An integer divided by 0 gives the dividend, and its remainder is 0. ONNX leaves
 both open, and StableHLO calls the quotient "an implementation-defined value".
-These are the values WGSL defines, so `WebGpuBackend` needs no check of its own.
+The two are the values WGSL defines. `WebGpuBackend` divides integers on the
+host, so it gives them too. Under `PjrtBackend` the plugin chooses.
 
 A call that returns an error leaves the decoder's cache as it was, so the model
 takes the next request.

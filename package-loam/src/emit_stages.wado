@@ -28,7 +28,7 @@ use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbol
 use { Graph } from "./graph.wado";
 use { BACKEND_PARAM, MODEL, OUTPUTS, PARAMS } from "./idents.wado";
 use { Checked } from "./infer.wado";
-use { Condition, equalities } from "./poly.wado";
+use { Condition } from "./poly.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { Stage, literals_on_host, open_shapes, owed_between } from "./stages.wado";
 
@@ -342,14 +342,8 @@ fn emit_run(
     let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;
     let carriers = length_carriers(graph, checked, stages);
     let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), caller, extent_of);
-    let agreements = equalities(&checked.owed);
     let mut pending: List<Check> = checks.spelled.into_iter().map(|axis| Check::Spelled(axis)).collect();
-    pending.extend(
-        &owed_between(checked, stages)
-            .into_iter()
-            .map(|c| Check::Owed([c, agreements.contains(&c.slack)]))
-            .collect(),
-    );
+    pending.extend(&owed_between(checked, stages).into_iter().map(|c| Check::Owed(c)).collect());
     opening.extend(&checks.host);
     let mut body = Body {
         lines: opening,
@@ -492,22 +486,21 @@ fn mapped_lines(
 /// What a run checks of the lengths between the stages.
 variant Check {
     Spelled(SpelledAxis),
-    /// And whether it is a half of an equality.
-    Owed([Condition, bool]),
+    Owed(Condition),
 }
 
 impl Check {
     fn symbols(&self) -> List<String> {
         return match self {
             Spelled(axis) => axis.length.symbols(),
-            Owed([c, _]) => c.slack.symbols(),
+            Owed(c) => c.slack.symbols(),
         };
     }
 
     fn line(&self, lengths: &mut Symbols, caller: &Caller) -> Result<String, EmitError> {
         return match self {
             Spelled(axis) => axis.check(lengths, caller),
-            Owed([c, is_agreement]) => check_of(c, *is_agreement, lengths, caller),
+            Owed(c) => check_of(c, lengths, caller),
         };
     }
 }

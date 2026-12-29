@@ -136,6 +136,7 @@ test "requests in slots of a branching decoder each pick the tokens they pick al
                 ],
             );
         }
+        assert requests.decode(&mut cpu, &branch(true), 16, &sampling, &mut model) matches { Err(Length(_)) };
         let next = requests.decode(&mut cpu, &branch(true), STEPS, &sampling, &mut model).unwrap();
         for let [slot, prompt] of prompts.into_iter().enumerate() {
             tokens[slot].extend(&next.data[slot * STEPS..<(slot + 1) * STEPS].to_list());
