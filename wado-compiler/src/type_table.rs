@@ -537,72 +537,31 @@ impl TypeTable {
     }
 
     /// What the arguments of an instance of the struct or variant `def` erase
-    /// to, so that two instances share one spelling exactly where their values
-    /// hold the same data: `()` for an argument no value holds, and the
-    /// argument as written where a member projects an associated type from it
-    /// that its erasure answers differently.
+    /// to: `()` for one no value holds, the argument as written where an
+    /// instance at its erasure would hold other data, and its erasure
+    /// elsewhere. So two instances of one spelling hold the same data.
     pub fn erase_arguments(&mut self, def: StructDef, args: &[TypeId]) -> Vec<TypeId> {
         let StructDef::Decl(def) = def else {
             return self.erase_types(args);
         };
-        let mut erased: Vec<TypeId> = args
-            .iter()
-            .enumerate()
-            .map(|(index, &arg)| {
-                if self.roles.unheld.contains(&TypeParamId::nth(def, index)) {
-                    Self::UNIT
-                } else {
-                    self.erase_type(arg)
-                }
-            })
-            .collect();
-        if erased == args {
-            return erased;
-        }
-        let differing: Vec<TypeId> = (self.held_projections(def).into_iter())
-            .filter(|&projection| {
-                !self.same_data_at(projection, def, args, &erased, &mut IndexSet::default())
-            })
-            .collect();
+        let projecting = self.roles.projecting.contains_key(&def);
+        let mut kept = args.to_vec();
         for (index, &arg) in args.iter().enumerate() {
-            let param = TypeParamId::nth(def, index);
-            if (differing.iter()).any(|&projection| self.names_param(projection, param)) {
-                erased[index] = arg;
+            if self.roles.unheld.contains(&TypeParamId::nth(def, index)) {
+                kept[index] = Self::UNIT;
+                continue;
+            }
+            let erased = self.erase_type(arg);
+            if erased == arg {
+                continue;
+            }
+            let mut at_erased = kept.clone();
+            at_erased[index] = erased;
+            if !projecting || self.same_data_in(def, &kept, &at_erased, &mut IndexSet::default()) {
+                kept = at_erased;
             }
         }
-        erased
-    }
-
-    /// The projections a value of `def` holds, over `def`'s own parameters.
-    fn held_projections(&self, def: DefId) -> Vec<TypeId> {
-        let projections = self.roles.projections.get(&def);
-        projections.cloned().unwrap_or_default()
-    }
-
-    /// Whether `ty` names the parameter `param`.
-    fn names_param(&self, ty: TypeId, param: TypeParamId) -> bool {
-        self.type_param_id(ty) == Some(param)
-            || self.any_constituent(ty, &mut |part| self.names_param(part, param))
-    }
-
-    /// Whether `projection`, over the parameters of `def`, holds the same data
-    /// at the arguments `a` as at `b`, by [`Self::same_data`].
-    fn same_data_at(
-        &mut self,
-        projection: TypeId,
-        def: DefId,
-        a: &[TypeId],
-        b: &[TypeId],
-        compared: &mut IndexSet<(TypeId, TypeId)>,
-    ) -> bool {
-        // An answer is compared as written: erasing it may ask for the very
-        // instance being erased.
-        let erased = std::mem::replace(&mut self.erased, false);
-        let [a, b] = [a, b].map(|args| {
-            self.substitute_type_params(projection, &positional_substitution(def, args))
-        });
-        self.erased = erased;
-        self.same_data(a, b, compared)
+        kept
     }
 
     /// Whether values of `a` and `b` hold the same data: the two differ only by
@@ -660,7 +619,9 @@ impl TypeTable {
         (pairs.0.into_iter().zip(pairs.1)).all(|(a, b)| self.same_data(a, b, compared))
     }
 
-    /// [`Self::same_data`] of the instances of `def` at `a` and at `b`.
+    /// [`Self::same_data`] of the instances of `def` at `a` and at `b`: of
+    /// their members where one reaches a projection, and else of what the
+    /// arguments hold.
     fn same_data_in(
         &mut self,
         def: DefId,
@@ -668,11 +629,21 @@ impl TypeTable {
         b: &[TypeId],
         compared: &mut IndexSet<(TypeId, TypeId)>,
     ) -> bool {
-        a.iter().zip(b).enumerate().all(|(index, (&a, &b))| {
-            self.roles.unheld.contains(&TypeParamId::nth(def, index))
-                || self.same_data(a, b, compared)
-        }) && (self.held_projections(def).into_iter())
-            .all(|projection| self.same_data_at(projection, def, a, b, compared))
+        let Some(members) = self.roles.projecting.get(&def).cloned() else {
+            return a.iter().zip(b).enumerate().all(|(index, (&a, &b))| {
+                self.roles.unheld.contains(&TypeParamId::nth(def, index))
+                    || self.same_data(a, b, compared)
+            });
+        };
+        let [a, b] = [a, b].map(|args| positional_substitution(def, args));
+        members.into_iter().all(|member| {
+            // A member is compared as written: erasing it may ask for the very
+            // instance being erased.
+            let erased = std::mem::replace(&mut self.erased, false);
+            let [a, b] = [&a, &b].map(|args| self.substitute_type_params(member, args));
+            self.erased = erased;
+            self.same_data(a, b, compared)
+        })
     }
 
     /// The `T` of the `&mut T` a value of `ty` is stored as: a cell's, or a

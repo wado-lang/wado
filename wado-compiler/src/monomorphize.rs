@@ -14,7 +14,6 @@ mod struct_inst;
 mod substitute;
 
 pub use instance_patterns::lower_instance_patterns;
-pub use state::outgrows_instance;
 
 use std::cell::RefCell;
 use std::rc::Rc;

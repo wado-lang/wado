@@ -1,7 +1,8 @@
 // `Meters` and the `f64` it is over answer `Measured::Reading` differently, so
 // an instance holding that answer holds other data at one than at the other,
 // though the two arguments are represented alike. `Nested` holds it through
-// another declaration, and `Both` beside the argument itself.
+// another declaration, `Both` beside the argument itself, and `Kept` and `Seen`
+// through a newtype. `Tree` holds an answer of an answer, back to itself.
 
 use { println, Stdout } from "core:cli";
 
@@ -26,6 +27,29 @@ struct Log<G: Measured> { last: G::Reading }
 struct Nested<G: Measured> { log: Log<G>, all: List<Log<G>> }
 variant Maybe<G: Measured> { Read(G::Reading), Never }
 variant Both<G: Measured> { Pair([G, G::Reading]), Raw(G) }
+
+type Readings<G: Measured> = List<G::Reading>;
+struct Kept<G: Measured> { log: Readings<G>, n: i32 }
+variant Seen<G: Measured> { All(Readings<G>), Nothing }
+
+trait Grammar with () {
+    type Leaf;
+    type Left: Grammar;
+}
+
+type Alternate = i32;
+
+impl Grammar for i32 {
+    type Leaf = String;
+    type Left = Alternate;
+}
+
+impl Grammar for Alternate {
+    type Leaf = bool;
+    type Left = i32;
+}
+
+struct Tree<G: Grammar> { leaf: G::Leaf, left: Option<Tree<G::Left>> }
 
 fn log<G: Measured>(g: G) -> Log<G> {
     return Log::<G> { last: g.read() };
@@ -54,9 +78,16 @@ export fn run() with Stdout {
     if let Pair([g, r]) = both(meters) { println(`${g} ${r}`); }
     let copy = both(meters);
     println(`${copy:?}`);
+    println(`${Kept::<f64> { log: ["x"], n: 1 }:?} ${Kept::<Meters> { log: [7], n: 2 }:?}`);
+    let seen: Seen<f64> = All(["y"]);
+    if let All(all) = seen { println(all[0]); }
+    let measured: Seen<Meters> = All([8]);
+    if let All(all) = measured { println(`${all[0]}`); }
+    let tree = Tree::<i32> { leaf: "root", left: Some(Tree::<Alternate> { leaf: true, left: null }) };
+    println(`${tree.leaf} ${tree.left.unwrap().leaf}`);
 }
 
 __DATA__
 {
-    "stdout": "f64 1.5 2\nf64 1.5 2\nf64 1.5\n2\n1.5 f64 1.5\n2.5 2\nBoth::Pair([2.5 as Meters, 2])\n"
+    "stdout": "f64 1.5 2\nf64 1.5 2\nf64 1.5\n2\n1.5 f64 1.5\n2.5 2\nBoth::Pair([2.5 as Meters, 2])\nKept { log: [\"x\"] as Readings, n: 1 } Kept { log: [7] as Readings, n: 2 }\ny\n8\nroot true\n"
 }

@@ -12,8 +12,7 @@
 use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::monomorphize::outgrows_instance;
-use crate::tir::{ResolvedType, TypeId, TypeParamId, positional_substitution};
+use crate::tir::{ResolvedType, TypeId, TypeParamId};
 use crate::type_table::TypeTable;
 
 /// The roles of the parameters of every generic declaration.
@@ -21,9 +20,10 @@ use crate::type_table::TypeTable;
 pub struct ParamRoles {
     /// The parameters no value holds.
     pub unheld: IndexSet<TypeParamId>,
-    /// The projections a value of each declaration holds, written over the
-    /// declaration's own parameters, those of the instances it holds included.
-    pub projections: IndexMap<DefId, Vec<TypeId>>,
+    /// The types a value of each declaration holds, over the declaration's own
+    /// parameters, where one of them reaches a projection. The arguments alone
+    /// do not say what an instance of such a declaration holds.
+    pub projecting: IndexMap<DefId, Vec<TypeId>>,
 }
 
 impl ParamRoles {
@@ -31,13 +31,11 @@ impl ParamRoles {
     /// monomorphization drops a generic struct.
     #[must_use]
     pub fn of(flat: &FlatPackage) -> Self {
-        let mut table = flat.type_table.borrow_mut();
+        let table = flat.type_table.borrow();
         let declared = declared(flat);
-        let unheld = unheld(&table, &declared);
-        let projections = projections(&mut table, &declared);
         Self {
-            unheld,
-            projections,
+            unheld: unheld(&table, &declared),
+            projecting: projecting(&table, declared),
         }
     }
 }
@@ -97,6 +95,7 @@ fn collect_held(
     unheld: &IndexSet<TypeParamId>,
     held: &mut IndexSet<TypeParamId>,
 ) {
+    let ty = table.representation_head(ty);
     if let Some(param) = table.type_param_id(ty) {
         held.insert(param);
     }
@@ -114,73 +113,33 @@ fn collect_held(
     });
 }
 
-fn projections(
-    table: &mut TypeTable,
-    declared: &IndexMap<DefId, Declared>,
+fn projecting(
+    table: &TypeTable,
+    declared: IndexMap<DefId, Declared>,
 ) -> IndexMap<DefId, Vec<TypeId>> {
-    let mut held: IndexMap<DefId, (IndexSet<TypeId>, IndexSet<TypeId>)> = (declared.iter())
-        .map(|(&def, decl)| {
-            let mut projected = IndexSet::default();
-            let mut instances = IndexSet::default();
-            for &member in &decl.members {
-                collect_projected(table, member, &mut projected, &mut instances);
-            }
-            (def, (projected, instances))
-        })
-        .collect();
-    // An instance a member holds adds its own declaration's projections, read
-    // at its arguments.
+    let mut reaching: IndexSet<DefId> = IndexSet::default();
     loop {
-        let mut found: Vec<(DefId, TypeId)> = Vec::new();
-        for (&def, (projected, instances)) in &held {
-            for &held_instance in instances {
-                let (inner, type_args) =
-                    (table.instance_parts(held_instance)).expect("collected as an instance");
-                let Some((inner_projected, _)) = held.get(&inner) else {
-                    continue;
-                };
-                let arguments = positional_substitution(inner, type_args);
-                for &projection in inner_projected {
-                    let read = table.substitute_type_params(projection, &arguments);
-                    if table.contains_type_param(read)
-                        && !projected.contains(&read)
-                        && !outgrows_instance(table, read)
-                    {
-                        found.push((def, read));
-                    }
-                }
+        let before = reaching.len();
+        for (&def, decl) in &declared {
+            if (decl.members.iter()).any(|&member| reaches_projection(table, member, &reaching)) {
+                reaching.insert(def);
             }
         }
-        if found.is_empty() {
+        if reaching.len() == before {
             break;
         }
-        for (def, projection) in found {
-            held[&def].0.insert(projection);
-        }
     }
-    held.into_iter()
-        .filter(|(_, (projected, _))| !projected.is_empty())
-        .map(|(def, (projected, _))| (def, projected.into_iter().collect()))
+    (declared.into_iter())
+        .filter(|(def, _)| reaching.contains(def))
+        .map(|(def, decl)| (def, decl.members))
         .collect()
 }
 
-/// Add to `projected` each projection a value of `ty` holds, and to
-/// `instances` each instance of a generic declaration it holds.
-fn collect_projected(
-    table: &TypeTable,
-    ty: TypeId,
-    projected: &mut IndexSet<TypeId>,
-    instances: &mut IndexSet<TypeId>,
-) {
-    if let ResolvedType::AssocTypeProjection { .. } = table.get(ty) {
-        projected.insert(ty);
-        return;
-    }
-    if table.instance_parts(ty).is_some() {
-        instances.insert(ty);
-    }
-    table.any_constituent(ty, &mut |part| {
-        collect_projected(table, part, projected, instances);
-        false
-    });
+/// Whether a value of `ty` holds a projection, where the declarations in
+/// `reaching` are known to hold one.
+fn reaches_projection(table: &TypeTable, ty: TypeId, reaching: &IndexSet<DefId>) -> bool {
+    let ty = table.representation_head(ty);
+    matches!(table.get(ty), ResolvedType::AssocTypeProjection { .. })
+        || (table.instance_parts(ty)).is_some_and(|(def, _)| reaching.contains(&def))
+        || table.any_constituent(ty, &mut |part| reaches_projection(table, part, reaching))
 }
