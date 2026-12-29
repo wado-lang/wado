@@ -37,9 +37,9 @@ fn two(a: &mut List<u8>, b: &mut List<u8>) {
 
 #[inline(never)]
 fn aliased() -> i32 {
-    let mut v: List<u8> = [];
-    two(&mut v, &mut v);
-    return v.len() as i32;
+    let v = Shared::<List<u8>>::new([]);
+    two(&mut v.value, &mut v.value);
+    return v.value.len() as i32;
 }
 
 export fn run() with Stdout {

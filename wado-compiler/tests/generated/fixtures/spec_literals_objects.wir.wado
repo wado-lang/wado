@@ -256,11 +256,11 @@ type "functype//core:prelude/option.wado/core:prelude/option.wado/Option<core:pr
 
 type "functype//core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:prelude/string.wado/String,i32>::found$cold0$dae[self,e]" = fn(ref "core:prelude/string.wado//String");  // TypeId(85)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(86)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(86)
 
 type "functype//core:collections/entries.wado/$hole_fmt$core:collections/entries.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String", i32, ref "core:prelude/format.wado//Formatter");  // TypeId(87)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(88)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(88)
 
 type "functype//core:collections/entries.wado/core:collections/entries.wado/LiveEntries::next$sroa[return]" = fn(ref "core:collections/entries.wado//LiveEntries") -> [i32, i32];  // TypeId(89)
 
@@ -348,9 +348,9 @@ type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/Seed
 
 type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized0$sroa[bytes.repr]" = fn(ref "core:collections/hashmap.wado//SeededHasher", ref Array<u8>);  // TypeId(131)
 
-type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized1$sroa[bytes.repr]" = fn(ref "core:collections/hashmap.wado//SeededHasher", ref Array<u8>);  // TypeId(132)
+type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref "core:prelude/format.wado//Formatter");  // TypeId(132)
 
-type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]" = fn(ref "core:prelude/option.wado//Option<i32>", ref "core:prelude/format.wado//Formatter");  // TypeId(133)
+type "functype//core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized1$sroa[bytes.repr]" = fn(ref "core:collections/hashmap.wado//SeededHasher", ref Array<u8>);  // TypeId(133)
 
 type "functype//./spec_literals_objects.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>::find_entry$$Closure_0$sroa[is_key.$capture_0]$specialized1$sroa[is_key.repr]" = fn(ref "core:collections/entries.wado//EntryLog<core:prelude/string.wado/String,i32>", ref Array<i32>, ref Array<i32>, i32, i32, ref Array<u8>) -> i32;  // TypeId(134)
 
@@ -1489,25 +1489,6 @@ fn "core:collections/entries.wado/core:collections/entries.wado/EntryLog<core:pr
     unreachable;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
-fn "core:collections/entries.wado/$hole_fmt$core:collections/entries.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
-    if @likely(index == 0) {
-        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f, t);
-    } else {
-        unreachable;
-    }
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -1520,6 +1501,25 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+}
+
+fn "core:collections/entries.wado/$hole_fmt$core:collections/entries.wado/$tmpl$d48748ffcad618c0$sroa[t.h0]"(t, index, f) {
+    if @likely(index == 0) {
+        "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>"(f, t);
+    } else {
+        unreachable;
+    }
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:collections/entries.wado/core:collections/entries.wado/LiveEntries::next$sroa[return]"(self) {
@@ -2317,50 +2317,6 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^cor
     self.words = self.words + 2;
 }
 
-fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized1$sroa[bytes.repr]"(self, bytes) {
-    let a_52: u64;
-    let hi_55: i64;
-    let b_53: u64;
-    let i: i32;
-    let j: i32;
-    multivalue_bind [a_52, hi_55] = i64.mul_wide_u(self.state ^ 3_i64, local.tee b_53(self.key));
-    a_52 = a_52 ^ hi_55;
-    i = 0;
-    b250: block {
-        l251: loop {
-            break_if b250 (i + 8) > 3;
-            multivalue_bind [a_52, hi_55] = i64.mul_wide_u(a_52 ^ (((((((builtin::i64_extend_i32_u(if @unlikely(((0 <= i) & (i < -4)) == 0) {
-                cold_path;
-                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:99"), used: 32 });
-                unreachable;
-            }; builtin::array_get_value<u8>(bytes, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 7)) << 56_i64)), b_53);
-            a_52 = a_52 ^ hi_55;
-            i = i + 8;
-            continue l251;
-        };
-    };
-    if i < 3 {
-        hi_55 = 0_i64;
-        j = 2;
-        b254: block {
-            l255: loop {
-                break_if b254 j < i;
-                hi_55 = (hi_55 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(j >=u 3) {
-                    cold_path;
-                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(j, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:106"), used: 33 });
-                    unreachable;
-                }; builtin::array_get_value<u8>(bytes, j));
-                j = j - 1;
-                continue l255;
-            };
-        };
-        multivalue_bind [a_52, b_53] = i64.mul_wide_u(a_52 ^ hi_55, b_53);
-        a_52 = a_52 ^ b_53;
-    }
-    self.state = a_52;
-    self.words = self.words + 2;
-}
-
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
     let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
     let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
@@ -2377,6 +2333,50 @@ fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/t
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(self, 1).value, f);
     }
+}
+
+fn "core:collections/hashmap.wado/core:collections/hashmap.wado/SeededHasher^core:prelude/traits.wado/Hasher::write_bytes$specialized1$sroa[bytes.repr]"(self, bytes) {
+    let a_52: u64;
+    let hi_55: i64;
+    let b_53: u64;
+    let i: i32;
+    let j: i32;
+    multivalue_bind [a_52, hi_55] = i64.mul_wide_u(self.state ^ 3_i64, local.tee b_53(self.key));
+    a_52 = a_52 ^ hi_55;
+    i = 0;
+    b252: block {
+        l253: loop {
+            break_if b252 (i + 8) > 3;
+            multivalue_bind [a_52, hi_55] = i64.mul_wide_u(a_52 ^ (((((((builtin::i64_extend_i32_u(if @unlikely(((0 <= i) & (i < -4)) == 0) {
+                cold_path;
+                "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:99"), used: 32 });
+                unreachable;
+            }; builtin::array_get_value<u8>(bytes, i)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(bytes, i + 7)) << 56_i64)), b_53);
+            a_52 = a_52 ^ hi_55;
+            i = i + 8;
+            continue l253;
+        };
+    };
+    if i < 3 {
+        hi_55 = 0_i64;
+        j = 2;
+        b256: block {
+            l257: loop {
+                break_if b256 j < i;
+                hi_55 = (hi_55 << 8_i64) | builtin::i64_extend_i32_u(if @unlikely(j >=u 3) {
+                    cold_path;
+                    "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(j, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:collections/hashmap.wado:106"), used: 33 });
+                    unreachable;
+                }; builtin::array_get_value<u8>(bytes, j));
+                j = j - 1;
+                continue l257;
+            };
+        };
+        multivalue_bind [a_52, b_53] = i64.mul_wide_u(a_52 ^ hi_55, b_53);
+        a_52 = a_52 ^ b_53;
+    }
+    self.state = a_52;
+    self.words = self.words + 2;
 }
 
 fn "./spec_literals_objects.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,i32>::find_entry$$Closure_0$sroa[is_key.$capture_0]$specialized1$sroa[is_key.repr]"($mv$self$log, $mv$self$fps, $mv$self$table, $mv$self$shift, fp, is_key) {

@@ -94,9 +94,9 @@ fn "./bug_mut_writeback_incomplete_run.wado/two"(a, b) {
 }
 
 fn "./bug_mut_writeback_incomplete_run.wado/aliased"() {
-    let v: ref "core:prelude/list.wado//List<u8>";
-    "./bug_mut_writeback_incomplete_run.wado/two"(local.tee v(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 }), v);
-    return v.used;
+    let value: ref "core:prelude/list.wado//List<u8>";
+    "./bug_mut_writeback_incomplete_run.wado/two"(local.tee value(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 }), value);
+    return value.used;
 }
 
 fn "./bug_mut_writeback_incomplete_run.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {

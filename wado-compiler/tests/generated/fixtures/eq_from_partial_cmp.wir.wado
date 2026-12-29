@@ -203,11 +203,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(80)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Pair<i32,i64>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(81)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Named<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(81)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Ranked<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(82)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Pair<i32,i64>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(82)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Named<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(83)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Ranked<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(83)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Ranked<i32>>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(84)
 
@@ -287,19 +287,23 @@ type "functype//core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(122)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(123)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(123)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(124)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(124)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(125)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(125)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(126)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(126)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(127)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(127)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(128)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(128)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(129)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(129)
+
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(130)
+
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[id.handle]" = fn(i32, i32) -> i32;  // TypeId(131)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -1663,9 +1667,9 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
 }
 
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
-    let f_1: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f_1.buf;
+    let $sroa_f_buf_20: ref "core:prelude/string.wado//String";
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"(value, local.tee $sroa_f_buf_20(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }));
+    return $sroa_f_buf_20;
 }
 
 fn "core:rt/core:rt/inspect_slot<./eq_from_partial_cmp.wado/Named<core:prelude/string.wado/String>>"($mv$value$name, $mv$value$value) {
@@ -2088,6 +2092,11 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Named<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Named"), used: 5 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Pair<i32,i64>>$sroa[&mut(f.buf)]"(f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 97, 105, 114), used: 4 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
@@ -2095,11 +2104,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_fro
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Ranked<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]"(f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Ranked"), used: 6 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./eq_from_partial_cmp.wado/Named<core:prelude/string.wado/String>>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Named"), used: 5 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
@@ -2592,6 +2596,23 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     }));
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(self, is_negative) {
+    if is_negative {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), 45);
+    } else {
+    }
+}
+
+fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"(self, f) {
+    let x: i64;
+    let is_negative_2: bool;
+    is_negative_2 = self < 0;
+    self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)));
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]"(f, is_negative_2);
+    is_negative_2 = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(f, self);
+    "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative_2, x, self);
 }
 
 export fn "./eq_from_partial_cmp.wado/$cm_export__$test_0____agrees_with_a_cmp_written_for_the_instance" as "$test_0____agrees_with_a_cmp_written_for_the_instance"

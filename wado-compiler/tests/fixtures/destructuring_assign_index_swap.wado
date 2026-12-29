@@ -1,5 +1,5 @@
 // A transposition within one container is its `index_swap`: a list, a map, a
-// container reached through a field path and through a dereference, an index
+// container reached through a field path and through a lent name, an index
 // written as arithmetic, one index twice, and one index spelled two ways. Each
 // element is a list, so a value copy would show. An affine element, which no
 // read can copy, swaps too.
@@ -65,8 +65,7 @@ struct At {
     n: i32,
 }
 
-// An index read out of a container, even another one, keeps the desugaring,
-// which reads it again after the first write.
+// An index read out of a container, even another one, keeps the desugaring.
 fn index_through_subscript(c: &mut List<At>, a: List<At>) -> String {
     [c[a[0].n], c[a[1].n]] = [c[a[1].n], c[a[0].n]];
     return `${c[0].n}${c[1].n}`;
@@ -187,7 +186,7 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "132 21 21 21 21\n21 21\n21 21 21\n21 10\n",
+    "stdout": "132 21 21 21 21\n21 21\n21 21 21\n21 01\n",
     "wir_pass": {"O2": ["nir/inline"]},
     "wir_contrast": {"O0": [
         {"    [xs[i], xs[j]] = [xs[j], xs[i]];": "    [xs[i], xs[j]] = [xs[j], xs[j]];"}

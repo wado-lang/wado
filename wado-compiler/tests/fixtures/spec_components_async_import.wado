@@ -12,7 +12,8 @@ fn fetch(req: Request) -> Result<Response, ErrorCode> with Client {
 
 test {
     let mut mock = MockClient {};
-    let fetched = with Client => &mut mock do { fetch(mock.new_request()) matches { Ok(_) } };
+    let req = mock.new_request();
+    let fetched = with Client => &mut mock do { fetch(move req) matches { Ok(_) } };
     assert fetched;
     mock.end_writes();
 }
@@ -53,8 +54,9 @@ impl Client for MockClient {
 
 test {
     let mut mock = MockClient {};
+    let req = mock.new_request();
     with Client => &mut mock do {
-        let call = Client::send(mock.new_request());
+        let call = Client::send(move req);
         assert (move call).wait() matches { Ok(_) };   // completed already
     };
     mock.end_writes();

@@ -5081,6 +5081,7 @@ impl KnownTypes<'_> {
                             | CompilerItem::Option
                             | CompilerItem::List
                             | CompilerItem::HashMap
+                            | CompilerItem::Borrow
                     )
                 ) && !generic.args.iter().any(mentions_empty_tuple)
             }

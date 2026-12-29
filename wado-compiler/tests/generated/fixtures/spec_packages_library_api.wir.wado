@@ -152,11 +152,11 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(50)
 
 type "functype//./sub/spec_packages_geo/shapes.wado/$field_ref$./sub/spec_packages_geo/shapes.wado/Square$i32$sroa[v.side]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(51)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./sub/spec_packages_geo/shapes.wado/Square>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(52)
+type "functype//core:rt/core:rt/inspect_slot<./sub/spec_packages_geo/shapes.wado/Square>$sroa[value.side]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(52)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./sub/spec_packages_geo/shapes.wado/Square,[i32]>$sroa[v.side]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(53)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./sub/spec_packages_geo/shapes.wado/Square>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(53)
 
-type "functype//core:rt/core:rt/inspect_slot<./sub/spec_packages_geo/shapes.wado/Square>$sroa[value.side]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(54)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./sub/spec_packages_geo/shapes.wado/Square,[i32]>$sroa[v.side]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(54)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(55)
 
@@ -666,6 +666,12 @@ fn "./sub/spec_packages_geo/shapes.wado/$field_ref$./sub/spec_packages_geo/shape
     });
 }
 
+fn "core:rt/core:rt/inspect_slot<./sub/spec_packages_geo/shapes.wado/Square>$sroa[value.side]"(value) {
+    let f: ref "core:prelude/format.wado//Formatter";
+    "core:prelude/traits.wado/./sub/spec_packages_geo/shapes.wado/Square^core:prelude/traits.wado/Inspect::inspect$sroa[self.side]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
+    return f.buf;
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./sub/spec_packages_geo/shapes.wado/Square>$sroa[&mut(f.buf)]"(f) {
     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Square"), used: 6 }, f);
     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, f);
@@ -683,12 +689,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
     "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 }, f.buf);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
     return;
-}
-
-fn "core:rt/core:rt/inspect_slot<./sub/spec_packages_geo/shapes.wado/Square>$sroa[value.side]"(value) {
-    let f: ref "core:prelude/format.wado//Formatter";
-    "core:prelude/traits.wado/./sub/spec_packages_geo/shapes.wado/Square^core:prelude/traits.wado/Inspect::inspect$sroa[self.side]"(value, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
-    return f.buf;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {

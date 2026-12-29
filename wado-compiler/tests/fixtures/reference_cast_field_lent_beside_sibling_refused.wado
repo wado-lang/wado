@@ -1,5 +1,5 @@
-// A cast of a reference keeps the reference, so a field taken through it is
-// the field's own storage, which a sibling argument reaches too.
+// A `&mut` stands before a whole argument. One inside the place an argument
+// lends is no part of a place.
 
 struct S {
     opt: Option<i32>,
@@ -20,5 +20,5 @@ test {
 __DATA__
 {
     "test": {},
-    "compile_error": "reference_cast_field_lent_beside_sibling_refused.wado:17:30: analysis error: a mutable reference to a field or element of a replace-on-assign type is a detached copy"
+    "compile_error": ":17:36: analysis error: a `&mut` lends a place to a call"
 }

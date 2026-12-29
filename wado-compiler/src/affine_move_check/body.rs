@@ -337,16 +337,14 @@ struct WalkedIn {
 /// paths that reach here.
 type Moves = IndexMap<(Var, Vec<String>), Vec<Event>>;
 
-/// A local a reference reaches into: the binding, the field path into it,
-/// which binding of it, since a loop binds its locals afresh each iteration,
-/// and the first event a `&mut` use of it disturbs the value from. A temporary
-/// is one too: its node, its instance the region it lives as long as.
+/// A local a reference reaches into: the binding, the field path into it, and
+/// which binding of it, since a loop binds its locals afresh each iteration. A
+/// temporary is one too: its node, its instance the region it lives as long as.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Owner {
     var: Var,
     path: Vec<String>,
     instance: u32,
-    since: u32,
 }
 
 #[derive(Clone, PartialEq)]
@@ -361,7 +359,7 @@ struct OwnerSite {
     /// into it reads.
     affine: bool,
     /// Whether the value may write through to the local: a `&mut`, or a
-    /// closure making a `&mut` use of its capture.
+    /// closure.
     writes: bool,
     /// Why the object the value names left the local, once an assignment
     /// refilled or replaced the place holding it.
@@ -374,18 +372,10 @@ struct OwnerSite {
 impl OwnerSite {
     /// Whether a reference so taken can raise anything: a move or a drop ends
     /// only what reaches an affine local, and only a write through the value
-    /// disturbs one or stores into it.
+    /// stores into one.
     fn matters(&self) -> bool {
         self.affine || self.writes
     }
-}
-
-/// A `&mut` use of a place: `via` is the binding it went through.
-#[derive(Clone, PartialEq)]
-struct Disturbance {
-    via: Var,
-    path: Vec<String>,
-    at: Event,
 }
 
 /// What a value refers into.
@@ -413,8 +403,6 @@ fn merge_owners(into: &mut Owners, from: Owners) {
 #[derive(Clone, Default, PartialEq)]
 struct Flow {
     moved: Moves,
-    /// The `&mut` uses of each local on the paths that reach here.
-    disturbances: IndexMap<Var, Vec<Disturbance>>,
     /// What each local holding a reference refers into.
     holders: IndexMap<Var, Owners>,
     /// What the value of each branch, labeled block and closure the paths
@@ -423,9 +411,8 @@ struct Flow {
 }
 
 impl Flow {
-    /// The state where paths join: a place moved on any of them, a `&mut` use
-    /// made on any, and a reference held on any, past what only the paths
-    /// that do not hold it did.
+    /// The state where paths join: a place moved on any of them, and a
+    /// reference held on any, past what only the paths that do not hold it did.
     fn merge(&mut self, mut from: Flow) {
         let holders = std::mem::take(&mut from.holders);
         let formed = std::mem::take(&mut from.formed);
@@ -438,14 +425,6 @@ impl Flow {
             for event in events {
                 if !kept.contains(&event) {
                     kept.push(event);
-                }
-            }
-        }
-        for (var, uses) in from.disturbances {
-            let kept = self.disturbances.entry(var).or_default();
-            for used in uses {
-                if !kept.iter().any(|d| d.at == used.at) {
-                    kept.push(used);
                 }
             }
         }
@@ -484,24 +463,16 @@ impl Flow {
         }
         same(&self.moved, &entry.moved, |(var, _)| !rebound.contains(var))
             && same(&self.holders, &entry.holders, |var| !rebound.contains(var))
-            && self.disturbances == entry.disturbances
             && self.formed == entry.formed
     }
 
-    /// The serials of the moves of `var` and the `&mut` uses of it here.
+    /// The serials of the moves of `var` here.
     fn events(&self, var: Var) -> IndexSet<u32> {
-        let moves = self
-            .moved
+        self.moved
             .iter()
             .filter(|((moved, _), _)| *moved == var)
-            .flat_map(|(_, events)| events.iter().map(|event| event.serial));
-        let uses = self
-            .disturbances
-            .get(&var)
-            .into_iter()
-            .flatten()
-            .map(|used| used.at.serial);
-        moves.chain(uses).collect()
+            .flat_map(|(_, events)| events.iter().map(|event| event.serial))
+            .collect()
     }
 }
 
@@ -596,8 +567,6 @@ struct Walker<'t, 's> {
     owners: Vec<(Region, Option<Region>)>,
     /// The first region of this body: one before it is the enclosing body's.
     own_regions_from: u32,
-    /// Inside a closure body, the captures it makes a `&mut` use of.
-    disturbed_captures: IndexSet<Var>,
     /// The state each enclosing loop's `break`s and `continue`s carry to where
     /// they jump, innermost last.
     loops: Vec<LoopJumps>,
@@ -630,7 +599,6 @@ impl<'t, 's> Walker<'t, 's> {
             regions: Vec::new(),
             owners: Vec::new(),
             own_regions_from: 0,
-            disturbed_captures: IndexSet::default(),
             loops: Vec::new(),
             labels: Vec::new(),
             suppress: 0,
@@ -897,7 +865,7 @@ impl<'t, 's> Walker<'t, 's> {
         let gone = self
             .element_held(holder, place, owners)
             .iter()
-            .find_map(|(owner, site)| self.site_gone(holder, owner, site));
+            .find_map(|(owner, site)| self.site_gone(owner, site));
         if let Some((owner, gone)) = gone {
             let holder = format!("`{}`", self.var_name(holder));
             self.report(
@@ -915,11 +883,10 @@ impl<'t, 's> Walker<'t, 's> {
     /// what it refers into moved or dropped. Nothing holds the value, so its use
     /// is the read.
     fn refuse_dangling_value(&mut self, expr: &'t TirExpr, construct: &str) {
-        let holder = Var::Temporary(node(expr));
         let gone = self
             .owners_of(expr)
             .iter()
-            .find_map(|(owner, site)| self.site_gone(holder, owner, site));
+            .find_map(|(owner, site)| self.site_gone(owner, site));
         if let Some((owner, gone)) = gone {
             self.report(
                 MoveError::DanglingReference {
@@ -932,33 +899,27 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// The affine owner's name, and why it no longer holds what `holder` reads
+    /// The affine owner's name, and why it no longer holds what a value reads
     /// through it, if it does not.
-    fn site_gone(&self, holder: Var, owner: &Owner, site: &OwnerSite) -> Option<(String, Gone)> {
+    fn site_gone(&self, owner: &Owner, site: &OwnerSite) -> Option<(String, Gone)> {
         if !site.affine {
             return None;
         }
         let gone = site.gone.or_else(|| match site.region {
-            Some(region) => self
-                .temporary_gone(region)
-                .or_else(|| self.disturbed_since(holder, owner, &site.elsewhere)),
-            None => self.owner_gone(holder, owner, &site.elsewhere),
+            Some(region) => self.temporary_gone(region),
+            None => self.owner_gone(owner, &site.elsewhere),
         })?;
         Some((site.name.clone(), gone))
     }
 
-    /// `owners`, read out of `holder` here: one gone here stays gone, and only
-    /// a `&mut` use from here on disturbs the rest.
-    fn settle(&self, owners: Owners, holder: Var) -> Owners {
-        let mut settled = Owners::default();
-        for (mut owner, mut site) in owners {
-            match self.site_gone(holder, &owner, &site) {
-                Some((_, gone)) => site.gone = Some(gone),
-                None => owner.since = self.shared.events,
+    /// `owners`, read here: one gone here stays gone.
+    fn settle(&self, mut owners: Owners) -> Owners {
+        for (owner, site) in &mut owners {
+            if let Some((_, gone)) = self.site_gone(owner, site) {
+                site.gone = Some(gone);
             }
-            merge_owners(&mut settled, Owners::from_iter([(owner, site)]));
         }
-        settled
+        owners
     }
 
     /// Record on this path what the value of the branch, labeled block or
@@ -969,44 +930,18 @@ impl<'t, 's> Walker<'t, 's> {
         self.flow.formed.insert(id, owners);
     }
 
-    /// Why `owner` no longer holds what `holder` reads through it, if it does
+    /// Why `owner` no longer holds what a value reads through it, if it does
     /// not, `elsewhere` being the events it is past.
-    fn owner_gone(&self, holder: Var, owner: &Owner, elsewhere: &IndexSet<u32>) -> Option<Gone> {
+    fn owner_gone(&self, owner: &Owner, elsewhere: &IndexSet<u32>) -> Option<Gone> {
         if self.instance(owner.var) != owner.instance
             || self.ended.get(&owner.var) == Some(&owner.instance)
         {
             return Some(Gone::Ended);
         }
         let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        if let Some(moved) = self
-            .moves_overlapping(owner.var, &path)
+        self.moves_overlapping(owner.var, &path)
             .find(|event| !elsewhere.contains(&event.serial))
-        {
-            return Some(Gone::Moved(moved.span));
-        }
-        self.disturbed_since(holder, owner, elsewhere)
-    }
-
-    /// The `&mut` use, not through `holder`, that may have moved what `holder`
-    /// reads through `owner` out since it took the reference.
-    fn disturbed_since(
-        &self,
-        holder: Var,
-        owner: &Owner,
-        elsewhere: &IndexSet<u32>,
-    ) -> Option<Gone> {
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
-        self.flow
-            .disturbances
-            .get(&owner.var)?
-            .iter()
-            .find(|d| {
-                d.at.serial >= owner.since
-                    && !elsewhere.contains(&d.at.serial)
-                    && d.via != holder
-                    && paths_overlap(&d.path, &path)
-            })
-            .map(|d| Gone::Disturbed(d.at.span))
+            .map(|moved| Gone::Moved(moved.span))
     }
 
     /// The binding or global a write through `expr` starts from: through
@@ -1026,48 +961,6 @@ impl<'t, 's> Walker<'t, 's> {
         }
     }
 
-    /// A `&mut` use of the place `expr` writes through, or lends as a `&mut`:
-    /// of the local it is rooted in, and of each affine local or temporary that
-    /// local writes through to.
-    fn disturb(&mut self, expr: &'t TirExpr) {
-        let Some(Root::Var(via)) = self.write_root(expr) else {
-            return;
-        };
-        let path = self
-            .place_of(borrowed(expr).unwrap_or(expr))
-            .map(|place| place.owned_fields())
-            .unwrap_or_default();
-        let at = self.event(expr.span);
-        let mut places = vec![(via, path, false)];
-        // A value holding no `&mut` reads alone through what it holds.
-        let writes_through = self
-            .local_type(via)
-            .is_none_or(|ty| self.sem().reaches_mut_ref(ty));
-        if writes_through && let Some(owners) = self.flow.holders.get(&via) {
-            places.extend(
-                owners
-                    .iter()
-                    .filter(|(_, site)| site.writes)
-                    .map(|(owner, site)| (owner.var, owner.path.clone(), site.region.is_some())),
-            );
-        }
-        for (var, path, temporary) in places {
-            if !temporary {
-                if !self.owns_drop_glue(var) {
-                    continue;
-                }
-                if !self.is_own_local(var) {
-                    self.disturbed_captures.insert(var);
-                }
-            }
-            self.flow
-                .disturbances
-                .entry(var)
-                .or_default()
-                .push(Disturbance { via, path, at });
-        }
-    }
-
     fn instance(&self, var: Var) -> u32 {
         self.instances.get(&var).copied().unwrap_or(0)
     }
@@ -1078,7 +971,6 @@ impl<'t, 's> Walker<'t, 's> {
             var,
             path,
             instance: self.instance(var),
-            since: self.shared.events,
         }
     }
 
@@ -1420,8 +1312,6 @@ impl<'t, 's> Walker<'t, 's> {
                     self.walk_value(arg);
                 }
                 self.store_through_call(expr);
-                // A closure writes through to what it captures.
-                self.disturb(callee);
             }
             TirExprKind::Block(block) => {
                 self.visit_block(block);
@@ -1565,7 +1455,6 @@ impl<'t, 's> Walker<'t, 's> {
         let Walker {
             flow: Flow { mut holders, .. },
             captures,
-            disturbed_captures,
             ..
         } = inner;
         let mut owners = Owners::default();
@@ -1585,24 +1474,18 @@ impl<'t, 's> Walker<'t, 's> {
             if let Some(held) = self.flow.holders.get(&var) {
                 merge_owners(&mut owners, held.clone());
             }
-            let writes = disturbed_captures.contains(&var);
             let site = OwnerSite {
                 affine: self.owns_drop_glue(var),
                 name: format!("`{name}`"),
                 region: None,
                 span: closure.span,
-                writes,
+                writes: true,
                 gone: None,
                 elsewhere: IndexSet::default(),
             };
-            if site.matters() {
-                owners.insert(self.owner(var, Vec::new()), site);
-            }
+            owners.insert(self.owner(var, Vec::new()), site);
             if !self.is_own_local(var) {
                 self.captures.insert(var, name);
-                if writes {
-                    self.disturbed_captures.insert(var);
-                }
             }
         }
         self.flow.formed.insert(node(closure), owners);
@@ -1748,16 +1631,6 @@ impl<'t, 's> Walker<'t, 's> {
                 (self.write_targets(args[i]), owners)
             })
             .collect();
-        // A store drops an element of the type it hands in; a swap hands in none.
-        let receiver_kept = call.marks().element_store
-            && !args[1..]
-                .iter()
-                .any(|arg| self.carries_drop_glue(arg.type_id));
-        for &i in &through {
-            if !(receiver_kept && i == 0) {
-                self.disturb(args[i]);
-            }
-        }
         for (targets, owners) in stores {
             for target in targets {
                 let holds = match &target {
@@ -1779,14 +1652,12 @@ impl<'t, 's> Walker<'t, 's> {
             return Owners::default();
         }
         if let Some(place) = self.place_of(expr) {
-            // The value is formed at this read, which a `&mut` use through the
-            // holder before it does not disturb.
             return match place.root {
                 Root::Var(var) => self
                     .flow
                     .holders
                     .get(&var)
-                    .map(|held| self.settle(self.element_held(var, &place, held), var))
+                    .map(|held| self.settle(self.element_held(var, &place, held)))
                     .unwrap_or_default(),
                 Root::Global(_) => Owners::default(),
             };
@@ -2051,7 +1922,6 @@ impl<'t, 's> Walker<'t, 's> {
             var: Var::Temporary(node(expr)),
             path: Vec::new(),
             instance: region.serial,
-            since: self.shared.events,
         };
         let site = OwnerSite {
             name: format!("the temporary at {}:{}", span.line, span.column),
@@ -2284,12 +2154,10 @@ impl<'t, 's> Walker<'t, 's> {
     /// into the shared state and is dropped, and its jumps land nowhere.
     fn visit_unreachable(&mut self, walk: impl FnOnce(&mut Walker<'t, '_>)) {
         let captures = self.captures.clone();
-        let disturbed_captures = self.disturbed_captures.clone();
         let owners = self.owners.clone();
         let frame = self.frame;
         let mut dead = self.sub_walker(frame);
         dead.captures = captures;
-        dead.disturbed_captures = disturbed_captures;
         dead.owners = owners;
         walk(&mut dead);
     }
@@ -2724,8 +2592,8 @@ fn paths_overlap<M: AsRef<str>, R: AsRef<str>>(moved: &[M], read: &[R]) -> bool 
         .all(|(m, r)| m.as_ref() == r.as_ref())
 }
 
-/// A move or a `&mut` use: where it happened, and which run of it, since a
-/// statement a loop runs again makes another at the same span.
+/// A move: where it happened, and which run of it, since a statement a loop
+/// runs again makes another at the same span.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Event {
     span: Span,

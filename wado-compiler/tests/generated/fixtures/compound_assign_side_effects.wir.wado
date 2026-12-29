@@ -313,6 +313,7 @@ fn "./compound_assign_side_effects.wado/$cm_export__$test_2_nested_matrix_bump__
     let self_78: i32;
     let $ca_0: ref "core:prelude/list.wado//List<i32>";
     let elements_52: ref "Array<core:prelude/list.wado/List<i32>>";
+    let $load_144: ref Array<i32>;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./compound_assign_side_effects.wado::$modules_initialized);
         cold_path;
@@ -326,7 +327,7 @@ fn "./compound_assign_side_effects.wado/$cm_export__$test_2_nested_matrix_bump__
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(1, self_78, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./compound_assign_side_effects.wado:71"), used: 38 });
         unreachable;
     }
-    builtin::array_set<i32>($ca_0.repr, 1, builtin::array_get_value<i32>($ca_0.repr, 1) + 10);
+    builtin::array_set<i32>(local.tee $load_144($ca_0.repr), 1, builtin::array_get_value<i32>($load_144, 1) + 10);
     if @unlikely(global:./compound_assign_side_effects.wado::CALL_COUNT != 1) {
         cold_path;
         "./compound_assign_side_effects.wado/$test_2_nested_matrix_bump____j_____1_evaluates_the_row_index_once_and_writes_back$cold3"();

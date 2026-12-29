@@ -584,9 +584,10 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     let $licm_repr_32: ref Array<u8>;
     let $licm_repr_41: ref Array<u8>;
     let $licm_slots_44: ref Array<i32>;
+    let $licm_lens_123: ref Array<i32>;
     let $licm_kids_45: ref Array<i32>;
-    let $licm_lens_46: ref Array<i32>;
-    let $licm_nkeys_14: ref "Array<core:prelude/string.wado/String>";
+    let $load_125: ref Array<i32>;
+    let $licm_nkeys_124: ref "Array<core:prelude/string.wado/String>";
     let other_97: ref "core:prelude/string.wado//String";
     "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,()>::make_root_room"(self);
     n_3 = self.root;
@@ -596,17 +597,17 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
     $licm_used_42 = key.used;
     $licm_slots_44 = self.slots;
     $licm_kids_45 = self.kids;
-    $licm_lens_46 = self.lens;
+    $licm_lens_123 = local.tee $load_125(self.lens);
+    $licm_nkeys_124 = self.nkeys;
     l55: loop {
         $cse_119 = n_3 * 31;
         lo = 0;
-        hi = builtin::array_get_value<i32>(self.lens, n_3);
+        hi = builtin::array_get_value<i32>($licm_lens_123, n_3);
         if local.tee lo($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String______search_node_0: block -> i32 {
-            $licm_nkeys_14 = self.nkeys;
             b57: block {
                 l58: loop {
                     break_if b57 lo >= hi;
-                    min_len_111 = select i32($licm_used_42 < b_end_108, $licm_used_42, local.tee b_end_108(local.tee other_97(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_14, $cse_119 + local.tee mid((lo + hi) >> 1))).used));
+                    min_len_111 = select i32($licm_used_42 < b_end_108, $licm_used_42, local.tee b_end_108(local.tee other_97(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_124, $cse_119 + local.tee mid((lo + hi) >> 1))).used));
                     i_112 = 0;
                     if local.tee b_end_108($inline_core_collections_treemap_wado_TreeMap_core_prelude_string_wado_String______search_node_0__$inline_core_prelude_array_wado_seq_cmp_u8__0: block -> "core:prelude/traits.wado//enum:Ordering" {
                         $licm_repr_32 = other_97.repr;
@@ -685,20 +686,22 @@ fn "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:pre
         if depth == $licm_height_40 {
             depth = key.used;
             key = struct.new "core:prelude/string.wado//String" { repr: $licm_repr_41 = key.repr; builtin::array_copy<u8>(local.tee $licm_repr_32(builtin::array_new<u8>(depth)), 0, $licm_repr_41, 0, depth); $licm_repr_32, used: depth };
-            depth = builtin::array_get_value<i32>(local.tee $licm_slots_44(self.lens), n_3);
-            builtin::array_copy<i32>(local.tee $licm_kids_45(self.slots), mid, $licm_kids_45, hi, depth - lo);
-            builtin::array_copy<ref "core:prelude/string.wado//String">(local.tee $licm_nkeys_14(self.nkeys), mid, $licm_nkeys_14, hi, depth - lo);
+            depth = builtin::array_get_value<i32>($licm_lens_123, n_3);
+            builtin::array_copy<i32>(local.tee $licm_slots_44(self.slots), mid, $licm_slots_44, hi, depth - lo);
+            builtin::array_copy<ref "core:prelude/string.wado//String">($licm_nkeys_124, mid, $licm_nkeys_124, hi, depth - lo);
             builtin::array_set<i32>(self.slots, hi, e);
-            builtin::array_set<ref "core:prelude/string.wado//String">($licm_nkeys_14, hi, key);
-            builtin::array_set<i32>($licm_slots_44, n_3, depth + 1);
+            builtin::array_set<ref "core:prelude/string.wado//String">($licm_nkeys_124, hi, key);
+            builtin::array_set<i32>($licm_lens_123, n_3, depth + 1);
             return -1;
         }
-        if builtin::array_get_value<i32>($licm_lens_46, builtin::array_get_value<i32>($licm_kids_45, (n_3 * 32) + lo)) == 31 {
+        if builtin::array_get_value<i32>($load_125, builtin::array_get_value<i32>($licm_kids_45, (n_3 * 32) + lo)) == 31 {
             "core:collections/treemap.wado/core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,()>::split_child"(self, n_3, lo, (depth + 1) == $licm_height_40);
+            $licm_lens_123 = self.lens;
+            $licm_nkeys_124 = self.nkeys;
             $licm_slots_44 = self.slots;
             $licm_kids_45 = self.kids;
-            $licm_lens_46 = self.lens;
-            mid = select i32($licm_used_42 < hi, $licm_used_42, local.tee hi(local.tee other_97(builtin::array_get_value<ref "core:prelude/string.wado//String">(self.nkeys, $cse_119 + lo)).used));
+            $load_125 = $licm_lens_123;
+            mid = select i32($licm_used_42 < hi, $licm_used_42, local.tee hi(local.tee other_97(builtin::array_get_value<ref "core:prelude/string.wado//String">($licm_nkeys_124, $cse_119 + lo)).used));
             b_end_108 = 0;
             if local.tee hi($inline_core_prelude_array_wado_seq_cmp_u8__1: block -> "core:prelude/traits.wado//enum:Ordering" {
                 $licm_repr_32 = other_97.repr;

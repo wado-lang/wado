@@ -518,6 +518,8 @@ examples there quote fixtures that compile.
   replaced on assignment, is an error.
 - `for let [n, name] of &mut pairs`, where a binding is of a type replaced on
   assignment, such as an `i32`, is an error.
+- `for let v of &mut t`, where `t` is a tuple, lends each element by `&`, so a
+  write through `v` is an error.
 - A function generic over `T` may copy what a `&T` lends it, so
   `fn keep<T>(x: &T) -> T { return x; }` hands back a closure that was only
   lent.

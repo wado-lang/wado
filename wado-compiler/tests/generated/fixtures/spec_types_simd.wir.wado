@@ -195,11 +195,11 @@ type "functype//core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]" = fn(u
 
 type "functype//core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,&mut(f.buf)]" = fn(v128, ref "core:prelude/string.wado//String");  // TypeId(83)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,u8>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(84)
+type "functype//core:prelude/numeric.wado/u8^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]" = fn(u8, ref "core:prelude/format.wado//Formatter");  // TypeId(84)
 
-type "functype//core:prelude/numeric.wado/u8^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]" = fn(u8, ref "core:prelude/format.wado//Formatter");  // TypeId(85)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(85)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(86)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,u8>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(86)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(87)
 
@@ -1211,10 +1211,6 @@ fn "core:prelude/numeric.wado/v128^core:prelude/traits.wado/Inspect::inspect$sro
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(f, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(f, 1), 41);
 }
 
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,u8>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
-    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/numeric.wado/$template_segment$core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
-}
-
 fn "core:prelude/numeric.wado/u8^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 });
 }
@@ -1225,6 +1221,10 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("false"), used: 5 };
     }));
+}
+
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8,u8>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {
+    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/numeric.wado/$template_segment$core:prelude/numeric.wado/$tmpl$8340625b1dfb65d8"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, 2 * self)).repr, $mv$t$s0.used);
 }
 
 export fn "./spec_types_simd.wado/$cm_export__$test_0_lanes" as "$test_0_lanes"

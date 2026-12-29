@@ -54,15 +54,15 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./copy_lending_deep_source_kept.wado/read_after_write" = fn(ref "./copy_lending_deep_source_kept.wado//W") -> i32;  // TypeId(15)
+type "functype//./copy_lending_deep_source_kept.wado/$cm_export__$test_0_the_result_keeps_the_parameter_s_part_as_it_was" = fn();  // TypeId(15)
 
-type "functype//./copy_lending_deep_source_kept.wado/$cm_export__$test_0_the_result_keeps_the_parameter_s_part_as_it_was" = fn();  // TypeId(16)
+type "functype//./copy_lending_deep_source_kept.wado/wrapped$cold0$dae[p]" = fn(i32);  // TypeId(16)
 
-type "functype//./copy_lending_deep_source_kept.wado/wrapped$cold0$dae[p]" = fn(i32);  // TypeId(17)
+type "functype//./copy_lending_deep_source_kept.wado/$test_0_the_result_keeps_the_parameter_s_part_as_it_was$cold0" = fn(i32);  // TypeId(17)
 
-type "functype//./copy_lending_deep_source_kept.wado/$test_0_the_result_keeps_the_parameter_s_part_as_it_was$cold0" = fn(i32);  // TypeId(18)
+type "functype//./copy_lending_deep_source_kept.wado/wrapped$sroa[p.inner]" = fn(ref Array<i32>, i32) -> ref "./copy_lending_deep_source_kept.wado//O";  // TypeId(18)
 
-type "functype//./copy_lending_deep_source_kept.wado/wrapped$sroa[p.inner]" = fn(ref Array<i32>, i32) -> ref "./copy_lending_deep_source_kept.wado//O";  // TypeId(19)
+type "functype//./copy_lending_deep_source_kept.wado/read_after_write$sroa[&mut(q.inner)]" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(19)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
@@ -157,28 +157,9 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./copy_lending_deep_source_kept.wado/read_after_write"(q) {
-    let $mv_arg_1: ref "core:prelude/list.wado//List<i32>";
-    let $v_1_12: i32;
-    let r: ref "./copy_lending_deep_source_kept.wado//O";
-    r = "./copy_lending_deep_source_kept.wado/wrapped$sroa[p.inner]"(local.tee $mv_arg_1(q.inner).repr, $mv_arg_1.used);
-    if @unlikely(0 >= local.tee $v_1_12(local.tee $mv_arg_1(q.inner).used)) {
-        cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(0, $v_1_12);
-        unreachable;
-    }
-    builtin::array_set<i32>($mv_arg_1.repr, 0, 9);
-    if @unlikely(0 >= local.tee $v_1_12(local.tee $mv_arg_1(r.w.inner).used)) {
-        cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, $v_1_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./copy_lending_deep_source_kept.wado:19"), used: 39 });
-        unreachable;
-    }
-    return builtin::array_get_value<i32>($mv_arg_1.repr, 0);
-}
-
 fn "./copy_lending_deep_source_kept.wado/$cm_export__$test_0_the_result_keeps_the_parameter_s_part_as_it_was"() {
     let $v_0: i32;
-    if @unlikely(local.tee $v_0("./copy_lending_deep_source_kept.wado/read_after_write"(struct.new "./copy_lending_deep_source_kept.wado//W" { inner: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(black_box(1)), used: 1 } })) != 1) {
+    if @unlikely(local.tee $v_0("./copy_lending_deep_source_kept.wado/read_after_write$sroa[&mut(q.inner)]"(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(black_box(1)), used: 1 })) != 1) {
         cold_path;
         "./copy_lending_deep_source_kept.wado/$test_0_the_result_keeps_the_parameter_s_part_as_it_was$cold0"($v_0);
         unreachable;
@@ -212,6 +193,24 @@ fn "./copy_lending_deep_source_kept.wado/wrapped$sroa[p.inner]"($mv$p$repr, $mv$
         unreachable;
     }
     return r;
+}
+
+fn "./copy_lending_deep_source_kept.wado/read_after_write$sroa[&mut(q.inner)]"(q) {
+    let $v_1_12: i32;
+    let r: ref "./copy_lending_deep_source_kept.wado//O";
+    r = "./copy_lending_deep_source_kept.wado/wrapped$sroa[p.inner]"(q.repr, q.used);
+    if @unlikely(0 >= local.tee $v_1_12(q.used)) {
+        cold_path;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$cold0$dae[self,value]"(0, $v_1_12);
+        unreachable;
+    }
+    builtin::array_set<i32>(q.repr, 0, 9);
+    if @unlikely(0 >= local.tee $v_1_12(local.tee q(r.w.inner).used)) {
+        cold_path;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, $v_1_12, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./copy_lending_deep_source_kept.wado:19"), used: 39 });
+        unreachable;
+    }
+    return builtin::array_get_value<i32>(q.repr, 0);
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

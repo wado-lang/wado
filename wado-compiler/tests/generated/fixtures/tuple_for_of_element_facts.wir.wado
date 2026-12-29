@@ -173,17 +173,17 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_by
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(56)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/Tagged>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/Tagged>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(57)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(57)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/E2>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/E2>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(58)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/Tagged>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/Tagged>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(58)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/E1>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/E1>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(59)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/E2>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/E2>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(59)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(60)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/E1>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,./tuple_for_of_element_facts.wado/E1>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(60)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(61)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./tuple_for_of_element_facts.wado/Tagged,[i32]>$sroa[v.tag]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(61)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./tuple_for_of_element_facts.wado/Tagged,[i32]>$sroa[v.tag]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(62)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(62)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./tuple_for_of_element_facts.wado/E1>$sroa[payload.n]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(63)
 
@@ -649,6 +649,11 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Tagged"), used: 6 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tuple_for_of_element_facts.wado/Tagged>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -682,9 +687,18 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,./tup
     });
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Tagged"), used: 6 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./tuple_for_of_element_facts.wado/Tagged,[i32]>$sroa[v.tag]"(v, f) {
+    let $sroa_field_field_name_52: ref "core:prelude/string.wado//String";
+    $sroa_field_field_name_52 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 103), used: 3 };
+    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]"(f.buf);
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123), used: 1 });
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_field_field_name_52);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
+    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./tuple_for_of_element_facts.wado/$field_ref$./tuple_for_of_element_facts.wado/Tagged$i32$sroa[v.tag]"(v, 0).value, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
+    return;
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"(payload, f) {
@@ -699,20 +713,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(payload, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./tuple_for_of_element_facts.wado/Tagged,[i32]>$sroa[v.tag]"(v, f) {
-    let $sroa_field_field_name_52: ref "core:prelude/string.wado//String";
-    $sroa_field_field_name_52 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 103), used: 3 };
-    "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./tuple_for_of_element_facts.wado/Tagged>$sroa[&mut(f.buf)]"(f.buf);
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123), used: 1 });
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_field_field_name_52);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
-    "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./tuple_for_of_element_facts.wado/$field_ref$./tuple_for_of_element_facts.wado/Tagged$i32$sroa[v.tag]"(v, 0).value, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
-    return;
 }
 
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./tuple_for_of_element_facts.wado/E1>$sroa[payload.n]"(payload, f) {

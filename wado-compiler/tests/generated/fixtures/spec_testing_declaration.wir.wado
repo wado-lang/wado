@@ -213,15 +213,15 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::shi
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", i32, i32, char);  // TypeId(95)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(96)
+type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(96)
 
-type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(97)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(97)
 
-type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(98)
+type "functype//core:prelude/primitive.wado/char::len_utf8$sroa[self.value]" = fn(char) -> i32;  // TypeId(98)
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref "core:prelude/format.wado//Formatter");  // TypeId(99)
 
-type "functype//core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]" = fn(f64, ref "core:prelude/format.wado//Formatter");  // TypeId(100)
+type "functype//core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]" = fn(f64, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(100)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(101)
 
@@ -659,7 +659,8 @@ fn "core:prelude/fpfmt.wado/write_digits_at"(buf, offset, val, nd) {
 }
 
 fn "core:prelude/fpfmt.wado/insert_point"(buf, offset, n) {
-    builtin::array_copy<u8>(buf.repr, offset + 1, buf.repr, offset, n);
+    let $load_5: ref Array<u8>;
+    builtin::array_copy<u8>(local.tee $load_5(buf.repr), offset + 1, $load_5, offset, n);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(buf, offset, 46);
 }
 
@@ -1588,6 +1589,37 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_fill_at$s
     }
 }
 
+fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f) {
+    let $load_19: i32;
+    let $mv$$pattern_temp_0$2: "core:prelude/fpfmt.wado//enum:SpecialKind";
+    let exp: i32;
+    let $mv$$pattern_temp_0$1: bool;
+    let self_15: i32;
+    let $mv$result$digits: u64;
+    if local.tee $load_19(f.precision) >= 0 {
+        "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, $load_19, f);
+        return;
+    }
+    multivalue_bind [$load_19, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/check_special"(self);
+    if $load_19 {
+        "core:prelude/numeric.wado/fmt_float_special"(f, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 46, 48), used: 3 });
+        return;
+    }
+    multivalue_bind [$mv$result$digits, $load_19, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/short"(builtin::f64_abs(self));
+    exp = ($load_19 + $mv$$pattern_temp_0$2) - 1;
+    self_15 = f.buf.used;
+    "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
+    if (exp < -4) | (exp >= 16) {
+        "core:prelude/fpfmt.wado/write_exp$dae[upper]"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
+    } else if $load_19 >= 0 {
+        "core:prelude/fpfmt.wado/write_decimal"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
+        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 48), used: 2 }, f.buf);
+    } else {
+        "core:prelude/fpfmt.wado/write_decimal"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
+    }
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_15);
+}
+
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     let is_negative: bool;
@@ -1606,6 +1638,13 @@ fn "core:prelude/primitive.wado/char::len_utf8$sroa[self.value]"(self) {
         return 3;
     }
     return 4;
+}
+
+fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
+    let value: u64;
+    let offset: i32;
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)))));
+    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
 fn "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, precision, f) {
@@ -1636,44 +1675,6 @@ fn "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, precision, 
     "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
     "core:prelude/fpfmt.wado/write_decimal_prec"(f.buf, $mv$result$digits, $mv$$pattern_temp_0$0, $mv$$pattern_temp_0$2, precision);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_24);
-}
-
-fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
-    let value: u64;
-    let offset: i32;
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)))));
-    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
-}
-
-fn "core:prelude/numeric.wado/f64::inspect_into$sroa[self.value]"(self, f) {
-    let $load_19: i32;
-    let $mv$$pattern_temp_0$2: "core:prelude/fpfmt.wado//enum:SpecialKind";
-    let exp: i32;
-    let $mv$$pattern_temp_0$1: bool;
-    let self_15: i32;
-    let $mv$result$digits: u64;
-    if local.tee $load_19(f.precision) >= 0 {
-        "core:prelude/numeric.wado/f64::fmt_fixed$sroa[self.value]"(self, $load_19, f);
-        return;
-    }
-    multivalue_bind [$load_19, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/check_special"(self);
-    if $load_19 {
-        "core:prelude/numeric.wado/fmt_float_special"(f, $mv$$pattern_temp_0$1, $mv$$pattern_temp_0$2, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 46, 48), used: 3 });
-        return;
-    }
-    multivalue_bind [$mv$result$digits, $load_19, $mv$$pattern_temp_0$2] = "core:prelude/fpfmt.wado/short"(builtin::f64_abs(self));
-    exp = ($load_19 + $mv$$pattern_temp_0$2) - 1;
-    self_15 = f.buf.used;
-    "core:prelude/numeric.wado/fmt_float_sign"(f, $mv$$pattern_temp_0$1);
-    if (exp < -4) | (exp >= 16) {
-        "core:prelude/fpfmt.wado/write_exp$dae[upper]"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
-    } else if $load_19 >= 0 {
-        "core:prelude/fpfmt.wado/write_decimal"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
-        "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 48), used: 2 }, f.buf);
-    } else {
-        "core:prelude/fpfmt.wado/write_decimal"(f.buf, $mv$result$digits, $load_19, $mv$$pattern_temp_0$2);
-    }
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::apply_padding"(f, self_15);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::count_chars_from$sroa[self.buf]"($mv$self$repr, $mv$self$used, start_pos) {

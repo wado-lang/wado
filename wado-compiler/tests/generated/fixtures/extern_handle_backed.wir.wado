@@ -931,7 +931,7 @@ fn "./extern_handle_backed.wado/$cm_export__$test_7_a_string_literal_backing_is_
     }
     start_22 = self_14.used;
     self_14.used = new_used;
-    if @unlikely(start_22 >=u local.tee new_used(self_14.used)) {
+    if @unlikely(((0 <= start_22) & (start_22 < new_used)) == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_22, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:569"), used: 28 });
         unreachable;
@@ -1173,7 +1173,7 @@ fn "./extern_handle_backed.wado/$cm_export__$test_12_a_list_and_a_string_back_a_
     }
     builtin::array_set<ref "core:prelude/string.wado//String">(self_21.repr, used_23, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99), used: 1 });
     self_21.used = used_23 + 1;
-    if @unlikely(local.tee used_23(if @unlikely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee of_list(local.tee $contract_arg_0(struct.new "core:prelude//$Cell<extern>" { value: of_list }).value))) -> bool {
+    if @unlikely((if ref.test "core:prelude//$BackedHandle"(extern.internalize(local.tee of_list(local.tee $contract_arg_0(struct.new "core:prelude//$Cell<extern>" { value: of_list }).value))) -> bool {
         ref.test "core:prelude/traits.wado//Backed<core:prelude/list.wado/List<core:prelude/string.wado/String>>"(ref.cast "core:prelude//$BackedHandle"(extern.internalize(of_list)).value);
     } else {
         0;
@@ -1181,7 +1181,8 @@ fn "./extern_handle_backed.wado/$cm_export__$test_12_a_list_and_a_string_back_a_
         cold_path;
         "core:prelude/traits.wado/./extern_handle_backed.wado/Node^core:prelude/traits.wado/Backing::$contract$backing<core:prelude/list.wado/List<core:prelude/string.wado/String>>$contract_report0"($contract_arg_0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./extern_handle_backed.wado:177"), used: 31 });
         unreachable;
-    }; ref.cast "core:prelude/traits.wado//Backed<core:prelude/list.wado/List<core:prelude/string.wado/String>>"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($contract_arg_0.value)).value).value.used) != 3) {
+    }
+    if @unlikely(local.tee used_23(ref.cast "core:prelude/traits.wado//Backed<core:prelude/list.wado/List<core:prelude/string.wado/String>>"(ref.cast "core:prelude//$BackedHandle"(extern.internalize($contract_arg_0.value)).value).value.used) != 3) {
         cold_path;
         "./extern_handle_backed.wado/$test_12_a_list_and_a_string_back_a_handle$cold0"(used_23);
         unreachable;
@@ -2616,7 +2617,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
     }
     start_6 = self.used;
     self.used = new_used;
-    if @unlikely(start_6 >=u local.tee new_used(self.used)) {
+    if @unlikely(((0 <= start_6) & (start_6 < new_used)) == 0) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_6, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:569"), used: 28 });
         unreachable;

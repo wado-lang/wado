@@ -65,15 +65,14 @@ test "a loop reads the field a closure writes in it" {
     assert climb(&mut g, f) == 3;
 }
 
-fn write_through_result(p: &mut Pair, f: fn(&mut Pair) -> &mut Gauge) -> [i32, i32] {
+fn around_a_write(p: &mut Pair, f: fn(&mut Pair, i64)) -> [i32, i32] {
     let before = p.right.level;
-    let part = f(&mut p);
-    part.level = 9;
+    f(&mut p, 9);
     return [before, p.right.level];
 }
 
-test "a reference a closure returns names a part of its argument" {
+test "a write to a part of the argument is read after the call" {
     let mut p = Pair { left: Gauge { level: 1 }, right: Gauge { level: builtin::black_box(2) } };
-    let f = builtin::black_box(|p: &mut Pair| &mut p.right);
-    assert write_through_result(&mut p, f) == [2, 9];
+    let f = builtin::black_box(|p: &mut Pair, to: i64| { p.right.level = to as i32; });
+    assert around_a_write(&mut p, f) == [2, 9];
 }

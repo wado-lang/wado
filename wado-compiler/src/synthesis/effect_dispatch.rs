@@ -2224,7 +2224,6 @@ fn build_handler_op_closure(
             name: h_name.to_string(),
             source: CaptureSource::Local(h_local_index),
             type_id: handler_type,
-            through_ref: false,
         }]
     } else {
         Vec::new()

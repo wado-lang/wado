@@ -104,9 +104,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_by
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(40)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./assert_ref_operand_names_the_place.wado/P,[i32]>$sroa[v.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(41)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./assert_ref_operand_names_the_place.wado/P>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(41)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./assert_ref_operand_names_the_place.wado/P>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(42)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./assert_ref_operand_names_the_place.wado/P,[i32]>$sroa[v.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(42)
 
 type "functype//core:rt/core:rt/inspect_slot_value<&core:prelude/shared.wado/Shared<./assert_ref_operand_names_the_place.wado/P>>$sroa[value.value]" = fn(ref "./assert_ref_operand_names_the_place.wado//P") -> ref "core:prelude/string.wado//String";  // TypeId(43)
 
@@ -138,9 +138,9 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::ope
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(57)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(58)
+type "functype//core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(58)
 
-type "functype//core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(59)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(59)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(60)
 
@@ -529,6 +529,11 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./assert_ref_operand_names_the_place.wado/P>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80), used: 1 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./assert_ref_operand_names_the_place.wado/P,[i32]>$sroa[v.a]"(v, f) {
     let $sroa_field_field_name_52: ref "core:prelude/string.wado//String";
     $sroa_field_field_name_52 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 };
@@ -541,11 +546,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(125), used: 1 });
     return;
-}
-
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./assert_ref_operand_names_the_place.wado/P>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80), used: 1 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:rt/core:rt/inspect_slot_value<&core:prelude/shared.wado/Shared<./assert_ref_operand_names_the_place.wado/P>>$sroa[value.value]"(value) {
@@ -729,19 +729,6 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
     return self;
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
-    let i: i32;
-    i = 0;
-    b66: block {
-        l67: loop {
-            break_if b66 i >= n;
-            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
-            i = i + 1;
-            continue l67;
-        };
-    };
-}
-
 fn "core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]"(self, f) {
     let $sroa_field_field_name_64: ref "core:prelude/string.wado//String";
     if f.alternate {
@@ -755,6 +742,19 @@ fn "core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:pr
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./assert_ref_operand_names_the_place.wado/$field_ref$./assert_ref_operand_names_the_place.wado/P$i32$sroa[v.a]"(self, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
+}
+
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
+    let i: i32;
+    i = 0;
+    b67: block {
+        l68: loop {
+            break_if b67 i >= n;
+            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
+            i = i + 1;
+            continue l68;
+        };
+    };
 }
 
 fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {

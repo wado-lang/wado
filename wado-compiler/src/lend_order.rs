@@ -115,12 +115,16 @@ impl Order<'_, '_> {
                 self.settle_place(base, ahead);
                 self.bind(index, ahead);
             }
-            TirExprKind::Call { .. } => {
+            TirExprKind::Call { .. } if self.table.is_reference(place.type_id) => {
                 for arg in arguments_mut(place).expect("a call has arguments") {
                     self.settle(arg, ahead);
                 }
             }
-            _ => {}
+            _ => {
+                if !self.table.is_reference(place.type_id) && !is_root(place) {
+                    self.bind(place, ahead);
+                }
+            }
         }
     }
 
@@ -181,6 +185,14 @@ fn last_disturbing(args: &[&mut TirExpr], table: &TypeTable) -> Option<usize> {
     last
 }
 
+/// Whether `place` names what a place is reached from, evaluating nothing.
+fn is_root(place: &TirExpr) -> bool {
+    matches!(
+        place.kind,
+        TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
+    )
+}
+
 /// What a lent place is reached from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Root {
@@ -224,7 +236,7 @@ fn lends(arg: &TirExpr, table: &TypeTable, out: &mut Vec<Lend>) {
         TirExprKind::Local { index, .. } => Root::Local(*index),
         TirExprKind::Capture { index, .. } => Root::Capture(*index),
         TirExprKind::GlobalVarGet { .. } => Root::Anywhere,
-        TirExprKind::Call { args, .. } => {
+        TirExprKind::Call { args, .. } if table.is_reference(at.type_id) => {
             for arg in args
                 .iter()
                 .filter(|arg| table.is_reference(arg.expr.type_id))
@@ -264,10 +276,14 @@ fn disturbs(arg: &TirExpr, lend: Lend, table: &TypeTable) -> bool {
                 }
                 at = past_reinterprets(base);
             }
-            if let TirExprKind::Call { args, .. } = &at.kind {
-                for arg in args.iter() {
-                    self.argument(&arg.expr);
+            match &at.kind {
+                TirExprKind::Call { args, .. } if self.table.is_reference(at.type_id) => {
+                    for arg in args {
+                        self.argument(&arg.expr);
+                    }
                 }
+                _ if is_root(at) => {}
+                _ => self.visit_expr(at),
             }
         }
 

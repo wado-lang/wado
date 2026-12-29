@@ -780,7 +780,6 @@ fn finish(
 /// reference of type `ref_type` that its source now is.
 fn capture_through_ref(capture: &mut TirCapture, slot: u32, ref_type: TypeId, body: &mut TirExpr) {
     capture.type_id = ref_type;
-    capture.through_ref = true;
     SlotThroughRef { slot, ref_type }.visit_expr(body);
 }
 

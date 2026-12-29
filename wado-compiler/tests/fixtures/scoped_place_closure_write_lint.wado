@@ -1,6 +1,5 @@
 // A closure handed to the call a place is lent to may run while the call holds
-// it, and what it writes there is then lost when the call stores the place
-// back.
+// it, so the closure may not be lent that place too.
 
 use { println, Stdout } from "core:cli";
 
@@ -23,8 +22,5 @@ export fn run() with Stdout {
 
 __DATA__
 {
-    "stdout": "1\n",
-    "warnings_contains": [
-        "where the closure runs inside the scope, `p.x` is assigned while `&mut p.x` is lent to the call around it"
-    ]
+    "compile_error": "`&mut p.x` and a closure lent `p.x` are of one place, and this call holds both at once"
 }

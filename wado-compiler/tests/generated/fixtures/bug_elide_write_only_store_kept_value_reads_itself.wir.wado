@@ -123,12 +123,12 @@ fn "./bug_elide_write_only_store_kept_value_reads_itself.wado/$cm_export__run"()
     let i: i32;
     let v_6: i32;
     let borrow: i32;
-    let out_64: ref "core:prelude/string.wado//String";
-    let $sroa_digits_repr_174: ref Array<i32>;
-    let line_49: ref Array<u8>;
+    let out_63: ref "core:prelude/string.wado//String";
+    let $sroa_digits_repr_173: ref Array<i32>;
+    let line_48: ref Array<u8>;
     let $cm_pair_7: i64;
-    let f_66: ref "core:prelude/format.wado//Formatter";
-    $sroa_digits_repr_174 = array.new_fixed<i32>(3, 1);
+    let f_65: ref "core:prelude/format.wado//Formatter";
+    $sroa_digits_repr_173 = array.new_fixed<i32>(3, 1);
     borrow = 0;
     i = 1;
     b0: block {
@@ -139,30 +139,30 @@ fn "./bug_elide_write_only_store_kept_value_reads_itself.wado/$cm_export__run"()
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(i, 2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./bug_elide_write_only_store_kept_value_reads_itself.wado:10"), used: 60 });
                 unreachable;
             }
-            borrow = local.tee v_6((builtin::array_get_value<i32>($sroa_digits_repr_174, i) - borrow) - 3) < 0;
+            borrow = local.tee v_6((builtin::array_get_value<i32>($sroa_digits_repr_173, i) - borrow) - 3) < 0;
             if v_6 < 0 {
                 v_6 = v_6 + 10;
             }
-            builtin::array_set<i32>($sroa_digits_repr_174, i, v_6);
+            builtin::array_set<i32>($sroa_digits_repr_173, i, v_6);
             i = i - 1;
             continue l1;
         };
     };
-    out_64 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    out_63 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format___bug_elide_write_only_store_kept_value_reads_itself_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
         break $inline_core_prelude_string_wado_String__format___bug_elide_write_only_store_kept_value_reads_itself_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_19;
     };
-    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]$specialized0$dae[end]"($sroa_digits_repr_174, local.tee f_66(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_64 }), 256);
-    out_64 = f_66.buf;
+    "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<i32>$specialized0$dae[start,marker]$specialized0$dae[end]"($sroa_digits_repr_173, local.tee f_65(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_63 }), 256);
+    out_63 = f_65.buf;
     $inline_core_prelude_string_wado_String__format___bug_elide_write_only_store_kept_value_reads_itself_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_34: block {
         break $inline_core_prelude_string_wado_String__format___bug_elide_write_only_store_kept_value_reads_itself_wado__tmpl_7ab51489603b688b__core_prelude_list_wado_List_i32____specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_34;
     };
     borrow = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     i = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     borrow = "./bug_elide_write_only_store_kept_value_reads_itself.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(borrow);
-    builtin::array_copy<u8>(local.tee line_49(builtin::array_new<u8>(local.tee v_6(out_64.used) + 1)), 0, out_64.repr, 0, v_6);
-    builtin::array_set<u8>(line_49, v_6, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(i, line_49, v_6 + 1);
+    builtin::array_copy<u8>(local.tee line_48(builtin::array_new<u8>(local.tee v_6(out_63.used) + 1)), 0, out_63.repr, 0, v_6);
+    builtin::array_set<u8>(line_48, v_6, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(i, line_48, v_6 + 1);
     "wasi/stream-drop-writable"(i);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(borrow);
     "wasi/task-return"(0);

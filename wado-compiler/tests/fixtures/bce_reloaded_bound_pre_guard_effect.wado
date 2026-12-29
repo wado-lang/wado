@@ -38,10 +38,10 @@ fn probe(sink: &mut Holder, h: &Holder, out: &mut List<i32>, count: &mut i32) {
 }
 
 export fn run() with Stdout {
-    let mut hh = Holder { data: [1, 2, 3] };
+    let hh = Shared::new(Holder { data: [1, 2, 3] });
     let mut out: List<i32> = [];
     let mut count = 0;
-    probe(&mut hh, &hh, &mut out, &mut count);
+    probe(&mut hh.value, &hh.value, &mut out, &mut count);
     println(`${out:?} ${count}`);
 }
 

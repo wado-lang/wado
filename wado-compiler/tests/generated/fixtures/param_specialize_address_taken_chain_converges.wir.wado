@@ -11,23 +11,21 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(2)
 
-struct core:prelude//$Cell<i32> {  // TypeId(3)
-    value: i32,
-}
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(4)
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(5)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(5)
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(6)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(6)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(7)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
+type "functype//./param_specialize_address_taken_chain_converges.wado/g01$dae[k]" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//./param_specialize_address_taken_chain_converges.wado/g01$dae[k]" = fn(i32) -> i32;  // TypeId(9)
+type "functype//./param_specialize_address_taken_chain_converges.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//./param_specialize_address_taken_chain_converges.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]" = fn();  // TypeId(10)
 
 type "functype//./param_specialize_address_taken_chain_converges.wado/g02$specialized0$dae[k]" = fn(i32) -> i32;  // TypeId(11)
 
@@ -106,10 +104,8 @@ import fn wasi/task-return from "wasi/task-return";
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-global global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0: ref "core:prelude//$Cell<i32>" = struct.new "core:prelude//$Cell<i32>" { value: 3 };
-
 fn "./param_specialize_address_taken_chain_converges.wado/g01$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g02$specialized0$dae[k]"(n + 3);
 }
 
@@ -233,93 +229,97 @@ fn "./param_specialize_address_taken_chain_converges.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
+fn "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"() {
+    drop(black_box(3));
+}
+
 fn "./param_specialize_address_taken_chain_converges.wado/g02$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g03$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g03$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g04$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g04$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g05$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g05$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g06$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g06$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g07$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g07$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g08$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g08$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g09$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g09$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g10$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g10$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g11$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g11$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g12$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g12$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g13$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g13$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g14$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g14$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g15$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g15$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g16$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g16$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g17$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g17$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g18$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g18$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g19$specialized0$dae[k]"(n + 3);
 }
 
 fn "./param_specialize_address_taken_chain_converges.wado/g19$specialized0$dae[k]"(n) {
-    drop(black_box(global:./param_specialize_address_taken_chain_converges.wado::$const_obj_0));
+    "./param_specialize_address_taken_chain_converges.wado/seen$sroa[k.value]$specialized0$dae[k]"();
     return "./param_specialize_address_taken_chain_converges.wado/g20$specialized0$dae[k]"(n + 3);
 }
 

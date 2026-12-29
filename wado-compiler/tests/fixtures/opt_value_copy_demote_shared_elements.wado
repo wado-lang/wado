@@ -62,18 +62,18 @@ fn fresh() -> List<S> {
 }
 
 export fn run() with Stdout {
-    let mut a = fresh();
-    println(`${through_param(&a, &mut a)}`);
+    let a = Shared::new(fresh());
+    println(`${through_param(&a.value, &mut a.value)}`);
 
     G = fresh();
     println(`${through_global(&G)}`);
 
-    let mut c = fresh();
-    let k = through_closure(&c, &mut || { c[0].v = 99; });
+    let c = Shared::new(fresh());
+    let k = through_closure(&c.value, &mut || { c.value[0].v = 99; });
     println(`${k}`);
 
-    let mut d = fresh();
-    println(`${through_call(&d, &mut d)}`);
+    let d = Shared::new(fresh());
+    println(`${through_call(&d.value, &mut d.value)}`);
 
     let mut e = fresh();
     let view = escape(&e);

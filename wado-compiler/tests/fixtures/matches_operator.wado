@@ -2,7 +2,7 @@
 // and where it sits in the precedence table.
 //
 // It binds looser than the value-producing prefix/binary operators
-// (deref, ref, neg, bitnot, cast, arithmetic, bitwise) but tighter than
+// (neg, bitnot, cast, arithmetic, bitwise) but tighter than
 // logical `!`, so a computed scrutinee parses paren-free while the
 // `!x matches { P }` = "does not match" idiom is preserved.
 
@@ -30,7 +30,7 @@ fn low_nibble_is_a(flags: u32) -> bool {
     return flags & 0x0F matches { 0x0A };
 }
 
-test "deref scrutinee" {
+test "lent scrutinee" {
     let s: String = "text";
     assert is_kw(&s);
     let t: String = "other";
@@ -70,15 +70,17 @@ test "not-match idiom preserved" {
     assert some matches { Some(_) };
 }
 
-test "not combined with deref" {
-    let m: &i32 = &5;
-    assert !m matches { 6 };
-    assert m matches { 5 };
+fn is_not_six(m: &i32) -> bool {
+    return !m matches { 6 };
+}
+
+test "not combined with a lent name" {
+    assert is_not_six(&5);
+    assert !is_not_six(&6);
 }
 
 test "explicit parens still work" {
-    let m: &i32 = &7;
-    assert m matches { 7 };
+    assert (3 + 4) matches { 7 };
 }
 
 test "matches in boolean chain" {

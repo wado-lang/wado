@@ -41,10 +41,10 @@ impl Eq for Span {
     }
 }
 
-/// LexerSlice is a lazy reference to a range of characters in the source input.
+/// LexerSlice is a range of characters in the source input.
 /// It avoids allocating a String for every token during tokenization.
 pub struct LexerSlice {
-    pub chars: &List<char>,
+    pub chars: List<char>,
     pub start: i32,
     pub end: i32,
 }
@@ -60,7 +60,7 @@ impl LexerSlice {
 
     pub fn from_string(s: String) -> LexerSlice {
         let chars = s.chars().collect();
-        return LexerSlice { chars: &chars, start: 0, end: chars.len() };
+        return LexerSlice { chars, start: 0, end: chars.len() };
     }
 
     pub fn is_empty(&self) -> bool {
@@ -204,7 +204,7 @@ pub struct TokenStream {
     pub ends: List<i32>,
     pub triv_lo: List<i32>,
     pub triv_hi: List<i32>,
-    pub chars: &List<char>,
+    pub chars: List<char>,
     pub triv_kinds: List<i32>,
     pub triv_starts: List<i32>,
     pub triv_ends: List<i32>,
@@ -213,10 +213,9 @@ pub struct TokenStream {
 }
 
 impl TokenStream {
-    /// Empty stream over `chars` (a reference to the source char list, like
-    /// `LexerSlice`). Pre-size every array — trivia included — to ~one token
-    /// per four chars; trivia tracks token count, so `[]` would re-grow from
-    /// zero every parse.
+    /// Empty stream over `chars`, the source char list. Pre-size every
+    /// array — trivia included — to ~one token per four chars; trivia tracks
+    /// token count, so `[]` would re-grow from zero every parse.
     pub fn new(chars: &List<char>) -> TokenStream {
         let cap = chars.len() / 4 + 1;
         return TokenStream {
@@ -396,7 +395,7 @@ impl ParseError {
         let n = self.rule_stack.len();
         let mut written = 0;
         for let mut i = 0; i < n; i += 1 {
-            let name = &self.rule_stack[n - 1 - i];
+            let name = self.rule_stack[n - 1 - i];
             if written > 0 && name == self.rule_stack[n - i] {
                 continue;
             }

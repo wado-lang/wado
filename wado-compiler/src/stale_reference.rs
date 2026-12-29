@@ -19,7 +19,7 @@ use crate::tir::{
     CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, local_index, past_deref, step};
+use crate::tir_place::{Step, local_index, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -193,15 +193,14 @@ fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// How the source spells the place `expr` names: a field read through a
-/// reference without the `*`.
+/// How the source spells the place `expr` names. A lent name is the place.
 fn spelling(expr: &TirExpr) -> String {
     match (step(expr), &expr.kind) {
         (None, TirExprKind::Local { name, .. }) => name.clone(),
         (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
-            format!("{}.{field_name}", spelling(past_deref(base)))
+            format!("{}.{field_name}", spelling(base))
         }
-        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference)),
+        (Some((Step::Deref, reference)), _) => spelling(reference),
         _ => unreachable!("`Place::of` named the place"),
     }
 }

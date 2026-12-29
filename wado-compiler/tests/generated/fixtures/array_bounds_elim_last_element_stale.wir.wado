@@ -138,18 +138,18 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 fn "./array_bounds_elim_last_element_stale.wado/last_after_pop"(arr) {
-    let $load_17: i32;
+    let self_6: i32;
     let idx: i32;
-    idx = arr.used - 1;
+    idx = local.tee self_6(arr.used) - 1;
     $inline_core_prelude_list_wado_List_i32___pop_1: block {
-        break_if $inline_core_prelude_list_wado_List_i32___pop_1 local.tee $load_17(arr.used) == 0;
-        arr.used = local.tee $load_17($load_17 - 1);
-        drop(builtin::array_get_value<i32>(arr.repr, $load_17));
+        break_if $inline_core_prelude_list_wado_List_i32___pop_1 self_6 == 0;
+        arr.used = local.tee self_6(self_6 - 1);
+        drop(builtin::array_get_value<i32>(arr.repr, self_6));
         break $inline_core_prelude_list_wado_List_i32___pop_1;
     };
-    if @unlikely(idx >=u local.tee $load_17(arr.used)) {
+    if @unlikely(idx >=u local.tee self_6(arr.used)) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(idx, $load_17, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_last_element_stale.wado:9"), used: 45 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(idx, self_6, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./array_bounds_elim_last_element_stale.wado:9"), used: 45 });
         unreachable;
     }
     return builtin::array_get_value<i32>(arr.repr, idx);

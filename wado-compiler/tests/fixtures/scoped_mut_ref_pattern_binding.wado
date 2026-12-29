@@ -18,10 +18,6 @@ impl Counter {
             n += 1;
         }
     }
-
-    fn clear(&mut self) {
-        self.count = null;
-    }
 }
 
 variant Num {
@@ -82,15 +78,6 @@ test "a field's payload" {
     c.bump();
     c.bump();
     assert c.count == Some(3);
-}
-
-test "a write by another route is overwritten" {
-    let mut c = Counter { count: Some(1) };
-    if let Some(n) = &mut c.count {
-        c.clear();
-        n += 1;
-    }
-    assert c.count == Some(2);
 }
 
 test "struct and tuple fields" {

@@ -866,8 +866,8 @@ impl DceWalker<'_> {
                                 .expect("an element-copying builtin's first operand is an array");
                             self.analysis.copied_elems.insert(elem);
                         }
-                        if let Some((receiver, _, _)) = body.exprs[e].kind.as_method_call() {
-                            self.record_inspect_signature(body.operand_type(receiver), callee);
+                        if let Some(first) = args.first() {
+                            self.record_inspect_signature(body.operand_type(first.expr), callee);
                         }
                     }
                     ExprKind::CmRawCall { target, .. } => self.record_cm_raw_call(target),

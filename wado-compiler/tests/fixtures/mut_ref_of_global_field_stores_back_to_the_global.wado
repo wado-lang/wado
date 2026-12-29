@@ -1,6 +1,5 @@
-// A `&mut` to a global's field of a type replaced on assignment is copied in
-// where the argument runs and stored back by spelling the place again, so the
-// store lands on the object a later argument put in the global.
+// A lend starts once every argument has run, so a place in a global is one of
+// the object a later argument put there, and the store lands on that object.
 
 struct S {
     opt: Option<i32>,
@@ -23,7 +22,6 @@ fn replace_global() -> i32 {
     return 0;
 }
 
-#[allow(lost_write)]
 test "a variant field" {
     G = S { opt: null, tag: 1, xs: [1] };
     set(&mut G.opt, replace_global());
@@ -31,19 +29,15 @@ test "a variant field" {
     assert G.opt matches { Some(5) };
 }
 
-#[allow(lost_write)]
 test "an integer field" {
     G = S { opt: null, tag: 1, xs: [1] };
     set_i32(&mut G.tag, replace_global());
     assert G.tag == 5;
 }
 
-// The list is lent to its `index_mut` before the later argument runs, so the
-// element is stored back into the list the global held then.
-#[allow(lost_write)]
 test "a list element" {
     G = S { opt: null, tag: 1, xs: [1] };
     set_i32(&mut G.xs[0], replace_global());
     assert G.tag == 7;
-    assert G.xs[0] == 7;
+    assert G.xs[0] == 5;
 }

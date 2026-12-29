@@ -17,6 +17,7 @@ use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
 use crate::source_place;
+use crate::symbol::SymbolKind;
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
 
@@ -404,12 +405,21 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// Whether `root` is a `global`, which a closure names for itself rather
+    /// than being lent it.
+    fn is_global(&self, root: AstId) -> bool {
+        let symbol = self.sem.symbol_at(root);
+        symbol.is_some_and(|symbol| matches!(symbol.kind, SymbolKind::Global(_)))
+    }
+
     fn used(&mut self, used: &Use<'a>, span: Span) {
-        for closure in self.closures.iter_mut().rev() {
-            if closure.own.contains(&used.place.root) {
-                break;
+        if !self.is_global(used.place.root) {
+            for closure in self.closures.iter_mut().rev() {
+                if closure.own.contains(&used.place.root) {
+                    break;
+                }
+                closure.outer.push(used.clone());
             }
-            closure.outer.push(used.clone());
         }
         if used.access == Access::Write && self.guarded.contains(&used.place.root) {
             let message = format!(

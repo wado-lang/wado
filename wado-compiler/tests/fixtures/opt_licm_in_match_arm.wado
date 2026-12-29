@@ -16,18 +16,20 @@ fn probe(c: &Config) -> i32 {
 }
 
 #[inline(never)]
-fn accumulate(mode: i32, n: i32, config: &Config) -> i32 {
+fn accumulate(mode: i32, n: i32, configs: &List<Config>) -> i32 {
     let mut sum = 0;
-    match mode {
-        0 => {
-            for let mut i = 0; i < n; i += 1 {
-                builtin::black_box(probe(&config));
-                sum += config.threshold * i;
-            }
-        },
-        1 => { sum = config.scale; },
-        2 => { sum = config.threshold + 1; },
-        _ => { sum = -1; },
+    for let config of &configs {
+        match mode {
+            0 => {
+                for let mut i = 0; i < n; i += 1 {
+                    builtin::black_box(probe(&config));
+                    sum += config.threshold * i;
+                }
+            },
+            1 => { sum = config.scale; },
+            2 => { sum = config.threshold + 1; },
+            _ => { sum = -1; },
+        }
     }
     return sum;
 }
@@ -36,10 +38,10 @@ export fn run() with Stdout {
     let n = builtin::black_box(5);
     let configs: List<Config> = [Config { threshold: builtin::black_box(100), scale: 2 }];
     let mode = builtin::black_box(0);
-    println(`${accumulate(mode, n, &configs[0])}`);
-    println(`${accumulate(mode + 1, n, &configs[0])}`);
-    println(`${accumulate(mode + 2, n, &configs[0])}`);
-    println(`${accumulate(mode + 9, n, &configs[0])}`);
+    println(`${accumulate(mode, n, &configs)}`);
+    println(`${accumulate(mode + 1, n, &configs)}`);
+    println(`${accumulate(mode + 2, n, &configs)}`);
+    println(`${accumulate(mode + 9, n, &configs)}`);
 }
 
 __DATA__

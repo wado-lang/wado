@@ -1,10 +1,10 @@
-// A variant whose payload is a reference to a resource holds no resource: it
+// A variant whose payload is a `Borrow` of a resource holds no resource: it
 // copies as any value does, and the resource stays with its owner.
 
 use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http";
 
-variant Borrowed<affine T> {
-    Here(&T),
+variant Borrowed<affine T: AffineResource> {
+    Here(Borrow<T>),
     Gone,
 }
 
@@ -14,7 +14,7 @@ fn look(b: Borrowed<Fields>) -> i32 {
 
 fn twice() -> i32 with Fields {
     let fields = Fields::new();
-    let b: Borrowed<Fields> = Borrowed::Here(&fields);
+    let b: Borrowed<Fields> = Borrowed::Here(Borrow::of(&fields));
     return look(b) + look(b);
 }
 

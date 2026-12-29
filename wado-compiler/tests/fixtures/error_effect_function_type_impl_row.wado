@@ -18,11 +18,11 @@ fn go<G: Go>(g: &G) with _ {
 }
 
 trait Lent with _ {
-    fn lent(&self);
+    fn lent(self);
 }
 
-impl<effect E, F: fn() with E> Lent for &F {
-    fn lent(&self) with E {
+impl<effect E, F: fn() with E> Lent for F {
+    fn lent(self) with E {
         self();
     }
 }

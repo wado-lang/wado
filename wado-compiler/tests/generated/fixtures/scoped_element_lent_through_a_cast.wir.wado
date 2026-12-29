@@ -59,9 +59,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_0_a_cast_to_a_shared_reference" = fn();  // TypeId(15)
 
-type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference" = fn();  // TypeId(16)
+type "functype//./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element" = fn();  // TypeId(16)
 
-type "functype//./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0" = fn(i64, i64);  // TypeId(17)
+type "functype//./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0" = fn(i64);  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -177,24 +177,25 @@ read(&mut xs[0] as &i32): "), used: 27 }), "core:rt/core:rt/inspect_slot_value<i
     "wasi/task-return"(0);
 }
 
-fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference"() {
-    let $v_0: i64;
+fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element"() {
+    let n_22: i64;
     let $sroa_$lent_copy_7_value_36: i32;
     let $sroa_xs_repr_37: ref Array<i32>;
-    if @unlikely(local.tee $v_0(builtin::i64_extend_i32_s(builtin::array_set<i32>(local.tee $sroa_xs_repr_37(array.new_fixed<i32>(3)), 0, local.tee $sroa_$lent_copy_7_value_36(builtin::array_get_value<i32>($sroa_xs_repr_37, 0))); $sroa_$lent_copy_7_value_36)) != 3_i64) {
+    n_22 = builtin::i64_extend_i32_s(local.tee $sroa_$lent_copy_7_value_36(builtin::array_get_value<i32>(local.tee $sroa_xs_repr_37(array.new_fixed<i32>(3)), 0)));
+    builtin::array_set<i32>($sroa_xs_repr_37, 0, $sroa_$lent_copy_7_value_36);
+    if @unlikely(n_22 != 3_i64) {
         cold_path;
-        "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"($v_0, $v_0);
+        "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0"(n_22);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
-fn "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_through_the_reference$cold0"($v_0, $v_1) {
+fn "./scoped_element_lent_through_a_cast.wado/$test_1_a_cast_reading_the_value_of_the_lent_element$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_cast_reading_the_value_through_the_reference at ./scoped_element_lent_through_a_cast.wado:21
-condition: wide(&mut xs[0] as i64) == 3
-&mut xs[0] as i64: "), used: 182 }, "core:rt/core:rt/inspect_slot_value<i64>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-wide(&mut xs[0] as i64): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<i64>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_cast_reading_the_value_of_the_lent_element at ./scoped_element_lent_through_a_cast.wado:25
+condition: widened(&mut xs[0]) == 3
+widened(&mut xs[0]): "), used: 178 }, "core:rt/core:rt/inspect_slot_value<i64>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -648,4 +649,4 @@ fn "core:prelude/numeric.wado/i64::fmt_decimal$sroa[self.value]"(self, f) {
 }
 
 export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_0_a_cast_to_a_shared_reference" as "$test_0_a_cast_to_a_shared_reference"
-export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_through_the_reference" as "$test_1_a_cast_reading_the_value_through_the_reference"
+export fn "./scoped_element_lent_through_a_cast.wado/$cm_export__$test_1_a_cast_reading_the_value_of_the_lent_element" as "$test_1_a_cast_reading_the_value_of_the_lent_element"

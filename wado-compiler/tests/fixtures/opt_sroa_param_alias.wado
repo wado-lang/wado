@@ -1,8 +1,8 @@
 // Soundness regression for single-field-parameter SROA (`sroa_param`).
 //
 // `M` is a single-field struct, so `sroa_param` is tempted to rewrite the
-// read-only `p: &M` parameter to a by-value `i32`, turning `f(&s.m, &mut s)`
-// into a call-time SNAPSHOT of `s.m.value`. But the sibling `q: &mut S`, with
+// read-only `p: &M` parameter to a by-value `i32`, turning `f(&s.m, &mut s)`,
+// `s` being what a cell holds, into a call-time SNAPSHOT of `s.m.value`. But the sibling `q: &mut S`, with
 // `S { m: M }`, aliases the same object: the callee writes `s.m` through `q`
 // before reading `p`, so the snapshot would be stale (returns 1 not 101). The
 // old guard only rejected an *identically-typed* `&mut S` sibling; it must
@@ -30,14 +30,14 @@ fn g(a: &M, b: &mut M) -> i32 {
 }
 
 export fn run() with Stdout {
-    let mut s = S { m: M { value: 1 } };
-    let sibling = f(&s.m, &mut s);
+    let s = Shared::new(S { m: M { value: 1 } });
+    let sibling = f(&s.value.m, &mut s.value);
     if sibling != 101 {
         panic(`sibling alias: expected 101, got {sibling}`);
     }
 
-    let mut m = M { value: 5 };
-    let same = g(&m, &mut m);
+    let m = Shared::new(M { value: 5 });
+    let same = g(&m.value, &mut m.value);
     if same != 15 {
         panic(`same-type alias: expected 15, got {same}`);
     }

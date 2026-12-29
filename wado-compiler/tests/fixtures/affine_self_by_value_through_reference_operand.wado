@@ -1,6 +1,6 @@
-// A by-value `self` called on a borrow written in place would move the
-// borrowed value out through it. A trait method is refused as an inherent one
-// is.
+// A by-value `self` called on a lent name would move the lent value out. A trait
+// method is refused as an inherent one is.
+
 
 affine struct Tok {
     id: i32,
@@ -20,10 +20,14 @@ impl Eat for Tok {
     }
 }
 
+fn eaten(t: &mut Tok) -> i32 {
+    return t.eat();
+}
+
 export fn run() {
     let mut t = Tok { id: 1 };
-    let _ = (&mut t).eat();
+    let _ = eaten(&mut t);
 }
 
 __DATA__
-{"compile_error": ":25:13: analysis error: cannot move affine type `Tok` out of a reference"}
+{"compile_error": ":24:12: analysis error: cannot move affine type `Tok` out of a reference"}

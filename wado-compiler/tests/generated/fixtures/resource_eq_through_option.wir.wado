@@ -94,9 +94,9 @@ type "functype//core:prelude/array.wado/core:prelude/array.wado/write_seq_inspec
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(36)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./resource_eq_through_option.wado/Node>$./resource_eq_through_option.wado/Node$sroa[v.value]" = fn(ref null extern, i32) -> ref "core:prelude//$Cell<extern>";  // TypeId(37)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./resource_eq_through_option.wado/Node>$dae[payload]" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(37)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./resource_eq_through_option.wado/Node>$dae[payload]" = fn(ref "core:prelude/format.wado//Formatter");  // TypeId(38)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./resource_eq_through_option.wado/Node>$./resource_eq_through_option.wado/Node$sroa[v.value]" = fn(ref null extern, i32) -> ref "core:prelude//$Cell<extern>";  // TypeId(38)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(39)
 
@@ -601,17 +601,6 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./resource_eq_through_option.wado/Node>$./resource_eq_through_option.wado/Node$sroa[v.value]"(v, index) {
-    if @unlikely((ref.is_null(v) == 0) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<extern>" {
-        struct.new "core:prelude//$Cell<extern>" { value: ref.as_non_null(v) };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./resource_eq_through_option.wado/Node>$dae[payload]"(f) {
     if f.alternate {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
@@ -624,6 +613,17 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 100, 101), used: 4 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./resource_eq_through_option.wado/Node>$./resource_eq_through_option.wado/Node$sroa[v.value]"(v, index) {
+    if @unlikely((ref.is_null(v) == 0) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<extern>" {
+        struct.new "core:prelude//$Cell<extern>" { value: ref.as_non_null(v) };
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {

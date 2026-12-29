@@ -519,27 +519,25 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 
 fn "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::read_bool$sroa[return]"(self) {
     let $load_20: i32;
-    let $load_24: i32;
+    let $load_23: i32;
     let $qm_e: ref "./opt_fusion_slot_match_value.wado//Eof";
-    let $load_23: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely(local.tee $load_20(self.pos) >= local.tee $load_24(local.tee $load_23(self.input).used)) {
+    let $load_22: ref "core:prelude/list.wado//List<u8>";
+    if @unlikely(local.tee $load_20(self.pos) >= local.tee $load_23(local.tee $load_22(self.input).used)) {
         cold_path;
         $qm_e = struct.new "./opt_fusion_slot_match_value.wado//Eof" { at: $load_20 };
         cold_path;
         return 1, 0, $qm_e;
     }
-    if @unlikely($load_20 >=u $load_24) {
+    if @unlikely($load_20 >=u $load_23) {
         cold_path;
-        "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_20, $load_24);
+        "./opt_fusion_slot_match_value.wado/./opt_fusion_slot_match_value.wado/Reader::peek_byte$cold0$sroa[self.pos]"($load_20, $load_23);
         unreachable;
     }
-    $load_20 = builtin::array_get_value<u8>($load_23.repr, $load_20);
-    $load_24 = self.pos;
-    if $load_20 == 244 {
-        self.pos = $load_24 + 1;
+    if local.tee $load_23(builtin::array_get_value<u8>($load_22.repr, $load_20)) == 244 {
+        self.pos = $load_20 + 1;
         return 0, 0, ref.null none;
-    } else if $load_20 == 245 {
-        self.pos = $load_24 + 1;
+    } else if $load_23 == 245 {
+        self.pos = $load_20 + 1;
         return 0, 1, ref.null none;
     } else {
     }

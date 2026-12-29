@@ -109,16 +109,6 @@ impl Prov {
         self.params.iter().fold(0, |all, &bits| all | bits)
     }
 
-    /// Whether the objects may come from more than one parameter, of `count`.
-    fn spans_params(self, count: usize) -> bool {
-        let slots = self.slots();
-        (0..PARAM_SLOTS)
-            .filter(|slot| slots & (1 << slot) != 0)
-            .flat_map(|slot| params_of_bit(slot, count))
-            .nth(1)
-            .is_some()
-    }
-
     /// The origins of `self` that `other` lacks.
     fn without(self, other: Self) -> Self {
         let mut out = Self {
@@ -3043,22 +3033,23 @@ impl HeapFrame {
         }) || calls.may(&self.classes, &Keys::Set(Arc::clone(keys)), reach, answered)
     }
 
-    /// Whether objects `local` holds, once it also holds what `other` holds,
-    /// stay reachable after the body returns: through its result, a global,
-    /// or a parameter they did not come from.
+    /// Whether an object `local` and `other` came to share may be reached
+    /// through each after the body returns: by its result, a global or a
+    /// parameter.
     pub(super) fn outlives_sharing(&self, local: u32, other: u32) -> bool {
         let (Some(a), Some(b)) = (self.local_root(local), self.local_root(other)) else {
             return true;
         };
         let (a, b) = (self.classes.chain(a), self.classes.chain(b));
-        let mut prov = Prov::default();
-        for &c in a.iter().chain(&b) {
-            prov.join(self.classes.prov_of(c));
-        }
         let mut outside = self.classes.chain(RET);
         outside.push(self.classes.root(ELSEWHERE));
-        let escaped = |chain: &[u32]| chain.iter().any(|c| outside.contains(c));
-        !prov.is_fresh() && (escaped(&a) || escaped(&b) || prov.spans_params(self.params.len()))
+        // An object of a class that a parameter's come from may be kept there.
+        let outlives = |chain: &[u32]| {
+            chain
+                .iter()
+                .any(|&c| outside.contains(&c) || !self.classes.prov_of(c).is_fresh())
+        };
+        outlives(&a) && outlives(&b)
     }
 
     /// Whether an access at a site `at` accepts, other than one through a

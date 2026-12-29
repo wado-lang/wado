@@ -829,13 +829,13 @@ type "functype//core:prelude/async.wado/$initialize_module" = fn();  // TypeId(2
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(221)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:fs/FsError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(222)
+type "functype//core:fs/$case_ref$core:fs/PathPatternError$char$sroa[v.value]" = fn(ref "core:fs//PathPatternError", i32) -> ref "core:prelude//$Cell<char>";  // TypeId(222)
 
-type "functype//core:fs/$case_ref$core:fs/PathPatternError$char$sroa[v.value]" = fn(ref "core:fs//PathPatternError", i32) -> ref "core:prelude//$Cell<char>";  // TypeId(223)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(223)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(224)
+type "functype//core:prelude/async.wado/settled_copy$sroa[set.value]" = fn(i32, i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>") -> i32;  // TypeId(224)
 
-type "functype//core:prelude/async.wado/settled_copy$sroa[set.value]" = fn(i32, i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>") -> i32;  // TypeId(225)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:fs/FsError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(225)
 
 type "functype//core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$i32$sroa[v.valid_up_to]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(226)
 
@@ -4107,11 +4107,6 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:fs/FsError>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("FsError"), used: 7 }, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, f);
-}
-
 fn "core:fs/$case_ref$core:fs/PathPatternError$char$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -4186,6 +4181,11 @@ fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) w
     cold_path;
     "core:rt/unreachable"();
     unreachable;
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:fs/FsError>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("FsError"), used: 7 }, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::internal_append_to"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, f);
 }
 
 fn "core:prelude/string.wado/$field_ref$core:prelude/string.wado/Utf8Error$i32$sroa[v.valid_up_to]"(v, index) {

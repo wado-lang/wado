@@ -1089,6 +1089,7 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
         unreachable;
     });
     self.pos = $mv$prefix$end;
+    $mv_arg_1 = self.input;
     b141: block {
         l142: loop {
             break_if b141 $mv$prefix$stop != 92;
@@ -1102,10 +1103,9 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
             } else {
                 unreachable;
             }));
-            quote = self.pos;
-            multivalue_bind [$mv$prefix$end, $mv$prefix$stop, $mv$prefix$valid] = "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(local.tee $mv_arg_1(self.input).repr, $mv_arg_1.start, $mv_arg_1.end, quote);
+            multivalue_bind [$mv$prefix$end, $mv$prefix$stop, $mv$prefix$valid] = "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"($mv_arg_1.repr, $mv_arg_1.start, $mv_arg_1.end, local.tee quote(self.pos));
             self.pos = $mv$prefix$end;
-            if @likely(ref.is_null(local.tee $match_7("core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"(local.tee $mv_arg_1(self.input).repr, $mv_arg_1.start, $mv_arg_1.end, s, quote, $mv$prefix$end, $mv$prefix$valid)))) {
+            if @likely(ref.is_null(local.tee $match_7("core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($mv_arg_1.repr, $mv_arg_1.start, $mv_arg_1.end, s, quote, $mv$prefix$end, $mv$prefix$valid)))) {
             } else {
                 cold_path;
                 return 1, ref.null none, ref.as_non_null($match_7);

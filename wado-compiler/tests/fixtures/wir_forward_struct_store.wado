@@ -36,7 +36,7 @@ fn observed(c: &mut Counter, d: &Counter) -> i32 {
 
 #[inline(never)]
 fn peek(c: &Counter) -> i32 {
-    return builtin::black_box(&c).used;
+    return builtin::black_box(c.used);
 }
 
 // `peek` writes nothing but reads `used`.
@@ -82,7 +82,8 @@ export fn run() with Stdout {
     let mut xs: List<i32> = [1];
     fill(&mut xs);
     println(`${xs:?}`);
-    println(`${observed(&mut c, &c)}`);
+    let cell = Shared::new(Counter { used: 0 });
+    println(`${observed(&mut cell.value, &cell.value)}`);
     println(`${across_call(&mut c)}`);
     println(`${early(&mut c, builtin::black_box(true))} ${c.used}`);
     let mut o = Outer { inner: Mid { inner: 0 } };

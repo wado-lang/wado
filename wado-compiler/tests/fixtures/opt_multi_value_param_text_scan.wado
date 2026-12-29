@@ -1,0 +1,36 @@
+// A generic byte scan over `S: AsStrSlice`, instantiated at `String`, reads
+// `s.repr` no more than once: the scan takes its text as fields, so no byte read
+// loads one.
+
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn count_quotes<S: AsStrSlice>(buf: &mut String, s: S) -> i32 {
+    let n = s.len();
+    let mut i = 0;
+    while i < n {
+        if vouched s.byte_at(i) != 0x22 {
+            i += 1;
+            continue;
+        }
+        buf.push_str("[Q]");
+        return i;
+    }
+    return -1;
+}
+
+export fn run() with Stdout {
+    let mut out: String = "";
+    let src: String = builtin::black_box("ab\"c");
+    let at = count_quotes(&mut out, src);
+    println(`${at} ${out}`);
+    let none: String = builtin::black_box("abc");
+    println(`${count_quotes(&mut out, none)}`);
+}
+
+__DATA__
+{
+    "stdout": "2 [Q]\n-1\n",
+    "wir_pass": {"O2": ["nir/multi_value_param"]},
+    "wir_expect:O2": ["array_get_value<u8>($mv$s$repr"]
+}

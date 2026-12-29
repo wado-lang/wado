@@ -393,7 +393,7 @@ struct Pair<T> {
 fn values<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect>(v: &T) -> String {
     let mut out = "";
     for let f of ReflectStruct::<T>::members() {
-        out.push_str(`${f.get(v):?};`);
+        out.push_str(`${f.get(&v):?};`);
     }
     return out;
 }
@@ -631,7 +631,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Show> Show for T {
     fn show(&self) -> String {
         let mut out = `${Reflect::<T>::decl_name()}(`;
         for let f of ReflectStruct::<T>::members() {
-            out.push_str(`${f.name()}=${f.get(self).show()};`);
+            out.push_str(`${f.name()}=${f.get(&self).show()};`);
         }
         return `${out})`;
     }
@@ -704,7 +704,7 @@ the subject becomes known, and the error names the type that fails:
 fn total<T: ReflectStruct<FieldTypes = [..F]>, ..F: Weight>(v: &T) -> i32 {
     let mut n = 0;
     for let f of ReflectStruct::<T>::members() {
-        n += f.get(v).weight();
+        n += f.get(&v).weight();
     }
     return n;
 }
@@ -862,7 +862,7 @@ impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Inspect> Dump for T {
             if f.is_secret() {
                 out.push_str(`${f.name()}=*** `);
             } else {
-                out.push_str(`${f.name()}=${f.get(self):?} `);
+                out.push_str(`${f.name()}=${f.get(&self):?} `);
             }
         }
         return out;

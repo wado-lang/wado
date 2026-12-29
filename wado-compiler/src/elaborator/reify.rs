@@ -6619,7 +6619,6 @@ impl<'a> Reify<'a> {
             name: name.clone(),
             source,
             type_id,
-            through_ref: false,
         };
         let mut preamble = Vec::new();
         let captures = entries

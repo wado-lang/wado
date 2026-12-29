@@ -61,9 +61,9 @@ fn generic<affine T>(value: T) -> Option<T> {
     return Some(value);
 }
 
-fn lent(n: &mut Conn) {
+fn bound_whole(n: Pool) {
     let _m = n;
-    n.id = 1;
+    take(move n.conn);
 }
 
 fn spread_into_tuple(g: [Conn, i32]) {
@@ -94,7 +94,7 @@ __DATA__
         ":49:25: analysis error: `e` holds an affine value",
         ":55:18: analysis error: `conns` holds an affine value",
         ":61:17: analysis error: `value` holds an affine value",
-        ":65:13: analysis error: `n` holds an affine value",
+        ":65:14: analysis error: `n` holds an affine value",
         ":70:20: analysis error: `g` holds an affine value",
         ":74:22: analysis error: `h` holds an affine value",
         ":78:37: analysis error: `j` holds an affine value"

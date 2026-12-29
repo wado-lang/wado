@@ -72,9 +72,8 @@ enum MoveError {
     DropSelfMove { type_name: String },
     /// `..base` over a type that implements `Drop`.
     DropSpread { type_name: String },
-    /// A value read after a local it refers into moved, dropped, went to a
-    /// `&mut` use other than through the value, or took an assignment that
-    /// replaced what the value names.
+    /// A value read after a local it refers into moved, dropped, or took an
+    /// assignment that replaced what the value names.
     DanglingReference {
         holder: String,
         owner: String,
@@ -207,10 +206,6 @@ impl From<AffineMoveError> for Diagnostic {
                     ),
                     Gone::IterationEnded => format!(
                         "{holder} refers into {owner}, which dropped as its iteration ended"
-                    ),
-                    Gone::Disturbed(at) => format!(
-                        "{holder} refers into {owner}, which a `&mut` use at {}:{} may have moved out of",
-                        at.line, at.column,
                     ),
                     Gone::Replaced(at) => format!(
                         "{holder} refers into {owner}, which the assignment at {}:{} replaced",
@@ -464,9 +459,6 @@ enum Gone {
     StatementEnded,
     /// A temporary a loop's head borrowed, whose iteration ended.
     IterationEnded,
-    /// A `&mut` use of the local, not through the value, which may have moved
-    /// a part of it out.
-    Disturbed(Span),
     /// An assignment to a place holding the object, which dropped it.
     Replaced(Span),
 }
