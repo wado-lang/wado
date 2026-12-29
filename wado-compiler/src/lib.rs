@@ -31,6 +31,7 @@ pub mod component_model;
 pub mod const_eval;
 pub mod constant_arithmetic;
 pub mod coverage;
+mod custom_section;
 mod cut_memo;
 pub mod defs;
 pub(crate) mod demanded_imports;
@@ -889,13 +890,7 @@ pub async fn compile_package<H: CompilerHost>(
     package: PackageSources,
     options: CompilerOptions,
 ) -> Result<CompileResult, CompileFailure> {
-    let source = package.entry_source();
-    let name = package.entry_name();
-    let options = CompilerOptions {
-        package: Some(PackageCompile::Judged(package)),
-        ..options
-    };
-    compile_with_options(&source, host, Some(&name), options).await
+    compile_members(host, package, PackageCompile::Judged, options).await
 }
 
 /// Compile the members of `package` into one component that exports the tests
@@ -907,10 +902,19 @@ pub async fn compile_tests<H: CompilerHost>(
     package: PackageSources,
     options: CompilerOptions,
 ) -> Result<CompileResult, CompileFailure> {
+    compile_members(host, package, PackageCompile::Tests, options).await
+}
+
+async fn compile_members<H: CompilerHost>(
+    host: &H,
+    package: PackageSources,
+    purpose: fn(PackageSources) -> PackageCompile,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
     let source = package.entry_source();
     let name = package.entry_name();
     let options = CompilerOptions {
-        package: Some(PackageCompile::Tests(package)),
+        package: Some(purpose(package)),
         ..options
     };
     compile_with_options(&source, host, Some(&name), options).await

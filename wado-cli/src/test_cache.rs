@@ -20,7 +20,7 @@ use crate::knobs::RuntimeKnobs;
 pub(crate) enum Uncached {
     /// Something its compile read was not recorded.
     Untracked,
-    /// It imports an effect whose answers can change between runs.
+    /// A test of it may call an import whose answers can change between runs.
     Imports(String),
     /// A test failed, or a `#[TODO]` one passed.
     Failed,

@@ -10,6 +10,8 @@
 //! records, where a `0` `has_name` marks an unnamed test and leaves `name_len`
 //! zero.
 
+use crate::custom_section;
+
 /// Name of the custom section embedded in test-world components.
 pub const SECTION_NAME: &str = "org.wado-lang.test-names";
 
@@ -71,14 +73,7 @@ pub fn decode(data: &[u8]) -> Option<Vec<TestEntry>> {
 /// the section (test-world components) should treat `None` as "no name
 /// information available" for whichever tests they were looking up.
 pub fn read_from_component(component_bytes: &[u8]) -> Option<Vec<TestEntry>> {
-    for payload in wasmparser::Parser::new(0).parse_all(component_bytes) {
-        if let Ok(wasmparser::Payload::CustomSection(reader)) = payload
-            && reader.name() == SECTION_NAME
-        {
-            return decode(reader.data());
-        }
-    }
-    None
+    decode(custom_section::find(component_bytes, SECTION_NAME)?)
 }
 
 fn push_len(out: &mut Vec<u8>, len: usize) {
