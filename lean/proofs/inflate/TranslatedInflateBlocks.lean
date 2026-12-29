@@ -409,9 +409,7 @@ def Cont (st : St) (Q : Nat) (mem : Mem) : OB → Bool → Dec Unit → Prop
 /-- The tables read no cell. -/
 theorem Cont.recells {st : St} {Q : Nat} {mem : Mem} {blk : OB} {lb : Bool} {k : Dec Unit} (c : Array Int)
     (h : Cont st Q mem blk lb k) : Cont st Q { mem with cells := c } blk lb k := by
-  cases blk with
-  | Coded => exact h
-  | _ => exact h
+  cases blk <;> exact h
 
 /-- Where a stop on short input leaves the stream: its state `st` holds the
 bits from `pos`, the output is `out`, and on the input followed by any more,
@@ -422,6 +420,7 @@ def Stop (data : ByteArray) (a w : Nat) (s0 : Zlib.State) (Q : Nat) (st : St) (b
   ∃ pos b k, st = seekIn st data a pos b ∧ FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
     Cont st Q mem blk lb k ∧ ∀ more, Zlib.Resume.rest ⟨data ++ more, w⟩ s0 = k ⟨data ++ more, w⟩ ⟨pos, out⟩
 
+/-- A stop reads no cell. -/
 theorem Stop.recells {data : ByteArray} {a w Q : Nat} {s0 : Zlib.State} {st : St} {blk : OB} {lb : Bool}
     {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w s0 Q st blk lb out mem) :
     Stop data a w s0 Q st blk lb out { mem with cells := c } :=
