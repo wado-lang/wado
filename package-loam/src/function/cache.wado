@@ -1,0 +1,394 @@
+//! The keys and the values a cache holds of an attention, and the codes a
+//! quantized one holds them as.
+
+use { Poly, owe_equal } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Heads, fits_cache, length_after, written } from "./heads.wado";
+use { quantized, saturated, single } from "./quantization.wado";
+
+/// What one code of a quantized cache is stored as.
+internal enum CodeForm {
+    /// An int8.
+    Byte,
+    /// An int4, "packed two per byte into a uint8 cache", where "logical element
+    /// 2*i occupies the low-order bits of byte i".
+    Nibble,
+    /// The same, but 8 above the int4, as onnxruntime's CPU stores a
+    /// `GroupQueryAttention`'s.
+    RaisedNibble,
+}
+
+/// What a node says of the quantization of its keys' or its values' cache.
+internal struct CacheScales {
+    /// The operand of the scales: one, or one for each element of each head.
+    internal index: i32,
+    internal by_channel: bool,
+    internal form: CodeForm,
+}
+
+impl CacheScales {
+    /// What the attribute `${name}_quant_type` and operand `index` say. The first
+    /// is "non-'NONE' exactly when" the cache "has a quantized element type, and
+    /// then" the second "is required".
+    internal fn asked(
+        decomposed: &mut Decomposed,
+        name: String,
+        index: i32,
+        form: CodeForm,
+    ) -> Result<Option<CacheScales>, String> {
+        let site = decomposed.node.site();
+        let granularity = decomposed.string_attr(`${name}_quant_type`)?;
+        let quantizes = match granularity {
+            "NONE" => false,
+            "PER_TENSOR" | "PER_CHANNEL" => true,
+            other => {
+                return Result::Err(`${site}: ${name}_quant_type ${other} is not NONE, PER_TENSOR or PER_CHANNEL`);
+            },
+        };
+        if quantizes != decomposed.node.has_operand(index) {
+            return Result::Err(`${site}: ${name}_quant_type and ${name}_scale do not go together`);
+        }
+        if !quantizes {
+            return Result::Ok(null);
+        }
+        return Result::Ok(Option::Some(CacheScales { index, by_channel: granularity == "PER_CHANNEL", form }));
+    }
+
+    /// The codes of the rows of `heads` by these.
+    fn codes(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, heads: &Heads) -> Result<CacheCodes, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        let { index, by_channel, form } = *self;
+        if form != CodeForm::Byte && heads.width % 2 != 0 {
+            return Result::Err(`${site}: heads of ${heads.width} elements do not fill the bytes of an int4 cache`);
+        }
+        if !by_channel {
+            return Result::Ok(CacheCodes { form, step: single(decomposed, body, index)? });
+        }
+        let rank = decomposed.extents_of(index)?.len();
+        if rank == 1 {
+            // As onnxruntime reads a `GroupQueryAttention`'s, where its
+            // documentation asks for the shape below.
+            decomposed.extent_is([index, 0], &Poly::constant(heads.count * heads.width))?;
+        } else {
+            // "(kv_num_heads, 1, head_size)", or what is "broadcastable to
+            // present_key shape".
+            decomposed.ranked(index, i32::max(rank, 3))?;
+            for let axis of 0..<rank {
+                let needed = match rank - 1 - axis {
+                    0 => heads.width,
+                    2 => heads.count,
+                    _ => 1,
+                };
+                decomposed.extent_is([index, axis], &Poly::constant(needed))?;
+            }
+        }
+        let step = body.shaped(&node.inputs[index], [body.ints([heads.count, 1, heads.width])]);
+        return Result::Ok(CacheCodes { form, step });
+    }
+}
+
+/// The codes of a quantized row, each element a multiple of its scale, "with no
+/// zero point", rounded to the nearest even and saturated.
+struct CacheCodes {
+    form: CodeForm,
+    /// The scales, broadcast against `[heads, length, head_size]`.
+    step: String,
+}
+
+impl CacheCodes {
+    /// `heads` as the cache holds them.
+    fn stored(&self, body: &mut FunctionBody, heads: &Heads) -> Heads {
+        let steps = body.binary(_::Div, &body.cast(heads.tensor), &self.step);
+        if self.form == CodeForm::Byte {
+            return Heads { ..*heads, tensor: quantized(body, &steps, null, ElementKind::I8) };
+        }
+        let code = body.cast_to(saturated(body, &steps, null, [-8, 7]), ElementKind::I64);
+        let sixteen = body.whole(16);
+        let bits = if self.form == CodeForm::RaisedNibble {
+            body.binary(_::Add, &code, &body.whole(8));
+        } else {
+            body.wrapped(&code, &sixteen);
+        };
+        let width = heads.width / 2;
+        let pairs = body.row_split(&bits, [
+            body.ints([width]),
+            body.ints([2]),
+        ]);
+        let mut of_pair = |which: i64| body.node(_::Gather, [pairs, body.whole(which)], [int_holder("axis", -1)]);
+        let [low, high] = [
+            of_pair(0),
+            of_pair(1),
+        ];
+        let byte = body.binary(_::Add, &low, &body.binary(_::Mul, &high, &sixteen));
+        return Heads { ..*heads, tensor: body.cast_to(byte, ElementKind::U8), width };
+    }
+
+    /// What the rows `held` of a cache of these stand for, in f32.
+    fn reals(&self, body: &mut FunctionBody, held: &String) -> String {
+        if self.form == CodeForm::Byte {
+            return body.binary(_::Mul, &body.cast(*held), &self.step);
+        }
+        let byte = body.cast_to(*held, ElementKind::I64);
+        let sixteen = body.whole(16);
+        let last = body.ints([-1]);
+        let low = body.binary(_::Unsqueeze, &body.binary(_::Mod, &byte, &sixteen), &last);
+        let high = body.binary(_::Unsqueeze, &body.binary(_::Div, &byte, &sixteen), &last);
+        let pairs = body.node(_::Concat, [low, high], [int_holder("axis", -1)]);
+        let bits = body.shaped(&pairs, [body.extents(held, 0, Option::Some(-1)), last]);
+        let eight = body.whole(8);
+        let raised = if self.form == CodeForm::RaisedNibble {
+            bits;
+        } else {
+            body.binary(_::Mod, &body.binary(_::Add, &bits, &eight), &sixteen);
+        };
+        return body.binary(_::Mul, &body.cast(body.binary(_::Sub, &raised, &eight)), &self.step);
+    }
+}
+
+/// The rows a cache takes, as it holds them: as they are, or quantized.
+internal struct CacheRows {
+    codes: Option<CacheCodes>,
+    internal heads: Heads,
+}
+
+impl CacheRows {
+    /// The rows of `heads` for the cache operand `index` is, quantized by `scales`
+    /// where it is.
+    internal fn of(
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        heads: &Heads,
+        scales: &Option<CacheScales>,
+    ) -> Result<CacheRows, String> {
+        // Without a past, the present takes the element of the query.
+        let element = decomposed.element_of(if decomposed.node.has_operand(index) { index } else { 0 })?;
+        let is_right = match scales {
+            Some(s) => element == if s.form == CodeForm::Byte { ElementKind::I8 } else { ElementKind::U8 },
+            null => element.is_float(),
+        };
+        if !is_right {
+            return Result::Err(
+                `${decomposed.node.site()}: a cache of ${element} and its quantization do not go together`,
+            );
+        }
+        let Some(scales) = scales else {
+            return Result::Ok(CacheRows { codes: null, heads: *heads });
+        };
+        let codes = scales.codes(decomposed, body, heads)?;
+        return Result::Ok(CacheRows {
+            heads: codes.stored(body, heads),
+            codes: Option::Some(codes),
+        });
+    }
+
+    /// What the rows `held` of the cache stand for, in f32.
+    internal fn reals(&self, body: &mut FunctionBody, held: &String) -> String {
+        return match &self.codes {
+            Some(codes) => codes.reals(body, held),
+            null => body.cast(*held),
+        };
+    }
+}
+
+/// Where a cache's operator states its length.
+internal struct CacheLength {
+    /// The operand of `total_sequence_length`.
+    internal total: i32,
+    /// Whether that "is only an upper bound" of what an entry holds, and so does
+    /// not say whether the past is a buffer's or grows.
+    internal is_bound: bool = false,
+}
+
+/// Whether a past of `held` keys is a buffer that the `sequence` new ones are
+/// written in, by the `total` keys that `total_sequence_length` counts, and not
+/// one that grows by them. `null` where the build cannot tell.
+internal fn is_buffer(held: &Poly, sequence: &Poly, total: &Poly) -> Option<bool> {
+    let room = held.try_sub(total)?;
+    // The keys before the sequence, where the total counts both.
+    if room.try_add(sequence)?.as_constant() == Option::Some(0) {
+        return Option::Some(false);
+    }
+    if room.is_nonnegative() {
+        return Option::Some(true);
+    }
+    return if room.is_negative() { Option::Some(false) } else { null };
+}
+
+/// The keys or the values of a cache after this run's.
+internal struct MainCache {
+    /// As the operator returns it.
+    internal present: String,
+    /// As the queries read it, in f32.
+    internal rows: String,
+}
+
+impl MainCache {
+    /// Operand `index` with `new` written from `first` on, and `rows` up to
+    /// `total_sequence_length`.
+    internal fn of(
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        new: &CacheRows,
+        first: &String,
+        length: &CacheLength,
+    ) -> Result<MainCache, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        let { total: at, is_bound } = *length;
+        let has_past = node.has_operand(index);
+        let heads = &new.heads;
+        // It is an int32, and every length fits one.
+        let stated = decomposed.polys_of(at)?[0];
+        let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
+        let sequence = decomposed.extent_of(0, 1)?.poly();
+        let mut into_buffer = false;
+        let mut joined = sequence;
+        if has_past {
+            fits_cache(decomposed, index, heads)?;
+            let held = decomposed.extent_of(index, 2)?.poly();
+            // Where the build cannot tell, the past grows, which the run checks
+            // unless the total is a bound alone.
+            into_buffer = match is_buffer(&held, &sequence, &total) {
+                Some(is) => is,
+                null && !is_bound => false,
+                null => {
+                    return Result::Err(
+                        `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
+                    );
+                },
+            };
+            joined = length_after(decomposed, &held)?;
+        }
+        if !into_buffer && !is_bound {
+            let condition = "total_sequence_length must be the past and the sequence";
+            owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
+        }
+        let present = if has_past {
+            let past = node.inputs[index];
+            let cache = if into_buffer { past } else { appended(body, &past, heads) };
+            written(body, &cache, heads, first);
+        } else {
+            body.binary(_::CastLike, &heads.tensor, &node.inputs[0]);
+        };
+        let mut rows = new.reals(body, &present);
+        if into_buffer || is_bound {
+            let until = body.shaped(&body.cast_to(node.inputs[at], ElementKind::I64), [body.ints([1])]);
+            rows = body.node(_::Slice, [
+                rows,
+                body.ints([0]),
+                until,
+                body.ints([2]),
+            ], []);
+        }
+        return Result::Ok(MainCache { present, rows });
+    }
+}
+
+/// The rows of `heads` after those of `past`, in its element.
+fn appended(body: &mut FunctionBody, past: &String, heads: &Heads) -> String {
+    let rows = body.binary(_::CastLike, &heads.tensor, past);
+    return body.node(_::Concat, [*past, rows], [int_holder("axis", 2)]);
+}
+
+/// A cache of the last tokens of each batch entry alone. "After a step, rows [0,
+/// L) of present_key and present_value hold the L most recent positions in
+/// increasing position order".
+internal struct WindowedCache {
+    /// The position of the token of each row the queries read, `[batch, rows]`:
+    /// those of the past, and then the new ones. A row of the past that holds no
+    /// token has the one after the entry's last.
+    internal places: String,
+    /// Which of those rows each row of the present is, `[batch, capacity]`. "Rows
+    /// [L, C) are unspecified."
+    kept: String,
+}
+
+impl WindowedCache {
+    /// The cache operand `index` is, which keeps the `window` last tokens at
+    /// least, once the rows of `heads` are written from `first` on, up to `until`,
+    /// each `[batch, 1]`.
+    internal fn of(
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        heads: &Heads,
+        window: i64,
+        first: &String,
+        until: &String,
+    ) -> Result<WindowedCache, String> {
+        let capacity = decomposed.known_extent(index, 2)?;
+        if capacity < window {
+            let site = decomposed.node.site();
+            return Result::Err(`${site}: a windowed cache of ${capacity} rows does not hold a window of ${window}`);
+        }
+        let before = resident(body, first, capacity, window);
+        let after = resident(body, until, capacity, window);
+        let row = body.counted_to(0, &body.ints([capacity]));
+        let start = body.binary(_::Sub, first, &before);
+        let past = body.node(_::Where, [
+            body.binary(_::Less, &row, &before),
+            body.binary(_::Add, &start, &row),
+            *until,
+        ], []);
+        let sequence = body.extents(&heads.tensor, 2, Option::Some(3));
+        let new = body.binary(_::Add, first, &body.counted_to(0, &sequence));
+        let places = body.node(_::Concat, [past, new], [int_holder("axis", 1)]);
+
+        let place = body.binary(_::Add, &body.binary(_::Sub, until, &after), &row);
+        let source = body.node(_::Where, [
+            body.binary(_::Less, &place, first),
+            body.binary(_::Sub, &place, &start),
+            body.binary(_::Add, &body.binary(_::Sub, &place, first), &body.whole(capacity)),
+        ], []);
+        let kept = body.held_within(&source, &body.extent(&places, 1));
+        return Result::Ok(WindowedCache { places, kept });
+    }
+
+    /// Operand `index` after `new`.
+    internal fn after(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        index: i32,
+        new: &CacheRows,
+    ) -> Result<MainCache, String> {
+        fits_cache(decomposed, index, &new.heads)?;
+        let every = appended(body, &decomposed.node.inputs[index], &new.heads);
+        let present = body.gathered_at(
+            &every,
+            [
+                body.positions_along(&every, 0, 3),
+                body.positions_along(&every, 1, 3),
+                body.binary(_::Unsqueeze, &self.kept, &body.ints([1])),
+            ],
+            [],
+        );
+        return Result::Ok(MainCache { present, rows: new.reals(body, &every) });
+    }
+}
+
+/// How many of an entry's `tokens` a cache of `capacity` rows holds, of which its
+/// window reads the last `window`: "G = C - W + 1", and "L(T) = T if T <= C", "L(T)
+/// = T - G * ceil((T - C) / G) otherwise".
+fn resident(body: &mut FunctionBody, tokens: &String, capacity: i64, window: i64) -> String {
+    let stride = body.whole(capacity - window + 1);
+    let over = body.binary(_::Max, &body.binary(_::Sub, tokens, &body.whole(capacity)), &body.whole(0));
+    // What rounds the quotient up is `G - 1`.
+    let steps = body.binary(_::Div, &body.binary(_::Add, &over, &body.whole(capacity - window)), &stride);
+    return body.binary(_::Sub, tokens, &body.binary(_::Mul, &stride, &steps));
+}
+
+/// The row from which the first `valid` of `sequence` new rows of a batch entry
+/// fill its cache up to row `until`, and the row of each of the `sequence`: "the
+/// new rows in 'key' are written at rows [seqlens_k + 1 - sequence_length,
+/// seqlens_k + 1) of each batch entry", and a first prompt's "from row 0".
+internal fn new_rows(body: &mut FunctionBody, until: &String, valid: &String, sequence: &String) -> [String, String] {
+    let zero = body.whole(0);
+    let before = body.binary(_::Sub, until, valid);
+    let first = body.node(_::Where, [body.binary(_::Less, &before, &zero), zero, before], []);
+    return [first, body.binary(_::Add, &first, &body.counted_to(0, sequence))];
+}

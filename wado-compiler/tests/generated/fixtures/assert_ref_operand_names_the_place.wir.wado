@@ -128,11 +128,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::ope
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", bool, ref "core:prelude/string.wado//String", i32) -> i32;  // TypeId(52)
 
-type "functype//core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(53)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(53)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(54)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(54)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(55)
+type "functype//core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(55)
 
 type "functype//core:prelude/format.wado/&./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.a]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(56)
 
@@ -680,6 +680,26 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
     return self;
 }
 
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
+    let i: i32;
+    i = 0;
+    b64: block {
+        l65: loop {
+            break_if b64 i >= n;
+            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
+            i = i + 1;
+            continue l65;
+        };
+    };
+}
+
+fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
+    let x: i64;
+    let is_negative: bool;
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
+    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
+}
+
 fn "core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.a]"(self, f) {
     let $sroa_field_field_name_66: ref "core:prelude/string.wado//String";
     if f.alternate {
@@ -693,26 +713,6 @@ fn "core:prelude/traits.wado/./assert_ref_operand_names_the_place.wado/P^core:pr
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"("./assert_ref_operand_names_the_place.wado/$field_ref$./assert_ref_operand_names_the_place.wado/P$i32$sroa[v.a]"(self, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
-}
-
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
-    let i: i32;
-    i = 0;
-    b65: block {
-        l66: loop {
-            break_if b65 i >= n;
-            "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c);
-            i = i + 1;
-            continue l66;
-        };
-    };
-}
-
-fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
-    let x: i64;
-    let is_negative: bool;
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, self < 0, struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, local.tee self("core:prelude/numeric.wado/count_digits_u64"(local.tee x(select i64(x < 0_i64, 0_i64 - local.tee x(builtin::i64_extend_i32_s(self)), x)))));
-    "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
 fn "core:prelude/format.wado/&./assert_ref_operand_names_the_place.wado/P^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.a]"(self, f) {

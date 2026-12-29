@@ -51,9 +51,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./opt_licm_mut_ref_array_field_clobber.wado/bump" = fn(ref Array<i32>);  // TypeId(13)
 
-type "functype//./opt_licm_mut_ref_array_field_clobber.wado/$template_segment$./opt_licm_mut_ref_array_field_clobber.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
+type "functype//./opt_licm_mut_ref_array_field_clobber.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./opt_licm_mut_ref_array_field_clobber.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./opt_licm_mut_ref_array_field_clobber.wado/$template_segment$./opt_licm_mut_ref_array_field_clobber.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype//./opt_licm_mut_ref_array_field_clobber.wado/run$cold1" = fn(ref Array<i32>, i32, i32);  // TypeId(16)
 
@@ -160,6 +160,18 @@ fn "./opt_licm_mut_ref_array_field_clobber.wado/bump"(p) {
     builtin::array_set<i32>(p, 0, builtin::array_get_value<i32>(p, 0) + 1);
 }
 
+fn "./opt_licm_mut_ref_array_field_clobber.wado/$cm_export__run"() {
+    let a: ref Array<i32>;
+    let $v_0: i32;
+    "./opt_licm_mut_ref_array_field_clobber.wado/./opt_licm_mut_ref_array_field_clobber.wado/Buf::go$sroa[&mut(self.arr)]"(local.tee a(builtin::array_new<i32>(1)));
+    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>(a, 0)) != 5) {
+        cold_path;
+        "./opt_licm_mut_ref_array_field_clobber.wado/run$cold1"(a, 7, $v_0);
+        unreachable;
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./opt_licm_mut_ref_array_field_clobber.wado/$template_segment$./opt_licm_mut_ref_array_field_clobber.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
         $mv$v$s0;
@@ -172,18 +184,6 @@ fn "./opt_licm_mut_ref_array_field_clobber.wado/$template_segment$./opt_licm_mut
     } else {
         unreachable;
     });
-}
-
-fn "./opt_licm_mut_ref_array_field_clobber.wado/$cm_export__run"() {
-    let a: ref Array<i32>;
-    let $v_0: i32;
-    "./opt_licm_mut_ref_array_field_clobber.wado/./opt_licm_mut_ref_array_field_clobber.wado/Buf::go$sroa[&mut(self.arr)]"(local.tee a(builtin::array_new<i32>(1)));
-    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>(a, 0)) != 5) {
-        cold_path;
-        "./opt_licm_mut_ref_array_field_clobber.wado/run$cold1"(a, 7, $v_0);
-        unreachable;
-    }
-    "wasi/task-return"(0);
 }
 
 fn "./opt_licm_mut_ref_array_field_clobber.wado/run$cold1"($mv$b$arr, $mv$b$tag, $v_0) {

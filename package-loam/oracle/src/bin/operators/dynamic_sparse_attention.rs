@@ -137,7 +137,7 @@ impl Dynamic<'_> {
                 let scale = scales.as_ref().map(|s| &s.data[g * self.width..]);
                 if let Some(scale) = scale {
                     for row in &mut kept[first[b]..first[b] + self.steps] {
-                        quantize(row, scale);
+                        quantize(row, scale, 128.0);
                     }
                 }
                 seen[b][g].clone_from(kept);

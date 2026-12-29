@@ -112,7 +112,7 @@ enum Slot {
 const _: () = assert!(size_of::<ExprNode>() <= 128);
 
 /// An expression node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ExprNode {
     pub kind: ExprKind,
     pub type_id: TypeId,
@@ -120,35 +120,35 @@ pub struct ExprNode {
 }
 
 /// A statement node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StmtNode {
     pub kind: StmtKind,
     pub span: Span,
 }
 
 /// A block node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BlockNode {
     pub stmts: Vec<StmtId>,
     pub span: Span,
 }
 
 /// A pattern node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PatNode {
     pub kind: PatKind,
     pub span: Span,
 }
 
 /// A call argument with its parameter mutability flag.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaCallArg {
     pub expr: Operand,
     pub is_mut: bool,
 }
 
 /// A struct-literal field.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructField {
     pub name: String,
     pub value: Operand,
@@ -156,7 +156,7 @@ pub struct ArenaStructField {
 }
 
 /// A match arm.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArmData {
     pub pattern: PatId,
     pub guard: Option<Operand>,
@@ -165,7 +165,7 @@ pub struct ArmData {
 }
 
 /// A struct destructuring field.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructPatternField {
     pub field_name: String,
     pub field_index: u32,
@@ -278,7 +278,7 @@ impl PackedData {
 }
 
 /// Expression kinds: leaf data is stored inline, children by id.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExprKind {
     /// Tombstone for an orphaned node: `become_expr` and the various
     /// move-out rewrites leave the vacated `ExprId` slot here. A `Dead` node
@@ -357,7 +357,6 @@ pub enum ExprKind {
     },
     StructLiteral {
         struct_type: TypeId,
-        struct_name: String,
         fields: Vec<ArenaStructField>,
     },
     TupleLiteral {
@@ -535,7 +534,7 @@ impl CallArgs<ArenaCallArg> {
 }
 
 /// Statement kinds.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StmtKind {
     Let {
         name: String,
@@ -604,7 +603,7 @@ impl StmtKind {
 
 /// Pattern kinds. Leaf payloads (`NirLiteralPattern`, range bounds) are
 /// stored inline; nested patterns and the `ConstantValue` expression are ids.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PatKind {
     Wildcard,
     Binding {
@@ -1485,11 +1484,9 @@ pub trait SubtreeCopy {
             },
             ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields: fields
                     .into_iter()
                     .map(|f| ArenaStructField {

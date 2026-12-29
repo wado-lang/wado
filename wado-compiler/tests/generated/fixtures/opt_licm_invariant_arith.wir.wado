@@ -49,9 +49,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./opt_licm_invariant_arith.wado/count_below_span" = fn(i32, i32) -> i32;  // TypeId(12)
 
-type "functype//./opt_licm_invariant_arith.wado/$template_segment$./opt_licm_invariant_arith.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
+type "functype//./opt_licm_invariant_arith.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//./opt_licm_invariant_arith.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./opt_licm_invariant_arith.wado/$template_segment$./opt_licm_invariant_arith.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(14)
 
 type "functype//./opt_licm_invariant_arith.wado/run$cold0" = fn(i32, i32);  // TypeId(15)
 
@@ -171,6 +171,48 @@ fn "./opt_licm_invariant_arith.wado/count_below_span"(lo, hi) {
     return sum;
 }
 
+fn "./opt_licm_invariant_arith.wado/$cm_export__run"() {
+    let i_8: i32;
+    let sum_9: i32;
+    let lo_0: i32;
+    let $licm_arith_14: i32;
+    lo_0 = black_box(0);
+    i_8 = 0;
+    sum_9 = 0;
+    $licm_arith_14 = 5 - lo_0;
+    b2: block {
+        l3: loop {
+            break_if b2 i_8 >= $licm_arith_14;
+            sum_9 = sum_9 + i_8;
+            i_8 = i_8 + 1;
+            continue l3;
+        };
+    };
+    if @unlikely(sum_9 != 10) {
+        cold_path;
+        "./opt_licm_invariant_arith.wado/run$cold1"(lo_0, sum_9);
+        unreachable;
+    }
+    lo_0 = black_box(4);
+    i_8 = 0;
+    sum_9 = 0;
+    $licm_arith_14 = 7 - lo_0;
+    b5: block {
+        l6: loop {
+            break_if b5 i_8 >= $licm_arith_14;
+            sum_9 = sum_9 + i_8;
+            i_8 = i_8 + 1;
+            continue l6;
+        };
+    };
+    if @unlikely(sum_9 != 3) {
+        cold_path;
+        "./opt_licm_invariant_arith.wado/run$cold0"(lo_0, sum_9);
+        unreachable;
+    }
+    "wasi/task-return"(0);
+}
+
 fn "./opt_licm_invariant_arith.wado/$template_segment$./opt_licm_invariant_arith.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
         $mv$v$s0;
@@ -183,48 +225,6 @@ fn "./opt_licm_invariant_arith.wado/$template_segment$./opt_licm_invariant_arith
     } else {
         unreachable;
     });
-}
-
-fn "./opt_licm_invariant_arith.wado/$cm_export__run"() {
-    let i_8: i32;
-    let sum_9: i32;
-    let lo_0: i32;
-    let $licm_arith_14: i32;
-    lo_0 = black_box(0);
-    i_8 = 0;
-    sum_9 = 0;
-    $licm_arith_14 = 5 - lo_0;
-    b6: block {
-        l7: loop {
-            break_if b6 i_8 >= $licm_arith_14;
-            sum_9 = sum_9 + i_8;
-            i_8 = i_8 + 1;
-            continue l7;
-        };
-    };
-    if @unlikely(sum_9 != 10) {
-        cold_path;
-        "./opt_licm_invariant_arith.wado/run$cold1"(lo_0, sum_9);
-        unreachable;
-    }
-    lo_0 = black_box(4);
-    i_8 = 0;
-    sum_9 = 0;
-    $licm_arith_14 = 7 - lo_0;
-    b9: block {
-        l10: loop {
-            break_if b9 i_8 >= $licm_arith_14;
-            sum_9 = sum_9 + i_8;
-            i_8 = i_8 + 1;
-            continue l10;
-        };
-    };
-    if @unlikely(sum_9 != 3) {
-        cold_path;
-        "./opt_licm_invariant_arith.wado/run$cold0"(lo_0, sum_9);
-        unreachable;
-    }
-    "wasi/task-return"(0);
 }
 
 fn "./opt_licm_invariant_arith.wado/run$cold0"(lo4, $v_5) {

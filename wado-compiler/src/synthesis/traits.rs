@@ -540,9 +540,8 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
         .collect()
 }
 
-/// Synthesize one struct's `decl_name()` and `members()` methods, register
-/// its `FieldTypes` / `Members` associated tuple types, and emit the
-/// per-field-type `$field_get$S$F` bridge helpers.
+/// Synthesize one struct's `decl_name()` and `members()` methods, and register
+/// its `FieldTypes` / `Members` associated tuple types.
 fn generate_struct_reflect_methods(
     type_table: &RefCell<TypeTable>,
     env: &ReflectSynthEnv,
@@ -561,10 +560,6 @@ fn generate_struct_reflect_methods(
     } = target;
     let span = *span;
     let is_generic = !type_params.is_empty();
-    let field_infos: Vec<FieldInfo> = fields
-        .iter()
-        .map(|f| (f.name.clone(), f.type_id, f.index))
-        .collect();
 
     let root_fns = env.root.methods(
         type_table,
@@ -579,7 +574,6 @@ fn generate_struct_reflect_methods(
 
     let (
         struct_type,
-        ref_struct_type,
         member_types,
         members_tuple_type,
         fields_tuple_type,
@@ -594,7 +588,6 @@ fn generate_struct_reflect_methods(
         } else {
             tt.make_struct(*def)
         };
-        let ref_struct_type = tt.make_ref(struct_type);
         let fields_tuple_type = tt.make_tuple(fields.iter().map(|f| f.type_id).collect());
         let slot_types: Vec<TypeId> = fields.iter().map(|f| tt.make_option(f.type_id)).collect();
         let slots_tuple_type = tt.make_tuple(slot_types.clone());
@@ -603,14 +596,9 @@ fn generate_struct_reflect_methods(
             .map(|f| tt.make_generic_instance(env.member_struct_def, vec![struct_type, f.type_id]))
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        if is_generic {
-            tt.record_reflected_generic(
-                def.decl().expect("a generic struct names its declaration"),
-            );
-        }
+        tt.record_reflected(*def);
         (
             struct_type,
-            ref_struct_type,
             member_types,
             members_tuple_type,
             fields_tuple_type,
@@ -663,20 +651,6 @@ fn generate_struct_reflect_methods(
     functions.extend([members_fn, from_fields_fn, default_slot_fn, empty_slots_fn]);
     for f in &mut functions {
         f.impl_type_params.clone_from(type_params);
-    }
-    // A generic struct's or open shape's bridges are keyed by concrete field
-    // types, so `synthesize_monomorphized_reflect_bridges` mints them per
-    // instantiation.
-    let open_shape =
-        matches!(def, StructDef::Anon(shape) if type_table.borrow().anon_shape_is_open(*shape));
-    if !is_generic && !open_shape {
-        functions.extend(generate_field_bridge_helpers(
-            type_table,
-            &field_infos,
-            struct_type,
-            ref_struct_type,
-            span,
-        ));
     }
     functions
 }
@@ -1293,13 +1267,6 @@ pub(super) struct ReadBridgeMember {
 /// Mint one index-dispatched read helper per distinct value type:
 /// `$…$S$V(v: &S, index: i32) -> V`, dereferencing a field that holds its
 /// value by handle.
-///
-/// Named by the struct's and the value type's *erased* mangles.
-/// `erase_newtypes_and_flags` (after monomorphize, before lower) collapses
-/// `Newtype`/`Flags` to their base and drops function rows, and the marker
-/// call site mangles through that erasure — so a helper minted under the
-/// pre-erasure name would never be found. Members sharing an erased type share
-/// one helper.
 pub(super) fn generate_read_bridge_helpers(
     type_table: &RefCell<TypeTable>,
     members: &[ReadBridgeMember],
@@ -1308,13 +1275,13 @@ pub(super) fn generate_read_bridge_helpers(
     ref_struct_type: TypeId,
     span: Span,
 ) -> Vec<TirFunction> {
-    let mangled_struct = type_table.borrow().mangle_type_arg_erased(struct_type);
+    let mangled_struct = type_table.borrow().mangle_type_arg_for_generic(struct_type);
     let mut by_value_type: hashmap::IndexMap<String, Vec<&ReadBridgeMember>> =
         hashmap::IndexMap::default();
     for member in members {
         let mangled = type_table
             .borrow()
-            .mangle_type_arg_erased(member.value_type);
+            .mangle_type_arg_for_generic(member.value_type);
         by_value_type.entry(mangled).or_default().push(member);
     }
 
@@ -1537,10 +1504,6 @@ struct ReflectTemplateTarget {
     def: StructDef,
     receiver: FqTypeName,
     shape: TemplateShape,
-    /// The struct's fields, one per hole, typed as the field holds them.
-    fields: Vec<FieldInfo>,
-    /// Whether a hole mentions a type parameter of the enclosing item.
-    open: bool,
     span: Span,
 }
 
@@ -1564,12 +1527,6 @@ fn generate_template_reflect_impls(
                     def: s.def,
                     receiver: tt.fq_struct_head(s.def),
                     shape,
-                    fields: s
-                        .fields
-                        .iter()
-                        .map(|f| (f.name.clone(), f.type_id, f.index))
-                        .collect(),
-                    open: tt.anon_shape_is_open(id),
                     span: s.span,
                 })
             })
@@ -1627,6 +1584,7 @@ fn generate_template_reflect_impls(
                 .map(|&hole| tt.make_generic_instance(hole_struct_def, vec![struct_type, hole]))
                 .collect();
             let members_tuple_type = tt.make_tuple(member_types.clone());
+            tt.record_reflected(target.def);
             (struct_type, member_types, members_tuple_type)
         };
 
@@ -1672,18 +1630,6 @@ fn generate_template_reflect_impls(
                 common::int_literal(target.shape.quote.hash_count() as i64, span),
             ),
         ]);
-        // An open shape's hole bridges would group its holes by a parameter,
-        // which two holes may share only once substituted, so each concrete
-        // shape a substitution reaches mints its own after monomorphization.
-        if !target.open {
-            functions.extend(generate_hole_bridge_helpers(
-                &module.type_table,
-                &target.shape,
-                &target.fields,
-                struct_type,
-                span,
-            ));
-        }
         generated.extend(functions.into_iter().map(|f| Rc::new(RefCell::new(f))));
         ctx.record_impl(receiver, &template_trait_name.canonical().expect(KEYED));
     }
@@ -1928,8 +1874,7 @@ impl ReflectVariantSynthEnv {
 pub(crate) const REFLECT_CASE_PAYLOADS_ASSOC: &str = "CasePayloads";
 
 /// Synthesize one variant's `decl_name()`, `discriminant(&self)`, and `cases()`
-/// methods, plus the per-payload-type `Case` `extract` / `construct` helpers its
-/// members dispatch to.
+/// methods.
 fn generate_variant_reflect_methods(
     type_table: &RefCell<TypeTable>,
     env: &ReflectVariantSynthEnv,
@@ -1968,9 +1913,7 @@ fn generate_variant_reflect_methods(
             })
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        if is_generic {
-            tt.record_reflected_generic(target.def);
-        }
+        tt.record_reflected(StructDef::Decl(target.def));
         (
             variant_type,
             ref_variant_type,
@@ -2004,17 +1947,6 @@ fn generate_variant_reflect_methods(
     functions.extend([discriminant_fn, cases_fn, wire_tag_fn]);
     for f in &mut functions {
         f.impl_type_params.clone_from(&target.type_params);
-    }
-    // A generic variant's bridges are keyed by concrete payload types, so
-    // `synthesize_monomorphized_reflect_bridges` mints them per instantiation.
-    if !is_generic {
-        functions.extend(generate_case_bridge_helpers(
-            type_table,
-            &target.cases,
-            variant_type,
-            ref_variant_type,
-            span,
-        ));
     }
     functions
 }
@@ -2122,15 +2054,16 @@ pub(super) fn generate_case_bridge_helpers(
     ref_variant_type: TypeId,
     span: Span,
 ) -> Vec<TirFunction> {
-    // Both mangles must match the post-erasure call site, whose subject and
-    // payload are erased, so a `flags` or newtype spelled here would mint a
-    // name nothing calls.
-    let mangled_variant = type_table.borrow().mangle_type_arg_erased(variant_type);
+    let mangled_variant = type_table
+        .borrow()
+        .mangle_type_arg_for_generic(variant_type);
 
     let mut by_payload: hashmap::IndexMap<String, (TypeId, Vec<(String, u32)>)> =
         hashmap::IndexMap::default();
     for case in cases {
-        let mangled = type_table.borrow().mangle_type_arg_erased(case.payload);
+        let mangled = type_table
+            .borrow()
+            .mangle_type_arg_for_generic(case.payload);
         by_payload
             .entry(mangled)
             .or_insert_with(|| (case.payload, Vec::new()))
@@ -2168,7 +2101,9 @@ pub(super) fn generate_case_bridge_helpers(
     // own payload is, so any instantiation can call this bridge. A variant with
     // no unit case gets the all-`unreachable` body `make`'s "traps unless
     // `is_unit()`" already promises.
-    let unit_payload = type_table.borrow().mangle_type_arg_erased(TypeTable::UNIT);
+    let unit_payload = type_table
+        .borrow()
+        .mangle_type_arg_for_generic(TypeTable::UNIT);
     if !by_payload.contains_key(&unit_payload) {
         helpers.push(generate_case_construct_helper(
             MarkerBridge::CaseConstruct.pair_name(&mangled_variant, &unit_payload),

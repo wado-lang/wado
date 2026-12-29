@@ -1,0 +1,189 @@
+//! The products of a mixture's experts, by weights of floats or of integer
+//! codes, as onnxruntime's `ContribOperators.md` defines each.
+
+use { is_block } from "../core.wado";
+use { AttrError, Node } from "../graph.wado";
+use { Poly } from "../poly.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody } from "./body.wado";
+use { integer_of } from "./quantization.wado";
+
+/// One of an expert's products: the operands of its weight, "(num_experts, out,
+/// in)", and of its bias.
+internal struct ExpertProduct {
+    internal weight: i32,
+    internal bias: i32,
+    /// How the weight's codes are read, where it does not hold floats.
+    internal codes: Option<WeightCodes> = null,
+}
+
+/// How a `QMoE` packs one weight: "row-local LSB-first bitstreams" of codes, each
+/// "(quantized_weight - zero_point) * scale".
+internal struct WeightCodes {
+    /// The operand of the scales, one for each block of a row.
+    scales: i32,
+    /// The operand of the zero points, packed as the codes are. "When zero_point
+    /// is not provided, the default value is 2^(bits-1)".
+    zero_points: i32,
+    bits: i64,
+    /// The codes of a block, or none where "a whole column shares one scaling
+    /// factor".
+    block: Option<i64>,
+}
+
+/// The operand that is the weight of a `QMoE`'s first product. Those of the
+/// others follow, each after a scale and a bias.
+global FIRST_WEIGHT: i32 = 2;
+
+global WIDTHS: List<String> = ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"];
+
+/// The bits of the codes of each of a `QMoE`'s three products: "An omitted
+/// override inherits expert_weight_bits." Without a third weight, "FC3 is stored
+/// in FC1", whose width it has.
+internal fn expert_widths(node: &Node) -> Result<List<i64>, AttrError> {
+    let mut widths: List<i64> = [];
+    for let [i, name] of WIDTHS.into_iter().enumerate() {
+        widths.push(if node.attr(name) matches { Some(_) } {
+            node.int_attr(name)?;
+        } else if i == 2 && !node.has_operand(FIRST_WEIGHT + 3 * i) {
+            widths[0];
+        } else {
+            node.int_attr("expert_weight_bits")?;
+        });
+    }
+    return Result::Ok(widths);
+}
+
+impl ExpertProduct {
+    /// Whether `decomposed` gives an operand of it.
+    internal fn is_given(&self, decomposed: &Decomposed) -> bool {
+        let node = decomposed.node;
+        return node.has_operand(self.weight)
+            || node.has_operand(self.bias)
+            || self.codes matches { Some(c) && node.has_operand(c.scales) || node.has_operand(c.zero_points) };
+    }
+
+    /// How many bits the codes of its weight have, where it holds codes.
+    internal fn width(&self) -> Option<i64> {
+        return self.codes.map(&|c| c.bits);
+    }
+
+    /// The product of the rows `x`, or of each expert's own rows, by each
+    /// expert's weight, plus the bias where the node gives one.
+    internal fn of_rows(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        x: &String,
+    ) -> Result<String, String> {
+        let weight = decomposed.required(self.weight)?;
+        decomposed.ranked(self.weight, 3)?;
+        decomposed.fitted([self.weight, 0], [1, 1], _::Equal)?;
+        let reals = match &self.codes {
+            Some(codes) => codes.reals(decomposed, body, self.weight)?,
+            null => body.cast(weight),
+        };
+        let product = body.binary(_::MatMul, x, &body.permuted(&reals, [0, 2, 1]));
+        if !decomposed.node.has_operand(self.bias) {
+            return Result::Ok(product);
+        }
+        decomposed.spans(self.bias, self.weight, [0, 1])?;
+        let bias = body.cast(decomposed.node.inputs[self.bias]);
+        return Result::Ok(body.binary(_::Add, &product, &body.binary(_::Unsqueeze, &bias, &body.ints([1]))));
+    }
+}
+
+impl WeightCodes {
+    /// The three products of a `QMoE`.
+    internal fn products(decomposed: &mut Decomposed) -> Result<List<ExpertProduct>, String> {
+        let site = decomposed.node.site();
+        for let name of WIDTHS {
+            decomposed.attr(name);
+        }
+        let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
+        let block = match decomposed.attr("block_size") {
+            Some(_) => Option::Some(decomposed.int_attr("block_size")?),
+            null => null,
+        };
+        if let Some(size) = block && !is_block(size) {
+            return Result::Err(`${site}: block_size ${size} is not a power of 2 from 16`);
+        }
+        let mut products: List<ExpertProduct> = [];
+        for let [i, bits] of widths.into_iter().enumerate() {
+            if !bits matches { 2 | 3 | 4 | 8 } {
+                return Result::Err(`${site}: codes of ${bits} bits are not of 2, 3, 4 or 8`);
+            }
+            let weight = FIRST_WEIGHT + 3 * i;
+            products.push(ExpertProduct {
+                weight,
+                bias: weight + 2,
+                codes: Option::Some(WeightCodes { scales: weight + 1, zero_points: 11 + i, bits, block }),
+            });
+        }
+        return Result::Ok(products);
+    }
+
+    /// The weight operand `at` holds the codes of, in f32.
+    fn reals(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        let { scales, zero_points, bits, block } = *self;
+        integer_of(decomposed, at, &([ElementKind::U8] as List<ElementKind>))?;
+        let rows = decomposed.known_extent(at, 1)?;
+        let bytes = decomposed.known_extent(at, 2)?;
+        let columns = bytes * 8 / bits;
+        let size = block.unwrap_or(columns);
+        if columns * bits != bytes * 8 || columns % size != 0 {
+            return Result::Err(
+                `${site}: rows of ${bytes} bytes in ${node.inputs[at]} are not whole blocks of ${size} codes of ${bits} bits`,
+            );
+        }
+        let blocks = columns / size;
+        decomposed.required(scales)?;
+        decomposed.ranked(scales, if block matches { null } { 2 } else { 3 })?;
+        decomposed.fitted([scales, 0], [at, 0], _::Equal)?;
+        decomposed.fitted([scales, 1], [at, 1], _::Equal)?;
+        if block matches { Some(_) } {
+            decomposed.extent_is([scales, 2], &Poly::constant(blocks))?;
+        }
+        let leading = body.extents(&node.inputs[at], 0, Option::Some(2));
+        let one_each = body.ints([blocks, 1]);
+        let zero = if node.has_operand(zero_points) {
+            // Without blocks, the zero points of an expert's rows are one row.
+            let last = if block matches { null } { 1 } else { 2 };
+            let held = if block matches { null } { rows } else { blocks };
+            integer_of(decomposed, zero_points, &([ElementKind::U8] as List<ElementKind>))?;
+            decomposed.ranked(zero_points, last + 1)?;
+            for let axis of 0..<last {
+                decomposed.fitted([zero_points, axis], [at, axis], _::Equal)?;
+            }
+            decomposed.extent_is([zero_points, last], &Poly::constant((held * bits).div_ceil(8)))?;
+            body.shaped(&codes_of(body, &node.inputs[zero_points], last, bits, held), [leading, one_each]);
+        } else {
+            body.whole(1 << bits - 1);
+        };
+        let codes = codes_of(body, &node.inputs[at], 2, bits, columns);
+        let by_block = body.shaped(&codes, [leading, body.ints([blocks, size])]);
+        let steps = body.shaped(&body.cast(node.inputs[scales]), [leading, one_each]);
+        let reals = body.binary(_::Mul, &body.cast(body.binary(_::Sub, &by_block, &zero)), &steps);
+        return Result::Ok(body.shaped(&reals, [leading, body.ints([columns])]));
+    }
+}
+
+/// The first `count` codes of `bits` that each row of `bytes`, along axis `last`,
+/// holds, the least significant first, in i64.
+fn codes_of(body: &mut FunctionBody, bytes: &String, last: i32, bits: i64, count: i64) -> String {
+    // A code of 3 bits may lie in two bytes, so its bits are read apart.
+    let unit: i64 = if 8 % bits == 0 { bits } else { 1 };
+    let each = body.binary(_::Unsqueeze, &body.cast_to(*bytes, ElementKind::I64), &body.ints([-1]));
+    let radix = 1 as i64 << unit;
+    let digits = body.digits(&each, &body.powers_of(radix, 8 / unit), radix);
+    let leading = body.extents(bytes, 0, Option::Some(last as i64));
+    let row = body.shaped(&digits, [leading, body.ints([-1])]);
+    let parts = bits / unit;
+    let held = body.sliced(&row, last, 0, count * parts);
+    if parts == 1 {
+        return held;
+    }
+    return body.undigitized(&body.shaped(&held, [leading, body.ints([count, parts])]), radix, parts);
+}

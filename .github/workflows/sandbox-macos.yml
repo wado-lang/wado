@@ -1,0 +1,94 @@
+name: Sandbox (macOS)
+
+# What only a Mac tests: the sandbox's escape tests on Seatbelt, and an
+# executable linked there. See docs/wep-2026-10-21-core-process.md.
+#
+# arm64 Macs are scarce, and a job that no runner acquires fails its run, so no
+# merge waits for this. It tests `main`, and `retry` reruns what found no Mac.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test (sandbox, macOS)
+    if: github.event_name != 'schedule'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # A commit that waits for a Mac gives way to the next.
+    concurrency:
+      group: sandbox-macos-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # rustup installs the toolchain rust-toolchain.toml names; no mise tool
+      # is needed.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: sandbox-macos-latest
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # With `wado-cli`, so that tools/test-exe.sh compiles none of these units
+      # again; `mise run check-unit-graph` keeps it so.
+      - run: cargo test --locked -p wado-host -p wado-cli --lib sandbox::tests
+      - run: tools/test-exe.sh
+      # Seatbelt logs each operation it denies, and a child it kills leaves a
+      # crash report; the test sees only the exit status.
+      - name: Show what the sandbox denied
+        if: failure()
+        run: |
+          log show --last 30m --style compact --predicate 'eventMessage CONTAINS "deny("' |
+            grep -E 'Sandbox: (sh|cat|sandbox-exec|wado_host[^(]*)\(' | head -n 200 || true
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -type f \
+            \( -name 'sh*' -o -name 'sandbox-exec*' -o -name 'cat*' -o -name 'wado_host*' \) 2>/dev/null |
+            head -n 3 | while read -r report; do
+              echo "== $report"
+              head -c 8000 "$report"
+              echo
+            done
+
+  # A run cannot rerun itself, so the schedule does. Only the newest run on
+  # `main`: a rerun of an older one would cancel a newer one that waits.
+  retry:
+    name: Retry without a runner
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          run="$(gh api "repos/$REPO/actions/workflows/sandbox-macos.yml/runs?branch=main&event=push&per_page=1" \
+            --jq '.workflow_runs[] | select(.status == "completed" and .conclusion != "success") | .id')"
+          if [ -z "$run" ]; then
+            echo "The newest run passed or is still going."
+            exit 0
+          fi
+          job="$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+            --jq '.jobs[] | select(.name == "Test (sandbox, macOS)") | .id')"
+          # GitHub reports a job no runner took as `cancelled`, as it does one a
+          # person cancelled; only the annotation tells them apart.
+          unacquired="$(gh api "repos/$REPO/check-runs/$job/annotations" \
+            --jq 'any(.[]; .message | contains("was not acquired by Runner"))')"
+          if [ "$unacquired" = true ]; then
+            gh api -X POST "repos/$REPO/actions/runs/$run/rerun"
+            echo "Reran $run."
+          else
+            echo "Run $run did not fail for want of a runner."
+          fi

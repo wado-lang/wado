@@ -56,9 +56,9 @@ type "functype//./bug_shared_field_escapes_by_move.wado/take" = fn(ref "core:pre
 
 type "functype//./bug_shared_field_escapes_by_move.wado/moved_out_of_a_local" = fn() -> i32;  // TypeId(15)
 
-type "functype//./bug_shared_field_escapes_by_move.wado/$field_ref$./bug_shared_field_escapes_by_move.wado/S$core:prelude/list.wado/List<i32>" = fn(ref "./bug_shared_field_escapes_by_move.wado//S", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(16)
+type "functype//./bug_shared_field_escapes_by_move.wado/$cm_export__$test_0_a_shared_field_does_not_escape_into_a_mutable_owner" = fn();  // TypeId(16)
 
-type "functype//./bug_shared_field_escapes_by_move.wado/$cm_export__$test_0_a_shared_field_does_not_escape_into_a_mutable_owner" = fn();  // TypeId(17)
+type "functype//./bug_shared_field_escapes_by_move.wado/$field_ref$./bug_shared_field_escapes_by_move.wado/S$core:prelude/list.wado/List<i32>" = fn(ref "./bug_shared_field_escapes_by_move.wado//S", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(17)
 
 type "functype//./bug_shared_field_escapes_by_move.wado/$test_0_a_shared_field_does_not_escape_into_a_mutable_owner$cold0" = fn(i32);  // TypeId(18)
 
@@ -207,14 +207,6 @@ fn "./bug_shared_field_escapes_by_move.wado/moved_out_of_a_local"() {
     return 3;
 }
 
-fn "./bug_shared_field_escapes_by_move.wado/$field_ref$./bug_shared_field_escapes_by_move.wado/S$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
-        v.buf;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./bug_shared_field_escapes_by_move.wado/$cm_export__$test_0_a_shared_field_does_not_escape_into_a_mutable_owner"() {
     let $v_1: i32;
     let $sroa_s_buf_11: ref "core:prelude/list.wado//List<i32>";
@@ -249,6 +241,14 @@ moved_into_a_literal(&s): "), used: 27 }), "core:rt/core:rt/inspect_slot_value<i
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./bug_shared_field_escapes_by_move.wado/$field_ref$./bug_shared_field_escapes_by_move.wado/S$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
+        v.buf;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./bug_shared_field_escapes_by_move.wado/$test_0_a_shared_field_does_not_escape_into_a_mutable_owner$cold0"($v_9) {

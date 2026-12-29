@@ -1,9 +1,6 @@
-//! Post-monomorphize reflect bridge synthesis.
-//!
-//! The one synthesis phase that runs after monomorphize: lowering names a value
-//! bridge after the *concrete* subject and member type, and members sharing a
-//! mangled member type share one index-dispatched bridge, so a generic type's
-//! bridges exist only per instantiation (WEP 2026-06-13).
+//! Reflect bridge synthesis, over erased types: lowering names a value bridge
+//! after the subject and member type as erasure left them, and members sharing
+//! a mangled member type share one index-dispatched bridge (WEP 2026-06-13).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -11,9 +8,7 @@ use std::rc::Rc;
 use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::module_source::ModuleSource;
-use crate::tir::{
-    ResolvedType, StructDef, TemplateShape, TirFunction, TirVariantCase, TypeArgMap, TypeId,
-};
+use crate::tir::{ResolvedType, StructDef, TemplateShape, TirFunction, TirVariantCase, TypeId};
 
 use super::affine_drop;
 use super::traits::{
@@ -23,9 +18,9 @@ use super::traits::{
 use crate::hashmap;
 use crate::name::variant_tag_helper_name;
 
-/// Mint the value bridges of every instantiated generic struct and variant whose
-/// base carries a synthesized reflect impl.
-pub fn synthesize_monomorphized_reflect_bridges(flat: &mut FlatPackage) {
+/// Mint the value bridges of every struct and variant type whose declaration
+/// carries a synthesized reflect impl.
+pub fn synthesize_reflect_bridges(flat: &mut FlatPackage) {
     let mut generated = Vec::new();
     collect_struct_bridges(flat, &mut generated);
     collect_variant_bridges(flat, &mut generated);
@@ -36,9 +31,9 @@ pub fn synthesize_monomorphized_reflect_bridges(flat: &mut FlatPackage) {
     flat.functions.extend(generated);
 }
 
-/// `$field_get$S$F` and `$field_ref$S$F` for each monomorphized struct
-/// instantiated from a `ReflectStruct`-derived generic base, and for each
-/// anonymous shape only a substitution reached; `$hole_get$S$V`,
+/// `$field_get$S$F` and `$field_ref$S$F` for each `ReflectStruct`-derived
+/// struct, and for each anonymous shape only a substitution reached, which
+/// synthesis did not see; `$hole_get$S$V`,
 /// `$hole_ref$S$V` and `$template_segment$S` where that shape is a template's.
 fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<TirFunction>>>) {
     let targets: Vec<usize> = {
@@ -47,10 +42,11 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
             .iter()
             .enumerate()
             .filter(|(_, s)| match s.def {
-                StructDef::Anon(shape) => !tt.anon_struct_is_written(shape),
-                StructDef::Decl(decl) => {
-                    s.monomorph_info.is_some() && tt.is_reflected_generic(decl)
+                StructDef::Anon(shape) => {
+                    !tt.anon_shape_is_open(shape)
+                        && (tt.is_reflected(s.def) || !tt.anon_struct_is_written(shape))
                 }
+                StructDef::Decl(_) => s.type_params.is_empty() && tt.is_reflected(s.def),
             })
             .map(|(i, _)| i)
             .collect()
@@ -105,10 +101,9 @@ fn collect_struct_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Tir
     }
 }
 
-/// `$case_extract$V$P` / `$case_construct$V$P` for each instantiation of a
-/// `ReflectVariant`-derived generic variant. A generic variant keeps a single
-/// declaration, so the instantiations are the `Variant` types naming it with
-/// arguments.
+/// `$case_extract$V$P` / `$case_construct$V$P` for each `ReflectVariant`-derived
+/// variant type. A generic variant keeps a single declaration, so its instances
+/// are the `Variant` types naming it with arguments.
 fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<TirFunction>>>) {
     // The subject's mangle is the bridge's identity, so a type interned twice
     // collapses onto one helper.
@@ -125,16 +120,13 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
                 let ResolvedType::Variant { def, type_args } = tt.get(id).clone() else {
                     unreachable!("collected as a variant");
                 };
-                if type_args.is_empty() {
-                    return None;
-                }
                 // An unsubstituted parameter or projection prints as itself
                 // (`Option<V>`), so instances from different callers would
                 // collide on one bridge name.
                 let concrete = !type_args.iter().any(|&arg| {
                     tt.contains_type_param(arg) || tt.contains_assoc_type_projection(arg)
                 });
-                if !concrete || !tt.is_reflected_generic(def) {
+                if !concrete || !tt.is_reflected(StructDef::Decl(def)) {
                     return None;
                 }
                 seen_subjects
@@ -150,13 +142,8 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
             .iter()
             .find(|v| v.def == def)
             .expect("a variant instance's declaration is in the package");
-        let substitution: TypeArgMap = decl
-            .type_params
-            .iter()
-            .map(|param| param.id)
-            .zip(type_args.iter().copied())
-            .collect();
-        if substitution.is_empty() {
+        // A generic declaration's own type names its parameters, not a payload.
+        if decl.type_params.len() != type_args.len() {
             continue;
         }
         let span = decl.span;
@@ -165,7 +152,7 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
             decl.cases
                 .iter()
                 .map(|c| TirVariantCase {
-                    payload: tt.substitute_type_params(c.payload, &substitution),
+                    payload: tt.substitute_positional(c.payload, def, &type_args),
                     ..c.clone()
                 })
                 .collect()
@@ -176,14 +163,18 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
         // The tag read is named after the subject, and lowering mints the call
         // after monomorphization, so the generic declaration's `discriminant`
         // is a template nothing instantiates.
-        let discriminant_name =
-            variant_tag_helper_name(&flat.type_table.borrow().mangle_type_arg_erased(subject));
-        helpers.push(generate_variant_instance_discriminant_fn(
-            discriminant_name,
-            ref_subject,
-            subject,
-            span,
-        ));
+        if !type_args.is_empty() {
+            let mangled = flat
+                .type_table
+                .borrow()
+                .mangle_type_arg_for_generic(subject);
+            helpers.push(generate_variant_instance_discriminant_fn(
+                variant_tag_helper_name(&mangled),
+                ref_subject,
+                subject,
+                span,
+            ));
+        }
         push_helpers(helpers, &decl.module_source, generated);
     }
 }

@@ -47,9 +47,9 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./cold_path_covers_its_block.wado/$template_segment$./cold_path_covers_its_block.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(12)
+type "functype//./cold_path_covers_its_block.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./cold_path_covers_its_block.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//./cold_path_covers_its_block.wado/$template_segment$./cold_path_covers_its_block.wado/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
 
 type "functype//./cold_path_covers_its_block.wado/probe$cold0" = fn(i32);  // TypeId(14)
 
@@ -160,20 +160,6 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./cold_path_covers_its_block.wado/$template_segment$./cold_path_covers_its_block.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./cold_path_covers_its_block.wado/$cm_export__run"() {
     let $v_0: i32;
     let r_13: i32;
@@ -232,6 +218,20 @@ fn "./cold_path_covers_its_block.wado/$cm_export__run"() {
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./cold_path_covers_its_block.wado/$template_segment$./cold_path_covers_its_block.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if @likely(index == 3) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./cold_path_covers_its_block.wado/probe$cold0"(x) {

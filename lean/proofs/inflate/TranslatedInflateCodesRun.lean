@@ -68,10 +68,10 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
   cases hsym : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ with
   | error err _ =>
     rw [hsym] at hq
-    obtain ⟨e', hx, hk, hO'⟩ := hq
+    obtain ⟨e', hx, he, hk, hO'⟩ := hq
     simp only at hx
     subst hx
-    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx e', bytes', out, ⟨hk.1, hk.2.1, hk.2.2⟩, P, B, cap, hb', hc, by omega,
+    exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, ⟨hk.1, hk.2.1, hk.2.2⟩, P, B, cap, hb', hc, by omega,
       hcB, hB31, hB4, hmvb, hO'⟩
   | ok ended st' =>
     obtain ⟨pos', out'⟩ := st'

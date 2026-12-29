@@ -382,6 +382,18 @@ impl Spec {
         });
         self
     }
+    /// The initializers and the nodes onnxruntime runs of a case `by` gave them.
+    fn definition(&mut self) -> (&mut Named, &mut Vec<Node>) {
+        let Some(Oracle {
+            inits: Some(inits),
+            nodes: Some(nodes),
+            ..
+        }) = &mut self.oracle
+        else {
+            panic!("the case runs its definition");
+        };
+        (inits, nodes)
+    }
     fn holding(mut self, budget: &'static str) -> Spec {
         self.budget = Some(budget);
         self
@@ -650,8 +662,8 @@ fn scattered(dims: &[i64]) -> T {
     floats(dims, &values)
 }
 
-/// `nodes`, whose last writes the bool `M`, then `M` cast to the float `Y`,
-/// since the boundary holds no bool.
+/// `nodes`, whose last writes `M`, then `M` cast to the float `Y`, since the
+/// boundary holds neither a bool nor a byte.
 fn floated(mut nodes: Vec<Node>) -> Vec<Node> {
     nodes.push(node("Cast", &["M"], &["Y"], &[to(FLOAT)]));
     nodes
@@ -719,7 +731,8 @@ fn half_norm(floats_: &[&str]) -> Spec {
 
 /// `SkipSimplifiedLayerNormalization` of A and its skip B, scaled by C and with a
 /// bias D where `bias`. `output` names which result the case checks: the
-/// normalization, 0, or the sum it normalizes, 3.
+/// normalization, 0, its mean, 1, one over its deviation, 2, or the sum it
+/// normalizes, 3.
 fn skip_norm(a: Option<&[f64]>, b: Option<&[f64]>, bias: bool, output: usize) -> Spec {
     let mut inits = vec![("C", floats(&[3], &[1.0, -0.5, 2.0]))];
     let mut operands = vec!["A", "B", "C"];
@@ -2560,6 +2573,8 @@ fn core(add: &mut impl FnMut(&str, Spec)) {
 
     add("SkipNorm", skip_norm(None, None, false, 0));
     add("SkipNormBias", skip_norm(None, None, true, 0));
+    add("SkipNormMean", skip_norm(None, None, true, 1));
+    add("SkipNormInverse", skip_norm(None, None, true, 2));
     add("SkipNormSum", skip_norm(None, None, true, 3));
     // onnxruntime documents no default `epsilon`; values whose mean square is
     // near it show the one the run takes, 1e-12.
