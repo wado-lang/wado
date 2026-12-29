@@ -77,16 +77,19 @@ theorem withLength_trunc (L : Nat → Nat) (n S l : Nat) (hnS : n ≤ S) (hz : �
 
 theorem ofLengths_trunc (L : Nat → Nat) (n S : Nat) (hnS : n ≤ S) (hz : ∀ x, n ≤ x → x < S → L x = 0) :
     Huffman.ofLengths (lensArr L n) = Huffman.ofLengths (lensArr L S) := by
-  simp only [Huffman.ofLengths]
-  congr 2
-  · apply List.map_congr_left
+  have hcount : (List.range (maxBits + 1)).map (fun l => if l = 0 then 0 else (withLength (lensArr L n) l).length) =
+      (List.range (maxBits + 1)).map (fun l => if l = 0 then 0 else (withLength (lensArr L S) l).length) := by
+    apply List.map_congr_left
     intro l _
     split
     · rfl
     · rw [withLength_trunc L n S l hnS hz (by omega)]
-  · congr 1
+  have hsymbol : (List.range maxBits).flatMap (fun l => withLength (lensArr L n) (l + 1)) =
+      (List.range maxBits).flatMap (fun l => withLength (lensArr L S) (l + 1)) := by
+    congr 1
     funext l
     exact withLength_trunc L n S (l + 1) hnS hz (by omega)
+  simp only [Huffman.ofLengths, hcount, hsymbol]
 
 /-- A loop over `i` from 0 to `N`, its other state kept by `P i`. -/
 theorem for_bind {σ β : Type} {H : Mem → Prop} (N : Nat) (hN : N < 2 ^ 31) (P : Nat → σ → Prop) (s0 : σ)
