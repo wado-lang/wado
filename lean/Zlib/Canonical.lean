@@ -84,12 +84,18 @@ theorem go_step (h : Huffman) (len code first index : Nat) (input : ByteArray) (
       let code := code + bitAt input s.pos
       if first ≤ code && code < first + h.count[len]! then
         .ok h.symbol[index + (code - first)]! { s with pos := s.pos + 1 }
+      else if first + h.reach[len]! ≤ code then
+        .error .invalidCode { s with pos := s.pos + 1 }
       else
         Huffman.decode.go h (len + 1) (code * 2) ((first + h.count[len]!) * 2) (index + h.count[len]!)
           ⟨input, w⟩ { s with pos := s.pos + 1 } := by
   rw [Huffman.decode.go]
   simp only [hlen, ↓reduceIte, Dec.bind_run, bit_run input s hb]
-  split <;> rfl
+  split
+  · rfl
+  · split
+    · exact Dec.throw_run _ _ _
+    · rfl
 
 theorem go_trunc (h : Huffman) (len code first index : Nat) (input : ByteArray) (s : State)
     (hlen : len ≤ maxBits) (hb : ¬ s.pos / 8 < input.size) :
@@ -106,9 +112,34 @@ def Hits (h : Huffman) (input : ByteArray) (pos0 l : Nat) : Prop :=
 def symbolAt (h : Huffman) (input : ByteArray) (pos0 L : Nat) : Nat :=
   h.symbol[indexOf (h.count[·]!) L + (readMsb input pos0 L - firstCode (h.count[·]!) L)]!
 
+/-- Every code of length `len + d` starts with one of the strings of `len`
+bits that `reachOf` counts from the first code of length `len`, so a string past
+them starts no code. -/
+theorem reach_covers (c : Array Nat) :
+    ∀ d len, len + d ≤ maxBits →
+      firstCode (c[·]!) (len + d) + c[len + d]! ≤ (firstCode (c[·]!) len + reachOf c len) * 2 ^ d := by
+  intro d
+  induction d with
+  | zero =>
+    intro len hl
+    rw [reachOf]
+    simp only [Nat.add_zero, show len ≤ maxBits by omega, ↓reduceIte, Nat.pow_zero, Nat.mul_one]
+    omega
+  | succ d ih =>
+    intro len hl
+    have hn := ih (len + 1) (by omega)
+    rw [show len + 1 + d = len + (d + 1) by omega] at hn
+    have hr : reachOf c len = c[len]! + (reachOf c (len + 1) + 1) / 2 := by
+      rw [reachOf]; simp only [show len ≤ maxBits by omega, ↓reduceIte]
+    have hstep : firstCode (c[·]!) (len + 1) + reachOf c (len + 1) ≤ (firstCode (c[·]!) len + reachOf c len) * 2 := by
+      simp only [firstCode]; omega
+    rw [Nat.pow_succ, Nat.mul_comm (2 ^ d) 2, ← Nat.mul_assoc]
+    exact Nat.le_trans hn (Nat.mul_le_mul_right _ hstep)
+
 /-- Started at length `len`, `go` reads up to the first length the bits hit. -/
 theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
-    (hL : L ≤ maxBits) (hbits : (pos0 + L - 1) / 8 < input.size) (hhit : Hits h input pos0 L) :
+    (hL : L ≤ maxBits) (hbits : (pos0 + L - 1) / 8 < input.size) (hhit : Hits h input pos0 L)
+    (hreach : ∀ l, l ≤ maxBits → h.reach[l]! = reachOf h.count l) :
     ∀ len, 1 ≤ len → len ≤ L → (∀ l, len ≤ l → l < L → ¬ Hits h input pos0 l) →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
         (indexOf (h.count[·]!) len) ⟨input, w⟩ ⟨pos0 + len - 1, out⟩
@@ -130,7 +161,15 @@ theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
     simp only [Nat.add_sub_cancel, show pos0 + (l + 1) - 1 = pos0 + l by omega, readMsb_succ]
     have miss := hmiss (l + 1) (by omega) (by omega)
     unfold Hits at miss
-    simp only [Bool.and_eq_true, decide_eq_true_eq, miss, ↓reduceIte]
+    have live : ¬ firstCode (h.count[·]!) (l + 1) + h.reach[l + 1]! ≤ readMsb input pos0 (l + 1) := by
+      have cov := reach_covers h.count (L - (l + 1)) (l + 1) (by omega)
+      rw [← hreach (l + 1) (by omega)] at cov
+      have pre := readMsb_prefix input pos0 (l + 1) (L - (l + 1))
+      rw [show l + 1 + (L - (l + 1)) = L by omega] at cov pre
+      have hlt := Nat.lt_of_lt_of_le hhit.2 cov
+      rw [← pre]
+      exact Nat.not_le.mpr ((Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)).mpr hlt)
+    simp only [Bool.and_eq_true, decide_eq_true_eq, miss, live, ↓reduceIte]
     have := ih (l + 2) (by omega) (by omega) (fun l' a b => hmiss l' (by omega) b) (by omega)
     simpa [firstCode, indexOf, Nat.add_assoc] using this
 
@@ -158,6 +197,8 @@ theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) 
         simp only [EStateM.Result.ok.injEq] at hok
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
         exact ⟨l + 1, Nat.le_refl _, hlen, hit, hok.1.symm, by rw [← hok.2, Nat.add_assoc], hb⟩
+      split at hok
+      · cases hok
       · obtain ⟨L, h2, rest⟩ :=
           ih (l + 2) (by omega) (by simpa [firstCode, indexOf, Nat.add_assoc] using hok) (by omega)
         exact ⟨L, by omega, rest⟩
@@ -170,6 +211,11 @@ theorem count_ofLengths (lengths : Array Nat) (l : Nat) (hl : l ≤ maxBits) :
     (Huffman.ofLengths lengths).count[l]! = blCount lengths l := by
   have : l < maxBits + 1 := by omega
   simp [Huffman.ofLengths, blCount, getElem!_pos, this]
+
+theorem reach_ofLengths (lengths : Array Nat) (l : Nat) (hl : l ≤ maxBits) :
+    (Huffman.ofLengths lengths).reach[l]! = reachOf (Huffman.ofLengths lengths).count l := by
+  have : l < maxBits + 1 := by omega
+  simp [Huffman.ofLengths, getElem!_pos, this]
 
 theorem firstCode_congr (c c' : Nat → Nat) (L : Nat) (h : ∀ l, l < L → c l = c' l) :
     firstCode c L = firstCode c' L := by
@@ -311,7 +357,7 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
       unfold Hits
       rw [hfirst L (by omega), hread, hcode, hcountL]
       exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hrank _⟩)
-    1 (by omega) hL1
+    (reach_ofLengths lengths) 1 (by omega) hL1
     (by
       intro l hl1 hl ⟨lo, hi⟩
       have pre := readMsb_prefix input pos l (L - l)
