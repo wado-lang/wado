@@ -178,14 +178,39 @@ theorem range_ext (r : Std.Legacy.Range) (init : β) (f : Nat → β → Dec (Fo
   rw [Std.Legacy.Range.forIn_eq_forIn_range']
   exact forIn_ext _ init f hf
 
-/-- A stored block that succeeds copies bytes the input holds, which the input
-followed by more holds at the same place. -/
-theorem stored_ext : Extends stored stored := by
-  unfold stored
-  dsimp only
-  refine (modify_ext _).bind fun _ => (bits_ext 16).bind fun len => (bits_ext 16).bind fun _ =>
-    Extends.ite (throw_bind_ext _ _ _) ?_
+/-- A stored block's header past the byte boundary: its `LEN`. -/
+def storedHead : Dec Nat := do
+  modify fun s => { s with pos := (s.pos + 7) / 8 * 8 }
+  let len ← bits 16
+  let nlen ← bits 16
+  if nlen != len ^^^ 0xFFFF then throw .storedLengthMismatch
+  return len
+
+/-- `len` bytes of a stored block, from a byte boundary. -/
+def copy (len : Nat) : Dec Unit := do
+  let input := (← read).input
+  let s ← get
+  let start := s.pos / 8
+  if start + len > input.size then
+    set { s with pos := input.size * 8, out := s.out ++ input.extract start input.size }
+    throw .truncated
+  set { s with pos := s.pos + len * 8, out := s.out ++ input.extract start (start + len) }
+
+theorem stored_eq : stored = storedHead >>= copy := by
+  simp only [stored, storedHead, bind_assoc]
+  congr 1; funext _; congr 1; funext len; congr 1; funext nlen
+  split
+  · rfl
+  · rw [pure_bind]; rfl
+
+theorem storedHead_ext : Extends storedHead storedHead := by
+  unfold storedHead; ext_steps
+
+/-- Bytes the input holds, which the input followed by more holds at the same
+place. -/
+theorem copy_ext (len : Nat) : Extends (copy len) (copy len) := by
   intro input more w s a s' h
+  unfold copy at h ⊢
   simp only [Dec.bind_run, Dec.read_run, Dec.get_run] at h ⊢
   by_cases hl : s.pos / 8 + len > input.size
   · simp only [hl, ↓reduceIte, Dec.bind_run, Dec.set_run, Dec.throw_run] at h
@@ -197,6 +222,9 @@ theorem stored_ext : Extends stored stored := by
       simp
     simp only [hl, hl', hx, ↓reduceIte] at h ⊢
     exact h
+
+theorem stored_ext : Extends stored stored := by
+  rw [stored_eq]; exact storedHead_ext.bind copy_ext
 
 macro_rules | `(tactic| ext_step) => `(tactic| exact stored_ext)
 
