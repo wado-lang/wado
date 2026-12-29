@@ -1,8 +1,37 @@
-// A call's lends start once every argument is evaluated, so an assignment in
-// another argument to a place the call is lent by `&mut` is one it sees.
+// A lend starts once what stands beside it is evaluated: a call's once every
+// argument is, and an assignment's once its value is.
+
+struct Point { x: i32 }
+
+struct Line {
+    points: List<Point>,
+    uses: i32,
+}
+
+impl Line {
+    fn regrown(&mut self) -> i32 {
+        self.points = [Point { x: 100 }, Point { x: 200 }];
+        return 7;
+    }
+
+    // Counts its uses on the way in and on the way out.
+    fn at(&mut self, i: i32) -> &mut i32 {
+        self.uses += 1;
+        yield &mut self.points[i].x;
+        self.uses += 10;
+    }
+}
+
+fn line() -> Line {
+    return Line { points: [Point { x: 1 }, Point { x: 5 }], uses: 0 };
+}
 
 fn add(a: &mut i32, b: i32) {
     a += b;
+}
+
+fn sum(a: &i32, b: i32) -> i32 {
+    return a + b;
 }
 
 test "assigning a lent place in another argument" {
@@ -12,4 +41,85 @@ test "assigning a lent place in another argument" {
         1
     });
     assert n == 6;
+}
+
+test "an argument reading what finding the lent place changes" {
+    let mut l = line();
+    add(&mut l.at(0), l.uses);
+    assert l.points[0].x == 1;
+    assert l.uses == 11;
+}
+
+test "a value replacing what holds the assigned place" {
+    let mut l = line();
+    l.points[0].x = l.regrown();
+    assert l.points[0].x == 7;
+
+    let mut m = line();
+    m.at(1) = m.regrown();
+    assert m.points[1].x == 7;
+    assert m.uses == 11;
+}
+
+test "a value reading what finding the assigned place changes" {
+    let mut l = line();
+    l.at(0) = l.uses;
+    assert l.points[0].x == 0;
+
+    l = line();
+    l.at(0) = l.at(1);
+    assert l.points[0].x == 5;
+    assert l.uses == 22;
+}
+
+test "a compound assignment is lent its target once its value is evaluated" {
+    let mut l = line();
+    l.points[0].x += l.regrown();
+    assert l.points[0].x == 107;
+
+    l = line();
+    l.at(0) += l.at(1);
+    assert l.points[0].x == 6;
+    assert l.uses == 22;
+
+    let mut xs: List<i32> = [0, 0];
+    xs[1] += b: {
+        xs = [5, 6];
+        1
+    };
+    assert xs == [5, 7];
+
+    let mut n = 1;
+    n += b: {
+        n = 10;
+        5
+    };
+    assert n == 15;
+}
+
+test "a target's subscripts are evaluated ahead of the value" {
+    let mut i = 0;
+    let mut l = line();
+    l.points[i].x = b: {
+        i = 1;
+        9
+    };
+    assert l.points[0].x == 9 && l.points[1].x == 5;
+    i = 0;
+    l.points[i].x += b: {
+        i = l.regrown();
+        1
+    };
+    assert l.points[0].x == 101 && l.points[1].x == 200;
+}
+
+test "an assert evaluates a call as it stands alone" {
+    let mut l = line();
+    assert sum(&l.uses, l.regrown() + l.at(0)) == 118;
+    assert sum(&l.points[1].x, l.regrown()) == 207;
+    let mut p = Point { x: 1 };
+    assert sum(&p.x, b: {
+        p.x = 100;
+        1
+    }) == 101;
 }

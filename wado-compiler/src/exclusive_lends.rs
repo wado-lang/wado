@@ -505,16 +505,20 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `body`, which runs where `condition` holds, and a `for`'s `update` after
+    /// it, both within the arms the condition's `let`s open.
     fn conditional(
         &mut self,
-        condition: &'a Condition,
+        condition: Option<&'a Condition>,
         body: &'a Block,
+        update: Option<&'a Expr>,
         else_block: Option<&'a Block>,
     ) {
         let lasting = self.lasting.len();
         match condition {
-            Condition::Expr(expr) => self.visit_expr(expr),
-            Condition::LetChain { elements, .. } => {
+            None => {}
+            Some(Condition::Expr(expr)) => self.visit_expr(expr),
+            Some(Condition::LetChain { elements, .. }) => {
                 for element in elements {
                     match element {
                         ConditionElement::Let { pattern, expr, .. } => {
@@ -528,6 +532,9 @@ impl<'a> Checker<'a> {
             }
         }
         self.visit_block(body);
+        if let Some(update) = update {
+            self.visit_expr(update);
+        }
         self.lasting.truncate(lasting);
         if let Some(else_block) = else_block {
             self.visit_block(else_block);
@@ -535,7 +542,12 @@ impl<'a> Checker<'a> {
     }
 
     fn if_expr(&mut self, e: &'a IfExpr) {
-        self.conditional(&e.condition, &e.then_block, e.else_block.as_ref());
+        self.conditional(
+            Some(&e.condition),
+            &e.then_block,
+            None,
+            e.else_block.as_ref(),
+        );
     }
 
     /// One arm over `scrutinee`, already walked: a `match` arm, or the one
@@ -634,7 +646,13 @@ impl<'a> AstVisitor<'a> for Checker<'a> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::If(e) => self.if_expr(e),
-            Stmt::While(s) => self.conditional(&s.condition, &s.body, None),
+            Stmt::While(s) => self.conditional(Some(&s.condition), &s.body, None, None),
+            Stmt::For(s) => {
+                if let Some(init) = &s.init {
+                    self.visit_stmt(init);
+                }
+                self.conditional(s.condition.as_ref(), &s.body, s.update.as_ref(), None);
+            }
             Stmt::ForOf(s) => {
                 self.visit_expr(&s.iterable);
                 self.visit_pattern(&s.binding);

@@ -1089,7 +1089,7 @@ needs only `Index`, since every copy of one is the same object:
 at the key yet: `map[k] = v` inserts one.
 
 Two different keys name two different elements, and an impl that lets them reach
-one element is wrong: a call may be lent `&mut c[0]` and `&mut c[1]` at once.
+one element is wrong.
 
 `Output` is the element's type, and `Index` alone declares it. `IndexMut` and
 `IndexAssign` have `Index` at the same key for a supertrait, so a container

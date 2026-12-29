@@ -232,6 +232,34 @@ fn is_inert(expr: &Expr) -> bool {
     }
 }
 
+/// The place `expr`, a `&place`, lends, where it is more than a variable: a
+/// part of one, or what a call may lend.
+fn lent_part(expr: &Expr) -> Option<&Expr> {
+    let Expr::Unary(unary) = expr else {
+        return None;
+    };
+    let reached = match source_place::root(&unary.expr) {
+        Expr::Ident(_) => !matches!(unary.expr, Expr::Ident(_)),
+        Expr::Call(_) | Expr::MethodCall(_) | Expr::StaticMethodCall(_) => true,
+        _ => false,
+    };
+    (unary.op == UnaryOp::Ref && reached).then_some(&unary.expr)
+}
+
+/// Whether evaluating `expr` runs nothing that could write a place.
+fn runs_nothing(expr: &Expr) -> bool {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) => true,
+        Expr::FieldAccess(f) => runs_nothing(&f.expr),
+        Expr::Cast(c) => runs_nothing(&c.expr),
+        Expr::Unary(u) => {
+            is_inert(expr)
+                || matches!(u.op, UnaryOp::Ref | UnaryOp::MutRef) && runs_nothing(&u.expr)
+        }
+        _ => false,
+    }
+}
+
 /// The local an lvalue chain roots at. `None` where it roots in an rvalue,
 /// which names no local the condition could also read.
 fn place_root_name(expr: &Expr) -> Option<String> {
@@ -436,28 +464,41 @@ impl<'a> CaptureScanner<'a> {
                 // The callee is left alone: capturing it would turn a direct
                 // call into an indirect one.
                 self.frontier_ok = false;
-                for arg in &c.args {
-                    self.scan(arg);
-                }
+                self.scan_args(&c.args);
             }
             Expr::MethodCall(m) => {
                 // The scan runs ahead of resolution, so `&mut self` is not yet
                 // knowable: every place receiver counts as written.
                 self.record_write(&m.receiver);
                 self.scan_receiver(&m.receiver);
-                for arg in &m.args {
-                    self.scan(arg);
-                }
+                self.scan_args(&m.args);
             }
             Expr::StaticMethodCall(s) => {
                 self.frontier_ok = false;
-                for arg in &s.args {
-                    self.scan(arg);
-                }
+                self.scan_args(&s.args);
             }
             _ => return false,
         }
         true
+    }
+
+    /// A call is lent a place once every argument is evaluated, so a `&place`
+    /// is captured only where the arguments after it run nothing.
+    fn scan_args(&mut self, args: &[Expr]) {
+        for (at, arg) in args.iter().enumerate() {
+            match lent_part(arg) {
+                Some(place) if !args[at + 1..].iter().all(runs_nothing) => {
+                    self.scan_lent_operands(place);
+                }
+                _ => self.scan(arg),
+            }
+        }
+    }
+
+    /// The operands `place`, which [`lent_part`] answered, is found by.
+    fn scan_lent_operands(&mut self, place: &Expr) {
+        self.scan_call_operands(source_place::root(place));
+        self.scan_place_operands(place);
     }
 
     /// The operands that compute a place without reading it: each subscript's
@@ -510,12 +551,8 @@ impl<'a> CaptureScanner<'a> {
                 // value and hand the reference that copy. Only what computes the
                 // place is captured under it. A call may lend one too, which
                 // only its declaration says, and the scan runs ahead of that.
-                let root = source_place::root(&u.expr);
-                if u.op == UnaryOp::Ref
-                    && !matches!(&u.expr, Expr::Ident(_))
-                    && (matches!(root, Expr::Ident(_)) || self.scan_call_operands(root))
-                {
-                    self.scan_place_operands(&u.expr);
+                if let Some(place) = lent_part(expr) {
+                    self.scan_lent_operands(place);
                     self.add(unparse_expr_source(expr), ast_id, false, pos);
                     return;
                 }

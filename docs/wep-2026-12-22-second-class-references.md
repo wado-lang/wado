@@ -418,7 +418,8 @@ what holds it. While it is lent by `&`, nothing writes one of them.
 
 - A call's lends start once every argument is evaluated. So `xs.push(xs.len())`
   is accepted, and so is `f(&mut x, x)`, which hands over a copy taken before.
-  `f(&mut x, &x)` and `f(&x, move x)` are errors.
+  `f(&mut x, &x)` and `f(&x, move x)` are errors. An assignment, compound or
+  not, is lent its target once its value is evaluated.
 - Two fields of one value are apart. Two elements are not, whatever their
   indexes, since a projection is lent the whole collection.
 - Calling a closure, or lending it, uses the variables it is lent.

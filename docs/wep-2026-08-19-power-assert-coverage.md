@@ -90,7 +90,9 @@ Every operand position is captured, save a receiver (rule 1 says why) and what
 _Known gaps_ lists as not yet reached. A literal needs no slot: its value is its source text, which the
 `condition:` line already shows, and a cast or negation of one renders that text
 back. `&<ident>` earns none for the `&` itself, the place under it rendering
-instead. Nor is there a second outcome to report for a type: `Inspect` is total
+instead. A `&place` ahead of an argument that runs something earns none either:
+a call is lent the place once every argument is evaluated, and a slot would take
+it before. Nor is there a second outcome to report for a type: `Inspect` is total
 (WEP-2026-06-25), so every operand has a rendering, and one the compiler
 declines to inspect is a bug in `Inspect` derivation — never a power-assert
 degradation to document.

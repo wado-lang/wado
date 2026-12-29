@@ -843,6 +843,26 @@ on that path.
 
 Rationale: [WEP: Operator Precedence](./wep-2026-01-11-operator-precedence.md).
 
+### Assignment
+
+`place = value` evaluates the operands of the place, such as a subscript's
+index, then the value, and then writes to the place. So a value that replaces
+what holds the place does not lose the write.
+
+A compound assignment `place OP= value` is lent the place once the value is
+evaluated, and reads it only then:
+
+<!-- {"fixture":"lend_starts_after_arguments.wado"} -->
+
+```wado
+let mut xs: List<i32> = [0, 0];
+xs[1] += b: {
+    xs = [5, 6];
+    1
+};
+assert xs == [5, 7];
+```
+
 ### Destructuring Assignment
 
 A tuple of assignment targets on the left of `=` assigns each target its element

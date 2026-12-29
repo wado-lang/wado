@@ -209,7 +209,8 @@ export fn run() {
 
 - A call's lends start once every argument is evaluated. So `f(&mut x, x)` hands
   over a copy taken before, while `f(&mut x, &x)` and `f(&x, move x)` are
-  errors.
+  errors. An [assignment](./spec-expressions.md#assignment) is lent its target
+  once its value is evaluated.
 - Two fields of one value are apart. Two elements are not, whatever their
   indexes, since a [projection](./spec-functions.md#projections) is lent the
   whole collection.

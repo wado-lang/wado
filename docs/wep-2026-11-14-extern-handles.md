@@ -476,8 +476,10 @@ glue cannot be run without them.
   from the time a loop of dropped nodes takes.
 - An affine value backs no handle.
 - `backing::<T>()` tells two backing types apart by their representation, which
-  a newtype shares with its base. A handle holding a `Point` answers
-  `backing::<Location>()` for `type Location = Point`, and the other way.
+  a newtype shares with its base, and a `flags` type with `u32`. A handle
+  holding a `Point` answers `backing::<Location>()` for `type Location = Point`,
+  and the other way. One holding a `flags` value answers `backing::<u32>()`,
+  through which a bit no member names may be written.
 - A value copy of a `SurfaceDom` holds the same handles, so the two are one
   document.
 - A `&mut` to a place holding a handle asks `same` of the host before storing
