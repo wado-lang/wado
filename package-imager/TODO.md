@@ -3,6 +3,8 @@
 `decode` gives `ImageError::Unsupported` for each kind below, but where it says
 otherwise. An item is finished when the kind decodes.
 
+- A caller cannot limit the size of an image. A small file that states a huge
+  one, such as a blank JPEG 2000 in one tile, traps where memory runs out.
 - WebP: an animation.
 - JPEG: lossless, hierarchical, in arithmetic codes, of 12-bit samples, of the
   colors CMYK, or stating its height after its first scan.

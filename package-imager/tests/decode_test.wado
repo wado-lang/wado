@@ -1,5 +1,6 @@
 use { Format, compress, crc32, crc32_init } from "core:deflate";
 use { Color, Image, decode } from "../src/lib.wado";
+use { hex } from "./hex.wado";
 
 /// The image `file` holds without its opacity, a gray one as `color` has it.
 fn decoded(file: &ByteList, color: Color = Color::Rgb) -> Image<u8> {
@@ -45,16 +46,6 @@ fn unsupported(file: &ByteList) -> String {
         panic("the file is supported, or damaged");
     };
     return kind;
-}
-
-/// The bytes that `text` spells, two hexadecimal digits each.
-fn hex(text: &String) -> ByteList {
-    let digits = text.chars().filter(|c| c.is_hexdigit()).map(|c| c.hex_digit_value()).collect();
-    let mut bytes: ByteList = [];
-    for let i of 0..<digits.len() / 2 {
-        bytes.push((digits[i * 2] * 16 + digits[i * 2 + 1]) as u8);
-    }
-    return bytes;
 }
 
 /// The files of ONNX's own tests, and the image they hold.

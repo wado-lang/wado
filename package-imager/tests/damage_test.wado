@@ -4,16 +4,7 @@
 use { crc32, crc32_init } from "core:deflate";
 use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
 use { Format, decode, format_of } from "../src/lib.wado";
-
-/// The bytes that `text` spells, two hexadecimal digits each.
-fn hex(text: &String) -> ByteList {
-    let digits = text.chars().filter(|c| c.is_hexdigit()).map(|c| c.hex_digit_value()).collect();
-    let mut bytes: ByteList = [];
-    for let i of 0..<digits.len() / 2 {
-        bytes.push((digits[i * 2] * 16 + digits[i * 2 + 1]) as u8);
-    }
-    return bytes;
-}
+use { hex } from "./hex.wado";
 
 /// How many times as many files to try, and the seed to draw them from: a longer
 /// search is `wado test -D rounds=50 -D seed=2 tests/damage_test.wado`.

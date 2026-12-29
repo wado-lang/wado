@@ -1,7 +1,7 @@
 # Imager
 
-Imager decodes image files, and encodes PNG. No file makes it panic: one that
-gives no image gives an `ImageError`. [`TODO.md`](./TODO.md) holds what it cannot
+Imager decodes image files, and encodes PNG. A file that breaks its format
+gives an `ImageError`, never a panic. [`TODO.md`](./TODO.md) holds what it cannot
 decode yet.
 
 <!-- {"source": "./tests/readme_test.wado"} -->
@@ -15,7 +15,10 @@ fn flipped(file: &ByteList) -> Result<ByteList, ImageError> {
     let mut out = Image::<u8>::new(image.width, image.height, image.color);
     for let y of 0..<image.height {
         for let x of 0..<image.width {
-            let [from, to] = [image.index_of(x, y), out.index_of(x, image.height - 1 - y)];
+            let [from, to] = [
+                image.index_of(x, y),
+                out.index_of(x, image.height - 1 - y),
+            ];
             for let i of 0..<image.color.channels() {
                 out.samples[to + i] = image.samples[from + i];
             }
@@ -72,3 +75,6 @@ function instead.
 - `Malformed`: the file breaks its format, or ends early.
 - `Unsupported`: the file is of a kind that Imager does not decode, which the
   error names.
+
+An image that does not fit in memory traps. A few bytes can hold a blank image of
+up to 268 million pixels, so give a file you do not trust a memory of its own.
