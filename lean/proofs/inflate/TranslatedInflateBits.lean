@@ -131,11 +131,15 @@ theorem seekIn_append (st : State) (data more : ByteArray) (a pos b : Nat) (h : 
     seekIn st (data ++ more) a pos b = seekIn st data a pos b := by
   simp only [seekIn, seek, lsb_append data more pos b h]
 
-/-- A stop's state, its unread bytes moved to the front of the next piece: the
-same buffer, with `next` counted from the byte past it. -/
-theorem seekIn_reanchor (st : State) (data : ByteArray) (a pos b : Nat) :
-    { seekIn st data a pos b with next := 0 } = seekIn st data ((pos + b) / 8) pos b := by
-  simp only [seekIn, Nat.sub_self]; rfl
+/-- A stop's state in `data`, once its unread bytes start the next piece and
+`more` follows them: the same buffer in `data ++ more`, with `next` counted
+from the byte past the buffer and `end` the next piece's. -/
+theorem seekIn_reanchor (st : State) (data more : ByteArray) (a pos b : Nat) (e : Int32)
+    (h : pos + b ≤ data.size * 8) :
+    { seekIn st data a pos b with next := 0, «end» := e } =
+      seekIn { st with «end» := e } (data ++ more) ((pos + b) / 8) pos b := by
+  rw [seekIn_append _ data more _ _ _ h]
+  simp only [seekIn, seek, Nat.sub_self]; rfl
 
 @[simp] theorem seekIn_codes (st : State) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).codes = st.codes := rfl

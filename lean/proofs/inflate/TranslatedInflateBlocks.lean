@@ -985,6 +985,12 @@ theorem setTabs_self {st : St} {la wr : Array UInt16} (hl : st.lens = { repr := 
   subst hl hw ho
   rfl
 
+/-- The blocks from `pos`, given fuel past every bit left there. -/
+theorem rest_blocks {data : ByteArray} {w f pos : Nat} {out : ByteArray} (hn : data.size * 8 - pos < f) :
+    Zlib.Resume.rest ⟨data, w⟩ ⟨pos, out⟩ = blocks f ⟨data, w⟩ ⟨pos, out⟩ := by
+  rw [Zlib.Resume.rest_eq]
+  exact Zlib.Resume.blocks_fuel (Nat.lt_succ_self _) (by simp only [Zlib.Fuel.left]; omega)
+
 /-- What follows a block from `pos`, given fuel past every bit left there. -/
 theorem then_after {m : Dec Unit} (hm : Rem m) {data : ByteArray} {w f fin pos : Nat} {out : ByteArray}
     (hn : data.size * 8 - pos < f) :
@@ -995,8 +1001,7 @@ theorem then_after {m : Dec Unit} (hm : Rem m) {data : ByteArray} {w f fin pos :
   dsimp only at hp
   simp only [Zlib.Resume.after]
   split
-  · rw [Zlib.Resume.rest_eq]
-    exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (Nat.lt_succ_self _)
+  · exact (rest_blocks (by omega)).symm
   · rfl
 
 /-- The pass from a stop with a stored or compressed block in hand reaches
@@ -1103,8 +1108,7 @@ theorem decode_blocks_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F 
       subst hk
       refine loop_runs L R hc (2 * (data.size * 8 + 1) + 1) (by omega) _ mem (.inl ⟨_, rfl, st, pos, b, out, bytes,
         z.last_block, by rw [← hseek, ← hN, ← hz], hB, hf, hlo, hb, hs, hO, ?_, by omega, fun _ => rfl⟩)
-      rw [← hR, Zlib.Resume.rest_eq]
-      exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (by simp only [Zlib.Fuel.left]; omega)
+      rw [← hR]; exact (rest_blocks (by omega)).symm
     · have hM := held_mid (z := z) L R hc hseek hB hf hlo hb hs hO hk hN hR
       rw [← hz] at hM
       exact loop_runs L R hc (2 * (data.size * 8 + 1 + 1)) (by omega) _ mem (.inr ⟨_, rfl, hM⟩)
@@ -1130,8 +1134,7 @@ theorem decode_blocks_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre
   refine (decode_blocks_resumes L R hc z hst hout rfl (hB.of rfl rfl rfl rfl rfl) hf hlo hb hs ?_).mono
     (fun _ h => ⟨OutG.imp h fun h => ⟨h.1, fun e => fixedTabs_seekIn data a pos b (h.2 e)⟩, by rw [hblk]; rfl⟩)
     (fun _ _ h => h)
-  rw [← hR, Zlib.Resume.rest_eq]
-  exact Zlib.Resume.blocks_fuel (by simp only [Zlib.Fuel.left]; omega) (by simp only [Zlib.Fuel.left]; omega)
+  rw [← hR]; exact rest_blocks (by omega)
 
 end
 
