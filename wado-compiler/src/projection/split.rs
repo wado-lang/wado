@@ -11,7 +11,7 @@ use crate::intrinsic::Intrinsic;
 use crate::name::minted_name;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
-    make_synthetic_free_function, mut_ref_expr, option_none, option_some, param_local,
+    make_synthetic_free_function, mut_ref_expr, option_none, option_some, param_local, ref_expr,
     struct_literal, synth_param, synth_span, unreachable_call,
 };
 use crate::tir::{
@@ -20,8 +20,8 @@ use crate::tir::{
     TirUnaryOp, TypeId, assign, field_access,
 };
 use crate::tir_place::{
-    PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, slots_mut,
-    take_reborrowed,
+    PartBinder, hoist_place, mut_ref_detaches, past_reinterprets, past_reinterprets_mut, root_local,
+    slots_mut, take_reborrowed,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_locals};
 use crate::type_table::TypeTable;
@@ -48,13 +48,21 @@ pub(super) fn leaves_work(function: &TirFunction, table: &TypeTable) -> bool {
 /// The local of a projection its finish reads, as the frame carries it.
 struct Carried {
     local: u32,
-    /// What the field holds: the local's value, or a `&mut` of it. It is a
-    /// `&mut` where the local's address is taken, since the caller may write it
-    /// through the place lent.
+    /// What the field holds: the local's value, or a reference to it. It is a
+    /// reference where the local's address is taken, since the caller may write
+    /// it through the place lent.
     held: TypeId,
-    by_reference: bool,
+    by: CarriedBy,
     /// Whether some `yield` is reached with the local unset.
     optional: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CarriedBy {
+    Value,
+    /// A `&`: neither the caller nor the finish writes the local.
+    Ref,
+    MutRef,
 }
 
 /// Make `function` return its frame, and answer the frame's declaration and
@@ -73,7 +81,7 @@ pub(super) fn split(
     walk.end_block(&mut body, &|rest| rest);
     let stops = walk.stops;
 
-    let carried = carried(function, &stops, table);
+    let carried = carried(function, framed.lent, &stops, table);
     let fields = frame_fields(function, framed, &stops, &carried, table);
     let mut returns = Frames {
         framed,
@@ -519,12 +527,42 @@ impl TirRefVisitor for NamedLocals {
     }
 }
 
-fn carried(function: &TirFunction, stops: &[Stop], table: &RefCell<TypeTable>) -> Vec<Carried> {
+/// Collects the locals a body assigns, lends by `&mut` or lets a closure
+/// capture, in whole or in part.
+#[derive(Default)]
+struct WrittenLocals(IndexSet<u32>);
+
+impl TirRefVisitor for WrittenLocals {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Assign { target: place, .. }
+            | TirExprKind::Unary {
+                op: TirUnaryOp::MutRef,
+                expr: place,
+            } => self.0.extend(root_local(place)),
+            TirExprKind::Closure { captures, .. } => {
+                let sources = captures.iter().filter_map(|capture| capture.source.local());
+                self.0.extend(sources);
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
+    }
+}
+
+fn carried(
+    function: &TirFunction,
+    lent: TypeId,
+    stops: &[Stop],
+    table: &RefCell<TypeTable>,
+) -> Vec<Carried> {
     let mut needed: IndexSet<u32> = IndexSet::default();
+    let mut written = WrittenLocals::default();
     for stop in stops {
         let mut named = NamedLocals::default();
         for stmt in &stop.rest {
             named.visit_stmt(stmt);
+            written.visit_stmt(stmt);
         }
         needed.extend(named.0.into_iter().filter(|local| stop.set.contains(local)));
     }
@@ -533,19 +571,28 @@ fn carried(function: &TirFunction, stops: &[Stop], table: &RefCell<TypeTable>) -
         .into_iter()
         .map(|local| {
             let type_id = function.locals[local as usize].type_id;
-            // The `&mut` of any type but a boxed one is the value's own object,
+            // A reference to any type but a boxed one is the value's own object,
             // which carries it with neither a copy nor a cell.
-            let by_reference = function.address_taken_locals.contains(&local)
+            let own_object =
+                !(table.is_boxed_reference_target(type_id) || table.is_reference(type_id));
+            let by = if own_object && !table.is_mut_ref(lent) && !written.0.contains(&local) {
+                CarriedBy::Ref
+            } else if own_object
+                || function.address_taken_locals.contains(&local)
                 || table.holds_affine_resource(type_id)
-                || !(table.is_boxed_reference_target(type_id) || table.is_reference(type_id));
+            {
+                CarriedBy::MutRef
+            } else {
+                CarriedBy::Value
+            };
             Carried {
                 local,
-                held: if by_reference {
-                    table.make_mut_ref(type_id)
-                } else {
-                    type_id
+                held: match by {
+                    CarriedBy::Value => type_id,
+                    CarriedBy::Ref => table.make_ref(type_id),
+                    CarriedBy::MutRef => table.make_mut_ref(type_id),
                 },
-                by_reference,
+                by,
                 optional: stops.iter().any(|stop| !stop.set.contains(&local)),
             }
         })
@@ -635,10 +682,10 @@ impl Frames<'_> {
             let value = set.then(|| {
                 let local = &self.function.locals[carried.local as usize];
                 let read = local_ref(carried.local, &local.name, local.type_id);
-                if carried.by_reference {
-                    mut_ref_expr(read, carried.held, synth_span())
-                } else {
-                    read
+                match carried.by {
+                    CarriedBy::Value => read,
+                    CarriedBy::Ref => ref_expr(read, carried.held, synth_span()),
+                    CarriedBy::MutRef => mut_ref_expr(read, carried.held, synth_span()),
                 }
             });
             let value = if carried.optional {
@@ -671,7 +718,7 @@ fn finish(
     table: &RefCell<TypeTable>,
 ) -> TirFunction {
     const FRAME: &str = "frame";
-    let frame_ref = table.borrow_mut().make_mut_ref(framed.frame);
+    let frame_ref = table.borrow_mut().make_ref(framed.frame);
     let mut locals = vec![param_local(FRAME, frame_ref, false)];
     let mut address_taken = IndexSet::default();
     let frame_field = |index: u32| {
@@ -724,13 +771,13 @@ fn finish(
                 carried.local + base,
                 slot.name.clone(),
                 value,
-                slot.is_mut && !carried.by_reference,
+                slot.is_mut && carried.by == CarriedBy::Value,
                 LetStorage::Taken,
             ));
         }
         let by_reference: Vec<&Carried> = carried
             .iter()
-            .filter(|c| c.by_reference && stop.set.contains(&c.local))
+            .filter(|c| c.by != CarriedBy::Value && stop.set.contains(&c.local))
             .collect();
         let mut left = TirExpr::new(
             TirExprKind::Block(block(stop.rest)),
@@ -828,7 +875,7 @@ fn read_through(expr: &mut TirExpr, held: TypeId) {
     );
 }
 
-/// Reads each carried local through the `&mut` its slot now holds.
+/// Reads each carried local through the reference its slot now holds.
 struct ThroughReferences<'a>(&'a [&'a Carried]);
 
 impl ThroughReferences<'_> {

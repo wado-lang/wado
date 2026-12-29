@@ -14,7 +14,7 @@ use crate::logger::{Bail, ErrorSink};
 use crate::lower::plan::value_copy::reach::ClosureCaptures;
 use crate::lower::plan::value_copy::retention::RefCarrying;
 use crate::name::{FunctionId, minted_name};
-use crate::synthesis::common::{assign, mut_ref_expr};
+use crate::synthesis::common::{assign, ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
@@ -452,8 +452,8 @@ impl Uses<'_, '_> {
         let mut finishes = Vec::new();
         for open in self.open[outer..].iter().rev() {
             self.address_taken.insert(open.local);
-            let frame_ref = self.table.borrow_mut().make_mut_ref(open.framed.frame);
-            let frame = mut_ref_expr(open.frame(span), frame_ref, span);
+            let frame_ref = self.table.borrow_mut().make_ref(open.framed.frame);
+            let frame = ref_expr(open.frame(span), frame_ref, span);
             let call = TirExpr::new(
                 TirExprKind::Call {
                     func: Box::new(open.framed.finish.clone()),

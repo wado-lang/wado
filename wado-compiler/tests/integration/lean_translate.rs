@@ -795,6 +795,22 @@ fn a_tuple_pattern_of_too_many_alternatives_is_refused() {
 }
 
 #[test]
+fn an_affine_value_a_projection_lends_and_drops_is_translated() {
+    let source = r#"
+affine struct Held { n: i32 }
+impl Drop for Held { fn drop(self) {} }
+fn made(n: i32) -> &Held { yield &Held { n }; }
+fn held(n: i32) -> &Held { yield &made(n); }
+fn read(h: &Held) -> i32 { return h.n; }
+pub fn run() -> i32 { return read(&held(3)); }
+"#;
+    let lean = translate(source, &["run"]).unwrap();
+    let read = lean.find("← read").expect(&lean);
+    let finish = lean.rfind("← «held$finish»").expect(&lean);
+    assert!(read < finish, "{lean}");
+}
+
+#[test]
 fn a_projection_whose_own_argument_writes_the_place_is_translated() {
     let source = r#"
 struct P { x: i32 }
