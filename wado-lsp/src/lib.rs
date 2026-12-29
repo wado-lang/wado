@@ -868,9 +868,12 @@ impl Engine {
             .documents
             .get(uri)
             .map(|d| text::LineIndex::new(&d.text));
+        // A bundled module opened as a document is reported under its bundled
+        // identity once it is loaded, and under its path before.
+        let entry = snapshot.sem.entry_module_source.source_path();
         let convert = |d: &CompilerDiagnostic| {
             let span = d.span.as_ref();
-            if span.is_some_and(|s| s.file != filename) {
+            if span.is_some_and(|s| s.file != filename && s.file != entry) {
                 return None;
             }
             diagnostics::from_compiler_diagnostic(d, lines.as_ref(), encoding)

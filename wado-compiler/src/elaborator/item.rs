@@ -206,8 +206,7 @@ pub(super) fn register_type_compiler_item<H: CompilerHost>(
 }
 
 /// Register a struct's `#[compiler_item(...)]` annotations: the declaration's
-/// and each field's, the field numbered by its position. The struct must hold
-/// the fields [`CompilerItem::layout`] lists where it lists them.
+/// and each field's, the field numbered by its position.
 pub(super) fn register_struct_compiler_items<H: CompilerHost>(
     type_table: &RefCell<TypeTable>,
     decl: &ast::StructDecl,
@@ -240,18 +239,43 @@ pub(super) fn register_struct_compiler_items<H: CompilerHost>(
         );
     }
 
-    let type_table = type_table.borrow();
-    let owner = type_table.defs().def_at(decl.id);
+    check_struct_layout(&type_table.borrow(), decl, module_source, logger);
+}
+
+/// Report where a struct the compiler reads by field index departs from its
+/// [`CompilerItem::layout`].
+fn check_struct_layout<H: CompilerHost>(
+    type_table: &TypeTable,
+    decl: &ast::StructDecl,
+    module_source: &ModuleSource,
+    logger: &Logger<'_, H>,
+) {
     let items = type_table.compiler_items();
-    for (field, index) in items
-        .type_item_of_decl(decl.id)
-        .map_or(&[][..], CompilerItem::layout)
-    {
-        assert!(
-            items.is_field(*field, owner, *index),
-            "`{field}` must mark field {index} of `{}`, where the compiler reads it",
-            decl.name
-        );
+    let Some(item) = items.type_item_of_decl(decl.id) else {
+        return;
+    };
+    let report = |message, span| {
+        let _ = logger.error_in(module_source, TypeError::CompilerItemAttr { message, span });
+    };
+    let layout = item.layout();
+    let owner = type_table.defs().def_at(decl.id);
+    for (field, index) in layout {
+        if !items.is_field(*field, owner, *index) {
+            let message = format!(
+                "`{field}` must mark field {index} of `{}`, where the compiler reads it",
+                decl.name
+            );
+            report(message, decl.span);
+        }
+    }
+    if item.is_built_by_field() {
+        for field in decl.fields.iter().skip(layout.len()) {
+            let message = format!(
+                "the compiler builds `{}` field by field, and knows no field `{}`",
+                decl.name, field.name
+            );
+            report(message, field.span);
+        }
     }
 }
 

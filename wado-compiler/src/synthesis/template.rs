@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::compiler_item::{CompilerItem, FormatterField};
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::trait_env::{BlanketImpl, BlanketReceiver, TraitEnv};
 use crate::elaborator::{ImplAsk, ImplReach, InstanceBody, InstanceImpl, InstanceOrder};
 use crate::format_spec;
@@ -57,7 +57,6 @@ impl FormatStdlibNames {
                 index,
             }
         };
-        assert_formatter_complete(type_table);
         Self {
             formatter: items.struct_name(CompilerItem::Formatter).to_string(),
             alignment_cases: [
@@ -76,24 +75,6 @@ impl FormatStdlibNames {
             Align::Right => &self.alignment_cases[2],
         }
     }
-}
-
-/// A `Formatter` literal built here sets the fields of [`FormatterField::ALL`].
-/// Registration placed each of them, so their number tells whether one is left
-/// out.
-fn assert_formatter_complete(type_table: &TypeTable) {
-    let def = type_table.require_compiler_item_def(CompilerItem::Formatter);
-    let defs = type_table.defs();
-    let declared = defs
-        .members(def)
-        .iter()
-        .filter(|m| defs.kind(**m) == DefKind::Field)
-        .count();
-    assert_eq!(
-        declared,
-        FormatterField::ALL.len(),
-        "`Formatter` has a field `FormatterField` does not name"
-    );
 }
 
 /// Mint `$hole_fmt$<shape>(t: &S, index: i32, f: &mut Formatter)` for every

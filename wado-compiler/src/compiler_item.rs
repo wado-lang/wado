@@ -1584,6 +1584,13 @@ impl CompilerItem {
         }
     }
 
+    /// Whether the compiler writes literals of the struct `self`, which then
+    /// has no field but those of its [`Self::layout`].
+    #[must_use]
+    pub const fn is_built_by_field(self) -> bool {
+        matches!(self, Self::List | Self::String | Self::Formatter)
+    }
+
     /// Resolve a `#[compiler_item("...")]` attribute argument back to
     /// the typed variant. Returns `None` for unknown names; the
     /// caller emits a diagnostic.
