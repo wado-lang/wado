@@ -239,7 +239,7 @@ impl Threads {
                     stack.push(second);
                     stack.push(first);
                 },
-                Save(_) | Clear(_) | Progress(_) => stack.push(pc + 1),
+                Save(_) | Clear(_) | _::Enter | _::Progress => stack.push(pc + 1),
                 Assert(look) => {
                     if look.holds(table.text, pos) {
                         stack.push(pc + 1);
