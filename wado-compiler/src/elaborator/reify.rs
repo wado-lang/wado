@@ -201,6 +201,7 @@ macro_rules! reify_annotation_accessors {
     ($($(#[$doc:meta])* $name:ident => $map:ident : $val:ty),+ $(,)?) => {
         $(
             $(#[$doc])*
+            #[allow(dead_code, reason = "a fact only liveness reads has no reader here")]
             fn $name(&self, id: AstId) -> Option<$val> {
                 self.ann(|facts| &facts.$map, id)
             }
@@ -928,12 +929,6 @@ impl<'a> Reify<'a> {
                     }
                 }
                 Item::Global(global_decl) => {
-                    // Globals are not pruned: a global initializer can trap or
-                    // perform effects at module-init time (`global _X = panic(…)`
-                    // must still trap even if `_X` is never read), and purity
-                    // analysis cannot see divergence through ambient `panic`.
-                    // The optimize-time DCE removes genuinely pure dead globals
-                    // instead. A dead global is still reported as a warning.
                     if let Some((tir_global, init_fn)) = self.reify_global(global_decl) {
                         tir_module.globals.push(tir_global);
                         if let Some(init_fn) = init_fn {
@@ -2035,6 +2030,7 @@ impl<'a> Reify<'a> {
         Some((
             TirGlobal {
                 name: global_decl.name.clone(),
+                def_id: Some(self.tysys.resolutions.defs().def_at(global_decl.id)),
                 ty,
                 init,
                 param,

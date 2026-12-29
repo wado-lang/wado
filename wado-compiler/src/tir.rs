@@ -3127,6 +3127,8 @@ pub fn initializer_body(value: TirExpr, span: Span) -> TirBlock {
 #[derive(Debug, Clone)]
 pub struct TirGlobal {
     pub name: String,
+    /// The source declaration. `None` for one the compiler synthesizes.
+    pub def_id: Option<DefId>,
     pub ty: TypeId,
     pub init: GlobalInit<TirExpr>,
     /// `Some` when the global carries a `#[param]` attribute. Drives the

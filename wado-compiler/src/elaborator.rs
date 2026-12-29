@@ -23,10 +23,12 @@ mod expr;
 pub(crate) mod float_literal;
 mod handlers;
 mod held_mut_ref;
+mod held_types;
 mod infer;
 mod infer_hole;
 mod instantiate;
 mod item;
+mod item_reads;
 pub(crate) mod liveness;
 mod matches;
 mod method_call;
@@ -2337,6 +2339,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             decls,
             default_method_facts,
             faulted_bodies,
+            reads,
         } = walked;
         assert!(
             default_method_facts.is_empty(),
@@ -2348,7 +2351,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         );
         self.sem.imports = imports;
         self.sem.decls = decls;
-        (result, DefaultMethodFacts { bindings, types })
+        let facts = DefaultMethodFacts {
+            bindings,
+            types,
+            reads,
+        };
+        (result, facts)
     }
 }
 

@@ -12,6 +12,7 @@ use crate::defs::DefId;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName};
+use crate::primitive::PrimitiveType;
 use crate::tir::TemplateId;
 
 /// The two fields of the `List` / `String` sequence containers, which share a
@@ -1801,16 +1802,9 @@ impl CompilerItem {
     pub fn dispatched_by_synthesis(self) -> bool {
         matches!(
             self,
-            // Picked from a `${x:spec}` format specifier, which only
-            // `synthesis::template` reads.
-            Self::Display
-                | Self::Inspect
-                | Self::Binary
-                | Self::Octal
-                | Self::LowerHex
-                | Self::UpperHex
-                | Self::LowerExp
-                | Self::UpperExp
+            // Called by what a derived `Inspect`, an assertion's message and a
+            // closure's `Inspect` render.
+            Self::Inspect
                 // Implemented by `VariantCase`, `EnumCase`, `FlagsBit` and
                 // `StructField` for the calls `synthesis::reflect_bridge`
                 // mints. The sealed `Reflect*` faces need no entry: that pass
@@ -1821,6 +1815,21 @@ impl CompilerItem {
                 // Called at every argument converted to a `&ListView<T>`.
                 | Self::ListArg
         )
+    }
+
+    /// The primitive whose casts this function lowers, which only a program
+    /// holding a value of that type calls. `None` for any other item.
+    pub fn casts_primitive(self) -> Option<PrimitiveType> {
+        match self {
+            Self::F16Widen | Self::F16FromF64 => Some(PrimitiveType::F16),
+            Self::Bf16Widen
+            | Self::Bf16FromF64
+            | Self::Bf16FromI64
+            | Self::Bf16FromU64
+            | Self::Bf16FromI128
+            | Self::Bf16FromU128 => Some(PrimitiveType::Bf16),
+            _ => None,
+        }
     }
 
     /// Whether what this item's function performs goes to the host past every
