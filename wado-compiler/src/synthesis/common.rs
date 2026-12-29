@@ -1057,6 +1057,10 @@ pub fn make_synthetic_free_function(
         locals,
         address_taken,
     } = frame.into();
+    assert!(
+        params.len() <= locals.len(),
+        "`{name}` leaves a parameter's slot for its next local to take"
+    );
     let local_count = locals.len() as u32;
 
     TirFunction {

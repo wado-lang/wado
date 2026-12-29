@@ -1052,7 +1052,7 @@ fn generate_struct_from_fields_fn(
             vec![fields_param(TypeTable::NEVER)],
             struct_type,
             body,
-            vec![],
+            vec![param_local("fields", TypeTable::NEVER, false)],
         );
     }
 
@@ -1090,7 +1090,7 @@ fn generate_struct_from_fields_fn(
         vec![fields_param(fields_tuple_type)],
         struct_type,
         body,
-        vec![],
+        vec![param_local("fields", fields_tuple_type, false)],
     )
 }
 

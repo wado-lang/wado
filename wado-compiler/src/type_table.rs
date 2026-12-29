@@ -1597,7 +1597,7 @@ impl TypeTable {
         }
         let (def, _) = self
             .struct_parts(self.strip_handles(object))
-            .expect("a field is read off a struct, a tuple or a cell");
+            .unwrap_or_else(|| panic!("no field {index} of {:?}", self.get(object)));
         let position = index as usize;
         let id = match def {
             StructDef::Decl(def) => {
