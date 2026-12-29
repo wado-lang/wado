@@ -12,12 +12,11 @@ const FORBIDDEN = [
       " nobody when it exits. Run a long job through the harness's background mechanism.",
   },
   {
-    pattern: /^(pgrep|pkill)$/,
+    pattern: /^pkill$/,
     reason:
-      "pgrep and pkill are forbidden: a pattern matches processes nobody aimed at, and with" +
-      " `-f` the shell running it, which carries the pattern in its own command line, so a" +
-      " wait never ends and a pkill kills its own shell. Wait for the harness's background" +
-      " notification, and stop a job with `kill <pid>`.",
+      "pkill is forbidden: a pattern kills processes nobody aimed at, and with `-f` the shell" +
+      " running it, which carries the pattern in its own command line. Stop a job with" +
+      " `kill <pid>`.",
   },
 ];
 

@@ -19,10 +19,10 @@ const DENIED = [
   "timeout 30 nohup x",
   "ls | xargs nohup x",
   "find . -name '*.rs' -exec nohup x {} +",
-  "echo $(pgrep 'END{print NR}' f)",
-  "echo `pgrep x`",
-  'echo "$(pgrep -n x)"',
-  "cat <(pgrep x)",
+  "echo $(pkill 'END{print NR}' f)",
+  "echo `pkill x`",
+  'echo "$(pkill -n x)"',
+  "cat <(pkill x)",
   '"nohup" x',
   "\\nohup x",
   "bash -c 'nohup x'",
@@ -51,14 +51,13 @@ const DENIED = [
   '$"nohup" x',
   "$'\\UFFFFFFFF'; nohup x",
   "cat <<EOF\n$(nohup x)\nEOF",
-  "cat <<EOF\n`pgrep x`\nEOF",
+  "cat <<EOF\n`pkill x`\nEOF",
   "bash <<'EOF'\nnohup x\nEOF",
   "sh <<EOF\npkill x\nEOF",
   "$HOME/bin/nohup x",
   "cat <<-EOF\n\tEOF\nnohup x\n\tEOF",
   "sudo sh <<'EOF'\npkill x\nEOF",
-  'while pgrep -f "cargo build" >/dev/null; do sleep 5; done',
-  "pgrep -af cargo",
+  'while pkill -0 -f "cargo build" >/dev/null; do sleep 5; done',
   "pkill -9 -f cargo",
 ];
 
@@ -98,7 +97,8 @@ const ALLOWED = [
   "$(mise which node) --version",
   "CARGO=$HOME/.cargo/bin/cargo; $CARGO test",
   "cat <<EOF\n EOF\nnohup x\nEOF",
-  "grep -n pgrep AGENTS.md",
+  "grep -n pkill AGENTS.md",
+  "pgrep -af cargo",
 ];
 
 test("denies a forbidden command word", () => {
@@ -122,6 +122,5 @@ test("resolves the command word of every nested source", () => {
 test("gives the reason of the ban that applies", () => {
   assert.match(denialReason("nohup cargo test &")!, /background/);
   assert.match(denialReason("setsid cargo test")!, /background/);
-  assert.match(denialReason("pgrep -f cargo")!, /kill <pid>/);
   assert.match(denialReason("pkill cargo")!, /kill <pid>/);
 });
