@@ -3,6 +3,8 @@ name: Tidy
 on:
   pull_request:
     branches: [main]
+  # The merge queue waits for every required check, and takes a skipped one.
+  merge_group:
 
 concurrency:
   group: tidy-${{ github.ref }}
@@ -21,6 +23,7 @@ jobs:
   # disjoint trees, so they run as `background` steps joined at `wait-all`.
   tidy:
     name: Tidy
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
