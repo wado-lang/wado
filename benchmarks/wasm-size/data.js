@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798540093133,
+  "lastUpdate": 1798546137591,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105701,6 +105701,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/806f5bea36049a9b2fe8a1a06500bffde1925e34"
         },
         "date": 1798540092073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a11b5f5aefe17ecbd28ec7f79ac9e610705db594",
+          "message": "Merge pull request #3379 from wado-lang/gfx/funny-einstein-d5sohu\n\nfeat(imager): read PNG, JPEG, WebP, TIFF, BMP, JPEG 2000 and Netpbm images from any Wado program, untrusted files included",
+          "timestamp": "2026-12-29T06:50:23Z",
+          "tree_id": "4b246d4233da339b5cfdef5dde24f0cbcf62c70d",
+          "url": "https://github.com/wado-lang/wado/commit/a11b5f5aefe17ecbd28ec7f79ac9e610705db594"
+        },
+        "date": 1798546136528,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
