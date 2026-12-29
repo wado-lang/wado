@@ -325,20 +325,17 @@ fn emit_run(
         .add_effect("_");
     // A reference to each value the entry holds.
     let mut held = HashMap::<String, String>::new();
-    let mut seed: Option<String> = null;
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
-        if caller.gives_seed(&vi.name) {
-            seed = Option::Some(ident);
-        } else {
+        if !caller.gives_seed(&vi.name) {
             compute.add_param({ name: ident, type: `&${host_type(checked, &vi.name)}` });
         }
         held[vi.name] = ident;
     }
     compute.add_param({ name: "model", type: `&mut ${MODEL}<${BACKEND_PARAM}>` });
     let mut opening: List<String> = [];
-    if let Some(ident) = seed {
-        opening.push(add_seed(&mut compute, &ident));
+    if let Some(line) = add_seed(&mut compute, &caller, &graph.inputs, names) {
+        opening.push(line);
     }
 
     let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;

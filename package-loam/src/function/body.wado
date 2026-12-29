@@ -855,8 +855,12 @@ impl FunctionBody {
         ]);
     }
 
-    /// The lists `parts` name, one after another.
+    /// The lists `parts` name, one after another: the extents of a scalar are
+    /// none, which `Concat` takes no operands for.
     internal fn joined(&mut self, parts: List<String>) -> String {
+        if parts.is_empty() {
+            return self.ints([]);
+        }
         return self.node(_::Concat, parts, [int_holder("axis", 0)]);
     }
 

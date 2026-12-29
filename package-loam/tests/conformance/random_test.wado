@@ -3,6 +3,11 @@
 
 use { CpuBackend, Tensor } from "wado-lang:loam";
 use { ROWS, chances, over_seed as drawn_on } from "./random_draws.wado";
+use drawn from "./drawn.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use random from "./random.onnxtext"
     with {
         type: "onnxtext",
@@ -152,4 +157,19 @@ test "a run given no seed draws by the program's own, which stays" {
     let twice = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model);
     assert once.Normal.data == twice.Normal.data;
     assert once.Runs.extents == [0, 8];
+}
+
+test "a graph of one stage draws, a scalar too" {
+    let mut cpu = CpuBackend {};
+    let mut model = drawn::Model::new(drawn::Params::embedded(&mut cpu));
+    let x = Tensor::<f32, [drawn::N]> {
+        data: [0.0, 0.0, 0.0],
+        extents: [3],
+    };
+    let once = drawn::compute(&mut cpu, &x, &mut model, 1);
+    let other = drawn::compute(&mut cpu, &x, &mut model, 2);
+    assert once.Alike.extents == [3];
+    assert once.Alike.data != other.Alike.data;
+    assert once.Lone.data.len() == 1 && once.Lone.data != other.Lone.data;
+    assert once.Coin.data == [1];
 }

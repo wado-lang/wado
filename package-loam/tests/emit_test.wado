@@ -3,6 +3,7 @@ use { Decode, EmitError, NameCollision, Placement, UnmappedDtype, emit, rows_jud
 use { infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
 use { Spelling, check } from "../src/compile.wado";
+use { seeded } from "../src/random.wado";
 use { RowLowering, RowScope } from "../src/rows.wado";
 use { keep_last } from "../src/specialize.wado";
 
@@ -253,7 +254,7 @@ fn decoded(
     source: String = DECODER,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-    let mut c = infer(read(&source).unwrap()).unwrap();
+    let mut c = infer(seeded(&read(&source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
         keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
         c = reinfer(c.graph).unwrap();
@@ -281,6 +282,14 @@ test "decode refuses tensors a loop cannot feed" {
 
 test "decode refuses logits of more than one position" {
     assert refused_for(decoded("input_ids", "attention_mask", "logits"), "must hold one position");
+}
+
+test "decode refuses a graph that draws from the seed of a run" {
+    let drawing = DECODER.replace(
+        "logits = Add(raw, tilt)",
+        "noise = RandomUniformLike(raw)\n    logits = Add(raw, noise)",
+    );
+    assert refused_for(decoded_from(drawing), "a node draws random numbers with no seed of its own");
 }
 
 test "decode refuses one input as both its token and its mask" {

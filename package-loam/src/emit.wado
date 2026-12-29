@@ -120,11 +120,15 @@ impl Caller {
     }
 }
 
-/// Makes `spec` take the seed last, and gives the line that holds it as the
-/// tensor `ident`.
-internal fn add_seed(spec: &mut FnSpec, ident: &String) -> String {
+/// Makes `spec` take the seed last where `caller` gives it as a number, and
+/// gives the line that holds it as a tensor: the body's first, as the checks of
+/// the inputs read it.
+internal fn add_seed(spec: &mut FnSpec, caller: &Caller, inputs: &List<ValueInfo>, names: &Names) -> Option<String> {
+    if !(*inputs).into_iter().any(&|vi| caller.gives_seed(&vi.name)) {
+        return null;
+    }
     spec.add_param({ name: SEED_PARAM, type: "u64", default: Option::Some("DEFAULT_SEED") });
-    return `let ${*ident} = &scalar_of(${SEED_PARAM} as i64);`;
+    return Option::Some(`let ${names.get(&SEED)} = &scalar_of(${SEED_PARAM} as i64);`);
 }
 
 /// The names the module of a graph of `inputs` binds before it names a tensor.
@@ -1192,9 +1196,7 @@ fn emit_compute(
         .add_effect(
             "_",
         );
-    if caller == Caller::Program && reads_seed(&graph.inputs) {
-        lines.insert(0, add_seed(&mut compute, &names.get(&SEED)));
-    }
+    let seed = add_seed(&mut compute, &caller, &graph.inputs, &names);
     emit_model(w);
     let room_note = if room { "\nThe cache holds `room` positions past these, for the steps to come." } else { "" };
     compute.set_doc(
@@ -1207,7 +1209,7 @@ compiled for the capacities.${room_note}`,
         if room {
             w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
         }
-        for let line of entry_lines(context, &symbols, &lines) {
+        for let line of entry_lines(context, &symbols, &seed, &lines) {
             w.line(&line);
         }
     });
@@ -1424,11 +1426,15 @@ fn prepared_entry(
     });
 }
 
-/// An entry's body: the checks first, as a binding reads an extent they check
-/// is there.
-fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
+/// An entry's body: the line `seed` that holds the seed, where it takes one,
+/// then the checks, as a binding reads an extent they check is there.
+fn entry_lines(context: &EntryContext, symbols: &Symbols, seed: &Option<String>, lines: &List<String>) -> List<String> {
     let Prepared { names, crossing, .. } = context.prepared;
-    let mut all = input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached, held_extent).host;
+    let mut all: List<String> = [];
+    if let Some(line) = seed {
+        all.push(*line);
+    }
+    all.extend(&input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached, held_extent).host);
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -1456,6 +1462,9 @@ fn decoding_axes(
     let refused = |why: String| Result::<DecodingAxes, EmitError>::Err(EmitError::Undecodable(why));
     if !crossing.has_cache() {
         return refused("the graph holds no cache to carry its positions from one step to the next");
+    }
+    if reads_seed(&graph.inputs) {
+        return refused("a node draws random numbers with no seed of its own, and no step is given one");
     }
     if decode.ids == decode.mask {
         return refused(`${decode.ids} cannot be both the token and the mask`);
@@ -1616,7 +1625,7 @@ token's among them, and the cache the ones before it.";
     }
     body.extend(&lines);
     decode.emit(w, &mut |w| {
-        for let line of entry_lines(context, &symbols, &body) {
+        for let line of entry_lines(context, &symbols, &null, &body) {
             w.line(&line);
         }
     });
