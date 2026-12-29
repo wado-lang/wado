@@ -71,23 +71,23 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(16)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//./match_ergonomics.wado/$field_ref$./match_ergonomics.wado/Point$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
+type "functype//./match_ergonomics.wado/$cm_export__$test_0_if_let_over_a_lent_name_lends_its_payload" = fn();  // TypeId(18)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_0_if_let_over_a_lent_name_lends_its_payload" = fn();  // TypeId(19)
+type "functype//./match_ergonomics.wado/$cm_export__$test_1_match_over_a_lent_name" = fn();  // TypeId(19)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_1_match_over_a_lent_name" = fn();  // TypeId(20)
+type "functype//./match_ergonomics.wado/$cm_export__$test_2_a__mut_scrutinee_writes_through_in_if_let" = fn();  // TypeId(20)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_2_a__mut_scrutinee_writes_through_in_if_let" = fn();  // TypeId(21)
+type "functype//./match_ergonomics.wado/$cm_export__$test_3_a__mut_scrutinee_writes_through_in_match" = fn();  // TypeId(21)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_3_a__mut_scrutinee_writes_through_in_match" = fn();  // TypeId(22)
+type "functype//./match_ergonomics.wado/$cm_export__$test_4_a_let_destructures_a_lent_name" = fn();  // TypeId(22)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_4_a_let_destructures_a_lent_name" = fn();  // TypeId(23)
+type "functype//./match_ergonomics.wado/$cm_export__$test_5_the_destructured_value_stays_writable_through_its_own_name" = fn();  // TypeId(23)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_5_the_destructured_value_stays_writable_through_its_own_name" = fn();  // TypeId(24)
+type "functype//./match_ergonomics.wado/$cm_export__$test_6_a_mut_binding_copies__an_i32" = fn();  // TypeId(24)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_6_a_mut_binding_copies__an_i32" = fn();  // TypeId(25)
+type "functype//./match_ergonomics.wado/$cm_export__$test_7_a_mut_binding_copies__a_string_and_a_list" = fn();  // TypeId(25)
 
-type "functype//./match_ergonomics.wado/$cm_export__$test_7_a_mut_binding_copies__a_string_and_a_list" = fn();  // TypeId(26)
+type "functype//./match_ergonomics.wado/$field_ref$./match_ergonomics.wado/Point$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(26)
 
 type "functype//./match_ergonomics.wado/$test_2_a__mut_scrutinee_writes_through_in_if_let$cold0" = fn(i32);  // TypeId(27)
 
@@ -232,16 +232,6 @@ global global:./match_ergonomics.wado::$const_obj_0: ref Array<u8> = array.new_f
 global global:./match_ergonomics.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(32, 119, 111, 114, 108, 100);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
 global global:core:builtin::$shared$tuple//[i32, i32]$1: ref "tuple//[i32, i32]" = struct.new "tuple//[i32, i32]" { 0: 10, 1: 20 };
-
-fn "./match_ergonomics.wado/$field_ref$./match_ergonomics.wado/Point$i32"($mv$v$x, $mv$v$y, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
-    } else {
-        unreachable;
-    });
-}
 
 fn "./match_ergonomics.wado/$cm_export__$test_0_if_let_over_a_lent_name_lends_its_payload"() {
     let $sroa_$v_0_value_15: ref "core:prelude/option.wado//Option<i32>";
@@ -392,9 +382,9 @@ fn "./match_ergonomics.wado/$cm_export__$test_7_a_mut_binding_copies__a_string_a
     builtin::array_copy<u8>($sroa_s_repr_61, 5, global:./match_ergonomics.wado::$const_obj_1, 0, 6);
     i_36 = 0;
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: block -> bool {
-        b19: block {
-            l20: loop {
-                break_if b19 (builtin::i64_extend_i32_s(i_36) + 3_i64) >= 11_i64;
+        b17: block {
+            l18: loop {
+                break_if b17 (builtin::i64_extend_i32_s(i_36) + 3_i64) >= 11_i64;
                 if builtin::array_get_value<u8>($sroa_s_repr_61, i_36) != builtin::array_get_value<u8>(global:./match_ergonomics.wado::$const_obj_0, i_36) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -408,17 +398,17 @@ fn "./match_ergonomics.wado/$cm_export__$test_7_a_mut_binding_copies__a_string_a
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_36 = i_36 + 1;
-                continue l20;
+                continue l18;
             };
         };
-        b25: block {
-            l26: loop {
-                break_if b25 i_36 >= 11;
+        b23: block {
+            l24: loop {
+                break_if b23 i_36 >= 11;
                 if builtin::array_get_value<u8>($sroa_s_repr_61, i_36) != builtin::array_get_value<u8>(global:./match_ergonomics.wado::$const_obj_0, i_36) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_36 = i_36 + 1;
-                continue l26;
+                continue l24;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 1;
@@ -439,6 +429,16 @@ s: "), used: 134 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/Strin
     builtin::array_set<i32>($sroa_arr_repr_63, 3, 4);
     drop(ref.as_non_null(opt_arr));
     "wasi/task-return"(0);
+}
+
+fn "./match_ergonomics.wado/$field_ref$./match_ergonomics.wado/Point$i32"($mv$v$x, $mv$v$y, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$x };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$y };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./match_ergonomics.wado/$test_2_a__mut_scrutinee_writes_through_in_if_let$cold0"($v_0) {

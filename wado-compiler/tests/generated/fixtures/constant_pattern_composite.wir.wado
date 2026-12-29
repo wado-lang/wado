@@ -87,11 +87,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./constant_pattern_composite.wado/run" = fn();  // TypeId(20)
 
-type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$core:prelude/string.wado/String" = fn(ref "./constant_pattern_composite.wado//Parts", i32) -> ref "core:prelude/string.wado//String";  // TypeId(21)
+type "functype//./constant_pattern_composite.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$core:prelude/string.wado/String" = fn(ref "./constant_pattern_composite.wado//NewtypeParts", i32) -> ref "core:prelude/string.wado//String";  // TypeId(22)
+type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$core:prelude/string.wado/String" = fn(ref "./constant_pattern_composite.wado//Parts", i32) -> ref "core:prelude/string.wado//String";  // TypeId(22)
 
-type "functype//./constant_pattern_composite.wado/$cm_export__run" = fn();  // TypeId(23)
+type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$core:prelude/string.wado/String" = fn(ref "./constant_pattern_composite.wado//NewtypeParts", i32) -> ref "core:prelude/string.wado//String";  // TypeId(23)
 
 type "functype//./constant_pattern_composite.wado/run$cold0" = fn(bool);  // TypeId(24)
 
@@ -113,9 +113,9 @@ type "functype//./constant_pattern_composite.wado/run$cold13" = fn(i32);  // Typ
 
 type "functype//./constant_pattern_composite.wado/run$cold14" = fn(i32);  // TypeId(33)
 
-type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$i32$sroa[v.count]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(34)
+type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$i32$sroa[v.count]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(34)
 
-type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$i32$sroa[v.count]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(35)
+type "functype//./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$i32$sroa[v.count]" = fn(i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(35)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(36)
 
@@ -1506,6 +1506,11 @@ element_through_reference(&[ho, seven]): "), used: 42 }), "core:rt/core:rt/inspe
     }
 }
 
+fn "./constant_pattern_composite.wado/$cm_export__run"() {
+    "./constant_pattern_composite.wado/run"();
+    "wasi/task-return"(0);
+}
+
 fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$core:prelude/string.wado/String"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
         v.name;
@@ -1520,11 +1525,6 @@ fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wa
     } else {
         unreachable;
     });
-}
-
-fn "./constant_pattern_composite.wado/$cm_export__run"() {
-    "./constant_pattern_composite.wado/run"();
-    "wasi/task-return"(0);
 }
 
 fn "./constant_pattern_composite.wado/run$cold0"($v_87) {
@@ -1606,7 +1606,7 @@ string(\"hi\"): "), used: 108 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0)
     unreachable;
 }
 
-fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$i32$sroa[v.count]"(v, index) {
+fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$i32$sroa[v.count]"(v, index) {
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: v };
     } else {
@@ -1614,7 +1614,7 @@ fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wa
     });
 }
 
-fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/NewtypeParts$i32$sroa[v.count]"(v, index) {
+fn "./constant_pattern_composite.wado/$field_ref$./constant_pattern_composite.wado/Parts$i32$sroa[v.count]"(v, index) {
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: v };
     } else {

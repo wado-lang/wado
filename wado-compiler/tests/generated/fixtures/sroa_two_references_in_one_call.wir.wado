@@ -51,15 +51,15 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./sroa_two_references_in_one_call.wado/same" = fn(ref "./sroa_two_references_in_one_call.wado//P", ref "./sroa_two_references_in_one_call.wado//P", i32) -> bool;  // TypeId(13)
 
-type "functype//./sroa_two_references_in_one_call.wado/$field_ref$./sroa_two_references_in_one_call.wado/P$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(14)
+type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_0_the_builtin_handed_one_local_twice" = fn();  // TypeId(14)
 
-type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_0_the_builtin_handed_one_local_twice" = fn();  // TypeId(15)
+type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_1_a_callee_comparing_what_it_was_handed" = fn();  // TypeId(15)
 
-type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_1_a_callee_comparing_what_it_was_handed" = fn();  // TypeId(16)
+type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_2_a_cell_reaching_the_comparison_through_a_binding" = fn();  // TypeId(16)
 
-type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_2_a_cell_reaching_the_comparison_through_a_binding" = fn();  // TypeId(17)
+type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_3_a_callee_lent_one_local_twice" = fn();  // TypeId(17)
 
-type "functype//./sroa_two_references_in_one_call.wado/$cm_export__$test_3_a_callee_lent_one_local_twice" = fn();  // TypeId(18)
+type "functype//./sroa_two_references_in_one_call.wado/$field_ref$./sroa_two_references_in_one_call.wado/P$i32" = fn(i32, i32, i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
 
 type "functype//./sroa_two_references_in_one_call.wado/$test_0_the_builtin_handed_one_local_twice$cold0" = fn();  // TypeId(19)
 
@@ -179,16 +179,6 @@ fn "./sroa_two_references_in_one_call.wado/same"(p, q, n) {
     return ref.eq(p, q);
 }
 
-fn "./sroa_two_references_in_one_call.wado/$field_ref$./sroa_two_references_in_one_call.wado/P$i32"($mv$v$a, $mv$v$b, index) {
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./sroa_two_references_in_one_call.wado/$cm_export__$test_0_the_builtin_handed_one_local_twice"() {
     let $held_1: ref "./sroa_two_references_in_one_call.wado//P";
     local.tee $held_1(struct.new "./sroa_two_references_in_one_call.wado//P" { a: 1, b: black_box(2) }).a = 7;
@@ -239,6 +229,16 @@ sum(&x, &x): "), used: 14 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), s
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./sroa_two_references_in_one_call.wado/$field_ref$./sroa_two_references_in_one_call.wado/P$i32"($mv$v$a, $mv$v$b, index) {
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$a };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: $mv$v$b };
+    } else {
+        unreachable;
+    });
 }
 
 fn "./sroa_two_references_in_one_call.wado/$test_0_the_builtin_handed_one_local_twice$cold0"() {
