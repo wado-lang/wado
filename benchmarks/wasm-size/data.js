@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798502413233,
+  "lastUpdate": 1798507269014,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105085,6 +105085,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7f7ffc016923565841cab2f45d859af3391fca9a"
         },
         "date": 1798502412039,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00646bf312777555847e3a53398cef3876f6460b",
+          "message": "Merge pull request #3364 from wado-lang/loam-jpeg2000\n\nfeat(loam): decode a JPEG 2000 with ImageDecoder, the last format ONNX lists for it",
+          "timestamp": "2026-12-29T09:59:03+09:00",
+          "tree_id": "f84fa86f1a0f54174866fa1f6952ed1a6e6b6c50",
+          "url": "https://github.com/wado-lang/wado/commit/00646bf312777555847e3a53398cef3876f6460b"
+        },
+        "date": 1798507268375,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
