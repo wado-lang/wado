@@ -544,8 +544,8 @@ theorem fixedTabs_seekIn {st : St} {Q : Nat} {mem : Mem} (data : ByteArray) (a p
 /-- The fixed tables are where they were, wherever the state's buffer is. -/
 theorem fixedTabs_pos {st : St} {Q : Nat} {mem : Mem} (n e : Int32) (h : UInt64) (b : Int32)
     (hT : FixedTabs st st Q mem) :
-    FixedTabs { st with next := n, «end» := e, hold := h, bits := b } { st with next := n, «end» := e, hold := h, bits := b }
-      Q mem := by
+    FixedTabs { st with next := n, «end» := e, hold := h, bits := b }
+      { st with next := n, «end» := e, hold := h, bits := b } Q mem := by
   obtain ⟨la0, wa0, wr, h1, h2, h3, rest⟩ := hT
   refine ⟨la0, wa0, wr, h1, h2, ?_, rest⟩
   cases st
@@ -589,8 +589,8 @@ theorem Stop.reanchor {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {b
   have hT' := fun hf => fixedTabs_pos 0 (Int32.ofNat ((data ++ piece).size - a')) st.hold st.bits (hT hf)
   have hk' := hk.pos 0 (Int32.ofNat ((data ++ piece).size - a')) st.hold st.bits
   have := hf.2.2.1
-  refine ⟨pos, b, k, hE, ⟨hB.hc, hB.hm, rfl, ⟨hB.ha.hl, hB.ha.hw⟩⟩, hT', ⟨h31, hf.2.1, by omega, hf.2.2.2⟩,
-    by omega, hb, hk', fun more => ?_⟩
+  refine ⟨pos, b, k, hE, ⟨hB.hc, hB.hm, rfl, ⟨hB.ha.hl, hB.ha.hw⟩⟩, hT',
+    ⟨h31, hf.2.1, by omega, hf.2.2.2⟩, by omega, hb, hk', fun more => ?_⟩
   show run0 (piece ++ more) = _
   rw [hrun, ByteArray.append_assoc]
 
