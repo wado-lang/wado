@@ -277,6 +277,10 @@ pub fn cm_payload_type_from_type_id(
         )?)));
     }
     if let Some(elems) = type_table.as_tuple(type_id) {
+        // A CM `tuple` carries at least one type.
+        if elems.is_empty() {
+            return None;
+        }
         let elems = elems
             .iter()
             .map(|&e| cm_payload_type_from_type_id(type_table, e))

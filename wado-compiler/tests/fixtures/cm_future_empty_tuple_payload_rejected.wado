@@ -1,0 +1,12 @@
+// The Component Model has no empty tuple, so a `future` carries none, in an arm
+// of its payload either.
+test "a future of an empty tuple" {
+    let [rx, tx] = Future::<Result<[], String>>::new();
+    (move tx).write(Result::<[], String>::Ok([]));
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "`Result<[], String>` has no Component Model representation as a `future` payload"
+}
