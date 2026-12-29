@@ -1,0 +1,712 @@
+//! The lossless bitstream of WebP, `VP8L`, as RFC 9649 defines it. A pixel is
+//! an ARGB number: "alpha in bits 31..24, red in bits 23..16, green in bits
+//! 15..8, and blue in bits 7..0".
+
+use { Area, Raster } from "./raster.wado";
+
+/// The image of a `VP8L` chunk, or null where the chunk breaks its format.
+internal fn decode_lossless(chunk: &ByteSlice) -> Option<Raster> {
+    // "1-byte signature 0x2f"
+    if chunk.get(0)? != 0x2F {
+        return null;
+    }
+    let mut bits = LowBits { bytes: *chunk, at: 1, held: 0, count: 0, is_broken: false };
+    let width = bits.read(14) + 1;
+    let height = bits.read(14) + 1;
+    // "The alpha_is_used bit is a hint only and SHOULD NOT impact decoding."
+    bits.read(1);
+    if bits.read(3) != 0 {
+        return null;
+    }
+    let area = Area::of(width as i64, height as i64)?;
+    let mut transforms: List<Transform> = [];
+    let mut stored_width = width;
+    while bits.read(1) == 1 {
+        let transform = Transform::read(&mut bits, stored_width, height)?;
+        // "Each transform is allowed to be used only once."
+        if transforms.into_iter().any(&|t| t.kind == transform.kind) {
+            return null;
+        }
+        if transform.kind == TransformKind::ColorIndexing {
+            stored_width = blocks_over(width, transform.size_bits);
+        }
+        transforms.push(transform);
+    }
+    let mut pixels = read_image(&mut bits, stored_width, height, true)?;
+    // "The inverse transforms are applied in the reverse order that they are
+    // read from the bitstream, that is, last one first."
+    while let Some(transform) = transforms.pop() {
+        transform.invert(&mut pixels)?;
+    }
+    let mut raster = Raster::black(area, 3);
+    for let [i, pixel] of pixels.into_iter().enumerate() {
+        raster.samples[i * 3] = (pixel >> 16 & 0xFF) as u8;
+        raster.samples[i * 3 + 1] = (pixel >> 8 & 0xFF) as u8;
+        raster.samples[i * 3 + 2] = (pixel & 0xFF) as u8;
+    }
+    return Option::Some(raster);
+}
+
+/// Reads bits "in least-significant-bit-first order". Past the last byte come
+/// zeroes, and `is_broken` holds.
+struct LowBits {
+    bytes: ByteSlice,
+    at: i32,
+    /// The next bits, the first the lowest of `count`.
+    held: u64,
+    count: i32,
+    /// Whether the data ended early or spells no code, so what was read since
+    /// means nothing.
+    is_broken: bool,
+}
+
+impl LowBits {
+    /// `ReadBits(count)`, of at most 25 bits.
+    fn read(&mut self, count: i32) -> i32 {
+        self.fill();
+        let value = self.held & (1 as u64 << count as u64) - 1;
+        self.skip(count);
+        return value as i32;
+    }
+
+    fn fill(&mut self) {
+        while self.count < 32 {
+            let byte = if self.at < self.bytes.len() { self.bytes[self.at] } else { 0 };
+            self.held |= byte as u64 << self.count as u64;
+            self.at += 1;
+            self.count += 8;
+        }
+    }
+
+    fn skip(&mut self, count: i32) {
+        self.held >>= count as u64;
+        self.count -= count;
+        if self.at - self.count / 8 > self.bytes.len() {
+            self.is_broken = true;
+        }
+    }
+
+    /// The next symbol of `code`.
+    fn symbol(&mut self, code: &PrefixCode) -> i32 {
+        self.fill();
+        let entry = code.entries[(self.held & 0xFF) as i32] as i32;
+        if entry != 0xFFFF {
+            self.skip(entry >> SYMBOL_BITS);
+            return entry & (1 << SYMBOL_BITS) - 1;
+        }
+        // Codes of one length are consecutive, and `first` is the lowest of
+        // `length` bits.
+        let mut value = 0;
+        let mut first = 0;
+        let mut before = 0;
+        for let length of 1..=15 {
+            value = value << 1 | (self.held >> (length - 1) as u64) as i32 & 1;
+            let count = code.counts[length];
+            if value - first < count {
+                self.skip(length);
+                return code.symbols[before + value - first];
+            }
+            before += count;
+            first = first + count << 1;
+        }
+        self.is_broken = true;
+        return 0;
+    }
+}
+
+/// How many bits number a symbol: the longest alphabet has 256 greens, 24
+/// lengths and 2048 cached colors.
+global SYMBOL_BITS: i32 = 12;
+
+/// "a canonical prefix code"
+struct PrefixCode {
+    /// By the next 8 bits: the length of the code that begins them, above
+    /// `SYMBOL_BITS` of its symbol, or 0xFFFF where none that short does.
+    entries: List<u16>,
+    /// How many codes there are of each length.
+    counts: List<i32>,
+    /// The symbols by their codes, the shortest first.
+    symbols: List<i32>,
+}
+
+impl PrefixCode {
+    /// The code whose symbols have `lengths`, or null where it is no "complete
+    /// binary tree".
+    fn of(lengths: &List<i32>) -> Option<PrefixCode> {
+        let mut counts = List::<i32>::filled(16, 0);
+        for let length of *lengths {
+            counts[length] += 1;
+        }
+        counts[0] = 0;
+        let mut symbols: List<i32> = [];
+        for let length of 1..=15 {
+            if counts[length] == 0 {
+                continue;
+            }
+            for let [symbol, own] of lengths.into_iter().enumerate() {
+                if own == length {
+                    symbols.push(symbol);
+                }
+            }
+        }
+        // "no bits are consumed when that single leaf node tree is used"
+        if symbols.len() == 1 {
+            return Option::Some(PrefixCode { entries: List::filled(256, symbols[0] as u16), counts, symbols });
+        }
+        let mut entries = List::<u16>::filled(256, 0xFFFF);
+        let mut value = 0;
+        let mut place = 0;
+        for let length of 1..=15 {
+            for let _ of 0..<counts[length] {
+                if length <= 8 {
+                    // The first bit of a code is the lowest of the byte.
+                    let mut start = 0;
+                    for let bit of 0..<length {
+                        start |= (value >> length - 1 - bit & 1) << bit;
+                    }
+                    for let mut i = start; i < 256; i += 1 << length {
+                        entries[i] = (length << SYMBOL_BITS | symbols[place]) as u16;
+                    }
+                }
+                value += 1;
+                place += 1;
+            }
+            if value > 1 << length {
+                return null;
+            }
+            value <<= 1;
+        }
+        // A code of none is as good as any while nothing is coded in it.
+        if !symbols.is_empty() && value != 1 << 16 {
+            return null;
+        }
+        return Option::Some(PrefixCode { entries, counts, symbols });
+    }
+
+    /// Read the code of an alphabet of `size` symbols.
+    fn read(bits: &mut LowBits, size: i32) -> Option<PrefixCode> {
+        // A code may name more symbols than the alphabet has: "The second
+        // symbol [...] is always assumed to be in the range [0..255]".
+        let mut lengths = List::<i32>::filled(i32::max(size, 256), 0);
+        if bits.read(1) == 1 {
+            let is_pair = bits.read(1) == 1;
+            let is_first_8bits = bits.read(1);
+            lengths[bits.read(1 + 7 * is_first_8bits)] = 1;
+            if is_pair {
+                lengths[bits.read(8)] = 1;
+            }
+            return PrefixCode::of(&lengths);
+        }
+        let mut length_lengths = List::<i32>::filled(19, 0);
+        for let i of 0..<4 + bits.read(4) {
+            length_lengths[LENGTH_ORDER[i]] = bits.read(3);
+        }
+        let length_code = PrefixCode::of(&length_lengths)?;
+        let mut most = size;
+        if bits.read(1) == 1 {
+            let length_bits = 2 + 2 * bits.read(3);
+            most = 2 + bits.read(length_bits);
+            if most > size {
+                return null;
+            }
+        }
+        let mut place = 0;
+        // "If code 16 is used before a nonzero value has been emitted, a value
+        // of 8 is repeated."
+        let mut last = 8;
+        for let _ of 0..<most {
+            if place >= size || bits.is_broken {
+                break;
+            }
+            let read = bits.symbol(&length_code);
+            let [length, times] = match read {
+                16 => [last, 3 + bits.read(2)],
+                17 => [0, 3 + bits.read(3)],
+                18 => [0, 11 + bits.read(7)],
+                _ => [read, 1],
+            };
+            if times > size - place {
+                return null;
+            }
+            for let _ of 0..<times {
+                lengths[place] = length;
+                place += 1;
+            }
+            if length != 0 {
+                last = length;
+            }
+        }
+        return PrefixCode::of(&lengths);
+    }
+}
+
+/// `kCodeLengthCodeOrder`
+global LENGTH_ORDER: List<i32> = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+/// "a set of five prefix codes", in the order the bitstream has them.
+struct PrefixGroup {
+    /// Green, the length of a backward reference, or a place in the color
+    /// cache.
+    green: PrefixCode,
+    red: PrefixCode,
+    blue: PrefixCode,
+    alpha: PrefixCode,
+    distance: PrefixCode,
+}
+
+impl PrefixGroup {
+    fn read(bits: &mut LowBits, cached: i32) -> Option<PrefixGroup> {
+        return Option::Some(PrefixGroup {
+            green: PrefixCode::read(bits, 256 + LENGTH_CODES + cached)?,
+            red: PrefixCode::read(bits, 256)?,
+            blue: PrefixCode::read(bits, 256)?,
+            alpha: PrefixCode::read(bits, 256)?,
+            distance: PrefixCode::read(bits, DISTANCE_CODES)?,
+        });
+    }
+}
+
+global LENGTH_CODES: i32 = 24;
+global DISTANCE_CODES: i32 = 40;
+
+/// Read `width * height` pixels, coded alike in each of an image's roles, but
+/// that "Meta prefix codes may be used only when the image is being used in the
+/// role of an ARGB image", where `is_main`.
+fn read_image(bits: &mut LowBits, width: i32, height: i32, is_main: bool) -> Option<List<u32>> {
+    let mut cache_bits = 0;
+    if bits.read(1) == 1 {
+        cache_bits = bits.read(4);
+        // "The range of allowed values for color_cache_code_bits is [1..11]."
+        if !(1 <= cache_bits <= 11) {
+            return null;
+        }
+    }
+    let cached = if cache_bits == 0 { 0 } else { 1 << cache_bits };
+    let mut group_bits = 0;
+    let mut group_of: List<u32> = [];
+    let mut group_count = 1;
+    if is_main && bits.read(1) == 1 {
+        group_bits = bits.read(3) + 2;
+        let columns = blocks_over(width, group_bits);
+        for let pixel of read_image(bits, columns, blocks_over(height, group_bits), false)? {
+            // "The red and green components of a pixel define a 16-bit meta
+            // prefix code".
+            let group = pixel >> 8 & 0xFFFF;
+            group_of.push(group);
+            group_count = i32::max(group_count, group as i32 + 1);
+        }
+    }
+    let mut groups: List<PrefixGroup> = [];
+    for let _ of 0..<group_count {
+        groups.push(PrefixGroup::read(bits, cached)?);
+        if bits.is_broken {
+            return null;
+        }
+    }
+    let count = width * height;
+    let columns = blocks_over(width, group_bits);
+    let mut cache = List::<u32>::filled(cached, 0);
+    let mut pixels = List::<u32>::with_capacity(count);
+    while pixels.len() < count {
+        let at = pixels.len();
+        let [x, y] = [at % width, at / width];
+        let group = &groups[if group_of.is_empty() {
+            0;
+        } else {
+            group_of[(y >> group_bits) * columns + (x >> group_bits)] as i32;
+        }];
+        let symbol = bits.symbol(&group.green);
+        let mut times = 1;
+        if symbol < 256 {
+            let red = bits.symbol(&group.red) as u32;
+            let blue = bits.symbol(&group.blue) as u32;
+            let alpha = bits.symbol(&group.alpha) as u32;
+            pixels.push(alpha << 24 | red << 16 | symbol as u32 << 8 | blue);
+        } else if symbol < 256 + LENGTH_CODES {
+            times = number_of(bits, symbol - 256);
+            let code = bits.symbol(&group.distance);
+            if code >= DISTANCE_CODES {
+                return null;
+            }
+            let distance = pixel_distance(number_of(bits, code), width);
+            if distance > at || times > count - at {
+                return null;
+            }
+            for let _ of 0..<times {
+                pixels.push(pixels[pixels.len() - distance]);
+            }
+        } else {
+            pixels.push(cache[symbol - 256 - LENGTH_CODES]);
+        }
+        if bits.is_broken {
+            return null;
+        }
+        // "The state of the color cache is maintained by inserting every
+        // pixel".
+        if cached > 0 {
+            for let i of at..<at + times {
+                let color = pixels[i];
+                cache[(color * 0x1E35A7BD >> (32 - cache_bits) as u32) as i32] = color;
+            }
+        }
+    }
+    return Option::Some(pixels);
+}
+
+/// The length or the distance code that prefix code `code` begins.
+fn number_of(bits: &mut LowBits, code: i32) -> i32 {
+    if code < 4 {
+        return code + 1;
+    }
+    let extra_bits = code - 2 >> 1;
+    return (2 + (code & 1) << extra_bits) + bits.read(extra_bits) + 1;
+}
+
+/// How many pixels before the current one, in an image of `width`, distance
+/// code `code` names.
+fn pixel_distance(code: i32, width: i32) -> i32 {
+    // "Distance codes larger than 120 denote the pixel distance in scan-line
+    // order, offset by 120."
+    if code > NEIGHBORS.len() {
+        return code - NEIGHBORS.len();
+    }
+    let [x, y] = NEIGHBORS[code - 1];
+    return i32::max(x + y * width, 1);
+}
+
+/// "Distance Code to Neighboring Pixel Offset Mapping": how many columns to the
+/// left, and how many rows above.
+global NEIGHBORS: List<[i32, i32]> = [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+    [-1, 1],
+    [0, 2],
+    [2, 0],
+    [1, 2],
+    [-1, 2],
+    [2, 1],
+    [-2, 1],
+    [2, 2],
+    [-2, 2],
+    [0, 3],
+    [3, 0],
+    [1, 3],
+    [-1, 3],
+    [3, 1],
+    [-3, 1],
+    [2, 3],
+    [-2, 3],
+    [3, 2],
+    [-3, 2],
+    [0, 4],
+    [4, 0],
+    [1, 4],
+    [-1, 4],
+    [4, 1],
+    [-4, 1],
+    [3, 3],
+    [-3, 3],
+    [2, 4],
+    [-2, 4],
+    [4, 2],
+    [-4, 2],
+    [0, 5],
+    [3, 4],
+    [-3, 4],
+    [4, 3],
+    [-4, 3],
+    [5, 0],
+    [1, 5],
+    [-1, 5],
+    [5, 1],
+    [-5, 1],
+    [2, 5],
+    [-2, 5],
+    [5, 2],
+    [-5, 2],
+    [4, 4],
+    [-4, 4],
+    [3, 5],
+    [-3, 5],
+    [5, 3],
+    [-5, 3],
+    [0, 6],
+    [6, 0],
+    [1, 6],
+    [-1, 6],
+    [6, 1],
+    [-6, 1],
+    [2, 6],
+    [-2, 6],
+    [6, 2],
+    [-6, 2],
+    [4, 5],
+    [-4, 5],
+    [5, 4],
+    [-5, 4],
+    [3, 6],
+    [-3, 6],
+    [6, 3],
+    [-6, 3],
+    [0, 7],
+    [7, 0],
+    [1, 7],
+    [-1, 7],
+    [5, 5],
+    [-5, 5],
+    [7, 1],
+    [-7, 1],
+    [4, 6],
+    [-4, 6],
+    [6, 4],
+    [-6, 4],
+    [2, 7],
+    [-2, 7],
+    [7, 2],
+    [-7, 2],
+    [3, 7],
+    [-3, 7],
+    [7, 3],
+    [-7, 3],
+    [5, 6],
+    [-5, 6],
+    [6, 5],
+    [-6, 5],
+    [8, 0],
+    [4, 7],
+    [-4, 7],
+    [7, 4],
+    [-7, 4],
+    [8, 1],
+    [8, 2],
+    [6, 6],
+    [-6, 6],
+    [8, 3],
+    [5, 7],
+    [-5, 7],
+    [7, 5],
+    [-7, 5],
+    [8, 4],
+    [6, 7],
+    [-6, 7],
+    [7, 6],
+    [-7, 6],
+    [8, 5],
+    [7, 7],
+    [-7, 7],
+    [8, 6],
+    [8, 7],
+];
+
+/// How many blocks of `1 << bits` pixels cover `length` of them.
+fn blocks_over(length: i32, bits: i32) -> i32 {
+    return length.div_ceil(1 << bits);
+}
+
+enum TransformKind {
+    Predictor,
+    Color,
+    SubtractGreen,
+    ColorIndexing,
+}
+
+/// A transform of the image, and what undoes it.
+struct Transform {
+    kind: TransformKind,
+    /// The width of the image it gives.
+    width: i32,
+    /// How many bits of a place in the image its block, or the pixel it is
+    /// bundled in, leaves out.
+    size_bits: i32,
+    /// A pixel for each block, or the color table.
+    data: List<u32>,
+}
+
+impl Transform {
+    /// Read what transforms an image of `width` and `height`.
+    fn read(bits: &mut LowBits, width: i32, height: i32) -> Option<Transform> {
+        let kind = match bits.read(2) {
+            0 => TransformKind::Predictor,
+            1 => TransformKind::Color,
+            2 => TransformKind::SubtractGreen,
+            _ => TransformKind::ColorIndexing,
+        };
+        if kind == TransformKind::SubtractGreen {
+            return Option::Some(Transform { kind, width, size_bits: 0, data: [] });
+        }
+        if kind == TransformKind::ColorIndexing {
+            let size = bits.read(8) + 1;
+            let mut colors = read_image(bits, size, 1, false)?;
+            // "every final color in the color table can be obtained by adding the
+            // previous color component values by each ARGB component separately"
+            for let i of 1..<size {
+                colors[i] = added(colors[i], colors[i - 1]);
+            }
+            let size_bits = if size <= 2 {
+                3;
+            } else if size <= 4 {
+                2;
+            } else if size <= 16 {
+                1;
+            } else {
+                0;
+            };
+            return Option::Some(Transform { kind, width, size_bits, data: colors });
+        }
+        let size_bits = bits.read(3) + 2;
+        let data = read_image(bits, blocks_over(width, size_bits), blocks_over(height, size_bits), false)?;
+        return Option::Some(Transform { kind, width, size_bits, data });
+    }
+
+    /// Undo the transform of `pixels`.
+    fn invert(&self, pixels: &mut List<u32>) -> Option<()> {
+        match self.kind {
+            _::SubtractGreen => {
+                for let pixel of &mut *pixels {
+                    let green = *pixel >> 8 & 0xFF;
+                    *pixel = added(*pixel, green << 16 | green);
+                }
+            },
+            _::Color => {
+                for let i of 0..<pixels.len() {
+                    pixels[i] = recolored(pixels[i], self.block_at(i));
+                }
+            },
+            _::Predictor => {
+                for let i of 0..<pixels.len() {
+                    pixels[i] = added(pixels[i], self.predicted(pixels, i)?);
+                }
+            },
+            _::ColorIndexing => {
+                *pixels = self.unbundled(pixels);
+            },
+        }
+        return Option::Some(());
+    }
+
+    /// The data of the block that has pixel `i`.
+    fn block_at(&self, i: i32) -> u32 {
+        let [x, y] = [i % self.width, i / self.width];
+        return self.data[(y >> self.size_bits) * blocks_over(self.width, self.size_bits) + (x >> self.size_bits)];
+    }
+
+    /// The colors of the table that `bundles` name, `1 << size_bits` to a pixel
+    /// of them.
+    fn unbundled(&self, bundles: &List<u32>) -> List<u32> {
+        let stored_width = blocks_over(self.width, self.size_bits);
+        let height = bundles.len() / stored_width;
+        // The first pixel is the lowest bits of the green component.
+        let place_bits = 8 >> self.size_bits;
+        let within = (1 << self.size_bits) - 1;
+        let mut pixels = List::<u32>::with_capacity(self.width * height);
+        for let y of 0..<height {
+            for let x of 0..<self.width {
+                let green = bundles[y * stored_width + (x >> self.size_bits)] >> 8 & 0xFF;
+                let place = green as i32 >> (x & within) * place_bits & (1 << place_bits) - 1;
+                // "If the index is equal to or larger than color_table_size, the
+                // argb color value should be set to 0x00000000".
+                pixels.push(self.data.get(place).unwrap_or(0));
+            }
+        }
+        return pixels;
+    }
+
+    /// What the pixels before pixel `i` predict of it, or null where the block
+    /// names no predictor.
+    fn predicted(&self, pixels: &List<u32>, i: i32) -> Option<u32> {
+        // "the predicted value for the left-topmost pixel of the image is
+        // 0xff000000, all pixels on the top row are L-pixel, and all pixels on
+        // the leftmost column are T-pixel."
+        if i == 0 {
+            return Option::Some(BLACK);
+        }
+        if i < self.width {
+            return Option::Some(pixels[i - 1]);
+        }
+        let above = pixels[i - self.width];
+        if i % self.width == 0 {
+            return Option::Some(above);
+        }
+        let left = pixels[i - 1];
+        let above_left = pixels[i - self.width - 1];
+        // On the rightmost column this is the leftmost pixel of the own row,
+        // which "is instead used as the TR-pixel".
+        let above_right = pixels[i - self.width + 1];
+        return match self.block_at(i) >> 8 & 0xFF {
+            0 => Option::Some(BLACK),
+            1 => Option::Some(left),
+            2 => Option::Some(above),
+            3 => Option::Some(above_right),
+            4 => Option::Some(above_left),
+            5 => Option::Some(averaged(averaged(left, above_right), above)),
+            6 => Option::Some(averaged(left, above_left)),
+            7 => Option::Some(averaged(left, above)),
+            8 => Option::Some(averaged(above_left, above)),
+            9 => Option::Some(averaged(above, above_right)),
+            10 => Option::Some(averaged(averaged(left, above_left), averaged(above, above_right))),
+            11 => Option::Some(selected(left, above, above_left)),
+            // `ClampAddSubtractFull` and `ClampAddSubtractHalf`
+            12 => Option::Some(by_channel(left, above, above_left, &|l, t, tl| l + t - tl)),
+            13 => {
+                let middle = averaged(left, above);
+                Option::Some(by_channel(middle, above_left, 0, &|m, tl, _| m + (m - tl) / 2));
+            },
+            _ => null,
+        };
+    }
+}
+
+global BLACK: u32 = 0xFF000000;
+
+/// Each channel of `a` and `b` added, modulo 256.
+fn added(a: u32, b: u32) -> u32 {
+    let outer = (a & 0xFF00FF00) + (b & 0xFF00FF00) & 0xFF00FF00;
+    let inner = (a & 0x00FF00FF) + (b & 0x00FF00FF) & 0x00FF00FF;
+    return outer | inner;
+}
+
+/// `Average2` of each channel: the bits both have, and half of those one has.
+fn averaged(a: u32, b: u32) -> u32 {
+    return (a & b) + ((a ^ b) >> 1 & 0x7F7F7F7F);
+}
+
+/// What `of` gives of each channel of the three pixels, clamped to it.
+fn by_channel(a: u32, b: u32, c: u32, of: &fn(i32, i32, i32) -> i32) -> u32 {
+    let mut pixel = 0 as u32;
+    for let mut shift = 0 as u32; shift < 32; shift += 8 {
+        let value = of(channel_of(a, shift), channel_of(b, shift), channel_of(c, shift));
+        pixel |= i32::clamp(value, 0, 255) as u32 << shift;
+    }
+    return pixel;
+}
+
+/// `Select`: `left` or `above`, "the one closer to the prediction" that the
+/// gradient from `above_left` makes. What is left of the prediction once `left`
+/// is taken from it is `above - above_left`, and the other way round.
+fn selected(left: u32, above: u32, above_left: u32) -> u32 {
+    let mut from_left = 0;
+    let mut from_above = 0;
+    for let mut shift = 0 as u32; shift < 32; shift += 8 {
+        let corner = channel_of(above_left, shift);
+        from_left += i32::abs(channel_of(above, shift) - corner);
+        from_above += i32::abs(channel_of(left, shift) - corner);
+    }
+    return if from_left < from_above { left } else { above };
+}
+
+fn channel_of(pixel: u32, shift: u32) -> i32 {
+    return (pixel >> shift & 0xFF) as i32;
+}
+
+/// The inverse color transform of `pixel` by the element `by`: "red component
+/// is cte.red_to_blue, green component is cte.green_to_blue, and blue component
+/// is cte.green_to_red."
+fn recolored(pixel: u32, by: u32) -> u32 {
+    // "a signed 8-bit integer representing a 3.5-fixed-point number"
+    let delta = |t: i32, c: i32| t as i8 as i32 * c as i8 as i32 >> 5;
+    let green = channel_of(pixel, 8);
+    let red = channel_of(pixel, 16) + delta(channel_of(by, 0), green) & 0xFF;
+    let blue = channel_of(pixel, 0) + delta(channel_of(by, 8), green) + delta(channel_of(by, 16), red) & 0xFF;
+    return pixel & 0xFF00FF00 | red as u32 << 16 | blue as u32;
+}
