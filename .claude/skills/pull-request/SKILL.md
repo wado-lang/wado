@@ -130,16 +130,23 @@ delivers; skipping one is a decision you state.
 If the tool is unavailable, check the PR status and its review comments every
 10 minutes instead. Stop once the review has settled and CI passes.
 
-The user puts the PR into the merge queue, and a conflict takes it out. Once the
-conflict is resolved and pushed, by you or by `merge-main.yml`, put it back by
-turning auto-merge on:
+Keep checking mergeability (`mergeable_state`). Who resolves a conflict depends
+on the files `tools/merge-conflicts.sh` lists:
+
+- Only files that `git check-attr merge` calls `regenerated`: `merge-main.yml`
+  does, on each push to `main`. It merges `main` into the branch, and `tidy`
+  writes the files again. Leave it to them, and pull before your next push. If
+  the workflow's run for that push has ended and the conflict is still there,
+  its log says why, and the conflict is yours.
+- Any other file among them: you do, with the `git-upstream-sync` skill.
+
+The user puts the PR into the merge queue, and a conflict takes it out: nothing
+resolves one inside the queue. Once it is resolved and pushed, by you or by the
+workflow, put the PR back by turning auto-merge on:
 `gh api -X PUT repos/{owner}/{repo}/pulls/<N>/ccr/auto_merge -f merge_method=merge`.
 Do so only for a PR the user had queued and only where the conflict is why it
 left. One that left for a failed test, or that a person took out, stays out. If
 the resolution needed a design decision, ask the user first.
-
-Keep checking mergeability (`mergeable_state`). If conflicting, resolve it with
-the `git-upstream-sync` skill.
 
 Answer a review, human or bot, with the `code-review-response` skill.
 
