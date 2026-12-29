@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798512891302,
+  "lastUpdate": 1798514018517,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105305,6 +105305,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b9a65e73ab3f7d25060a437a8b2845dd3593b284"
         },
         "date": 1798512890596,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2cf5dc5a2bfb1cbcdc0a21444ca2f91a9d5acd3a",
+          "message": "Merge pull request #3371 from wado-lang/loam-attention-forms\n\nfeat(loam): build a fused decoder whose key-value cache is one shared buffer, as onnxruntime exports it",
+          "timestamp": "2026-12-29T11:43:02+09:00",
+          "tree_id": "21bedbde94de30398ab07b7dcaa69195f93bb046",
+          "url": "https://github.com/wado-lang/wado/commit/2cf5dc5a2bfb1cbcdc0a21444ca2f91a9d5acd3a"
+        },
+        "date": 1798514018157,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
