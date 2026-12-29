@@ -15,7 +15,7 @@ use crate::args::CliExit;
 use crate::discover::{self, checkout_root, no_filters};
 use crate::git;
 use crate::init::current_dir;
-use crate::manifest::manifest_in;
+use crate::manifest::{enclosing_workspace, manifest_in};
 
 /// What changed in a workspace, and which of its packages that reaches.
 #[derive(Debug)]
@@ -58,17 +58,13 @@ impl Affected {
     /// No workspace or git checkout holds the working directory, or git finds
     /// no commit where the branch parted.
     pub fn since(revision: &str) -> Result<Self, CliExit> {
-        let cwd = absolute(&current_dir()?);
-        let workspace = cwd
-            .ancestors()
-            .find(|dir| Disk.find(&dir.join(WORKSPACE_FILENAME)).is_some())
-            .ok_or_else(|| {
-                CliExit::error(format!(
-                    "--since reads a workspace, and no {WORKSPACE_FILENAME} is at or above {}",
-                    cwd.display()
-                ))
-            })?
-            .to_path_buf();
+        let cwd = current_dir()?;
+        let workspace = enclosing_workspace(&cwd).ok_or_else(|| {
+            CliExit::error(format!(
+                "--since reads a workspace, and no {WORKSPACE_FILENAME} is at or above {}",
+                cwd.display()
+            ))
+        })?;
         let checkout = checkout_root(&workspace).ok_or_else(|| {
             CliExit::error(format!(
                 "--since asks git what changed, and {} is in no checkout",
