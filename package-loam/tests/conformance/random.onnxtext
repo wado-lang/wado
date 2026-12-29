@@ -1,0 +1,49 @@
+# Every operator that draws random numbers but the search over a decoder: nodes
+# of one seed, nodes of none, and nodes in the bodies of loops. `seed` is also a
+# tensor of the graph's own.
+<ir_version: 10, opset_import: [ "" : 20 ]>
+random (
+    float[N, 4] seed,
+    float[R, 5] Scores,
+    int64 M
+) => (
+    float[64, 64] Normal,
+    float[4096] Uniform,
+    float[4096] Apart,
+    float[4096] Stated,
+    float[4096] Again,
+    float[N, 4] NormalAlike,
+    float16[N, 4] UniformAlike,
+    int32[N, 4] Coins,
+    int64[R, 2048] Classes,
+    float[M_out, 8] Runs,
+    float[M_out, 3, 8] Nested,
+    float[M_out, 8] StatedRuns,
+    float[N, 8] Scanned
+)
+{
+    Normal = RandomNormal<shape = [64, 64], mean = 3.0, scale = 2.0>()
+    Uniform = RandomUniform<shape = [4096], low = -1.0, high = 3.0>()
+    Apart = RandomUniform<shape = [4096], low = -1.0, high = 3.0>()
+    Stated = RandomUniform<shape = [4096], seed = 7.0>()
+    Again = RandomUniform<shape = [4096], seed = 7.0>()
+    NormalAlike = RandomNormalLike(seed)
+    UniformAlike = RandomUniformLike<dtype = 10>(seed)
+    Coins = Bernoulli<dtype = 6>(seed)
+    Classes = Multinomial<sample_size = 2048, dtype = 7>(Scores)
+    Runs, Nested, StatedRuns = Loop<body = each (int64 at, bool on) => (
+        bool go, float[8] run, float[3, 8] nested, float[8] stated
+    ) {
+        go = Identity(on)
+        run = RandomUniform<shape = [8]>()
+        stated = RandomUniform<shape = [8], seed = 7.0>()
+        three = Constant<value_int = 3>()
+        nested = Loop<body = inner (int64 within, bool still) => (bool again, float[8] drawn) {
+            again = Identity(still)
+            drawn = RandomUniform<shape = [8]>()
+        }>(three, "")
+    }>(M, "")
+    Scanned = Scan<num_scan_inputs = 1, body = over (float[4] row) => (float[8] seen) {
+        seen = RandomUniform<shape = [8]>()
+    }>(seed)
+}

@@ -223,6 +223,12 @@ theorem copy_ext (len : Nat) : Extends (copy len) (copy len) := by
     simp only [hl, hl', hx, ↓reduceIte] at h ⊢
     exact h
 
+theorem copy_safe (len : Nat) : Zlib.Fuel.Safe (copy len) := by
+  rintro ⟨input, w⟩ ⟨pos, out⟩
+  by_cases hc : input.size < pos / 8 + len <;>
+    simp [Zlib.Fuel.SafeAt, copy, Dec.bind_run, Dec.read_run, Dec.get_run, Dec.set_run, Dec.throw_run,
+      ByteArray.size_append, hc] <;> omega
+
 theorem stored_ext : Extends stored stored := by
   rw [stored_eq]; exact storedHead_ext.bind copy_ext
 

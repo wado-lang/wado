@@ -244,6 +244,12 @@ theorem readLens_step (dec : Dec Nat) (total f : Nat) (acc : Array Nat) (env : E
 
 def stL (st0 : State) (la : Array UInt16) : State := { st0 with lens := { repr := la, used := Int32.ofNat 320 } }
 
+/-- The arrays a state reads code lengths and their sort into, at the sizes
+`read_dynamic_tables` and `load_fixed_tables` read. -/
+structure Arrs (st : State) : Prop where
+  hl : ∃ la, st.lens = { repr := la, used := Int32.ofNat 320 } ∧ la.size = 320
+  hw : ∃ wa, st.work = { repr := wa, used := Int32.ofNat 288 } ∧ wa.size = 288
+
 /-- `la` with the `i` places from `h` set to `v`. -/
 def fillL (la : Array UInt16) (h : Nat) (v : UInt16) (i : Nat) : Array UInt16 :=
   ((List.range la.size).map fun k => if h ≤ k ∧ k < h + i then v else la[k]!).toArray
@@ -335,11 +341,13 @@ def LInv (st0 : State) (data : ByteArray) (a w total : Nat) (out : ByteArray) (d
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩
 
 /-- Where the loop leaves: with an error where the spec fails too, short input
-where the spec runs out of it; or with the `total` lengths the spec reads. -/
+where the spec runs out of it; or with the `total` lengths the spec reads.
+Short input leaves the array the lengths are read into at its size. -/
 def LOut (st0 : State) (data : ByteArray) (a total : Nat) (out : ByteArray)
     (Rs : Zlib.Result (Array Nat)) : Nat × (State × Int32 × Unit') → Prop
   | (e, (state, _, ret)) => (e = 1 ∧ state.codes = st0.codes ∧ state.«$moved» = st0.«$moved» ∧
-      ∃ werr err st, ret = .Err werr ∧ Rs = .error err st ∧ (err = .truncated → werr = .TruncatedDeflateData)) ∨
+      ∃ werr err st, ret = .Err werr ∧ Rs = .error err st ∧ (err = .truncated → werr = .TruncatedDeflateData) ∧
+        (werr = .TruncatedDeflateData → ∃ la p b, la.size = 320 ∧ state = seekIn (stL st0 la) data a p b)) ∨
     (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seekIn (stL st0 la) data a pos b ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ la.size = 320 ∧
       acc.size = total ∧ (∀ k, k < total → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ Rs = .ok acc ⟨pos, out⟩)
@@ -419,7 +427,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
   · rw [hd] at hdec hRs
     refine ⟨.done 1 (seekIn (stL st0 la) data a pos (data.size * 8 - pos), Int32.ofNat acc.size,
       .Err .TruncatedDeflateData), Returns.bind hdec (Returns.pure _ _ _), .inl ⟨rfl, rfl, rfl, _, e, _, rfl, hRs,
-        fun _ => rfl⟩⟩
+        fun _ => rfl, fun _ => ⟨la, _, _, hla, rfl⟩⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
   have hval := c.val pos out sym st1 hd
@@ -484,7 +492,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
     simp only [i32_add, i32_lt total (acc.size + (mn sym + x)) ht31 (by omega)]
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz.1, hz.2, decide_true, ↓reduceIte, and_self] at hRs ⊢
-      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun⟩⟩
+      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun, nofun⟩⟩
     have hcond : (if decide (sym = 16) = true then decide (acc.size = 0) else false) = false := by
       by_cases e : sym = 16
       · simp only [e, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -493,7 +501,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     by_cases ho : total < acc.size + (mn sym + x)
     · simp only [ho, decide_true, ↓reduceIte] at hRs ⊢
-      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun⟩⟩
+      exact ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, _, _, _, rfl, hRs, nofun, nofun⟩⟩
     simp only [ho, decide_false, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     have hr320 : acc.size + (mn sym + x) ≤ 320 := by omega
     have key : ∀ v : UInt16, v.toNat = (if sym = 16 then acc[acc.size - 1]! else 0) →
@@ -534,9 +542,9 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a 
     refine ⟨_, Returns.pure _ _ _, .inl ⟨rfl, rfl, rfl, ?_⟩⟩
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz, and_self, ↓reduceIte] at hRs
-      exact ⟨_, _, _, rfl, hRs, nofun⟩
+      exact ⟨_, _, _, rfl, hRs, nofun, fun _ => ⟨la, _, _, hla, rfl⟩⟩
     · simp only [hz, ↓reduceIte, bits_trunc data w (ext sym) ⟨pos1, out1⟩ hple (by dsimp only; omega)] at hRs
-      exact ⟨_, _, _, rfl, hRs, fun _ => rfl⟩
+      exact ⟨_, _, _, rfl, hRs, fun _ => rfl, fun _ => ⟨la, _, _, hla, rfl⟩⟩
 
 theorem lens_loop {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {a P total R : Nat} {dec : Dec Nat}
     {E : Nat → Nat} {F : Nat} {H : Mem → Prop} (c : LensCtx st0 data w input a P total R dec E F H) (out : ByteArray)

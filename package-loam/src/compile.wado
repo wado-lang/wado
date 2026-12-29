@@ -12,8 +12,10 @@ use { kind_of_dtype } from "./element.wado";
 use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
+use { float8_as_bits } from "./float8.wado";
 use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
+use { seeded } from "./random.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
@@ -103,9 +105,21 @@ pub struct Model {
 
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
+<<<<<<< HEAD
     let mut read = read_graph(&path, spelling, bytes)?;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(&path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(&path, &e))?;
+||||||| 5fe81bc7a81
+    let mut read = read_graph(path, spelling, bytes)?;
+    bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
+    keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
+=======
+    let mut read = read_graph(path, spelling, bytes)?;
+    bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
+    keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
+    read = float8_as_bits(read).map_err(&|e| at(path, &e))?;
+    read = seeded(&read).map_err(&|e| at(path, &e))?;
+>>>>>>> origin/main
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.

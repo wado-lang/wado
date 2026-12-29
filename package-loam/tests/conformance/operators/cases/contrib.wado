@@ -1249,6 +1249,98 @@ impl OperatorCase for GemmFloat8HalfCase {
     }
 }
 
+use SparseToDenseGraph from "../SparseToDense.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseCase {
+}
+
+impl OperatorCase for SparseToDenseCase {
+    fn oracle() -> String {
+        return #include_str("../SparseToDense.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseGraph::Model::new(SparseToDenseGraph::Params::embedded(backend));
+        return Computed::floats(SparseToDenseGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseGraph::Params::embedded(cpu);
+        let output = SparseToDenseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseToDenseTransposedGraph from "../SparseToDenseTransposed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseTransposedCase {
+}
+
+impl OperatorCase for SparseToDenseTransposedCase {
+    fn oracle() -> String {
+        return #include_str("../SparseToDenseTransposed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseTransposedGraph::Model::new(
+            SparseToDenseTransposedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseToDenseTransposedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseTransposedGraph::Params::embedded(cpu);
+        let output = SparseToDenseTransposedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseToDenseInt64Graph from "../SparseToDenseInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseInt64Case {
+}
+
+impl OperatorCase for SparseToDenseInt64Case {
+    fn oracle() -> String {
+        return #include_str("../SparseToDenseInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseInt64Graph::Model::new(SparseToDenseInt64Graph::Params::embedded(backend));
+        return Computed::ints(SparseToDenseInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseInt64Graph::Params::embedded(cpu);
+        let output = SparseToDenseInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use FusedConvGraph from "../FusedConv.onnx"
     with {
         type: "onnx",

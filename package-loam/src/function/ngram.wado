@@ -4,7 +4,7 @@
 use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder, string_holder } from "./body.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { History, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
 use { updates_held } from "./window.wado";
@@ -303,7 +303,13 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     let x = body.cast(bits);
     let mut blocks = [words.held(&mut body, &x)] as List<String>;
     if given matches { _::I64 } {
+<<<<<<< HEAD
         blocks.push(words.held(&mut body, &words.shifted(&mut body, &x, 32)));
+||||||| 5fe81bc7a81
+        blocks.push(words.held(body, &words.shifted(body, &x, 32)));
+=======
+        blocks.push(words.held(body, &body.shifted_right(&x, 32)));
+>>>>>>> origin/main
     }
     let mut hash = body.whole(seed & 0xFFFF_FFFF);
     for let block of &blocks {
@@ -317,9 +323,21 @@ internal fn murmur_hash3(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         [16, 0x85EB_CA6B],
         [13, 0xC2B2_AE35],
     ] as List<[i64, i64]> {
+<<<<<<< HEAD
         hash = words.times(&mut body, &words.xor(&mut body, &hash, &words.shifted(&mut body, &hash, by)), factor);
+||||||| 5fe81bc7a81
+        hash = words.times(body, &words.xor(body, &hash, &words.shifted(body, &hash, by)), factor);
+=======
+        hash = words.times(body, &words.xor(body, &hash, &body.shifted_right(&hash, by)), factor);
+>>>>>>> origin/main
     }
+<<<<<<< HEAD
     hash = words.xor(&mut body, &hash, &words.shifted(&mut body, &hash, 16));
+||||||| 5fe81bc7a81
+    hash = words.xor(body, &hash, &words.shifted(body, &hash, 16));
+=======
+    hash = words.xor(body, &hash, &body.shifted_right(&hash, 16));
+>>>>>>> origin/main
     body.output(body.cast_to(hash, to), &node);
     return Result::Ok(());
 }
@@ -344,14 +362,31 @@ impl Words {
         return self.held(&mut body, &body.binary(_::Mul, &x, &body.whole(factor)));
     }
 
+<<<<<<< HEAD
     /// `x` moved right by `by` bits.
     fn shifted(&self, body: &mut FunctionBody, x: &String, by: i64) -> String {
         return body.node(_::BitShift, [x, body.whole(by)], [string_holder("direction", "RIGHT")]);
     }
 
+||||||| 5fe81bc7a81
+    /// `x` moved right by `by` bits.
+    fn shifted(&self, body: &mut FunctionBody, x: &String, by: i64) -> String {
+        return body.node(_::BitShift, [*x, body.whole(by)], [string_holder("direction", "RIGHT")]);
+    }
+
+=======
+>>>>>>> origin/main
     /// `x`, a word, rotated left by `by` bits.
     fn rotated(&self, body: &mut FunctionBody, x: &String, by: i64) -> String {
+<<<<<<< HEAD
         let high = self.times(&mut body, &x, 1 as i64 << by);
         return body.binary(_::Add, &high, &self.shifted(&mut body, &x, 32 - by));
+||||||| 5fe81bc7a81
+        let high = self.times(body, x, 1 as i64 << by);
+        return body.binary(_::Add, &high, &self.shifted(body, x, 32 - by));
+=======
+        let high = self.times(body, x, 1 as i64 << by);
+        return body.binary(_::Add, &high, &body.shifted_right(x, 32 - by));
+>>>>>>> origin/main
     }
 }

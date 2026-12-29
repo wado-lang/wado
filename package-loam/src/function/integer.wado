@@ -145,7 +145,12 @@ internal fn stacked_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -
 
 /// `x` times `by`, an attribute's name and the float it gives, which must be a
 /// whole number where the operands are integers.
-fn scaled(decomposed: &Decomposed, body: &mut FunctionBody, x: String, by: [String, f32]) -> Result<String, String> {
+internal fn scaled(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    x: String,
+    by: [String, f32],
+) -> Result<String, String> {
     let [name, factor] = by;
     if !decomposed.is_integer_operand(0) {
         return Result::Ok(body.binary(_::Mul, &x, &body.constant(factor)));
@@ -159,7 +164,7 @@ fn scaled(decomposed: &Decomposed, body: &mut FunctionBody, x: String, by: [Stri
 
 /// The matrix product of `a` by `b`, of `ranks`, either a vector where its rank
 /// is 1, as a sum over products.
-fn summed_products(body: &mut FunctionBody, a: &String, b: &String, ranks: [i32, i32]) -> String {
+internal fn summed_products(body: &mut FunctionBody, a: &String, b: &String, ranks: [i32, i32]) -> String {
     let [left, right] = ranks;
     let mut rows = a;
     let mut columns = if right > 1 { body.moved(&b, right, right - 2, right - 1) } else { b };

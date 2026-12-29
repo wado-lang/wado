@@ -21,7 +21,8 @@ Exit 0 = no conflict; exit 1 = conflicts, printing the merged tree OID followed
 by one conflicted path per line; anything else = the check itself failed.
 
 It reports a conflict in a file `.gitattributes` merges as `regenerated` too, as
-GitHub does. The merge below resolves that one itself.
+GitHub does. The merge below resolves that one itself, unless one side deleted
+the file.
 
 If it conflicts, follow the procedure below.
 

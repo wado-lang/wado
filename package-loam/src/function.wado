@@ -12,6 +12,7 @@ use { attention } from "./function/attention.wado";
 use {
     mat_mul_bnb4,
     mat_mul_fp4,
+    mat_mul_fp8,
     mat_mul_mlp,
     mat_mul_n_bits,
     mat_mul_qkv,
@@ -53,7 +54,7 @@ use {
     summed,
 } from "./function/elementwise.wado";
 use { flex_attention } from "./function/flex_attention.wado";
-use { beam_search, greedy_search, whisper_beam_search } from "./function/searches.wado";
+use { beam_search, greedy_search, sampling, whisper_beam_search } from "./function/searches.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
 use {
     cast_of_texts,
@@ -188,6 +189,14 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
+use {
+    bernoulli,
+    multinomial,
+    random_normal,
+    random_normal_like,
+    random_uniform,
+    random_uniform_like,
+} from "./function/random.wado";
 use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
@@ -577,6 +586,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftNGramHashMapping, needed: 3, stretched: [], write: ngram_hash_mapping },
     Function { op: _::ComMicrosoftVarlenNGramHashMapping, needed: 4, stretched: [], write: varlen_ngram_hash_mapping },
     Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: murmur_hash3 },
+    Function { op: _::RandomNormal, needed: 0, stretched: [], write: random_normal },
+    Function { op: _::RandomNormalLike, needed: 1, stretched: [], write: random_normal_like },
+    Function { op: _::RandomUniform, needed: 0, stretched: [], write: random_uniform },
+    Function { op: _::RandomUniformLike, needed: 1, stretched: [], write: random_uniform_like },
+    Function { op: _::Bernoulli, needed: 1, stretched: [], write: bernoulli },
+    Function { op: _::Multinomial, needed: 1, stretched: [], write: multinomial },
     Function { op: _::ComMicrosoftRestorePadding, needed: 2, stretched: [], write: restore_padding },
     Function { op: _::ComMicrosoftQuantizeWithOrder, needed: 2, stretched: [], write: quantize_with_order },
     Function { op: _::ComMicrosoftDequantizeWithOrder, needed: 2, stretched: [], write: dequantize_with_order },
@@ -671,8 +686,11 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftBifurcationDetector, needed: 3, stretched: [], write: bifurcation_detector },
     Function { op: _::AiOnnxPreviewFlexAttention, needed: 3, stretched: [], write: flex_attention },
     Function { op: _::ComMicrosoftMatMulBlockQuantizedFp4Weight, needed: 4, stretched: [], write: mat_mul_fp4 },
+    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp8Weight, needed: 3, stretched: [], write: mat_mul_fp8 },
+    Function { op: _::ComMicrosoftSparseToDenseMatMul, needed: 2, stretched: [], write: fused_mat_mul },
     Function { op: _::ComMicrosoftMamba2Verify, needed: 10, stretched: [], write: mamba2_verify },
     Function { op: _::ComMicrosoftGreedySearch, needed: 2, stretched: [], write: greedy_search },
+    Function { op: _::ComMicrosoftSampling, needed: 2, stretched: [], write: sampling },
     Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
     Function { op: _::ComMicrosoftWhisperBeamSearch, needed: 2, stretched: [], write: whisper_beam_search },
 ];

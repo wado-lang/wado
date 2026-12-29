@@ -199,10 +199,10 @@ test "each axis's name says where it came from" {
 }
 
 test "an operator with no shape rule stops the build naming it" {
-    let drawn = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Bernoulli(X)
+    let foreign = `agraph (float[2, 3] X) => (float[2, 3] Y) {
+        Y = com.microsoft.Snpe(X)
     }`;
-    assert refused(drawn) == "Bernoulli: no shape rule for this operator";
+    assert refused(foreign) == "com.microsoft.Snpe: no shape rule for this operator";
 }
 
 test "an unknown dimension's length is a symbol of where it was declared" {
@@ -5101,6 +5101,15 @@ test "BifurcationDetector refuses n-grams of no tokens" {
     let node = "Y = com.microsoft.BifurcationDetector";
     assert of("min_ngram_size = 0") == `${node}: n-grams of 0 to 3 tokens are none`;
     assert of("min_ngram_size = 4") == `${node}: n-grams of 4 to 3 tokens are none`;
+}
+
+test "SparseToDenseMatMul scales a product of integers by a whole number alone" {
+    let of = |attrs: String| y_axes(`g (sparse_tensor(int64[2, 3]) A, int64[3, N] B) => (int64[?, ?] Y) {
+        Y = com.microsoft.SparseToDenseMatMul <${attrs}> (A, B)
+    }`);
+    assert of("alpha = 3.0") matches { Ok(_) };
+    assert of("alpha = 0.5").unwrap_err() == "Y = com.microsoft.SparseToDenseMatMul: alpha 0.5 of integers is not a whole number";
+    assert of("transA = 1") matches { Err(_) };
 }
 
 test "MatMulBlockQuantizedFp4Weight refuses scales that do not fit its weight" {

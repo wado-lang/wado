@@ -286,8 +286,26 @@ fn read_follows(
         };
         node = parent;
     };
+<<<<<<< HEAD
     // The store's own value runs before it writes, so only a later pass of a
     // loop reads what it wrote.
+||||||| 5fe81bc7a81
+    // The store's own value runs before it writes.
+    if common == 0 {
+        return false;
+    }
+    let mut store_seen = false;
+    let mut read_after = false;
+    engine.body.for_each_child(store_chain[common], |c| {
+        store_seen |= c == store_chain[common - 1];
+        read_after |= c == read_branch && store_seen;
+    });
+    if read_after {
+        return true;
+=======
+    // The store's own value runs before it writes, so what follows the store
+    // there is the next run of a loop around both.
+>>>>>>> origin/main
     if common > 0 {
         let mut store_seen = false;
         let mut read_after = false;

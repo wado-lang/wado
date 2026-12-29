@@ -1488,6 +1488,168 @@ impl OperatorCase for Fp4WeightDefaultBlockCase {
     }
 }
 
+use Fp8WeightGraph from "../Fp8Weight.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp8WeightCase {
+}
+
+impl OperatorCase for Fp8WeightCase {
+    fn oracle() -> String {
+        return #include_str("../Fp8Weight.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp8WeightGraph::Model::new(Fp8WeightGraph::Params::embedded(backend));
+        return Computed::floats(Fp8WeightGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp8WeightGraph::Params::embedded(cpu);
+        let output = Fp8WeightGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp8WeightBiasGraph from "../Fp8WeightBias.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp8WeightBiasCase {
+}
+
+impl OperatorCase for Fp8WeightBiasCase {
+    fn oracle() -> String {
+        return #include_str("../Fp8WeightBias.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp8WeightBiasGraph::Model::new(Fp8WeightBiasGraph::Params::embedded(backend));
+        return Computed::floats(Fp8WeightBiasGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp8WeightBiasGraph::Params::embedded(cpu);
+        let output = Fp8WeightBiasGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp8WeightRoundedGraph from "../Fp8WeightRounded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp8WeightRoundedCase {
+}
+
+impl OperatorCase for Fp8WeightRoundedCase {
+    fn oracle() -> String {
+        return #include_str("../Fp8WeightRounded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp8WeightRoundedGraph::Model::new(Fp8WeightRoundedGraph::Params::embedded(backend));
+        return Computed::floats(Fp8WeightRoundedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp8WeightRoundedGraph::Params::embedded(cpu);
+        let output = Fp8WeightRoundedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp8WeightRoundedSmallGraph from "../Fp8WeightRoundedSmall.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp8WeightRoundedSmallCase {
+}
+
+impl OperatorCase for Fp8WeightRoundedSmallCase {
+    fn oracle() -> String {
+        return #include_str("../Fp8WeightRoundedSmall.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp8WeightRoundedSmallGraph::Model::new(Fp8WeightRoundedSmallGraph::Params::embedded(backend));
+        return Computed::floats(Fp8WeightRoundedSmallGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp8WeightRoundedSmallGraph::Params::embedded(cpu);
+        let output = Fp8WeightRoundedSmallGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Fp8WeightDefaultBlockGraph from "../Fp8WeightDefaultBlock.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Fp8WeightDefaultBlockCase {
+}
+
+impl OperatorCase for Fp8WeightDefaultBlockCase {
+    fn oracle() -> String {
+        return #include_str("../Fp8WeightDefaultBlock.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Fp8WeightDefaultBlockGraph::Model::new(Fp8WeightDefaultBlockGraph::Params::embedded(backend));
+        return Computed::floats(Fp8WeightDefaultBlockGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Fp8WeightDefaultBlockGraph::Params::embedded(cpu);
+        let output = Fp8WeightDefaultBlockGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use GatherBlocksOfThreeAxesGraph from "../GatherBlocksOfThreeAxes.onnx"
     with {
         type: "onnx",

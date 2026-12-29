@@ -115,6 +115,17 @@ test "QMoE runs experts of integer codes past the form of its kernel" {
     agrees_on_cpu::<cases::QMoeApartCase>();
 }
 
+test "MatMulBlockQuantizedFp8Weight scales its weight in blocks" {
+    agrees_on_cpu::<cases::Fp8WeightCase>();
+    agrees_on_cpu::<cases::Fp8WeightBiasCase>();
+    agrees_on_cpu::<cases::Fp8WeightDefaultBlockCase>();
+}
+
+test "MatMulBlockQuantizedFp8Weight rounds its activation to E4M3 in units of a_scale" {
+    agrees_on_cpu::<cases::Fp8WeightRoundedCase>();
+    agrees_on_cpu::<cases::Fp8WeightRoundedSmallCase>();
+}
+
 test "MatMulBlockQuantizedFp4Weight reads its weight in blocks" {
     agrees_on_cpu::<cases::Fp4WeightCase>();
     agrees_on_cpu::<cases::Fp4WeightBiasCase>();

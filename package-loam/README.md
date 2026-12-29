@@ -49,6 +49,17 @@ compile error.
 `hf-tokenizer` imports a Hugging Face `tokenizer.json` as a `Tokenizer`, so a
 program reads text in and writes text out without a tokenizer of its own.
 
+### Random Numbers
+
+The `compute` of a model that draws random numbers takes one more argument,
+`seed`, a `u64`. Under one seed a model computes the same result every time.
+Without the argument, every run of the program shares one seed, `DEFAULT_SEED`,
+which the host picks as the program starts.
+
+A node with a `seed` attribute draws by that instead, so two nodes of one seed
+draw alike. `Sampling` takes such a seed as an operand. At a `temperature` of 0
+it draws nothing, and picks the token of the greatest score.
+
 ## Examples
 
 `example/` holds programs that run models, from the two-layer MLP above to

@@ -11,7 +11,7 @@ a sweep over a month makes hundreds of API calls.
 
 ## Find When a Job Got Slower
 
-Sweep the runs on `main`, one row per run, oldest first:
+Sweep the merge queue's runs, one row per run, oldest first:
 
 ```sh
 mise exec -- node .claude/skills/ci-timing/ci-times.mjs \
@@ -24,12 +24,14 @@ one names both: the level jobs were `Test (E2E+stdlib O2)` before 2026-10-30
 and `Test (O2)` after.
 
 Each matched job prints as `name=STEP/JOB` in seconds. `-` means the step did
-not run or there was no `--step`. The row ends with the run's title, which
-names the merged pull request. Look for the row where a job's total steps up
+not run or there was no `--step`. The row ends with the pull
+request, by its number in the queue or by the title of a run on `main`. Look for the row where a job's total steps up
 and stays up.
 
-Only runs on `main` from `push` events give a clean timeline: each one is a
-single merge. The defaults are `--workflow ci.yml --branch main --event push`.
+Only the queue's runs give a clean timeline: each one is a single merge. A
+`cancelled` one was replaced, so skip it. The queue began on 2026-12-29. Before
+that, sweep `--branch main --event push`, whose runs have tested only what came
+around the queue since.
 
 ## Find Which Step Grew
 
@@ -42,7 +44,8 @@ mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <before> --job 'Te
 mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <after>  --job 'Test \(O3\)|stdlib O3'
 ```
 
-`--run <run id>` does the same for a run that is not on `main`.
+`--sha` finds the queue's run; before 2026-12-29 it needs `--event push`.
+`--run <run id>` does the same for any run.
 
 ## Read the Numbers
 

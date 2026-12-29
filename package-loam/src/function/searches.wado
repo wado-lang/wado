@@ -5,9 +5,11 @@
 use { kind_of_dtype } from "../element.wado";
 use { Attr, Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
+use { drawn_after } from "../random.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Decoders, TokenWalk, widened } from "./decoders.wado";
+use { Draw } from "./random.wado";
 use { log_softmaxed } from "./reduction.wado";
 
 /// What a search asks of every token it picks, whatever the way it picks one.
@@ -182,13 +184,127 @@ fn rest(body: &mut FunctionBody, search: &Search, prompt: &String) -> String {
     return body.binary(_::Sub, &body.element(&search.most, 0), &picked);
 }
 
-/// `GreedySearch`: the token of the greatest score, each time, until every row
-/// has picked the end or holds `max_length` tokens. The end itself is written as
-/// padding, as onnxruntime writes it.
+/// The token of each row's greatest score, of `scores` `[row, token]`, a list of
+/// one for each.
+fn greatest(body: &mut FunctionBody, scores: String) -> String {
+    return body.node(_::ArgMax, [scores], [int_holder("axis", 1)]);
+}
+
+/// `GreedySearch`: the token of the greatest score, each time.
 internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    body.computes_in(ElementKind::F32);
+    return generated(decomposed, body, &|body, scores, _written| greatest(body, scores));
+}
+
+/// How `Sampling` cuts the tokens it draws among.
+struct Cut {
+    /// `top_p`: "only the smallest set of most probable tokens with probabilities
+    /// that add up to `top_p` or higher are kept".
+    chance: f32,
+    /// The fewest it keeps.
+    least: i64,
+    /// `filter_value`: "All filtered values will be set to this float value."
+    /// None is a score never drawn.
+    filtered: Option<f32>,
+}
+
+impl Cut {
+    fn of(decomposed: &mut Decomposed) -> Result<Cut, String> {
+        // Of "custom sampling logic" the documentation says no more. onnxruntime
+        // reads no `min_tokens_to_keep` in it, and otherwise draws alike.
+        let is_custom = decomposed.int_attr("custom")? != 0;
+        let least = decomposed.int_attr("min_tokens_to_keep")?;
+        return Result::Ok(Cut {
+            chance: decomposed.float_attr("top_p")?,
+            least: if is_custom { 1 } else { i64::max(least, 1) },
+            filtered: decomposed.float_given("filter_value")?,
+        });
+    }
+
+    /// `scores` `[row, token]` with those of the tokens it cuts replaced.
+    fn applied(&self, decomposed: &Decomposed, body: &mut FunctionBody, scores: String) -> String {
+        if self.chance >= 1.0 {
+            return scores;
+        }
+        let order = body.first_sorted(&scores, &body.extents(&scores, 1, null), 1, true);
+        let at = [body.positions_along(&scores, 0, 2), order] as List<String>;
+        let sorted = body.gathered_at(&scores, at, []);
+        let chances = body.softmax_from(&sorted, 1, 2);
+        let before = body.node(_::CumSum, [chances, body.whole(1)], [int_holder("exclusive", 1)]);
+        let kept = body.binary(
+            _::Or,
+            &body.binary(_::Less, &before, &body.constant(self.chance)),
+            &body.binary(_::Less, &body.positions_along(&scores, 1, 1), &body.whole(self.least)),
+        );
+        let never = body.constant(f32::NEG_INFINITY);
+        let mut left = never;
+        if let Some(value) = self.filtered {
+            // A token the search bars is not one the cut lets back in.
+            let barred = body.binary(_::Equal, &sorted, &never);
+            left = body.node(_::Where, [barred, never, body.constant(value)], []);
+        }
+        let cut = body.node(_::Where, [kept, sorted, left], []);
+        return body.scattered_at(decomposed, &scores, at, [], &cut, "none");
+    }
+}
+
+/// `Sampling`: a token drawn by its chance, each time. The order of its steps is
+/// onnxruntime's: the scores over `temperature`, less the penalty of the tokens
+/// `presence_mask` marks, then cut. A `temperature` of 0 is the limit of a small
+/// one, the token of the greatest score.
+internal fn sampling(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
+    if node.has_output(1) {
+        return Result::Err(`${site}: filtered_logits is read, which onnxruntime gives none of`);
+    }
+    let temperature = decomposed.float_attr("temperature")?;
+    if !(temperature >= 0.0) {
+        return Result::Err(`${site}: temperature is ${temperature}, and must not be negative`);
+    }
     body.computes_in(ElementKind::F32);
+    let cut = Cut::of(decomposed)?;
+    let penalty = decomposed.float_attr("presence_penalty")?;
+    let presence = if node.has_operand(7) && penalty != 0.0 {
+        Option::Some(body.binary(_::Mul, &body.cast(node.inputs[7]), &body.constant(penalty)));
+    } else {
+        Option::<String>::None;
+    };
+    let draw = if drawn_after(&node) matches { Some(_) } {
+        Option::Some(Draw::of(decomposed, body)?);
+    } else {
+        Option::<Draw>::None;
+    };
+    let shown = *decomposed;
+    return generated(decomposed, body, &|body, scores, written| {
+        let Some(draws) = draw else {
+            return greatest(body, scores);
+        };
+        let mut warm = body.binary(_::Div, &scores, &body.constant(temperature));
+        if let Some(less) = presence {
+            warm = body.binary(_::Sub, &warm, &less);
+        }
+        let left = cut.applied(&shown, body, warm);
+        let [rows, classes] = [
+            body.extents(&left, 0, Option::Some(1)),
+            body.extents(&left, 1, null),
+        ];
+        let picked = draws.at(body, &body.extent(written, 1)).picked(body, &left, [rows], classes);
+        return body.binary(_::Unsqueeze, &picked, &body.ints([1]));
+    });
+}
+
+/// The tokens a decoder alone generates, the next for the scores `[row, token]`
+/// of the tokens written so far being the one `chosen` gives, until every row
+/// has picked the end or holds `max_length` tokens. The end itself is written as
+/// padding, as onnxruntime writes it.
+fn generated(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    chosen: &fn(&mut FunctionBody, String, &String) -> String,
+) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
     decomposed.ranked(0, 2)?;
     let model = decomposed.int_attr("model_type")?;
     if model != 0 {
@@ -203,14 +319,32 @@ internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let [walk, scores] = TokenWalk::alone(&mut body, &decoders, search.pad, &prompt, mask).map_err(&|e| `${site}: ${e}`)?;
 
     let picked = |body: &mut FunctionBody, scores: String, written: &String, ended: Option<String>| -> List<String> {
+<<<<<<< HEAD
         let scores = search.admitted(&shown, &mut body, scores, &written, ended matches { null });
         let best = body.node(_::ArgMax, [scores], [int_holder("axis", 1)]);
         let mut done = body.binary(_::Equal, &best, &body.whole(search.end));
+||||||| 5fe81bc7a81
+        let scores = search.admitted(&shown, body, scores, written, ended matches { null });
+        let best = body.node(_::ArgMax, [scores], [int_holder("axis", 1)]);
+        let mut done = body.binary(_::Equal, &best, &body.whole(search.end));
+=======
+        let scores = search.admitted(&shown, body, scores, written, ended matches { null });
+        let next = chosen(body, scores, written);
+        let mut done = body.binary(_::Equal, &next, &body.whole(search.end));
+>>>>>>> origin/main
         if let Some(before) = ended {
             done = body.binary(_::Or, &before, &done);
         }
+<<<<<<< HEAD
         let token = body.node(_::Where, [done, body.whole(search.pad), best], []);
         return [body.node(_::Concat, [written, token], [int_holder("axis", 1)]), done];
+||||||| 5fe81bc7a81
+        let token = body.node(_::Where, [done, body.whole(search.pad), best], []);
+        return [body.node(_::Concat, [*written, token], [int_holder("axis", 1)]), done];
+=======
+        let token = body.node(_::Where, [done, body.whole(search.pad), next], []);
+        return [body.node(_::Concat, [*written, token], [int_holder("axis", 1)]), done];
+>>>>>>> origin/main
     };
 
     let mut initial = picked(&mut body, scores, &prompt, null);

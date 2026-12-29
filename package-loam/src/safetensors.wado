@@ -217,16 +217,17 @@ pub struct StoredTensor {
 
 /// `graph` with every weight it carries moved out, and those weights as a
 /// checkpoint holds them, under the graph's names. A weight named `METADATA_KEY`
-/// has no checkpoint entry, so it stays in the graph.
+/// has no checkpoint entry, and one of an element no kernel holds is read from
+/// none, so either stays in the graph.
 pub fn split_weights<N>(graph: Graph<N>) -> [Graph<N>, List<StoredTensor>] {
     let mut kept: List<ValueInfo> = [];
     let mut stored: List<StoredTensor> = [];
     for let vi of graph.initializers {
-        if let Some(data) = vi.data && vi.name != METADATA_KEY {
+        if let Some(data) = vi.data && let Some(element) = kind_of_dtype(&vi.dtype) && vi.name != METADATA_KEY {
             let shape: List<i64> = static_extents(&vi.rank).unwrap().into_iter().map(|e| e as i64).collect();
             stored.push(StoredTensor {
                 name: vi.name,
-                dtype: kind_of_dtype(&vi.dtype).unwrap().stored(),
+                dtype: element.stored(),
                 shape,
                 data,
             });

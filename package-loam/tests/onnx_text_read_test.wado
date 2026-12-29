@@ -741,8 +741,8 @@ test "a sequence or an optional is read as its form and the tensors it holds" {
 
 test "a type Loam does not read names itself" {
     let of = |type: String| declared(type).unwrap_err();
-    let sparse = of("sparse_tensor(float[2])");
-    assert sparse == "X: type sparse_tensor is not read, only a tensor, a sequence, an optional or a map", sparse;
+    let opaque = of("opaque(float[2])");
+    assert opaque == "X: type opaque is not read, only a tensor, a sequence, an optional or a map", opaque;
     let nested = of("seq(seq(float[2]))");
     assert nested == "X: seq of seq(tensor) is not read", nested;
     let keyed = of("map(int32, float)");
