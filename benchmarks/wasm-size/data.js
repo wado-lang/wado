@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798511848165,
+  "lastUpdate": 1798512891302,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105261,6 +105261,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c087610726528bbbb7ae0f77f83d10f54bb848e4"
         },
         "date": 1798511846935,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9a65e73ab3f7d25060a437a8b2845dd3593b284",
+          "message": "Merge pull request #3369 from wado-lang/gfx/focused-cerf-3v9uqe\n\nchore: let agents start sessions and use sed, awk, perl and python",
+          "timestamp": "2026-12-29T11:18:35+09:00",
+          "tree_id": "08711ea3d004a0fe773c8672890b61bf61c72afe",
+          "url": "https://github.com/wado-lang/wado/commit/b9a65e73ab3f7d25060a437a8b2845dd3593b284"
+        },
+        "date": 1798512890596,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
