@@ -6,55 +6,9 @@ global MAX_ADDRESS: u64 = 4294967295;
 
 global DEBUG_LIVE: u32 = 2703027456;
 
-global STREAM_CHUNK_ELEMENTS: i32 = 4096;
-
-global STREAM_CHUNK_BYTES: i32 = 65536;
-
 global CM_BLOCKED: i32 = -1;
 
 global mut SETTLED_COPIES: core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement> = deferred null;
-
-global mut DELIVERED: core:prelude/list.wado/List<core:prelude/async.wado/Resolution> = deferred null;
-
-global NEG_ZERO_BITS: u64 = 9223372036854775808;
-
-global POW10: core:prelude/list.wado/List<u64> = deferred null;
-
-global POW10_COARSE: core:prelude/list.wado/List<u64> = deferred null;
-
-global POW10_FINE: core:prelude/list.wado/List<u64> = deferred null;
-
-global POW10_K: i32 = 27;
-
-pub global BINARY64: core:prelude/fpfmt.wado/BinaryFormat = deferred null;
-
-pub global BINARY32: core:prelude/fpfmt.wado/BinaryFormat = deferred null;
-
-pub global BINARY16: core:prelude/fpfmt.wado/BinaryFormat = deferred null;
-
-pub global BFLOAT16: core:prelude/fpfmt.wado/BinaryFormat = deferred null;
-
-pub global PARSE_DIGITS_MAX: i32 = 19;
-
-pub global PARSE_EXP_MAX: i32 = 350;
-
-pub global PARSE_EXP_MIN: i32 = -351;
-
-global EXPONENT_SATURATION: i64 = 1000000000000000;
-
-global MIDPOINT_DIGITS_MAX: i32 = 800;
-
-global POW5_13: u32 = 1220703125;
-
-global F16_SIGN: u16 = 32768;
-
-global F16_EXP: u16 = 31744;
-
-global F16_MANTISSA: u16 = 1023;
-
-global F16_SUBNORMAL_MAGIC: u32 = 947912704;
-
-global LOW32: u64 = 4294967295;
 
 global HOLE_CAPACITY_GUESS: i32 = 16;
 
@@ -344,16 +298,6 @@ pub struct ConvertError {
 
 pub struct LenientParseError {
     reason: core:prelude/string.wado/String,
-}
-
-pub struct "List<u64>" {
-    repr: Array<u64>,
-    used: i32,
-}
-
-pub struct "List<core:prelude/async.wado/Resolution>" {
-    repr: Array<core:prelude/async.wado/Resolution>,
-    used: i32,
 }
 
 pub struct "List<core:prelude/async.wado/CopySettlement>" {
@@ -807,8 +751,6 @@ pub fn memory_fill(dst: i32, value: u8, len: i32);
 
 pub fn memory_copy(dst: i32, src: i32, len: i32);
 
-pub fn i64_sub128(a_lo: i64, a_hi: i64, b_lo: i64, b_hi: i64) -> [i64,i64];
-
 pub fn i64_clz(x: i64) -> i64;
 
 pub fn unreachable() -> !;
@@ -820,10 +762,6 @@ pub fn stream_write(handle: i32, ptr: i32, len: i32) -> i32;
 pub fn waitable_set_wait(ws: i32, outptr: i32) -> i32;
 
 pub fn waitable_join(handle: i32, ws: i32);
-
-pub fn f64_abs(x: f64) -> f64;
-
-pub fn f64_is_nan(x: f64) -> bool;
 
 pub fn i8x16_splat(a: i32) -> v128;
 
@@ -907,124 +845,6 @@ fn "core:prelude/format.wado/Formatter::write_sign"(self: &mut core:prelude/form
             self.buf."core:prelude/string.wado/String::push"('+');
         }
     }
-}
-
-pub fn "core:prelude/int128.wado/u128::from_u64"(value: u64) -> core:prelude/int128.wado/u128 {
-    return u128 { low: value, high: 0 };
-}
-
-pub fn "core:prelude/int128.wado/u128::from_i64"(value: i64) -> core:prelude/int128.wado/u128 {
-    let high: u64 = if (value < 0) {
-        18446744073709551615;
-    } else {
-        0;
-    };
-    return u128 { low: value as u64, high: high };
-}
-
-pub fn "core:prelude/int128.wado/u128::from_f64"(value: f64) -> core:prelude/int128.wado/u128 {
-    if ((value <= 0.0) || &$Cell { value: value }.f64::is_nan()) {
-        return "core:prelude/int128.wado::core:prelude/int128.wado/u128::from_u64"(0);
-    }
-    if (value >= 340282366920938500000000000000000000000.0) {
-        return "core:prelude/int128.wado::core:prelude/int128.wado/u128::from_pair"(18446744073709551615, 18446744073709551615);
-    }
-    let high: u64 = (value / 18446744073709552000.0) as u64;
-    let low: u64 = (value - (high as f64 * 18446744073709552000.0)) as u64;
-    return u128 { low: low, high: high };
-}
-
-pub fn "core:prelude/int128.wado/u128::from_pair"(low: u64, high: u64) -> core:prelude/int128.wado/u128 {
-    return u128 { low: low, high: high };
-}
-
-pub fn "core:prelude/int128.wado/u128^core:prelude/traits.wado/Eq::eq"(self: &core:prelude/int128.wado/u128, other: &core:prelude/int128.wado/u128) -> bool {
-    return ((self.low == other.low) && (self.high == other.high));
-}
-
-pub fn "core:prelude/int128.wado/u128^core:prelude/traits.wado/Ord::cmp"(self: &core:prelude/int128.wado/u128, other: &core:prelude/int128.wado/u128) -> core:prelude/traits.wado/Ordering {
-    if (self.high < other.high) {
-        return core:prelude/traits.wado/Ordering::Less;
-    }
-    if (self.high > other.high) {
-        return core:prelude/traits.wado/Ordering::Greater;
-    }
-    if (self.low < other.low) {
-        return core:prelude/traits.wado/Ordering::Less;
-    }
-    if (self.low > other.low) {
-        return core:prelude/traits.wado/Ordering::Greater;
-    }
-    return core:prelude/traits.wado/Ordering::Equal;
-}
-
-pub fn "core:prelude/int128.wado/i128::from_i64"(value: i64) -> core:prelude/int128.wado/i128 {
-    let high: i64 = if (value < 0) {
-        -1;
-    } else {
-        0;
-    };
-    return i128 { low: value as u64, high: high };
-}
-
-pub fn "core:prelude/int128.wado/i128::from_u64"(value: u64) -> core:prelude/int128.wado/i128 {
-    return i128 { low: value, high: 0 };
-}
-
-pub fn "core:prelude/int128.wado/i128::from_f64"(value: f64) -> core:prelude/int128.wado/i128 {
-    if &$Cell { value: value }.f64::is_nan() {
-        return "core:prelude/int128.wado::core:prelude/int128.wado/i128::zero"();
-    }
-    if (value >= 170141183460469230000000000000000000000.0) {
-        return "core:prelude/int128.wado::core:prelude/int128.wado/i128::from_pair"(18446744073709551615, 9223372036854775807);
-    }
-    if (value <= -170141183460469230000000000000000000000.0) {
-        return "core:prelude/int128.wado::core:prelude/int128.wado/i128::from_pair"(0, -9223372036854775808);
-    }
-    let magnitude: core:prelude/int128.wado/u128 = "core:prelude/int128.wado::core:prelude/int128.wado/u128::from_f64"("core:prelude/numeric.wado::f64::abs"(value));
-    let result: core:prelude/int128.wado/i128 = i128 { low: magnitude.low, high: magnitude.high as i64 };
-    return if (value < 0.0) {
-        result."core:prelude/int128.wado/i128^core:prelude/traits.wado/Neg::neg"();
-    } else {
-        result;
-    };
-}
-
-pub fn "core:prelude/int128.wado/i128::from_pair"(low: u64, high: i64) -> core:prelude/int128.wado/i128 {
-    return i128 { low: low, high: high };
-}
-
-pub fn "core:prelude/int128.wado/i128::zero"() -> core:prelude/int128.wado/i128 {
-    return i128 { low: 0, high: 0 };
-}
-
-pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Eq::eq"(self: &core:prelude/int128.wado/i128, other: &core:prelude/int128.wado/i128) -> bool {
-    return ((self.low == other.low) && (self.high == other.high));
-}
-
-pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Ord::cmp"(self: &core:prelude/int128.wado/i128, other: &core:prelude/int128.wado/i128) -> core:prelude/traits.wado/Ordering {
-    if (self.high < other.high) {
-        return core:prelude/traits.wado/Ordering::Less;
-    }
-    if (self.high > other.high) {
-        return core:prelude/traits.wado/Ordering::Greater;
-    }
-    if (self.low < other.low) {
-        return core:prelude/traits.wado/Ordering::Less;
-    }
-    if (self.low > other.low) {
-        return core:prelude/traits.wado/Ordering::Greater;
-    }
-    return core:prelude/traits.wado/Ordering::Equal;
-}
-
-pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Sub::sub"(self: &core:prelude/int128.wado/i128, other: &core:prelude/int128.wado/i128) -> core:prelude/int128.wado/i128 {
-    let [lo, hi] = "core:builtin::i64_sub128"(self.low as i64, self.high, other.low as i64, other.high);
-    return i128 { low: lo as u64, high: hi };
-}
-
-pub fn "core:prelude/int128.wado/i128^core:prelude/traits.wado/Neg::neg"(self: &core:prelude/int128.wado/i128) -> core:prelude/int128.wado/i128 {
-    return "core:prelude/int128.wado::core:prelude/int128.wado/i128::zero"()."core:prelude/int128.wado/i128^core:prelude/traits.wado/Sub::sub"(self);
 }
 
 fn write_decimal_digits(arr: &mut Array<u8>, offset: i32, val: u64, digit_count: i32) {
@@ -1138,14 +958,6 @@ pub fn i64::abs(x: i64) -> i64 {
     } else {
         x;
     };
-}
-
-pub fn f64::abs(x: f64) -> f64 {
-    return "core:builtin::f64_abs"(x);
-}
-
-pub fn f64::is_nan(self: &f64) -> bool {
-    return "core:builtin::f64_is_nan"(self.value);
 }
 
 pub fn "i32^core:prelude/traits.wado/Inspect::inspect"(self: &i32, f: &mut core:prelude/format.wado/Formatter) {
@@ -1791,6 +1603,10 @@ fn "$value_copy$[u64,u64]"(v: [u64,u64]) -> [u64,u64] {
     return [u64,u64] { 0: v.0, 1: v.1 };
 }
 
+fn "$value_copy$[i64,i64]"(v: [i64,i64]) -> [i64,i64] {
+    return [i64,i64] { 0: v.0, 1: v.1 };
+}
+
 // retains: v
 fn "$value_copy$core:prelude/slice.wado/Slice<u8>"(v: core:prelude/slice.wado/Slice<u8>) -> core:prelude/slice.wado/Slice<u8> {
     return Slice<u8> { repr: v.repr, start: v.start, end: v.end };
@@ -1805,14 +1621,6 @@ fn "$value_copy$Array<u8>"(v: Array<u8>) -> Array<u8> {
     return "core:builtin::array_clone"::<u8>(&v);
 }
 
-fn "$value_copy$core:prelude/int128.wado/i128"(v: core:prelude/int128.wado/i128) -> core:prelude/int128.wado/i128 {
-    return i128 { low: v.low, high: v.high };
-}
-
-fn "$value_copy$core:prelude/int128.wado/u128"(v: core:prelude/int128.wado/u128) -> core:prelude/int128.wado/u128 {
-    return u128 { low: v.low, high: v.high };
-}
-
 fn "$value_copy$core:prelude/format.wado/Formatter"(v: core:prelude/format.wado/Formatter) -> core:prelude/format.wado/Formatter {
     return Formatter { fill: v.fill, align: v.align, sign_plus: v.sign_plus, alternate: v.alternate, zero_pad: v.zero_pad, width: v.width, precision: v.precision, indent: v.indent, buf: "./ops.all_dirty.wado::$value_copy$core:prelude/string.wado/String"(v.buf) };
 }
@@ -1825,10 +1633,6 @@ fn "$value_copy$core:prelude/async.wado/ResourceId"(v: core:prelude/async.wado/R
     return ResourceId { handle: v.handle };
 }
 
-fn "$value_copy$[i64,i64]"(v: [i64,i64]) -> [i64,i64] {
-    return [i64,i64] { 0: v.0, 1: v.1 };
-}
-
 fn "$value_copy$core:prelude/list.wado/List<i32>"(v: core:prelude/list.wado/List<i32>) -> core:prelude/list.wado/List<i32> {
     return List<i32> { repr: "core:builtin::array_clone_prefix"::<i32>(&v.repr, v.used), used: v.used };
 }
@@ -1839,22 +1643,6 @@ fn "$value_copy$core:prelude/list.wado/List<core:prelude/option.wado/Option<core
 
 fn "$value_copy$Array<i64>"(v: Array<i64>) -> Array<i64> {
     return "core:builtin::array_clone"::<i64>(&v);
-}
-
-fn "$value_copy$core:prelude/fpfmt.wado/BinaryFormat"(v: core:prelude/fpfmt.wado/BinaryFormat) -> core:prelude/fpfmt.wado/BinaryFormat {
-    return BinaryFormat { precision: v.precision, exponent_bits: v.exponent_bits };
-}
-
-fn "$value_copy$core:prelude/list.wado/List<u64>"(v: core:prelude/list.wado/List<u64>) -> core:prelude/list.wado/List<u64> {
-    return List<u64> { repr: "core:builtin::array_clone_prefix"::<u64>(&v.repr, v.used), used: v.used };
-}
-
-fn "$value_copy$core:prelude/list.wado/List<core:prelude/async.wado/Resolution>"(v: core:prelude/list.wado/List<core:prelude/async.wado/Resolution>) -> core:prelude/list.wado/List<core:prelude/async.wado/Resolution> {
-    return List<core:prelude/async.wado/Resolution> { repr: "core:builtin::array_clone_prefix"::<core:prelude/async.wado/Resolution>(&v.repr, v.used), used: v.used };
-}
-
-fn "$value_copy$core:prelude/async.wado/Resolution"(v: core:prelude/async.wado/Resolution) -> core:prelude/async.wado/Resolution {
-    return Resolution { handle: v.handle, state: v.state };
 }
 
 fn "$value_copy$core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>"(v: core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>) -> core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement> {
