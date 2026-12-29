@@ -748,7 +748,7 @@ async fn inline_index(
             ));
         }
         // Folded as text: `..` after a symlinked directory climbs its spelling.
-        let dir = normalize_path(&harvested.module_dir(&package_use.module).join(&inline.path));
+        let dir = absolute(&harvested.module_dir(&package_use.module).join(&inline.path));
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
         bind(
             &mut index,

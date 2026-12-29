@@ -468,6 +468,26 @@ fn a_single_file_dependency_keeps_its_inline_sources() {
         .stdout(predicate::str::contains("hello from greet"));
 }
 
+/// An inline `path` that folds away to the working directory still names it.
+#[test]
+fn an_inline_path_source_names_the_working_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = &tmp.path().join("own");
+    library(root, "", "pub fn one() -> i32 { return 1; }\n");
+    fs::create_dir(root.join("tests")).unwrap();
+    for (file, path) in [("tests/one_test.wado", ".."), ("one_test.wado", ".")] {
+        fs::write(
+            root.join(file),
+            format!(
+                "use {{ one }} from \"lib:own\" with {{ path: \"{path}\" }};\n\n\
+                 test {{ assert one() == 1; }}\n"
+            ),
+        )
+        .unwrap();
+        wado_in(root).args(["test", file]).assert().success();
+    }
+}
+
 /// An inline `path` source names a package by its directory, relative to the
 /// module that writes it, as a `use` of `./` resolves.
 #[test]
