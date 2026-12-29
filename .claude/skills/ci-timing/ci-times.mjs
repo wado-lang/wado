@@ -1,8 +1,9 @@
 // Prints how long CI jobs and steps took, one row per workflow run.
 //
 //   ci-times.mjs --since 2026-09-01 [--until 2026-10-07] [--workflow ci.yml]
-//                [--branch main] [--event push] [--job REGEX] [--step REGEX]
-//   ci-times.mjs (--run RUN_ID | --sha COMMIT) [--workflow ci.yml] [--job REGEX]
+//                [--event merge_group] [--branch BRANCH] [--job REGEX] [--step REGEX]
+//   ci-times.mjs (--run RUN_ID | --sha COMMIT [--event merge_group])
+//                [--workflow ci.yml] [--job REGEX]
 //
 // The first form prints, per run, `job=step/job` seconds for each job matching
 // --job, the step being the first matching --step (`-` without --step). The
@@ -16,8 +17,8 @@ const { values: opt } = parseArgs({
     since: { type: "string" },
     until: { type: "string", default: new Date().toISOString().slice(0, 10) },
     workflow: { type: "string", default: "ci.yml" },
-    branch: { type: "string", default: "main" },
-    event: { type: "string", default: "push" },
+    branch: { type: "string" },
+    event: { type: "string", default: "merge_group" },
     job: { type: "string", default: "" },
     step: { type: "string" },
     run: { type: "string" },
@@ -36,7 +37,7 @@ const gh = (path) => {
     }
   }
 };
-// A day of runs on one branch, or the jobs of one run, never fills a page.
+// A day of runs for one event, or the jobs of one run, never fills a page.
 const onePage = (page, key) => {
   if (page.total_count > page[key].length) throw new Error(`${page.total_count} ${key} do not fit one page`);
   return page[key];
@@ -54,8 +55,8 @@ const workflowRuns = `repos/${opt.repo}/actions/workflows/${opt.workflow}/runs`;
 
 if (opt.sha) {
   const sha = execFileSync("git", ["rev-parse", opt.sha]).toString().trim();
-  const [run] = gh(`${workflowRuns}?head_sha=${sha}`).workflow_runs;
-  if (!run) throw new Error(`${opt.workflow} has no run on ${sha}`);
+  const [run] = gh(`${workflowRuns}?head_sha=${sha}&event=${opt.event}`).workflow_runs;
+  if (!run) throw new Error(`${opt.workflow} has no ${opt.event} run on ${sha}`);
   opt.run = String(run.id);
 }
 if (opt.run) {
@@ -71,11 +72,12 @@ if (opt.run) {
   const until = day(opt.until);
   for (let d = day(opt.since); d <= until; d.setUTCDate(d.getUTCDate() + 1)) {
     const created = d.toISOString().slice(0, 10);
-    runs.push(...onePage(gh(`${workflowRuns}?branch=${opt.branch}&event=${opt.event}&created=${created}&per_page=100`), "workflow_runs"));
+    runs.push(...onePage(gh(`${workflowRuns}?${opt.branch ? `branch=${opt.branch}&` : ""}event=${opt.event}&created=${created}&per_page=100`), "workflow_runs"));
   }
   const stepRe = opt.step && new RegExp(opt.step);
+  // The queue titles every run alike; its branch names the pull request.
   for (const run of runs.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const cols = jobsOf(run.id).map((job) => `${job.name}=${stepRe ? secs(job.steps.find((s) => stepRe.test(s.name))) : "-"}/${secs(job)}`);
-    console.log([run.created_at.slice(0, 16), run.conclusion ?? "", run.head_sha.slice(0, 11), cols.join("  "), run.display_title.slice(0, 60)].join("\t"));
+    console.log([run.created_at.slice(0, 16), run.conclusion ?? "", run.head_sha.slice(0, 11), cols.join("  "), (/\/(pr-\d+)-/.exec(run.head_branch)?.[1] ?? run.display_title).slice(0, 60)].join("\t"));
   }
 }
