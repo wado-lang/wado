@@ -183,6 +183,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./opt_multi_value_param_block_argument.wado::$const_obj_0: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(97, 98, 99, 100, 101, 102), used: 6 };
+
 fn "./opt_multi_value_param_block_argument.wado/$field_ref$./opt_multi_value_param_block_argument.wado/Holder$core:prelude/slice.wado/Slice<u8>"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude/slice.wado//Slice<u8>" {
         v.input;
@@ -197,7 +199,7 @@ fn "./opt_multi_value_param_block_argument.wado/$cm_export__run"() {
     let h: ref "./opt_multi_value_param_block_argument.wado//Holder";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let bytes: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely((local.tee $v_2("./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_index<./opt_multi_value_param_block_argument.wado/Keys>$specialized0$dae[end]"(local.tee h(struct.new "./opt_multi_value_param_block_argument.wado//Holder" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_data<u8>("abcdef"), used: 6 })).repr, start: 0, end: bytes.used } }), local.tee $v_1(black_box(1)))) == 0) == 0) {
+    if @unlikely((local.tee $v_2("./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_index<./opt_multi_value_param_block_argument.wado/Keys>$specialized0$dae[end]"(local.tee h(struct.new "./opt_multi_value_param_block_argument.wado//Holder" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(black_box(global:./opt_multi_value_param_block_argument.wado::$const_obj_0)).repr, start: 0, end: bytes.used } }), local.tee $v_1(black_box(1)))) == 0) == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_multi_value_param_block_argument.wado:47
 condition: key_index::<Keys>(&h, builtin::black_box(1), 3) == 0

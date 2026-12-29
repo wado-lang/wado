@@ -177,6 +177,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:./opt_copy_prop_while_let.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(112, 111, 115, 105, 116, 105, 118, 101);
+global global:./opt_copy_prop_while_let.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(10, 20);
+global global:./opt_copy_prop_while_let.wado::$const_obj_2: ref Array<i32> = array.new_fixed<i32>(1, 2, 3);
+global global:./opt_copy_prop_while_let.wado::$const_obj_3: ref Array<i32> = array.new_fixed<i32>(1, -1, 2, 0, 3, -5);
+global global:./opt_copy_prop_while_let.wado::$const_obj_4: ref Array<i32> = array.new_fixed<i32>(1, 2, 3, 4, 5);
 
 fn "./opt_copy_prop_while_let.wado/iter_next$sroa[return]"(it) {
     let $load_14: i32;
@@ -283,7 +287,7 @@ fn "./opt_copy_prop_while_let.wado/$cm_export__run"() {
     let b_10: ref "core:prelude/list.wado//List<i32>";
     let it_16: ref "./opt_copy_prop_while_let.wado//Iterator";
     let it_b: ref "./opt_copy_prop_while_let.wado//Iterator";
-    it_16 = struct.new "./opt_copy_prop_while_let.wado//Iterator" { items: local.tee items_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3, 4, 5), used: 5 }), pos: 0 };
+    it_16 = struct.new "./opt_copy_prop_while_let.wado//Iterator" { items: local.tee items_0(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_copy_prop_while_let.wado::$const_obj_4, used: 5 }), pos: 0 };
     sum_17 = 0;
     b20: block {
         l21: loop {
@@ -319,13 +323,13 @@ fn "./opt_copy_prop_while_let.wado/$cm_export__run"() {
         "./opt_copy_prop_while_let.wado/run$cold2"(items_0, sum_17);
         unreachable;
     }
-    if @unlikely(local.tee sum_17("./opt_copy_prop_while_let.wado/count_positive"(local.tee items_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, -1, 2, 0, 3, -5), used: 6 }))) != 3) {
+    if @unlikely(local.tee sum_17("./opt_copy_prop_while_let.wado/count_positive"(local.tee items_0(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_copy_prop_while_let.wado::$const_obj_3, used: 6 }))) != 3) {
         cold_path;
         "./opt_copy_prop_while_let.wado/run$cold1"(items_0, sum_17);
         unreachable;
     }
-    items_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
-    b_10 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20), used: 2 };
+    items_0 = struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_copy_prop_while_let.wado::$const_obj_2, used: 3 };
+    b_10 = struct.new "core:prelude/list.wado//List<i32>" { repr: global:./opt_copy_prop_while_let.wado::$const_obj_1, used: 2 };
     it_16 = struct.new "./opt_copy_prop_while_let.wado//Iterator" { items: items_0, pos: 0 };
     sum_17 = 0;
     b29: block {

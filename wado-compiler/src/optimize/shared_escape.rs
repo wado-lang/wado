@@ -26,6 +26,8 @@ enum Holder {
     /// Any tuple. A tuple pattern does not say which it matches.
     Tuple,
     Cell,
+    /// A `!`: evaluating the receiver never returns, so no field of it is read.
+    Never,
 }
 
 impl Holder {
@@ -37,12 +39,15 @@ impl Holder {
             Self::Cell
         } else if let Some((def, _)) = type_table.struct_parts(object) {
             Self::Struct(def)
+        } else if type_table.as_tuple(object).is_some() {
+            Self::Tuple
         } else {
-            assert!(
-                type_table.as_tuple(object).is_some(),
+            assert_eq!(
+                object,
+                TypeTable::NEVER,
                 "a field is read off a struct, a tuple or a cell"
             );
-            Self::Tuple
+            Self::Never
         }
     }
 }

@@ -143,11 +143,13 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:./value_copy_generic_struct_in_variant_payload.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(1);
+
 fn "./value_copy_generic_struct_in_variant_payload.wado/$cm_export__$test_0_a_result_keeps_the_reference_of_the_struct_in_its_payload"() {
     let $sroa_s_v_15: ref "core:prelude/list.wado//List<i32>";
     let o: ref null "./value_copy_generic_struct_in_variant_payload.wado//Held<i32>";
     let self_12: i32;
-    o = struct.new "./value_copy_generic_struct_in_variant_payload.wado//Held<i32>" { r: local.tee $sroa_s_v_15(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }) };
+    o = struct.new "./value_copy_generic_struct_in_variant_payload.wado//Held<i32>" { r: local.tee $sroa_s_v_15(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./value_copy_generic_struct_in_variant_payload.wado::$const_obj_0, used: 1 }) };
     $sroa_s_v_15.repr = array.new_fixed<i32>(9, 9);
     $sroa_s_v_15.used = 2;
     if @unlikely(local.tee self_12(o.r.used) != 2) {
@@ -448,7 +450,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

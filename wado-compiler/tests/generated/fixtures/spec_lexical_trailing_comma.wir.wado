@@ -171,7 +171,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
-global global:./spec_lexical_trailing_comma.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
+global global:./spec_lexical_trailing_comma.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>(1, 2, 3);
+global global:./spec_lexical_trailing_comma.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(111, 107);
 global global:core:builtin::$shared$tuple//[i32, i32]$0: ref "tuple//[i32, i32]" = struct.new "tuple//[i32, i32]" { 0: 1, 1: 2 };
 
 fn "./spec_lexical_trailing_comma.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -182,7 +183,7 @@ fn "./spec_lexical_trailing_comma.wado/$cm_export__$test_0"() {
     let $v_0: ref null "core:prelude/list.wado//List<i32>";
     let self_10: i32;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee self_10(local.tee $v_0(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 }).used) != 3) {
+    if @unlikely(local.tee self_10(local.tee $v_0(struct.new "core:prelude/list.wado//List<i32>" { repr: global:./spec_lexical_trailing_comma.wado::$const_obj_0, used: 3 }).used) != 3) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./spec_lexical_trailing_comma.wado:43
 condition: nested(Some( [1, 2, 3], )) == 3
@@ -212,7 +213,7 @@ fn "./spec_lexical_trailing_comma.wado/$cm_export__$test_1_a_trailing_comma"() {
     $sroa_$pattern_temp_0_0_28 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_28 = "./spec_lexical_trailing_comma.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_28);
-    builtin::array_copy<u8>(local.tee line_64(builtin::array_new<u8>(3)), 0, global:./spec_lexical_trailing_comma.wado::$const_obj_0, 0, 2);
+    builtin::array_copy<u8>(local.tee line_64(builtin::array_new<u8>(3)), 0, global:./spec_lexical_trailing_comma.wado::$const_obj_1, 0, 2);
     builtin::array_set<u8>(line_64, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]"($sroa_$pattern_temp_0_1_29, line_64);
     "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_29);
@@ -698,7 +699,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
