@@ -795,6 +795,24 @@ pub fn cm_import_alias(cm_identifier: &str) -> String {
     format!("{INTERNAL_PREFIX}{cm_identifier}")
 }
 
+/// The component import that the core import `field` of `module` calls into, by
+/// the name the component imports it under: the interface, or a world function
+/// itself. `None` for one that calls none, such as a canonical built-in.
+pub fn cm_import_interface<'a>(module: &str, field: &'a str) -> Option<&'a str> {
+    if module == EXTERN_IMPORT_MODULE {
+        return None;
+    }
+    field.strip_prefix(INTERNAL_PREFIX).map(cm_interface_of)
+}
+
+/// The interface of the CM function `cm_identifier`, or a world function
+/// itself.
+pub fn cm_interface_of(cm_identifier: &str) -> &str {
+    cm_identifier
+        .split_once('#')
+        .map_or(cm_identifier, |(interface, _)| interface)
+}
+
 /// The binding of a CM import, which its call sites call.
 pub fn cm_binding_func_name(cm_identifier: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_binding__{cm_identifier}")
@@ -1517,11 +1535,23 @@ pub fn test_function_name(meta: &TestMetadata, test_index: usize, name: Option<&
     }
 }
 
-/// Whether `name` is what [`test_function_name`] built, whatever attributes its
-/// prefix encodes.
+/// The name member `member` of a compile that runs several files' tests exports
+/// `function_name`, one of its tests, under: `$test_f{member}_…`. Two members
+/// may name a test alike.
+pub fn member_test_name(member: usize, function_name: &str) -> String {
+    let rest = function_name
+        .strip_prefix(TEST_PREFIX)
+        .expect("a test function is named by `test_function_name`");
+    format!("{TEST_PREFIX}_f{member}{rest}")
+}
+
+/// The member [`member_test_name`] put in the export name `export`, and the
+/// name the test has where its file is compiled alone.
 #[must_use]
-pub fn is_test_function(name: &str) -> bool {
-    test_expectation(name).is_some()
+pub fn test_export_member(export: &str) -> Option<(usize, String)> {
+    let rest = export.strip_prefix("test-f")?;
+    let (member, rest) = rest.split_once('-')?;
+    Some((member.parse().ok()?, format!("test-{rest}")))
 }
 
 /// How a test block's run must end, as its name encodes it.
@@ -1562,6 +1592,16 @@ mod tests {
             "Box::map::{closure}::{closure}"
         );
         assert_eq!(profile_function_name("Box::map"), "Box::map");
+    }
+
+    #[test]
+    fn a_test_export_names_its_member() {
+        let export = test_export_name(&member_test_name(12, "$test_trap_tm5_3_f4"));
+        assert_eq!(
+            test_export_member(&export),
+            Some((12, "test-trap-tm5-3-f4".to_string()))
+        );
+        assert_eq!(test_export_member("test-3-f4"), None);
     }
 
     #[test]

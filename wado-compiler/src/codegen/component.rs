@@ -29,16 +29,17 @@ use crate::demanded_imports;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::request_adapter::KILN_TYPES_INTERFACE;
 use crate::loader::WasmAsset;
-use crate::name::EXTERN_IMPORT_MODULE;
+use crate::name::{EXTERN_IMPORT_MODULE, cm_interface_of};
 use crate::nir_package::NirPackage;
 use crate::synthesis::cm_binding::types::kebab_to_pascal;
-use crate::test_names::{SECTION_NAME, encode};
+use crate::test_names::{SECTION_NAME, TestEntry, encode};
 use crate::token::Span;
 use crate::wir::{
     ImportEntry, ImportKind, ImportProvider, WirAbstractHeapType, WirImportDesc, WirPackage,
     WirScalarKind, WirType,
 };
 use crate::wir_build::component_plan::{CmExportType, ComponentPlan, WorldExportPlan};
+use crate::wir_reach::imports_reached_by_exports;
 use crate::world_registry::fq_name_package;
 use crate::{ProviderComponent, ast};
 use wasm_compose::graph::Component as GraphComponent;
@@ -402,15 +403,29 @@ pub fn build_component(
 
     // Test-name custom section: map each test export to its original (lossless)
     // name so `wado test` can display what the user wrote rather than the
-    // ASCII-folded kebab export name. Emitted unconditionally for the test
+    // ASCII-folded kebab export name, and to the imports that decide whether
+    // its outcome can be cached. Emitted unconditionally for the test
     // world (even when empty) so the runner can rely on it being present.
     if !component_plan.test_exports.is_empty() {
-        let payload = encode(
-            component_plan
-                .test_exports
-                .iter()
-                .map(|t| (t.export_name.as_str(), t.original_name.as_deref())),
-        );
+        let reached = imports_reached_by_exports(wir_package);
+        let entries: Vec<TestEntry> = component_plan
+            .test_exports
+            .iter()
+            .map(|test| TestEntry {
+                export_name: test.export_name.clone(),
+                original_name: test.original_name.clone(),
+                imports: reached
+                    .get(test.function_name.as_str())
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|import| called_through(import, project))
+                    .map(str::to_string)
+                    .collect::<IndexSet<String>>()
+                    .into_iter()
+                    .collect(),
+            })
+            .collect();
+        let payload = encode(&entries);
         builder.custom_section(&wasm_encoder::CustomSection {
             name: SECTION_NAME.into(),
             data: payload.into(),
@@ -2532,6 +2547,23 @@ fn import_type_source(
 
     alias_own_error_code(builder, ctx, project, interface);
     alias_provided_types(builder, ctx, project, &type_gen, interface, provides);
+}
+
+/// What calling `import` of the core module may call of the whole component's
+/// imports: what a dependency providing it imports, or `import` itself.
+fn called_through<'a>(import: &'a str, project: &'a NirPackage) -> Vec<&'a str> {
+    let provider = project.wasm_assets.values().find(|asset| {
+        let mut provided = asset.component_interfaces.iter();
+        provided.any(|exported| exported.import == import)
+    });
+    match provider {
+        Some(asset) => asset
+            .imported_functions
+            .iter()
+            .map(|function| cm_interface_of(function))
+            .collect(),
+        None => vec![import],
+    }
 }
 
 /// Collect a component asset down to the lifted functions the program imports.

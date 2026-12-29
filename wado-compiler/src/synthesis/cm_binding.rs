@@ -32,14 +32,10 @@ use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    cm_export_func_name, cm_name_key, cm_post_return_func_name, is_test_function, to_cm_name,
-};
+use crate::name::{cm_export_func_name, cm_name_key, cm_post_return_func_name, to_cm_name};
 use crate::package::Package;
 use crate::synthesis::SynthesisError;
-use crate::tir::{
-    EffectRef, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TirTest, TypeId,
-};
+use crate::tir::{EffectRef, ResolvedType, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1089,7 +1085,6 @@ fn generate_test_world_bindings(project: &mut Package) {
         return;
     }
     let entry_source = project.entry_module_source.clone();
-    let test_selection = project.test_selection.clone();
     let entry_type_table = entry_type_table(project);
     let strategy = ExportReturnStrategy::VoidTaskReturn {
         report_coverage: project.coverage_section.is_some(),
@@ -1100,36 +1095,14 @@ fn generate_test_world_bindings(project: &mut Package) {
     // Only selected tests get an adapter: an unselected test then has no
     // `is_cm_export` root, so early DCE drops its body — that is what makes
     // `--test-name` speed up compilation.
-    let test_funcs: Vec<(String, Rc<RefCell<TirFunction>>)> = {
-        let entry_module = project
-            .tir_modules
-            .get(&entry_source)
-            .expect("entry module should exist");
-
-        // Map each test's mangled function name → its test, so `--test-name`
-        // matches against what the user wrote, not the ASCII-folded export
-        // name.
-        let tests: hashmap::IndexMap<&str, &TirTest> = entry_module
-            .tests
-            .iter()
-            .map(|t| (t.function_name.as_str(), t))
-            .collect();
-
-        entry_module
-            .functions
-            .iter()
-            .filter(|f| {
-                let name = f.borrow().name.clone();
-                is_test_function(&name)
-                    && test_selection.selects(
-                        tests
-                            .get(name.as_str())
-                            .expect("reify emits each test function with its test"),
-                    )
-            })
-            .map(|f| (f.borrow().name.clone(), f.clone()))
-            .collect()
-    };
+    let mut functions: hashmap::IndexMap<(&ModuleSource, String), &Rc<RefCell<TirFunction>>> =
+        hashmap::IndexMap::default();
+    for module in project.test_modules() {
+        for function in &module.functions {
+            let name = function.borrow().name.clone();
+            functions.insert((&module.module_source, name), function);
+        }
+    }
 
     let env = ExportBindingEnv {
         tir_modules: &project.tir_modules,
@@ -1139,13 +1112,22 @@ fn generate_test_world_bindings(project: &mut Package) {
         cm_interface_registry: &project.cm_interface_registry,
         interner: &project.interner,
     };
-    let adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = test_funcs
+    let adapters: Vec<(String, String, Rc<RefCell<TirFunction>>)> = project
+        .exported_tests()
         .into_iter()
-        .map(|(test_name, user_func_rc)| {
-            let binding_name = cm_export_func_name(&test_name);
-            let adapter =
-                synthesize_export_binding(&test_name, &user_func_rc, &entry_source, &env, strategy);
-            (test_name, binding_name, adapter)
+        .map(|exported| {
+            let function = functions
+                .get(&(exported.module, exported.test.function_name.clone()))
+                .expect("reify emits each test function with its test");
+            let binding_name = cm_export_func_name(&exported.name);
+            let adapter = synthesize_export_binding(
+                &exported.name,
+                function,
+                exported.module,
+                &env,
+                strategy,
+            );
+            (exported.name, binding_name, adapter)
         })
         .collect();
 

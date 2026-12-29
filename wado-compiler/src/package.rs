@@ -11,6 +11,7 @@ use crate::elaborator::trait_env::TraitEnv;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
+use crate::name::member_test_name;
 use crate::pgo::HeatMap;
 use crate::symbol::SymbolTable;
 use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
@@ -85,6 +86,9 @@ pub struct Package {
     /// The tests kept as component exports (test world only); the rest are
     /// dropped before adapter synthesis so early DCE removes their bodies.
     pub test_selection: TestSelection,
+    /// The modules whose tests a compile of several test files exports, in the
+    /// order of its members. Empty where the entry's are the ones exported.
+    pub test_members: Vec<ModuleSource>,
 
     /// Maps an export's [`ComponentExport::key`] → adapter function name.
     /// Populated by `synthesis::cm_binding` when export adapters are synthesized.
@@ -132,6 +136,14 @@ pub struct Package {
     /// downstream phases (link, monomorphize, lower, optimize, codegen)
     /// only consume existing `ModuleSource` values.
     pub interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
+}
+
+/// A test the component exports.
+pub struct ExportedTest<'a> {
+    /// What it is exported under, unique in the component.
+    pub name: String,
+    pub module: &'a ModuleSource,
+    pub test: &'a TirTest,
 }
 
 /// Which test blocks a test-world compile keeps. The default keeps every one.
@@ -213,6 +225,7 @@ impl Package {
             export_mappings: ExportMappings::default(),
             interface_exports: Vec::new(),
             test_selection: TestSelection::default(),
+            test_members: Vec::new(),
             // CM export adapter mapping
             export_binding_names: IndexMap::default(),
             post_return_binding_names: IndexMap::default(),
@@ -239,6 +252,43 @@ impl Package {
     /// else (including world exports like `run`) is subject to DCE.
     pub fn is_test_world(&self) -> bool {
         self.target_world == world_registry::TEST_WORLD
+    }
+
+    /// The modules whose tests are the component's exports in the test world.
+    pub fn test_modules(&self) -> Vec<&TirModule> {
+        if self.test_members.is_empty() {
+            return vec![self.entry_module()];
+        }
+        self.test_members
+            .iter()
+            .map(|member| &self.tir_modules[member])
+            .collect()
+    }
+
+    /// The selected tests of [`Self::test_modules`]. Empty outside the test
+    /// world, where tests are dead code.
+    pub fn exported_tests(&self) -> Vec<ExportedTest<'_>> {
+        if !self.is_test_world() {
+            return Vec::new();
+        }
+        let mut exported = Vec::new();
+        for (member, module) in self.test_modules().into_iter().enumerate() {
+            for test in &module.tests {
+                if !self.test_selection.selects(test) {
+                    continue;
+                }
+                exported.push(ExportedTest {
+                    name: if self.test_members.is_empty() {
+                        test.function_name.clone()
+                    } else {
+                        member_test_name(member, &test.function_name)
+                    },
+                    module: &module.module_source,
+                    test,
+                });
+            }
+        }
+        exported
     }
 
     /// Whether this package targets a synthesized library world (`wado compile

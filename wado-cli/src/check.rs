@@ -19,8 +19,8 @@ use wado_path_pattern::WadoPath;
 use crate::args::{self, CliExit};
 use crate::build;
 use crate::compile::{
-    Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source,
-    maybe_run_pipeline_for, pipeline_exit, walk_acquiring,
+    Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source, pipeline_exit,
+    run_member_pipeline, walk_acquiring,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -352,13 +352,13 @@ async fn check_package(
     .map_err(CliExit::error)?;
     let mut invocations = InvocationIndex::default();
     for (file, member, _) in &read {
-        // The walk names what the member imports from the member's directory,
-        // so the host placing those modules in packages must stand there too.
-        let member_dir = file.parent().expect("a member names a file");
-        let member_host = host.rebased(member_dir.to_path_buf());
         // `check_entry` names its entry by the path as given. Its generators
         // ran there, but what it reaches depends on is acquired for this host.
         if let Some((run_name, index)) = runs.get(member) {
+            // The walk names what the member imports from the member's
+            // directory, so the host must stand there too.
+            let member_dir = file.parent().expect("a member names a file");
+            let member_host = host.rebased(member_dir.to_path_buf());
             walk_acquiring(
                 file,
                 Some(run_name.as_str()),
@@ -373,23 +373,18 @@ async fn check_package(
             package.adopt_member_invocations(member, run_name, index, &mut invocations);
             continue;
         }
-        let member_identity = package.member_identity(member);
-        let outcome = Box::pin(maybe_run_pipeline_for(
+        run_member_pipeline(
+            &package,
+            member,
             file,
-            Some(&member_identity),
-            &member_host,
+            &host,
             opts.knobs.no_cache,
-            Some(project.clone()),
+            project,
             &mut settled,
-        ))
+            &mut invocations,
+        )
         .await
         .map_err(|e| pipeline_exit(e, "check"))?;
-        package.adopt_member_invocations(
-            member,
-            &member_identity,
-            &outcome.invocations,
-            &mut invocations,
-        );
     }
     host.settle_pins();
     let options = wado_compiler::CompilerOptions {

@@ -13,6 +13,7 @@
 
 use crate::common::compile_source_with_compiler_options;
 use std::path::Path;
+use wado_compiler::test_names::{TestEntry, read_from_component};
 
 const SOURCE: &str = r#"
 test "alpha addition" {
@@ -51,10 +52,65 @@ fn compiled_test_names(filters: &[&str]) -> Vec<(String, Option<String>)> {
     // The section is present whenever at least one test survives; a fully
     // filtered-out build exports no tests and carries no section, which reads
     // back as an empty set.
-    let mut names =
-        wado_compiler::test_names::read_from_component(&result.wasm).unwrap_or_default();
+    let entries = read_from_component(&result.wasm).unwrap_or_default();
+    let mut names: Vec<(String, Option<String>)> = entries
+        .into_iter()
+        .map(|entry| (entry.export_name, entry.original_name))
+        .collect();
     names.sort();
     names
+}
+
+#[test]
+fn the_section_names_the_imports_each_test_may_call() {
+    // Reached through a call, through a closure, and not at all.
+    let source = r#"
+use { println, Stdout } from "core:cli";
+use { env, Environment } from "core:cli";
+
+fn home() -> bool with Environment {
+    return env("HOME") matches { Some(_) };
+}
+
+fn call<effect E>(f: fn() with E) with E {
+    f();
+}
+
+test "environment" {
+    assert home() || !home();
+}
+
+test "output" {
+    call(|| { println("out"); });
+}
+
+test "none" {
+    assert 1 + 1 == 2;
+}
+"#;
+    let options = wado_compiler::CompilerOptions {
+        target_world: Some("test".to_string()),
+        ..Default::default()
+    };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/__test_imports__.wado");
+    let result = compile_source_with_compiler_options(&path, source, options)
+        .expect("compile should succeed");
+    let entries = read_from_component(&result.wasm).expect("a test world names its tests");
+    let calls = |name: &str, interface: &str| {
+        let named = |entry: &&TestEntry| entry.original_name.as_deref() == Some(name);
+        let entry = entries.iter().find(named).expect("the test is exported");
+        let imports = &entry.imports;
+        imports.iter().any(|import| import.starts_with(interface))
+    };
+    assert!(calls("environment", "wasi:cli/environment@"), "{entries:?}");
+    assert!(calls("output", "wasi:cli/stdout@"), "{entries:?}");
+    for (test, interface) in [
+        ("output", "wasi:cli/environment@"),
+        ("none", "wasi:cli/environment@"),
+        ("none", "wasi:cli/stdout@"),
+    ] {
+        assert!(!calls(test, interface), "{test} {interface}: {entries:?}");
+    }
 }
 
 /// Just the original (source) names recorded for the surviving exports.

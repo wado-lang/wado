@@ -140,6 +140,7 @@ pub mod wasm_module_calls;
 pub mod wir;
 pub mod wir_build;
 pub mod wir_optimize;
+mod wir_reach;
 pub mod wir_unparse;
 pub mod wir_visitor;
 pub mod wit_bundle;
@@ -578,9 +579,9 @@ pub struct CompilerOptions {
     /// [`compile_package`] does for `wado check`. Gates only the diagnostic
     /// emission, never the liveness analysis itself.
     pub unused_diagnostics: bool,
-    /// The package whose members the entry imports, set by
-    /// [`compile_package`].
-    pub package: Option<PackageSources>,
+    /// The package whose members the entry imports, set by [`compile_package`]
+    /// and [`compile_tests`].
+    pub package: Option<PackageCompile>,
     /// Library world FQ (`namespace:name/name@version`) for `wado compile
     /// --lib`. When `Some`, the compiler synthesizes a library world from the
     /// entry module's `export fn`s, exported in the interface this FQ names,
@@ -757,8 +758,18 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`compile_package`]. Each member is a
-/// folded path relative to `root`, which is also its `use` specifier.
+/// What a compile of several of a package's files is for.
+#[derive(Debug, Clone)]
+pub enum PackageCompile {
+    /// To judge the package as a whole, as [`compile_package`] does.
+    Judged(PackageSources),
+    /// To run the members' tests, as [`compile_tests`] does.
+    Tests(PackageSources),
+}
+
+/// Source files of one package, for [`compile_package`] or [`compile_tests`].
+/// Each member is a folded path relative to `root`, which is also its `use`
+/// specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: WadoPath,
@@ -782,13 +793,22 @@ impl PackageSources {
             .collect()
     }
 
+    /// The module `load`, this package's, made of each member.
+    fn member_modules<'a>(&self, load: &'a loader::LoadResult) -> &'a [ModuleSource] {
+        let members = load
+            .imports
+            .get(&load.entry_module_source)
+            .map_or(&[][..], Vec::as_slice);
+        assert_eq!(members.len(), self.members.len(), "one module per member");
+        members
+    }
+
     /// What `load`, this package's, makes its members: the entries, those given
     /// a world and those naming their own, and what they reach by `use`.
     fn scope(&self, load: &loader::LoadResult) -> PackageScope {
         let imports =
             |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
-        let members = imports(&load.entry_module_source);
-        assert_eq!(members.len(), self.members.len(), "one module per member");
+        let members = self.member_modules(load);
         let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
             .filter_map(|(source, path)| {
                 Some((source.clone(), self.given_worlds.get(path)?.clone()))
@@ -872,7 +892,25 @@ pub async fn compile_package<H: CompilerHost>(
     let source = package.entry_source();
     let name = package.entry_name();
     let options = CompilerOptions {
-        package: Some(package),
+        package: Some(PackageCompile::Judged(package)),
+        ..options
+    };
+    compile_with_options(&source, host, Some(&name), options).await
+}
+
+/// Compile the members of `package` into one component that exports the tests
+/// of each, under `options`, whose target is the test world. Each member is
+/// judged as its own compile for the test world judges it.
+/// [`test_export_member`](name::test_export_member) says whose a test is.
+pub async fn compile_tests<H: CompilerHost>(
+    host: &H,
+    package: PackageSources,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
+    let source = package.entry_source();
+    let name = package.entry_name();
+    let options = CompilerOptions {
+        package: Some(PackageCompile::Tests(package)),
         ..options
     };
     compile_with_options(&source, host, Some(&name), options).await
@@ -1998,15 +2036,19 @@ fn build_after_load<H: CompilerHost>(
     // compilation refuses to continue on an incomplete one — the downstream
     // phases assume populated `state` / `tir_modules` — and its diagnostics have
     // already reached the host.
+    let test_members = match &options.package {
+        Some(PackageCompile::Tests(package)) => package.member_modules(&load_result).to_vec(),
+        Some(PackageCompile::Judged(_)) | None => Vec::new(),
+    };
     let liveness_scope = match &options.package {
-        Some(package) => {
+        Some(PackageCompile::Judged(package)) => {
             let scope = package.scope(&load_result);
             logger
                 .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
-        None if is_test_world => LivenessScope::TestRun,
-        None => LivenessScope::Compilation,
+        Some(PackageCompile::Tests(_)) | None if is_test_world => LivenessScope::TestRun,
+        Some(PackageCompile::Tests(_)) | None => LivenessScope::Compilation,
     };
     let mut sem = semantics::semantics_with_logger(
         load_result,
@@ -2067,7 +2109,7 @@ fn build_after_load<H: CompilerHost>(
     };
     // A package check compiles for the test world too, but its tests are not
     // what decides production code there: its entries are.
-    let in_test_run = is_test_world && options.package.is_none();
+    let in_test_run = matches!(liveness_scope, LivenessScope::TestRun);
     for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
@@ -2511,6 +2553,7 @@ fn build_after_load<H: CompilerHost>(
     package.skip_validation = options.skip_validation;
     package.coverage_section = coverage.map(|map| map.encode());
     package.test_selection = options.test_selection;
+    package.test_members = test_members;
     package.wasm_assets = wasm_assets;
     package.codegen_flags = codegen_flags;
     package.heat_map = marks.map(pgo::MarkMap::into_heat_map).unwrap_or_default();

@@ -43,9 +43,18 @@ pub enum StaleOutputs {
     Kept,
 }
 
+/// Where a host prints the diagnostics it is given.
+#[derive(Clone)]
+enum Output {
+    Stderr,
+    Nowhere,
+    /// Kept, as they would print, until [`FilesystemCompilerHost::print_held`].
+    Held(Arc<Mutex<Vec<String>>>),
+}
+
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
-    print_diagnostics: bool,
+    output: Output,
     log_level: LogLevel,
     /// How many rounds of Kiln generation a build through this host may run.
     generator_rounds: u32,
@@ -223,12 +232,12 @@ enum UndeclaredPackage {
 
 impl FilesystemCompilerHost {
     /// The one constructor; the three below name the combinations callers want.
-    fn configured(base_path: PathBuf, print_diagnostics: bool, log_level: LogLevel) -> Self {
+    fn configured(base_path: PathBuf, output: Output, log_level: LogLevel) -> Self {
         wado_lsp::install_stderr_trace_sink();
         Self {
             inner: Arc::new(wado_lsp::FilesystemCompilerHost::new(base_path.clone())),
             index_base: base_path,
-            print_diagnostics,
+            output,
             log_level,
             generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
             stale_outputs: StaleOutputs::Deleted,
@@ -248,17 +257,34 @@ impl FilesystemCompilerHost {
 
     #[must_use]
     pub fn new(base_path: PathBuf) -> Self {
-        Self::configured(base_path, true, DEFAULT_LOG_LEVEL)
+        Self::configured(base_path, Output::Stderr, DEFAULT_LOG_LEVEL)
     }
 
     #[must_use]
     pub fn silent(base_path: PathBuf) -> Self {
-        Self::configured(base_path, false, LogLevel::Off)
+        Self::configured(base_path, Output::Nowhere, LogLevel::Off)
     }
 
     #[must_use]
     pub fn with_log_level(base_path: PathBuf, log_level: LogLevel) -> Self {
-        Self::configured(base_path, true, log_level)
+        Self::configured(base_path, Output::Stderr, log_level)
+    }
+
+    /// Hold what this host, or one rebased from it, would print, for a compile
+    /// whose diagnostics count only where it succeeds.
+    #[must_use]
+    pub(crate) fn holding_diagnostics(mut self) -> Self {
+        self.output = Output::Held(Arc::default());
+        self
+    }
+
+    /// Print what [`Self::holding_diagnostics`] held.
+    pub(crate) fn print_held(&self) {
+        if let Output::Held(held) = &self.output {
+            for line in lock(held).drain(..) {
+                eprintln!("{line}");
+            }
+        }
     }
 
     #[must_use]
@@ -541,7 +567,7 @@ impl FilesystemCompilerHost {
     pub fn rebased(&self, base_path: PathBuf) -> Self {
         Self {
             inner: Arc::new(self.inner.rebased(base_path)),
-            print_diagnostics: self.print_diagnostics,
+            output: self.output.clone(),
             log_level: self.log_level,
             generator_rounds: self.generator_rounds,
             stale_outputs: self.stale_outputs,
@@ -781,9 +807,15 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn emit_diagnostic(&self, diagnostic: Diagnostic) {
-        if self.print_diagnostics && self.should_log(diagnostic.severity) {
-            let formatted = self.format_diagnostic(&diagnostic);
-            eprintln!("{formatted}");
+        if self.should_log(diagnostic.severity) {
+            match &self.output {
+                Output::Stderr => eprintln!("{}", self.format_diagnostic(&diagnostic)),
+                Output::Nowhere => {}
+                Output::Held(held) => {
+                    let line = self.format_diagnostic(&diagnostic);
+                    lock(held).push(line);
+                }
+            }
         }
         self.inner.collect_diagnostic(diagnostic);
     }
