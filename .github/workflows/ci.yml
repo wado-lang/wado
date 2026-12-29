@@ -27,12 +27,16 @@ jobs:
   # compiles once too. `mise run check-unit-graph` keeps their feature
   # resolution the same as this build's, without which they would share no unit.
   #
-  # It first decides whether the change reaches any test: a change to Markdown
-  # no gate reads skips every job below, and the aggregator `test` reports
+  # It first decides whether the change reaches any test (tools/changed-code.sh):
+  # one no test reads skips every job below, and the aggregator `test` reports
   # success on their behalf. The skip is a job-level `if`, not a workflow-level
   # `paths-ignore`: a path-ignored workflow never creates the "Test" check run,
   # so the required check would stay stuck "Expected" and block the PR. A
   # job-level skip counts as passing.
+  #
+  # Once `wado` is built, a pull request runs only the targets its change
+  # reaches, which tools/test_targets.wado declares. The merge queue runs all of
+  # them.
   build-wado:
     name: Build (wado)
     runs-on: ubuntu-latest
@@ -41,14 +45,18 @@ jobs:
       contents: read
       # Finds the merge queue's run.
       actions: read
-    env:
-      # What a pull request or a merge group is compared with; a push has none.
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
     outputs:
       # The merge queue's run that passed this very commit, on a push to main.
       # `code` is then false, and the `carry` jobs take over what it made.
       queue-run: ${{ steps.queue.outputs.run }}
       code: ${{ steps.filter.outputs.code }}
+      # What to run, as JSON arrays: the jobs, their parts, and the names of
+      # `test-wado`'s matrix.
+      jobs: ${{ steps.select.outputs.jobs || '[]' }}
+      targets: ${{ steps.select.outputs.targets || '[]' }}
+      wado: ${{ steps.select.outputs.wado || '[]' }}
+      # What narrows `wado test` to the change, where the targets are narrowed.
+      since: ${{ steps.select.outputs.since }}
       exe: ${{ steps.filter.outputs.exe }}
       # The `exe` filter covers wado-host/, which holds the sandbox, and what
       # configures its build. The sandbox calls no other workspace crate. One
@@ -58,10 +66,12 @@ jobs:
     steps:
       # Every checkout below passes `persist-credentials: false`: a job runs the
       # pull request's own code, which would otherwise read the token out of
-      # `.git/config`.
+      # `.git/config`. One that asks what a pull request changed fetches two
+      # commits: the merge under test, and its first parent, the base.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       # What the scripts below run on.
       - uses: actions/setup-node@v7.1.0
         with:
@@ -81,6 +91,7 @@ jobs:
       # (a new branch, a force push) runs everything.
       - id: filter
         env:
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BASE_SHA: ${{ steps.queue.outputs.base }}
           QUEUE_RUN: ${{ steps.queue.outputs.run }}
         run: |
@@ -90,7 +101,10 @@ jobs:
             echo "exe=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          base="${BASE_SHA:-$PUSH_BASE_SHA}"
+          base="${QUEUE_BASE_SHA:-$PUSH_BASE_SHA}"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="$(git rev-parse HEAD^1)"
+          fi
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -99,8 +113,8 @@ jobs:
           fi
           # The release pull request only bumps the version, which no test
           # depends on. The merge queue has tested what it stands on.
-          if [ -n "$BASE_SHA" ]; then
-            bump="$(node .github/scripts/release_pr.ts "$BASE_SHA")"
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            bump="$(node .github/scripts/release_pr.ts "$base")"
             if [ "$bump" = true ]; then
               echo "Version bump: skipping test jobs."
               echo "code=false" >> "$GITHUB_OUTPUT"
@@ -108,39 +122,20 @@ jobs:
               exit 0
             fi
           fi
-          files="$(git diff --name-only "$base" HEAD)"
-          echo "Changed files:"
+          files="$(tools/changed-code.sh "$base")"
+          echo "Changed files a test reads:"
           echo "$files"
-          # Feed grep a here-string, not `printf | grep -q`: under `pipefail`
-          # `grep -q` exits at the first match, the producer dies of SIGPIPE, and
-          # pipefail reports the pipeline as failed — misclassifying a large diff
-          # as docs-only and skipping every test job.
-          # `check-spec-examples` reads the specification and the WEPs, so a
-          # change to either is code. `wado test` reads the Markdown inside a
-          # package, so a change to that is code too.
-          in_package() {
-            local dir
-            dir="$(dirname "$1")"
-            while [ "$dir" != . ]; do
-              [ -f "$dir/wado.toml" ] && return 0
-              dir="$(dirname "$dir")"
-            done
-            return 1
-          }
-          package_markdown=false
-          while IFS= read -r f; do
-            if in_package "$f"; then package_markdown=true; fi
-          done <<< "$files"
-          if [ -z "$files" ] || grep -qvE '\.md$' <<< "$files" \
-            || grep -qE '^docs/(spec|wep)-[^/]*\.md$' <<< "$files" \
-            || [ "$package_markdown" = true ]; then
+          if [ -n "$files" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Docs-only change: skipping test jobs."
+            echo "No test reads the change: skipping test jobs."
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
           # `tools/test-exe.sh` builds the runtime on three runners, so it runs
-          # only for a change to what an executable is linked from.
+          # only for a change to what an executable is linked from. Feed grep a
+          # here-string, not `printf | grep -q`: under `pipefail` `grep -q` exits
+          # at the first match, the producer dies of SIGPIPE, and pipefail
+          # reports the pipeline as failed.
           if grep -qE '^(wado-runtime/|wado-host/|wado-cli/(Cargo\.toml|build\.rs|src/(exe|build|main)\.rs)$|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|tools/(test-exe|build-exe-runtime|cargo-target-dir)\.sh$|\.github/workflows/release\.yml$|example/hello\.wado$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "exe=true" >> "$GITHUB_OUTPUT"
           else
@@ -164,7 +159,6 @@ jobs:
       - if: steps.filter.outputs.code == 'true'
         run: |
           node tools/prebuilt.ts build wado
-          node tools/prebuilt.ts build e2e
           tar -cf prebuilt-wado.tar -C target/debug wado wado-dev-tools
       - if: steps.filter.outputs.code == 'true'
         uses: actions/upload-artifact@v7
@@ -172,7 +166,26 @@ jobs:
           name: prebuilt-wado
           path: prebuilt-wado.tar
           if-no-files-found: error
-      - if: steps.filter.outputs.code == 'true'
+      - id: select
+        if: steps.filter.outputs.code == 'true'
+        env:
+          WADO_PREBUILT: 1
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }}
+        run: |
+          set -euo pipefail
+          selected="$(mise run test-targets "$BASE")"
+          echo "$selected" | tee -a "$GITHUB_OUTPUT"
+          targets="$(sed -n 's/^targets=//p' <<< "$selected")"
+          wado="$(jq -c '. - (. - ["packages", "loam", "loam-operators"])' <<< "$targets")"
+          echo "wado=$wado" >> "$GITHUB_OUTPUT"
+          # `gates` runs only where every target does, for a change to `wado`
+          # itself among others, which `--since` does not see.
+          if jq -e 'index("gates") == null' <<< "$targets" > /dev/null; then
+            echo "since=--since HEAD^1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: contains(fromJSON(steps.select.outputs.targets || '[]'), 'levels')
+        run: node tools/prebuilt.ts build e2e
+      - if: contains(fromJSON(steps.select.outputs.targets || '[]'), 'levels')
         uses: actions/upload-artifact@v7
         with:
           name: prebuilt-e2e
@@ -193,11 +206,15 @@ jobs:
   test-core:
     name: Test (Rust)
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-core')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      GATES: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'gates') }}
+      RUST: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'rust') }}
+      PJRT: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'pjrt') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -209,19 +226,28 @@ jobs:
         with:
           mode: restore
 
-      - run: mise run check-deps
-      - run: mise run check-unit-graph
-      - run: mise run test-hooks
-      - run: mise run check-review-filters
+      # Apart, so a failure is named by its step.
+      - if: env.GATES == 'true'
+        run: mise run check-deps
+      - if: env.GATES == 'true'
+        run: mise run check-unit-graph
+      - if: env.GATES == 'true'
+        run: mise run test-hooks
+      - if: env.GATES == 'true'
+        run: mise run check-review-filters
       # One invocation: each `-p` alone resolves its own features, and checks
       # the crates under it again.
-      - run: cargo check --locked -p wado-compiler -p wado-lsp -p wado-manifest --target wasm32-unknown-unknown
+      - if: env.GATES == 'true'
+        run: cargo check --locked -p wado-compiler -p wado-lsp -p wado-manifest --target wasm32-unknown-unknown
 
-      - run: node tools/prebuilt.ts build test
-      - run: cargo test --locked --workspace -- --skip fixture_test_
+      - if: env.RUST == 'true'
+        run: node tools/prebuilt.ts build test
+      - if: env.RUST == 'true'
+        run: cargo test --locked --workspace -- --skip fixture_test_
       # The plugins are fetched from GitHub and PyPI, whose outages should not
       # fail a change that has nothing to do with them.
-      - uses: actions/cache@v6
+      - if: env.PJRT == 'true'
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/wado/pjrt
@@ -230,10 +256,12 @@ jobs:
           # Each plugin is kept under its pin, so an older cache holds no
           # stale one.
           restore-keys: pjrt-plugins-
-      - run: mise run test-pjrt
+      - if: env.PJRT == 'true'
+        run: mise run test-pjrt
       # tidy's `clippy-fix` applies what clippy can fix but fails on nothing, so
       # a lint with no automatic fix reaches main unless this step fails on it.
-      - run: mise run clippy
+      - if: env.GATES == 'true'
+        run: mise run clippy
       # It builds `wado` again with the runtime embedded: the handed-off build
       # leaves only `wado-cli` to compile. Last, since a step that runs `wado`
       # after it would build it once more without.
@@ -247,7 +275,7 @@ jobs:
   test-level:
     name: Test (${{ matrix.level }})
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-level')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -357,7 +385,7 @@ jobs:
   test-wado:
     name: Test (${{ matrix.name }})
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-wado')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -365,17 +393,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: packages
-            files: --exclude 'benchmark/**' --exclude 'package-loam/**'
-          - name: loam
-            files: package-loam --exclude 'package-loam/tests/conformance/**'
-          - name: loam-operators
-            files: package-loam/tests/conformance
+        name: ${{ fromJSON(needs.build-wado.outputs.wado) }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -389,7 +412,16 @@ jobs:
           mode: restore
           name: ${{ matrix.name }}
 
-      - run: mise run test-wado ${{ matrix.files }}
+      - env:
+          NAME: ${{ matrix.name }}
+        run: |
+          case "$NAME" in
+            packages) files=(--exclude 'benchmark/**' --exclude 'package-loam/**') ;;
+            loam) files=(package-loam --exclude 'package-loam/tests/conformance/**') ;;
+            loam-operators) files=(package-loam/tests/conformance) ;;
+            *) echo "no files for $NAME" >&2; exit 1 ;;
+          esac
+          mise run test-wado "${files[@]}" ${{ needs.build-wado.outputs.since }}
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/test-cache
         with:
@@ -399,7 +431,7 @@ jobs:
   test-gale:
     name: Test (Gale)
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-gale')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -408,6 +440,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -418,7 +451,7 @@ jobs:
           mode: restore
           name: gale
 
-      - run: mise run test-gale O2
+      - run: mise run test-gale O2 ${{ needs.build-wado.outputs.since }}
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/test-cache
         with:
@@ -462,7 +495,7 @@ jobs:
   check-windows:
     name: Check (Windows)
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'check-windows')
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
@@ -493,11 +526,14 @@ jobs:
   test-webgpu:
     name: Test (WebGPU, corpus, benchmark)
     needs: build-wado
-    if: needs.build-wado.outputs.code == 'true'
+    if: contains(fromJSON(needs.build-wado.outputs.jobs), 'test-webgpu')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      WEBGPU: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'webgpu') }}
+      FUEL: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'fuel') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -513,7 +549,8 @@ jobs:
           name: benchmark
       # Its own workspace, target/ and lockfile, which no other job builds. Only
       # main saves, as cargo-cache.yml does for the workspace's.
-      - uses: Swatinem/rust-cache@v2
+      - if: env.WEBGPU == 'true'
+        uses: Swatinem/rust-cache@v2
         with:
           workspaces: wado-run-webgpu
           shared-key: webgpu
@@ -521,9 +558,11 @@ jobs:
 
       # A runner has no GPU, and wgpu needs a driver to find any adapter at all.
       # mesa-vulkan-drivers supplies lavapipe, which answers in software.
-      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - if: env.WEBGPU == 'true'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
 
       - name: Build and test the runner
+        if: env.WEBGPU == 'true'
         working-directory: wado-run-webgpu
         env:
           WADO: ${{ github.workspace }}/target/debug/wado
@@ -546,7 +585,8 @@ jobs:
       # to `benchmark/fuel.json` exactly, at -O2. benchmark/'s two runs take
       # turns: all three at once peak near the runner's 16 GB.
       - parallel:
-          - run: |
+          - if: env.FUEL == 'true'
+            run: |
               mise run test-fuel
               tools/dev-bin.sh wado test -O2 --format tap ${RUNNER_DEBUG:+--explain-cache} benchmark
           - run: tools/dev-bin.sh wado publish --dry-run
@@ -662,12 +702,13 @@ jobs:
       # Every job named in `needs` must have succeeded, `build-wado` included,
       # so adding one there is the only edit needed. A matrix (`test-wado`,
       # `test-level`) counts as one job, successful only if every entry was.
-      # `test-sandbox` alone may be skipped, where the filter left it out.
+      # One `build-wado` left out may be skipped.
       - name: Check all jobs passed
         env:
           NEEDS: ${{ toJSON(needs) }}
           BUILD_RESULT: ${{ needs.build-wado.result }}
           CODE: ${{ needs.build-wado.outputs.code }}
+          JOBS: ${{ needs.build-wado.outputs.jobs }}
           SANDBOX: ${{ needs.build-wado.outputs.sandbox }}
         run: |
           set -euo pipefail
@@ -678,9 +719,11 @@ jobs:
             echo "Nothing is left to test: test jobs skipped, reporting success."
             exit 0
           fi
-          failed="$(jq -r --arg sandbox "$SANDBOX" 'to_entries[]
+          failed="$(jq -r --argjson jobs "$JOBS" --arg sandbox "$SANDBOX" '
+            ($jobs + ["build-wado"] + (if $sandbox == "true" then ["test-sandbox"] else [] end)) as $chosen
+            | to_entries[]
             | select(.value.result != "success")
-            | select((.key == "test-sandbox" and .value.result == "skipped" and $sandbox == "false") | not)
+            | select((.value.result == "skipped" and ([.key] - $chosen != [])) | not)
             | "\(.key) (\(.value.result))"' <<< "$NEEDS")"
           if [ -n "$failed" ]; then
             echo "Did not succeed:"

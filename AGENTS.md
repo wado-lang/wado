@@ -61,9 +61,15 @@ rerun after a Wado edit tests only what the edit reached. A rebuilt `wado`
 binary reruns everything.
 
 The full run is `mise run test`, then `mise run test-wado`. It runs once,
-before the branch goes up for review, and CI runs it on every push. Neither
-compiles Loam's model programs, so a change to what the language accepts also
-runs `mise run -C package-loam check-programs`.
+before the branch goes up for review. Neither compiles Loam's model programs, so
+a change to what the language accepts also runs
+`mise run -C package-loam check-programs`. A branch that changes only packages
+and docs runs `wado test --since origin/main` in place of the full run: it tests
+the packages the branch changed and those depending on them.
+
+`mise run test-targets` prints what CI runs for the branch's pull request. The
+merge queue runs everything. Rust code or a task that starts to read a package
+is declared in `tools/test_targets.wado`.
 
 Having invoked `/distill` on this branch earlier is not a reason to skip the
 next one, and answering review findings calls for another. The scope is the
