@@ -374,8 +374,7 @@ theorem reaches_pure {α : Type} {F : Nat} {a : α} {P : Mem → Prop} {S : α �
     (h : ∀ mem, P mem → S a mem) : Reaches F (pure a : Wado.M α) P S :=
   Reaches.of_returns (Returns.pure _ _ _) (fun _ _ => trivial) h
 
-/-- What the spec's run that a call goes on with ends in, on the input
-followed by each `more`. -/
+/-- A spec run, as what it ends in on the input followed by each `more`. -/
 abbrev Run := ByteArray → Zlib.Result Unit
 
 /-- `rest` from `s`, as a `Run` on `data`. -/
