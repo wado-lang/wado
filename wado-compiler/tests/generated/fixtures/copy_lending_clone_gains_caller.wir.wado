@@ -181,6 +181,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global mut global:./copy_lending_clone_gains_caller.wado::EXPECTED_ARRAY: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:./copy_lending_clone_gains_caller.wado::EXPECTED_MAP: ref null "core:prelude/string.wado//String" = ref.null none;
 global mut global:./copy_lending_clone_gains_caller.wado::$modules_initialized: bool = 0;
+global global:./copy_lending_clone_gains_caller.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(82);
+global global:./copy_lending_clone_gains_caller.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(0, 67);
 
 fn "./copy_lending_clone_gains_caller.wado/map_len"(data) {
     let $mv$$vr_4$0: i32;
@@ -210,8 +212,8 @@ fn "./copy_lending_clone_gains_caller.wado/$cm_export__$test_0_each_caller_of_th
         "./copy_lending_clone_gains_caller.wado/$initialize_module"();
         global:./copy_lending_clone_gains_caller.wado::$modules_initialized = 1;
     };
-    array = black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(0, 67), used: 2 });
-    map = black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(82), used: 1 });
+    array = black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: global:./copy_lending_clone_gains_caller.wado::$const_obj_1, used: 2 });
+    map = black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: global:./copy_lending_clone_gains_caller.wado::$const_obj_0, used: 1 });
     if @unlikely(local.tee $v_1("./copy_lending_clone_gains_caller.wado/array_len_of$dae[verbose]"(array)) != 3) {
         cold_path;
         "./copy_lending_clone_gains_caller.wado/$test_0_each_caller_of_the_clone_keeps_its_own__want_$cold1"(array, $v_1);
@@ -657,7 +659,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

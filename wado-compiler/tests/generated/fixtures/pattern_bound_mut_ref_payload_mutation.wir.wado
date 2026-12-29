@@ -66,13 +66,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(15)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
-type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$case_ref$./pattern_bound_mut_ref_payload_mutation.wado/Shape$./pattern_bound_mut_ref_payload_mutation.wado/Point" = fn(ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>", i32) -> ref "./pattern_bound_mut_ref_payload_mutation.wado//Point";  // TypeId(17)
+type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_0_a_nested_payload_is_mutated_through_a_payload_binding" = fn();  // TypeId(17)
 
-type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_0_a_nested_payload_is_mutated_through_a_payload_binding" = fn();  // TypeId(18)
+type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_1_a_payload_is_mutated_through_a_destructured_field" = fn();  // TypeId(18)
 
-type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_1_a_payload_is_mutated_through_a_destructured_field" = fn();  // TypeId(19)
+type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_2_a_generic_body_replaces_an_in_place_payload" = fn();  // TypeId(19)
 
-type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_2_a_generic_body_replaces_an_in_place_payload" = fn();  // TypeId(20)
+type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$case_ref$./pattern_bound_mut_ref_payload_mutation.wado/Shape$./pattern_bound_mut_ref_payload_mutation.wado/Point" = fn(ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>", i32) -> ref "./pattern_bound_mut_ref_payload_mutation.wado//Point";  // TypeId(20)
 
 type "functype//./pattern_bound_mut_ref_payload_mutation.wado/$test_0_a_nested_payload_is_mutated_through_a_payload_binding$cold0" = fn(ref "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>");  // TypeId(21)
 
@@ -124,11 +124,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_by
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(45)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(46)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(46)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(47)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(47)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(48)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(48)
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]$lend" = fn(ref "core:prelude/option.wado//Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>", i32) -> ref "core:prelude//$Cell<./pattern_bound_mut_ref_payload_mutation.wado/Shape>";  // TypeId(49)
 
@@ -197,17 +197,6 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./pattern_bound_mut_ref_payload_mutation.wado/$case_ref$./pattern_bound_mut_ref_payload_mutation.wado/Shape$./pattern_bound_mut_ref_payload_mutation.wado/Point"(v, index) {
-    if @unlikely(ref.is_null(v.value) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "./pattern_bound_mut_ref_payload_mutation.wado//Point" {
-        ref.as_non_null(v.value);
-    } else {
-        unreachable;
-    });
-}
-
 fn "./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_0_a_nested_payload_is_mutated_through_a_payload_binding"() {
     let $bound_0: ref null "./pattern_bound_mut_ref_payload_mutation.wado//Point";
     let point_5: ref null "./pattern_bound_mut_ref_payload_mutation.wado//Point";
@@ -271,6 +260,17 @@ fn "./pattern_bound_mut_ref_payload_mutation.wado/$cm_export__$test_2_a_generic_
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./pattern_bound_mut_ref_payload_mutation.wado/$case_ref$./pattern_bound_mut_ref_payload_mutation.wado/Shape$./pattern_bound_mut_ref_payload_mutation.wado/Point"(v, index) {
+    if @unlikely(ref.is_null(v.value) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "./pattern_bound_mut_ref_payload_mutation.wado//Point" {
+        ref.as_non_null(v.value);
+    } else {
+        unreachable;
+    });
 }
 
 fn "./pattern_bound_mut_ref_payload_mutation.wado/$test_0_a_nested_payload_is_mutated_through_a_payload_binding$cold0"(held) {
@@ -589,20 +589,6 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]"(payload, f) {
-    if f.alternate {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-        "core:prelude/traits.wado/./pattern_bound_mut_ref_payload_mutation.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(payload, f);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-        return;
-    }
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
-    "core:prelude/traits.wado/./pattern_bound_mut_ref_payload_mutation.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(payload, f);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
-}
-
 fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<./pattern_bound_mut_ref_payload_mutation.wado/Point,[i32]>$sroa[v.x]"(v, f) {
     let $sroa_field_field_name_54: ref "core:prelude/string.wado//String";
     $sroa_field_field_name_54 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 };
@@ -620,6 +606,20 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<.
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[&mut(f.buf)]"(f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Point"), used: 5 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<./pattern_bound_mut_ref_payload_mutation.wado/Point>$sroa[payload.x]"(payload, f) {
+    if f.alternate {
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::open_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
+        "core:prelude/traits.wado/./pattern_bound_mut_ref_payload_mutation.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(payload, f);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 });
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
+        return;
+    }
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 });
+    "core:prelude/traits.wado/./pattern_bound_mut_ref_payload_mutation.wado/Point^core:prelude/traits.wado/Inspect::inspect$sroa[self.x]"(payload, f);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
 }
 
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<./pattern_bound_mut_ref_payload_mutation.wado/Shape>$./pattern_bound_mut_ref_payload_mutation.wado/Shape$sroa[v.value]$lend"(v, index) {
@@ -669,7 +669,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

@@ -264,16 +264,12 @@ struct Place<'t> {
     root: Root,
     /// Where the root is read.
     root_span: Span,
-    fields: Vec<&'t str>,
+    fields: Vec<u32>,
+    /// How a message names each of `fields`.
+    field_names: Vec<&'t str>,
     /// Whether the path passes through a reference, past which the root does
     /// not own what it reads.
     through_reference: bool,
-}
-
-impl Place<'_> {
-    fn owned_fields(&self) -> Vec<String> {
-        self.fields.iter().map(|f| (*f).to_string()).collect()
-    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -336,7 +332,7 @@ struct WalkedIn {
 
 /// Each moved place, a binding and a field path into it, with its moves on the
 /// paths that reach here.
-type Moves = IndexMap<(Var, Vec<String>), Vec<Event>>;
+type Moves = IndexMap<(Var, Vec<u32>), Vec<Event>>;
 
 /// A local a reference reaches into: the binding, the field path into it,
 /// which binding of it, since a loop binds its locals afresh each iteration,
@@ -345,7 +341,7 @@ type Moves = IndexMap<(Var, Vec<String>), Vec<Event>>;
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Owner {
     var: Var,
-    path: Vec<String>,
+    path: Vec<u32>,
     instance: u32,
     since: u32,
 }
@@ -385,7 +381,7 @@ impl OwnerSite {
 #[derive(Clone, PartialEq)]
 struct Disturbance {
     via: Var,
-    path: Vec<String>,
+    path: Vec<u32>,
     at: Event,
 }
 
@@ -742,6 +738,7 @@ impl<'t, 's> Walker<'t, 's> {
             root,
             root_span: expr.span,
             fields: Vec::new(),
+            field_names: Vec::new(),
             through_reference: false,
         };
         match &expr.kind {
@@ -765,8 +762,8 @@ impl<'t, 's> Walker<'t, 's> {
             } if expr.marks().capture_box => self.place_of(boxed),
             TirExprKind::FieldAccess {
                 expr: base,
+                field_index,
                 field_name,
-                ..
             } => {
                 let (base, through) = match step(base) {
                     Some((Step::Deref, reference)) if !base.marks().capture_box => {
@@ -775,7 +772,8 @@ impl<'t, 's> Walker<'t, 's> {
                     _ => (&**base, false),
                 };
                 let mut place = self.place_of(base)?;
-                place.fields.push(field_name);
+                place.fields.push(*field_index);
+                place.field_names.push(field_name);
                 place.through_reference |= through;
                 Some(place)
             }
@@ -802,7 +800,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// The moved place overlapping `var.path`, if any: the place itself, one
     /// inside it, or one holding it.
-    fn moved_overlap(&self, var: Var, path: &[&str]) -> Option<Span> {
+    fn moved_overlap(&self, var: Var, path: &[u32]) -> Option<Span> {
         self.moves_overlapping(var, path)
             .next()
             .map(|event| event.span)
@@ -812,7 +810,7 @@ impl<'t, 's> Walker<'t, 's> {
     fn moves_overlapping<'a>(
         &'a self,
         var: Var,
-        path: &'a [&str],
+        path: &'a [u32],
     ) -> impl Iterator<Item = Event> + 'a {
         self.flow
             .moved
@@ -978,9 +976,8 @@ impl<'t, 's> Walker<'t, 's> {
         {
             return Some(Gone::Ended);
         }
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
         if let Some(moved) = self
-            .moves_overlapping(owner.var, &path)
+            .moves_overlapping(owner.var, &owner.path)
             .find(|event| !elsewhere.contains(&event.serial))
         {
             return Some(Gone::Moved(moved.span));
@@ -996,7 +993,6 @@ impl<'t, 's> Walker<'t, 's> {
         owner: &Owner,
         elsewhere: &IndexSet<u32>,
     ) -> Option<Gone> {
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
         self.flow
             .disturbances
             .get(&owner.var)?
@@ -1005,7 +1001,7 @@ impl<'t, 's> Walker<'t, 's> {
                 d.at.serial >= owner.since
                     && !elsewhere.contains(&d.at.serial)
                     && d.via != holder
-                    && paths_overlap(&d.path, &path)
+                    && paths_overlap(&d.path, &owner.path)
             })
             .map(|d| Gone::Disturbed(d.at.span))
     }
@@ -1036,7 +1032,7 @@ impl<'t, 's> Walker<'t, 's> {
         };
         let path = self
             .place_of(borrowed(expr).unwrap_or(expr))
-            .map(|place| place.owned_fields())
+            .map(|place| place.fields)
             .unwrap_or_default();
         let at = self.event(expr.span);
         let mut places = vec![(via, path, false)];
@@ -1074,7 +1070,7 @@ impl<'t, 's> Walker<'t, 's> {
     }
 
     /// The place `path` into `var` as it stands now.
-    fn owner(&self, var: Var, path: Vec<String>) -> Owner {
+    fn owner(&self, var: Var, path: Vec<u32>) -> Owner {
         Owner {
             var,
             path,
@@ -1157,7 +1153,7 @@ impl<'t, 's> Walker<'t, 's> {
         // that binding took it.
         if unwritten && !is_compiler_minted(&name) {
             let mut place_text = name;
-            for field in &place.fields {
+            for field in &place.field_names {
                 place_text.push('.');
                 place_text.push_str(field);
             }
@@ -1166,7 +1162,7 @@ impl<'t, 's> Walker<'t, 's> {
         let event = self.event(place.root_span);
         self.flow
             .moved
-            .entry((var, place.owned_fields()))
+            .entry((var, place.fields.clone()))
             .or_default()
             .push(event);
     }
@@ -1311,12 +1307,11 @@ impl<'t, 's> Walker<'t, 's> {
             if owner.var != var || owner.instance != instance || site.gone.is_some() {
                 continue;
             }
-            let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
             site.gone = refilled
                 .iter()
                 .find(|(moved, event)| {
-                    moved.len() <= path.len()
-                        && paths_overlap(moved, &path)
+                    moved.len() <= owner.path.len()
+                        && paths_overlap(moved, &owner.path)
                         && !site.elsewhere.contains(&event.serial)
                 })
                 .map(|(_, event)| Gone::Moved(event.span))
@@ -1904,10 +1899,11 @@ impl<'t, 's> Walker<'t, 's> {
     /// `var` was bound to as it was built, and nothing has stored into since,
     /// holds only what that element referred into there.
     fn element_held(&self, var: Var, place: &Place<'_>, held: &Owners) -> Owners {
-        let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
-            let index: usize = place.fields.first()?.parse().ok()?;
-            elements.get(index)
-        });
+        let refers = self
+            .shared
+            .built_tuples
+            .get(&var)
+            .and_then(|elements| elements.get(*place.fields.first()? as usize));
         let Some(refers) = refers else {
             return held.clone();
         };
@@ -2003,7 +1999,7 @@ impl<'t, 's> Walker<'t, 's> {
                     elsewhere: IndexSet::default(),
                 };
                 if site.matters() {
-                    owners.insert(self.owner(var, place.owned_fields()), site);
+                    owners.insert(self.owner(var, place.fields), site);
                 }
             }
             return owners;
@@ -2716,11 +2712,8 @@ fn block_form(expr: &TirExpr) -> Option<&'static str> {
 
 /// Whether one field path holds the other: they agree as far as the shorter
 /// one goes.
-fn paths_overlap<M: AsRef<str>, R: AsRef<str>>(moved: &[M], read: &[R]) -> bool {
-    moved
-        .iter()
-        .zip(read)
-        .all(|(m, r)| m.as_ref() == r.as_ref())
+fn paths_overlap(moved: &[u32], read: &[u32]) -> bool {
+    moved.iter().zip(read).all(|(m, r)| m == r)
 }
 
 /// A move or a `&mut` use: where it happened, and which run of it, since a

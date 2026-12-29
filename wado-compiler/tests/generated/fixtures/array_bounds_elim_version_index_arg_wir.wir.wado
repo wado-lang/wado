@@ -66,11 +66,11 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./array_bounds_elim_version_index_arg_wir.wado/report" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(15)
 
-type "functype//./array_bounds_elim_version_index_arg_wir.wado/$template_segment$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(16)
+type "functype//./array_bounds_elim_version_index_arg_wir.wado/$hole_fmt$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35" = fn(ref "core:prelude/string.wado//String", i32, i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(16)
 
-type "functype//./array_bounds_elim_version_index_arg_wir.wado/$hole_fmt$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35" = fn(ref "core:prelude/string.wado//String", i32, i32, i32, ref "core:prelude/format.wado//Formatter");  // TypeId(17)
+type "functype//./array_bounds_elim_version_index_arg_wir.wado/$cm_export__run" = fn();  // TypeId(17)
 
-type "functype//./array_bounds_elim_version_index_arg_wir.wado/$cm_export__run" = fn();  // TypeId(18)
+type "functype//./array_bounds_elim_version_index_arg_wir.wado/$template_segment$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(18)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
@@ -180,28 +180,6 @@ fn "./array_bounds_elim_version_index_arg_wir.wado/report"(i, n, site) {
     unreachable;
 }
 
-fn "./array_bounds_elim_version_index_arg_wir.wado/$template_segment$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, $mv$v$s3, $mv$v$r3, index) {
-    return (if index == 0 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s0;
-    } else if index == 1 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r0;
-    } else if index == 2 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s1;
-    } else if index == 3 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r1;
-    } else if index == 4 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s2;
-    } else if index == 5 -> ref "core:prelude/string.wado//String" {
-        $mv$v$r2;
-    } else if index == 6 -> ref "core:prelude/string.wado//String" {
-        $mv$v$s3;
-    } else if @likely(index == 7) -> ref "core:prelude/string.wado//String" {
-        $mv$v$r3;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./array_bounds_elim_version_index_arg_wir.wado/$hole_fmt$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
     if index == 0 {
         "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>"(f, $mv$t$h0);
@@ -236,20 +214,20 @@ fn "./array_bounds_elim_version_index_arg_wir.wado/$cm_export__run"() {
     total = 0;
     c = 0;
     if (n_1 >= 1) & ((ob >= 0) & (n_6 <= ((n_1 - 1) - ob))) {
-        b12: block {
-            l13: loop {
-                break_if b12 (builtin::i64_extend_i32_s(c) + 3_i64) >= builtin::i64_extend_i32_s(n_6);
+        b4: block {
+            l5: loop {
+                break_if b4 (builtin::i64_extend_i32_s(c) + 3_i64) >= builtin::i64_extend_i32_s(n_6);
                 total = (((total + builtin::array_get_value<i32>(repr_3, (ob + c) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1);
                 c = c + 1;
-                continue l13;
+                continue l5;
             };
         };
-        b14: block {
-            l15: loop {
-                break_if b14 c >= n_6;
+        b6: block {
+            l7: loop {
+                break_if b6 c >= n_6;
                 total = total + builtin::array_get_value<i32>(repr_3, (ob + c) + 1);
                 c = c + 1;
-                continue l15;
+                continue l7;
             };
         };
     } else if (if ob >= -1 -> i32 {
@@ -257,33 +235,33 @@ fn "./array_bounds_elim_version_index_arg_wir.wado/$cm_export__run"() {
     } else {
         0;
     }) {
-        b18: block {
-            l19: loop {
-                break_if b18 (builtin::i64_extend_i32_s(c) + 3_i64) >= builtin::i64_extend_i32_s(n_6);
+        b10: block {
+            l11: loop {
+                break_if b10 (builtin::i64_extend_i32_s(c) + 3_i64) >= builtin::i64_extend_i32_s(n_6);
                 total = (((total + builtin::array_get_value<i32>(repr_3, (ob + c) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1)) + builtin::array_get_value<i32>(repr_3, (ob + local.tee c(c + 1)) + 1);
                 c = c + 1;
-                continue l19;
+                continue l11;
             };
         };
-        b20: block {
-            l21: loop {
-                break_if b20 c >= n_6;
+        b12: block {
+            l13: loop {
+                break_if b12 c >= n_6;
                 total = total + builtin::array_get_value<i32>(repr_3, (ob + c) + 1);
                 c = c + 1;
-                continue l21;
+                continue l13;
             };
         };
     } else {
-        b22: block {
-            l23: loop {
-                break_if b22 c >= n_6;
+        b14: block {
+            l15: loop {
+                break_if b14 c >= n_6;
                 total = total + if @unlikely(local.tee total((ob + c) + 1) >=u $clamped_bound_537) {
                     cold_path;
                     "./array_bounds_elim_version_index_arg_wir.wado/report"(total, n_1, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(104, 101, 114, 101), used: 4 });
                     unreachable;
                 }; builtin::array_get_value<i32>(repr_3, total);
                 c = c + 1;
-                continue l23;
+                continue l15;
             };
         };
     }
@@ -322,6 +300,28 @@ fn "./array_bounds_elim_version_index_arg_wir.wado/$cm_export__run"() {
     "wasi/stream-drop-writable"($clamped_bound_537);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(n_1);
     "wasi/task-return"(0);
+}
+
+fn "./array_bounds_elim_version_index_arg_wir.wado/$template_segment$./array_bounds_elim_version_index_arg_wir.wado/$tmpl$16ca23be0fe2cd35"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, $mv$v$s3, $mv$v$r3, index) {
+    return (if index == 0 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s0;
+    } else if index == 1 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r0;
+    } else if index == 2 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s1;
+    } else if index == 3 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r1;
+    } else if index == 4 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s2;
+    } else if index == 5 -> ref "core:prelude/string.wado//String" {
+        $mv$v$r2;
+    } else if index == 6 -> ref "core:prelude/string.wado//String" {
+        $mv$v$s3;
+    } else if @likely(index == 7) -> ref "core:prelude/string.wado//String" {
+        $mv$v$r3;
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

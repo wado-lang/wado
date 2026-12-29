@@ -1,0 +1,1548 @@
+use { Format, compress, crc32, crc32_init } from "core:deflate";
+use { Color, Image, decode } from "../src/lib.wado";
+use { hex } from "./hex.wado";
+use { codestream, joined, segment, tile_part, webp } from "./parts.wado";
+
+/// The image `file` holds without its opacity, a gray one as `color` has it.
+fn decoded(file: &ByteList, color: Color = Color::Rgb) -> Image<u8> {
+    let image = decode::<u8>(file).unwrap();
+    let is_gray = image.color matches { _::Gray | _::GrayAlpha };
+    assert is_gray || color == Color::Rgb;
+    let mut plain = Image::<u8>::new(image.width, image.height, color);
+    let channels = color.channels();
+    for let i of 0..<image.width * image.height {
+        for let c of 0..<channels {
+            plain.samples[i * channels + c] = image.samples[i * image.color.channels() + if is_gray { 0 } else { c }];
+        }
+    }
+    return plain;
+}
+
+/// The rows of the image, each as hexadecimal digits.
+fn rows(file: &ByteList, color: Color = Color::Rgb) -> List<String> {
+    return lines_of(&decoded(file, color));
+}
+
+/// The rows of `image`, each as hexadecimal digits.
+fn lines_of(image: &Image<u8>) -> List<String> {
+    let stride = image.width * image.color.channels();
+    assert image.samples.len() == image.height * stride;
+    return (0..<image.height)
+        .into_iter()
+        .map(|y| (image.samples.slice(y * stride, (y + 1) * stride).to_list() as ByteList).to_hex())
+        .collect();
+}
+
+fn is_damaged(file: &ByteList) -> bool {
+    return decode::<u8>(file) matches { Err(_::Malformed) };
+}
+
+fn is_too_large(file: &ByteList) -> bool {
+    return decode::<u8>(file) matches { Err(_::TooLarge) };
+}
+
+fn is_unknown(file: &ByteList) -> bool {
+    return decode::<u8>(file) matches { Err(_::UnknownFormat) };
+}
+
+/// What `file` is, which is not supported.
+fn unsupported(file: &ByteList) -> String {
+    let Err(Unsupported(kind)) = decode::<u8>(file) else {
+        panic("the file is supported, or damaged");
+    };
+    return kind;
+}
+
+/// The files of ONNX's own tests, and the image they hold.
+global CHECKERBOARD: String = #include_str("./images/checkerboard.rgb.hex");
+global CHECKERBOARD_BMP: String = #include_str("./images/checkerboard.bmp.hex");
+global CHECKERBOARD_PNG: String = #include_str("./images/checkerboard.png.hex");
+global CHECKERBOARD_PNM: String = #include_str("./images/checkerboard.pnm.hex");
+global CHECKERBOARD_JPEG: String = #include_str("./images/checkerboard.jpeg.hex");
+global CHECKERBOARD_WEBP: String = #include_str("./images/checkerboard.webp.hex");
+global CHECKERBOARD_TIFF: String = #include_str("./images/checkerboard.tiff.hex");
+
+test "the lossless files of ONNX's tests hold their image" {
+    let expected = CHECKERBOARD.trim_suffix("\n").split("\n").map(|line| line.to_string()).collect();
+    assert expected.len() == 32;
+    assert rows(&hex(&CHECKERBOARD_BMP)) == expected;
+    assert rows(&hex(&CHECKERBOARD_PNG)) == expected;
+    assert rows(&hex(&CHECKERBOARD_PNM)) == expected;
+    assert rows(&hex(&CHECKERBOARD_TIFF)) == expected;
+}
+
+test "a file cut short anywhere holds no image" {
+    for let whole of [
+        hex(&CHECKERBOARD_BMP),
+        hex(&CHECKERBOARD_PNG),
+        hex(&CHECKERBOARD_PNM),
+        hex(&CHECKERBOARD_JPEG),
+        hex(&CHECKERBOARD_WEBP),
+    ] {
+        for let mut length = 0; length < whole.len(); length += 1 + length / 40 {
+            let cut = whole.slice(0, length).to_list() as ByteList;
+            assert is_damaged(&cut) || length < 12 && is_unknown(&cut), `${length} of ${whole.len()}`;
+        }
+    }
+}
+
+test "a gray image has each color alike, and its gray unchanged" {
+    let file: ByteList = b"P5 3 1 255\n\x00\x7b\xff";
+    assert rows(&file) == ["0000007b7b7bffffff"] as List<String>;
+    let image = decode::<u8>(&file).unwrap();
+    assert image.color == Color::Gray && image.width == 3 && image.height == 1;
+    assert lines_of(&image) == ["007bff"] as List<String>;
+}
+
+test "bytes of no image format" {
+    for let file of [b"", b"P", b"P7 1 1 255\n\x00", b"GIF89a", b"\x89PNG"] as List<ByteList> {
+        assert is_unknown(&file);
+    }
+}
+
+test "a RIFF file of another kind holds no image" {
+    assert is_unknown(&b"RIFF\x04\x00\x00\x00WAVEfmt ");
+}
+
+test "a header of more pixels than any image has holds none" {
+    // Extents whose product passes a 64-bit integer, or 32 bits of it.
+    for let size of [
+        [4294967293, 3221225472],
+        [2147483647, 2147483647],
+        [30000, 30000],
+    ] as List<[u32, u32]> {
+        assert is_too_large(&png({ size, depth: 8, color: 0 }, &b"\x00\x07"));
+    }
+    // 8 bytes a pixel pass an i32 one pixel past the most an image has, whatever
+    // the limit.
+    let most = |width: u32| {
+        let file = png({
+            size: [width, 1],
+            depth: 16,
+            color: 6,
+        }, &b"\x00\x07");
+        return decode::<u8>(&file, i64::MAX);
+    };
+    assert most(268435456) matches { Err(_::TooLarge) };
+    assert most(268435455) matches { Err(_::Malformed) };
+    // A run-length bitmap that draws nothing need not hold its pixels.
+    assert is_too_large(&bmp([26000, 26000], 8, 1, &table(256), &b"\x00\x01"));
+    // A raw bitmap of 900 million pixels, which it does hold.
+    let mut pbm: ByteList = b"P4 30000 30000\n";
+    pbm.extend(&ByteList::filled(3750 * 30000, 0));
+    assert is_too_large(&pbm);
+}
+
+// Netpbm
+
+test "the plain examples of the Netpbm pages" {
+    let pbm: ByteList = b"P1
+# feep.pbm
+24 7
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 1 1 1 1 0 0 1 1 1 1 0 0 1 1 1 1 0 0 1 1 1 1 0
+0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 1 0
+0 1 1 1 0 0 0 1 1 1 0 0 0 1 1 1 0 0 0 1 1 1 1 0
+0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0
+0 1 0 0 0 0 0 1 1 1 1 0 0 1 1 1 1 0 0 1 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+";
+    let bits = rows(&pbm, Color::Gray);
+    assert bits.len() == 7;
+    assert bits[1] == "ff00000000ffff00000000ffff00000000ffff00000000ff";
+
+    let ppm: ByteList = b"P3
+# feep.ppm
+4 4
+15
+ 0  0  0    0  0  0    0  0  0   15  0 15
+ 0  0  0    0 15  7    0  0  0    0  0  0
+ 0  0  0    0  0  0    0 15  7    0  0  0
+15  0 15    0  0  0    0  0  0    0  0  0
+";
+    // 7 of 15 is 119 of 255.
+    assert rows(&ppm) == [
+        "000000000000000000ff00ff", "00000000ff77000000000000", "00000000000000ff77000000", "ff00ff000000000000000000",
+    ] as List<String>;
+}
+
+test "the pixels of a plain bitmap need no space between them" {
+    assert rows(&b"P1 3 2 101 010", Color::Gray) == ["00ff00", "ff00ff"] as List<String>;
+}
+
+test "a raw bitmap packs a row to whole bytes, high bits first" {
+    assert rows(&b"P4 9 2\n\x80\xff\x01\x00", Color::Gray) == ["00ffffffffffffff00", "ffffffffffffff00ff"] as List<String>;
+}
+
+test "a Maxval from 256 takes two bytes a sample, the most significant first" {
+    assert rows(&b"P5 3 1 65535\n\x00\x80\x00\x81\xff\xff", Color::Gray) == ["0001ff"] as List<String>;
+}
+
+test "a comment runs to the end of its line, before the raster alone" {
+    let file: ByteList = b"P5#a\n# b 9\r2 # c\n1\n255# d\n#\x07";
+    assert rows(&file, Color::Gray) == ["2307"] as List<String>;
+}
+
+test "what a Netpbm file may not hold" {
+    for let file of [
+        b"P5 0 1 255\n", b"P5 1 1 0\n\x00", b"P5 1 1 65536\n\x00\x00", b"P5 1 1 100\n\x65", b"P2 1 1 100 101",
+        b"P1 1 1 2", b"P5 1 1 255", b"P5 99999999999999999999 1 255\n\x00",
+    ] as List<ByteList> {
+        assert is_damaged(&file);
+    }
+    assert is_too_large(&b"P5 999999999 999999999 255\n\x00");
+}
+
+// Windows bitmaps
+
+/// A bitmap file of a `BITMAPINFOHEADER`, whose colors or masks are `colors`.
+fn bmp(size: [i32, i32], depth: u16, compression: u32, colors: &ByteList, pixels: &ByteList, used: u32 = 0) -> ByteList {
+    let mut file: ByteList = b"BM";
+    let at = 54 + colors.len();
+    file.push_le((at + pixels.len()) as u32);
+    file.push_le(0 as u32);
+    file.push_le(at as u32);
+    file.push_le(40 as u32);
+    file.push_le(size.0);
+    file.push_le(size.1);
+    file.push_le(1 as u16);
+    file.push_le(depth);
+    file.push_le(compression);
+    for let field of [0, 0, 0, used, 0] as List<u32> {
+        file.push_le(field);
+    }
+    file.extend(colors);
+    file.extend(pixels);
+    return file;
+}
+
+/// `count` colors, the `i`th of blue `i`, green `i + 100` and red `i + 200`.
+fn table(count: i32) -> ByteList {
+    let mut colors: ByteList = [];
+    for let i of 0..<count {
+        colors.extend(&([i as u8, (i + 100) as u8, (i + 200 & 255) as u8, 0] as ByteList));
+    }
+    return colors;
+}
+
+/// The rows of a bitmap over `table`, each pixel its place there.
+fn places(file: &ByteList) -> List<List<i32>> {
+    let image = decoded(file);
+    let width = image.width;
+    return (0..<image.height)
+        .into_iter()
+        .map(|y| (0..<width).into_iter().map(|x| image.samples[(y * width + x) * 3 + 2] as i32).collect())
+        .collect();
+}
+
+test "a bitmap's rows are from the bottom, or from the top where its height is negative" {
+    let pixels: ByteList = b"\x01\x02\x03\x04\x05\x06\x00\x00\x11\x12\x13\x14\x15\x16\x00\x00";
+    assert rows(&bmp([2, 2], 24, 0, &[], &pixels)) == ["131211161514", "030201060504"] as List<String>;
+    assert rows(&bmp([2, -2], 24, 0, &[], &pixels)) == ["030201060504", "131211161514"] as List<String>;
+}
+
+test "a bitmap's pixels are places in its color table, high bits first" {
+    assert places(&bmp([9, 1], 1, 0, &table(2), &b"\xa0\x80\x00\x00")) == [
+        [1, 0, 1, 0, 0, 0, 0, 0, 1],
+    ] as List<List<i32>>;
+    assert places(&bmp([3, 1], 4, 0, &table(16), &b"\x1f\x20\x00\x00")) == [
+        [1, 15, 2],
+    ] as List<List<i32>>;
+    assert places(&bmp([2, 1], 8, 0, &table(256), &b"\x07\xff\x00\x00")) == [
+        [7, 255],
+    ] as List<List<i32>>;
+    assert rows(&bmp([1, 1], 8, 0, &table(4), &b"\x03\x00\x00\x00", 4)) == ["cb6703"] as List<String>;
+    // Past the four colors the header counts.
+    assert is_damaged(&bmp([1, 1], 8, 0, &table(4), &b"\x04\x00\x00\x00", 4));
+}
+
+test "a bitmap of 16 or 32 bits a pixel has five or eight a color, or as its masks say" {
+    // 31, 1 and 0 of 31 are 255, 8 and 0.
+    assert rows(&bmp([2, 1], 16, 0, &[], &b"\x00\x7c\x21\x00")) == ["ff0000000808"] as List<String>;
+    assert rows(&bmp([1, 1], 32, 0, &[], &b"\x01\x02\x03\x04")) == ["030201"] as List<String>;
+    let five_six_five: ByteList = b"\x00\xf8\x00\x00\xe0\x07\x00\x00\x1f\x00\x00\x00";
+    assert rows(&bmp([2, 1], 16, 3, &five_six_five, &b"\xe0\x07\x20\x00")) == ["00ff00000400"] as List<String>;
+    let highest: ByteList = b"\x00\x00\x00\xff\x00\x00\xff\x00\x00\x00\x00\x00";
+    assert rows(&bmp([1, 1], 32, 3, &highest, &b"\x01\x02\x03\xfe")) == ["fe0300"] as List<String>;
+}
+
+test "a bitmap of the core header" {
+    // Two colors of three bytes, and a row of two pixels.
+    let mut file: ByteList = b"BM\x00\x00\x00\x00\x00\x00\x00\x00\x20\x00\x00\x00";
+    file.extend(&b"\x0c\x00\x00\x00\x02\x00\x01\x00\x01\x00\x01\x00");
+    file.extend(&b"\x01\x02\x03\x04\x05\x06\x40\x00\x00\x00");
+    assert rows(&file) == ["030201060504"] as List<String>;
+}
+
+/// A row of `width` places, `drawn` from `x` on and the others 0.
+fn row_of(width: i32, x: i32, drawn: List<i32>) -> List<i32> {
+    let mut row = List::<i32>::filled(x, 0);
+    row.extend(&drawn);
+    row.extend(&List::<i32>::filled(width - row.len(), 0));
+    return row;
+}
+
+test "the run lengths of the documentation's examples" {
+    // "move current position 5 right and 1 up" ends one row, and "end of line"
+    // the next. What no run draws is place 0.
+    let eight: ByteList = b"\x03\x04\x05\x06\x00\x03\x45\x56\x67\x00\x02\x78\x00\x02\x05\x01\x02\x78\x00\x00\x09\x1e\x00\x01";
+    assert places(&bmp([20, 3], 8, 1, &table(256), &eight)) == [
+        row_of(20, 0, List::filled(9, 0x1e)),
+        row_of(20, 18, [0x78, 0x78]),
+        row_of(20, 0, [4, 4, 4, 6, 6, 6, 6, 6, 0x45, 0x56, 0x67, 0x78, 0x78]),
+    ] as List<List<i32>>;
+
+    let four: ByteList = b"\x03\x04\x05\x06\x00\x06\x45\x56\x67\x00\x04\x78\x00\x02\x05\x01\x04\x78\x00\x00\x09\x1e\x00\x01";
+    assert places(&bmp([27, 3], 4, 2, &table(16), &four)) == [
+        row_of(27, 0, [1, 14, 1, 14, 1, 14, 1, 14, 1]),
+        row_of(27, 23, [7, 8, 7, 8]),
+        row_of(27, 0, [0, 4, 0, 0, 6, 0, 6, 0, 4, 5, 5, 6, 6, 7, 7, 8, 7, 8]),
+    ] as List<List<i32>>;
+}
+
+test "what a bitmap file may not hold" {
+    let run: ByteList = b"\x03\x04\x00\x01";
+    assert places(&bmp([3, 1], 8, 1, &table(256), &run)) == [
+        [4, 4, 4],
+    ] as List<List<i32>>;
+    // A run past its row, one past the last row, none that ends, and rows from
+    // the top, which no compressed bitmap has.
+    assert is_damaged(&bmp([2, 1], 8, 1, &table(256), &run));
+    // A move past the row, though nothing is drawn there.
+    assert is_damaged(&bmp([2, 1], 8, 1, &table(256), &b"\x00\x02\x03\x00\x00\x01"));
+    assert is_damaged(&bmp([3, 1], 8, 1, &table(256), &b"\x00\x00\x03\x04\x00\x01"));
+    assert is_damaged(&bmp([3, 1], 8, 1, &table(256), &b"\x03\x04"));
+    assert is_damaged(&bmp([3, -1], 8, 1, &table(256), &run));
+    // No such depth, and run lengths of another.
+    assert is_damaged(&bmp([1, 1], 2, 0, &table(4), &b"\x00\x00\x00\x00"));
+    assert is_damaged(&bmp([1, 1], 24, 1, &[], &b"\x00\x00\x00\x00"));
+    assert is_damaged(&bmp([0, 1], 24, 0, &[], &b"\x00\x00\x00\x00"));
+    assert is_too_large(&bmp([i32::MAX, i32::MIN], 32, 0, &[], &b"\x00\x00\x00\x00"));
+}
+
+// PNG
+
+fn chunk(file: &mut ByteList, kind: ByteList, data: &ByteList) {
+    file.push_be(data.len() as u32);
+    let mut own = kind;
+    own.extend(data);
+    file.extend(&own);
+    file.push_be(crc32(crc32_init(), &own, 0, own.len()));
+}
+
+struct PngForm {
+    size: [u32, u32],
+    depth: u8,
+    color: u8,
+    interlace: u8 = 0,
+    palette: ByteList = [],
+    transparency: Option<ByteList> = null,
+}
+
+/// A PNG file whose image data is `lines`, in two `IDAT` chunks.
+fn png(form: PngForm, lines: &ByteList) -> ByteList {
+    let mut file: ByteList = b"\x89PNG\r\n\x1a\n";
+    let mut header: ByteList = [];
+    header.push_be(form.size.0);
+    header.push_be(form.size.1);
+    header.extend(&([form.depth, form.color, 0, 0, form.interlace] as ByteList));
+    chunk(&mut file, b"IHDR", &header);
+    if !form.palette.is_empty() {
+        chunk(&mut file, b"PLTE", &form.palette);
+    }
+    if let Some(data) = form.transparency {
+        chunk(&mut file, b"tRNS", &data);
+    }
+    chunk(&mut file, b"tEXt", &b"a\x00b");
+    let packed = compress(lines, Format::Zlib);
+    let half = packed.len() / 2;
+    chunk(&mut file, b"IDAT", &(packed.slice(0, half).to_list() as ByteList));
+    chunk(&mut file, b"IDAT", &(packed.slice(half, packed.len()).to_list() as ByteList));
+    chunk(&mut file, b"IEND", &[]);
+    return file;
+}
+
+fn grays(form: PngForm, lines: &ByteList) -> List<String> {
+    return rows(&png(form, lines), Color::Gray);
+}
+
+test "a gray PNG of each bit depth" {
+    assert grays({
+        size: [9, 1],
+        depth: 1,
+        color: 0,
+    }, &b"\x00\xa0\x80") == ["ff00ff0000000000ff"] as List<String>;
+    assert grays({
+        size: [5, 1],
+        depth: 2,
+        color: 0,
+    }, &b"\x00\x1b\x80") == ["0055aaffaa"] as List<String>;
+    assert grays({
+        size: [3, 1],
+        depth: 4,
+        color: 0,
+    }, &b"\x00\x1f\x20") == ["11ff22"] as List<String>;
+    assert grays({
+        size: [2, 1],
+        depth: 8,
+        color: 0,
+    }, &b"\x00\x07\xff") == ["07ff"] as List<String>;
+    assert grays({
+        size: [3, 1],
+        depth: 16,
+        color: 0,
+    }, &b"\x00\x00\x80\x00\x81\xff\xff") == ["0001ff"] as List<String>;
+}
+
+test "a PNG of each color type, its alpha left out" {
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 2,
+    }, &b"\x00\x01\x02\x03\x04\x05\x06")) == ["010203040506"] as List<String>;
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 4,
+    }, &b"\x00\x01\x02\x03\x04")) == ["010101030303"] as List<String>;
+    assert rows(&png({
+        size: [2, 1],
+        depth: 8,
+        color: 6,
+    }, &b"\x00\x01\x02\x03\x04\x05\x06\x07\x08")) == ["010203050607"] as List<String>;
+    assert rows(&png({
+        size: [1, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x01\x00\x02\x00\x03\x00\x04\x00")) == ["010203"] as List<String>;
+    let palette: ByteList = b"\x01\x02\x03\x04\x05\x06\x07\x08\x09";
+    let form = PngForm {
+        size: [3, 1],
+        depth: 2,
+        color: 3,
+        palette,
+    };
+    assert rows(&png(form, &b"\x00\x60")) == ["040506070809010203"] as List<String>;
+    // Place 3 is past the palette.
+    assert is_damaged(&png(form, &b"\x00\x70"));
+    assert is_damaged(&png({ ..form, palette: [] }, &b"\x00\x60"));
+}
+
+test "each filter of a PNG undoes what it did" {
+    // Two samples a pixel, so a filter reaches two bytes back.
+    let width = 7;
+    let stride = width * 2;
+    let sample = |x: i32, y: i32| if x < 0 || y < 0 { 0 } else { (x * 37 + y * 91 + x * y * 13) % 256 };
+    let mut lines: ByteList = [];
+    for let y of 0..<6 {
+        // The first row is filtered too, over a row of zeroes.
+        let filter = (y + 4) % 5;
+        lines.push(filter as u8);
+        for let x of 0..<stride {
+            let [a, b, c] = [
+                sample(x - 2, y),
+                sample(x, y - 1),
+                sample(x - 2, y - 1),
+            ];
+            let [pa, pb, pc] = [
+                i32::abs(b - c),
+                i32::abs(a - c),
+                i32::abs(a + b - c - c),
+            ];
+            let predicted = match filter {
+                0 => 0,
+                1 => a,
+                2 => b,
+                3 => (a + b) / 2,
+                _ => if pa <= pb && pa <= pc {
+                    a;
+                } else if pb <= pc {
+                    b;
+                } else {
+                    c;
+                },
+            };
+            lines.push((sample(x, y) - predicted & 255) as u8);
+        }
+    }
+    let image = decoded(&png({
+        size: [7, 6],
+        depth: 8,
+        color: 4,
+    }, &lines), Color::Gray);
+    for let y of 0..<6 {
+        for let x of 0..<width {
+            assert image.samples[y * width + x] as i32 == sample(x * 2, y), `${x}, ${y}`;
+        }
+    }
+    assert is_damaged(&png({
+        size: [1, 1],
+        depth: 8,
+        color: 0,
+    }, &b"\x05\x00"));
+}
+
+test "an interlaced PNG of every size to nine" {
+    // The pass that transmits each pixel, as the specification prints it.
+    let passes: List<List<i32>> = [
+        [1, 6, 4, 6, 2, 6, 4, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [5, 6, 5, 6, 5, 6, 5, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [3, 6, 4, 6, 3, 6, 4, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+        [5, 6, 5, 6, 5, 6, 5, 6],
+        [7, 7, 7, 7, 7, 7, 7, 7],
+    ];
+    for let width of 1..=9 {
+        for let height of 1..=9 {
+            let mut lines: ByteList = [];
+            for let pass of 1..=7 {
+                for let y of 0..<height {
+                    let line = (0..<width)
+                        .into_iter()
+                        .filter(|x| passes[y % 8][x % 8] == pass)
+                        .map(|x| (y * 16 + x) as u8)
+                        .collect::<ByteList>();
+                    if !line.is_empty() {
+                        lines.push(0);
+                        lines.extend(&line);
+                    }
+                }
+            }
+            let form = PngForm {
+                size: [width as u32, height as u32],
+                depth: 8,
+                color: 0,
+                interlace: 1,
+            };
+            let image = decoded(&png(form, &lines), Color::Gray);
+            let expected = (0..<width * height)
+                .into_iter()
+                .map(|i| (i / width * 16 + i % width) as u8)
+                .collect::<List<u8>>();
+            assert image.samples == expected, `${width} by ${height}`;
+        }
+    }
+}
+
+test "what a PNG file may not hold" {
+    let form = PngForm {
+        size: [1, 1],
+        depth: 8,
+        color: 0,
+    };
+    let whole = png(form, &b"\x00\x07");
+    assert rows(&whole, Color::Gray) == ["07"] as List<String>;
+    // Any byte changed is found by a CRC, or by the chunks no longer parting
+    // where they did.
+    for let i of 0..<whole.len() {
+        let mut damaged = whole;
+        damaged[i] = damaged[i] ^ 1;
+        assert is_damaged(&damaged) || i < 8 && is_unknown(&damaged), `${i}`;
+    }
+    assert is_damaged(&png({
+        ..form,
+        size: [0, 1],
+    }, &b""));
+    assert is_too_large(&png({
+        ..form,
+        size: [4294967295, 4294967295],
+    }, &b"\x00\x07"));
+    assert is_damaged(&png({ ..form, depth: 3 }, &b"\x00\x07"));
+    assert is_damaged(&png({ ..form, color: 1 }, &b"\x00\x07"));
+    assert is_damaged(&png({ ..form, interlace: 2 }, &b"\x00\x07"));
+    // Fewer lines than the image has, and more.
+    assert is_damaged(&png({
+        ..form,
+        size: [1, 2],
+    }, &b"\x00\x07"));
+    assert is_damaged(&png(form, &b"\x00\x07\x00\x07"));
+}
+
+// JPEG
+
+/// The most any sample of the image `file` holds is off from `expected`, both in
+/// hexadecimal digits.
+fn farthest(file: &String, expected: &String) -> i32 {
+    let image = decoded(&hex(file));
+    let samples = hex(expected);
+    let height = expected.trim_suffix("\n").split("\n").count();
+    assert image.height == height && image.samples.len() == samples.len();
+    let mut most = 0;
+    for let [i, sample] of image.samples.into_iter().enumerate() {
+        most = i32::max(most, i32::abs(sample as i32 - samples[i] as i32));
+    }
+    return most;
+}
+
+/// How far two decoders of a JPEG may part. "These equations contain terms
+/// which cannot be represented with perfect accuracy by any real
+/// implementation", so a sample of a component rounds either way, and a color
+/// takes up to 1.772 of a chroma's.
+global JPEG_TOLERANCE: i32 = 3;
+
+test "the JPEG of ONNX's tests holds its image" {
+    assert farthest(&CHECKERBOARD_JPEG, &#include_str("./images/checkerboard-jpeg.rgb.hex")) <= JPEG_TOLERANCE;
+}
+
+test "a JPEG of each kind of subsampling, scan and restart interval" {
+    let files: List<[String, String]> = [
+        [#include_str("./images/gradient-422.jpeg.hex"), #include_str("./images/gradient-422.rgb.hex")],
+        [#include_str("./images/gradient-440.jpeg.hex"), #include_str("./images/gradient-440.rgb.hex")],
+        [#include_str("./images/gradient-420.jpeg.hex"), #include_str("./images/gradient-420.rgb.hex")],
+        [#include_str("./images/gradient-411.jpeg.hex"), #include_str("./images/gradient-411.rgb.hex")],
+        [#include_str("./images/gradient-restart.jpeg.hex"), #include_str("./images/gradient-restart.rgb.hex")],
+        [#include_str("./images/gradient-progressive.jpeg.hex"), #include_str("./images/gradient-progressive.rgb.hex")],
+        [#include_str("./images/gradient-refined.jpeg.hex"), #include_str("./images/gradient-refined.rgb.hex")],
+        [#include_str("./images/gradient-gray.jpeg.hex"), #include_str("./images/gradient-gray.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= JPEG_TOLERANCE, `${i}`;
+    }
+}
+
+struct JpegForm {
+    width: u16 = 8,
+    height: u16 = 8,
+    precision: u8 = 8,
+    start: u8 = 0xC0,
+    components: ByteList,
+    /// Segments ahead of the frame.
+    before: ByteList = [],
+}
+
+/// A JPEG of one MCU, each block of which has the DC difference 64 in steps of
+/// 8 and no other coefficient: 64 above the middle gray.
+fn jpeg(form: JpegForm) -> ByteList {
+    let mut file: ByteList = b"\xff\xd8";
+    let mut steps: ByteList = [0];
+    steps.extend(&ByteList::filled(64, 8));
+    file.extend(&segment(0xDB, &steps));
+    // One code each: `0` for a difference of 7 bits, and `0` to end the block.
+    for let [kind, value] of [
+        [0x00, 7],
+        [0x10, 0],
+    ] as List<[u8, u8]> {
+        let mut codes: ByteList = [kind, 1];
+        codes.extend(&ByteList::filled(15, 0));
+        codes.push(value);
+        file.extend(&segment(0xC4, &codes));
+    }
+    file.extend(&form.before);
+    let count = form.components.len() as u8;
+    let mut frame: ByteList = [form.precision];
+    frame.push_be(form.height);
+    frame.push_be(form.width);
+    frame.push(count);
+    let mut scan: ByteList = [count];
+    for let name of form.components {
+        frame.extend(&([name, 0x11, 0] as ByteList));
+        scan.extend(&([name, 0] as ByteList));
+    }
+    file.extend(&segment(form.start, &frame));
+    scan.extend(&b"\x00\x3f\x00");
+    file.extend(&segment(0xDA, &scan));
+    // `0 1000000 0`, a block, once for each component, then ones.
+    let bits = "010000000".repeat(count as i32);
+    for let mut i = 0; i < bits.len(); i += 8 {
+        let mut byte = 0;
+        for let j of 0..<8 {
+            byte = byte * 2 + if i + j < bits.len() && bits.as_bytes()[i + j] == b'0' { 0 } else { 1 };
+        }
+        file.push(byte as u8);
+        if byte == 0xFF {
+            file.push(0);
+        }
+    }
+    file.extend(&b"\xff\xd9");
+    return file;
+}
+
+/// The first pixel of the image, in hexadecimal digits.
+fn first_pixel(file: &ByteList) -> String {
+    return rows(file)[0].substr_bytes(0, 6);
+}
+
+test "the components of a JPEG are YCbCr, or RGB where an APP14 segment says so" {
+    assert first_pixel(&jpeg({
+        components: [1],
+    })) == "c0c0c0";
+    // Y, Cb and Cr of 192: 192 + 89.7, 192 - 67.8 and 192 + 113.4.
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+    })) == "ff7cff";
+    let adobe = |transform: u8| segment(
+        0xEE,
+        &([0x41, 0x64, 0x6F, 0x62, 0x65, 0, 100, 0, 0, 0, 0, transform] as ByteList),
+    );
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+        before: adobe(0),
+    })) == "c0c0c0";
+    assert first_pixel(&jpeg({
+        components: [1, 2, 3],
+        before: adobe(1),
+    })) == "ff7cff";
+}
+
+test "what a JPEG file may not hold" {
+    assert is_damaged(&jpeg({
+        components: [1, 2],
+    }));
+    assert is_damaged(&jpeg({
+        components: [1],
+        width: 0,
+    }));
+    // More MCUs than the scan has, and more blocks than the file has bits.
+    assert is_damaged(&jpeg({
+        components: [1],
+        width: 72,
+    }));
+    assert is_damaged(&jpeg({
+        components: [1],
+        width: 16000,
+        height: 16000,
+    }));
+    assert is_damaged(&jpeg({
+        components: [1],
+        precision: 7,
+    }));
+    // Three codes of one bit.
+    let mut codes: ByteList = [0x01, 3];
+    codes.extend(&ByteList::filled(18, 0));
+    assert is_damaged(&jpeg({
+        components: [1],
+        before: segment(0xC4, &codes),
+    }));
+}
+
+// WebP
+
+/// How far two decoders of a lossy WebP may part. The planes are exact, and the
+/// conversion to RGB "may differ among decoders": a sample of a plane rounds
+/// either way, and a color takes up to 2.018 of a chroma's.
+global WEBP_TOLERANCE: i32 = 3;
+
+global WAVES_LOSSY: String = #include_str("./images/waves-lossy.webp.hex");
+global WAVES_LOSSY_RGB: String = #include_str("./images/waves-lossy.rgb.hex");
+global WAVES_LOSSLESS: String = #include_str("./images/waves-lossless.webp.hex");
+
+test "the WebP of ONNX's tests holds its image" {
+    assert farthest(&CHECKERBOARD_WEBP, &#include_str("./images/checkerboard-webp.rgb.hex")) <= WEBP_TOLERANCE;
+}
+
+test "a lossy WebP of each filter, segment and partition" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSY, WAVES_LOSSY_RGB],
+        [#include_str("./images/waves-coarse.webp.hex"), #include_str("./images/waves-coarse.rgb.hex")],
+        [#include_str("./images/random-simple.webp.hex"), #include_str("./images/random-simple.rgb.hex")],
+        [#include_str("./images/random-normal.webp.hex"), #include_str("./images/random-normal.rgb.hex")],
+        [#include_str("./images/random-shifted.webp.hex"), #include_str("./images/random-shifted.rgb.hex")],
+        [#include_str("./images/random-quantized.webp.hex"), #include_str("./images/random-quantized.rgb.hex")],
+        [#include_str("./images/random-unfiltered.webp.hex"), #include_str("./images/random-unfiltered.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= WEBP_TOLERANCE, `${i}`;
+    }
+}
+
+test "a lossless WebP is exact" {
+    let files: List<[String, String]> = [
+        [WAVES_LOSSLESS, #include_str("./images/waves-lossless.rgb.hex")],
+        [#include_str("./images/stripes-indexed.webp.hex"), #include_str("./images/stripes-indexed.rgb.hex")],
+        [#include_str("./images/random-lossless-1.webp.hex"), #include_str("./images/random-lossless-1.rgb.hex")],
+        [#include_str("./images/random-lossless-2.webp.hex"), #include_str("./images/random-lossless-2.rgb.hex")],
+        [#include_str("./images/random-lossless-3.webp.hex"), #include_str("./images/random-lossless-3.rgb.hex")],
+        [#include_str("./images/random-lossless-4.webp.hex"), #include_str("./images/random-lossless-4.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// The data of the only chunk of the WebP `file`, without what pads it.
+fn only_chunk(file: &String) -> ByteList {
+    let bytes = hex(file);
+    let size = bytes[16] as i32 | bytes[17] as i32 << 8;
+    return bytes.slice(20, 20 + size).to_list() as ByteList;
+}
+
+test "the chunks beside a WebP's image are passed over" {
+    let extended: ByteList = b"\x10\x00\x00\x00\x24\x00\x00\x22\x00\x00";
+    let file = webp([
+        [b"VP8X", extended],
+        // A chunk of a byte, which another byte pads.
+        [b"XYZW", b"\x00"],
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"XYZW", b"\x01\x02"],
+    ]);
+    assert rows(&file) == rows(&hex(&WAVES_LOSSY));
+    assert is_damaged(&webp([
+        [b"VP8X", extended],
+    ]));
+    assert is_damaged(&webp([
+        [b"VP8X", b""],
+    ]));
+}
+
+test "a WebP whose image breaks its format holds none" {
+    for let [kind, whole] of [
+        [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        [b"VP8L", only_chunk(&WAVES_LOSSLESS)],
+    ] {
+        for let mut length = 0; length < whole.len() * 3 / 4; length += 1 + length / 20 {
+            assert is_damaged(&webp([
+                [kind, whole.slice(0, length).to_list() as ByteList],
+            ])), `${length}`;
+        }
+    }
+    // An interframe, a frame not for display, a later version, and a signature
+    // of each that is not its own.
+    let lossy = only_chunk(&WAVES_LOSSY);
+    for let [at, flipped] of [
+        [0, 0x01],
+        [0, 0x10],
+        [0, 0x08],
+        [3, 0x01],
+    ] as List<[i32, u8]> {
+        let mut broken = lossy;
+        broken[at] ^= flipped;
+        assert is_damaged(&webp([
+            [b"VP8 ", broken],
+        ])), `${at} ${flipped}`;
+    }
+    let mut lossless = only_chunk(&WAVES_LOSSLESS);
+    lossless[0] ^= 1;
+    assert is_damaged(&webp([
+        [b"VP8L", lossless],
+    ]));
+    // A code of the distances whose one symbol is none of the 40, and a color
+    // table that has another use for it.
+    let mut indexed = only_chunk(&#include_str("./images/stripes-indexed.webp.hex"));
+    indexed[4] = 0x04;
+    indexed[53] = 0x56;
+    assert is_damaged(&webp([
+        [b"VP8L", indexed],
+    ]));
+}
+
+// TIFF
+
+test "a TIFF in each kind of color, compression and layout" {
+    let files: List<[String, String]> = [
+        [#include_str("./images/samples-bilevel.tiff.hex"), #include_str("./images/samples-bilevel.rgb.hex")],
+        [#include_str("./images/samples-deep.tiff.hex"), #include_str("./images/samples-deep.rgb.hex")],
+        [#include_str("./images/samples-planar.tiff.hex"), #include_str("./images/samples-planar.rgb.hex")],
+        [#include_str("./images/samples-palette.tiff.hex"), #include_str("./images/samples-palette.rgb.hex")],
+    ];
+    for let [i, [file, expected]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) == 0, `${i}`;
+    }
+}
+
+/// A TIFF of one strip, `data`, of a gray image of `width` by `height` samples
+/// of 8 bits, where `fields` states nothing else: each is a tag and its value.
+fn tiff(width: i32, height: i32, data: &ByteList, fields: List<[i32, i32]> = []) -> ByteList {
+    let mut stated: List<[i32, i32]> = [
+        [256, width],
+        [257, height],
+        [258, 8],
+        [262, 1],
+        [273, 8],
+        [279, data.len()],
+    ];
+    for let field of fields {
+        stated = stated.into_iter().filter(|s| s.0 != field.0).collect();
+        stated.push(field);
+    }
+    let mut file: ByteList = b"II*\x00";
+    file.push_le(8 + data.len());
+    file.extend(data);
+    file.push_le(stated.len() as u16);
+    for let [tag, value] of stated {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(1);
+        file.push_le(value);
+    }
+    file.push_le(0);
+    return file;
+}
+
+test "a TIFF takes what a field leaves out from its default" {
+    let file = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06");
+    assert rows(&file, Color::Gray) == ["010203", "040506"] as List<String>;
+    // More rows to a strip than the image has.
+    let same = tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [
+        [278, 1000],
+    ]);
+    assert rows(&same, Color::Gray) == ["010203", "040506"] as List<String>;
+}
+
+test "a TIFF strip may hold more than its rows" {
+    let padded: ByteList = b"\x01\x02\x03\x04\x05\x06\x00\x00\x00";
+    let packed_bits: ByteList = b"\x08\x01\x02\x03\x04\x05\x06\x00\x00\x00";
+    for let [data, compression] of [
+        [padded, 1],
+        [compress(&padded, Format::Zlib), 8],
+        [packed_bits, 32773],
+    ] as List<[ByteList, i32]> {
+        let file = tiff(3, 2, &data, [
+            [259, compression],
+            [278, 3],
+        ]);
+        assert rows(&file, Color::Gray) == ["010203", "040506"] as List<String>, `${compression}`;
+    }
+}
+
+test "the predictor of a TIFF is of the compressions that take one" {
+    let plain: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let [compression, predictor, data, held] of [
+        [
+            1,
+            2,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            1,
+            3,
+            plain,
+            ["010203", "040506"],
+        ],
+        [
+            32773,
+            2,
+            b"\x05\x01\x02\x03\x04\x05\x06",
+            ["010203", "040506"],
+        ],
+        [
+            5,
+            2,
+            lzw(&plain),
+            ["010306", "04090f"],
+        ],
+    ] as List<[i32, i32, ByteList, List<String>]> {
+        let file = tiff(3, 2, &data, [
+            [259, compression],
+            [317, predictor],
+        ]);
+        assert rows(&file, Color::Gray) == held, `${compression} ${predictor}`;
+    }
+}
+
+test "a TIFF whose fields do not fit one another holds no image" {
+    let data: ByteList = b"\x01\x02\x03\x04\x05\x06";
+    for let field of [
+        // No width or height, and more than the data has.
+        [256, 0],
+        [257, 0],
+        [257, 3],
+        // A strip past the end of the file, and fewer strips than rows.
+        [273, 1000],
+        [279, -1],
+        [278, 1],
+        // No samples, and fewer than the color has.
+        [277, 0],
+        [262, 2],
+        // A palette the file lacks.
+        [262, 3],
+        // Tiles without a length.
+        [322, 16],
+        // Data that is not in its compression.
+        [259, 5],
+        [259, 8],
+        [259, 32773],
+    ] as List<[i32, i32]> {
+        assert is_damaged(&tiff(3, 2, &data, [field])), `${field:?}`;
+    }
+    // More than any image has, and a tile of which the image is a corner.
+    assert is_too_large(&tiff(3, 2, &data, [
+        [256, -1],
+    ]));
+    let corner = tiff(3, 2, &data, [
+        [322, 16384],
+        [323, 16383],
+        [324, 8],
+        [325, 6],
+    ]);
+    assert decode::<u8>(&corner, 1 << 27) matches { Err(_::TooLarge) };
+    // A directory past the end of the file.
+    assert is_damaged(&b"II*\x00\xff\xff\xff\x7f");
+}
+
+/// `data` as LZW codes of a byte each, which still fill the table of strings
+/// until it is cleared.
+fn lzw(data: &ByteList) -> ByteList {
+    let mut packed: ByteList = [];
+    let mut held = 0;
+    let mut held_bits = 0;
+    let mut next = 4096;
+    let mut codes: List<i32> = [];
+    for let byte of data {
+        // A code after the last of 12 bits would take 13.
+        if next > 4094 {
+            codes.push(256);
+            next = 257;
+        }
+        codes.push(*byte as i32);
+        next += 1;
+    }
+    codes.push(257);
+    next = 257;
+    for let code of codes {
+        let width = if next < 511 {
+            9;
+        } else if next < 1023 {
+            10;
+        } else if next < 2047 {
+            11;
+        } else {
+            12;
+        };
+        held = held << width | code;
+        held_bits += width;
+        while held_bits >= 8 {
+            held_bits -= 8;
+            packed.push((held >> held_bits) as u8);
+            held &= (1 << held_bits) - 1;
+        }
+        next = if code == 256 { 257 } else { next + 1 };
+    }
+    packed.push((held << 8 - held_bits) as u8);
+    return packed;
+}
+
+test "the codes of LZW grow to 12 bits and start over" {
+    let mut data: ByteList = [];
+    for let i of 0..<10000 {
+        data.push((i * 7 + i / 256) as u8);
+    }
+    let file = tiff(100, 100, &lzw(&data), [
+        [259, 5],
+    ]);
+    assert decoded(&file, Color::Gray).samples == data as List<u8>;
+}
+
+// JPEG 2000
+
+test "a JPEG 2000 of ONNX's own tests" {
+    assert farthest(&#include_str("./images/checkerboard.jp2.hex"), &CHECKERBOARD) == 0;
+}
+
+test "a JPEG 2000 of each order, style and transformation" {
+    let files: List<[String, String, i32]> = [
+        [#include_str("./images/fading-tiles.jp2.hex"), #include_str("./images/fading.rgb.hex"), 0],
+        [#include_str("./images/fading-styles.jp2.hex"), #include_str("./images/fading.rgb.hex"), 0],
+        [#include_str("./images/fading-progressions.jp2.hex"), #include_str("./images/fading-progressions.rgb.hex"), 0],
+        [#include_str("./images/fading-deep.jp2.hex"), #include_str("./images/fading-deep.rgb.hex"), 0],
+        [#include_str("./images/fading-irreversible.jp2.hex"), #include_str("./images/fading-irreversible.rgb.hex"), 1],
+        [#include_str("./images/fading-region.jp2.hex"), #include_str("./images/fading-region.rgb.hex"), 1],
+        [#include_str("./images/fading-subsampled.jp2.hex"), #include_str("./images/fading-subsampled.rgb.hex"), 1],
+    ];
+    for let [i, [file, expected, most]] of files.into_iter().enumerate() {
+        assert farthest(&file, &expected) <= most, `${i}`;
+    }
+}
+
+/// The parts of the codestream that J.10 of ITU-T T.800 decodes, "1
+/// sample horizontally, and 9 samples vertically": the parameters of its size,
+/// its other marker segments, and its two packets as header and body.
+global COLUMN_SIZE: ByteList = b"\x00\x00\x00\x00\x00\x01\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x07\x01\x01";
+global COLUMN_CODING: ByteList = b"\xff\x5c\x00\x07\x40\x40\x48\x48\x50\xff\x52\x00\x0c\x00\x00\x00\x01\x00\x01\x04\x04\x00\x01";
+global COLUMN_HEADERS: [ByteList, ByteList] = [b"\xc7\xd4\x0c", b"\xc0\x7c\x21\x80"];
+global COLUMN_BODIES: [ByteList, ByteList] = [b"\x01\x8f\x0d\xc8\x75\x5d", b"\x0f\xb1\x76"];
+
+/// "the component samples in decimal are".
+global COLUMN: ByteList = [101, 103, 104, 105, 96, 97, 96, 102, 109];
+
+/// The codestream of J.10.
+fn column() -> ByteList {
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    return codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &b"", &data)]);
+}
+
+fn grays_of(file: &ByteList) -> ByteList {
+    return decoded(file, Color::Gray).samples as ByteList;
+}
+
+test "the example of ITU-T T.800" {
+    assert column().len() == 0o144;
+    assert grays_of(&column()) == COLUMN;
+}
+
+test "a tile in parts, and a last part that states no length" {
+    let parts = [
+        tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0])),
+        b"\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x00\x01\x02\xff\x93",
+        COLUMN_HEADERS.1,
+        COLUMN_BODIES.1,
+    ] as List<ByteList>;
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, parts)) == COLUMN;
+}
+
+test "packet headers apart from their packets" {
+    let headers = joined([COLUMN_HEADERS.0, COLUMN_HEADERS.1]);
+    let bodies = joined([COLUMN_BODIES.0, COLUMN_BODIES.1]);
+
+    let of_all = segment(0x60, &joined([b"\x00\x00\x00\x00\x07", headers]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, of_all]), [tile_part(0, &b"", &bodies)])) == COLUMN;
+
+    let of_tile = joined([
+        segment(0x61, &joined([b"\x01", COLUMN_HEADERS.1])),
+        segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])),
+    ]);
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &of_tile, &bodies)])) == COLUMN;
+
+    let split = [
+        tile_part(0, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.0])), &COLUMN_BODIES.0),
+        tile_part(1, &segment(0x61, &joined([b"\x00", COLUMN_HEADERS.1])), &COLUMN_BODIES.1),
+    ] as List<ByteList>;
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, split)) == COLUMN;
+}
+
+test "a JPEG 2000 without its last packets is decoded from the others" {
+    let first = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0]));
+    let few = grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [first]));
+    assert few.len() == 9 && few != COLUMN;
+    // The body of the second packet is cut.
+    let cut = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, b"\x0f"]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [cut])) == few;
+    // Its header is.
+    let begun = tile_part(0, &b"", &joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, b"\xc0"]));
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [begun])) == few;
+}
+
+test "what a tile states goes before what the image does" {
+    // An exponent more for each sub-band has the coefficients one bit-plane up.
+    let doubled = segment(0x5c, &b"\x40\x48\x50\x50\x58");
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    let own = grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &doubled, &data)]));
+    assert own != COLUMN;
+    // "Tile-part QCC > Tile-part QCD > Main QCC > Main QCD".
+    let right = segment(0x5d, &b"\x00\x40\x40\x48\x48\x50");
+    assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &joined([right, doubled]), &data)])) == COLUMN;
+    assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, right]), [tile_part(0, &doubled, &data)])) == own;
+}
+
+fn file_box(kind: ByteList, content: &ByteList) -> ByteList {
+    let mut bytes: ByteList = [];
+    bytes.push_be(8 + content.len());
+    return joined([bytes, kind, *content]);
+}
+
+/// A JP2 file of the codestream of J.10, with `boxes` in its header.
+fn jp2(boxes: List<ByteList>) -> ByteList {
+    return joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"ftyp", &b"jp2 \x00\x00\x00\x00jp2 "),
+        file_box(b"jp2h", &joined(boxes)),
+        file_box(b"jp2c", &column()),
+    ]);
+}
+
+global GRAYSCALE: ByteList = b"\x01\x00\x00\x00\x00\x00\x11";
+global SRGB: ByteList = b"\x01\x00\x00\x00\x00\x00\x10";
+
+test "the colors a JP2 file states" {
+    assert grays_of(&jp2([file_box(b"colr", &GRAYSCALE)])) == COLUMN;
+    // A box of an unknown method is ignored, and so is every one after the first.
+    let boxes = [
+        file_box(b"colr", &b"\x09\x00\x00"),
+        file_box(b"colr", &GRAYSCALE),
+        file_box(b"colr", &SRGB),
+    ] as List<ByteList>;
+    assert grays_of(&jp2(boxes)) == COLUMN;
+    // An ICC profile.
+    assert grays_of(&jp2([file_box(b"colr", &b"\x02\x00\x00")])) == COLUMN;
+    // Three colors of one component.
+    assert is_damaged(&jp2([file_box(b"colr", &SRGB)]));
+    assert is_damaged(&jp2([file_box(b"colr", &b"\x01\x00\x00\x00")]));
+}
+
+test "a JP2 file of a palette" {
+    // 110 entries of red in 8 bits, green in 4 and blue in 12: entry i is i,
+    // i % 16 and i * 16.
+    let mut palette: ByteList = b"\x00\x6e\x03\x07\x03\x0b";
+    for let i of 0..<110 {
+        palette.push(i as u8);
+        palette.push((i % 16) as u8);
+        palette.push_be((i * 16) as u16);
+    }
+    let colors = file_box(b"colr", &SRGB);
+    let mapped = file_box(b"cmap", &b"\x00\x00\x01\x00\x00\x00\x01\x01\x00\x00\x01\x02");
+    let image = rows(&jp2([colors, file_box(b"pclr", &palette), mapped]));
+    // 101: 101, 5 of 15 and 1616 of 4095. 109: 109, 13 of 15 and 1744 of 4095.
+    assert image[0] == "655565";
+    assert image[8] == "6ddd6d";
+
+    // The second channel of the file is its red, and the first its green.
+    let defined = file_box(
+        b"cdef",
+        &b"\x00\x03\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x02\x00\x02\x00\x00\x00\x03",
+    );
+    assert rows(&jp2([colors, file_box(b"pclr", &palette), mapped, defined]))[0] == "556565";
+
+    // One entry fewer than the samples need.
+    let few = joined([b"\x00\x6d", palette.slice(2, palette.len() - 4).to_list() as ByteList]);
+    assert is_damaged(&jp2([colors, file_box(b"pclr", &few), mapped]));
+    assert is_damaged(&jp2([colors, mapped]));
+    // Of no entry, of no column, and of more than 1024 entries.
+    let gray = file_box(b"colr", &GRAYSCALE);
+    for let bad of [b"\x00\x00\x01\x07", b"\x00\x01\x00", joined([b"\x04\x01\x01\x07", ByteList::filled(1025, 0)])] as List<ByteList> {
+        assert is_damaged(&jp2([gray, file_box(b"pclr", &bad)]));
+    }
+}
+
+test "a channel of opacity is not a color" {
+    let gray = file_box(b"colr", &GRAYSCALE);
+    let opaque = file_box(b"cdef", &b"\x00\x01\x00\x00\x00\x01\x00\x00");
+    assert is_damaged(&jp2([gray, opaque]));
+}
+
+test "a JP2 file of sYCC takes time by its pixels" {
+    // Three components of 512 by 512, and a tile of the same without a packet, so
+    // each sample is the middle one.
+    let size = joined([
+        b"\x00\x00\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x00\x02\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"\x00\x03\x07\x01\x01\x07\x01\x01\x07\x01\x01",
+    ]);
+    let file = joined([
+        b"\x00\x00\x00\x0cjP  \r\n\x87\n",
+        file_box(b"jp2h", &file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x12")),
+        file_box(b"jp2c", &codestream(&size, &COLUMN_CODING, [tile_part(0, &b"", &b"")])),
+    ]);
+    let image = decoded(&file);
+    assert image.width == 512 && image.height == 512;
+    assert image.samples.into_iter().all(&|v| v == 128);
+}
+
+test "a box that states a long length, or none" {
+    let header = file_box(b"jp2h", &file_box(b"colr", &GRAYSCALE));
+    let mark = b"\x00\x00\x00\x0cjP  \r\n\x87\n";
+    let to_end = joined([mark, header, b"\x00\x00\x00\x00jp2c", column()]);
+    assert grays_of(&to_end) == COLUMN;
+    let mut long: ByteList = b"\x00\x00\x00\x01jp2c\x00\x00\x00\x00";
+    long.push_be(16 + column().len());
+    assert grays_of(&joined([mark, header, long, column()])) == COLUMN;
+    // What follows the codestream is not read.
+    assert grays_of(&joined([jp2([file_box(b"colr", &GRAYSCALE)]), b"\x00\x00"])) == COLUMN;
+    assert is_damaged(&joined([mark, header, b"\x00\x00\x00\x07jp2c", column()]));
+    assert is_damaged(&joined([mark, header, b"\x7f\x00\x00\x00jp2c", column()]));
+    // The codestream has no header before it.
+    assert is_damaged(&joined([mark, b"\x00\x00\x00\x00jp2c", column()]));
+    assert is_damaged(&joined([mark, header]));
+}
+
+/// The parameters of the size of J.10, but for `value` at `at`.
+fn sized(at: i32, value: ByteList) -> ByteList {
+    let mut size = COLUMN_SIZE;
+    for let [i, byte] of value.into_iter().enumerate() {
+        size[at + i] = byte;
+    }
+    return size;
+}
+
+test "a JPEG 2000 that breaks its format has no image" {
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0, COLUMN_HEADERS.1, COLUMN_BODIES.1]);
+    let parts = [tile_part(0, &b"", &data)] as List<ByteList>;
+    // No pixel, a tile that starts beyond the image, more tiles than an index
+    // tells apart, a component without a step, and no component.
+    let sizes = [
+        sized(2, b"\x00\x00\x00\x00"),
+        sized(26, b"\x00\x00\x00\x01"),
+        joined([
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+            COLUMN_SIZE.slice(18, COLUMN_SIZE.len()).to_list() as ByteList,
+        ]),
+        sized(37, b"\x00"),
+        sized(34, b"\x00\x00"),
+    ] as List<ByteList>;
+    for let [i, size] of sizes.into_iter().enumerate() {
+        assert is_damaged(&codestream(&size, &COLUMN_CODING, parts)), `${i}`;
+    }
+    // More pixels than an image has.
+    let huge = sized(
+        2,
+        b"\x7f\xff\xff\xff\x7f\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x7f\xff\xff\xff\x7f\xff\xff\xff",
+    );
+    assert is_too_large(&codestream(&huge, &COLUMN_CODING, parts));
+    // A precinct for each sample, which take far more memory than the samples.
+    let wide = sized(
+        2,
+        b"\x00\x00\x10\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x10\x00",
+    );
+    let tiny = joined([
+        COLUMN_CODING.slice(0, 9).to_list() as ByteList,
+        segment(0x52, &b"\x01\x00\x00\x01\x00\x01\x04\x04\x00\x01\x00\x11"),
+    ]);
+    assert is_too_large(&codestream(&wide, &tiny, parts));
+    // 65025 tiles of 255 components, whose samples are few.
+    let mut many = sized(
+        2,
+        b"\x00\x00\x00\xff\x00\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01",
+    );
+    many = many.slice(0, 34).to_list() as ByteList;
+    many.extend(&b"\x00\xff");
+    for let _ of 0..<255 {
+        many.extend(&b"\x07\xff\xff");
+    }
+    assert is_too_large(&codestream(&many, &COLUMN_CODING, parts));
+    // Neither quantization nor coding style.
+    assert is_damaged(&codestream(&COLUMN_SIZE, &b"", parts));
+    // No tile, and one that is not of the image.
+    assert is_damaged(&codestream(&COLUMN_SIZE, &COLUMN_CODING, []));
+    let other = joined([b"\xff\x90\x00\x0a\x00\x01", parts[0].slice(6, parts[0].len()).to_list() as ByteList]);
+    assert is_damaged(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [parts[0], other]));
+    // Code-blocks of more than 4096 coefficients.
+    let large = joined([COLUMN_CODING, segment(0x53, &b"\x00\x00\x01\x05\x04\x00\x01")]);
+    assert is_damaged(&codestream(&COLUMN_SIZE, &large, parts));
+    // Cut anywhere before the data ends.
+    let whole = column();
+    for let count of 4..<whole.len() - 2 {
+        assert is_damaged(&(whole.slice(0, count).to_list() as ByteList)), `${count}`;
+    }
+}
+
+// What is not supported
+
+test "a file of a kind that is not supported says which" {
+    let arithmetic = "a lossless, a hierarchical or an arithmetic-coded JPEG";
+    assert unsupported(&jpeg({
+        components: [1],
+        start: 0xC9,
+    })) == arithmetic;
+    assert unsupported(&jpeg({
+        components: [1],
+        before: segment(0xCC, &b"\x00\x10"),
+    })) == arithmetic;
+    assert unsupported(&jpeg({
+        components: [1],
+        before: segment(0xDE, &b"\x08\x00\x08\x00\x08\x01\x01\x11\x00"),
+    })) == arithmetic;
+    assert unsupported(&jpeg({
+        components: [1, 2, 3, 4],
+    })) == "a JPEG of the colors CMYK";
+
+    let animated = webp([
+        [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
+    ]);
+    assert unsupported(&animated) == "an animated WebP";
+
+    let of = |field: [i32, i32]| unsupported(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [field]));
+    assert of([262, 5]) == "a TIFF of the colors CMYK";
+    assert of([259, 4]) == "a TIFF in a compression of facsimiles";
+    assert of([339, 3]) == "a TIFF of samples that are not unsigned integers";
+    assert of([266, 2]) == "a TIFF whose bytes hold their first pixel in their lowest bits";
+
+    assert unsupported(&codestream(&sized(36, b"\x87"), &COLUMN_CODING, [])) == "a JPEG 2000 of signed samples";
+    let wide = codestream(&sized(36, b"\x10"), &COLUMN_CODING, []);
+    assert unsupported(&wide) == "a JPEG 2000 of samples of more than 16 bits";
+    let later = codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, segment(0x76, &b"\x00\x00")]), []);
+    assert unsupported(&later) == "a JPEG 2000 of a later part of the standard";
+    let other = jp2([file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x0c")]);
+    assert unsupported(&other) == "a JPEG 2000 of other colors than gray, sRGB and sYCC";
+}
+
+test "an error says why a file gives no image" {
+    let of = |file: ByteList| `${decode::<u8>(&file).unwrap_err()}`;
+    assert of(b"GIF89a") == "the file is of no known image format";
+    assert of(b"BM") == "the image file is damaged";
+    let animated = webp([
+        [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
+    ]);
+    assert of(animated) == "the image is an animated WebP, which is not supported";
+}
+
+// Opacity
+
+/// The rows of the image of `file`, which is to be of `color`.
+fn all_rows(file: &ByteList, color: Color) -> List<String> {
+    let image = decode::<u8>(file).unwrap();
+    assert image.color == color;
+    return lines_of(&image);
+}
+
+test "the alpha of a PNG" {
+    let gray = png({
+        size: [2, 1],
+        depth: 8,
+        color: 4,
+    }, &b"\x00\x01\x02\x03\x04");
+    assert all_rows(&gray, Color::GrayAlpha) == ["01020304"] as List<String>;
+    let colored = png({
+        size: [1, 1],
+        depth: 16,
+        color: 6,
+    }, &b"\x00\x01\x00\x02\x00\x03\x00\x04\x00");
+    assert all_rows(&colored, Color::Rgba) == ["01020304"] as List<String>;
+}
+
+test "the transparency of a PNG without an alpha channel" {
+    // Places 1, 2 and 0, of which the last states no alpha.
+    let form = PngForm {
+        size: [3, 1],
+        depth: 2,
+        color: 3,
+        palette: b"\x01\x02\x03\x04\x05\x06\x07\x08\x09",
+        transparency: Some(b"\x80\x00"),
+    };
+    assert all_rows(&png(form, &b"\x00\x60"), Color::Rgba) == ["04050600070809ff01020380"] as List<String>;
+    assert is_damaged(&png({ ..form, transparency: Some(b"\x01\x02\x03\x04") }, &b"\x00\x60"));
+
+    // The bits above the depth do not count.
+    let gray = PngForm {
+        size: [2, 1],
+        depth: 4,
+        color: 0,
+        transparency: Some(b"\xff\xf1"),
+    };
+    assert all_rows(&png(gray, &b"\x00\x12"), Color::GrayAlpha) == ["110022ff"] as List<String>;
+    assert is_damaged(&png({ ..gray, transparency: Some(b"\x01") }, &b"\x00\x12"));
+
+    // The first pixel is the key in its high bytes alone.
+    let deep = PngForm {
+        size: [2, 1],
+        depth: 16,
+        color: 2,
+        transparency: Some(b"\x01\x00\x02\x00\x03\x00"),
+    };
+    let line: ByteList = b"\x00\x01\x00\x02\x00\x03\x01\x01\x00\x02\x00\x03\x00";
+    assert all_rows(&png(deep, &line), Color::Rgba) == ["010203ff01020300"] as List<String>;
+
+    let both = PngForm {
+        size: [1, 1],
+        depth: 8,
+        color: 4,
+        transparency: Some(b"\x00\x01"),
+    };
+    assert is_damaged(&png(both, &b"\x00\x01\x02"));
+}
+
+test "the opacity of a lossy WebP" {
+    let opaque = decoded(&hex(&WAVES_LOSSY));
+    let [width, height] = [opaque.width, opaque.height];
+    let alphas = |head: u8, stored: &ByteList| {
+        let image = decode::<u8>(&webp([
+            [
+                b"ALPH",
+                joined([
+                    [head],
+                    *stored,
+                ]),
+            ],
+            [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        ])).unwrap();
+        assert image.color == Color::Rgba;
+        for let i of 0..<width * height {
+            assert image.samples.slice(i * 4, i * 4 + 3) == opaque.samples.slice(i * 3, i * 3 + 3);
+        }
+        return (0..<width * height).into_iter().map(|i| image.samples[i * 4 + 3] as i32).collect::<List<i32>>();
+    };
+    let stored = (0..<width * height).into_iter().map(|i| (i * i % 251) as u8).collect::<ByteList>();
+    let held = |x: i32, y: i32| stored[y * width + x] as i32;
+    assert alphas(0, &stored) == stored.into_iter().map(|v| v as i32).collect::<List<i32>>();
+    for let filter of 1..=3 {
+        let alpha = alphas((filter << 2) as u8, &stored);
+        let at = |x: i32, y: i32| alpha[y * width + x];
+        for let y of 0..<height {
+            for let x of 0..<width {
+                let predictor = if x == 0 && y == 0 {
+                    0;
+                } else if y == 0 || x > 0 && filter == 1 {
+                    at(x - 1, y);
+                } else if x == 0 || filter == 2 {
+                    at(x, y - 1);
+                } else {
+                    i32::clamp(at(x - 1, y) + at(x, y - 1) - at(x - 1, y - 1), 0, 255);
+                };
+                assert at(x, y) == (predictor + held(x, y)) % 256, `${filter}: ${x}, ${y}`;
+            }
+        }
+    }
+
+    // A lossless stream of the same size, without the 5 bytes that state it: its
+    // green is the opacity.
+    let lossless = only_chunk(&WAVES_LOSSLESS);
+    let green = decoded(&hex(&WAVES_LOSSLESS));
+    assert green.width == width && green.height == height;
+    let stream = lossless.slice(5, lossless.len()).to_list() as ByteList;
+    let expected = (0..<width * height).into_iter().map(|i| green.samples[i * 3 + 1] as i32).collect::<List<i32>>();
+    assert alphas(1, &stream) == expected;
+
+    for let broken of [b"", b"\x00", b"\x02\x01", b"\x01"] as List<ByteList> {
+        assert is_damaged(&webp([
+            [b"ALPH", broken],
+            [b"VP8 ", only_chunk(&WAVES_LOSSY)],
+        ]));
+    }
+}
+
+test "the opacity of a TIFF" {
+    // Gray and an extra sample, which is no opacity, or one that the gray is
+    // multiplied by or not.
+    let of = |kind: i32| tiff(2, 1, &b"\x40\x80\x07\x00", [
+        [277, 2],
+        [338, kind],
+    ]);
+    assert all_rows(&of(0), Color::Gray) == ["4007"] as List<String>;
+    assert all_rows(&of(1), Color::GrayAlpha) == ["80800000"] as List<String>;
+    assert all_rows(&of(2), Color::GrayAlpha) == ["40800700"] as List<String>;
+}
+
+test "the opacity of a bitmap" {
+    let mut masks: ByteList = [];
+    for let mask of [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000] as List<u32> {
+        masks.push_le(mask);
+    }
+    let whole = bmp([1, 1], 32, 3, &joined([masks, ByteList::filled(52, 0)]), &b"\x03\x02\x01\x04");
+    // A header without the mask leaves the byte out.
+    assert all_rows(&whole, Color::Rgb) == ["010203"] as List<String>;
+    let mut later = whole;
+    later[14] = 108;
+    assert all_rows(&later, Color::Rgba) == ["01020304"] as List<String>;
+}
+
+test "the opacity of a JP2 file" {
+    // The one component as the gray, and as the opacity of the whole image.
+    let gray = file_box(b"colr", &GRAYSCALE);
+    let mapped = file_box(b"cmap", &b"\x00\x00\x00\x00\x00\x00\x00\x00");
+    let of = |kind: u8| jp2([
+        gray,
+        mapped,
+        file_box(b"cdef", &joined([
+            b"\x00\x02\x00\x00\x00\x00\x00\x01\x00\x01\x00",
+            [kind],
+            b"\x00\x00",
+        ])),
+    ]);
+    let straight = decode::<u8>(&of(1)).unwrap();
+    assert straight.color == Color::GrayAlpha;
+    assert straight.samples.slice(0, 4).to_list() == [101, 101, 103, 103] as List<u8>;
+    // A color that its opacity divides out of is full.
+    let multiplied = decode::<u8>(&of(2)).unwrap();
+    assert multiplied.samples.slice(0, 4).to_list() == [255, 101, 255, 103] as List<u8>;
+}
+
+// Samples of 16 bits
+
+test "the samples of a file in 16 bits" {
+    let of = |file: ByteList| decode::<u16>(&file).unwrap().samples;
+    let expected: List<u16> = [0x0080, 0x1234, 0xFFFF];
+    assert of(b"P5 3 1 65535\n\x00\x80\x12\x34\xff\xff") == expected;
+    assert of(png({
+        size: [3, 1],
+        depth: 16,
+        color: 0,
+    }, &b"\x00\x00\x80\x12\x34\xff\xff")) == expected;
+    assert of(tiff(3, 1, &b"\x80\x00\x34\x12\xff\xff", [
+        [258, 16],
+    ])) == expected;
+    // One of 8 bits is widened to its whole range, and one of 10 is too.
+    assert of(b"P5 2 1 255\n\x01\xff") == [0x0101, 0xFFFF] as List<u16>;
+    assert of(b"P5 2 1 1023\n\x02\x00\x03\xff") == [32800, 0xFFFF] as List<u16>;
+    let narrow = decode::<u8>(&hex(&CHECKERBOARD_JPEG)).unwrap();
+    assert of(hex(&CHECKERBOARD_JPEG)) == narrow.convert::<u16>().samples;
+}

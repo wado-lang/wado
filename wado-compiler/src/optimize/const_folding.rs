@@ -32,7 +32,7 @@ use crate::niri::{
 };
 use crate::optimize::alias::alias_classes;
 use crate::optimize::arena_query::{
-    MutRefAliases, RootMutation, for_each_mutation_under, projected_const_field,
+    MutRefAliases, RootMutation, for_each_mutation_under, projected_const_field, seq_literal_field,
 };
 use crate::optimize::value_copy::mutation::{MutationOracle, build_param_mut};
 use crate::parallel::Executor;
@@ -340,13 +340,9 @@ fn build_global_env(
     env
 }
 
-/// The integer value of an operand — a promoted `ValueKind::Int` in the pool.
-fn operand_int(body: &Body, op: Operand) -> Option<u64> {
-    body.operand_const_int(op)
-}
-
-fn const_seq_len_operand(body: &Body, op: Operand) -> Option<i32> {
-    op.as_expr().and_then(|e| const_seq_len(body, e))
+fn const_seq_len_operand(body: &Body, type_table: &TypeTable, op: Operand) -> Option<i32> {
+    op.as_expr()
+        .and_then(|e| const_seq_len(body, type_table, e))
 }
 
 fn tail_local(body: &Body, op: Operand) -> Option<u32> {
@@ -364,7 +360,7 @@ fn tail_local(body: &Body, op: Operand) -> Option<u32> {
 /// in the arena. Used by [`SeqLenCollector`] to read the value of an
 /// inline `GlobalVarSet(X, <const>)` directly from the function's arena
 /// body.
-fn const_seq_len(body: &Body, e: ExprId) -> Option<i32> {
+fn const_seq_len(body: &Body, type_table: &TypeTable, e: ExprId) -> Option<i32> {
     match &body.exprs[e].kind {
         ExprKind::ArrayLiteral { elements } => i32::try_from(elements.len()).ok(),
         ExprKind::LabeledBlock { block: b, .. } => {
@@ -380,7 +376,7 @@ fn const_seq_len(body: &Body, e: ExprId) -> Option<i32> {
             // naming an outer block — leaves the length unknown rather than
             // reading the tail as if it always ran.
             let tail = body.block_yield(e)?;
-            if let Some(len) = const_seq_len_operand(body, tail) {
+            if let Some(len) = const_seq_len_operand(body, type_table, tail) {
                 return Some(len);
             }
             let index = tail_local(body, tail)?;
@@ -395,18 +391,14 @@ fn const_seq_len(body: &Body, e: ExprId) -> Option<i32> {
             let StmtKind::Let { value, .. } = &body.stmts[*nearest].kind else {
                 unreachable!("`nearest` matched a `let` of `index` above")
             };
-            const_seq_len_operand(body, (*value)?)
+            const_seq_len_operand(body, type_table, (*value)?)
         }
-        ExprKind::StructLiteral { fields, .. } => fields.iter().find_map(|f| {
-            if f.name == SeqField::Len.field_name()
-                && let Some(value) = operand_int(body, f.value)
-            {
-                return i32::try_from(value).ok();
-            }
-            None
-        }),
+        ExprKind::StructLiteral { .. } => {
+            let len = seq_literal_field(body, type_table, e, SeqField::Len)?;
+            i32::try_from(body.operand_const_int(len)?).ok()
+        }
         ExprKind::Unary { expr: inner, .. } | ExprKind::Cast { expr: inner, .. } => {
-            const_seq_len_operand(body, *inner)
+            const_seq_len_operand(body, type_table, *inner)
         }
         _ => None,
     }
@@ -456,7 +448,7 @@ fn build_global_view(
         if !global.wado_mutable
             && let Some(declared) = global.init.declared()
             && let Some(init_e) = declared.expr().as_expr()
-            && let Some(n) = const_seq_len(declared.body(), init_e)
+            && let Some(n) = const_seq_len(declared.body(), type_table, init_e)
         {
             record_seq_len(
                 &mut view.fields,
@@ -511,7 +503,7 @@ fn build_global_view(
 
 fn record_seq_len(env: &mut GlobalFieldEnv, key: GlobalKey, n: i32) {
     env.entry(key).or_default().insert(
-        SeqField::Len.field_name().to_string(),
+        SeqField::Len.index(),
         Value::Int {
             value: i64::from(n) as u64,
             prim: PrimitiveType::I32,
@@ -644,7 +636,7 @@ impl GlobalStoreCollector<'_> {
     }
 
     fn record_store(&mut self, body: &Body, key: GlobalKey, value: Operand) {
-        if let Some(n) = const_seq_len_operand(body, value) {
+        if let Some(n) = const_seq_len_operand(body, self.type_table, value) {
             record_seq_len(&mut self.found.fields, key.clone(), n);
         }
         let mut interpreter = Interpreter::new(self.type_table);

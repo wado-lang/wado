@@ -56,9 +56,9 @@ type "functype//./opt_passed_arg_facts.wado/probe" = fn(ref "./opt_passed_arg_fa
 
 type "functype//./opt_passed_arg_facts.wado/widen" = fn(ref "./opt_passed_arg_facts.wado//Table", i32) -> i32;  // TypeId(15)
 
-type "functype//./opt_passed_arg_facts.wado/$field_ref$./opt_passed_arg_facts.wado/Table$core:prelude/list.wado/List<i32>" = fn(ref "./opt_passed_arg_facts.wado//Table", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(16)
+type "functype//./opt_passed_arg_facts.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//./opt_passed_arg_facts.wado/$cm_export__run" = fn();  // TypeId(17)
+type "functype//./opt_passed_arg_facts.wado/$field_ref$./opt_passed_arg_facts.wado/Table$core:prelude/list.wado/List<i32>" = fn(ref "./opt_passed_arg_facts.wado//Table", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(17)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(18)
 
@@ -186,14 +186,6 @@ fn "./opt_passed_arg_facts.wado/widen"(t, h) {
     return builtin::array_get_value<i32>($load_12.repr, h);
 }
 
-fn "./opt_passed_arg_facts.wado/$field_ref$./opt_passed_arg_facts.wado/Table$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
-        v.slots;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_passed_arg_facts.wado/$cm_export__run"() {
     let x: i32;
     let $v_2: i32;
@@ -244,6 +236,14 @@ widen(&c, x & 7): "), used: 19 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./opt_passed_arg_facts.wado/$field_ref$./opt_passed_arg_facts.wado/Table$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
+        v.slots;
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {

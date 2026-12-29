@@ -82,13 +82,13 @@ type "functype//wasi/$wasi:http/types@0.3.0#[method]fields.copy-all" = fn(i32, i
 
 type "functype//./affine_if_let_else_keeps_scrutinee.wado/count" = fn(ref null "./affine_if_let_else_keeps_scrutinee.wado//Slot") -> i32;  // TypeId(21)
 
-type "functype//./affine_if_let_else_keeps_scrutinee.wado/$case_ref$./affine_if_let_else_keeps_scrutinee.wado/Slot$wasi:http/types.wado/Fields" = fn(ref null "core:prelude//$Cell<./affine_if_let_else_keeps_scrutinee.wado/Slot>", i32) -> ref null "core:prelude//$Resource";  // TypeId(22)
+type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.copy-all" = fn(ref null "core:prelude//$Resource") -> ref "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>";  // TypeId(22)
 
-type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.copy-all" = fn(ref null "core:prelude//$Resource") -> ref "core:prelude/list.wado//List<[core:prelude/string.wado/String,core:prelude/list.wado/List<u8>]>";  // TypeId(23)
+type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields" = fn() -> ref null "core:prelude//$Resource";  // TypeId(23)
 
-type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields" = fn() -> ref null "core:prelude//$Resource";  // TypeId(24)
+type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_export__$test_0" = fn();  // TypeId(24)
 
-type "functype//./affine_if_let_else_keeps_scrutinee.wado/$cm_export__$test_0" = fn();  // TypeId(25)
+type "functype//./affine_if_let_else_keeps_scrutinee.wado/$case_ref$./affine_if_let_else_keeps_scrutinee.wado/Slot$wasi:http/types.wado/Fields" = fn(ref null "core:prelude//$Cell<./affine_if_let_else_keeps_scrutinee.wado/Slot>", i32) -> ref null "core:prelude//$Resource";  // TypeId(25)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(26)
 
@@ -252,18 +252,6 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/count"(s) with Fields {
     unreachable;
 }
 
-fn "./affine_if_let_else_keeps_scrutinee.wado/$case_ref$./affine_if_let_else_keeps_scrutinee.wado/Slot$wasi:http/types.wado/Fields"(v, index) {
-    let $load_2: ref null "./affine_if_let_else_keeps_scrutinee.wado//Slot";
-    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref null "core:prelude//$Resource" {
-        ref.as_non_null(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"($load_2).payload_0);
-    } else {
-        unreachable;
-    });
-}
-
 fn "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.copy-all"(self) with Fields {
     let $elem_addr: i32;
     let $sroa_$result_used_39: i32;
@@ -287,9 +275,9 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0
     $sroa_$result_repr_38 = builtin::array_new<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">(local.tee $count_3(builtin::load_i32($outptr + 4)));
     $sroa_$result_used_39 = 0;
     $i = 0;
-    b10: block {
-        l11: loop {
-            break_if b10 $i >= $count_3;
+    b8: block {
+        l9: loop {
+            break_if b8 $i >= $count_3;
             $str_ptr = builtin::load_i32(local.tee $elem_addr($base_2 + ($i * 16)));
             "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_19(builtin::array_new<u8>(local.tee $str_len(builtin::load_i32($elem_addr + 4)))), $str_ptr, $str_len);
             $lifted_string = struct.new "core:prelude/string.wado//String" { repr: arr_19, used: $str_len };
@@ -311,7 +299,7 @@ fn "./affine_if_let_else_keeps_scrutinee.wado/$cm_binding__wasi:http/types@0.3.0
             builtin::array_set<ref "tuple//[core:prelude/string.wado/String, core:prelude/list.wado/List<u8>]">($sroa_$result_repr_38, $sroa_$result_used_39, value_30);
             $sroa_$result_used_39 = $sroa_$result_used_39 + 1;
             $i = $i + 1;
-            continue l11;
+            continue l9;
         };
     };
     if $count_3 > 0 {
@@ -384,6 +372,18 @@ count(Slot::Held(Fields::new())): "), used: 35 }), "core:rt/core:rt/inspect_slot
         unreachable;
     }
     "wasi/task-return"(0);
+}
+
+fn "./affine_if_let_else_keeps_scrutinee.wado/$case_ref$./affine_if_let_else_keeps_scrutinee.wado/Slot$wasi:http/types.wado/Fields"(v, index) {
+    let $load_2: ref null "./affine_if_let_else_keeps_scrutinee.wado//Slot";
+    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref null "core:prelude//$Resource" {
+        ref.as_non_null(ref.cast "./affine_if_let_else_keeps_scrutinee.wado//Slot::Held"($load_2).payload_0);
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -773,7 +773,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

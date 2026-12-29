@@ -332,7 +332,7 @@ impl Regex {
             return null;
         }
         if let At(end) = end && let At(from) = self.start_by_dfa(&mut cache.oracle, start, starts, end) {
-            if !groups || self.compiled.value.program.captures == 2 {
+            if !groups || self.compiled.value.program.slots == 2 {
                 return Some([from, end]);
             }
             return Some(read_groups(&self.compiled.value.program, cache, from, end));

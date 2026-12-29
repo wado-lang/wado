@@ -97,19 +97,19 @@ type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // Ty
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(32)
 
-type "functype//core:serde/$field_ref$core:serde/SerializeError$core:prelude/string.wado/String" = fn(ref "core:serde//SerializeError", i32) -> ref "core:prelude/string.wado//String";  // TypeId(33)
+type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(33)
 
-type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(34)
+type "functype//core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>" = fn(ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>") -> ref "core:prelude/string.wado//String";  // TypeId(34)
 
-type "functype//core:rt/core:rt/inspect_slot_value<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>" = fn(ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>") -> ref "core:prelude/string.wado//String";  // TypeId(35)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:serde/SerializeError>" = fn(ref "core:serde//SerializeError", ref "core:prelude/format.wado//Formatter");  // TypeId(35)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:serde/SerializeError>" = fn(ref "core:serde//SerializeError", ref "core:prelude/format.wado//Formatter");  // TypeId(36)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/format.wado//Formatter");  // TypeId(36)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/format.wado//Formatter");  // TypeId(37)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<core:serde/SerializeError,[core:serde/SerializeErrorKind,core:prelude/string.wado/String]>" = fn(ref "core:serde//SerializeError", ref "core:prelude/format.wado//Formatter");  // TypeId(37)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct_alternate<core:serde/SerializeError,[core:serde/SerializeErrorKind,core:prelude/string.wado/String]>" = fn(ref "core:serde//SerializeError", ref "core:prelude/format.wado//Formatter");  // TypeId(38)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(38)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(39)
+type "functype//core:serde/$field_ref$core:serde/SerializeError$core:prelude/string.wado/String" = fn(ref "core:serde//SerializeError", i32) -> ref "core:prelude/string.wado//String";  // TypeId(39)
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(40)
 
@@ -123,9 +123,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(45)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(46)
+type "functype//core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:SerializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/SerializeErrorKind>";  // TypeId(46)
 
-type "functype//core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKind$sroa[v.kind]" = fn("core:serde//enum:SerializeErrorKind", i32) -> ref "core:prelude//$Cell<core:serde/SerializeErrorKind>";  // TypeId(47)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(47)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref "core:prelude/format.wado//Formatter", bool);  // TypeId(48)
 
@@ -501,14 +501,6 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "core:serde/$field_ref$core:serde/SerializeError$core:prelude/string.wado/String"(v, index) {
-    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
-        v.message;
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:rt/core:rt/inspect_slot_value<i32>"(value) {
     let f_1: ref "core:prelude/format.wado//Formatter";
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(value, local.tee f_1(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
@@ -592,17 +584,17 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     i = 0;
     $licm_buf_61 = f.buf;
     $licm_arith_62 = self_16 >= 0;
-    b55: block {
-        l56: loop {
-            break_if b55 i >= self_19;
+    b54: block {
+        l55: loop {
+            break_if b54 i >= self_19;
             if (local.tee self_20(if @unlikely(i >= local.tee self_20(text.used)) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, self_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:453"), used: 28 });
+                "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::$contract$byte_at$contract_report0"(i, self_20, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:462"), used: 28 });
                 unreachable;
             }; "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"(text.repr, text.used, i)) & 192) != 128 {
                 if select i32($licm_arith_62, count >= self_16, 0) {
                     truncated = 1;
-                    break b55;
+                    break b54;
                 }
                 count = count + 1;
             }
@@ -632,13 +624,21 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                 "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled$dae[n]"($licm_buf_61, self_20);
             }
             i = i + 1;
-            continue l56;
+            continue l55;
         };
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 34);
     if truncated {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 });
     }
+}
+
+fn "core:serde/$field_ref$core:serde/SerializeError$core:prelude/string.wado/String"(v, index) {
+    return (if @likely(index == 1) -> ref "core:prelude/string.wado//String" {
+        v.message;
+    } else {
+        unreachable;
+    });
 }
 
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:prelude/string.wado/String"(v, index) {
@@ -692,17 +692,17 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeError"), used: 14 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
-}
-
 fn "core:serde/$field_ref$core:serde/SerializeError$core:serde/SerializeErrorKind$sroa[v.kind]"(v, index) {
     return (if @likely(index == 0) -> ref "core:prelude//$Cell<core:serde/SerializeErrorKind>" {
         struct.new "core:prelude//$Cell<core:serde/SerializeErrorKind>" { value: v };
     } else {
         unreachable;
     });
+}
+
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<core:serde/SerializeError>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("SerializeError"), used: 14 });
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
@@ -717,7 +717,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(sel
         self_2.used = is_negative;
         if @unlikely(((0 <= start_8) & (start_8 < is_negative)) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_8, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_8, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
             unreachable;
         }
         builtin::array_set<u8>(self_2.repr, start_8, 45);
@@ -730,7 +730,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(sel
         self_2.used = is_negative;
         if @unlikely(((0 <= start_8) & (start_8 < is_negative)) == 0) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_8, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+            "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_8, is_negative, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
             unreachable;
         }
         builtin::array_set<u8>(self_2.repr, start_8, 43);
@@ -759,7 +759,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -830,7 +830,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
     self.used = new_used;
     if @unlikely(((0 <= start_6) & (start_6 < new_used)) == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_6, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_6, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, start_6, byte);
@@ -839,7 +839,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1997"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1999"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);
@@ -1059,7 +1059,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                     if @unlikely(((0 <= start_13) & (start_13 < new_used)) == 0) {
                         cold_path;
                         self.used = $hfs_used_41;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
                         unreachable;
                     }
                     builtin::array_set<u8>($licm_repr_38, start_13, c);

@@ -1,7 +1,9 @@
 # `-diff` keeps a regenerated file out of `git diff`, `git show` and `git log -p`,
 # so a generator change does not bury the sources that caused it. `git diff
 # --text` prints one when you do want to read it.
-wado-compiler/tests/generated/** linguist-generated=true -diff
+# The comment on `mise.toml`'s `setup-git` task says why some of these merge as
+# `regenerated`.
+wado-compiler/tests/generated/** linguist-generated=true -diff merge=regenerated
 wado-compiler/tests/fixtures/affine_matrix_*.wado linguist-generated=true -diff
 wado-compiler/lib/core/*.wat linguist-generated=true -diff
 wado-compiler/lib/wasi/** linguist-generated=true -diff
@@ -27,12 +29,10 @@ package-re/tests/generated/** linguist-generated=true -diff
 package-re/benchmark/input.txt linguist-generated=true -diff
 package-jade/tests/generated/** linguist-generated=true -diff
 *.kiln.json linguist-generated=true -diff
-docs/stdlib-*.md linguist-generated=true -diff
+docs/stdlib-*.md linguist-generated=true -diff merge=regenerated
 tools/rust-inline-paths.json linguist-generated=true -diff
 tools/stdlib-coverage.json linguist-generated=true -diff
 rules/*.differences.txt linguist-generated=true -diff
-# The comment on `mise.toml`'s `setup-git` task says why these merge as
-# `regenerated`.
 benchmark/fuel.json linguist-generated=true -diff merge=regenerated
 **/pgo/*.pgo linguist-generated=true -diff merge=regenerated
 package-wadopoet/src/vocabulary.wado linguist-generated=true -diff
@@ -41,6 +41,7 @@ wado-vscode/language-configuration.json linguist-generated=true -diff
 package-web/src/dom.wado linguist-generated=true -diff
 package-web/glue/dom.js linguist-generated=true -diff
 package-web/idl/*.webidl.json linguist-generated=true -diff
+package-imager/tests/images/*.hex linguist-generated=true -diff
 package-loam/src/onnx_op.wado linguist-generated=true -diff
 package-loam/src/schema_forms.wado linguist-generated=true -diff
 package-loam/assets/codebooks/* linguist-generated=true -diff

@@ -4,7 +4,7 @@
 //! across a call, and one result is a plain Wasm return.
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{FuncId, NirFunction, ReturnAbi, StructDecls, aggregate_field_info};
+use crate::nir::{AggregateField, FuncId, NirFunction, ReturnAbi, StructDecls, aggregate_fields};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::optimize::arena_query::every_return;
@@ -19,13 +19,9 @@ use crate::type_table::TypeTable;
 /// an arity bound the layout that produced it does not share.
 const MAX_RESULTS: usize = 8;
 
-/// Per-candidate body-only info: the per-field NIR types and field names.
-#[derive(Clone, Debug)]
-struct CandidateInfo {
-    result_types: Vec<TypeId>,
-    field_names: Vec<String>,
-    field_name_set: IndexSet<String>,
-}
+/// The functions whose own bodies permit the ABI, by index in the function
+/// store, each with every field of the aggregate it returns.
+type Candidates = IndexMap<usize, Vec<AggregateField>>;
 
 /// A direct call in tail position: its callee, the call's own type, and the
 /// node. Looks through the block tail `let_block_flatten` leaves when it hoists
@@ -72,15 +68,14 @@ pub(crate) struct SplitExits {
     pub(crate) calls: Vec<(FuncId, ExprId)>,
 }
 
-/// [`SplitExits`] of `op`, where `results` answers each callee's result
-/// fields, `None` for one that does not return multi-value; every exit must
-/// answer the same. The candidate walk and
-/// `wir_build::translate::try_emit_multi_value_let` share this, so neither
-/// side can split what the other refuses.
-pub(crate) fn split_exits<T: PartialEq>(
+/// [`SplitExits`] of `op`, where `returns_multi_value` answers for each callee.
+/// The exits yield the block's one type, so all return the same fields. The
+/// candidate walk and `wir_build::translate::try_emit_multi_value_let` share
+/// this, so neither side can split what the other refuses.
+pub(crate) fn split_exits(
     body: &Body,
     op: Operand,
-    results: impl Fn(FuncId) -> Option<T>,
+    returns_multi_value: impl Fn(FuncId) -> bool,
 ) -> Option<SplitExits> {
     let e = op.as_expr()?;
     let ExprKind::LabeledBlock { label, block, .. } = &body.exprs[e].kind else {
@@ -103,12 +98,7 @@ pub(crate) fn split_exits<T: PartialEq>(
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let (&(first, _), rest) = calls.split_first()?;
-    let shared = results(first)?;
-    if !rest
-        .iter()
-        .all(|&(f, _)| results(f).is_some_and(|r| r == shared))
-    {
+    if calls.is_empty() || !calls.iter().all(|&(f, _)| returns_multi_value(f)) {
         return None;
     }
     Some(SplitExits {
@@ -193,12 +183,9 @@ pub fn classify_multi_value_returns(project: &mut NirPackage, exec: &Executor) -
 
     drop(type_table);
     let mut changed = false;
-    for (idx, info) in candidates {
+    for (idx, fields) in candidates {
         let mut func = project.functions[idx].borrow_mut();
-        func.return_abi = ReturnAbi::MultiValue {
-            result_types: info.result_types,
-            field_names: info.field_names,
-        };
+        func.return_abi = ReturnAbi::MultiValue { fields };
         changed = true;
     }
     changed
@@ -210,11 +197,11 @@ fn collect_candidates(
     structs: &StructDecls<'_>,
     tail_ok: &IndexMap<FuncId, TypeId>,
     exec: &Executor,
-) -> IndexMap<usize, CandidateInfo> {
+) -> Candidates {
     let functions = &project.functions;
     exec.filter_map_indices(functions.len(), |idx| {
-        candidate_info(&functions[idx].borrow(), type_table, structs, tail_ok)
-            .map(|info| (idx, info))
+        candidate_fields(&functions[idx].borrow(), type_table, structs, tail_ok)
+            .map(|fields| (idx, fields))
     })
     .into_iter()
     .collect()
@@ -227,7 +214,7 @@ fn collect_candidates(
 /// would push N results through a one-ref signature. The two agree at fixpoint.
 fn refute_candidates(
     project: &NirPackage,
-    candidates: &IndexMap<usize, CandidateInfo>,
+    candidates: &Candidates,
     tail_ok: &IndexMap<FuncId, TypeId>,
     exec: &Executor,
 ) -> IndexSet<usize> {
@@ -249,7 +236,6 @@ fn refute_candidates(
                 body,
                 body.root(),
                 &candidate_ids,
-                candidates,
                 passes_through,
                 is_candidate,
                 &mut invalid,
@@ -265,7 +251,6 @@ fn refute_candidates(
             body,
             body.root(),
             &candidate_ids,
-            candidates,
             None,
             false,
             &mut invalid,
@@ -276,12 +261,12 @@ fn refute_candidates(
 }
 
 /// Body-only candidate check.
-fn candidate_info(
+fn candidate_fields(
     func: &NirFunction,
     type_table: &TypeTable,
     structs: &StructDecls<'_>,
     tail_ok: &IndexMap<FuncId, TypeId>,
-) -> Option<CandidateInfo> {
+) -> Option<Vec<AggregateField>> {
     if !func.only_reached_by_direct_call() {
         return None;
     }
@@ -289,19 +274,16 @@ fn candidate_info(
     let body = func.body.as_ref()?;
     let return_type = func.return_type;
 
-    let (result_types, field_names, is_struct_shape) =
-        aggregate_field_info(return_type, type_table, structs)?;
-    if !(1..=MAX_RESULTS).contains(&result_types.len()) {
+    let (fields, is_struct_shape) = aggregate_fields(return_type, type_table, structs)?;
+    if !(1..=MAX_RESULTS).contains(&fields.len()) {
         return None;
     }
-    for &t in &result_types {
-        if !is_eligible_field_type(t, type_table) {
-            return None;
-        }
+    if !(fields.iter()).all(|f| is_eligible_field_type(f.type_id, type_table)) {
+        return None;
     }
 
     let expected = ExpectedShape {
-        arity: result_types.len(),
+        arity: fields.len(),
         struct_type: if is_struct_shape {
             Some(return_type)
         } else {
@@ -319,12 +301,7 @@ fn candidate_info(
         return None;
     }
 
-    let field_name_set: IndexSet<String> = field_names.iter().cloned().collect();
-    Some(CandidateInfo {
-        result_types,
-        field_names,
-        field_name_set,
-    })
+    Some(fields)
 }
 
 pub(super) fn is_eligible_field_type(type_id: TypeId, type_table: &TypeTable) -> bool {
@@ -497,7 +474,6 @@ fn validate_uses_in_block(
     body: &Body,
     block: BlockId,
     candidate_ids: &IndexMap<FuncId, usize>,
-    candidates: &IndexMap<usize, CandidateInfo>,
     passes_through: Option<TypeId>,
     is_candidate: bool,
     invalid: &mut IndexSet<usize>,
@@ -507,7 +483,6 @@ fn validate_uses_in_block(
     let settled = settled_locals(body);
     let cx = UseCx {
         candidate_ids,
-        candidates,
         passes_through,
         is_candidate,
         settled: &settled,
@@ -529,7 +504,6 @@ type Tracked = IndexMap<u32, Vec<usize>>;
 #[derive(Clone, Copy)]
 struct UseCx<'a> {
     candidate_ids: &'a IndexMap<FuncId, usize>,
-    candidates: &'a IndexMap<usize, CandidateInfo>,
     /// This body's return type when it is itself a candidate — the one case in
     /// which a bare `Call` needs no `let` to bind it, because the results go
     /// straight out as our own.
@@ -592,12 +566,7 @@ fn validate_stmt(
             let exits = cx
                 .settled
                 .contains(&local_index)
-                .then(|| {
-                    split_exits(body, value, |f| {
-                        let idx = cx.candidate_ids.get(&f)?;
-                        Some(&cx.candidates[idx].field_names)
-                    })
-                })
+                .then(|| split_exits(body, value, |f| cx.candidate_ids.contains_key(&f)))
                 .flatten();
             walk_expr_for_uses_operand(body, value, cx, invalid, tracked);
             if let Some(exits) = exits {
@@ -811,18 +780,12 @@ fn walk_expr_for_uses(
     tracked: &Tracked,
 ) {
     match &body.exprs[expr].kind {
-        ExprKind::FieldAccess {
-            expr: source,
-            field_name,
-            ..
-        } => {
+        ExprKind::FieldAccess { expr: source, .. } => {
             let source = *source;
             // A promoted `Operand::Value` source falls through to the operand walk.
             if let Some(source_e) = source.as_expr()
                 && let ExprKind::Local { index, .. } = &body.exprs[source_e].kind
-                && let Some(&candidate_idx) = tracked.get(index).and_then(|held| held.first())
-                && let Some(info) = cx.candidates.get(&candidate_idx)
-                && info.field_name_set.contains(field_name)
+                && tracked.contains_key(index)
             {
                 return;
             }

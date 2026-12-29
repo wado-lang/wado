@@ -326,29 +326,32 @@ fn define_wado_type(
 }
 
 /// The WIR fields of struct `id` holding `fields`, less the `()` ones, which
-/// have no Wasm representation. Leaving one out records the NIR field names,
-/// since a NIR field index then counts it.
+/// have no Wasm representation. Leaving one out records where each NIR field
+/// is, since a NIR field index counts it.
 fn slot_fields(
     ctx: &mut WirContext<'_>,
     type_table: &TypeTable,
     id: &WirTypeId,
     fields: impl Iterator<Item = (String, TypeId)>,
 ) -> Vec<WirField> {
-    let mut names = Vec::new();
+    let mut places = Vec::new();
     let mut wir_fields = Vec::new();
     for (name, type_id) in fields {
         let ty = ctx.type_id_to_wir_type(type_table, type_id);
-        if !matches!(ty, WirType::Unit) {
-            wir_fields.push(WirField {
-                name: name.clone(),
-                ty: ctx.slot_type(type_table, type_id, ty),
-                mutable: true,
-            });
+        if matches!(ty, WirType::Unit) {
+            places.push(None);
+            continue;
         }
-        names.push(name);
+        let at = u32::try_from(wir_fields.len()).expect("a struct's fields fit a u32");
+        places.push(Some(WirFieldIdx::new(at)));
+        wir_fields.push(WirField {
+            name,
+            ty: ctx.slot_type(type_table, type_id, ty),
+            mutable: true,
+        });
     }
-    if wir_fields.len() != names.len() {
-        ctx.nir_field_names.insert(id.index(), names);
+    if wir_fields.len() != places.len() {
+        ctx.nir_field_places.insert(id.index(), places);
     }
     wir_fields
 }
@@ -479,29 +482,56 @@ fn register_resource_object(ctx: &mut WirContext<'_>) -> WirTypeId {
     )
 }
 
+/// A field of `$BackedHandle`, the struct behind an extern handle a guest value
+/// backs.
+#[derive(Clone, Copy)]
+pub(super) enum BackedHandleField {
+    Class,
+    Value,
+}
+
+impl BackedHandleField {
+    /// The fields in the order the struct lays them out.
+    const ALL: [Self; 2] = [Self::Class, Self::Value];
+
+    pub(super) fn index(self) -> WirFieldIdx {
+        WirFieldIdx::new(self as u32)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Class => BACKED_HANDLE_CLASS_FIELD,
+            Self::Value => BACKED_HANDLE_VALUE_FIELD,
+        }
+    }
+
+    fn ty(self) -> WirType {
+        match self {
+            Self::Class => WirType::I32,
+            Self::Value => WirType::AbstractRef {
+                heap_type: WirAbstractHeapType::Eq,
+                nullable: false,
+            },
+        }
+    }
+}
+
 /// The struct behind an extern handle a guest value backs (WEP: Extern Handles).
 fn register_backed_handle(ctx: &mut WirContext<'_>) -> WirTypeId {
     let module_source = ModuleSource::prelude();
     let fq = wir_type_key(&module_source, BACKED_HANDLE_STRUCT);
-    let field = |name: &str, ty| WirField {
-        name: name.to_string(),
-        ty,
-        mutable: false,
-    };
     ctx.register_type(
         fq.clone(),
         WirTypeDef::Struct(WirStructType::new(
             fq,
-            vec![
-                field(BACKED_HANDLE_CLASS_FIELD, WirType::I32),
-                field(
-                    BACKED_HANDLE_VALUE_FIELD,
-                    WirType::AbstractRef {
-                        heap_type: WirAbstractHeapType::Eq,
-                        nullable: false,
-                    },
-                ),
-            ],
+            BackedHandleField::ALL
+                .into_iter()
+                .map(|field| WirField {
+                    name: field.name().to_string(),
+                    ty: field.ty(),
+                    mutable: false,
+                })
+                .collect(),
             WirMeta {
                 module_source: Some(module_source),
                 ..WirMeta::default()

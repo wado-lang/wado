@@ -48,12 +48,15 @@ pub affine trait ListArg<T: AnyBits> with () {
 /// did not allocate.
 #[compiler_item("list_view")]
 pub affine struct ListView<T: AnyBits> {
+    #[compiler_item("list_view_ptr")]
     internal ptr: i32,
+    #[compiler_item("list_view_len")]
     internal len: i32,
     /// What dropping the view frees; 0 for a block it borrows.
     internal owned_bytes: i32,
     /// Set where the view drops, so a reference kept past it traps on a read.
     /// A cell rather than a field, since `drop` takes the view by value.
+    #[compiler_item("list_view_released")]
     internal released: Shared<bool>,
     /// The array a borrowed view reads: `ptr` alone is a number, and a
     /// reference is what holds the view to the array that owns the block.

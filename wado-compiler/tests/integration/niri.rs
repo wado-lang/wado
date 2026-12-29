@@ -3679,7 +3679,6 @@ fn container_lit(type_id: TypeId, backing: Build, used: u64) -> Build {
             b,
             ExprKind::StructLiteral {
                 struct_type: type_id,
-                struct_name: "String".to_string(),
                 fields: vec![
                     ArenaStructField {
                         name: SeqField::Backing.field_name().to_string(),
@@ -6600,7 +6599,6 @@ fn struct_lit(type_id: TypeId, fields: Vec<(u32, &'static str, Build)>) -> Build
             b,
             ExprKind::StructLiteral {
                 struct_type: type_id,
-                struct_name: "Point".to_string(),
                 fields,
             },
             type_id,
@@ -7936,7 +7934,7 @@ fn a_ref_global_alias_survives_the_body_growing_under_it() {
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
         [(
-            "width".to_string(),
+            0,
             Value::Int {
                 value: 7,
                 prim: PrimitiveType::I32,
@@ -8141,7 +8139,7 @@ fn a_ref_global_alias_rebound_by_a_later_let_does_not_vouch_for_it() {
     let mut fields = GlobalFieldEnv::default();
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
-        [("width".to_string(), int(7))].into_iter().collect(),
+        [(0, int(7))].into_iter().collect(),
     );
 
     let mut body = Body::empty();
@@ -8190,7 +8188,7 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
     let mut fields = GlobalFieldEnv::default();
     fields.insert(
         (module.clone(), "CONFIG".to_string()),
-        [("width".to_string(), int(7))].into_iter().collect(),
+        [(0, int(7))].into_iter().collect(),
     );
 
     let mut body = Body::empty();

@@ -292,6 +292,10 @@ macro_rules! with_body_facts {
             /// `static_method_dispatch` / `generic_instantiations`, as a
             /// call's would.
             ann_tagged_template => tagged_templates: $crate::tir::TypeId,
+            /// The trait method a template hole renders through, as its
+            /// specifier selects, keyed by the hole expression's [`AstId`].
+            /// Synthesis writes the call.
+            ann_hole_format => hole_formats: $crate::defs::DefId,
             /// The case a `builtin::wrap_in_case` call builds, keyed by the
             /// call's [`AstId`]: the one whose payload is the call's `P`.
             ann_wrapped_case => wrapped_cases: u32,
@@ -601,6 +605,7 @@ impl BodyFacts {
             .from_call_facts
             .iter()
             .filter_map(|(id, facts)| Some((*id, facts.method_def?)));
+        let holes = self.hole_formats.iter().map(|(id, def)| (*id, *def));
 
         methods
             .chain(statics)
@@ -608,6 +613,7 @@ impl BodyFacts {
             .chain(iterators)
             .chain(literals)
             .chain(conversions)
+            .chain(holes)
     }
 }
 

@@ -120,6 +120,14 @@ A component binding lifts a `list` of numbers out of linear memory in one copy.
 
 ### Before the Loop
 
+#### `merge_instances`
+
+Call one function in place of several that are the same code, so every later
+pass visits it once. Instances of a template at types whose values hold the
+same data are, such as those that differ only in a type parameter no field
+uses. Functions that differ only in which of those they call are too. A
+backtrace or a profile names the merged function after its first instance.
+
 #### DCE
 
 Remove unreachable functions, types, globals, literals, and imports. It runs

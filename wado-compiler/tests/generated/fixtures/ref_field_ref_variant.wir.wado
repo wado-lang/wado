@@ -38,11 +38,11 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//./ref_field_ref_variant.wado/$field_ref$./ref_field_ref_variant.wado/Named$core:prelude/string.wado/String" = fn(ref "./ref_field_ref_variant.wado//Named", i32) -> ref "core:prelude/string.wado//String";  // TypeId(12)
+type "functype//./ref_field_ref_variant.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//./ref_field_ref_variant.wado/$case_ref$./ref_field_ref_variant.wado/Element$./ref_field_ref_variant.wado/Named" = fn(ref "core:prelude//$Cell<./ref_field_ref_variant.wado/Element>", i32) -> ref "./ref_field_ref_variant.wado//Named";  // TypeId(13)
+type "functype//./ref_field_ref_variant.wado/$field_ref$./ref_field_ref_variant.wado/Named$core:prelude/string.wado/String" = fn(ref "./ref_field_ref_variant.wado//Named", i32) -> ref "core:prelude/string.wado//String";  // TypeId(13)
 
-type "functype//./ref_field_ref_variant.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//./ref_field_ref_variant.wado/$case_ref$./ref_field_ref_variant.wado/Element$./ref_field_ref_variant.wado/Named" = fn(ref "core:prelude//$Cell<./ref_field_ref_variant.wado/Element>", i32) -> ref "./ref_field_ref_variant.wado//Named";  // TypeId(14)
 
 type "functype//./ref_field_ref_variant.wado/run$cold0" = fn(ref null "./ref_field_ref_variant.wado//Named");  // TypeId(15)
 
@@ -139,25 +139,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global global:./ref_field_ref_variant.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
 global global:./ref_field_ref_variant.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(114, 101, 110, 97, 109, 101, 100);
 
-fn "./ref_field_ref_variant.wado/$field_ref$./ref_field_ref_variant.wado/Named$core:prelude/string.wado/String"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
-        v.name;
-    } else {
-        unreachable;
-    });
-}
-
-fn "./ref_field_ref_variant.wado/$case_ref$./ref_field_ref_variant.wado/Element$./ref_field_ref_variant.wado/Named"(v, index) {
-    if @unlikely(ref.is_null(v.value) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "./ref_field_ref_variant.wado//Named" {
-        ref.as_non_null(v.value);
-    } else {
-        unreachable;
-    });
-}
-
 fn "./ref_field_ref_variant.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
@@ -183,9 +164,9 @@ fn "./ref_field_ref_variant.wado/$cm_export__run"() {
         }
         i_23 = 0;
         $licm_repr_46 = $load_44.repr;
-        b6: block {
-            l7: loop {
-                break_if b6 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
+        b3: block {
+            l4: loop {
+                break_if b3 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
                 if builtin::array_get_value<u8>($licm_repr_46, i_23) != builtin::array_get_value<u8>(global:./ref_field_ref_variant.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
@@ -199,17 +180,17 @@ fn "./ref_field_ref_variant.wado/$cm_export__run"() {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l7;
+                continue l4;
             };
         };
-        b12: block {
-            l13: loop {
-                break_if b12 i_23 >= a_end_18;
+        b9: block {
+            l10: loop {
+                break_if b9 i_23 >= a_end_18;
                 if builtin::array_get_value<u8>($licm_repr_46, i_23) != builtin::array_get_value<u8>(global:./ref_field_ref_variant.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l13;
+                continue l10;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 1;
@@ -231,9 +212,9 @@ fn "./ref_field_ref_variant.wado/$cm_export__run"() {
         }
         i_23 = 0;
         $licm_repr_46 = $load_44.repr;
-        b18: block {
-            l19: loop {
-                break_if b18 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
+        b15: block {
+            l16: loop {
+                break_if b15 (builtin::i64_extend_i32_s(i_23) + 3_i64) >= builtin::i64_extend_i32_s(a_end_18);
                 if builtin::array_get_value<u8>($licm_repr_46, i_23) != builtin::array_get_value<u8>(global:./ref_field_ref_variant.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
@@ -247,17 +228,17 @@ fn "./ref_field_ref_variant.wado/$cm_export__run"() {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l19;
+                continue l16;
             };
         };
-        b24: block {
-            l25: loop {
-                break_if b24 i_23 >= a_end_18;
+        b21: block {
+            l22: loop {
+                break_if b21 i_23 >= a_end_18;
                 if builtin::array_get_value<u8>($licm_repr_46, i_23) != builtin::array_get_value<u8>(global:./ref_field_ref_variant.wado::$const_obj_1, i_23) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_23 = i_23 + 1;
-                continue l25;
+                continue l22;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 1;
@@ -275,6 +256,25 @@ fn "./ref_field_ref_variant.wado/$cm_export__run"() {
     "wasi/stream-drop-writable"(i_23);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(a_end_18);
     "wasi/task-return"(0);
+}
+
+fn "./ref_field_ref_variant.wado/$field_ref$./ref_field_ref_variant.wado/Named$core:prelude/string.wado/String"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/string.wado//String" {
+        v.name;
+    } else {
+        unreachable;
+    });
+}
+
+fn "./ref_field_ref_variant.wado/$case_ref$./ref_field_ref_variant.wado/Element$./ref_field_ref_variant.wado/Named"(v, index) {
+    if @unlikely(ref.is_null(v.value) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "./ref_field_ref_variant.wado//Named" {
+        ref.as_non_null(v.value);
+    } else {
+        unreachable;
+    });
 }
 
 fn "./ref_field_ref_variant.wado/run$cold0"(local) with Stdout {

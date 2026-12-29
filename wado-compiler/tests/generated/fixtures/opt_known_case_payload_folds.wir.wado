@@ -70,13 +70,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(16)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//./opt_known_case_payload_folds.wado/$field_ref$./opt_known_case_payload_folds.wado/Named$core:prelude/list.wado/List<i32>" = fn(ref "./opt_known_case_payload_folds.wado//Named", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(18)
+type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_0_a_payload_compares_as_the_constant_it_is" = fn();  // TypeId(18)
 
-type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_0_a_payload_compares_as_the_constant_it_is" = fn();  // TypeId(19)
+type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_1_a_payload_holding_storage_reads_as_the_constant_it_is" = fn();  // TypeId(19)
 
-type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_1_a_payload_holding_storage_reads_as_the_constant_it_is" = fn();  // TypeId(20)
+type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_2_a_payload_written_in_place_is_read_as_written" = fn();  // TypeId(20)
 
-type "functype//./opt_known_case_payload_folds.wado/$cm_export__$test_2_a_payload_written_in_place_is_read_as_written" = fn();  // TypeId(21)
+type "functype//./opt_known_case_payload_folds.wado/$field_ref$./opt_known_case_payload_folds.wado/Named$core:prelude/list.wado/List<i32>" = fn(ref "./opt_known_case_payload_folds.wado//Named", i32) -> ref "core:prelude/list.wado//List<i32>";  // TypeId(21)
 
 type "functype//./opt_known_case_payload_folds.wado/$test_2_a_payload_written_in_place_is_read_as_written$cold2" = fn(ref null "./opt_known_case_payload_folds.wado//Named", i32);  // TypeId(22)
 
@@ -216,14 +216,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 global global:core:builtin::$shared$./opt_known_case_payload_folds.wado//Shape::Circle$0: ref "./opt_known_case_payload_folds.wado//Shape::Circle" = struct.new "./opt_known_case_payload_folds.wado//Shape::Circle" { discriminant: 0, payload_0: 1 };
 global global:core:builtin::$shared$./opt_known_case_payload_folds.wado//Shape::Circle$1: ref "./opt_known_case_payload_folds.wado//Shape::Circle" = struct.new "./opt_known_case_payload_folds.wado//Shape::Circle" { discriminant: 0, payload_0: 5 };
 
-fn "./opt_known_case_payload_folds.wado/$field_ref$./opt_known_case_payload_folds.wado/Named$core:prelude/list.wado/List<i32>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
-        v.list;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./opt_known_case_payload_folds.wado/$cm_export__$test_0_a_payload_compares_as_the_constant_it_is"() {
     "wasi/task-return"(0);
 }
@@ -299,6 +291,14 @@ fn "./opt_known_case_payload_folds.wado/$cm_export__$test_2_a_payload_written_in
     }
     builtin::array_set<i32>($sroa_$sroa_n_list_75_repr_76, 1, 2);
     "wasi/task-return"(0);
+}
+
+fn "./opt_known_case_payload_folds.wado/$field_ref$./opt_known_case_payload_folds.wado/Named$core:prelude/list.wado/List<i32>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/list.wado//List<i32>" {
+        v.list;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_known_case_payload_folds.wado/$test_2_a_payload_written_in_place_is_read_as_written$cold2"(d, $v_14) {
@@ -800,7 +800,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

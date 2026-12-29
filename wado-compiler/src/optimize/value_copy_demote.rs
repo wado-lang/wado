@@ -19,7 +19,9 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
 use super::arena_query::storage_root;
-use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
+use super::arena_query::{
+    MentionIndex, holds_reference, is_local, reachable_blocks, seq_literal_field, strip_refs,
+};
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
 use crate::intrinsic::Intrinsic;
@@ -68,7 +70,7 @@ pub fn demote_value_copies(
             let f = f.borrow();
             if f.value_copy_type().is_some()
                 && let Some(body) = &f.body
-                && body_is_list_wrapper_copy(body, descriptors)
+                && body_is_list_wrapper_copy(body, descriptors, &type_table)
                 && let Some(id) = f.id
                 && !variant_reaching.contains(&id)
             {
@@ -225,24 +227,24 @@ pub fn demote_value_copies(
 // Helper-shape detection / rewrite
 // ---------------------------------------------------------------------------
 
-fn body_is_list_wrapper_copy(body: &Body, descriptors: &[FunctionRef]) -> bool {
+fn body_is_list_wrapper_copy(
+    body: &Body,
+    descriptors: &[FunctionRef],
+    type_table: &TypeTable,
+) -> bool {
     // `return StructLiteral { fields: [.., repr: Call(array_clone, ..), ..] }`
-    for s in &body.blocks[body.root()].stmts {
-        if let StmtKind::Return { value: Some(v) } = &body.stmts[*s].kind
-            && let Some(ve) = v.as_expr()
-            && let ExprKind::StructLiteral { fields, .. } = &body.exprs[ve].kind
-        {
-            return fields.iter().any(|fld| {
-                fld.name == SeqField::Backing.field_name()
-                    && fld.value.as_expr().is_some_and(|fe| {
-                        matches!(&body.exprs[fe].kind,
-                            ExprKind::Call { func_id, .. }
-                                if is_array_clone(*func_id, descriptors))
-                    })
-            });
-        }
-    }
-    false
+    body.blocks[body.root()].stmts.iter().any(|s| {
+        let StmtKind::Return { value: Some(v) } = &body.stmts[*s].kind else {
+            return false;
+        };
+        v.as_expr()
+            .and_then(|copy| seq_literal_field(body, type_table, copy, SeqField::Backing))
+            .and_then(Operand::as_expr)
+            .is_some_and(|backing| {
+                matches!(&body.exprs[backing].kind,
+                    ExprKind::Call { func_id, .. } if is_array_clone(*func_id, descriptors))
+            })
+    })
 }
 
 /// Value-copy helpers whose deep copy transitively runs a variant

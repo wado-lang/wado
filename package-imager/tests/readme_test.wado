@@ -1,0 +1,28 @@
+use { Color, Image, ImageError, decode, encode_png } from "wado-lang:imager";
+
+/// A PNG file of the image `file` holds, upside down.
+fn flipped(file: &ByteList) -> Result<ByteList, ImageError> {
+    let image = decode::<u8>(file)?;
+    let mut out = Image::<u8>::new(image.width, image.height, image.color);
+    for let y of 0..<image.height {
+        for let x of 0..<image.width {
+            let [from, to] = [
+                image.index_of(x, y),
+                out.index_of(x, image.height - 1 - y),
+            ];
+            for let i of 0..<image.color.channels() {
+                out.samples[to + i] = image.samples[from + i];
+            }
+        }
+    }
+    return Result::Ok(encode_png(&out));
+}
+
+test {
+    let file: ByteList = b"P5 1 2 255\n\x10\x20";  // a gray image of Netpbm, 1 by 2
+    let image = decode::<u8>(&flipped(&file).unwrap()).unwrap();
+    assert image.color == Color::Gray;
+    assert image.samples == [0x20, 0x10] as List<u8>;
+
+    assert flipped(&b"GIF89a") matches { Err(_::UnknownFormat) };
+}

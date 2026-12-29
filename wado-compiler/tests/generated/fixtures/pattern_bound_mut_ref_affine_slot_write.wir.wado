@@ -85,13 +85,13 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(19)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
 
-type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$case_ref$./pattern_bound_mut_ref_affine_slot_write.wado/Tray$./pattern_bound_mut_ref_affine_slot_write.wado/Token" = fn(ref null "core:prelude//$Cell<./pattern_bound_mut_ref_affine_slot_write.wado/Tray>", i32) -> ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Token";  // TypeId(21)
+type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_0_a_write_through_a_destructured_field" = fn();  // TypeId(21)
 
-type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_0_a_write_through_a_destructured_field" = fn();  // TypeId(22)
+type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_1_a_write_through_a_destructured_tuple_element" = fn();  // TypeId(22)
 
-type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_1_a_write_through_a_destructured_tuple_element" = fn();  // TypeId(23)
+type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_2_a_write_through_a_payload_binding" = fn();  // TypeId(23)
 
-type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_2_a_write_through_a_payload_binding" = fn();  // TypeId(24)
+type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$case_ref$./pattern_bound_mut_ref_affine_slot_write.wado/Tray$./pattern_bound_mut_ref_affine_slot_write.wado/Token" = fn(ref null "core:prelude//$Cell<./pattern_bound_mut_ref_affine_slot_write.wado/Tray>", i32) -> ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Token";  // TypeId(24)
 
 type "functype//./pattern_bound_mut_ref_affine_slot_write.wado/$test_0_a_write_through_a_destructured_field$cold0" = fn();  // TypeId(25)
 
@@ -218,18 +218,6 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:builtin::$shared$./pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full$0: ref "./pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full" = struct.new "./pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full" { discriminant: 0, payload_0: struct.new "./pattern_bound_mut_ref_affine_slot_write.wado//Token" { id: 1 } };
 global global:core:builtin::$shared$./pattern_bound_mut_ref_affine_slot_write.wado//Tray$1: ref "./pattern_bound_mut_ref_affine_slot_write.wado//Tray" = struct.new "./pattern_bound_mut_ref_affine_slot_write.wado//Tray" { 1 };
-
-fn "./pattern_bound_mut_ref_affine_slot_write.wado/$case_ref$./pattern_bound_mut_ref_affine_slot_write.wado/Tray$./pattern_bound_mut_ref_affine_slot_write.wado/Token"(v, index) {
-    let $load_2: ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Tray";
-    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Token" {
-        ref.as_non_null(ref.cast "./pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"($load_2).payload_0);
-    } else {
-        unreachable;
-    });
-}
 
 fn "./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_0_a_write_through_a_destructured_field"() {
     let tray: ref null "core:prelude//$Cell<./pattern_bound_mut_ref_affine_slot_write.wado/Tray>";
@@ -358,6 +346,18 @@ fn "./pattern_bound_mut_ref_affine_slot_write.wado/$cm_export__$test_2_a_write_t
         }
     }
     "wasi/task-return"(0);
+}
+
+fn "./pattern_bound_mut_ref_affine_slot_write.wado/$case_ref$./pattern_bound_mut_ref_affine_slot_write.wado/Tray$./pattern_bound_mut_ref_affine_slot_write.wado/Token"(v, index) {
+    let $load_2: ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Tray";
+    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref null "./pattern_bound_mut_ref_affine_slot_write.wado//Token" {
+        ref.as_non_null(ref.cast "./pattern_bound_mut_ref_affine_slot_write.wado//Tray::Full"($load_2).payload_0);
+    } else {
+        unreachable;
+    });
 }
 
 fn "./pattern_bound_mut_ref_affine_slot_write.wado/$test_0_a_write_through_a_destructured_field$cold0"() {
@@ -760,7 +760,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:560"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);

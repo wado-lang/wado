@@ -77,7 +77,6 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
                 },
                 _::Match => {
                     assert pos == end;
-                    slots.truncate(program.captures);
                     return slots;
                 },
                 Jump(target) => pc = target,
@@ -92,10 +91,6 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
                     cache.stack.push(slots[slot]);
                     cache.stack.push(0);
                     slots[slot] = pos;
-                    // A `Progress` slot opens an optional iteration.
-                    if slot >= program.captures {
-                        entered += 1;
-                    }
                     pc += 1;
                 },
                 Clear([from, until]) => {
@@ -115,8 +110,12 @@ internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32
                     }
                     pc += 1;
                 },
-                Progress(slot) => {
-                    if slots[slot] == pos {
+                _::Enter => {
+                    entered += 1;
+                    pc += 1;
+                },
+                _::Progress => {
+                    if entered != 0 {
                         break;
                     }
                     pc += 1;

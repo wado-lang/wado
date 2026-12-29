@@ -373,9 +373,9 @@ impl FunctionTranslator<'_, '_> {
                         continue;
                     }
                     if matches!(arena.pats[*sub_pattern].kind, PatKind::Binding { .. }) {
-                        let (field, field_result_ty) = self.named_field_get(
+                        let (field, field_result_ty) = self.nir_field_get(
                             type_id.clone(),
-                            &format!("{i}"),
+                            i as u32,
                             local_get(temp, &wir_type),
                         );
                         self.emit_pattern_binding_set(
@@ -1136,9 +1136,9 @@ impl FunctionTranslator<'_, '_> {
                     if self.is_unit_element(elem_type) {
                         continue;
                     }
-                    let (field_get, field_result_ty) = self.named_field_get(
+                    let (field_get, field_result_ty) = self.nir_field_get(
                         type_id.clone(),
-                        &format!("{i}"),
+                        i as u32,
                         local_get(scrut_local, &wir_type),
                     );
                     match &arena.pats[*sub_pattern].kind {
@@ -1167,9 +1167,9 @@ impl FunctionTranslator<'_, '_> {
                 let wir_type = self.wir_type(scrut_type);
                 let type_id = &self.ref_type_id(scrut_type);
                 for field in fields {
-                    let (field_get, field_result_ty) = self.named_field_get(
+                    let (field_get, field_result_ty) = self.nir_field_get(
                         type_id.clone(),
-                        &field.field_name,
+                        field.field_index,
                         local_get(scrut_local, &wir_type),
                     );
                     match &arena.pats[field.pattern].kind {
@@ -1184,7 +1184,7 @@ impl FunctionTranslator<'_, '_> {
                         PatKind::Wildcard => {}
                         _ => {
                             let field_type =
-                                self.resolve_struct_field_type(scrut_type, &field.field_name);
+                                self.resolve_struct_field_type(scrut_type, field.field_index);
                             self.bind_through_temp(
                                 "struct_field",
                                 field.pattern,
@@ -1321,18 +1321,14 @@ impl FunctionTranslator<'_, '_> {
         self.struct_new(type_id.clone(), vec![value])
     }
 
-    /// Resolve the `TypeId` of a struct field by name. Type checking already
-    /// proved the pattern names a field this struct has.
+    /// The type of field `field_index` of `struct_type`, the struct a pattern
+    /// takes apart.
     #[track_caller]
-    fn resolve_struct_field_type(&self, struct_type: TypeId, field_name: &str) -> TypeId {
+    fn resolve_struct_field_type(&self, struct_type: TypeId, field_index: u32) -> TypeId {
         let Some(decl) = self.ctx.struct_decls.of_type(struct_type, self.type_table) else {
             panic!("[WIR] struct pattern on non-struct {struct_type:?}");
         };
-        decl.fields
-            .iter()
-            .find(|f| f.name == field_name)
-            .unwrap_or_else(|| panic!("[WIR] struct `{}` has no field `{field_name}`", decl.name))
-            .type_id
+        decl.fields_in_order()[field_index as usize].type_id
     }
 
     /// A payload-less case of `variant_type`, as a promoted `UnitCase` names it.

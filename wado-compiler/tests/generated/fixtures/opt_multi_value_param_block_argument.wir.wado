@@ -56,11 +56,11 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./opt_multi_value_param_block_argument.wado/$field_ref$./opt_multi_value_param_block_argument.wado/Holder$core:prelude/slice.wado/Slice<u8>" = fn(ref "./opt_multi_value_param_block_argument.wado//Holder", i32) -> ref "core:prelude/slice.wado//Slice<u8>";  // TypeId(14)
+type "functype//./opt_multi_value_param_block_argument.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//./opt_multi_value_param_block_argument.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_lookup<./opt_multi_value_param_block_argument.wado/Keys>$sroa[return]$dae[end]" = fn(ref "./opt_multi_value_param_block_argument.wado//Holder", i32) -> [i32, i32];  // TypeId(15)
 
-type "functype//./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_lookup<./opt_multi_value_param_block_argument.wado/Keys>$sroa[return]$dae[end]" = fn(ref "./opt_multi_value_param_block_argument.wado//Holder", i32) -> [i32, i32];  // TypeId(16)
+type "functype//./opt_multi_value_param_block_argument.wado/$field_ref$./opt_multi_value_param_block_argument.wado/Holder$core:prelude/slice.wado/Slice<u8>" = fn(ref "./opt_multi_value_param_block_argument.wado//Holder", i32) -> ref "core:prelude/slice.wado//Slice<u8>";  // TypeId(16)
 
 type "functype//./opt_multi_value_param_block_argument.wado/run$cold0" = fn();  // TypeId(17)
 
@@ -183,13 +183,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-fn "./opt_multi_value_param_block_argument.wado/$field_ref$./opt_multi_value_param_block_argument.wado/Holder$core:prelude/slice.wado/Slice<u8>"(v, index) {
-    return (if @likely(index == 0) -> ref "core:prelude/slice.wado//Slice<u8>" {
-        v.input;
-    } else {
-        unreachable;
-    });
-}
+global global:./opt_multi_value_param_block_argument.wado::$const_obj_0: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(97, 98, 99, 100, 101, 102), used: 6 };
 
 fn "./opt_multi_value_param_block_argument.wado/$cm_export__run"() {
     let $v_1: i32;
@@ -197,7 +191,7 @@ fn "./opt_multi_value_param_block_argument.wado/$cm_export__run"() {
     let h: ref "./opt_multi_value_param_block_argument.wado//Holder";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     let bytes: ref "core:prelude/list.wado//List<u8>";
-    if @unlikely((local.tee $v_2("./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_index<./opt_multi_value_param_block_argument.wado/Keys>$specialized0$dae[end]"(local.tee h(struct.new "./opt_multi_value_param_block_argument.wado//Holder" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(black_box(struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_data<u8>("abcdef"), used: 6 })).repr, start: 0, end: bytes.used } }), local.tee $v_1(black_box(1)))) == 0) == 0) {
+    if @unlikely((local.tee $v_2("./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/key_index<./opt_multi_value_param_block_argument.wado/Keys>$specialized0$dae[end]"(local.tee h(struct.new "./opt_multi_value_param_block_argument.wado//Holder" { input: struct.new "core:prelude/slice.wado//Slice<u8>" { repr: local.tee bytes(black_box(global:./opt_multi_value_param_block_argument.wado::$const_obj_0)).repr, start: 0, end: bytes.used } }), local.tee $v_1(black_box(1)))) == 0) == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at ./opt_multi_value_param_block_argument.wado:47
 condition: key_index::<Keys>(&h, builtin::black_box(1), 3) == 0
@@ -242,6 +236,14 @@ fn "./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_ar
         unreachable;
     }
     return "./opt_multi_value_param_block_argument.wado/./opt_multi_value_param_block_argument.wado/Keys^./opt_multi_value_param_block_argument.wado/Schema::lookup$sroa[return]"(start, select i32(a_26 < len, local.tee a_26(select i32(3 > start, 3, start)), len));
+}
+
+fn "./opt_multi_value_param_block_argument.wado/$field_ref$./opt_multi_value_param_block_argument.wado/Holder$core:prelude/slice.wado/Slice<u8>"(v, index) {
+    return (if @likely(index == 0) -> ref "core:prelude/slice.wado//Slice<u8>" {
+        v.input;
+    } else {
+        unreachable;
+    });
 }
 
 fn "./opt_multi_value_param_block_argument.wado/run$cold0"() {
