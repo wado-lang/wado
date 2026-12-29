@@ -18,9 +18,10 @@ impl PixelFormat {
 }
 
 /// The image `file` holds, its pixels in `format`: "If it can't decode for any
-/// reason [...] it will return an empty matrix". That is a file that holds no
-/// image. The run stops at one that may well hold an image, but of a kind or a
-/// size that is not decoded.
+/// reason [...] it will return an empty matrix". That is a file of no format
+/// Imager reads, or one that breaks its format. The run stops where Imager says
+/// that it does not decode a kind of its format, or an image of its size: an
+/// empty image would hide that.
 pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Tensor<u8, Out> {
     let channels = format.channels();
     return match decode::<u8>(&(file.data as ByteList)) {
@@ -37,7 +38,8 @@ pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Ten
 }
 
 /// The samples of `image` in `format`, its opacity left out, as the output has no
-/// channel for it.
+/// channel for it. A color is the pixel's own, also where the file holds it
+/// multiplied by the opacity.
 fn samples_in(image: &Image<u8>, format: PixelFormat) -> List<u8> {
     let stride = image.color.channels();
     let is_gray = image.color matches { _::Gray | _::GrayAlpha };

@@ -69,7 +69,9 @@ beside the roadmap and holds no item up.
      stop at more words than those codes fill, nor at a negative one.
    - Images: `ImageDecoder` over a kind of file that
      [`wado-lang:imager`](../package-imager/TODO.md) does not decode yet, or over
-     one whose image takes more than 256 MiB. The run stops where the file is one.
+     one whose image takes more than 256 MiB. The run stops where Imager gives
+     `Unsupported` or `TooLarge`. The image is empty where it gives `Malformed`,
+     as for a BMP that holds a JPEG or a PNG.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
@@ -250,7 +252,8 @@ beside the roadmap and holds no item up.
      documentation does not say how `a_scale` rounds: Loam takes a tie to the
      even float and what is past the greatest to it, as ONNX's `Cast` does.
    - A sparse tensor is held as the dense one it stands for, so its memory grows
-     with its shape, not with the elements it lists. `SparseToDenseMatMul`
+     with its shape, not with the elements it lists. One whose elements are in
+     an external file is not read. `SparseToDenseMatMul`
      scales a product of integers by a whole `alpha`, which onnxruntime
      ignores, and refuses another.
 
