@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798510421329,
+  "lastUpdate": 1798511848165,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105217,6 +105217,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d8fae15824d51ef93217d79e1b4eea623a549a8e"
         },
         "date": 1798510420447,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c087610726528bbbb7ae0f77f83d10f54bb848e4",
+          "message": "Merge pull request #3367 from wado-lang/ccr-07f8fec4-kubm6k\n\nrefactor(lean): one definition of the spec's symbol and block body",
+          "timestamp": "2026-12-29T10:54:24+09:00",
+          "tree_id": "5b02dd013fa7c39490732180f3435afd77124d6b",
+          "url": "https://github.com/wado-lang/wado/commit/c087610726528bbbb7ae0f77f83d10f54bb848e4"
+        },
+        "date": 1798511846935,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
