@@ -19,6 +19,6 @@ otherwise. An item is finished when the kind decodes.
   - of other colors than gray, sRGB and sYCC
   - using a later part of its standard
 - BMP: a JPEG or a PNG in it, which gives `Malformed`.
-- GIF and AVIF, which give `UnknownFormat`.
+- GIF, AVIF and JPEG XL, which give `UnknownFormat`.
 - Encoding: a palette or less than 8 bits a sample in a PNG, and every other
   format.

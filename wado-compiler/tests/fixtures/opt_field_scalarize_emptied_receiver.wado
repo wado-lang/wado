@@ -1,0 +1,48 @@
+// A loop that may leave early drops what is left of an object the program took
+// apart before the loop. The object may be the null a move leaves, so field
+// scalarization must not read a field of it ahead of the loop.
+
+affine struct Part {
+    id: i32,
+}
+
+impl Drop for Part {
+    fn drop(self) {}
+}
+
+affine struct Whole {
+    size: i32,
+    parts: List<Part>,
+}
+
+#[inline(never)]
+fn taken(part: Part) -> i32 {
+    return part.id;
+}
+
+#[inline(never)]
+fn sum(whole: Whole) -> Result<i32, i32> {
+    let Whole { size, parts } = move whole;
+    let mut total = size;
+    for let part of move parts {
+        if part.id == 0 {
+            return Result::Err(total);
+        }
+        total += taken(move part);
+    }
+    return Result::Ok(total);
+}
+
+#[inline(never)]
+fn whole(ids: List<i32>) -> Whole {
+    let mut parts: List<Part> = [];
+    for let id of ids {
+        parts.push(Part { id });
+    }
+    return Whole { size: 100, parts: move parts };
+}
+
+test "an object taken apart before a loop is not read ahead of it" {
+    assert sum(whole([1, 2])) == Result::<i32, i32>::Ok(103);
+    assert sum(whole([1, 0, 2])) == Result::<i32, i32>::Err(101);
+}
