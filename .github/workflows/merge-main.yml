@@ -1,0 +1,50 @@
+name: Merge main
+
+# Each push to `main` can leave an open pull request in conflict over files that
+# only have to be generated again. See .github/scripts/merge_main.ts.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-main
+  cancel-in-progress: true
+
+jobs:
+  merge:
+    name: Merge main into pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # A push made with the default token would start no CI.
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: "${{ secrets.GH_APP_ID }}"
+          private-key: "${{ secrets.GH_APP_PRIVATE_KEY }}"
+          permission-contents: write
+          permission-pull-requests: read
+      # A merge needs the history back to where each branch began, but only the
+      # blobs both sides changed.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          token: "${{ steps.app-token.outputs.token }}"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      - env:
+          GH_TOKEN: "${{ steps.app-token.outputs.token }}"
+          APP_SLUG: "${{ steps.app-token.outputs.app-slug }}"
+        run: |
+          user_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          node .github/scripts/merge_main.ts --push
