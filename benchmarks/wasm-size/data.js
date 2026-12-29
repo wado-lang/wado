@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798546137591,
+  "lastUpdate": 1798547380748,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105745,6 +105745,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a11b5f5aefe17ecbd28ec7f79ac9e610705db594"
         },
         "date": 1798546136528,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5eea5e4fc06c4b0d9414bd3d6e3b43b0ae971a7b",
+          "message": "Merge pull request #3388 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode_blocks stops on short input where the spec resumes",
+          "timestamp": "2026-12-29T20:54:33+09:00",
+          "tree_id": "66543fcf5573c71f8bb172dd1fb37b1c04dfd5d7",
+          "url": "https://github.com/wado-lang/wado/commit/5eea5e4fc06c4b0d9414bd3d6e3b43b0ae971a7b"
+        },
+        "date": 1798547380213,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
