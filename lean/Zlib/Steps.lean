@@ -5,16 +5,18 @@ import Zlib.Resume
 
 The spec's decoder reads and writes its state in six steps: `bitsLeft`, `bit`,
 `emit`, `copyBack`, a move of the position alone, and a stored block's `copy`.
-Every other step composes them by `bind` and branches. So a property of a step
-that `bind` keeps, and that each of the six has, holds of every run of the
-blocks: `Closed P` collects the cases, and `Closed.blocks` proves the rest.
+Every other step composes them with `pure` and `throw` by `bind` and branches.
+So a property that `bind` keeps, and that `pure`, `throw` and each of the six
+have, holds of every run of the blocks: `Closed P` collects the cases, and
+`Closed.blocks` proves the rest.
 -/
 
 namespace Zlib.Steps
 
 open Zlib.Extend (storedHead copy stored_eq)
 
-/-- `P` holds of the steps that read or write the state, and `bind` keeps it. -/
+/-- `P` holds of `pure`, `throw` and the steps that read or write the state,
+and `bind` keeps it. -/
 structure Closed (P : {α : Type} → Dec α → Prop) : Prop where
   bind {α β : Type} {m : Dec α} {f : α → Dec β} : P m → (∀ a, P (f a)) → P (m >>= f)
   pure {α : Type} (a : α) : P (pure a : Dec α)
