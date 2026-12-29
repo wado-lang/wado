@@ -327,21 +327,9 @@ const ARITH_HOIST: &str = "arith";
 /// Per-function LICM session state, threaded through the whole walk.
 struct LicmCtx<'a> {
     type_table: &'a TypeTable,
-<<<<<<< HEAD
     structs: &'a StructDecls<'a>,
-    /// `None` in a program that moves nothing.
-    is_moved: Option<FuncId>,
-    /// The [`emptiable_locals`], this session's hoists among them.
-    emptiable: IndexSet<u32>,
-||||||| d3d07837a49d
-    /// `None` in a program that moves nothing.
-    is_moved: Option<FuncId>,
-    /// The [`emptiable_locals`], this session's hoists among them.
-    emptiable: IndexSet<u32>,
-=======
     /// This session's hoists among them.
     emptiable: EmptiableLocals,
->>>>>>> origin/main
     /// A local minted after the first query has no heap class and is answered
     /// for conservatively.
     heap: LazyHeapFrame<'a, 'a>,
@@ -370,16 +358,8 @@ impl<'a> LicmCtx<'a> {
             .collect();
         Self {
             type_table,
-<<<<<<< HEAD
             structs,
-            is_moved,
-            emptiable: is_moved.map_or_else(IndexSet::default, |_| emptiable_locals(body)),
-||||||| d3d07837a49d
-            is_moved,
-            emptiable: is_moved.map_or_else(IndexSet::default, |_| emptiable_locals(body)),
-=======
             emptiable: EmptiableLocals::of(body, is_moved),
->>>>>>> origin/main
             heap: LazyHeapFrame::new(effects, params.to_vec()),
             hoist_locals,
         }

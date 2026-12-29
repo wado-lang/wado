@@ -63,28 +63,12 @@ pub fn scalarize_hot_fields(
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
-<<<<<<< HEAD
     let structs = StructDecls::new(&project.structs);
-||||||| d3d07837a49d
-=======
     let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
->>>>>>> origin/main
     let functions = &project.functions;
     let changed = gate.exec().indices_where(functions.len(), |i| {
-<<<<<<< HEAD
-        scalarize_function(
-            &mut functions[i].borrow_mut(),
-            type_table,
-            &structs,
-            &cache,
-            &effects,
-        )
-||||||| d3d07837a49d
-        scalarize_function(&mut functions[i].borrow_mut(), type_table, &cache, &effects)
-=======
         let func = &mut functions[i].borrow_mut();
-        scalarize_function(func, type_table, &cache, &effects, is_moved)
->>>>>>> origin/main
+        scalarize_function(func, type_table, &structs, &cache, &effects, is_moved)
     });
     for &i in &changed {
         gate.mark_changed(FuncId::new(i));
