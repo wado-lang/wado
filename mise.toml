@@ -42,12 +42,12 @@ mise install
 mise run setup-git
 """
 
-# `.gitattributes` names this driver for the files CI's tidy job records again,
+# `.gitattributes` names this driver for the files CI's tidy job writes again,
 # so a merge takes the other side's copy rather than stopping on a conflict that
-# only recording again resolves. Git keeps a driver in its config, not in the
+# only writing them again resolves. Git keeps a driver in its config, not in the
 # tree, and merges with conflict markers where none is configured.
 [tasks.setup-git]
-description = "Configure the git merge driver the regenerated baselines use"
+description = "Configure the git merge driver for the files CI's tidy job writes again"
 run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
