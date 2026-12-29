@@ -54,8 +54,6 @@ theorem blocks_short (data : ByteArray) (w pos f : Nat) (out : ByteArray) (h : d
   · rw [bit_trunc data _ hb]
     exact ⟨_, _, rfl⟩
 
-theorem blockOf_safe (bt : Nat) : Safe (blockOf bt) := Zlib.Resume.body_safe bt
-
 /-! ## Frames -/
 
 theorem Supported.and {A B : Mem → Prop} {S : List (Nat × Nat)} (ha : Supported A S) (hb : Supported B S) :
@@ -232,7 +230,7 @@ theorem stage_grows {w pos f bt fin pos' : Nat} {out0 out' : ByteArray} {R : Zli
     (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8)
     (hb : blockOf bt ⟨data, w⟩ ⟨pos + 3, out0⟩ = .ok () ⟨pos', out'⟩) : out'.size ≤ R.state.out.size := by
   rw [Dec.bind_run, hb] at hR
-  have hpos := ((blockOf_safe bt) ⟨data, w⟩ ⟨pos + 3, out0⟩).2.2 _ _ hb
+  have hpos := ((Zlib.Resume.body_safe bt) ⟨data, w⟩ ⟨pos + 3, out0⟩).2.2 _ _ hb
   dsimp only at hR hpos
   subst hR
   by_cases hfin : fin = 0
@@ -431,7 +429,7 @@ theorem ok_tail {R : Zlib.Result Unit} {f bt fin pos pos' b' : Nat} {out0 out' :
       (Next data a Pi mi Q z o base s mx w pre E R (f + 1)) := by
   rw [Dec.bind_run, hok] at hR
   dsimp only at hR
-  have hpos := ((blockOf_safe bt) ⟨data, w⟩ ⟨pos + 3, out0⟩).2.2 _ _ hok
+  have hpos := ((Zlib.Resume.body_safe bt) ⟨data, w⟩ ⟨pos + 3, out0⟩).2.2 _ _ hok
   dsimp only at hpos
   rcases (show fin = 0 ∨ fin = 1 by omega) with rfl | rfl
   · simp only [tailN, show (Int32.ofNat 0 != 0) = false by decide, Bool.false_eq_true, ↓reduceIte,
