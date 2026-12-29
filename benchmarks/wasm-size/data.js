@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798547380748,
+  "lastUpdate": 1798551135880,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105789,6 +105789,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5eea5e4fc06c4b0d9414bd3d6e3b43b0ae971a7b"
         },
         "date": 1798547380213,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d3e19cb8f6a996f9e51f4912c027f9ab438e8a32",
+          "message": "Merge pull request #3384 from wado-lang/loam-named-refusals\n\nfeat(loam): say which ONNX node stops a run over strings, maps or images",
+          "timestamp": "2026-12-29T09:00:53Z",
+          "tree_id": "fb46888476f268096e71c24cdb0862cdc8a82727",
+          "url": "https://github.com/wado-lang/wado/commit/d3e19cb8f6a996f9e51f4912c027f9ab438e8a32"
+        },
+        "date": 1798551135352,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
