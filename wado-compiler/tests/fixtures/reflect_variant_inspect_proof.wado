@@ -12,11 +12,11 @@ impl<T: ReflectVariant<CasePayloads = [..P]>, ..P: Inspect> LibInspect for T {
         let decl_name = Reflect::<T>::decl_name();
         let mut out = "";
         for let c of ReflectVariant::<T>::members() {
-            if c.holds(self) {
+            if c.holds(&self) {
                 if c.is_unit() {
                     out = `${decl_name}::${c.name()}`;
                 } else {
-                    out = `${decl_name}::${c.name()}(${c.extract(self):?})`;
+                    out = `${decl_name}::${c.name()}(${c.extract(&self):?})`;
                 }
             }
         }

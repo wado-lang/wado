@@ -83,11 +83,11 @@ test "merge_grammars keeps each split's bare @members with the recognizer that d
     let mut lexer_body = String::new();
     let mut parser_body = String::new();
     for let act of &merged.named_actions {
-        if is_lexer_members(act, &merged.kind) {
-            lexer_body.push_str(&act.body.text);
+        if is_lexer_members(&act, &merged.kind) {
+            lexer_body.push_str(act.body.text);
         }
-        if is_parser_members(act, &merged.kind) {
-            parser_body.push_str(&act.body.text);
+        if is_parser_members(&act, &merged.kind) {
+            parser_body.push_str(act.body.text);
         }
     }
     assert lexer_body.contains("depth");
@@ -136,7 +136,7 @@ test "merge_grammars carries a mode command onto the merged mode table" {
 fn compose(sources: List<String>) -> Grammar {
     let mut grammars: List<Grammar> = [];
     for let s of &sources {
-        grammars.push(parse(*s).unwrap());
+        grammars.push(parse(s).unwrap());
     }
     return compose_grammars(grammars).unwrap();
 }

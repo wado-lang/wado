@@ -25,7 +25,7 @@ impl<E: Element, Axes> Tensor<E, Axes> {
 pub fn checked_element_count(extents: &List<i32>) -> Option<i32> {
     let mut count = 1;
     let mut empty = false;
-    for let e of *extents {
+    for let e of extents {
         assert e >= 0;
         if e == 0 {
             empty = true;
@@ -40,8 +40,8 @@ pub fn checked_element_count(extents: &List<i32>) -> Option<i32> {
 
 /// The elements a tensor of `extents` holds, which a list must be able to hold.
 pub fn element_count(extents: &List<i32>) -> i32 {
-    let Some(count) = checked_element_count(extents) else {
-        panic(`extents ${*extents} multiply past what a list can hold`);
+    let Some(count) = checked_element_count(&extents) else {
+        panic(`extents ${extents} multiply past what a list can hold`);
     };
     return count;
 }
@@ -170,7 +170,7 @@ pub fn matmul_broadcast<A, B, Out>(
         extents.push(cols);
     }
     let mut out = List::<f32>::filled(element_count(&extents), 0.0);
-    let finishing = finish(then, &extents);
+    let finishing = finish(&then, &extents);
     // Each batch element's matrices, where a batch axis of 1 stretches.
     let a_carries = stretched_carries(&a_batch, &batch);
     let b_carries = stretched_carries(&b_batch, &batch);
@@ -216,14 +216,14 @@ fn scalar_product(a: &List<f32>, b: &List<f32>, out: &mut List<f32>, rows: i32, 
             let b_at = at.b + c;
             let out_at = at.out + r * cols + c;
             if height > 1 {
-                tile_4x4(a, b, out, inner, cols, height, a_at, b_at, out_at);
+                tile_4x4(&a, &b, &mut out, inner, cols, height, a_at, b_at, out_at);
             } else {
-                tile_1x4(a, b, out, inner, cols, a_at, b_at, out_at);
+                tile_1x4(&a, &b, &mut out, inner, cols, a_at, b_at, out_at);
             }
         }
         for let rr of r..<r + height {
             for let c of whole_cols..<cols {
-                out[at.out + rr * cols + c] = dot(a, b, inner, cols, at.a + rr * inner, at.b + c);
+                out[at.out + rr * cols + c] = dot(&a, &b, inner, cols, at.a + rr * inner, at.b + c);
             }
         }
         r += height;
@@ -389,7 +389,7 @@ internal fn carries(strides: &List<i32>, extents: &List<i32>) -> List<i32> {
 
 /// `carries` for a tensor of `extents` stretched over `out`.
 fn stretched_carries(extents: &List<i32>, out: &List<i32>) -> List<i32> {
-    return carries(&stretched_strides(extents, out.len()), out);
+    return carries(&stretched_strides(&extents, out.len()), &out);
 }
 
 /// The extents two operands broadcast to under ONNX's rule, or `None` where an
@@ -398,8 +398,8 @@ pub fn broadcast_extents(a: &List<i32>, b: &List<i32>) -> Option<List<i32>> {
     let rank = i32::max(a.len(), b.len());
     let mut extents: List<i32> = [];
     for let i of 0..<rank {
-        let ea = aligned_extent(a, rank, i);
-        let eb = aligned_extent(b, rank, i);
+        let ea = aligned_extent(&a, rank, i);
+        let eb = aligned_extent(&b, rank, i);
         if ea != eb && ea != 1 && eb != 1 {
             return null;
         }
@@ -490,11 +490,11 @@ pub fn folded_windows<N, C, ..In, ..Out>(
     let planes = x.extents[0] * x.extents[1];
     let in_size = element_count(&input);
     let out_size = element_count(&window.output);
-    let extents = windowed_extents(x.extents[0], x.extents[1], window);
+    let extents = windowed_extents(x.extents[0], x.extents[1], &window);
     let mut out = List::<f32>::filled(element_count(&extents), fold.identity());
     for let at of 0..<out_size {
         for let tap of 0..<element_count(&window.kernel) {
-            let offset = tap_offset(&input, window, at, tap);
+            let offset = tap_offset(&input, &window, at, tap);
             if offset < 0 {
                 continue;
             }
@@ -520,7 +520,7 @@ pub fn conv_grouped<N, Ci, Cg, Co, ..In, ..K, ..Out>(
     window: &Window,
     then: &Option<Epilogue<Read<[N, Co, ..Out]>>>,
 ) -> Tensor<f32, [N, Co, ..Out]> {
-    return convolve(x, w, List::<f32>::filled(w.extents[0], 0.0), group, window, then);
+    return convolve(&x, &w, List::<f32>::filled(w.extents[0], 0.0), group, &window, &then);
 }
 
 /// A convolution in `group` groups, each output channel reading the input
@@ -547,8 +547,8 @@ fn convolve<X, W, Y>(
     let out_size = element_count(&window.output);
     let taps = element_count(&window.kernel);
     assert element_count(&spatial_extents(&w.extents)) == taps;
-    let extents = windowed_extents(batch, outputs, window);
-    let finishing = finish(then, &extents);
+    let extents = windowed_extents(batch, outputs, &window);
+    let finishing = finish(&then, &extents);
     let mut out = List::<f32>::with_capacity(element_count(&extents));
     for let _ of 0..<batch {
         for let oc of 0..<outputs {
@@ -559,7 +559,7 @@ fn convolve<X, W, Y>(
     }
     for let at of 0..<out_size {
         for let tap of 0..<taps {
-            let offset = tap_offset(&input, window, at, tap);
+            let offset = tap_offset(&input, &window, at, tap);
             if offset < 0 {
                 continue;
             }
@@ -635,9 +635,9 @@ internal struct Walk {
 internal fn permuting(extents: &List<i32>, perm: &List<i32>) -> Walk {
     let rank = extents.len();
     assert perm.len() == rank;
-    let in_strides = stretched_strides(extents, rank);
+    let in_strides = stretched_strides(&extents, rank);
     let mut walk = Walk { strides: [], extents: [] };
-    for let p of *perm {
+    for let p of perm {
         walk.extents.push(extents[p]);
         walk.strides.push(in_strides[p]);
     }
@@ -840,7 +840,7 @@ impl Element for f16 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_f32(f32::from(*self));
+        return T::from_f32(f32::from(self));
     }
 
     fn from_f32(v: f32) -> f16 {
@@ -874,7 +874,7 @@ impl Element for bf16 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_f32(f32::from(*self));
+        return T::from_f32(f32::from(self));
     }
 
     fn from_f32(v: f32) -> bf16 {
@@ -908,7 +908,7 @@ impl Element for u8 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> u8 {
@@ -934,7 +934,7 @@ impl Element for i8 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> i8 {
@@ -961,7 +961,7 @@ impl Element for u16 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> u16 {
@@ -987,7 +987,7 @@ impl Element for i16 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> i16 {
@@ -1014,7 +1014,7 @@ impl Element for u32 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> u32 {
@@ -1040,7 +1040,7 @@ impl Element for f32 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_f32(*self);
+        return T::from_f32(self);
     }
 
     fn from_f32(v: f32) -> f32 {
@@ -1074,7 +1074,7 @@ impl Element for i64 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self);
+        return T::from_i64(self);
     }
 
     fn from_f32(v: f32) -> i64 {
@@ -1100,7 +1100,7 @@ impl Element for i32 {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_i64(*self as i64);
+        return T::from_i64(self as i64);
     }
 
     fn from_f32(v: f32) -> i32 {
@@ -1127,7 +1127,7 @@ impl Element for bool {
     }
 
     fn cast_to<T: Element>(&self) -> T {
-        return T::from_bool(*self);
+        return T::from_bool(self);
     }
 
     fn from_f32(v: f32) -> bool {
@@ -1219,7 +1219,7 @@ impl HalfFloat {
 
     /// The nearest value of this to `v`, ties to even, as an f32.
     pub fn rounded(&self, v: f32) -> f32 {
-        return match *self {
+        return match self {
             _::F16 => f32::from(f16::from_f32(v)),
             _::BF16 => f32::from(bf16::from_f32(v)),
         };
@@ -1253,7 +1253,7 @@ impl Eq for Step {
 
 impl Hash for Step {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        self.key().hash(h);
+        self.key().hash(&mut h);
     }
 }
 
@@ -1266,7 +1266,7 @@ impl Ord for Step {
 impl Step {
     /// The case, then its payload, each as a number.
     pub fn key(&self) -> [i32, i32, i32, i32] {
-        return match *self {
+        return match self {
             Operand(n) => [0, n, 0, 0],
             Constant(c) => [1, c.to_bits() as i32, 0, 0],
             Unary([op, a]) => [2, ReflectEnum::<UnaryOp>::discriminant(&op), a, 0],
@@ -1279,7 +1279,7 @@ impl Step {
 
     /// This reading step `at[a]` where it reads step `a`.
     fn reading(&self, at: &List<i32>) -> Step {
-        return match *self {
+        return match self {
             Unary([o, a]) => Step::Unary([o, at[a]]),
             Rounded([to, a]) => Step::Rounded([to, at[a]]),
             Binary([o, a, b]) => Step::Binary([o, at[a], at[b]]),
@@ -1316,31 +1316,31 @@ pub fn constant(value: f32) -> Expr {
 impl Expr {
     /// `op` applied to this.
     pub fn unary(&self, op: UnaryOp) -> Expr {
-        let mut e = *self;
+        let mut e = self;
         e.ended(Step::Unary([op, self.last()]));
         return e;
     }
 
     /// `op` applied to this and `rhs`.
     pub fn binary(&self, op: BinaryOp, rhs: &Expr) -> Expr {
-        let mut e = *self;
-        let b = e.merged(rhs);
+        let mut e = self;
+        let b = e.merged(&rhs);
         e.ended(Step::Binary([op, self.last(), b]));
         return e;
     }
 
     /// `then` where this is not zero, and `otherwise` where it is.
     pub fn select(&self, then: &Expr, otherwise: &Expr) -> Expr {
-        let mut e = *self;
-        let a = e.merged(then);
-        let b = e.merged(otherwise);
+        let mut e = self;
+        let a = e.merged(&then);
+        let b = e.merged(&otherwise);
         e.ended(Step::Select([self.last(), a, b]));
         return e;
     }
 
     /// This rounded to `to`.
     pub fn rounded(&self, to: HalfFloat) -> Expr {
-        let mut e = *self;
+        let mut e = self;
         e.ended(Step::Rounded([to, self.last()]));
         return e;
     }
@@ -1349,13 +1349,13 @@ impl Expr {
     pub fn stored_as(&self, kind: ElementKind) -> Expr {
         return match HalfFloat::of(kind) {
             Some(to) => self.rounded(to),
-            null => *self,
+            null => self,
         };
     }
 
     /// This folded along its row by `op`, read at every element of the row.
     pub fn row(&self, op: Fold) -> Expr {
-        let mut e = *self;
+        let mut e = self;
         e.ended(Step::Fold([op, self.last()]));
         return e;
     }
@@ -1443,7 +1443,7 @@ impl Expr {
         let mut at: List<i32> = [];
         for let step of self.steps {
             at.push(match step {
-                Operand(k) && k == index => e.merged(by),
+                Operand(k) && k == index => e.merged(&by),
                 other => e.shared(other.reading(&at)),
             });
         }
@@ -1483,7 +1483,7 @@ impl Expr {
     pub fn over(&self, count: i32, operands: &List<Slice<f32>>) -> List<f32>
         contract !self.folds_rows()
     {
-        return self.in_passes(count, CHUNK, operands);
+        return self.in_passes(count, CHUNK, &operands);
     }
 
     /// `over`, one pass per row of `row` elements, so a `Fold` step folds
@@ -1491,16 +1491,16 @@ impl Expr {
     pub fn over_rows(&self, count: i32, row: i32, operands: &List<Slice<f32>>) -> List<f32>
         contract row > 0 && count % row == 0
     {
-        return self.in_passes(count, row, operands);
+        return self.in_passes(count, row, &operands);
     }
 
     fn in_passes(&self, count: i32, size: i32, operands: &List<Slice<f32>>) -> List<f32> {
-        for let o of *operands {
+        for let o of operands {
             assert count == 0 || o.len() > 0 && count % o.len() == 0;
         }
         let mut out = List::<f32>::filled(count, 0.0);
         for let mut start = 0; start < count; start += size {
-            self.pass(&mut out, start, i32::min(size, count - start), operands);
+            self.pass(&mut out, start, i32::min(size, count - start), &operands);
         }
         return out;
     }
@@ -1539,22 +1539,22 @@ fn folded(op: Fold, v: &Slice<f32>, n: i32) -> f32 {
     match op {
         _::Sum => {
             for let j of 0..<n {
-                acc += value_at(v, j);
+                acc += value_at(&v, j);
             }
         },
         _::Max => {
             for let j of 0..<n {
-                acc = f32::ieee754_max(acc, value_at(v, j));
+                acc = f32::ieee754_max(acc, value_at(&v, j));
             }
         },
         _::Min => {
             for let j of 0..<n {
-                acc = f32::ieee754_min(acc, value_at(v, j));
+                acc = f32::ieee754_min(acc, value_at(&v, j));
             }
         },
         _::Prod => {
             for let j of 0..<n {
-                acc *= value_at(v, j);
+                acc *= value_at(&v, j);
             }
         },
     }
@@ -1566,7 +1566,7 @@ fn selected(c: &Slice<f32>, a: &Slice<f32>, b: &Slice<f32>) -> List<f32> {
     let count = i32::max(c.len(), i32::max(a.len(), b.len()));
     let mut out = List::<f32>::with_capacity(count);
     for let j of 0..<count {
-        out.push(if value_at(c, j) != 0.0 { value_at(a, j) } else { value_at(b, j) });
+        out.push(if value_at(&c, j) != 0.0 { value_at(&a, j) } else { value_at(&b, j) });
     }
     return out;
 }
@@ -1603,48 +1603,48 @@ fn run_of(values: &Slice<f32>, start: i32, n: i32) -> Slice<f32> {
 
 fn unary_over(op: UnaryOp, v: &Slice<f32>) -> List<f32> {
     return match op {
-        _::Relu => each(v, |e| f32::ieee754_max(e, 0.0)),
-        _::Sigmoid => each(v, |e| sigmoid_f32(e)),
-        _::Tanh => each(v, |e| f32::tanh(e)),
-        _::Erf => each(v, |e| f32::erf(e)),
-        _::Exp => each(v, |e| f32::exp(e)),
-        _::Log => each(v, |e| f32::ln(e)),
-        _::Sqrt => each(v, |e| f32::sqrt(e)),
-        _::Neg => each(v, |e| -e),
-        _::Abs => each(v, |e| f32::abs(e)),
-        _::Floor => each(v, |e| f32::floor(e)),
-        _::Ceil => each(v, |e| f32::ceil(e)),
-        _::Round => each(v, |e| f32::round_ties_even(e)),
-        _::Sin => each(v, |e| f32::sin(e)),
-        _::Cos => each(v, |e| f32::cos(e)),
-        _::Tan => each(v, |e| f32::tan(e)),
-        _::Asin => each(v, |e| f32::asin(e)),
-        _::Acos => each(v, |e| f32::acos(e)),
-        _::Atan => each(v, |e| f32::atan(e)),
-        _::Sinh => each(v, |e| f32::sinh(e)),
-        _::Cosh => each(v, |e| f32::cosh(e)),
-        _::Asinh => each(v, |e| f32::asinh(e)),
-        _::Acosh => each(v, |e| f32::acosh(e)),
-        _::Atanh => each(v, |e| f32::atanh(e)),
+        _::Relu => each(&v, |e| f32::ieee754_max(e, 0.0)),
+        _::Sigmoid => each(&v, |e| sigmoid_f32(e)),
+        _::Tanh => each(&v, |e| f32::tanh(e)),
+        _::Erf => each(&v, |e| f32::erf(e)),
+        _::Exp => each(&v, |e| f32::exp(e)),
+        _::Log => each(&v, |e| f32::ln(e)),
+        _::Sqrt => each(&v, |e| f32::sqrt(e)),
+        _::Neg => each(&v, |e| -e),
+        _::Abs => each(&v, |e| f32::abs(e)),
+        _::Floor => each(&v, |e| f32::floor(e)),
+        _::Ceil => each(&v, |e| f32::ceil(e)),
+        _::Round => each(&v, |e| f32::round_ties_even(e)),
+        _::Sin => each(&v, |e| f32::sin(e)),
+        _::Cos => each(&v, |e| f32::cos(e)),
+        _::Tan => each(&v, |e| f32::tan(e)),
+        _::Asin => each(&v, |e| f32::asin(e)),
+        _::Acos => each(&v, |e| f32::acos(e)),
+        _::Atan => each(&v, |e| f32::atan(e)),
+        _::Sinh => each(&v, |e| f32::sinh(e)),
+        _::Cosh => each(&v, |e| f32::cosh(e)),
+        _::Asinh => each(&v, |e| f32::asinh(e)),
+        _::Acosh => each(&v, |e| f32::acosh(e)),
+        _::Atanh => each(&v, |e| f32::atanh(e)),
     };
 }
 
 fn binary_over(op: BinaryOp, a: &Slice<f32>, b: &Slice<f32>) -> List<f32> {
     return match op {
-        _::Add => pairwise(a, b, |x, y| x + y),
-        _::Sub => pairwise(a, b, |x, y| x - y),
-        _::Mul => pairwise(a, b, |x, y| x * y),
-        _::Div => pairwise(a, b, |x, y| x / y),
-        _::Pow => pairwise(a, b, |x, y| f32::pow(x, y)),
-        _::Rem => pairwise(a, b, |x, y| f32::fmod(x, y)),
-        _::Maximum => pairwise(a, b, |x, y| f32::ieee754_max(x, y)),
-        _::Minimum => pairwise(a, b, |x, y| f32::ieee754_min(x, y)),
-        _::Eq => pairwise(a, b, |x, y| holds(x.ieee754_eq(y))),
-        _::Ne => pairwise(a, b, |x, y| holds(!x.ieee754_eq(y))),
-        _::Lt => pairwise(a, b, |x, y| holds(x.ieee754_lt(y))),
-        _::Le => pairwise(a, b, |x, y| holds(x.ieee754_le(y))),
-        _::Gt => pairwise(a, b, |x, y| holds(x.ieee754_gt(y))),
-        _::Ge => pairwise(a, b, |x, y| holds(x.ieee754_ge(y))),
+        _::Add => pairwise(&a, &b, |x, y| x + y),
+        _::Sub => pairwise(&a, &b, |x, y| x - y),
+        _::Mul => pairwise(&a, &b, |x, y| x * y),
+        _::Div => pairwise(&a, &b, |x, y| x / y),
+        _::Pow => pairwise(&a, &b, |x, y| f32::pow(x, y)),
+        _::Rem => pairwise(&a, &b, |x, y| f32::fmod(x, y)),
+        _::Maximum => pairwise(&a, &b, |x, y| f32::ieee754_max(x, y)),
+        _::Minimum => pairwise(&a, &b, |x, y| f32::ieee754_min(x, y)),
+        _::Eq => pairwise(&a, &b, |x, y| holds(x.ieee754_eq(y))),
+        _::Ne => pairwise(&a, &b, |x, y| holds(!x.ieee754_eq(y))),
+        _::Lt => pairwise(&a, &b, |x, y| holds(x.ieee754_lt(y))),
+        _::Le => pairwise(&a, &b, |x, y| holds(x.ieee754_le(y))),
+        _::Gt => pairwise(&a, &b, |x, y| holds(x.ieee754_gt(y))),
+        _::Ge => pairwise(&a, &b, |x, y| holds(x.ieee754_ge(y))),
     };
 }
 
@@ -1655,7 +1655,7 @@ fn holds(condition: bool) -> f32 {
 
 fn each(v: &Slice<f32>, f: fn(f32) -> f32) -> List<f32> {
     let mut out = List::<f32>::with_capacity(v.len());
-    for let e of *v {
+    for let e of v {
         out.push(f(e));
     }
     return out;
@@ -1672,12 +1672,12 @@ fn pairwise(a: &Slice<f32>, b: &Slice<f32>, f: fn(f32, f32) -> f32) -> List<f32>
         }
     } else if a.len() == 1 {
         let x = a[0];
-        for let y of *b {
+        for let y of b {
             out.push(f(x, y));
         }
     } else {
         let y = b[0];
-        for let x of *a {
+        for let x of a {
             out.push(f(x, y));
         }
     }
@@ -1695,7 +1695,7 @@ pub struct Read<Axes> {
 /// `op` over `operands` at each element of `extents`, each operand stretched
 /// to them.
 pub fn fused<Axes>(operands: &List<Read<Axes>>, op: &Expr, extents: List<i32>) -> Tensor<f32, Axes> {
-    return Tensor { data: op.over(element_count(&extents), &repeated_over(operands, &extents)), extents };
+    return Tensor { data: op.over(element_count(&extents), &repeated_over(&operands, &extents)), extents };
 }
 
 /// `op` over `operands` row by row of `extents`, a row being its last
@@ -1714,9 +1714,9 @@ pub fn fused_rows<In, Out>(
     let count = element_count(&extents);
     if count == 0 {
         let out = row_extents(&extents, row_axes, reduced);
-        return Tensor { data: over_no_elements(operands, op, &out), extents: out };
+        return Tensor { data: over_no_elements(&operands, &op, &out), extents: out };
     }
-    let full = op.over_rows(count, row, &repeated_over(operands, &extents));
+    let full = op.over_rows(count, row, &repeated_over(&operands, &extents));
     if !reduced {
         return Tensor { data: full, extents };
     }
@@ -1731,14 +1731,14 @@ pub fn fused_rows<In, Out>(
 /// where `out` has no elements, and otherwise, its rows reduced, each row's
 /// fold of nothing and the values per row `operands` hold there.
 fn over_no_elements<Axes>(operands: &List<Read<Axes>>, op: &Expr, out: &List<i32>) -> List<f32> {
-    let rows = element_count(out);
+    let rows = element_count(&out);
     if rows == 0 {
         return [];
     }
     // An operand with elements holds one per row; the rest run along it.
     let mut per_row: List<Read<Axes>> = [];
     let mut at: List<i32> = [];
-    for let o of *operands {
+    for let o of operands {
         if element_count(&o.extents) == 0 {
             at.push(-1);
         } else {
@@ -1746,7 +1746,7 @@ fn over_no_elements<Axes>(operands: &List<Read<Axes>>, op: &Expr, out: &List<i32
             per_row.push(o);
         }
     }
-    let runs = repeated_over(&per_row, out);
+    let runs = repeated_over(&per_row, &out);
     let mut data = List::<f32>::with_capacity(rows);
     for let r of 0..<rows {
         let values: List<Option<f32>> = at.into_iter().map(|k| if k < 0 {
@@ -1761,7 +1761,7 @@ fn over_no_elements<Axes>(operands: &List<Read<Axes>>, op: &Expr, out: &List<i32
 
 /// `extents` with its last `row_axes` at 1 where `reduced`.
 pub fn row_extents(extents: &List<i32>, row_axes: i32, reduced: bool) -> List<i32> {
-    let mut out = *extents;
+    let mut out = extents;
     if reduced {
         for let axis of extents.len() - row_axes..<extents.len() {
             out[axis] = 1;
@@ -1774,11 +1774,11 @@ pub fn row_extents(extents: &List<i32>, row_axes: i32, reduced: bool) -> List<i3
 /// itself where it repeats over them, and otherwise stretched to them.
 fn repeated_over<Axes>(operands: &List<Read<Axes>>, extents: &List<i32>) -> List<Slice<f32>> {
     let mut reads: List<Slice<f32>> = [];
-    for let o of *operands {
-        if repeats_over(&o.extents, extents) {
+    for let o of operands {
+        if repeats_over(&o.extents, &extents) {
             reads.push(o.data);
         } else {
-            reads.push(whole(stretched_to(&o.data, &o.extents, extents)));
+            reads.push(whole(stretched_to(&o.data, &o.extents, &extents)));
         }
     }
     return reads;
@@ -1809,10 +1809,10 @@ struct Finish {
 }
 
 fn finish<Axes>(then: &Option<Epilogue<Read<Axes>>>, extents: &List<i32>) -> Option<Finish> {
-    let Some(e) = *then else {
+    let Some(e) = then else {
         return null;
     };
-    return Option::Some(Finish { op: e.op, reads: repeated_over(&e.operands, extents) });
+    return Option::Some(Finish { op: e.op, reads: repeated_over(&e.operands, &extents) });
 }
 
 impl Finish {
@@ -1822,21 +1822,21 @@ impl Finish {
         for let mut at = start; at < start + n; at += CHUNK {
             let mut operands: List<Slice<f32>> = [out.as_slice()];
             operands.extend(&self.reads);
-            self.op.pass(out, at, i32::min(CHUNK, start + n - at), &operands);
+            self.op.pass(&mut out, at, i32::min(CHUNK, start + n - at), &operands);
         }
     }
 }
 
 /// `data`, of `from`, repeated over `to` where `from` stretches.
 fn stretched_to(data: &Slice<f32>, from: &List<i32>, to: &List<i32>) -> List<f32> {
-    let count = element_count(to);
-    let steps = stretched_carries(from, to);
+    let count = element_count(&to);
+    let steps = stretched_carries(&from, &to);
     let mut out = List::<f32>::with_capacity(count);
     let mut index = List::<i32>::filled(to.len(), 0);
     let mut at = 0;
     for let _ of 0..<count {
         out.push(data[at]);
-        let axis = advance(&mut index, to);
+        let axis = advance(&mut index, &to);
         if axis >= 0 {
             at += steps[axis];
         }
@@ -1854,7 +1854,7 @@ pub affine trait Holds with _ {
     /// `t`, a weight every pass reads, as this holds it for as long as it
     /// lives: on a device, where its kernels run.
     fn keep<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> Self::Tensor<E, Axes> {
-        return self.upload(t);
+        return self.upload(&t);
     }
 
     /// `t`'s extents.
@@ -1910,7 +1910,7 @@ impl KeptWeight {
     internal fn reshaped(&self, extents: List<i32>) -> KeptWeight
         contract element_count(&extents) == element_count(&self.extents)
     {
-        return KeptWeight { ..*self, extents };
+        return KeptWeight { ..self, extents };
     }
 }
 
@@ -1920,30 +1920,34 @@ impl<E: Element, Axes> CpuTensor<E, Axes> {
         let Value(t) = self else {
             panic("a kept weight is read through the CpuBackend that keeps it");
         };
-        yield t;
+        yield &t;
     }
 }
 
 impl CpuBackend {
     /// The elements of `t`: its value, or the weight decoded.
     pub fn held<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>) -> &Tensor<E, Axes> {
-        yield match t {
-            Value(v) => v,
-            Kept(k) => &Tensor {
-                data: E::loaded(&self.weight(k).bytes(), 0, element_count(&k.extents)),
-                extents: k.extents,
+        match &t {
+            Value(v) => {
+                yield &v;
             },
-        };
+            Kept(k) => {
+                yield &Tensor {
+                    data: E::loaded(&self.weight(&k).bytes(), 0, element_count(&k.extents)),
+                    extents: k.extents,
+                };
+            },
+        }
     }
 
     /// The `run` consecutive elements of `t` from each of `starts`, so a
     /// gather of a few rows of a kept weight reads those rows alone.
     pub fn runs_at<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>, starts: &List<i32>, run: i32) -> List<E> {
         let mut out = List::<E>::with_capacity(starts.len() * run);
-        for let start of *starts {
-            match t {
+        for let start of starts {
+            match &t {
                 Value(v) => out.extend_from_slice(v.data.slice(start, start + run)),
-                Kept(k) => out.extend(&E::loaded(&self.weight(k).bytes(), start, run)),
+                Kept(k) => out.extend(&E::loaded(&self.weight(&k).bytes(), start, run)),
             }
         }
         return out;
@@ -1973,17 +1977,17 @@ impl Holds for CpuBackend {
     type Tensor<E: Element, Axes> = CpuTensor<E, Axes>;
 
     fn upload<E: Element, Axes>(&mut self, t: &Tensor<E, Axes>) -> CpuTensor<E, Axes> {
-        return CpuTensor::Value(*t);
+        return CpuTensor::Value(t);
     }
 
     fn extents_of<E: Element, Axes>(&self, t: &CpuTensor<E, Axes>) -> List<i32> {
-        return match t {
+        return match &t {
             Value(v) => v.extents,
             Kept(k) => k.extents,
         };
     }
 
     fn download<E: Element, Axes>(&mut self, t: &CpuTensor<E, Axes>) -> Tensor<E, Axes> {
-        return self.held(t);
+        return self.held(&t);
     }
 }

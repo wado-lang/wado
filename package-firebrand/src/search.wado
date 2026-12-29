@@ -49,12 +49,12 @@ pub fn index(decls: &List<Decl>) -> Index {
     let mut words: List<Words> = List::with_capacity(decls.len());
     let mut tokens: List<List<String>> = List::with_capacity(decls.len());
     let mut df = HashMap::<String, i32>::new();
-    for let d of decls {
+    for let d of &decls {
         let mut w = Words { word: [], field: [] };
         let mut add = |text: &String, field: Field| {
-            for let t of terms(text) {
+            for let t of terms(&text) {
                 if !w.word.contains(&t) {
-                    df.update(t, 0, &|n| *n += 1);
+                    df.update(t, 0, &|n| n += 1);
                 }
                 w.word.push(t);
                 w.field.push(field);
@@ -73,13 +73,13 @@ pub fn index(decls: &List<Decl>) -> Index {
 /// The query's matches among the declarations, best first, at most `limit`.
 /// With `exact`, only declarations whose signature holds the query's pattern.
 pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> {
-    let qterms = dedup(terms(query));
-    let pattern = signature_pattern(query);
+    let qterms = dedup(terms(&query));
+    let pattern = signature_pattern(&query);
     let n = ix.words.len() as f64;
     let mut hits: List<Hit> = [];
     for let i of 0..<ix.words.len() {
         let matches_pattern = match &pattern {
-            Some(p) => holds_in_order(&ix.tokens[i], p),
+            Some(p) => holds_in_order(&ix.tokens[i], &p),
             null => false,
         };
         if exact && !matches_pattern {
@@ -88,8 +88,8 @@ pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> 
         let mut score = 0.0;
         let mut matched = 0;
         for let q of &qterms {
-            let idf = f64::ln(1.0 + n / (ix.df.get(*q).unwrap_or(0) as f64 + 1.0));
-            let best = best_match(&ix.words[i], q);
+            let idf = f64::ln(1.0 + n / (ix.df.get(q).unwrap_or(0) as f64 + 1.0));
+            let best = best_match(&ix.words[i], &q);
             if best > 0.0 {
                 matched += 1;
                 score += best * idf;
@@ -119,7 +119,7 @@ pub fn search(ix: &Index, query: &String, limit: i32, exact: bool) -> List<Hit> 
 fn best_match(w: &Words, q: &String) -> f64 {
     let mut best = 0.0;
     for let j of 0..<w.word.len() {
-        let s = similarity(q, &w.word[j]) * weight(w.field[j]);
+        let s = similarity(&q, &w.word[j]) * weight(w.field[j]);
         if s > best {
             best = s;
         }
@@ -140,7 +140,7 @@ pub fn similarity(q: &String, w: &String) -> f64 {
     if q.len() >= 4 && w.contains(q) {
         return 0.4;
     }
-    if shorter >= 5 && within_one_edit(q, w) {
+    if shorter >= 5 && within_one_edit(&q, &w) {
         return 0.5;
     }
     return 0.0;
@@ -171,7 +171,7 @@ fn within_one_edit(a: &String, b: &String) -> bool {
 fn first_paragraph(doc: &String) -> String {
     return match doc.find("\n\n") {
         Some(at) => doc.substr_bytes(0, at),
-        null => *doc,
+        null => doc,
     };
 }
 
@@ -205,7 +205,7 @@ global STOPWORDS: List<String> = [
 /// `hashmap` finds `HashMap`.
 pub fn terms(text: &String) -> List<String> {
     let mut out: List<String> = [];
-    for let ident of identifiers(text) {
+    for let ident of identifiers(&text) {
         if KEYWORDS.contains(&ident) {
             continue;
         }
@@ -270,8 +270,8 @@ pub fn split_identifier(ident: &String) -> List<String> {
 
 fn push_part(out: &mut List<String>, part: &mut String) {
     if !part.is_empty() {
-        out.push(*part);
-        *part = "";
+        out.push(part);
+        part = "";
     }
 }
 
@@ -326,7 +326,7 @@ pub fn code_tokens(text: &String) -> List<String> {
 /// The query's tokens as a signature pattern, where it spells a signature's
 /// punctuation.
 pub fn signature_pattern(query: &String) -> Option<List<String>> {
-    let tokens = code_tokens(query);
+    let tokens = code_tokens(&query);
     let shaped = tokens.into_iter().any(&|t| t == "(" || t == "->" || t == "&" || t == "<" || t == ":");
     return if shaped { Some(tokens) } else { null };
 }
@@ -335,11 +335,11 @@ pub fn signature_pattern(query: &String) -> Option<List<String>> {
 /// one token.
 pub fn holds_in_order(tokens: &List<String>, pattern: &List<String>) -> bool {
     let mut k = 0;
-    for let t of tokens {
+    for let t of &tokens {
         if k == pattern.len() {
             break;
         }
-        if pattern[k] == "_" || pattern[k] == *t {
+        if pattern[k] == "_" || pattern[k] == t {
             k += 1;
         }
     }

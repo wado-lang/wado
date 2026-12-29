@@ -136,19 +136,19 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     let mut body_decs: List<i32> = [];
     if needs_atn {
         for let mut r = 0; r < rule_count; r += 1 {
-            lr_decs.push(lr_loop_entry_decision(atn, r));
-            body_decs.push(rule_body_decision(atn, r));
+            lr_decs.push(lr_loop_entry_decision(&atn, r));
+            body_decs.push(rule_body_decision(&atn, r));
         }
     }
-    let groups = if needs_atn { atn_groups(atn) } else { no_atn_groups(atn.num_tokens) };
-    let anchored: List<bool> = if groups.is_empty() { [] } else { eof_anchored_rules(atn, analysis.eof_kind_id()) };
+    let groups = if needs_atn { atn_groups(&atn) } else { no_atn_groups(atn.num_tokens) };
+    let anchored: List<bool> = if groups.is_empty() { [] } else { eof_anchored_rules(&atn, analysis.eof_kind_id()) };
     let follow_rules = name_set(&marks.follow_rule_names);
     let mut follow_gates = HashMap::<i32, List<FollowGate>>::new();
     if needs_atn && marks.caller_follow_gate {
-        let mut explorer = SllExplorer::new(atn, analysis.eof_kind_id(), false, &groups);
+        let mut explorer = SllExplorer::new(&atn, analysis.eof_kind_id(), false, &groups);
         for let d of 0..<atn.decision_state.len() {
             let r = atn.states[atn.decision_state[d]].rule;
-            if marks.rule_asks_simulator[r] && follow_rules.contains_str(&rule_header(&lowered.parser_rules[r]).name) {
+            if marks.rule_asks_simulator[r] && follow_rules.contains_str(rule_header(&lowered.parser_rules[r]).name) {
                 let gates = explorer.follow_gates(d);
                 if !gates.is_empty() {
                     follow_gates[d] = gates;
@@ -188,9 +188,9 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
         entry_anchored: if anchored.contains(&true) { anchored } else { [] },
         // Every grammar reads its recovery sets off the ATN; only the
         // simulator's grammars also embed it.
-        recovery: recovery_sets(atn, analysis.eof_kind_id()),
+        recovery: recovery_sets(&atn, analysis.eof_kind_id()),
         rule_captures: if settings.emit_actions {
-            rule_captures_of(&analysis.actions().rule_attrs(), lowered);
+            rule_captures_of(&analysis.actions().rule_attrs(), &lowered);
         } else {
             HashMap::new();
         },
@@ -367,8 +367,8 @@ fn expect_ids(sets: &List<Option<List<i32>>>, i: i32) -> Option<List<i32>> {
 
 fn name_set(names: &List<String>) -> HashSet<String> {
     let mut set = HashSet::<String>::new();
-    for let name of names {
-        set.insert(*name);
+    for let name of &names {
+        set.insert(name);
     }
     return set;
 }
@@ -385,20 +385,20 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
         }
         let mut c = RuleCaptures {};
         for let call of &rule_call_bindings(&lowered.parser_rules[i]) {
-            if body_reads_any(&bodies, &call.0, false) {
+            if body_reads_any(&bodies, call.0, false) {
                 push_unique(&mut c.spans, call.1);
             }
-            if body_reads_any(&bodies, &call.0, true) {
+            if body_reads_any(&bodies, call.0, true) {
                 push_unique(&mut c.nodes, call.1);
             }
         }
         if let LeftRecursive(l) = &lowered.parser_rules[i] {
             for let lr of &l.lr_alts {
                 let left_operand = lr.prefix_self_ref.name;
-                if body_reads_any(&bodies, &left_operand, false) {
+                if body_reads_any(&bodies, left_operand, false) {
                     push_unique(&mut c.spans, left_operand);
                 }
-                if body_reads_any(&bodies, &left_operand, true) {
+                if body_reads_any(&bodies, left_operand, true) {
                     push_unique(&mut c.nodes, left_operand);
                 }
             }
@@ -413,13 +413,13 @@ fn rule_captures_of(attrs: &List<RuleAttrs>, lowered: &LoweredGrammar) -> HashMa
 
 fn body_reads_any<S: AsStrSlice>(bodies: &List<String>, base: S, want_node: bool) -> bool {
     let member = if want_node { "ctx" } else { "text" };
-    return bodies.into_iter().any(&|b: String| action_reads_rule_member(&b, base, member));
+    return bodies.into_iter().any(&|b: String| action_reads_rule_member(b, base, member));
 }
 
 /// Every rule call in the rule's bodies, as `[dedup_base, field]`.
 fn rule_call_bindings(rule: &Rule) -> List<[String, String]> {
     let mut out: List<[String, String]> = [];
-    match rule {
+    match &rule {
         Simple(s) => push_rule_call_bindings(&s.body.ops, &mut out),
         MultiAlt(m) => {
             for let a of &m.alts {
@@ -439,19 +439,19 @@ fn rule_call_bindings(rule: &Rule) -> List<[String, String]> {
 }
 
 fn push_rule_call_bindings(ops: &List<Op>, out: &mut List<[String, String]>) {
-    for let op of ops {
-        push_op_rule_call_bindings(op, out);
+    for let op of &ops {
+        push_op_rule_call_bindings(&op, &mut out);
     }
 }
 
 fn push_op_rule_call_bindings(op: &Op, out: &mut List<[String, String]>) {
-    match op {
+    match &op {
         RuleCall(rc) => out.push([rc.dedup_base, rc.field]),
-        Repeat(rep) => push_op_rule_call_bindings(&rep.body, out),
-        ListLabel(ll) => push_op_rule_call_bindings(&ll.inner, out),
+        Repeat(rep) => push_op_rule_call_bindings(&rep.body, &mut out),
+        ListLabel(ll) => push_op_rule_call_bindings(&ll.inner, &mut out),
         Group(g) => {
             for let a of &g.alts {
-                push_rule_call_bindings(&a.ops, out);
+                push_rule_call_bindings(&a.ops, &mut out);
             }
         },
         _ => {

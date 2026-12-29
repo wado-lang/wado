@@ -25,9 +25,9 @@ pub variant Dim {
 impl Dim {
     /// The extent the dimension states, where it states one.
     pub fn as_static(&self) -> Option<i32> {
-        return match self {
-            Static(e) => Option::Some(*e),
-            Bound([_, e]) => Option::Some(*e),
+        return match &self {
+            Static(e) => Option::Some(e),
+            Bound([_, e]) => Option::Some(e),
             _ => null,
         };
     }
@@ -52,8 +52,8 @@ pub fn rank_of(dims: List<Dim>) -> Rank {
 /// The dimensions a rank states, a scalar's being none. `None` is a tensor
 /// whose rank the graph leaves open.
 pub fn dims_of(rank: &Rank) -> Option<List<Dim>> {
-    return match rank {
-        Dims(d) => Option::Some(*d),
+    return match &rank {
+        Dims(d) => Option::Some(d),
         _::Scalar => Option::Some([] as List<Dim>),
         _::Unranked => null,
     };
@@ -61,7 +61,7 @@ pub fn dims_of(rank: &Rank) -> Option<List<Dim>> {
 
 /// Every extent `rank` states, or `None` where it leaves one open.
 pub fn static_extents(rank: &Rank) -> Option<List<i32>> {
-    let Some(dims) = dims_of(rank) else {
+    let Some(dims) = dims_of(&rank) else {
         return null;
     };
     let mut extents: List<i32> = [];
@@ -101,7 +101,7 @@ impl Form {
     /// why Loam reads none. A map has keys of the type `key`.
     pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
         let of = self.typed("tensor");
-        return match [*holder, *self] {
+        return match [holder, self] {
             ["seq", _::Tensor] => Result::Ok(Form::Sequence),
             ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
             ["optional", _::Tensor] => Result::Ok(Form::Optional),
@@ -111,8 +111,8 @@ impl Form {
                 "string" => Result::Ok(Form::Map(MapKey::Text)),
                 _ => Result::Err(`a map of ${key} keys is not read, only of int64 or string`),
             },
-            ["seq" | "optional" | "map", _] => Result::Err(`${*holder} of ${of} is not read`),
-            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence, an optional or a map`),
+            ["seq" | "optional" | "map", _] => Result::Err(`${holder} of ${of} is not read`),
+            _ => Result::Err(`type ${holder} is not read, only a tensor, a sequence, an optional or a map`),
         };
     }
 
@@ -127,7 +127,7 @@ impl Form {
 
     /// The type of this form that holds `held`, as ONNX writes it.
     pub fn typed(&self, held: String) -> String {
-        return match self {
+        return match &self {
             _::Tensor => held,
             _::Sequence => `seq(${held})`,
             _::Optional => `optional(${held})`,
@@ -179,7 +179,7 @@ pub fn push_element(bytes: &mut ByteList, bits: u64, width: i32) {
 /// The extents' product is how many elements the tensor says it has, and a
 /// payload of any other length is a file disagreeing with itself.
 pub fn check_element_count(tensor: &String, elements: i32, extents: &List<i32>) -> Result<(), String> {
-    let Some(declared) = checked_element_count(extents) else {
+    let Some(declared) = checked_element_count(&extents) else {
         return Result::Err(
             `${tensor}: ${elements} elements for a shape whose extents multiply past what a list can hold`,
         );
@@ -200,9 +200,9 @@ pub fn check_payload_len(
     extents: &List<i32>,
 ) -> Result<(), String> {
     if bytes % width != 0 {
-        return Result::Err(`${*tensor}: ${bytes} raw bytes is not whole ${*dtype} elements`);
+        return Result::Err(`${tensor}: ${bytes} raw bytes is not whole ${dtype} elements`);
     }
-    return check_element_count(tensor, bytes / width, extents);
+    return check_element_count(&tensor, bytes / width, &extents);
 }
 
 /// A tensor whose elements the build reads: a `Constant`, an initializer no
@@ -218,18 +218,22 @@ impl Known {
     /// The element the tensor is stored as, which a kernel reading it holds it
     /// in too.
     pub fn element(&self) -> ElementKind {
-        return match [&self.elements, self.stored] {
-            [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
-            [Ints(_) | Symbolic(_), _::Uint8] => ElementKind::U8,
-            [Ints(_) | Symbolic(_), _::Int8] => ElementKind::I8,
-            [Ints(_) | Symbolic(_), _::Uint16] => ElementKind::U16,
-            [Ints(_) | Symbolic(_), _::Int16] => ElementKind::I16,
-            [Ints(_) | Symbolic(_), _::Uint32] => ElementKind::U32,
-            [Ints(_) | Symbolic(_), _] => ElementKind::I64,
-            [Floats(_), _::Float16] => ElementKind::F16,
-            [Floats(_), _::BFloat16] => ElementKind::BF16,
-            [Floats(_), _] => ElementKind::F32,
-            [Bools(_), _] => ElementKind::Bool,
+        return match &self.elements {
+            Ints(_) | Symbolic(_) => match self.stored {
+                _::Int32 => ElementKind::I32,
+                _::Uint8 => ElementKind::U8,
+                _::Int8 => ElementKind::I8,
+                _::Uint16 => ElementKind::U16,
+                _::Int16 => ElementKind::I16,
+                _::Uint32 => ElementKind::U32,
+                _ => ElementKind::I64,
+            },
+            Floats(_) => match self.stored {
+                _::Float16 => ElementKind::F16,
+                _::BFloat16 => ElementKind::BF16,
+                _ => ElementKind::F32,
+            },
+            Bools(_) => ElementKind::Bool,
         };
     }
 }
@@ -317,9 +321,9 @@ impl Eq for Elements {
         return match [self, other] {
             [Floats(a), Floats(b)] => a.len() == b.len()
                 && (0..<a.len()).into_iter().all(&|i| a[i].to_bits() == b[i].to_bits()),
-            [Ints(a), Ints(b)] => *a == *b,
-            [Symbolic(a), Symbolic(b)] => *a == *b,
-            [Bools(a), Bools(b)] => *a == *b,
+            [Ints(a), Ints(b)] => a == b,
+            [Symbolic(a), Symbolic(b)] => a == b,
+            [Bools(a), Bools(b)] => a == b,
             _ => false,
         };
     }
@@ -368,7 +372,7 @@ pub struct TextTensor {
 impl TextTensor {
     /// `texts` under `extents`, which `tensor` states.
     pub fn of(tensor: &String, extents: List<i32>, texts: List<String>) -> Result<TextTensor, String> {
-        check_element_count(tensor, texts.len(), &extents)?;
+        check_element_count(&tensor, texts.len(), &extents)?;
         return Result::Ok(TextTensor { extents, texts });
     }
 
@@ -378,7 +382,7 @@ impl TextTensor {
             name,
             values: [],
             is_list: false,
-            text_tensor: Option::Some(*self),
+            text_tensor: Option::Some(self),
         };
     }
 
@@ -531,8 +535,8 @@ fn float_of(text: &String) -> Result<f32, String> {
 /// one. Two domains may each define an operator of one name, such as `Gelu`,
 /// and they need not agree on it. Refused where no specification defines it.
 pub fn read_op(domain: &String, op: &String, outputs: &List<String>) -> Result<OnnxOp, String> {
-    let name = if is_default_domain(domain) { *op } else { `${*domain}.${*op}` };
-    let Some(read) = onnx_op(&name) else {
+    let name = if is_default_domain(&domain) { op } else { `${domain}.${op}` };
+    let Some(read) = onnx_op(name) else {
         let node = if outputs.is_empty() { name } else { outputs[0] };
         return Result::Err(`${node} = ${name}: no specification defines the operator`);
     };
@@ -571,7 +575,7 @@ pub trait Located with () {
 
 impl Located for Origin {
     fn origin(&self) -> Origin {
-        return *self;
+        return self;
     }
 }
 
@@ -632,7 +636,7 @@ impl Node {
     /// The attribute `name`, where the node carries it.
     pub fn attr<S: AsStrSlice>(&self, name: S) -> Option<Attr> {
         for let a of self.attrs {
-            if name.eq_str(&a.name) {
+            if name.eq_str(a.name) {
                 return Option::Some(a);
             }
         }
@@ -713,7 +717,7 @@ internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Optio
     let Some(form) = operator_form(op, opset) else {
         return null;
     };
-    let Some(declared) = form.attribute(name) else {
+    let Some(declared) = form.attribute(&name) else {
         return null;
     };
     let Some(values) = declared.default else {
@@ -735,7 +739,7 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 /// Whether an initializer of `dtype` is read at build time, as `Reshape` reads
 /// its target shape. The module spells it as a constant, so it is never a weight.
 pub fn is_build_time(dtype: &String) -> bool {
-    return *dtype == "int64" || *dtype == "int32" || *dtype == "uint32" || *dtype == "bool";
+    return dtype == "int64" || dtype == "int32" || dtype == "uint32" || dtype == "bool";
 }
 
 /// Which of a graph's initializers the build reads. Any other is a weight.
@@ -748,7 +752,7 @@ impl ReadAtBuild {
     /// Those `nodes` read, the graph's own, a branch's inside them included.
     pub fn by(nodes: &List<Node>) -> ReadAtBuild {
         let mut read = ReadAtBuild { shaping: HashSet::<String>::new() };
-        read.add(nodes);
+        read.add(&nodes);
         return read;
     }
 
@@ -776,14 +780,14 @@ impl ReadAtBuild {
 
     /// Whether initializer `name`, of `dtype`, is one.
     pub fn holds(&self, name: &String, dtype: &String) -> bool {
-        return is_build_time(dtype) || self.shaping.contains(*name);
+        return is_build_time(&dtype) || self.shaping.contains(name);
     }
 }
 
 /// Why the build stops at initializer `name`, which it reads, where it reads no
 /// elements of `dtype`.
 pub fn unread_element(name: &String, dtype: &String) -> String {
-    return `${*name}: a ${*dtype} tensor, and the build reads its values`;
+    return `${name}: a ${dtype} tensor, and the build reads its values`;
 }
 
 /// The float operands of `op` that its output's extents, or which elements it
@@ -855,7 +859,7 @@ pub trait Applied with () {
 
 impl Applied for Node {
     fn reads(&self) -> List<String> {
-        return Node::reads(self);
+        return Node::reads(&self);
     }
 
     fn writes(&self) -> List<String> {
@@ -887,8 +891,8 @@ impl<N> Graph<N> {
     /// initializers and constants.
     pub fn given(&self) -> List<String> {
         let mut names: List<String> = [];
-        for let declared of [&self.inputs, &self.initializers] {
-            for let vi of *declared {
+        for let declared of [self.inputs, self.initializers] {
+            for let vi of declared {
                 names.push(vi.name);
             }
         }
@@ -939,7 +943,7 @@ impl Graph<Node> {
         let mut names: HashMap<String, String> = HashMap::new();
         for let name of self.names_defined() {
             if name != "" {
-                names[name] = `${*prefix}/${name}`;
+                names[name] = `${prefix}/${name}`;
             }
         }
         return self.renamed(&names);
@@ -966,13 +970,13 @@ impl Graph<Node> {
                     outputs: named(&node.outputs),
                     attrs: node.attrs
                         .into_iter()
-                        .map(|a| Attr { ..a, graph: a.graph.map(&|g| g.renamed(names)) })
+                        .map(|a| Attr { ..a, graph: a.graph.map(&|g| g.renamed(&names)) })
                         .collect(),
                 },
             )
             .collect();
         return Graph {
-            ..*self,
+            ..self,
             inputs: declared(&self.inputs),
             outputs: declared(&self.outputs),
             initializers: declared(&self.initializers),
@@ -993,7 +997,7 @@ impl Graph<Node> {
 /// defines. `defined` gains each node's outputs.
 internal fn undefined_reads<N: Applied>(nodes: &List<N>, defined: &mut HashSet<String>) -> List<String> {
     let mut read: List<String> = [];
-    for let node of nodes {
+    for let node of &nodes {
         for let input of node.reads() {
             if input != "" && !defined.contains(input) {
                 read.push(input);
@@ -1041,7 +1045,7 @@ pub struct ReadError {
 
 impl Display for ReadError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&self.reason);
+        f.write_str(self.reason);
     }
 }
 
@@ -1062,23 +1066,23 @@ pub fn parameters(
     texts: &List<Node>,
 ) -> List<ValueInfo> {
     let mut named: List<String> = constants.keys().collect();
-    for let vi of *initializers {
+    for let vi of initializers {
         named.push(vi.name);
     }
-    for let constant of *texts {
+    for let constant of texts {
         named.extend(&constant.outputs);
     }
-    return inputs.into_iter().filter(|vi| !named.contains_str(&vi.name)).collect();
+    return inputs.into_iter().filter(|vi| !named.contains_str(vi.name)).collect();
 }
 
 impl Display for Dim {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             Static(n) => f.write_str(`${n}`),
             Bound([_, n]) => f.write_str(`${n}`),
             Symbol(s) => f.write_str(s),
             _::Unknown => f.write_str("?"),
-            Computed(p) => p.fmt(f),
+            Computed(p) => p.fmt(&mut f),
         }
     }
 }

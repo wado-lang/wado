@@ -36,7 +36,7 @@ fn extractor() -> String {
     text.push_str(#include_str("./rust.wado"));
     text.push_str(#include_str("./wado.wado"));
     for let source of rust_sources() {
-        text.push_str(&source);
+        text.push_str(source);
     }
     text.push_str(#include_str("../../package-wado/assets/grammar/Wado.g4"));
     let mut hex = "";
@@ -71,7 +71,7 @@ impl Cache {
         let meta = fs::metadata(file).map_err(&|e| `${e}`)?;
         // Without a modification time, nothing tells a change apart.
         let Some(modified) = meta.modified else {
-            return read(file);
+            return read(&file);
         };
         if let Some(e) = self.entries.get_str(file)
             && e.size == meta.size
@@ -80,9 +80,9 @@ impl Cache {
             return Result::Ok(e.decls);
         }
         self.changed = true;
-        self.entries.remove(*file);
-        let decls = read(file)?;
-        self.entries[*file] = Entry {
+        self.entries.remove(file);
+        let decls = read(&file)?;
+        self.entries[file] = Entry {
             size: meta.size,
             seconds: modified.seconds,
             nanoseconds: modified.nanoseconds,
@@ -94,8 +94,8 @@ impl Cache {
     /// Drops the entries of files not among `files`.
     pub fn keep_only(&mut self, files: &List<String>) {
         let mut kept = HashSet::<String>::new();
-        for let f of files {
-            kept.insert(*f);
+        for let f of &files {
+            kept.insert(f);
         }
         let mut stale: List<String> = [];
         for let k of self.entries.keys() {

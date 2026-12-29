@@ -9,9 +9,9 @@ struct P {
 // Recursion keeps the call from being inlined, so the comparison stays behind it.
 fn same(p: &P, q: &P, n: i32) -> bool {
     if n > 0 {
-        return same(p, q, n - 1);
+        return same(&p, &q, n - 1);
     }
-    return ref_eq(p, q);
+    return ref_eq(&p, &q);
 }
 
 test "the builtin handed one local twice" {
@@ -32,6 +32,6 @@ test "a reference reaching the comparison through a binding" {
     let mut x = P { a: 1, b: 2 };
     let r = &x;
     x = P { a: 7, b: builtin::black_box(8) };
-    let same_place = ref_eq(r, &x);
+    let same_place = ref_eq(&r, &x);
     assert same_place;
 }

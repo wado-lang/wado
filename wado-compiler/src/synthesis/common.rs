@@ -7,7 +7,7 @@
 
 use crate::call_args::CallArgs;
 use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
-use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::compiler_item::{BORROW_HANDLE_FIELD, CompilerItem, CompilerItems};
 use crate::component_model::CmFunctionInfo;
 use std::cell::RefCell;
 
@@ -21,7 +21,7 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
     StructDef, TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField, TirFunction,
     TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TirUnaryOp, TypeId, reinterpret,
+    TirUnaryOp, TypeId, field_access, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -422,11 +422,14 @@ pub fn is_affine_resource(tt: &TypeTable, type_id: TypeId) -> bool {
     tt.is_resource_object(tt.object_kind(type_id))
 }
 
-/// The `i32` handle `value` holds where it is an affine resource, or a
-/// reference to one; `value` itself otherwise. The cast is what reads the
+/// The `i32` handle `value` holds where it is an affine resource, a reference
+/// to one, or a `Borrow`; `value` itself otherwise. The cast is what reads the
 /// handle out of the resource's object (WEP: Affine Types).
 pub fn affine_handle(value: TirExpr, tt: &TypeTable) -> TirExpr {
-    if is_affine_resource(tt, value.type_id) {
+    if tt.is_compiler_item_type(value.type_id, CompilerItem::Borrow) {
+        let field = BORROW_HANDLE_FIELD;
+        field_access(value, 0, field, TypeTable::I32, synth_span(), tt)
+    } else if is_affine_resource(tt, value.type_id) {
         cast(tt, value, TypeTable::I32)
     } else {
         value

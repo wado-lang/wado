@@ -99,7 +99,7 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
             given: node.outputs.len(),
         }));
     }
-    fresh(node, &node.outputs, &node.inputs, scope)?;
+    fresh(&node, &node.outputs, &node.inputs, &scope)?;
     let given = node.leading_operands();
     if given < needed {
         builtin::cold_path();
@@ -120,16 +120,16 @@ internal fn decomposed(
     scope: &Checked,
     opset: Option<i64>,
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
-    let written = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
+    let written = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: origin };
     let typed = |op: ComputedOp, operands: List<String>| written(CoreOp::Computed(op), operands);
     let of_first = |op: ComputedOp| typed(op, [node.inputs[0]]);
     if let Some(op) = elementwise_op(node.op) {
         if !op matches { Binary(_) | Compare(_) } {
             return Result::Ok([of_first(op)]);
         }
-        return aligned(node, origin, scope, typed(op, [node.inputs[0], node.inputs[1]]));
+        return aligned(&node, &origin, &scope, typed(op, [node.inputs[0], node.inputs[1]]));
     }
-    if let Some(ops) = text_ops(node, scope)? {
+    if let Some(ops) = text_ops(&node, &scope)? {
         return Result::Ok(
             ops
                 .into_iter()
@@ -137,29 +137,29 @@ internal fn decomposed(
                     op: CoreOp::Host(HostOp::Texts(t.op)),
                     operands: node.inputs,
                     results: [t.result],
-                    origin: *origin,
+                    origin: origin,
                     owed: t.owed,
                 })
                 .collect(),
         );
     }
-    if let Some([op, operands]) = holder_op(node, scope)? {
+    if let Some([op, operands]) = holder_op(&node, &scope)? {
         return Result::Ok([written(op, operands)]);
     }
-    if let Some(op) = map_op(node, scope)? {
+    if let Some(op) = map_op(&node, &scope)? {
         return Result::Ok([written(CoreOp::Host(HostOp::Maps(op)), node.inputs)]);
     }
-    let rank = || rank_in(scope, &node.inputs[0]);
+    let rank = || rank_in(&scope, &node.inputs[0]);
     let to = match node.op {
         // Only `BitShift`'s function body writes one, over int64 and with an
         // amount below 64, so a right shift extends the sign of each.
         _::BitShift => {
-            let shift = match attr_read(node, node.string_attr("direction"))? {
+            let shift = match attr_read(&node, node.string_attr("direction"))? {
                 "LEFT" => Binary::ShiftLeft,
                 "RIGHT" => Binary::ShiftRightArithmetic,
                 _ => unreachable(),
             };
-            return aligned(node, origin, scope, typed(ComputedOp::Binary(shift), [node.inputs[0], node.inputs[1]]));
+            return aligned(&node, &origin, &scope, typed(ComputedOp::Binary(shift), [node.inputs[0], node.inputs[1]]));
         },
         _::ReduceSum | _::ReduceMean | _::ReduceMax | _::ReduceMin | _::ReduceProd => {
             let reducer = match node.op {
@@ -170,20 +170,20 @@ internal fn decomposed(
                 _::ReduceProd => Reducer::Prod,
                 _ => unreachable(),
             };
-            return Result::Ok([of_first(ComputedOp::Reduce(reduction(node, reducer, rank(), scope)?))]);
+            return Result::Ok([of_first(ComputedOp::Reduce(reduction(&node, reducer, rank(), &scope)?))]);
         },
         _::ArgMax => {
             let ranking = Ranking {
-                axis: axis_within(node, rank())?,
-                keep: int_attr(node, "keepdims")? != 0,
+                axis: axis_within(&node, rank())?,
+                keep: int_attr(&node, "keepdims")? != 0,
             };
             return Result::Ok([of_first(ComputedOp::ArgMax(ranking))]);
         },
         // Only a function's body writes one, whose one output is the indices.
         _::TopK => {
-            let axis = axis_within(node, rank())?;
-            let sorting = Sorting { axis, descending: int_attr(node, "largest")? != 0 };
-            let count = operand_polys(node, &scope.known, 1).map_err(&|reason| refusal(node, reason))?;
+            let axis = axis_within(&node, rank())?;
+            let sorting = Sorting { axis, descending: int_attr(&node, "largest")? != 0 };
+            let count = operand_polys(&node, &scope.known, 1).map_err(&|reason| refusal(&node, reason))?;
             let sorted = `${node.outputs[0]}/sorted`;
             let mut first = of_first(ComputedOp::Part(PartRun { axis, start: Poly::constant(0), length: count[0] }));
             first.operands = [sorted];
@@ -199,7 +199,7 @@ internal fn decomposed(
         // place along the axis. The places it keeps are sorted before the
         // others, in order.
         _::Compress => {
-            let axis = axis_within(node, rank())?;
+            let axis = axis_within(&node, rank())?;
             let part = |name: String| `${node.outputs[0]}/${name}`;
             // The build counts a condition it knows.
             if let Some({ elements: Bools(kept), .. }) = scope.known.get(node.inputs[1]) {
@@ -243,72 +243,72 @@ internal fn decomposed(
             ]);
         },
         _::Softmax => {
-            return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(node, rank(), opset)?))]);
+            return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(&node, rank(), opset)?))]);
         },
         _::Constant => {
-            return Result::Ok([written(CoreOp::Constant(constant(node).map_err(&|reason| refusal(node, reason))?), [])]);
+            return Result::Ok([written(CoreOp::Constant(constant(&node).map_err(&|reason| refusal(&node, reason))?), [])]);
         },
         _::Shape => {
-            let span = shape_span(node, rank()).map_err(&|reason| refusal(node, reason))?;
+            let span = shape_span(&node, rank()).map_err(&|reason| refusal(&node, reason))?;
             return Result::Ok([written(CoreOp::ShapeOf(span), [node.inputs[0]])]);
         },
         _::ConstantOfShape => {
-            return Result::Ok([of_first(ComputedOp::Fill(attr_read(node, fill_of(node))?))]);
+            return Result::Ok([of_first(ComputedOp::Fill(attr_read(&node, fill_of(&node))?))]);
         },
         _::Range => {
             // A half range steps in f32, as stash_type 1 asks.
-            let stash = int_attr(node, "stash_type")?;
+            let stash = int_attr(&node, "stash_type")?;
             if stash != 1 && scope.elements.get(node.inputs[0]) matches { Some(_::F16 | _::BF16) } {
-                return Result::Err(refusal(node, `stash_type ${stash} steps in the half, which is not supported`));
+                return Result::Err(refusal(&node, `stash_type ${stash} steps in the half, which is not supported`));
             }
             if node.inputs.into_iter().any(&|x| !scope.known.contains_key(x)) {
-                return ranged(node, origin, scope);
+                return ranged(&node, &origin, &scope);
             }
             return Result::Ok([typed(ComputedOp::Range, node.inputs)]);
         },
         _::ImageDecoder => {
-            return Result::Ok([written(CoreOp::Host(HostOp::Image(pixel_format(node, rank())?)), node.inputs)]);
+            return Result::Ok([written(CoreOp::Host(HostOp::Image(pixel_format(&node, rank())?)), node.inputs)]);
         },
         _::Reshape => {
-            let input = read_extents_in(scope, &node.inputs[0]);
+            let input = read_extents_in(&scope, &node.inputs[0]);
             let mut owed: List<Condition> = [];
-            let targets = reshape_target(node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(node, reason))?;
+            let targets = reshape_target(&node, &scope.known, &input, &mut owed).map_err(&|reason| refusal(&node, reason))?;
             return Result::Ok([
                 CoreNode { ..of_first(ComputedOp::Reshape(targets)), owed },
             ]);
         },
         _::Flatten => {
             return Result::Ok([
-                of_first(ComputedOp::Reshape(flatten_target(node, &read_extents_in(scope, &node.inputs[0]))?)),
+                of_first(ComputedOp::Reshape(flatten_target(&node, &read_extents_in(&scope, &node.inputs[0]))?)),
             ]);
         },
         _::Unsqueeze | _::Squeeze => {
-            let input = extents_in(scope, &node.inputs[0]);
-            let carried = carried_axes(node, &scope.known, &input).map_err(&|reason| refusal(node, reason))?;
+            let input = extents_in(&scope, &node.inputs[0]);
+            let carried = carried_axes(&node, &scope.known, &input).map_err(&|reason| refusal(&node, reason))?;
             return Result::Ok([of_first(ComputedOp::Carry(carried))]);
         },
         _::Expand => {
             return Result::Ok([typed(ComputedOp::Expand, node.inputs)]);
         },
         _::Transpose => {
-            return Result::Ok([of_first(ComputedOp::Transpose(transpose_perm(node, rank())?))]);
+            return Result::Ok([of_first(ComputedOp::Transpose(transpose_perm(&node, rank())?))]);
         },
         _::Concat => {
-            return Result::Ok([typed(ComputedOp::Concat(axis_within(node, rank())?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Concat(axis_within(&node, rank())?), node.inputs)]);
         },
         _::Gather => {
-            return Result::Ok([typed(ComputedOp::Gather(axis_within(node, rank())?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::Gather(axis_within(&node, rank())?), node.inputs)]);
         },
         // Only `ScatterND`'s function body writes one, each tuple of one index.
         _::ScatterND => {
-            let fold: Option<Fold> = match attr_read(node, node.string_attr("reduction"))? {
+            let fold: Option<Fold> = match attr_read(&node, node.string_attr("reduction"))? {
                 "none" => null,
                 "add" => Option::Some(Fold::Sum),
                 "mul" => Option::Some(Fold::Prod),
                 "max" => Option::Some(Fold::Max),
                 "min" => Option::Some(Fold::Min),
                 other => {
-                    return Result::Err(attribute_error(node, "reduction", `is ${other}, which is not supported`));
+                    return Result::Err(attribute_error(&node, "reduction", `is ${other}, which is not supported`));
                 },
             };
             return Result::Ok([typed(ComputedOp::Scatter(fold), node.inputs)]);
@@ -316,35 +316,35 @@ internal fn decomposed(
         _::CumSum | _::CumProd => {
             let along = Accumulation {
                 fold: if node.op matches { _::CumSum } { RunningFold::Sum } else { RunningFold::Prod },
-                axis: running_axis(node, &scope.known, rank()).map_err(&|reason| refusal(node, reason))?,
-                exclusive: int_attr(node, "exclusive")? != 0,
-                reverse: int_attr(node, "reverse")? != 0,
+                axis: running_axis(&node, &scope.known, rank()).map_err(&|reason| refusal(&node, reason))?,
+                exclusive: int_attr(&node, "exclusive")? != 0,
+                reverse: int_attr(&node, "reverse")? != 0,
             };
             return Result::Ok([of_first(ComputedOp::Running(along))]);
         },
         _::LogCumSumExp => {
             let along = Accumulation {
                 fold: _::LogSumExp,
-                axis: axis_within(node, rank())?,
+                axis: axis_within(&node, rank())?,
                 exclusive: false,
                 reverse: false,
             };
             return Result::Ok([of_first(ComputedOp::Running(along))]);
         },
         _::Split => {
-            let x = extents_in(scope, &node.inputs[0]);
-            let axis = axis_within(node, x.len())?;
+            let x = extents_in(&scope, &node.inputs[0]);
+            let axis = axis_within(&node, x.len())?;
             let mut parts: List<CoreNode<CoreOp>> = [];
             let mut start = Poly::constant(0);
             let mut owed: List<Condition> = [];
-            for let [i, length] of split_parts(node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
+            for let [i, length] of split_parts(&node, &scope.known, &x, axis, &mut owed)?.into_iter().enumerate() {
                 // An optional output left unnamed is not computed.
                 if node.outputs[i] != "" {
                     parts.push(CoreNode {
                         op: CoreOp::Computed(ComputedOp::Part(PartRun { axis, start, length })),
                         operands: [node.inputs[0]],
                         results: [node.outputs[i]],
-                        origin: *origin,
+                        origin: origin,
                         owed,
                     });
                 }
@@ -356,13 +356,13 @@ internal fn decomposed(
             return Result::Ok([typed(ComputedOp::MatMul(RightMatrix::AsGiven), [node.inputs[0], node.inputs[1]])]);
         },
         _::Gemm => {
-            let count = if has_bias(node) { 3 } else { 2 };
-            return Result::Ok([typed(ComputedOp::Gemm(gemm_options(node)?), node.inputs[0..<count].to_list())]);
+            let count = if has_bias(&node) { 3 } else { 2 };
+            return Result::Ok([typed(ComputedOp::Gemm(gemm_options(&node)?), node.inputs[0..<count].to_list())]);
         },
         // The `AveragePool` a body writes counts its padding.
         _::MaxPool | _::AveragePool => {
             let mut owed: List<Condition> = [];
-            let window = window_of(node, scope, &mut owed)?;
+            let window = window_of(&node, &scope, &mut owed)?;
             let kind: PoolKind = if node.op matches { _::MaxPool } { _::Greatest } else { _::Mean };
             return Result::Ok([
                 CoreNode { ..of_first(ComputedOp::Pool(Pooling { kind, window })), owed },
@@ -371,25 +371,25 @@ internal fn decomposed(
         _::Conv => {
             let mut owed: List<Condition> = [];
             // `window_of` checks the weight's rank, which `conv_group` relies on.
-            let window = window_of(node, scope, &mut owed)?;
-            let group = conv_group(node, &extents_in(scope, &node.inputs[1])[0])?;
-            let count = if has_bias(node) { 3 } else { 2 };
+            let window = window_of(&node, &scope, &mut owed)?;
+            let group = conv_group(&node, &extents_in(&scope, &node.inputs[1])[0])?;
+            let count = if has_bias(&node) { 3 } else { 2 };
             let conv = typed(ComputedOp::Conv(ConvWindow { window, group }), node.inputs[0..<count].to_list());
             return Result::Ok([
                 CoreNode { ..conv, owed },
             ]);
         },
         _::Slice => {
-            let bounds = slice_bounds(node, &scope.known).map_err(&|reason| refusal(node, reason))?;
-            let cuts = slice_cuts(node, &bounds, &extents_in(scope, &node.inputs[0]))?;
+            let bounds = slice_bounds(&node, &scope.known).map_err(&|reason| refusal(&node, reason))?;
+            let cuts = slice_cuts(&node, &bounds, &extents_in(&scope, &node.inputs[0]))?;
             return Result::Ok([of_first(ComputedOp::Slice(cuts))]);
         },
-        _::Cast => target_element(node)?,
+        _::Cast => target_element(&node)?,
         _::BitCast => {
-            let from = known_element(node, 0, scope)?;
-            let to = target_element(node)?;
+            let from = known_element(&node, 0, &scope)?;
+            let to = target_element(&node)?;
             if from.width() != to.width() {
-                return Result::Err(refusal(node, `reads the bits of ${from} as ${to}, which is not as wide`));
+                return Result::Err(refusal(&node, `reads the bits of ${from} as ${to}, which is not as wide`));
             }
             // Between two bytes a conversion keeps every bit, but into a bool,
             // which holds no byte but 0 and 1.
@@ -398,13 +398,13 @@ internal fn decomposed(
             }
             to;
         },
-        _::CastLike => known_element(node, 1, scope)?,
-        _::Identity | _::OptionalGetElement => known_element(node, 0, scope)?,
+        _::CastLike => known_element(&node, 1, &scope)?,
+        _::Identity | _::OptionalGetElement => known_element(&node, 0, &scope)?,
         _::Where => {
             return Result::Ok([typed(ComputedOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
-            let [options, operands] = grouped_attention(node, scope)?;
+            let [options, operands] = grouped_attention(&node, &scope)?;
             let output = |index: i32| if node.has_output(index) { node.outputs[index] } else { "" };
             // The kernel's call spells its positions by a present, so one is
             // named whether the node does or not.
@@ -418,20 +418,20 @@ internal fn decomposed(
                         if named { output(1) } else { `${node.name()}/Present` },
                         output(2),
                     ],
-                    origin: *origin,
+                    origin: origin,
                 },
             ]);
         },
         _::ComMicrosoftMatMulNBits => {
-            return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(node)?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(&node)?), node.inputs)]);
         },
         _::ComMicrosoftGatherBlockQuantized => {
-            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(node)?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(&node)?), node.inputs)]);
         },
         _::ComMicrosoftQMoE => {
             let experts = ExpertMixture {
-                options: expert_options(node)?,
-                q: quantization(node)?,
+                options: expert_options(&node)?,
+                q: quantization(&node)?,
             };
             return Result::Ok([typed(ComputedOp::Experts(experts), node.inputs)]);
         },
@@ -444,9 +444,9 @@ internal fn decomposed(
 
 /// The element `node`'s `to` names.
 fn target_element(node: &Node) -> Result<ElementKind, InferError> {
-    let to = int_attr(node, "to")?;
+    let to = int_attr(&node, "to")?;
     let Some(read) = kind_of_number(to) else {
-        return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
+        return Result::Err(refusal(&node, `\`to\` is element type ${to}, which no kernel holds`));
     };
     return Result::Ok(read);
 }
@@ -455,8 +455,8 @@ fn target_element(node: &Node) -> Result<ElementKind, InferError> {
 fn reduction(node: &Node, reducer: Reducer, rank: i32, scope: &Checked) -> Result<Reduction, InferError> {
     return Result::Ok(Reduction {
         reducer,
-        axes: reduced_axes(node, &scope.known, rank)?,
-        keep: int_attr(node, "keepdims")? != 0,
+        axes: reduced_axes(&node, &scope.known, rank)?,
+        keep: int_attr(&node, "keepdims")? != 0,
     });
 }
 
@@ -464,7 +464,7 @@ fn reduction(node: &Node, reducer: Reducer, rank: i32, scope: &Checked) -> Resul
 fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind, InferError> {
     let operand = node.inputs[index];
     let Some(p) = scope.elements.get(operand) else {
-        return Result::Err(refusal(node, `operand ${operand} has no element type the build knows`));
+        return Result::Err(refusal(&node, `operand ${operand} has no element type the build knows`));
     };
     return Result::Ok(p);
 }
@@ -479,10 +479,10 @@ fn aligned(
     operation: CoreNode<CoreOp>,
 ) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let [a_rank, b_rank] = [
-        rank_in(scope, &node.inputs[0]),
-        rank_in(scope, &node.inputs[1]),
+        rank_in(&scope, &node.inputs[0]),
+        rank_in(&scope, &node.inputs[1]),
     ];
-    let trailing = trailing_axes(node, a_rank, b_rank).map_err(&|reason| refusal(node, reason))?;
+    let trailing = trailing_axes(&node, a_rank, b_rank).map_err(&|reason| refusal(&node, reason))?;
     if trailing == 0 {
         return Result::Ok([operation]);
     }
@@ -495,7 +495,7 @@ fn aligned(
         op: CoreOp::Computed(ComputedOp::Carry(carried)),
         operands: [node.inputs[1]],
         results: [b],
-        origin: *origin,
+        origin: origin,
     };
     let mut stretched = operation;
     stretched.operands[1] = b;
@@ -504,9 +504,9 @@ fn aligned(
 
 /// The rank of `tensor`, which `scope` holds, folded or not.
 fn rank_in(scope: &Checked, tensor: &String) -> i32 {
-    return match scope.shapes.get(*tensor) {
+    return match scope.shapes.get(tensor) {
         Some(s) => s.rank(),
-        null => scope.known[*tensor].extents.len(),
+        null => scope.known[tensor].extents.len(),
     };
 }
 
@@ -514,7 +514,7 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
 /// in i64 or f32.
 fn ranged(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode<CoreOp>>, InferError> {
     let Some(element) = scope.elements.get(node.inputs[0]) else {
-        return Result::Err(refusal(node, `operand ${node.inputs[0]} has no element type the build knows`));
+        return Result::Err(refusal(&node, `operand ${node.inputs[0]} has no element type the build knows`));
     };
     let wide = if element matches { _::F32 | _::F16 | _::BF16 } { ElementKind::F32 } else { ElementKind::I64 };
     let mut core: List<CoreNode<CoreOp>> = [];
@@ -523,17 +523,17 @@ fn ranged(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode
             op,
             operands,
             results: [result],
-            origin: *origin,
+            origin: origin,
         });
     };
     let mut bounds: List<String> = [];
     for let [i, x] of node.inputs.into_iter().enumerate() {
         if scope.elements.get(x) != Option::Some(element) {
-            return Result::Err(refusal(node, "start, limit and delta are not one element type"));
+            return Result::Err(refusal(&node, "start, limit and delta are not one element type"));
         }
-        let extents = extents_in(scope, &x);
+        let extents = extents_in(&scope, &x);
         if extents.len() > 1 || !extents.into_iter().all(&|e| e.is_one()) {
-            return Result::Err(refusal(node, "start, limit and delta are not each one element"));
+            return Result::Err(refusal(&node, "start, limit and delta are not each one element"));
         }
         let mut bound = x;
         if !extents.is_empty() {
@@ -566,18 +566,18 @@ fn ranged(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode
 
 /// The extents of `tensor`, which `scope` holds, folded or not.
 internal fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
-    return match scope.shapes.get(*tensor) {
+    return match scope.shapes.get(tensor) {
         Some(s) => s.extents(),
-        null => scope.known[*tensor].extents.into_iter().map(|e| Extent::Static(e)).collect(),
+        null => scope.known[tensor].extents.into_iter().map(|e| Extent::Static(e)).collect(),
     };
 }
 
 /// The extents of `tensor`, which `scope` holds, folded or not, as
 /// `Axes::read_shape` reads them, which a regrouping divides among its axes.
 fn read_extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
-    return match scope.shapes.get(*tensor) {
+    return match scope.shapes.get(tensor) {
         Some(s) => scope.axes.read_shape(&s).extents(),
-        null => extents_in(scope, tensor),
+        null => extents_in(&scope, &tensor),
     };
 }
 
@@ -596,7 +596,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 
 /// The `axis` attribute, naming one of `rank` axes.
 internal fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
-    return axis_attr(node, rank, rank - 1);
+    return axis_attr(&node, rank, rank - 1);
 }
 
 /// The extent of each part `Split` cuts axis `axis` of an operand of extents
@@ -612,10 +612,10 @@ fn split_parts(
 ) -> Result<List<Poly>, InferError> {
     let whole = x[axis].poly();
     let count = node.outputs.len();
-    let sizes = match polys_at(node, known, 1, "split").map_err(&|reason| refusal(node, reason))? {
+    let sizes = match polys_at(&node, &known, 1, "split").map_err(&|reason| refusal(&node, reason))? {
         Some(given) => {
             if given.len() != count {
-                return Result::Err(refusal(node, `${given.len()} sizes are given for ${count} outputs`));
+                return Result::Err(refusal(&node, `${given.len()} sizes are given for ${count} outputs`));
             }
             given;
         },
@@ -625,25 +625,25 @@ fn split_parts(
             let others = chunk
                 .try_mul(&Poly::constant(count as i64 - 1))
                 .ok_or(refusal(
-                    node,
+                    &node,
                     `${chunk} * ${count - 1} leaves i64`,
                 ))?;
-            equal.push(difference(node, &whole, &others)?);
+            equal.push(difference(&node, &whole, &others)?);
             equal;
         },
     };
     let mut sum = Poly::constant(0);
     for let size of sizes {
         let within = `a part is ${size}, which must lie within axis ${axis}'s ${whole}`;
-        owe(node, owed, size, within)?;
-        owe(node, owed, difference(node, &whole, &size)?, within)?;
-        sum = sum.try_add(&size).ok_or(refusal(node, `${sum} + ${size} leaves i64`))?;
+        owe(&node, &mut owed, size, within)?;
+        owe(&node, &mut owed, difference(&node, &whole, &size)?, within)?;
+        sum = sum.try_add(&size).ok_or(refusal(&node, `${sum} + ${size} leaves i64`))?;
     }
     match Extent::Symbolic(sum).agreement(&Extent::Symbolic(whole)) {
         Some(presumed) => owed.extend(&presumed),
         null => {
             let exact = `the parts sum to ${sum}, which must be axis ${axis}'s ${whole}`;
-            owe_equal(node, owed, &sum, &whole, exact)?;
+            owe_equal(&node, &mut owed, &sum, &whole, exact)?;
         },
     }
     return Result::Ok(sizes);
@@ -652,14 +652,14 @@ fn split_parts(
 /// `Flatten` regroups the axes ahead of `axis` into one and the rest into
 /// another, either of which may be empty and so extent 1.
 fn flatten_target(node: &Node, extents: &List<Extent>) -> Result<List<Extent>, InferError> {
-    let axis = axis_attr(node, extents.len(), extents.len())?;
+    let axis = axis_attr(&node, extents.len(), extents.len())?;
     let mut targets: List<Extent> = [];
     for let run of [
         extents[0..<axis].to_list(),
         extents[axis..<extents.len()].to_list(),
     ] {
         let Some(count) = count_of(&run) else {
-            return Result::Err(refusal(node, `the extents ${node.inputs[0]} flattens multiply past i64`));
+            return Result::Err(refusal(&node, `the extents ${node.inputs[0]} flattens multiply past i64`));
         };
         // `held` bounded the operand's elements, so either run's are an extent.
         targets.push(Extent::of(count).unwrap());
@@ -669,7 +669,7 @@ fn flatten_target(node: &Node, extents: &List<Extent>) -> Result<List<Extent>, I
 
 /// Every extent of an operand the operator reads as static.
 fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<List<i32>, InferError> {
-    return operand.static_extents(&node.op.name(), classes).map_err(&|reason| refusal(node, reason));
+    return operand.static_extents(&node.op.name(), &classes).map_err(&|reason| refusal(&node, reason));
 }
 
 /// A `GroupQueryAttention`'s options and operands, of which `is_past_core`
@@ -680,13 +680,13 @@ fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<Lis
 fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, AttentionOperands], InferError> {
     for let index of [1, 2] {
         if !node.has_operand(index) {
-            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed form leaves`));
+            return Result::Err(refusal(&node, `operand ${index} is absent, which only a packed form leaves`));
         }
     }
     let given = |index: i32| if node.has_operand(index) { Option::Some(node.inputs[index]) } else { null };
-    let rotary = int_attr(node, "do_rotary")? != 0;
+    let rotary = int_attr(&node, "do_rotary")? != 0;
     if rotary && !(node.has_operand(7) && node.has_operand(8)) {
-        return Result::Err(refusal(node, "do_rotary needs the cos and sin caches"));
+        return Result::Err(refusal(&node, "do_rotary needs the cos and sin caches"));
     }
     let operands = AttentionOperands {
         query: node.inputs[0],
@@ -715,30 +715,30 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
         ]);
     }
     for let [index, needed] of ranks {
-        if node.has_operand(index) && let rank = rank_in(scope, &node.inputs[index]) && rank != needed {
-            return Result::Err(operand_rank(node, index, rank, needed));
+        if node.has_operand(index) && let rank = rank_in(&scope, &node.inputs[index]) && rank != needed {
+            return Result::Err(operand_rank(&node, index, rank, needed));
         }
     }
-    let past = extents_in(scope, &node.inputs[3]);
+    let past = extents_in(&scope, &node.inputs[3]);
     let Static(width) = past[3] else {
-        return Result::Err(refusal(node, "the head's extent must be a number"));
+        return Result::Err(refusal(&node, "the head's extent must be a number"));
     };
-    let heads = int_attr(node, "num_heads")?;
-    let kv_heads = int_attr(node, "kv_num_heads")?;
+    let heads = int_attr(&node, "num_heads")?;
+    let kv_heads = int_attr(&node, "kv_num_heads")?;
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {
-        return Result::Err(refusal(node, `${heads} heads do not share ${kv_heads} key heads evenly`));
+        return Result::Err(refusal(&node, `${heads} heads do not share ${kv_heads} key heads evenly`));
     }
-    let causal = int_attr(node, "causal")? != 0;
-    let window = int_attr(node, "local_window_size")?;
+    let causal = int_attr(&node, "causal")? != 0;
+    let window = int_attr(&node, "local_window_size")?;
     if window == 0 || window > i32::MAX as i64 {
-        return Result::Err(refusal(node, `local_window_size ${window} is no window`));
+        return Result::Err(refusal(&node, `local_window_size ${window} is no window`));
     }
     let options = AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         width,
-        scale: attr_read(node, node.asked_scale())?,
-        softcap: float_attr(node, "softcap")?,
+        scale: attr_read(&node, node.asked_scale())?,
+        softcap: float_attr(&node, "softcap")?,
         window: i32::max(window as i32, -1),
         causal,
     };
@@ -750,14 +750,14 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
 /// bits `expert_weight_bits`.
 fn quantization(node: &Node) -> Result<Quantization, InferError> {
     let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
-    let bits = int_attr(node, named)?;
+    let bits = int_attr(&node, named)?;
     if !(bits == 2 || bits == 4 || bits == 8) {
-        return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
+        return Result::Err(attribute_error(&node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }
-    let block = int_attr(node, "block_size")?;
+    let block = int_attr(&node, "block_size")?;
     if !is_block(block) {
         return Result::Err(attribute_error(
-            node,
+            &node,
             "block_size",
             `is ${block}, which must be a power of two from 16 to ${MAX_BLOCK}`,
         ));
@@ -768,20 +768,20 @@ fn quantization(node: &Node) -> Result<Quantization, InferError> {
 /// A `MatMulNBits`'s packing and its `K` and `N`, refusing what Loam does not
 /// read: a weight laid out for one device, and `g_idx`.
 fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
-    let q = quantization(node)?;
+    let q = quantization(&node)?;
     let mut sizes: List<i32> = [];
     for let attr of ["K", "N"] {
-        let size = int_attr(node, attr)?;
+        let size = int_attr(&node, attr)?;
         if !(1 <= size <= i32::MAX as i64) {
-            return Result::Err(attribute_error(node, attr, `is ${size}, which no axis is`));
+            return Result::Err(attribute_error(&node, attr, `is ${size}, which no axis is`));
         }
         sizes.push(size as i32);
     }
-    if int_attr(node, "weight_prepacked")? != 0 {
-        return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
+    if int_attr(&node, "weight_prepacked")? != 0 {
+        return Result::Err(refusal(&node, "a weight laid out for one device is not supported"));
     }
     if node.has_operand(PRODUCT_G_IDX) {
-        return Result::Err(refusal(node, "g_idx is deprecated, and not supported"));
+        return Result::Err(refusal(&node, "g_idx is deprecated, and not supported"));
     }
     return Result::Ok(PackedProduct { q, k: sizes[0], n: sizes[1] });
 }
@@ -789,15 +789,15 @@ fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
 /// A `GatherBlockQuantized`'s packing, refusing a table gathered or quantized
 /// along any axis but its rows.
 fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
-    let q = quantization(node)?;
+    let q = quantization(&node)?;
     for let [attr, along] of [
         ["gather_axis", 0],
         ["quantize_axis", 1],
     ] as List<[String, i64]> {
-        let written = int_attr(node, attr)?;
+        let written = int_attr(&node, attr)?;
         if from_end(written, 2) != along {
             let what = if along == 0 { "gathered along its rows" } else { "quantized along its rows" };
-            return Result::Err(attribute_error(node, attr, `is ${written}, and a packed table is ${what}`));
+            return Result::Err(attribute_error(&node, attr, `is ${written}, and a packed table is ${what}`));
         }
     }
     return Result::Ok(q);
@@ -813,9 +813,9 @@ fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
         ["quant_type", "int"],
         ["routing_type", "softmax"],
     ] as List<[String, String]> {
-        let given = string_attr(node, attr)?;
+        let given = string_attr(&node, attr)?;
         if given != wanted {
-            return Result::Err(refusal(node, `${attr} ${given} is not supported`));
+            return Result::Err(refusal(&node, `${attr} ${given} is not supported`));
         }
     }
     for let [attr, wanted] of [
@@ -823,70 +823,70 @@ fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
         ["use_sparse_mixer", 0],
         ["swiglu_limit_after_activation", 0],
     ] as List<[String, i64]> {
-        if int_attr(node, attr)? != wanted {
-            return Result::Err(refusal(node, `${attr} is not ${wanted}, which alone is supported`));
+        if int_attr(&node, attr)? != wanted {
+            return Result::Err(refusal(&node, `${attr} is not ${wanted}, which alone is supported`));
         }
     }
-    let scaling = float_attr(node, "routed_scaling_factor")?;
+    let scaling = float_attr(&node, "routed_scaling_factor")?;
     if scaling != 1.0 {
-        return Result::Err(refusal(node, `routed_scaling_factor ${scaling} is not supported`));
+        return Result::Err(refusal(&node, `routed_scaling_factor ${scaling} is not supported`));
     }
-    if int_attr(node, "weights_prepacked")? == 1 {
-        return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
+    if int_attr(&node, "weights_prepacked")? == 1 {
+        return Result::Err(refusal(&node, "a weight laid out for one device is not supported"));
     }
     // Each projection's bits are expert_weight_bits where it names none.
-    let bits = quantization(node)?.bits as i64;
+    let bits = quantization(&node)?.bits as i64;
     for let attr of ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"] {
-        if let Some(a) = node.attr(attr) && attr_read(node, a.int())? != bits {
-            return Result::Err(refusal(node, `${attr} differs from expert_weight_bits, which is not supported`));
+        if let Some(a) = node.attr(attr) && attr_read(&node, a.int())? != bits {
+            return Result::Err(refusal(&node, `${attr} differs from expert_weight_bits, which is not supported`));
         }
     }
-    let k = int_attr(node, "k")?;
+    let k = int_attr(&node, "k")?;
     if !(1 <= k <= i32::MAX as i64) {
-        return Result::Err(attribute_error(node, "k", `is ${k}, and a token picks at least one expert`));
+        return Result::Err(attribute_error(&node, "k", `is ${k}, and a token picks at least one expert`));
     }
     return Result::Ok(ExpertOptions {
         k: k as i32,
-        normalized: int_attr(node, "normalize_routing_weights")? != 0,
-        alpha: float_attr(node, "activation_alpha")?,
-        beta: float_attr(node, "activation_beta")?,
-        limit: float_attr(node, "swiglu_limit")?,
+        normalized: int_attr(&node, "normalize_routing_weights")? != 0,
+        alpha: float_attr(&node, "activation_alpha")?,
+        beta: float_attr(&node, "activation_beta")?,
+        limit: float_attr(&node, "swiglu_limit")?,
     });
 }
 
 /// The window `node`, a `Conv` or a pool, slides over its first operand,
 /// which `scope` holds. `owed` gains what only the run can check.
 fn window_of(node: &Node, scope: &Checked, owed: &mut List<Condition>) -> Result<Geometry, InferError> {
-    let x = extents_in(scope, &node.inputs[0]);
+    let x = extents_in(&scope, &node.inputs[0]);
     let rank = x.len();
     if rank < 3 {
-        return Result::Err(refusal(node, `the operand has rank ${rank}, and a window slides over axes past the second`));
+        return Result::Err(refusal(&node, `the operand has rank ${rank}, and a window slides over axes past the second`));
     }
     let spatial: List<Poly> = x[2..<rank].to_list().into_iter().map(|e| e.poly()).collect();
     let kernel = if node.op == OnnxOp::Conv {
         let w = node.inputs[1];
-        let w_rank = rank_in(scope, &w);
+        let w_rank = rank_in(&scope, &w);
         if w_rank != rank {
-            return Result::Err(operand_rank(node, 1, w_rank, rank));
+            return Result::Err(operand_rank(&node, 1, w_rank, rank));
         }
         let extents = match scope.shapes.get(w) {
-            Some(s) => static_extents_of(node, &s, &scope.axes)?,
+            Some(s) => static_extents_of(&node, &s, &scope.axes)?,
             null => scope.known[w].extents,
         };
         spatial_extents(&extents);
     } else {
-        attr_read(node, pool_kernel(node, spatial.len()))?;
+        attr_read(&node, pool_kernel(&node, spatial.len()))?;
     };
     // `Conv` declares no `ceil_mode`, and keeps only the windows that fit.
-    let ceil = node.declares("ceil_mode") && int_attr(node, "ceil_mode")? != 0;
-    return attr_read(node, window_over(node, &spatial, kernel, ceil, owed));
+    let ceil = node.declares("ceil_mode") && int_attr(&node, "ceil_mode")? != 0;
+    return attr_read(&node, window_over(&node, &spatial, kernel, ceil, &mut owed));
 }
 
 /// An attribute read, its failure said at `node`.
 internal fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, InferError> {
     return match read {
         Ok(v) => Result::Ok(v),
-        Err(e) => Result::Err(attribute_error(node, e.attr, e.reason)),
+        Err(e) => Result::Err(attribute_error(&node, e.attr, e.reason)),
     };
 }
 
@@ -894,34 +894,34 @@ internal fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, I
 fn pixel_format(node: &Node, rank: i32) -> Result<PixelFormat, InferError> {
     if rank != 1 {
         return Result::Err(
-            refusal(node, `${node.inputs[0]} has rank ${rank}, and an encoded stream is a list of bytes`),
+            refusal(&node, `${node.inputs[0]} has rank ${rank}, and an encoded stream is a list of bytes`),
         );
     }
-    return match attr_read(node, node.string_attr("pixel_format"))? {
+    return match attr_read(&node, node.string_attr("pixel_format"))? {
         "RGB" => Result::Ok(PixelFormat::Rgb),
         "BGR" => Result::Ok(PixelFormat::Bgr),
         "Grayscale" => Result::Ok(PixelFormat::Grayscale),
-        other => Result::Err(attribute_error(node, "pixel_format", `is ${other}, and not RGB, BGR or Grayscale`)),
+        other => Result::Err(attribute_error(&node, "pixel_format", `is ${other}, and not RGB, BGR or Grayscale`)),
     };
 }
 
 /// `Conv`'s `group`, which must divide the output channels, the weight's first
 /// extent.
 fn conv_group(node: &Node, output_channels: &Extent) -> Result<i32, InferError> {
-    let group = int_attr(node, "group")?;
+    let group = int_attr(&node, "group")?;
     if group == 1 {
         return Result::Ok(1);
     }
-    let Static(outputs) = *output_channels else {
+    let Static(outputs) = output_channels else {
         return Result::Err(attribute_error(
-            node,
+            &node,
             "group",
             `is ${group}, and a symbolic count of output channels proves no divisor`,
         ));
     };
     if !(1 <= group <= outputs as i64) || outputs as i64 % group != 0 {
         return Result::Err(attribute_error(
-            node,
+            &node,
             "group",
             `is ${group}, which does not divide the ${outputs} output channels`,
         ));
@@ -938,29 +938,29 @@ fn has_bias(node: &Node) -> bool {
 /// defaults it.
 fn gemm_options(node: &Node) -> Result<GemmOptions, InferError> {
     return Result::Ok(GemmOptions {
-        alpha: float_attr(node, "alpha")?,
-        beta: float_attr(node, "beta")?,
-        trans_a: int_attr(node, "transA")? != 0,
-        trans_b: int_attr(node, "transB")? != 0,
+        alpha: float_attr(&node, "alpha")?,
+        beta: float_attr(&node, "beta")?,
+        trans_a: int_attr(&node, "transA")? != 0,
+        trans_b: int_attr(&node, "transB")? != 0,
     });
 }
 
 fn float_attr(node: &Node, name: String) -> Result<f32, InferError> {
-    return attr_read(node, node.float_attr(name));
+    return attr_read(&node, node.float_attr(name));
 }
 
 fn int_attr(node: &Node, name: String) -> Result<i64, InferError> {
-    return attr_read(node, node.int_attr(name));
+    return attr_read(&node, node.int_attr(name));
 }
 
 fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
-    return attr_read(node, node.string_attr(name));
+    return attr_read(&node, node.string_attr(name));
 }
 
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
 /// is a single axis only where `axis` is the last.
 internal fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<SoftmaxLane, InferError> {
-    let axis = axis_within(node, rank)?;
+    let axis = axis_within(&node, rank)?;
     let flattened = opset matches { Some(version) && version < 13 } && axis < rank - 1;
     return Result::Ok(SoftmaxLane { axis, flattened });
 }
@@ -968,13 +968,13 @@ internal fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<S
 /// The axes a reduction folds, resolved against `rank`. Naming none folds every
 /// axis, unless `noop_with_empty_axes` makes it fold none.
 fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<List<i32>, InferError> {
-    let written = axes_of(node, known, 1, "axes").map_err(&|reason| refusal(node, reason))?;
+    let written = axes_of(&node, &known, 1, "axes").map_err(&|reason| refusal(&node, reason))?;
     let listed: List<i64> = written.unwrap_or([]);
     if !listed.is_empty() {
-        return axis_indices(&listed, rank).map_err(&|reason| refusal(node, reason));
+        return axis_indices(&listed, rank).map_err(&|reason| refusal(&node, reason));
     }
     let mut axes: List<i32> = [];
-    if int_attr(node, "noop_with_empty_axes")? == 0 {
+    if int_attr(&node, "noop_with_empty_axes")? == 0 {
         for let i of 0..<rank {
             axes.push(i);
         }
@@ -985,7 +985,7 @@ fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Resul
 /// The axis `CumSum` and `CumProd` run along, the second operand, which the
 /// build must know.
 fn running_axis(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Result<i32, String> {
-    let axes = axis_indices(&axes_of(node, known, 1, "axis")?.unwrap(), rank)?;
+    let axes = axis_indices(&axes_of(&node, &known, 1, "axis")?.unwrap(), rank)?;
     if axes.len() != 1 {
         return Result::Err(`${node.inputs[1]} holds ${axes.len()} axes, and ${node.op.name()} runs along one`);
     }
@@ -995,14 +995,14 @@ fn running_axis(node: &Node, known: &HashMap<String, Known>, rank: i32) -> Resul
 /// The `axis` attribute, where a negative one counts from `rank` and the
 /// operator reads at most `last`.
 fn axis_attr(node: &Node, rank: i32, last: i32) -> Result<i32, InferError> {
-    return resolved_axis(node, int_attr(node, "axis")?, rank, last);
+    return resolved_axis(&node, int_attr(&node, "axis")?, rank, last);
 }
 
 /// The `axis` attribute's `written` value, resolved as `axis_attr` resolves it.
 fn resolved_axis(node: &Node, written: i64, rank: i32, last: i32) -> Result<i32, InferError> {
     let resolved = from_end(written, rank as i64);
     if !(0 <= resolved <= last as i64) {
-        return Result::Err(attribute_error(node, "axis", `is ${written}, outside rank ${rank}`));
+        return Result::Err(attribute_error(&node, "axis", `is ${written}, outside rank ${rank}`));
     }
     return Result::Ok(resolved as i32);
 }
@@ -1017,17 +1017,17 @@ fn transpose_perm(node: &Node, rank: i32) -> Result<List<i32>, InferError> {
         }
         return Result::Ok(reversed);
     };
-    let written = attr_read(node, attr.ints())?;
+    let written = attr_read(&node, attr.ints())?;
     if written.len() != rank {
         builtin::cold_path();
-        return Result::Err(attribute_error(node, "perm", `names ${written.len()} axes and the operand has ${rank}`));
+        return Result::Err(attribute_error(&node, "perm", `names ${written.len()} axes and the operand has ${rank}`));
     }
     let mut perm: List<i32> = [];
     let mut taken: List<bool> = List::filled(rank, false);
     for let axis of written {
         if !(0 <= axis < rank as i64) || taken[axis as i32] {
             builtin::cold_path();
-            return Result::Err(attribute_error(node, "perm", `is not a permutation of ${rank} axes`));
+            return Result::Err(attribute_error(&node, "perm", `is not a permutation of ${rank} axes`));
         }
         taken[axis as i32] = true;
         perm.push(axis as i32);

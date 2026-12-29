@@ -962,10 +962,12 @@ impl TypeSystem {
     /// The mark whose change makes a `found` fit where `expected` is due.
     fn hint(&self, found: TypeId, expected: TypeId) -> LendHint {
         let table = self.type_table.borrow();
-        let fits = |value, place| {
-            check_assignable(value, place, &table) == TypeCheckResult::Compatible
-        };
-        if table.referent(found).is_some_and(|value| fits(value, expected)) {
+        let fits =
+            |value, place| check_assignable(value, place, &table) == TypeCheckResult::Compatible;
+        if table
+            .referent(found)
+            .is_some_and(|value| fits(value, expected))
+        {
             return LendHint::Unmark;
         }
         match table.ref_kind(expected).zip(table.referent(expected)) {

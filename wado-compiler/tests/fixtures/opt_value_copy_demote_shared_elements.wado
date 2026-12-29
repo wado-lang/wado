@@ -13,7 +13,7 @@ global mut G: List<S> = [];
 
 #[inline(never)]
 fn through_param(y: &List<S>, m: &mut List<S>) -> i32 {
-    let mut x = *y;
+    let mut x = y;
     x.truncate(1);
     m[0].v = 99;
     return x[0].v;
@@ -21,7 +21,7 @@ fn through_param(y: &List<S>, m: &mut List<S>) -> i32 {
 
 #[inline(never)]
 fn through_global(y: &List<S>) -> i32 {
-    let mut x = *y;
+    let mut x = y;
     x.truncate(1);
     G[0].v = 99;
     return x[0].v;
@@ -29,7 +29,7 @@ fn through_global(y: &List<S>) -> i32 {
 
 #[inline(never)]
 fn through_closure(y: &List<S>, f: &mut fn()) -> i32 {
-    let mut x = *y;
+    let mut x = y;
     x.truncate(1);
     f();
     return x[0].v;
@@ -42,15 +42,15 @@ fn poke(m: &mut List<S>) {
 
 #[inline(never)]
 fn through_call(y: &List<S>, m: &mut List<S>) -> i32 {
-    let mut x = *y;
+    let mut x = y;
     x.truncate(1);
-    poke(m);
+    poke(&mut m);
     return x[0].v;
 }
 
 #[inline(never)]
 fn escape(y: &List<S>) -> Slice<S> {
-    let mut x = *y;
+    let mut x = y;
     x.truncate(1);
     return x[0..<1];
 }

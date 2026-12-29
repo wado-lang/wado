@@ -32,11 +32,11 @@ fn written(document: &String, directory: &String) -> Result<(), String> with Pre
         let Some([_, hex]) = found.next() else {
             return Result::Err(`the document lists no codebook ${name}_grid`);
         };
-        fs::write(`${*directory}/${name}.txt`, &hex).map_err(&|e| `${e}`)?;
+        fs::write(`${directory}/${name}.txt`, &hex).map_err(&|e| `${e}`)?;
     }
     let notice = text.find("MIT License\n").ok_or("the document holds no license notice")?;
     let license = `${text.substr_bytes(notice, text.len()).trim()}\n`;
-    return fs::write(`${*directory}/LICENSE`, &license).map_err(&|e| `${e}`);
+    return fs::write(`${directory}/LICENSE`, &license).map_err(&|e| `${e}`);
 }
 
 /// The name of each codebook and its lines of hex digits.

@@ -45,8 +45,8 @@ test "a bound reaches the inherited impl, and the newtype's own first" {
     assert via(d) == 1;
     // `&M` visits `&M`, `M`, `&B`, then `B`: the newtype's own impl answers
     // before the base's reference impl.
-    assert via(&n) == 2;
-    assert via(&m) == 3;
+    assert via(n) == 2;
+    assert via(m) == 3;
 }
 
 test "a method call selects alike" {
@@ -73,7 +73,7 @@ trait Out with () {
 
 impl Out for B {
     type O = B;
-    fn out(&self) -> B { return *self; }
+    fn out(&self) -> B { return self; }
 }
 
 fn out_of<T: Out>(t: T) -> T::O {
@@ -113,7 +113,7 @@ struct Boxed<T> { v: T }
 
 impl<T> Out for Boxed<T> {
     type O = Boxed<T>;
-    fn out(&self) -> Boxed<T> { return *self; }
+    fn out(&self) -> Boxed<T> { return self; }
 }
 
 type Bi = Boxed<i32>;
@@ -147,7 +147,7 @@ fn ref_out_is_self<T: RefOut<O = T>>(t: T) -> T {
 
 test "an answer through a reference keeps the reference" {
     let n: Rn = { v: 8 };
-    let back: &Rn = ref_out_is_self(&n);
+    let back: &Rn = ref_out_is_self(n);
     assert back.v == 8;
 }
 
@@ -172,7 +172,7 @@ trait Picked with () {
 
 impl<T: Marked> Picked for T {
     type O = T;
-    fn picked(&self) -> T { return *self; }
+    fn picked(&self) -> T { return self; }
 }
 
 impl Picked for Bb {
@@ -202,7 +202,7 @@ trait Rated<Rhs = Self> with () {
 
 impl Rated for B {
     type Score = B;
-    fn score(&self) -> B { return *self; }
+    fn score(&self) -> B { return self; }
 }
 
 fn score_at_base<T: Rated<B, Score = B>>(t: T) -> B {
@@ -228,7 +228,7 @@ struct R2 { v: i32 }
 
 impl Rated<R2> for R2 {
     type Score = R2;
-    fn score(&self) -> R2 { return *self; }
+    fn score(&self) -> R2 { return self; }
 }
 
 type Rn2 = R2;
@@ -257,7 +257,7 @@ trait Pick with () {
 
 impl Pick for B {
     type P = N;
-    fn pick(&self) -> N { return *self as N; }
+    fn pick(&self) -> N { return self as N; }
 }
 
 fn pick_of<T: Pick>(t: T) -> T::P {

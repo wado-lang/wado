@@ -20,7 +20,7 @@ fn fresh() -> Class {
 }
 
 fn nested_closure(c: &mut Class) -> bool {
-    let f = *c;
+    let f = c;
     let outer = || { let inner = |x: i32| holds(&f, x); return inner; };
     let g = outer();
     c.ranges[0].hi = 100;
@@ -32,7 +32,7 @@ fn call(h: fn() -> fn(i32) -> bool) -> fn(i32) -> bool {
 }
 
 fn nested_closure_through_call(c: &mut Class) -> bool {
-    let f = *c;
+    let f = c;
     let outer = || { let inner = |x: i32| holds(&f, x); return inner; };
     let g = call(outer);
     c.ranges[0].hi = 100;
@@ -40,7 +40,7 @@ fn nested_closure_through_call(c: &mut Class) -> bool {
 }
 
 fn nested_closure_stashed(c: &mut Class) -> i32 {
-    let f = *c;
+    let f = c;
     let stash = || { STASHED = Some(|| f.ranges[0].hi); return 0; };
     stash();
     c.ranges[0].hi = 100;
@@ -48,11 +48,11 @@ fn nested_closure_stashed(c: &mut Class) -> i32 {
 }
 
 fn apply(h: fn() -> &Class) -> &Class {
-    yield h();
+    yield &h();
 }
 
 fn returned_ref_through_call(c: &mut Class) -> i32 {
-    let f = *c;
+    let f = c;
     let k = || &f;
     let r = &apply(k);
     c.ranges[0].hi = 100;

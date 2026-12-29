@@ -15,16 +15,16 @@ use { spatial_axes } from "./window.wado";
 internal fn fused_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     body.computes_in(ElementKind::F32);
-    let left = rearranged(decomposed, body, 0, "A")?;
-    let right = rearranged(decomposed, body, 1, "B")?;
+    let left = rearranged(&mut decomposed, &mut body, 0, "A")?;
+    let right = rearranged(&mut decomposed, &mut body, 1, "B")?;
     let mut y = body.binary(_::MatMul, &left, &right);
     let alpha = decomposed.float_attr("alpha")?;
     if alpha != 1.0 {
         y = body.binary(_::Mul, &y, &body.constant(alpha));
     }
     if node.op == OnnxOp::ComMicrosoftFusedMatMulActivation {
-        let parameters = named_parameters(decomposed)?;
-        y = activated(decomposed, body, &y, parameters)?;
+        let parameters = named_parameters(&mut decomposed)?;
+        y = activated(&mut decomposed, &mut body, &y, parameters)?;
     }
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
@@ -56,10 +56,10 @@ fn rearranged(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, 
 /// An integer stays one, for the core `Gemm` to refuse.
 internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    body.computes_widened(decomposed, 0);
-    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
-    let parameters = named_parameters(decomposed)?;
-    let y = activated(decomposed, body, &product, parameters)?;
+    body.computes_widened(&decomposed, 0);
+    let product = unfused(&mut decomposed, &mut body, _::Gemm, body.cast(node.inputs[0]));
+    let parameters = named_parameters(&mut decomposed)?;
+    let y = activated(&mut decomposed, &mut body, &product, parameters)?;
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -74,13 +74,13 @@ internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let last = node.op matches { _::ComMicrosoftNhwcConv | _::ComMicrosoftNhwcFusedConv };
-    let rank = spatial_axes(decomposed)? + 2;
+    let rank = spatial_axes(&decomposed)? + 2;
     body.computes_in(ElementKind::F32);
     let mut x = body.cast(node.inputs[0]);
     if last {
         x = body.moved(&x, rank, rank - 1, 1);
     }
-    let mut y = unfused(decomposed, body, _::Conv, x);
+    let mut y = unfused(&mut decomposed, &mut body, _::Conv, x);
     if last {
         y = body.moved(&y, rank, 1, rank - 1);
     }
@@ -96,7 +96,7 @@ internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
             at(1),
         ];
     }
-    let activation = activated(decomposed, body, &y, parameters)?;
+    let activation = activated(&mut decomposed, &mut body, &y, parameters)?;
     body.output(body.binary(_::CastLike, &activation, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -129,7 +129,7 @@ internal fn gemm_float8(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         }
     }
     body.computes_in(ElementKind::F32);
-    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
+    let product = unfused(&mut decomposed, &mut body, _::Gemm, body.cast(node.inputs[0]));
     // "Activation function, RELU or GELU or NONE (default)."
     let y = match decomposed.string_attr("activation")? {
         "NONE" => product,
@@ -158,10 +158,10 @@ fn activated(
     parameters: [Option<f32>, Option<f32>],
 ) -> Result<String, String> {
     if decomposed.attr("activation") matches { null } {
-        return Result::Ok(*x);
+        return Result::Ok(x);
     }
     let name = decomposed.string_attr("activation")?;
-    return named_activation(body, x, &name, parameters).ok_or(
+    return named_activation(&mut body, &x, &name, parameters).ok_or(
         `${decomposed.node.site()}: activation ${name} is not one Loam computes`,
     );
 }

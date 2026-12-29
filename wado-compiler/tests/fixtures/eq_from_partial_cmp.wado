@@ -33,12 +33,12 @@ variant Reading<T> {
 
 impl Ord for Reading<i32> {
     fn cmp(&self, other: &Self) -> Ordering {
-        return value(self).cmp(&value(other));
+        return value(&self).cmp(&value(&other));
     }
 }
 
 fn value(r: &Reading<i32>) -> i32 {
-    return match *r {
+    return match r {
         Exact(v) | Estimate(v) => v,
     };
 }
@@ -68,7 +68,7 @@ fn same<T: Eq>(a: &T, b: &T) -> bool {
 }
 
 fn less<T: Ord>(a: &T, b: &T) -> bool {
-    return *a < *b;
+    return a < b;
 }
 
 test "== agrees with a cmp written for the instance" {

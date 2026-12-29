@@ -21,14 +21,14 @@ fn none_of<A, T: Uses<A>>(_t: &T) -> Option<A> {
 }
 
 fn loud(w: &Wrap<fn() -> i32 with Stdout>) -> i32 with Stdout {
-    if let Some(f) = none_of(w) {
+    if let Some(f) = none_of(&w) {
         return f();
     }
     return -1;
 }
 
 fn quiet(w: &Wrap<fn() -> i32>) -> i32 {
-    if let Some(f) = none_of(w) {
+    if let Some(f) = none_of(&w) {
         return f();
     }
     return -2;

@@ -8,7 +8,7 @@ pub enum Severity {
 
 impl Severity {
     pub fn label(&self) -> String {
-        return match *self { _::Error => "error" };
+        return match self { _::Error => "error" };
     }
 }
 
@@ -23,7 +23,7 @@ pub enum DiagnosticCode {
 
 impl DiagnosticCode {
     pub fn name(&self) -> String {
-        return match *self {
+        return match self {
             _::UnexpectedToken => "unexpected-token",
             _::MissingToken => "missing-token",
             _::ExtraToken => "extra-token",
@@ -83,7 +83,7 @@ impl Diagnostic {
                 }
                 out.push_str(" > ");
             }
-            out.push_str(&name);
+            out.push_str(name);
         }
         return out;
     }
@@ -113,22 +113,22 @@ internal fn merge_lex_errors(tokens: &TokenStream, diagnostics: &mut List<Diagno
     let mut merged: List<Diagnostic> = [];
     for let mut i = 0; i < tokens.len(); i += 1 {
         if tokens.is_lex_error(i) {
-            merged.push(lex_error_at(tokens, i));
+            merged.push(lex_error_at(&tokens, i));
         }
     }
-    merged.extend(diagnostics);
+    merged.extend(&diagnostics);
     merged.sort_by(&|a: &Diagnostic, b: &Diagnostic| a.span.start.cmp(&b.span.start));
     merged.truncate(max_errors);
-    *diagnostics = merged;
+    diagnostics = merged;
 }
 
 internal fn resolve_positions(diagnostics: &mut List<Diagnostic>, src: &StrSlice) {
     if diagnostics.is_empty() {
         return;
     }
-    let starts = line_starts(src);
+    let starts = line_starts(&src);
     for let mut i = 0; i < diagnostics.len(); i += 1 {
-        let lc = line_col_at(src, &starts, diagnostics[i].span.start);
+        let lc = line_col_at(&src, &starts, diagnostics[i].span.start);
         diagnostics[i].line = lc.0;
         diagnostics[i].col = lc.1;
     }

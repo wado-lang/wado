@@ -93,7 +93,7 @@ impl Serializer for JsonSerializer {
     }
 
     fn serialize_string(&mut self, v: &String) -> Result<(), SerializeError> {
-        self.w.write(&`"${*v}"`);
+        self.w.write(&`"${v}"`);
         return Result::<(), SerializeError>::Ok(());
     }
 
@@ -141,7 +141,7 @@ impl SerializeStruct for JsonStructSerializer {
         if self.count > 0 {
             self.w.write(&",");
         }
-        self.w.write(&`"${*name}":`);
+        self.w.write(&`"${name}":`);
         let mut ser = JsonSerializer { w: self.w };
         value.serialize::<JsonSerializer>(&mut ser);
         self.count += 1;
@@ -157,33 +157,33 @@ impl SerializeStruct for JsonStructSerializer {
 // Primitive Serialize impls
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 
 impl Serialize for f64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f64(*self);
+        return s.serialize_f64(self);
     }
 }
 
 impl Serialize for bool {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_bool(*self);
+        return s.serialize_bool(self);
     }
 }
 
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 
 // Option<T: Serialize>
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
-            return v.serialize::<S>(s);
+        if let Some(v) = &self {
+            return v.serialize::<S>(&mut s);
         }
         return s.serialize_null();
     }
@@ -194,8 +194,8 @@ impl<T: Serialize> Serialize for List<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
         let mut seq = s.begin_seq(self.len());
         if let Ok(mut seq) = move seq {
-            for let item of self {
-                seq.element::<T>(item);
+            for let item of &self {
+                seq.element::<T>(&item);
             }
             return seq.end();
         }

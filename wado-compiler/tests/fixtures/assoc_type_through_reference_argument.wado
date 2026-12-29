@@ -27,7 +27,7 @@ impl IntoIterator for Digits {
 
 test "a reference to a collection with no impl of its own" {
     let d = Digits { upto: 5 };
-    assert first_two(&d) == [0, 1];
+    assert first_two(d) == [0, 1];
 }
 
 // An impl written for the reference answers ahead of the referent's, for the
@@ -73,14 +73,14 @@ fn sum<C: IntoIterator<Item = i32>>(c: C) -> i32 with _ {
 
 test "a reference with an impl of its own" {
     let named = Named { names: ["a", "b", "c"] };
-    assert sum(&named) == 3;
-    assert count(&named) == 3;
+    assert sum(named) == 3;
+    assert count(named) == 3;
 }
 
 test "a reference to a list" {
     let mut xs: List<i32> = [1, 2, 3];
-    assert count(&xs) == 3;
-    assert count(&mut xs) == 3;
-    assert sum(&xs) == 6;
+    assert count(xs) == 3;
+    assert count(xs) == 3;
+    assert sum(xs) == 6;
     assert count(xs) == 3;
 }

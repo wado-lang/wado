@@ -16,7 +16,7 @@ pub enum PixelFormat {
 
 impl PixelFormat {
     pub fn channels(&self) -> i32 {
-        return if *self == PixelFormat::Grayscale { 1 } else { 3 };
+        return if self == PixelFormat::Grayscale { 1 } else { 3 };
     }
 }
 
@@ -81,20 +81,20 @@ global UNWRITTEN: List<Unwritten> = [
 ];
 
 fn decode_image(file: &ByteSlice) -> Option<Raster> {
-    if is_marked(file, 0, &PNG_SIGNATURE) {
-        return decode_png(file);
+    if is_marked(&file, 0, &PNG_SIGNATURE) {
+        return decode_png(&file);
     }
-    if is_marked(file, 0, &b"\xff\xd8\xff") {
-        return decode_jpeg(file);
+    if is_marked(&file, 0, &b"\xff\xd8\xff") {
+        return decode_jpeg(&file);
     }
-    if is_marked(file, 0, &b"BM") {
-        return decode_bmp(file);
+    if is_marked(&file, 0, &b"BM") {
+        return decode_bmp(&file);
     }
     if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
-        return decode_netpbm(file);
+        return decode_netpbm(&file);
     }
     for let u of &UNWRITTEN {
-        if u.marks.into_iter().all(&|m| is_marked(file, m.0, &m.1)) {
+        if u.marks.into_iter().all(&|m| is_marked(&file, m.0, &m.1)) {
             undecoded(u.format);
         }
     }

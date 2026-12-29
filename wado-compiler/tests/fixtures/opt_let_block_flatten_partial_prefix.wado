@@ -21,13 +21,13 @@ fn emit(buf: &mut String, x: i32) -> Result<(), String> {
 
 fn write_all(xs: &List<i32>, s: &mut String) -> Result<(), String> {
     let r = done: {
-        let mut seq = match begin(s) {
+        let mut seq = match begin(&mut s) {
             Ok(v) => move v,
             Err(e) => { break done: Result::Err(e); },
         };
-        for let x of xs {
+        for let x of &xs {
             if seq.count > 0 { seq.buf.push_str(","); }
-            if let Err(e) = emit(seq.buf, *x) { break done: Result::Err(e); }
+            if let Err(e) = emit(&mut seq.buf, x) { break done: Result::Err(e); }
             seq.count += 1;
         }
         seq.buf.push_str("]");

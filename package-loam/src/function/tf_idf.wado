@@ -61,7 +61,7 @@ impl Pool {
         }
         let starts = decomposed.ints_attr("ngram_counts")?;
         let indexes = decomposed.ints_attr("ngram_indexes")?;
-        let [items, digits] = numbered(&Labels::of(decomposed, "pool_int64s", "pool_strings")?);
+        let [items, digits] = numbered(&Labels::of(&mut decomposed, "pool_int64s", "pool_strings")?);
         // "The starting indexes of 1-grams, 2-grams, and so on in pool."
         let mut grams: List<Grams> = [];
         let mut first = 0;
@@ -88,10 +88,10 @@ impl Pool {
     fn digits(&self, decomposed: &Decomposed, body: &mut FunctionBody, x: &String) -> Result<String, String> {
         let own: List<i64> = (0..<self.items.len()).into_iter().map(|i| i as i64 + 1).collect();
         return match &self.items {
-            Texts(v) => Result::Ok(body.numbered(x, v, &own, 0)),
+            Texts(v) => Result::Ok(body.numbered(&x, &v, &own, 0)),
             Integers(v) => {
-                let wide = body.cast_to(*x, ElementKind::I64);
-                mapped(decomposed, body, &Numbers::Ints(*v), &Numbers::Ints(own), &wide, &body.whole(0));
+                let wide = body.cast_to(x, ElementKind::I64);
+                mapped(&decomposed, &mut body, &Numbers::Ints(v), &Numbers::Ints(own), &wide, &body.whole(0));
             },
         };
     }
@@ -103,8 +103,8 @@ impl Pool {
 internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let pool = Pool::of(decomposed)?;
-    let weights = weights_of(decomposed, &pool)?;
+    let pool = Pool::of(&mut decomposed)?;
+    let weights = weights_of(&mut decomposed, &pool)?;
     let mode = decomposed.string_attr("mode")?;
     if !(["TF", "IDF", "TFIDF"] as List<String>).contains(&mode) {
         return Result::Err(`${site}: mode ${mode} is not TF, IDF or TFIDF`);
@@ -112,7 +112,7 @@ internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBo
     body.computes_in(ElementKind::F32);
     let last = decomposed.last_axis(0)?;
     // Numbered first: no device adds an axis to strings.
-    let mut digits = pool.digits(decomposed, body, &node.inputs[0])?;
+    let mut digits = pool.digits(&decomposed, &mut body, &node.inputs[0])?;
     if last == 0 {
         digits = body.binary(_::Unsqueeze, &digits, &body.ints([0]));
     } else {
@@ -122,7 +122,7 @@ internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBo
     let width = pool.width;
     let mut found: List<String> = [];
     for let grams of pool.grams {
-        found.push(columns_of(decomposed, body, &pool, &grams, &digits)?);
+        found.push(columns_of(&decomposed, &mut body, &pool, &grams, &digits)?);
     }
     // A run the pool does not hold counts toward a last column, left out below.
     let rows = body.extents(&digits, 0, Option::Some(1));
@@ -132,7 +132,7 @@ internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBo
         let columns = body.node(_::Concat, found, [int_holder("axis", 1)]);
         let ones = body.binary(_::Expand, &body.constant(1.0), &body.unary(_::Shape, &columns));
         let at_rows = body.positions_along(&columns, 0, 2);
-        y = body.scattered_at(decomposed, &empty, [at_rows, columns], [], &ones, "add");
+        y = body.scattered_at(&decomposed, &empty, [at_rows, columns], [], &ones, "add");
     }
     y = body.sliced(&y, 1, 0, width);
     if mode == "IDF" {
@@ -169,13 +169,13 @@ fn weights_of(decomposed: &mut Decomposed, pool: &Pool) -> Result<Option<List<f3
 
 /// The items of `pool`, each once, and the digit of each it lists.
 fn numbered(pool: &Labels) -> [Labels, List<i64>] {
-    return match pool {
+    return match &pool {
         Integers(v) => {
-            let [once, digits] = once_each(v);
+            let [once, digits] = once_each(&v);
             [Labels::Integers(once), digits];
         },
         Texts(v) => {
-            let [once, digits] = once_each(v);
+            let [once, digits] = once_each(&v);
             [Labels::Texts(once), digits];
         },
     };
@@ -185,7 +185,7 @@ fn once_each<T: Hash + Eq>(listed: &List<T>) -> [List<T>, List<i64>] {
     let mut digit_of = HashMap::<T, i64>::new();
     let mut once: List<T> = [];
     let mut digits: List<i64> = [];
-    for let item of *listed {
+    for let item of listed {
         if digit_of.try_insert(item, once.len() as i64 + 1) {
             once.push(item);
         }
@@ -199,7 +199,7 @@ fn once_each<T: Hash + Eq>(listed: &List<T>) -> [List<T>, List<i64>] {
 fn width_of(indexes: &List<i64>) -> Result<i64, String> {
     let mut taken = HashSet::<i64>::with_capacity(indexes.len());
     let mut width: i64 = 0;
-    for let at of *indexes {
+    for let at of indexes {
         if !(0 <= at < MOST_WIDE) || !taken.insert(at) {
             return Result::Err(`ngram_indexes holds ${at}, which is taken or not in [0, ${MOST_WIDE})`);
         }
@@ -234,7 +234,7 @@ fn columns_of(
     // Past the end of the input is no item, so a run that crosses it is not in
     // the pool, and every place starts one.
     let after = (grams.length as i64 - 1) * steps;
-    let padded = body.resized(digits, 1, [0, after], &body.whole(0));
+    let padded = body.resized(&digits, 1, [0, after], &body.whole(0));
     let mut runs: List<String> = [];
     for let step of 1..=steps {
         let mut code = "";
@@ -258,5 +258,5 @@ fn columns_of(
     }
     let own = pool.indexes.slice(grams.first, grams.first + grams.len()).to_list();
     let run = body.node(_::Concat, runs, [int_holder("axis", 1)]);
-    return mapped(decomposed, body, &Numbers::Ints(codes), &Numbers::Ints(own), &run, &body.whole(pool.width));
+    return mapped(&decomposed, &mut body, &Numbers::Ints(codes), &Numbers::Ints(own), &run, &body.whole(pool.width));
 }

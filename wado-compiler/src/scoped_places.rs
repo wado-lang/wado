@@ -9,8 +9,8 @@
 use crate::Lints;
 use crate::ast::{
     AstId, AstVisitor, Attribute, Block, Condition, ConditionElement, Expr, Function, IfExpr,
-    IndexExpr, Literal, LiteralExpr, MatchExpr, Pattern, Stmt, attrs_allow,
-    inner_attrs_allow, lint, walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
+    IndexExpr, Literal, LiteralExpr, MatchExpr, Pattern, Stmt, attrs_allow, inner_attrs_allow,
+    lint, walk_block, walk_expr, walk_function, walk_pattern, walk_stmt,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::elaborator::util::literal_subscript;

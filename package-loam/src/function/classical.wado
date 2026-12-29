@@ -27,7 +27,7 @@ use {
 internal fn array_feature_extractor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let last = decomposed.last_axis(0)?;
-    let mut columns = decomposed.indices(body)?;
+    let mut columns = decomposed.indices(&mut body)?;
     if decomposed.extents_of(1)?.len() == 2 {
         decomposed.extent_is([1, 0], &Poly::constant(1))?;
         columns = body.binary(_::Squeeze, &columns, &body.ints([0]));
@@ -46,7 +46,7 @@ internal fn array_feature_extractor(decomposed: &mut Decomposed, body: &mut Func
 internal fn binarizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let mut threshold = decomposed.float_attr("threshold")?;
-    let x = body.widened(decomposed, 0);
+    let x = body.widened(&decomposed, 0);
     if body.computes_integers() {
         // An integer is above a fraction where it is above its floor.
         threshold = f32::floor(threshold);
@@ -78,7 +78,7 @@ internal fn feature_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionB
     body.computes_in(ElementKind::F32);
     let mut parts: List<String> = [];
     for let index of 0..<count {
-        parts.push(rows(decomposed, body, index)?);
+        parts.push(rows(&decomposed, &mut body, index)?);
     }
     body.output(body.node(_::Concat, parts, [int_holder("axis", 1)]), &node);
     return Result::Ok(());
@@ -90,19 +90,19 @@ internal fn feature_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionB
 /// value is one: the documentation names it among "missing values".
 internal fn imputer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let given = body.widened(decomposed, 0);
+    let given = body.widened(&decomposed, 0);
     let mut is_missing = "";
     let mut filled = "";
     if body.computes_integers() {
         let values = Numbers::Ints(decomposed.ints_attr("imputed_value_int64s")?);
-        filled = values.per_feature(decomposed, body, "imputed_value_int64s")?;
+        filled = values.per_feature(&mut decomposed, &mut body, "imputed_value_int64s")?;
         is_missing = body.binary(_::Equal, &given, &body.whole(decomposed.int_attr("replaced_value_int64")?));
     } else {
         let values = Numbers::Floats(decomposed.floats_attr("imputed_value_floats")?);
-        filled = values.per_feature(decomposed, body, "imputed_value_floats")?;
+        filled = values.per_feature(&mut decomposed, &mut body, "imputed_value_floats")?;
         let gap = decomposed.float_attr("replaced_value_float")?;
         is_missing = if gap.is_nan() {
-            nan_in(body, &given);
+            nan_in(&mut body, &given);
         } else {
             body.binary(_::Equal, &given, &body.constant(gap));
         };
@@ -125,9 +125,9 @@ internal fn scaler(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let centered = body.binary(
         _::Sub,
         &body.cast(node.inputs[0]),
-        &offset.per_feature(decomposed, body, "offset")?,
+        &offset.per_feature(&mut decomposed, &mut body, "offset")?,
     );
-    body.output(body.binary(_::Mul, &centered, &scale.per_feature(decomposed, body, "scale")?), &node);
+    body.output(body.binary(_::Mul, &centered, &scale.per_feature(&mut decomposed, &mut body, "scale")?), &node);
     return Result::Ok(());
 }
 
@@ -143,7 +143,7 @@ internal fn normalizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     body.computes_in(ElementKind::F32);
     let x = body.cast(node.inputs[0]);
     let along = body.ints([-1]);
-    let summed = |inner: &mut FunctionBody, y: &String| inner.binary(_::ReduceSum, y, &along);
+    let summed = |inner: &mut FunctionBody, y: &String| inner.binary(_::ReduceSum, &y, &along);
     let divisor = match decomposed.string_attr("norm")? {
         "MAX" => body.binary(_::ReduceMax, &x, &along),
         "L1" => body.lp_norm(&x, 1.0, &summed),
@@ -163,23 +163,23 @@ internal fn normalizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// category if not found, the operator will fail".
 internal fn one_hot_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let categories = Labels::of(decomposed, "cats_int64s", "cats_strings")?;
+    let categories = Labels::of(&mut decomposed, "cats_int64s", "cats_strings")?;
     let is_checked = decomposed.int_attr("zeros")? == 0;
     let places = ordinals(categories.len());
     let [given, among] = match &categories {
         Integers(v) => {
             let x = body.cast_to(node.inputs[0], ElementKind::I64);
             if is_checked {
-                [body.text(TextOp::Place(MapKeys::Numbers(*v)), [x]), places];
+                [body.text(TextOp::Place(MapKeys::Numbers(v)), [x]), places];
             } else {
-                [x, *v];
+                [x, v];
             }
         },
         Texts(v) => [
             if is_checked {
-                body.text(TextOp::Place(MapKeys::Texts(*v)), [node.inputs[0]]);
+                body.text(TextOp::Place(MapKeys::Texts(v)), [node.inputs[0]]);
             } else {
-                body.numbered(&node.inputs[0], v, &places, -1);
+                body.numbered(&node.inputs[0], &v, &places, -1);
             }, places,
         ],
     };
@@ -192,7 +192,7 @@ internal fn one_hot_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody
 /// element it holds them in.
 fn listed(decomposed: &mut Decomposed, stem: String) -> Result<[Numbers, ElementKind], String> {
     if let Some(a) = decomposed.attr(`${stem}_tensor`) {
-        return Numbers::of(decomposed, &a);
+        return Numbers::of(&decomposed, &a);
     }
     let numbers = if decomposed.attr(`${stem}_int64s`) matches { Some(_) } {
         Numbers::Ints(decomposed.ints_attr(`${stem}_int64s`)?);
@@ -208,7 +208,7 @@ fn texts_listed(decomposed: &mut Decomposed, stem: String) -> Result<Option<List
     if let Some(a) = decomposed.attr(`${stem}_tensor`) && let Some(held) = a.text_tensor {
         return Result::Ok(Option::Some(held.texts));
     }
-    return strings_or_none(decomposed, `${stem}_strings`);
+    return strings_or_none(&mut decomposed, `${stem}_strings`);
 }
 
 /// `LabelEncoder`: "The i-th value in the specified 'keys_*' attribute would be
@@ -221,11 +221,11 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     for let name of ["default_float", "default_int64", "default_string"] as List<String> {
         decomposed.attr(name);
     }
-    if let Some(classes) = strings_or_none(decomposed, "classes_strings")? {
-        return by_place(decomposed, body, &classes);
+    if let Some(classes) = strings_or_none(&mut decomposed, "classes_strings")? {
+        return by_place(&mut decomposed, &mut body, &classes);
     }
     // Where a value is a string, its place among them, and -1 for the default.
-    let texts = texts_listed(decomposed, "values")?;
+    let texts = texts_listed(&mut decomposed, "values")?;
     let [values, element, otherwise] = if let Some(t) = &texts {
         [
             Numbers::Ints(ordinals(t.len())),
@@ -233,9 +233,9 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
             Numbers::Ints([-1]),
         ];
     } else {
-        let [own, element] = listed(decomposed, "values")?;
+        let [own, element] = listed(&mut decomposed, "values")?;
         let otherwise = if let Some(a) = decomposed.attr("default_tensor") {
-            Numbers::of(decomposed, &a)?.0;
+            Numbers::of(&decomposed, &a)?.0;
         } else {
             match own {
                 Floats(_) => Numbers::Floats([decomposed.float_attr("default_float")?]),
@@ -251,26 +251,26 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     };
 
     body.computes_in(ElementKind::F32);
-    let default = otherwise.scalar(decomposed, body, "the default")?;
+    let default = otherwise.scalar(&decomposed, &mut body, "the default")?;
     let mut y = "";
-    if let Some(keys) = texts_listed(decomposed, "keys")? {
+    if let Some(keys) = texts_listed(&mut decomposed, "keys")? {
         counted(keys.len())?;
         // The default stands past the values.
         let at = body.numbered(&node.inputs[0], &keys, &ordinals(keys.len()), keys.len() as i64);
         let table = body.joined([
-            values.list(body),
+            values.list(&mut body),
             body.binary(_::Unsqueeze, &default, &body.ints([0])),
         ]);
         y = body.binary(_::Gather, &table, &at);
     } else {
-        let [mut keys, _] = listed(decomposed, "keys")?;
+        let [mut keys, _] = listed(&mut decomposed, "keys")?;
         counted(keys.len())?;
         let mut x = body.cast_to(node.inputs[0], keys.element());
         if decomposed.since < 4 && let Floats(given) = keys {
             keys = Numbers::Ints(given.into_iter().map(|key| key.to_bits() as i32 as i64).collect());
             x = body.cast_to(body.bit_cast(&x, ElementKind::I32), ElementKind::I64);
         }
-        y = mapped(decomposed, body, &keys, &values, &x, &default)?;
+        y = mapped(&decomposed, &mut body, &keys, &values, &x, &default)?;
     }
     body.output(if let Some(t) = &texts {
         let other = if let Some(a) = decomposed.attr("default_tensor") {
@@ -282,7 +282,7 @@ internal fn label_encoder(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         } else {
             decomposed.string_attr("default_string")?;
         };
-        body.spelled(&y, t, other);
+        body.spelled(&y, &t, other);
     } else {
         body.cast_to(y, element);
     }, &node);
@@ -297,9 +297,9 @@ fn by_place(decomposed: &mut Decomposed, body: &mut FunctionBody, classes: &List
     let node = decomposed.node;
     let x = node.inputs[0];
     let y = if decomposed.is_integer_operand(0) {
-        body.spelled(&x, classes, decomposed.string_attr("default_string")?);
+        body.spelled(&x, &classes, decomposed.string_attr("default_string")?);
     } else {
-        body.numbered(&x, classes, &ordinals(classes.len()), decomposed.int_attr("default_int64")?);
+        body.numbered(&x, &classes, &ordinals(classes.len()), decomposed.int_attr("default_int64")?);
     };
     body.output(y, &node);
     return Result::Ok(());
@@ -318,7 +318,7 @@ impl Scores {
     fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, models: Option<i64>) -> Result<Scores, String> {
         let site = decomposed.node.site();
         let weights = decomposed.floats_attr("coefficients")?;
-        let shifts = floats_or_none(decomposed, "intercepts")?;
+        let shifts = floats_or_none(&mut decomposed, "intercepts")?;
         let last = decomposed.last_axis(0)?;
         let width = if let Some(n) = models {
             weights.len() / n as i32;
@@ -336,7 +336,7 @@ impl Scores {
             return Result::Err(`${site}: ${shifts.len()} intercepts for ${count} models`);
         }
         decomposed.extent_is([0, last], &Poly::constant(width as i64))?;
-        let x = rows(decomposed, body, 0)?;
+        let x = rows(&decomposed, &mut body, 0)?;
         let by_feature: List<f32> = (0..<weights.len())
             .into_iter()
             .map(|i| weights[i % count * width + i / count])
@@ -356,10 +356,10 @@ impl Scores {
 internal fn linear_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let targets = decomposed.count_attr("targets")?;
-    let transform = Transform::of(decomposed)?;
+    let transform = Transform::of(&mut decomposed)?;
     body.computes_in(ElementKind::F32);
-    let scores = Scores::of(decomposed, body, Option::Some(targets))?;
-    body.output(transform.applied(body, &scores.tensor), &node);
+    let scores = Scores::of(&mut decomposed, &mut body, Option::Some(targets))?;
+    body.output(transform.applied(&mut body, &scores.tensor), &node);
     return Result::Ok(());
 }
 
@@ -368,25 +368,25 @@ internal fn linear_regressor(decomposed: &mut Decomposed, body: &mut FunctionBod
 /// coefficients: the second is then the label where the score is above 0.
 internal fn linear_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let labels = Labels::of(decomposed, "classlabels_ints", "classlabels_strings")?;
-    let transform = Transform::of(decomposed)?;
+    let labels = Labels::of(&mut decomposed, "classlabels_ints", "classlabels_strings")?;
+    let transform = Transform::of(&mut decomposed)?;
     // One set of scores comes out by "OvR or multinomial" alike.
     decomposed.attr("multi_class");
     body.computes_in(ElementKind::F32);
-    let scores = Scores::of(decomposed, body, null)?;
+    let scores = Scores::of(&mut decomposed, &mut body, null)?;
     let own = scores.tensor;
     let mut best = "";
     let mut z = "";
     if scores.models == 1 && labels.len() == 2 {
-        best = above(body, &own, 0.0);
-        z = transform.of_two(decomposed, body, &own, _::OfOne)?;
+        best = above(&mut body, &own, 0.0);
+        z = transform.of_two(&decomposed, &mut body, &own, _::OfOne)?;
     } else {
         if scores.models != labels.len() {
             return Result::Err(`${node.site()}: ${scores.models} sets of coefficients for ${labels.len()} labels`);
         }
-        best = highest(body, &own);
-        z = transform.applied(body, &own);
+        best = highest(&mut body, &own);
+        z = transform.applied(&mut body, &own);
     }
-    classified(decomposed, body, labels, &best, z);
+    classified(&decomposed, &mut body, labels, &best, z);
     return Result::Ok(());
 }

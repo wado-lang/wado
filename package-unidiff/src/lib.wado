@@ -70,7 +70,7 @@ pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
     contract min_lines > 0
 {
     let mut out: List<[i32, i32]> = [];
-    for let [_, kind] of diff_lines(diff) {
+    for let [_, kind] of diff_lines(&diff) {
         if let _::Hunk({ old: [start, count], .. }) = kind && count >= min_lines {
             out.push([start, start + count - 1]);
         }
@@ -82,11 +82,11 @@ pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
 /// C-style when it holds a byte it would otherwise have to escape, which
 /// `core.quotePath` widens to every byte past ASCII.
 fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
-    let Some(rest) = line.as_str_slice().strip_prefix(&marker) else {
+    let Some(rest) = line.as_str_slice().strip_prefix(marker) else {
         return null;
     };
     let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
-    return named.strip_prefix(&side).map(&|p| p.to_string());
+    return named.strip_prefix(side).map(&|p| p.to_string());
 }
 
 /// A C-style quoted string's text: its escapes are single characters or three
@@ -125,7 +125,7 @@ fn unquoted(quoted: String) -> String {
 /// The paths of the files `diff` changes and leaves in place.
 pub fn diff_files(diff: &String) -> List<String> {
     let mut out: List<String> = [];
-    for let [_, kind] of diff_lines(diff) {
+    for let [_, kind] of diff_lines(&diff) {
         if let _::File(path) = kind {
             out.push(path);
         }
@@ -146,7 +146,7 @@ impl AddedLines {
     pub fn of(diff: &String) -> AddedLines {
         let mut lines = HashMap::<String, List<i32>>::new();
         let [mut path, mut n, mut unplaced] = ["", 0, 0];
-        for let [_, kind] of diff_lines(diff) {
+        for let [_, kind] of diff_lines(&diff) {
             match kind {
                 _::Start | _::Deleted(_) => path = "",
                 _::File(p) => path = p,

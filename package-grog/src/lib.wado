@@ -61,7 +61,7 @@ pub struct DecodeError {
 
 impl Display for DecodeError {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(&`${self.reason} at byte ${self.offset}`);
+        f.write_str(`${self.reason} at byte ${self.offset}`);
     }
 }
 
@@ -110,7 +110,7 @@ pub trait Scalar with () {
 
     /// Whether a field with implicit presence leaves `v` off the wire.
     fn is_zero(v: &Self::Value) -> bool {
-        return *v == Self::zero();
+        return v == Self::zero();
     }
 
     /// The bytes `put` writes.
@@ -140,7 +140,7 @@ pub fn encode<M: Message>(message: &M) -> ByteList {
 
 /// `message`'s encoding behind its length as a varint, as [`delimited`] reads it.
 pub fn encode_delimited<M: Message>(message: &M) -> ByteList {
-    let body = encode(message);
+    let body = encode(&message);
     let mut out = List::<u8>::with_capacity(body.len() + VARINT_MAX) as ByteList;
     push_varint(&mut out, body.len() as u64);
     out.extend(&body);
@@ -159,7 +159,7 @@ pub fn decode<M: Message + Default, S: AsByteSlice>(input: S) -> Result<M, Decod
 pub fn merge<M: Message, S: AsByteSlice>(message: &mut M, input: S) -> Result<(), DecodeError> {
     let bytes = input.as_byte_slice();
     let mut r = Reader::new(bytes, 0, bytes.len(), 0);
-    return merge_fields(message, &mut r, 0);
+    return merge_fields(&mut message, &mut r, 0);
 }
 
 /// The values of the repeated message field numbered `number` in the encoded
@@ -295,7 +295,7 @@ fn varint_held(input: &mut LinearBuffer, at: i32) -> Option<[u64, i32]> with Str
 /// The end of the varint `input` holds from `at` on, or of all that is held
 /// where it holds none: a reader over that much reports what went wrong.
 fn varint_end(input: &mut LinearBuffer, at: i32) -> i32 with Stream {
-    return match varint_held(input, at) {
+    return match varint_held(&mut input, at) {
         Some([_, end]) => end,
         null => input.len(),
     };
@@ -313,19 +313,19 @@ fn hold_value(
 ) -> Option<i32> with Stream {
     return match wire_type {
         _::Varint => {
-            let [_, end] = varint_held(input, at)?;
+            let [_, end] = varint_held(&mut input, at)?;
             Option::Some(end);
         },
-        _::I64 => held_to(input, at + 8),
-        _::I32 => held_to(input, at + 4),
+        _::I64 => held_to(&mut input, at + 8),
+        _::I32 => held_to(&mut input, at + 4),
         _::Len => {
-            let [n, start] = varint_held(input, at)?;
+            let [n, start] = varint_held(&mut input, at)?;
             if n > (i32::MAX - start) as u64 {
                 return null;
             }
-            held_to(input, start + n as i32);
+            held_to(&mut input, start + n as i32);
         },
-        _::SGroup => group_held(input, at, number, depth),
+        _::SGroup => group_held(&mut input, at, number, depth),
         _::EGroup => null,
     };
 }
@@ -339,13 +339,13 @@ fn group_held(input: &mut LinearBuffer, at: i32, number: i32, depth: i32) -> Opt
     }
     let mut end = at;
     loop {
-        let [tag, value_start] = varint_held(input, end)?;
+        let [tag, value_start] = varint_held(&mut input, end)?;
         let wire_type = wire_type_of(tag & 7)?;
         if wire_type == WireType::EGroup {
             // An end-group tag for another number is the reader's to refuse.
             return if tag >> 3 == number as u64 { Option::Some(value_start) } else { null };
         }
-        end = hold_value(input, (tag >> 3) as i32, wire_type, value_start, depth + 1)?;
+        end = hold_value(&mut input, (tag >> 3) as i32, wire_type, value_start, depth + 1)?;
     }
 }
 
@@ -440,7 +440,7 @@ impl Reader<LinearBuffer> {
 fn merge_fields<M: Message, affine B: Input>(message: &mut M, r: &mut Reader<B>, group: i32) -> Result<(), DecodeError> {
     while r.next_field(group)? {
         let [tag_start, value_start, number, wire_type] = [r.tag_start, r.value_start, r.number, r.wire_type];
-        if !message.merge_field(number, r)? {
+        if !message.merge_field(number, &mut r)? {
             // A field declined after reading into it is read again from its value.
             r.pos = value_start;
             r.number = number;
@@ -522,13 +522,13 @@ fn delimited_len(number: i32, payload: i64) -> i64 {
 
 /// A scalar map entry's body: the key numbered 1 and the value 2, both written.
 fn entry_len<KS: Scalar, VS: Scalar>(k: &KS::Value, v: &VS::Value) -> i64 {
-    return tag_len(1) + KS::len(k) + tag_len(2) + VS::len(v);
+    return tag_len(1) + KS::len(&k) + tag_len(2) + VS::len(&v);
 }
 
 fn packed_len<T: Scalar>(values: &List<T::Value>) -> i64 {
     let mut n: i64 = 0;
-    for let v of values {
-        n += T::len(v);
+    for let v of &values {
+        n += T::len(&v);
     }
     return n;
 }
@@ -548,71 +548,71 @@ impl Sizer {
     }
 
     pub fn scalar<T: Scalar>(&mut self, number: i32, v: &T::Value) -> i64 {
-        return tag_len(number) + T::len(v);
+        return tag_len(number) + T::len(&v);
     }
 
     pub fn implicit<T: Scalar>(&mut self, number: i32, v: &T::Value) -> i64 {
-        if T::is_zero(v) {
+        if T::is_zero(&v) {
             return 0;
         }
-        return self.scalar::<T>(number, v);
+        return self.scalar::<T>(number, &v);
     }
 
     pub fn optional<T: Scalar>(&mut self, number: i32, v: &Option<T::Value>) -> i64 {
-        if let Some(value) = v {
-            return self.scalar::<T>(number, value);
+        if let Some(value) = &v {
+            return self.scalar::<T>(number, &value);
         }
         return 0;
     }
 
     pub fn repeated<T: Scalar>(&mut self, number: i32, values: &List<T::Value>) -> i64 {
-        return values.len() as i64 * tag_len(number) + packed_len::<T>(values);
+        return values.len() as i64 * tag_len(number) + packed_len::<T>(&values);
     }
 
     pub fn packed<T: Scalar>(&mut self, number: i32, values: &List<T::Value>) -> i64 {
         if values.is_empty() {
             return 0;
         }
-        return delimited_len(number, packed_len::<T>(values));
+        return delimited_len(number, packed_len::<T>(&values));
     }
 
     pub fn message<M: Message>(&mut self, number: i32, m: &M) -> i64 {
         let slot = self.reserve();
-        let n = m.size(self);
+        let n = m.size(&mut self);
         self.sizes[slot] = n as i32;
         return delimited_len(number, n);
     }
 
     pub fn optional_message<M: Message>(&mut self, number: i32, m: &Option<M>) -> i64 {
-        if let Some(present) = m {
-            return self.message(number, present);
+        if let Some(present) = &m {
+            return self.message(number, &present);
         }
         return 0;
     }
 
     pub fn messages<M: Message>(&mut self, number: i32, ms: &List<M>) -> i64 {
         let mut n: i64 = 0;
-        for let m of ms {
-            n += self.message(number, m);
+        for let m of &ms {
+            n += self.message(number, &m);
         }
         return n;
     }
 
     pub fn group<M: Message>(&mut self, number: i32, m: &M) -> i64 {
-        return 2 * tag_len(number) + m.size(self);
+        return 2 * tag_len(number) + m.size(&mut self);
     }
 
     pub fn optional_group<M: Message>(&mut self, number: i32, m: &Option<M>) -> i64 {
-        if let Some(present) = m {
-            return self.group(number, present);
+        if let Some(present) = &m {
+            return self.group(number, &present);
         }
         return 0;
     }
 
     pub fn groups<M: Message>(&mut self, number: i32, ms: &List<M>) -> i64 {
         let mut n: i64 = 0;
-        for let m of ms {
-            n += self.group(number, m);
+        for let m of &ms {
+            n += self.group(number, &m);
         }
         return n;
     }
@@ -685,24 +685,24 @@ impl Writer {
 
     pub fn scalar<T: Scalar>(&mut self, number: i32, v: &T::Value) {
         self.tag(number, T::wire_type());
-        T::put(self, v);
+        T::put(&mut self, &v);
     }
 
     pub fn implicit<T: Scalar>(&mut self, number: i32, v: &T::Value) {
-        if !T::is_zero(v) {
-            self.scalar::<T>(number, v);
+        if !T::is_zero(&v) {
+            self.scalar::<T>(number, &v);
         }
     }
 
     pub fn optional<T: Scalar>(&mut self, number: i32, v: &Option<T::Value>) {
-        if let Some(value) = v {
-            self.scalar::<T>(number, value);
+        if let Some(value) = &v {
+            self.scalar::<T>(number, &value);
         }
     }
 
     pub fn repeated<T: Scalar>(&mut self, number: i32, values: &List<T::Value>) {
-        for let v of values {
-            self.scalar::<T>(number, v);
+        for let v of &values {
+            self.scalar::<T>(number, &v);
         }
     }
 
@@ -710,44 +710,44 @@ impl Writer {
         if values.is_empty() {
             return;
         }
-        self.len_header(number, packed_len::<T>(values));
-        for let v of values {
-            T::put(self, v);
+        self.len_header(number, packed_len::<T>(&values));
+        for let v of &values {
+            T::put(&mut self, &v);
         }
     }
 
     pub fn message<M: Message>(&mut self, number: i32, m: &M) {
         self.len_header(number, self.take_size());
-        m.write(self);
+        m.write(&mut self);
     }
 
     pub fn optional_message<M: Message>(&mut self, number: i32, m: &Option<M>) {
-        if let Some(present) = m {
-            self.message(number, present);
+        if let Some(present) = &m {
+            self.message(number, &present);
         }
     }
 
     pub fn messages<M: Message>(&mut self, number: i32, ms: &List<M>) {
-        for let m of ms {
-            self.message(number, m);
+        for let m of &ms {
+            self.message(number, &m);
         }
     }
 
     pub fn group<M: Message>(&mut self, number: i32, m: &M) {
         self.tag(number, WireType::SGroup);
-        m.write(self);
+        m.write(&mut self);
         self.tag(number, WireType::EGroup);
     }
 
     pub fn optional_group<M: Message>(&mut self, number: i32, m: &Option<M>) {
-        if let Some(present) = m {
-            self.group(number, present);
+        if let Some(present) = &m {
+            self.group(number, &present);
         }
     }
 
     pub fn groups<M: Message>(&mut self, number: i32, ms: &List<M>) {
-        for let m of ms {
-            self.group(number, m);
+        for let m of &ms {
+            self.group(number, &m);
         }
     }
 
@@ -769,7 +769,7 @@ impl Writer {
 
     /// Bytes already encoded, written as they are: a message's unknown fields.
     pub fn raw(&mut self, bytes: &ByteList) {
-        self.buf.extend(bytes);
+        self.buf.extend(&bytes);
     }
 }
 
@@ -1022,7 +1022,7 @@ impl<affine B: Input> Reader<B> {
     /// Read a length-prefixed message into `m`.
     fn merge_nested<M: Message>(&mut self, m: &mut M) -> Result<(), DecodeError> {
         let outer = self.open()?;
-        merge_fields(m, self, 0)?;
+        merge_fields(&mut m, &mut self, 0)?;
         self.close(outer);
         return Result::Ok(());
     }
@@ -1030,7 +1030,7 @@ impl<affine B: Input> Reader<B> {
     fn merge_group<M: Message>(&mut self, m: &mut M) -> Result<(), DecodeError> {
         let number = self.number;
         self.enter()?;
-        merge_fields(m, self, number)?;
+        merge_fields(&mut m, &mut self, number)?;
         self.depth -= 1;
         return Result::Ok(());
     }
@@ -1041,7 +1041,7 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != T::wire_type() {
             return Result::Ok(null);
         }
-        return T::take(self);
+        return T::take(&mut self);
     }
 
     /// A repeated scalar, packed or not: a parser reads both whichever the
@@ -1052,7 +1052,7 @@ impl<affine B: Input> Reader<B> {
             let outer = self.narrow()?;
             while self.pos < self.end {
                 let start = self.pos;
-                match T::take(self)? {
+                match T::take(&mut self)? {
                     Some(v) => list.push(v),
                     null => self.keep_unpacked(element, start),
                 }
@@ -1063,7 +1063,7 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != element {
             return Result::Ok(false);
         }
-        let Some(v) = T::take(self)? else {
+        let Some(v) = T::take(&mut self)? else {
             return Result::Ok(false);
         };
         list.push(v);
@@ -1082,7 +1082,7 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != WireType::Len {
             return Result::Ok(false);
         }
-        self.merge_nested(slot)?;
+        self.merge_nested(&mut slot)?;
         return Result::Ok(true);
     }
 
@@ -1090,11 +1090,11 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != WireType::Len {
             return Result::Ok(false);
         }
-        if *slot matches { null } {
-            *slot = Option::Some(M::default());
+        if slot matches { null } {
+            slot = Option::Some(M::default());
         }
-        if let Some(m) = slot {
-            self.merge_nested(m)?;
+        if let Some(m) = &mut slot {
+            self.merge_nested(&mut m)?;
         }
         return Result::Ok(true);
     }
@@ -1113,7 +1113,7 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != WireType::SGroup {
             return Result::Ok(false);
         }
-        self.merge_group(slot)?;
+        self.merge_group(&mut slot)?;
         return Result::Ok(true);
     }
 
@@ -1121,11 +1121,11 @@ impl<affine B: Input> Reader<B> {
         if self.wire_type != WireType::SGroup {
             return Result::Ok(false);
         }
-        if *slot matches { null } {
-            *slot = Option::Some(M::default());
+        if slot matches { null } {
+            slot = Option::Some(M::default());
         }
-        if let Some(m) = slot {
-            self.merge_group(m)?;
+        if let Some(m) = &mut slot {
+            self.merge_group(&mut m)?;
         }
         return Result::Ok(true);
     }
@@ -1166,14 +1166,14 @@ impl<affine B: Input> Reader<B> {
         &mut self,
         map: &mut HashMap<K, V>,
     ) -> Result<bool, DecodeError> {
-        return self.entry::<KS, K, ScalarEntry<VS>>(map);
+        return self.entry::<KS, K, ScalarEntry<VS>>(&mut map);
     }
 
     pub fn message_map<KS: Scalar<Value = K>, K: Hash, M: Message + Default>(
         &mut self,
         map: &mut HashMap<K, M>,
     ) -> Result<bool, DecodeError> {
-        return self.entry::<KS, K, MessageEntry<M>>(map);
+        return self.entry::<KS, K, MessageEntry<M>>(&mut map);
     }
 
     /// A map entry into `map`: the key numbered 1 and the value numbered 2.
@@ -1192,7 +1192,7 @@ impl<affine B: Input> Reader<B> {
         let mut value_held = true;
         while self.next_field(0)? {
             if self.number == 1 && self.wire_type == KS::wire_type() {
-                match KS::take(self)? {
+                match KS::take(&mut self)? {
                     Some(k) => {
                         key = k;
                         key_held = true;
@@ -1200,7 +1200,7 @@ impl<affine B: Input> Reader<B> {
                     null => key_held = false,
                 }
             } else if self.number == 2 && self.wire_type == E::wire_type() {
-                value_held = E::read(self, &mut value)?;
+                value_held = E::read(&mut self, &mut value)?;
             } else {
                 self.skip_value()?;
             }
@@ -1243,10 +1243,10 @@ impl<T: Scalar> EntryValue for ScalarEntry<T> {
     }
 
     fn read<affine B: Input>(r: &mut Reader<B>, v: &mut T::Value) -> Result<bool, DecodeError> {
-        let Some(taken) = T::take(r)? else {
+        let Some(taken) = T::take(&mut r)? else {
             return Result::Ok(false);
         };
-        *v = taken;
+        v = taken;
         return Result::Ok(true);
     }
 }
@@ -1266,7 +1266,7 @@ impl<M: Message + Default> EntryValue for MessageEntry<M> {
     }
 
     fn read<affine B: Input>(r: &mut Reader<B>, v: &mut M) -> Result<bool, DecodeError> {
-        r.merge_nested(v)?;
+        r.merge_nested(&mut v)?;
         return Result::Ok(true);
     }
 }
@@ -1286,11 +1286,11 @@ impl Scalar for Int32 {
     }
 
     fn len(v: &i32) -> i64 {
-        return varint_len(*v as i64 as u64);
+        return varint_len(v as i64 as u64);
     }
 
     fn put(w: &mut Writer, v: &i32) {
-        w.varint(*v as i64 as u64);
+        w.varint(v as i64 as u64);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i32>, DecodeError> {
@@ -1313,11 +1313,11 @@ impl Scalar for Int64 {
     }
 
     fn len(v: &i64) -> i64 {
-        return varint_len(*v as u64);
+        return varint_len(v as u64);
     }
 
     fn put(w: &mut Writer, v: &i64) {
-        w.varint(*v as u64);
+        w.varint(v as u64);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i64>, DecodeError> {
@@ -1340,11 +1340,11 @@ impl Scalar for UInt32 {
     }
 
     fn len(v: &u32) -> i64 {
-        return varint_len(*v as u64);
+        return varint_len(v as u64);
     }
 
     fn put(w: &mut Writer, v: &u32) {
-        w.varint(*v as u64);
+        w.varint(v as u64);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<u32>, DecodeError> {
@@ -1367,11 +1367,11 @@ impl Scalar for UInt64 {
     }
 
     fn len(v: &u64) -> i64 {
-        return varint_len(*v);
+        return varint_len(v);
     }
 
     fn put(w: &mut Writer, v: &u64) {
-        w.varint(*v);
+        w.varint(v);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<u64>, DecodeError> {
@@ -1411,11 +1411,11 @@ impl Scalar for SInt32 {
     }
 
     fn len(v: &i32) -> i64 {
-        return varint_len(zigzag_32(*v));
+        return varint_len(zigzag_32(v));
     }
 
     fn put(w: &mut Writer, v: &i32) {
-        w.varint(zigzag_32(*v));
+        w.varint(zigzag_32(v));
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i32>, DecodeError> {
@@ -1438,11 +1438,11 @@ impl Scalar for SInt64 {
     }
 
     fn len(v: &i64) -> i64 {
-        return varint_len(zigzag_64(*v));
+        return varint_len(zigzag_64(v));
     }
 
     fn put(w: &mut Writer, v: &i64) {
-        w.varint(zigzag_64(*v));
+        w.varint(zigzag_64(v));
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i64>, DecodeError> {
@@ -1469,7 +1469,7 @@ impl Scalar for Fixed32 {
     }
 
     fn put(w: &mut Writer, v: &u32) {
-        w.fixed32(*v);
+        w.fixed32(v);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<u32>, DecodeError> {
@@ -1496,7 +1496,7 @@ impl Scalar for Fixed64 {
     }
 
     fn put(w: &mut Writer, v: &u64) {
-        w.fixed64(*v);
+        w.fixed64(v);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<u64>, DecodeError> {
@@ -1523,7 +1523,7 @@ impl Scalar for SFixed32 {
     }
 
     fn put(w: &mut Writer, v: &i32) {
-        w.fixed32(*v as u32);
+        w.fixed32(v as u32);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i32>, DecodeError> {
@@ -1550,7 +1550,7 @@ impl Scalar for SFixed64 {
     }
 
     fn put(w: &mut Writer, v: &i64) {
-        w.fixed64(*v as u64);
+        w.fixed64(v as u64);
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<i64>, DecodeError> {
@@ -1577,7 +1577,7 @@ impl Scalar for Bool {
     }
 
     fn put(w: &mut Writer, v: &bool) {
-        w.varint(if *v { 1 } else { 0 });
+        w.varint(if v { 1 } else { 0 });
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<bool>, DecodeError> {
@@ -1728,7 +1728,7 @@ impl<E: Enumeration> Scalar for Enum<E> {
     }
 
     fn put(w: &mut Writer, v: &E) {
-        Int32::put(w, &v.number());
+        Int32::put(&mut w, &v.number());
     }
 
     fn take<affine B: Input>(r: &mut Reader<B>) -> Result<Option<E>, DecodeError> {

@@ -84,7 +84,7 @@ impl Unit {
 /// and the most changed first in each.
 pub fn units(diff: &String, sources: &HashMap<String, String>) -> List<Unit> {
     let mut out: List<Unit> = [];
-    for let [file, touched] of touched_files(diff).entries() {
+    for let [file, touched] of touched_files(&diff).entries() {
         if !touched.deleted && !sources.contains_key(file) {
             continue;
         }
@@ -147,11 +147,11 @@ fn unit(
     }
     let heading = "\nIt calls, in this file:\n";
     let room = MAX_UNIT_BYTES - text.len() - heading.len();
-    let called = called_text(lines, items, start, end, i32::min(CALLED_BYTES, room));
+    let called = called_text(&lines, &items, start, end, i32::min(CALLED_BYTES, room));
     if !called.is_empty() {
         text.push_str(`${heading}${called}`);
     }
-    return Unit { file: *file, name: *name, start, end, changed, text };
+    return Unit { file: file, name: name, start, end, changed, text };
 }
 
 /// What ends a unit's lines cut short at `MAX_UNIT_BYTES`.
@@ -169,7 +169,7 @@ fn called_text(lines: &List<String>, items: &List<Item>, start: i32, end: i32, b
         }
     }
     let mut out = "";
-    for let it of items {
+    for let it of &items {
         let outside = it.end < start || end < it.start;
         if !it.is_fn || !outside || !names.contains(&it.name.trim_prefix("fn ").to_string()) {
             continue;
@@ -181,7 +181,7 @@ fn called_text(lines: &List<String>, items: &List<Item>, start: i32, end: i32, b
         if out.len() + body.len() > budget {
             continue;
         }
-        out.push_str(&body);
+        out.push_str(body);
     }
     return out;
 }
@@ -208,7 +208,7 @@ fn called_names(line: &String) -> List<String> {
 /// `MAX_UNIT_LINES`.
 fn span_of(items: &List<Item>, line: i32, count: i32) -> [String, i32, i32] {
     let mut best: Option<Item> = null;
-    for let it of items {
+    for let it of &items {
         if !(it.start <= line && line <= it.end) {
             continue;
         }
@@ -217,7 +217,7 @@ fn span_of(items: &List<Item>, line: i32, count: i32) -> [String, i32, i32] {
             Some(b) => it.is_fn && !b.is_fn || it.is_fn == b.is_fn && it.start >= b.start,
         };
         if better {
-            best = Some(*it);
+            best = Some(it);
         }
     }
     if let Some(it) = best && it.end - it.start < MAX_UNIT_LINES {
@@ -239,7 +239,7 @@ fn span_of(items: &List<Item>, line: i32, count: i32) -> [String, i32, i32] {
 fn items_of(path: &String, source: &String, lines: &List<String>) -> List<Item> {
     let index = LineIndex::of(source);
     let mut out: List<Item> = [];
-    for let d of definitions(path, source) {
+    for let d of definitions(&path, &source) {
         let Some(name) = item_name(&d.head) else {
             continue;
         };
@@ -308,7 +308,7 @@ fn touched_files(diff: &String) -> HashMap<String, Touched> {
     let mut out = HashMap::<String, Touched>::new();
     let [mut file, mut n] = ["", 0];
     let mut pending: List<String> = [];
-    for let [l, kind] of diff_lines(diff) {
+    for let [l, kind] of diff_lines(&diff) {
         match kind {
             _::Start => {
                 removed_before(&mut out, &file, n, &mut pending);
@@ -349,8 +349,8 @@ fn touched_files(diff: &String) -> HashMap<String, Touched> {
 /// empties it.
 fn removed_before(out: &mut HashMap<String, Touched>, file: &String, n: i32, pending: &mut List<String>) {
     if !pending.is_empty() {
-        out[*file].removed.try_insert(n, *pending);
-        *pending = [];
+        out[file].removed.try_insert(n, pending);
+        pending = [];
     }
 }
 

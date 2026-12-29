@@ -25,8 +25,8 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Preopens) {
             terminals_too = true;
             continue;
         }
-        let source = fs::read_to_string(&arg).unwrap();
-        let result = parse_typescript(&source, Dialect::of_path(&arg).expect("a TypeScript path"));
+        let source = fs::read_to_string(arg).unwrap();
+        let result = parse_typescript(source, Dialect::of_path(arg).expect("a TypeScript path"));
         for let d of &result.diagnostics {
             eprintln(`${arg}:${d.line}:${d.col}: ${d.message} [${d.rule_path()}]`);
         }

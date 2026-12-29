@@ -67,9 +67,9 @@ internal fn integer_power(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let mut inputs = node.inputs;
-    inputs[0] = body.widened(decomposed, 0);
+    inputs[0] = body.widened(&decomposed, 0);
     let sum = body.node(_::ReduceSum, inputs, node.attrs);
-    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
+    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, &x), [0]);
     let means = body.binary(_::Max, &elements(&sum), &body.whole(1));
     let count = body.binary(_::Div, &elements(&inputs[0]), &means);
     let y = body.binary(_::Div, &sum, &count);
@@ -85,7 +85,7 @@ internal fn integer_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody
         decomposed.last_axis(1)?,
     ];
     decomposed.fitted([1, i32::max(right - 1, 0)], [0, left], _::Equal)?;
-    let y = summed_products(body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
+    let y = summed_products(&mut body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
     body.output(y, &node);
     return Result::Ok(());
 }
@@ -123,8 +123,8 @@ internal fn stacked_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -
     if flips_b {
         b = body.permuted(&b, [1, 0]);
     }
-    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
-    let mut y = scaled(decomposed, body, product, ["alpha", alpha])?;
+    let product = if integers { summed_products(&mut body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
+    let mut y = scaled(&decomposed, &mut body, product, ["alpha", alpha])?;
     if node.has_operand(2) {
         let mut into: List<[i32, i32]> = [];
         for let axis of 0..<rank {
@@ -136,7 +136,7 @@ internal fn stacked_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         decomposed.stretches(2, into)?;
         // "When beta is zero, C does not contribute to the result."
         if beta != 0.0 {
-            y = body.binary(_::Add, &y, &scaled(decomposed, body, read(2), ["beta", beta])?);
+            y = body.binary(_::Add, &y, &scaled(&decomposed, &mut body, read(2), ["beta", beta])?);
         }
     }
     body.output(if integers { y } else { body.binary(_::CastLike, &y, &node.inputs[0]) }, &node);
@@ -161,8 +161,8 @@ fn scaled(decomposed: &Decomposed, body: &mut FunctionBody, x: String, by: [Stri
 /// is 1, as a sum over products.
 fn summed_products(body: &mut FunctionBody, a: &String, b: &String, ranks: [i32, i32]) -> String {
     let [left, right] = ranks;
-    let mut rows = *a;
-    let mut columns = if right > 1 { body.moved(b, right, right - 2, right - 1) } else { *b };
+    let mut rows = a;
+    let mut columns = if right > 1 { body.moved(&b, right, right - 2, right - 1) } else { b };
     if left > 1 && right > 1 {
         rows = body.binary(_::Unsqueeze, &rows, &body.ints([-2]));
         columns = body.binary(_::Unsqueeze, &columns, &body.ints([-3]));

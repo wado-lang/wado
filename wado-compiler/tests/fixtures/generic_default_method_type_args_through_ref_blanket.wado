@@ -25,7 +25,7 @@ impl Shout for Cat {
 
 impl<T: Shout> Shout for &T {
     fn name(&self) -> String {
-        return (*self).name();
+        return self.name();
     }
 }
 
@@ -42,11 +42,11 @@ test "a generic default reaches a concrete receiver" {
 test "a generic default reaches a receiver through the ref blanket" {
     let c = Cat { call: "meow" };
     let d = Cat { call: "purr" };
-    assert pair(&c, d) == "meow greets purr";
+    assert pair(c, d) == "meow greets purr";
 }
 
 test "both sides of a generic default go through the ref blanket" {
     let c = Cat { call: "meow" };
     let d = Cat { call: "purr" };
-    assert pair(&c, &d) == "meow greets purr";
+    assert pair(c, d) == "meow greets purr";
 }

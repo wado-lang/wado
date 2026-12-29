@@ -19,24 +19,24 @@ type Budget = i32;
 
 impl Budget {
     fn spend(&mut self) {
-        *self -= 1;
+        self -= 1;
     }
 }
 
 fn bump(x: &mut i32) {
-    *x += 1;
+    x += 1;
 }
 
 fn fill(x: &mut Option<i32>) {
-    *x = Some(5);
+    x = Some(5);
 }
 
 fn flip(side: &mut Side) {
-    *side = Side::Right;
+    side = Side::Right;
 }
 
 fn rebind(r: &mut &i32, to: &i32) {
-    *r = to;
+    r = to;
 }
 
 fn one() -> i32 {
@@ -44,17 +44,17 @@ fn one() -> i32 {
 }
 
 fn swap(slot: &mut fn() -> i32) {
-    *slot = one;
+    slot = one;
 }
 
 fn step(i: &mut i32) -> i32 {
-    *i += 1;
-    return *i;
+    i += 1;
+    return i;
 }
 
 fn add_both(a: i32, x: &mut i32, b: i32) -> i32 {
-    *x += a + b;
-    return *x;
+    x += a + b;
+    return x;
 }
 
 fn first<T>(xs: &mut List<T>, f: fn(&mut T)) {
@@ -69,7 +69,7 @@ test "a field" {
     fill(&mut h.o);
     flip(&mut h.e);
     rebind(&mut h.r, &b);
-    assert h.n == 2 && h.o == Some(5) && h.e == Side::Right && *h.r == 2;
+    assert h.n == 2 && h.o == Some(5) && h.e == Side::Right && h.r == 2;
 }
 
 test "an element" {
@@ -120,7 +120,7 @@ test "the arguments around one evaluate in order" {
 
 test "a generic body takes every element" {
     let mut xs: List<i32> = [1];
-    first(&mut xs, |x| *x += 1);
+    first(&mut xs, |x| x += 1);
     assert xs[0] == 2;
     let a = 0;
     let mut hs: List<Holder> = [Holder { n: 1, o: null, e: Side::Left, r: &a }];

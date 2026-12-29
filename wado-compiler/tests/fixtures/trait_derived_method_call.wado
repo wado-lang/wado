@@ -134,7 +134,7 @@ struct Pair<T> {
 // The derived body is conditional on the fields, so the bound is written here:
 // `Pair<T>` serializes where `T` does (WEP 2026-09-01, "Eligibility gates").
 fn write_pair<T: Serialize>(p: &Pair<T>, ser: &mut Sink) -> Result<(), SerializeError> {
-    return p.serialize(ser);
+    return p.serialize(&mut ser);
 }
 
 test "a derived body answers a method call on a struct" {

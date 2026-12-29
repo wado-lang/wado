@@ -26,8 +26,8 @@ use super::trait_query::primitive_has_operator;
 use super::transposition::{Clean, Path, Reading, Transposition, field_path, target_reads};
 use super::typecheck::{TypeCheckResult, check_assignable, widens};
 use super::types::{
-    FunctionContext, LendTaken, MethodInfo, OperatorImpl, ResolvedTraitMethod, UNMARK_HINT,
-    TypeError, append_reason_chain,
+    FunctionContext, LendTaken, MethodInfo, OperatorImpl, ResolvedTraitMethod, TypeError,
+    UNMARK_HINT, append_reason_chain,
 };
 use super::tysys::TypeSystem;
 use super::util::bound_param_name;
@@ -400,11 +400,9 @@ impl TypeSystem {
         let item = match op {
             UnaryOp::Neg => CompilerItem::Neg,
             UnaryOp::BitNot => CompilerItem::BitNot,
-            UnaryOp::Not
-            | UnaryOp::Ref
-            | UnaryOp::MutRef
-            | UnaryOp::Vouched
-            | UnaryOp::Move => return false,
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched | UnaryOp::Move => {
+                return false;
+            }
         };
         !self.primitive_carries(type_id, item)
     }
@@ -1127,11 +1125,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 inner_expected,
             ),
             (
-                UnaryOp::Neg
-                | UnaryOp::Not
-                | UnaryOp::BitNot
-                | UnaryOp::Vouched
-                | UnaryOp::Move,
+                UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move,
                 operand,
             ) => {
                 // Not resolved on its own: reading `NUM` alone would judge it
@@ -1202,11 +1196,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let (item, op_symbol) = match op {
             UnaryOp::Neg => (CompilerItem::Neg, "-"),
             UnaryOp::BitNot => (CompilerItem::BitNot, "~"),
-            UnaryOp::Not
-            | UnaryOp::Ref
-            | UnaryOp::MutRef
-            | UnaryOp::Vouched
-            | UnaryOp::Move => panic!("only `-` and `~` dispatch through a trait"),
+            UnaryOp::Not | UnaryOp::Ref | UnaryOp::MutRef | UnaryOp::Vouched | UnaryOp::Move => {
+                panic!("only `-` and `~` dispatch through a trait")
+            }
         };
         if self.tysys.type_table.borrow().is_never(expr_type) {
             return Some(expr_type);

@@ -145,6 +145,9 @@ impl ListViewField {
     }
 }
 
+/// The one field of `Borrow<R>`, at index 0.
+pub const BORROW_HANDLE_FIELD: &str = "handle";
+
 /// Every compiler-recognized stdlib item. Each variant's canonical
 /// [`CompilerItem::attr_name`] must match the `#[compiler_item("…")]` argument
 /// on the Wado declaration. Names are flat `snake_case`: `<type>_<method>` for a
@@ -865,6 +868,9 @@ pub enum CompilerItem {
     Array,
     /// `Shared<T>` — the struct a copy of which is the same object.
     Shared,
+    /// `Borrow<R>` — what a WIT `borrow<R>` is inside a record, an option or a
+    /// list.
+    Borrow,
 }
 
 impl CompilerItem {
@@ -1148,6 +1154,7 @@ impl CompilerItem {
         Self::Tuple,
         Self::Array,
         Self::Shared,
+        Self::Borrow,
     ];
 
     /// Total number of variants. `ALL.len()` at compile time.
@@ -1477,6 +1484,7 @@ impl CompilerItem {
             Self::Tuple => "tuple",
             Self::Array => "array",
             Self::Shared => "shared",
+            Self::Borrow => "borrow",
         }
     }
 
@@ -1693,6 +1701,7 @@ impl CompilerItem {
             | Self::Tuple
             | Self::Array
             | Self::Shared
+            | Self::Borrow
             // Variant cases of always-loaded variants/enums travel with
             // their parents — Option, Result, and Ordering are all in
             // the auto-loaded prelude, so their cases are always
@@ -1940,7 +1949,8 @@ impl CompilerItem {
             | Self::ReadInto
             | Self::ListView
             | Self::LinearArray
-            | Self::Shared => CompilerItemKind::Struct,
+            | Self::Shared
+            | Self::Borrow => CompilerItemKind::Struct,
             Self::Future
             | Self::FutureWritable
             | Self::Stream

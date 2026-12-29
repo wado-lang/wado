@@ -20,7 +20,7 @@ global DEFAULT_OPTIONS: GenerateOptions = GenerateOptions {};
 
 fn gen_with<S: AsStrSlice>(src: S, options: &GenerateOptions) -> GeneratedOutput {
     let mut g = parse_checked(src).unwrap();
-    return generate(&mut g, options);
+    return generate(&mut g, &options);
 }
 
 fn gen<S: AsStrSlice>(src: S) -> GeneratedOutput {
@@ -56,7 +56,7 @@ fn parses<S: AsStrSlice>(
     inputs: List<String>,
     options: &GenerateOptions = &DEFAULT_OPTIONS,
 ) -> String with EvalHost {
-    return parses_each(grammar, inputs.into_iter().map(|input| [rule, input]).collect(), options);
+    return parses_each(grammar, inputs.into_iter().map(|input| [rule, input]).collect(), &options);
 }
 
 /// `parses` for a grammar with several entry rules: each `[rule, input]` pair,
@@ -73,7 +73,7 @@ fn parses_each<S: AsStrSlice>(
         body.push_str(wado`${show}("${input}", parse_${rule}("${input}"));\n`);
     }
     let fns = if verifies { `${SHOW_FN}\n${SHOW_VERIFIED_FN}` } else { SHOW_FN };
-    return run_beside(gen_with(grammar, options).source, body, fns).stdout;
+    return run_beside(gen_with(grammar, &options).source, body, fns).stdout;
 }
 
 /// The tokens the lexer generated from `grammar` makes of each input, one line
@@ -446,7 +446,7 @@ X : 'X' ;
 Y : 'Y' ;
 ";
     let output = longest_source(input);
-    let body = extract_fn_body(&output, "fn scan_a(");
+    let body = extract_fn_body(output, "fn scan_a(");
     assert body.contains("while pos < tokens.len() && tokens[pos] == TokenKind::LIT_COMMA");
     assert !body.contains("tokens[pos] != TokenKind::LIT_COMMA"), "the loop guard proved ','";
     assert !body.contains("_best"), "a single-token alternation is a set test, not a tournament";
@@ -464,11 +464,11 @@ A2 : 'a' ;
 C2 : 'c' ;
 ";
     let output = gen_source(input);
-    let r = extract_fn_body(&output, "fn _parse_r__inner(");
+    let r = extract_fn_body(output, "fn _parse_r__inner(");
     assert r.contains("p.take();");
     assert !r.contains("p.expect(TokenKind::A,"), "the dispatch proved A";
     assert r.contains("p.expect(TokenKind::B,");
-    let t = extract_fn_body(&output, "fn _parse_t__inner(");
+    let t = extract_fn_body(output, "fn _parse_t__inner(");
     assert t.contains("p.take();");
     assert !t.contains("p.expect(kind"), "the dispatch proved the token";
 }
@@ -484,11 +484,11 @@ fs : t (',' t)* ;
 Y : 'Y' ;
 ";
     let output = longest_source(input);
-    let e = extract_fn_body(&output, "fn _parse_e__inner(");
+    let e = extract_fn_body(output, "fn _parse_e__inner(");
     assert e.contains("while !p.recovering && _kind_set_0(p.peek_kind())");
     assert e.contains("p.take();"), "the loop guard proved the operator";
     assert !e.contains("sync_alts"), "the loop guard proved the operator";
-    let fs = extract_fn_body(&output, "fn _parse_fs__inner(");
+    let fs = extract_fn_body(output, "fn _parse_fs__inner(");
     assert fs.contains("loop {");
 }
 
@@ -524,9 +524,9 @@ K1 : 'K' ;
 K2 : 'J' ;
 ";
     let output = longest_source(input);
-    let a = extract_fn_body(&output, "fn scan_a(");
+    let a = extract_fn_body(output, "fn scan_a(");
     assert !a.contains("scan_k("), "the partition proved k's token";
-    let n = extract_fn_body(&output, "fn scan_n(");
+    let n = extract_fn_body(output, "fn scan_n(");
     assert !n.contains("scan_start"), "scan_a never matches empty";
 }
 
@@ -538,7 +538,7 @@ m : Y Y ;
 X : 'x' ; Y : 'y' ; Z : 'z' ;
 ";
     let output = longest_source(input);
-    let a = extract_fn_body(&output, "fn scan_a(");
+    let a = extract_fn_body(output, "fn scan_a(");
     assert a.contains("scan_m(");
     assert !a.contains("pos = start;");
 }
@@ -552,7 +552,7 @@ a : Y Y | X Y ;
 X : 'x' ; Y : 'y' ; Z : 'z' ;
 ";
     let output = longest_source(input);
-    let t = extract_fn_body(&output, "fn scan_t(");
+    let t = extract_fn_body(output, "fn scan_t(");
     assert t.contains("scan_a(");
     assert !output.contains("fn scan_n(");
 }
@@ -593,7 +593,7 @@ s : A B? (C D)? (E | F)? G EOF ;
 A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_s__inner(");
+    let body = extract_fn_body(output, "fn _parse_s__inner(");
     assert !body.contains("p.expect(TokenKind::B");
     assert !body.contains("p.expect(TokenKind::C");
     assert !body.contains("p.expect_set(");
@@ -607,7 +607,7 @@ e : e '+' e | e '.' ID | e '.' ID '(' ')' | ID ;
 ID : [a-z]+ ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_e__inner(");
+    let body = extract_fn_body(output, "fn _parse_e__inner(");
     assert !body.contains("p.expect(TokenKind::LIT_PLUS");
     assert !body.contains("p.expect(TokenKind::LIT_DOT");
 }
@@ -635,7 +635,7 @@ e : e '*' e | ('-' | '!') e | ID ;
 ID : [a-z]+ ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_e__inner_atom(");
+    let body = extract_fn_body(output, "fn _parse_e__inner_atom(");
     assert !body.contains("p.expect_set(");
 }
 
@@ -667,7 +667,7 @@ s : A+ ;
 A : 'a' ; B : 'b' ; C : 'c' ;
 ";
     let output = gen_source(input);
-    assert count_occurrences(&output, "p.emit(`a${") == 1;
+    assert count_occurrences(output, "p.emit(`a${") == 1;
 }
 
 test "arms that emit the same body are one arm" {
@@ -680,7 +680,7 @@ ID : [e-k]+ ;
 ";
     let output = longest_source(input);
     for let f of ["fn scan_l(", "fn _parse_l__inner("] {
-        let body = extract_fn_body(&output, f);
+        let body = extract_fn_body(output, f);
         assert !body.contains("if kind == TokenKind::A {");
     }
     for let arm of ["suffix_kind == TokenKind::L", "_sk == TokenKind::L"] {
@@ -709,7 +709,7 @@ A : 'A' ;
 B : 'B' ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_s__inner(");
+    let body = extract_fn_body(output, "fn _parse_s__inner(");
     assert body.contains("let x = p.expect(TokenKind::A");
     assert body.contains("    p.expect(TokenKind::B");
 }
@@ -773,9 +773,9 @@ WS : ' ' -> skip ;
 
 test "a tournament scans the alternative it falls back to only once another won" {
     let source = longest_source(FALLBACK_LAST_G4);
-    let rule = extract_fn_body(&source, "fn _parse_t__inner(");
+    let rule = extract_fn_body(source, "fn _parse_t__inner(");
     assert rule.contains("let _sd_p_1 = if _sd_p_0 >= 0 { scan_"), rule;
-    let group = extract_fn_body(&source, "fn _parse_s__inner(");
+    let group = extract_fn_body(source, "fn _parse_s__inner(");
     assert group.contains("if gd_best >= 0 {"), group;
     let trees = parses(FALLBACK_LAST_G4, "s", ["A U A A", "A A U A"], &LONGEST);
     assert trees == "A U A A => (s (t (c A U A)) (f A))\nA A U A => (s (t (f A)) (c A U A))\n";
@@ -1760,7 +1760,7 @@ WS : [ \\t\\n]+ -> skip ;
 /// has none, so an assertion on the body cannot pass against nothing.
 fn extract_fn_body<S: AsStrSlice, S1: AsStrSlice>(output: S, header: S1) -> String {
     let text = output.as_str_slice();
-    let start = text.find(&header).expect(`no \`${header.as_str_slice()}\` in the generated source`);
+    let start = text.find(header).expect(`no \`${header.as_str_slice()}\` in the generated source`);
     let rest = text.slice(start + header.len(), text.len());
     let end = start + header.len() + rest.find("\nfn ").unwrap_or(rest.len());
     return text.slice(start, end).to_string();
@@ -1768,8 +1768,8 @@ fn extract_fn_body<S: AsStrSlice, S1: AsStrSlice>(output: S, header: S1) -> Stri
 
 /// Fail unless `body` holds `first` and, after it, `then`.
 fn assert_in_order<S: AsStrSlice, S1: AsStrSlice, W: AsStrSlice>(body: &String, first: S, then: S1, why: W) {
-    let first_at = body.find(&first).expect(`no \`${first.as_str_slice()}\`: ${body}`);
-    let then_at = body.find(&then).expect(`no \`${then.as_str_slice()}\`: ${body}`);
+    let first_at = body.find(first).expect(`no \`${first.as_str_slice()}\`: ${body}`);
+    let then_at = body.find(then).expect(`no \`${then.as_str_slice()}\`: ${body}`);
     assert first_at < then_at, why.to_string();
 }
 
@@ -2398,7 +2398,7 @@ FLOAT : [0-9]+ '.' [0-9]+ ;
 WS : (' '|'\\n') -> skip ;
 ";
     let output = longest_source(input);
-    let body = extract_fn_body(&output, "fn _parse_b__inner(");
+    let body = extract_fn_body(output, "fn _parse_b__inner(");
     assert body.contains("while !p.recovering && _kind_set_0(p.peek_kind())");
     assert body.contains("p.take();");
     assert !body.contains("expect_set");
@@ -2418,7 +2418,7 @@ statement : 'x' | ifStmt ;
 ifStmt : 'if' 'y' statement ('else' statement)?? ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_ifStmt__inner(");
+    let body = extract_fn_body(output, "fn _parse_ifStmt__inner(");
     // The `??` enter/skip decision is the ATN simulator's, stamped at compile time,
     // so the shape stays one `if` on the simulator's pick.
     assert body.contains("let rs_pick_");
@@ -2494,9 +2494,9 @@ A : 'a' ;
 B : 'b' ;
 ";
     let output = longest_source(input);
-    let body = extract_fn_body(&output, "fn _parse_stmt__inner(");
-    let scans_a = count_occurrences(&body, "scan_a(");
-    let scans_b = count_occurrences(&body, "scan_b(");
+    let body = extract_fn_body(output, "fn _parse_stmt__inner(");
+    let scans_a = count_occurrences(body, "scan_a(");
+    let scans_b = count_occurrences(body, "scan_b(");
     assert scans_a == 2, "alts 0 and 2 name 'a' once each";
     assert scans_b == 2, "alts 1 and 2 name 'b' once each";
 }
@@ -2540,7 +2540,7 @@ WS : ' ' -> skip ;
 
 test "FOLLOW-disjoint at-end conflict keeps the static tournament" {
     let output = gen_source(AT_END_DISJOINT_G4);
-    let body = extract_fn_body(&output, "fn _parse_x__inner(");
+    let body = extract_fn_body(output, "fn _parse_x__inner(");
     assert body.contains("_sd_best_i");
     assert !body.contains("atn_predict");
     assert !output.contains("global ATN_SIM");
@@ -2638,7 +2638,7 @@ a : 'b'? c ;
 c : 'b'* 'c' 'c' ;
 WS : ' ' -> skip ;
 ");
-    let body = extract_fn_body(&output, "fn scan_a(");
+    let body = extract_fn_body(output, "fn scan_a(");
     assert body.contains("cont_done_"), "a continuation scan that holds scans `c` once";
 }
 
@@ -2861,7 +2861,7 @@ test "a loop that parses its iteration speculatively rewinds the one that fails"
 test "a loop speculates only where the parse runs no action" {
     assert longest_source(SPECULATIVE_LOOP_G4).contains("let sp_pending");
     let with_predicate = SPECULATIVE_LOOP_G4.replace("st : ID (", "st : {true}? ID (");
-    assert !longest_source(&with_predicate).contains("let sp_pending"), "`speculating` skips a predicate";
+    assert !longest_source(with_predicate).contains("let sp_pending"), "`speculating` skips a predicate";
 }
 
 // SQLite's SELECT statements: `simple` is `factored` without its loop.
@@ -2901,13 +2901,13 @@ test "a group's follow set selects no alternative an earlier one subsumes" {
 
 test "a wildcard loop leaves its alternative the token it needs" {
     let grammar = SUBSUMED_EMPTY_ALT_G4.replace("( X | .* | )", ".*");
-    let got = parses(&grammar, "s", ["y", "x y", "y y"]);
+    let got = parses(grammar, "s", ["y", "x y", "y y"]);
     assert got == "y => (s y)\nx y => (s x y)\ny y => (s y y)\n";
 }
 
 test "a loop ending a group alternative leaves what follows the group" {
     let grammar = SUBSUMED_EMPTY_ALT_G4.replace("( X | .* | ) Y", "( X* | Y ) X");
-    let got = parses(&grammar, "s", ["x", "x x x", "y x"]);
+    let got = parses(grammar, "s", ["x", "x x x", "y x"]);
     assert got == "x => (s x)\nx x x => (s x x x)\ny x => (s y x)\n";
 }
 
@@ -3205,7 +3205,7 @@ test "a rule entry claims its call site's return state before returning early" {
     // Claimed after, a recovering entry would leave the stamp to the next
     // call from a site that stamps none.
     let output = gen_source(AT_END_CONFLICT_G4);
-    let body = extract_fn_body(&output, "fn enter_rule(");
+    let body = extract_fn_body(output, "fn enter_rule(");
     assert body.find("self.atn_ret_pending = -1;").unwrap() < body.find("if self.recovering").unwrap();
 }
 
@@ -3465,8 +3465,8 @@ test "the op walker's undecided chain keeps every alternative reachable" {
 
 test "dispatch branches sharing a sub-dispatch are emitted once" {
     let output = gen_source(SHARED_SUBDISPATCH_G4);
-    let body = extract_fn_body(&output, "fn _parse_tp__inner(");
-    let copies = count_occurrences(&body, "p.peek_at(1)");
+    let body = extract_fn_body(output, "fn _parse_tp__inner(");
+    let copies = count_occurrences(body, "p.peek_at(1)");
     assert copies > 0, "expected a depth-1 sub-dispatch in tp";
     assert copies <= 2;
     assert !body.contains("if p.peek_kind() == TokenKind::A"), "A got its own branch";
@@ -3492,7 +3492,7 @@ WS : [ \\t\\r\\n]+ -> skip ;
 
 test "a scan decides by the parse's lookahead, not by scanning every candidate" {
     let output = longest_source(REPEATED_SCAN_ALT_G4);
-    let scan_e = extract_fn_body(&output, "fn scan_e(");
+    let scan_e = extract_fn_body(output, "fn scan_e(");
     assert scan_e.contains("if la_1 == TokenKind::LIT_LPAREN {");
     assert scan_e.contains("return scan_e__alt_0(tokens, start");
     assert scan_e.contains("return scan_e__alt_1(tokens, start");
@@ -3528,7 +3528,7 @@ ID : [a-z]+ ;
 
 test "the reserve walk runs only after the loop's own lookahead declines" {
     let output = longest_source(RESERVE_AFTER_LOOP_G4);
-    let body = extract_fn_body(&output, "fn _parse_r__inner(");
+    let body = extract_fn_body(output, "fn _parse_r__inner(");
     assert_in_order(
         &body,
         "let rep_body_end_kind =",
@@ -4019,7 +4019,7 @@ B : 'b' ;
 WS : ' ' -> skip ;
 ";
     let output = gen_source(grammar);
-    assert count_occurrences(&output, "fn pred_") == 2;
+    assert count_occurrences(output, "fn pred_") == 2;
     assert parses(grammar, "s", ["a b", "b a"]) == "a b => (s (x a b))\nb a => (s (y b a))\n";
 }
 
@@ -4034,7 +4034,7 @@ A : 'a' ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ";
-    assert count_occurrences(&gen_source(grammar), "fn pred_") == 1;
+    assert count_occurrences(gen_source(grammar), "fn pred_") == 1;
     assert parses(grammar, "s", ["a", "b a"]) == "a => (s (x a))\nb a => (s (x b a))\n";
 }
 
@@ -4050,7 +4050,7 @@ A : 'a' ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ";
-    assert count_occurrences(&longest_source(grammar), "fn pred_") == 0;
+    assert count_occurrences(longest_source(grammar), "fn pred_") == 0;
     assert parses(grammar, "s", ["a a", "a b"], &LONGEST) == "a a => (s (r (a a a)))\na b => (s (r (a a) b))\n";
 }
 
@@ -4063,7 +4063,7 @@ x : {true // always
 A : 'a' ;
 B : 'b' ;
 ";
-    let pred = extract_fn_body(&gen_source(grammar), "fn pred_");
+    let pred = extract_fn_body(gen_source(grammar), "fn pred_");
     assert !pred.contains("// always;");
     assert parses(grammar, "s", ["a"]) == "a => (s (x a))\n";
 }
@@ -4270,7 +4270,7 @@ U : 'u+' '?'? '?'? '?'? '?'? '?'? ;
 Q : '?' ;
 ";
     // One peek, saved and restored, per optional with another after it.
-    assert count_occurrences(&gen_source(src), "peek_save_") == 8;
+    assert count_occurrences(gen_source(src), "peek_save_") == 8;
     let got = lexes(src, ["u+", "u+??", "u+?????", "u+??????"]);
     assert got == "u+ => U:u+\nu+?? => U:u+??\nu+????? => U:u+?????\nu+?????? => U:u+????? Q:?\n";
 }
@@ -4669,7 +4669,7 @@ A : 'a' ;
 }
 
 test "a members block the translator refuses leaves the gate unsimulated" {
-    let out = gen_source(&members_grammar(
+    let out = gen_source(members_grammar(
         "    java.util.Map<String, Integer> seen = new java.util.HashMap<>();\n    int n = 0;",
     ));
     assert !out.contains("struct ScanGate"), "a field no member declares must not reach the scan gate";
@@ -4679,7 +4679,7 @@ test "a members block the translator refuses leaves the gate unsimulated" {
 // hold for a grammar that simulates nothing.
 
 test "the same action with a translatable members block reaches the gate" {
-    let out = gen_source(&members_grammar("    int n = 0;"));
+    let out = gen_source(members_grammar("    int n = 0;"));
     assert out.contains("struct ScanGate"), "a declared field stays simulable";
     assert out.contains("n: i32 = 0"), "the gate copies the member's own type and initialiser";
 }
@@ -4862,8 +4862,8 @@ test "every strategy the dump reports is one the emitter emitted" {
         let report = lexer_dump(src);
         let code = gen_source(src);
         for let m of &STRATEGY_MARKERS {
-            let reported = count_occurrences(&report, &m.reported);
-            let emitted = count_occurrences(&code, &m.emitted);
+            let reported = count_occurrences(report, m.reported);
+            let emitted = count_occurrences(code, m.emitted);
             assert reported == emitted;
         }
     }
@@ -7017,12 +7017,12 @@ impl Preopens for Grants {
             let opened = cwd
                 .open_at(
                     PathFlags::none(),
-                    *dir,
+                    dir,
                     OpenFlags::Directory,
                     DescriptorFlags::Read | DescriptorFlags::MutateDirectory,
                 )
                 .wait();
-            granted.push([(move opened).unwrap(), *dir]);
+            granted.push([(move opened).unwrap(), dir]);
         }
         resume move granted;
     }
@@ -7031,8 +7031,8 @@ impl Preopens for Grants {
 global SUITE: String = "gale-main-test";
 
 fn put(dir: &String, name: String, text: String) with Preopens {
-    let path = `${*dir}/${name}`;
-    fs::write(&path, &text).unwrap();
+    let path = `${dir}/${name}`;
+    fs::write(path, &text).unwrap();
 }
 
 /// What one `gale` run returned, printed and logged.
@@ -7050,7 +7050,7 @@ impl Run {
     fn failure(&self) -> String {
         return match &self.result {
             Ok(_) => "",
-            Err(report) => *report,
+            Err(report) => report,
         };
     }
 }
@@ -7091,7 +7091,7 @@ impl Inputs {
 impl Stream<u8> for Inputs {
     fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
         resume StartedRead::settled(StreamChunk {
-            items: self.contents[ResourceId::of(this)] as List<u8>,
+            items: self.contents[ResourceId::of(&this)] as List<u8>,
             result: CopyResult::Dropped,
         });
     }
@@ -7169,7 +7169,7 @@ fn no_options() -> Options {
 test "gen prints the parser the Kiln generator builds for the same grammar" {
     let dir = scratch(SUITE, "gen");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["gen", "Expr.g4"]);
+    let outcome = gale_in(dir, ["gen", "Expr.g4"]);
     assert outcome.result matches { Ok(_) };
     let built = kiln(["Expr.g4", bytes_of(EXPR)], [], no_options());
     let [gen_header, gen_body] = split_header(outcome.stdout());
@@ -7197,7 +7197,7 @@ test "gen --output writes the parser into the first grant and prints nothing" {
     let outcome = gale_with([out, src], ["gen", "--output", "expr.wado", "Expr.g4"]);
     assert outcome.result matches { Ok(_) };
     assert outcome.stdout() == "";
-    let stdout = gale_in(&src, ["gen", "Expr.g4"]).stdout();
+    let stdout = gale_in(src, ["gen", "Expr.g4"]).stdout();
     assert fs::read_to_string(`${out}/expr.wado`).unwrap() == stdout;
 }
 
@@ -7205,8 +7205,8 @@ test "gen with a .scm query adds the highlighter" {
     let dir = scratch(SUITE, "gen-highlight");
     put(&dir, "Expr.g4", EXPR);
     put(&dir, "expr.scm", EXPR_QUERY);
-    let plain = gale_in(&dir, ["gen", "Expr.g4"]);
-    let highlighted = gale_in(&dir, ["gen", "--highlights", "expr.scm", "Expr.g4"]);
+    let plain = gale_in(dir, ["gen", "Expr.g4"]);
+    let highlighted = gale_in(dir, ["gen", "--highlights", "expr.scm", "Expr.g4"]);
     assert highlighted.result matches { Ok(_) };
     assert !plain.stdout().contains("pub fn highlight<");
     assert highlighted.stdout().contains("pub fn highlight<");
@@ -7215,8 +7215,8 @@ test "gen with a .scm query adds the highlighter" {
 test "gen --trace builds a parser that can log its decisions" {
     let dir = scratch(SUITE, "gen-trace");
     put(&dir, "Expr.g4", EXPR);
-    let plain = gale_in(&dir, ["gen", "Expr.g4"]);
-    let tracing = gale_in(&dir, ["gen", "--trace", "Expr.g4"]);
+    let plain = gale_in(dir, ["gen", "Expr.g4"]);
+    let tracing = gale_in(dir, ["gen", "--trace", "Expr.g4"]);
     assert !plain.stdout().contains("trace_to_stderr");
     assert tracing.stdout().contains("trace_to_stderr");
 }
@@ -7224,8 +7224,8 @@ test "gen --trace builds a parser that can log its decisions" {
 test "gen --prediction longest refuses a grammar only the simulator can parse" {
     let dir = scratch(SUITE, "gen-prediction-longest");
     put(&dir, "Lazy.g4", LAZY);
-    assert gale_in(&dir, ["gen", "Lazy.g4"]).result matches { Ok(_) };
-    let longest = gale_in(&dir, ["gen", "--prediction", "longest", "Lazy.g4"]);
+    assert gale_in(dir, ["gen", "Lazy.g4"]).result matches { Ok(_) };
+    let longest = gale_in(dir, ["gen", "--prediction", "longest", "Lazy.g4"]);
     assert longest.failure() == "gale gen: no parser written; the errors above say why";
     assert longest.stdout() == "";
     assert longest.console.events == [`Error: ${LAZY_REFUSAL}`];
@@ -7238,10 +7238,10 @@ test "a warning is logged by default and silenced by --log-level error" {
     let dir = scratch(SUITE, "gen-log-level");
     put(&dir, "Expr.g4", EXPR);
     put(&dir, "bad.scm", "(FLOAT) @number\n");
-    let default_level = gale_in(&dir, ["gen", "--highlights", "bad.scm", "Expr.g4"]);
+    let default_level = gale_in(dir, ["gen", "--highlights", "bad.scm", "Expr.g4"]);
     assert default_level.result matches { Ok(_) };
     assert default_level.console.events == ["Warn: highlight query: unknown token 'FLOAT'"];
-    let quiet = gale_in(&dir, ["gen", "--log-level", "error", "--highlights", "bad.scm", "Expr.g4"]);
+    let quiet = gale_in(dir, ["gen", "--log-level", "error", "--highlights", "bad.scm", "Expr.g4"]);
     assert quiet.console.events == [];
 }
 
@@ -7287,7 +7287,7 @@ test "run prints what a successful command prints, and does not exit" {
 test "dump prints the per-rule prediction report" {
     let dir = scratch(SUITE, "dump");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["dump", "Expr.g4"]);
+    let outcome = gale_in(dir, ["dump", "Expr.g4"]);
     assert outcome.result matches { Ok(_) };
     assert outcome.stdout().starts_with("grammar Expr\n\n");
     assert outcome.stdout().contains("expr");
@@ -7296,7 +7296,7 @@ test "dump prints the per-rule prediction report" {
 test "dump --atn prints the ATN" {
     let dir = scratch(SUITE, "dump-atn");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["dump", "--atn", "Expr.g4"]);
+    let outcome = gale_in(dir, ["dump", "--atn", "Expr.g4"]);
     assert outcome.result matches { Ok(_) };
     assert outcome.stdout().contains("rule 0 'expr'");
 }
@@ -7304,7 +7304,7 @@ test "dump --atn prints the ATN" {
 test "dump --lexer prints the lexer report" {
     let dir = scratch(SUITE, "dump-lexer");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["dump", "--lexer", "Expr.g4"]);
+    let outcome = gale_in(dir, ["dump", "--lexer", "Expr.g4"]);
     assert outcome.result matches { Ok(_) };
     assert outcome.stdout().contains("grammar Expr (lexer)");
     assert outcome.stdout().contains("rule INT");
@@ -7314,7 +7314,7 @@ test "every grammar file given is read and merged" {
     let dir = scratch(SUITE, "dump-split");
     put(&dir, "SplitLexer.g4", SPLIT_LEXER);
     put(&dir, "SplitParser.g4", SPLIT_PARSER);
-    let both = gale_in(&dir, ["dump", "--lexer", "SplitParser.g4", "SplitLexer.g4"]);
+    let both = gale_in(dir, ["dump", "--lexer", "SplitParser.g4", "SplitLexer.g4"]);
     assert both.result matches { Ok(_) };
     assert both.stdout().contains("rule NUM");
 }
@@ -7322,7 +7322,7 @@ test "every grammar file given is read and merged" {
 test "a reference to a rule no grammar defines is reported" {
     let dir = scratch(SUITE, "dangling");
     put(&dir, "Dangling.g4", DANGLING);
-    let outcome = gale_in(&dir, ["dump", "Dangling.g4"]);
+    let outcome = gale_in(dir, ["dump", "Dangling.g4"]);
     assert outcome.failure() == "gale: expected defined rule name; reference to undefined rule \"missing\" in \"start\"";
 }
 
@@ -7337,12 +7337,12 @@ global USAGE: String = "Usage: gale gen [--trace] [--prediction <mode>] [--log-l
 
 test "an argument error names the subcommand and shows the usage" {
     let dir = scratch(SUITE, "usage");
-    let unknown = gale_in(&dir, ["gen", "--frobnicate", "Expr.g4"]);
+    let unknown = gale_in(dir, ["gen", "--frobnicate", "Expr.g4"]);
     assert unknown.failure().starts_with("gale gen: ");
     assert unknown.failure().ends_with(`\n${USAGE}`);
-    let dump = gale_in(&dir, ["dump", "--frobnicate"]);
+    let dump = gale_in(dir, ["dump", "--frobnicate"]);
     assert dump.failure().starts_with("gale dump: ");
-    let none = gale_in(&dir, []);
+    let none = gale_in(dir, []);
     assert none.failure().starts_with("gale: ");
     assert none.failure().ends_with(`\n${USAGE}`);
 }
@@ -7350,21 +7350,21 @@ test "an argument error names the subcommand and shows the usage" {
 test "a subcommand given no grammar says so" {
     let dir = scratch(SUITE, "no-grammar");
     put(&dir, "expr.scm", EXPR_QUERY);
-    assert gale_in(&dir, ["gen", "--highlights", "expr.scm"]).failure() == "gale gen: no grammar files given";
-    assert gale_in(&dir, ["dump"]).failure() == "gale dump: no grammar files given";
+    assert gale_in(dir, ["gen", "--highlights", "expr.scm"]).failure() == "gale gen: no grammar files given";
+    assert gale_in(dir, ["dump"]).failure() == "gale dump: no grammar files given";
 }
 
 test "--atn and --lexer together are refused" {
     let dir = scratch(SUITE, "atn-lexer");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["dump", "--atn", "--lexer", "Expr.g4"]);
+    let outcome = gale_in(dir, ["dump", "--atn", "--lexer", "Expr.g4"]);
     assert outcome.failure() == "gale dump: --atn and --lexer are separate reports; pass one";
 }
 
 test "an unknown --log-level is refused" {
     let dir = scratch(SUITE, "bad-level");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["gen", "--log-level", "loud", "Expr.g4"]);
+    let outcome = gale_in(dir, ["gen", "--log-level", "loud", "Expr.g4"]);
     assert outcome.failure() == "gale: unknown --log-level 'loud' (trace, debug, info, warn, error)";
     assert outcome.stdout() == "";
 }
@@ -7372,7 +7372,7 @@ test "an unknown --log-level is refused" {
 test "a grammar that does not parse is reported with its path" {
     let dir = scratch(SUITE, "parse-error");
     put(&dir, "Broken.g4", "grammar Broken;\nr : ;;\n");
-    let outcome = gale_in(&dir, ["gen", "Broken.g4"]);
+    let outcome = gale_in(dir, ["gen", "Broken.g4"]);
     assert outcome.failure().starts_with("gale: Broken.g4: parse error: ");
 }
 
@@ -7380,13 +7380,13 @@ test "a highlight query that does not parse is reported with its path and positi
     let dir = scratch(SUITE, "bad-query");
     put(&dir, "Expr.g4", EXPR);
     put(&dir, "bad.scm", "(INT)\n");
-    let outcome = gale_in(&dir, ["gen", "--highlights", "bad.scm", "Expr.g4"]);
+    let outcome = gale_in(dir, ["gen", "--highlights", "bad.scm", "Expr.g4"]);
     assert outcome.failure() == "gale: bad.scm: highlight query 2:1: expected '@capture'";
 }
 
 test "a missing grammar names the grants searched" {
     let dir = scratch(SUITE, "missing");
-    let outcome = gale_in(&dir, ["gen", "Absent.g4"]);
+    let outcome = gale_in(dir, ["gen", "Absent.g4"]);
     assert outcome.failure() == `gale: Absent.g4: cannot open file\ngale: not found under ${dir} — check the path, or grant the directory holding it with wado run --dir <dir> ...`;
 }
 
@@ -7395,20 +7395,20 @@ global ABSOLUTE: String = "gale: a path opens inside a granted directory, so an 
 test "an absolute path is answered with the grant that would reach it" {
     let dir = scratch(SUITE, "absolute");
     put(&dir, "Expr.g4", EXPR);
-    let nested = gale_in(&dir, ["gen", "/grammars/Expr.g4"]);
+    let nested = gale_in(dir, ["gen", "/grammars/Expr.g4"]);
     assert nested.failure() == `gale: /grammars/Expr.g4: cannot open file\n${ABSOLUTE}: wado run --dir /grammars ... Expr.g4`;
-    let at_root = gale_in(&dir, ["gen", "/Expr.g4"]);
+    let at_root = gale_in(dir, ["gen", "/Expr.g4"]);
     assert at_root.failure() == `gale: /Expr.g4: cannot open file\n${ABSOLUTE}: wado run --dir / ... Expr.g4`;
-    let unnamed = gale_in(&dir, ["gen", "/grammars/.."]);
+    let unnamed = gale_in(dir, ["gen", "/grammars/.."]);
     assert unnamed.failure() == `gale: /grammars/..: cannot open file\n${ABSOLUTE}: wado run --dir /grammars/.. ...`;
-    let output = gale_in(&dir, ["gen", "--output", "/out/expr.wado", "Expr.g4"]);
+    let output = gale_in(dir, ["gen", "--output", "/out/expr.wado", "Expr.g4"]);
     assert output.failure() == `gale: /out/expr.wado: cannot open for writing\n${ABSOLUTE}: wado run --dir /out ... expr.wado`;
 }
 
 test "a path the grant holds but cannot open says it is not readable" {
     let dir = scratch(SUITE, "not-readable");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["gen", "Expr.g4/inner.g4"]);
+    let outcome = gale_in(dir, ["gen", "Expr.g4/inner.g4"]);
     assert outcome.failure() == `gale: Expr.g4/inner.g4: cannot open file\ngale: not readable under ${dir}`;
 }
 
@@ -7420,21 +7420,21 @@ test "with no grant there is nothing to read" {
 test "a grammar that is not UTF-8 is refused" {
     let dir = scratch(SUITE, "not-utf8");
     fs::write(`${dir}/Bad.g4`, &([0xff as u8] as ByteList)).unwrap();
-    let outcome = gale_in(&dir, ["gen", "Bad.g4"]);
+    let outcome = gale_in(dir, ["gen", "Bad.g4"]);
     assert outcome.failure() == "gale: Bad.g4: not valid UTF-8: invalid utf-8 sequence of 1 bytes from index 0";
 }
 
 test "--output into a directory that does not exist names the grant it resolves in" {
     let dir = scratch(SUITE, "output-missing-dir");
     put(&dir, "Expr.g4", EXPR);
-    let outcome = gale_in(&dir, ["gen", "--output", "absent/expr.wado", "Expr.g4"]);
+    let outcome = gale_in(dir, ["gen", "--output", "absent/expr.wado", "Expr.g4"]);
     assert outcome.failure() == `gale: absent/expr.wado: cannot open for writing\ngale: --output resolves inside ${dir}, the first granted directory`;
 }
 
 test "a directory named as a grammar is a read error" {
     let dir = scratch(SUITE, "directory");
     fs::create_dir_all(`${dir}/Sub.g4`).unwrap();
-    let outcome = gale_in(&dir, ["gen", "Sub.g4"]);
+    let outcome = gale_in(dir, ["gen", "Sub.g4"]);
     assert outcome.failure() == "gale: Sub.g4: read error";
 }
 
@@ -7626,7 +7626,7 @@ fn atn_dump_source<S: AsStrSlice>(input: S) -> String {
 
 /// `cmd_dump`'s prologue, whole.
 fn lower_pipeline(merged: &mut Grammar) -> [LoweredGrammar, LowerContext] {
-    let EmitInputs { lowered, lctx, .. } = lower_for_emit(merged, GenSettings {});
+    let EmitInputs { lowered, lctx, .. } = lower_for_emit(&mut merged, GenSettings {});
     return [lowered, lctx];
 }
 
@@ -7668,8 +7668,8 @@ test "the ATN dump builds off the lowering the dump already has" {
 /// `dump_pipeline` is the one that mirrors the command.
 fn dump_grammar(g: &Grammar) -> String {
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&g.parser_rules), GenSettings {});
-    let lowered = lower(g, &mut ctx);
-    return render_dump(g, &lowered, &mut ctx);
+    let lowered = lower(&g, &mut ctx);
+    return render_dump(&g, &lowered, &mut ctx);
 }
 
 test "render_dump shows simple rule name and shape" {
@@ -7881,9 +7881,9 @@ r : (ID INT | ID STR) ;
 ID : 'a' ;
 INT : '1' ;
 STR : '\"' ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
-    let head = section_of(&report, "r");
+    let head = section_of(report, "r");
     assert head.contains("warning: overlap-tournament");
     assert head.contains("TokenKind::ID");
     // And it is still listed once in the summary, under the group's label.
@@ -7909,7 +7909,7 @@ fn section_of<S: AsStrSlice, S1: AsStrSlice>(report: S, rule_name: S1) -> String
             inside = false;
         }
         if inside {
-            out.push_str(&line);
+            out.push_str(line);
             out.push('\n');
         }
     }
@@ -7926,15 +7926,15 @@ r2 : ID ;
 ID : 'a' ;
 INT : '1' ;
 STR : '\"' ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
-    let r = section_of(&report, "r");
+    let r = section_of(report, "r");
     assert r.contains("rule r — ");
     assert !r.contains("rule r2 — ");
     assert !r.contains("warnings (");
 
     // The last rule's section still stops before the summary.
-    let r2 = section_of(&report, "r2");
+    let r2 = section_of(report, "r2");
     assert r2.contains("rule r2 — ");
     assert !r2.contains("warnings (");
     // ... which is where the group-scoped diagnostic is also listed.
@@ -7955,7 +7955,7 @@ b : X Z ;
 X : 'X' ;
 Y : 'Y' ;
 Z : 'Z' ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
     assert report.contains("Ambiguous([alt 2, alt 0, alt 1]) — at-end vs branch conflict");
     assert !report.contains("Leaf(alt ");
@@ -7972,7 +7972,7 @@ B : 'b' ;
 C : 'c' ;
 D : 'd' ;
 E : 'e' ;";
-    let r = section_of(&dump_source(&g), "r");
+    let r = section_of(dump_source(g), "r");
 
     assert r.contains("overlap group [alt 0, alt 1, alt 2]");
     assert r.contains("Dispatch[d=1]");
@@ -7990,7 +7990,7 @@ test "render_dump shows LR loop-entry dispatch with conflict-min" {
     let g = "grammar L;
 e : e '.' ID | e '.' ID '(' ')' | ID ;
 ID : [a-z]+ ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
     // Per-LR-alt precedence loop-entry bound.
     assert report.contains("conflict-min=");
@@ -8009,7 +8009,7 @@ prog : item X Y ;
 item : (X Y)* ;
 X : 'x' ;
 Y : 'y' ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
     assert report.contains("prog");
     assert report.contains("item");
@@ -8025,7 +8025,7 @@ test "render_dump keeps a lossy repeat-body entry off the common-terminal path" 
 a : ('x' 'y' | 'x' 'z')? 'p'
   | ('x' 'y' | 'x' 'z')? 'q'
   ;";
-    let report = dump_source(&g);
+    let report = dump_source(g);
 
     assert !report.contains("Consume(TokenKind::LIT_y)");
 }
@@ -8040,7 +8040,7 @@ p : t | q ;
 t : (ID '::')* ID '`' ;
 q : ID ('::' ID)* ;
 ID : [a-z]+ ;";
-    let p = section_of(&dump_source(&g), "p");
+    let p = section_of(dump_source(g), "p");
 
     assert !p.contains("Leaf(alt 0)");
     assert !p.contains("Leaf(alt 1)");
@@ -8048,7 +8048,7 @@ ID : [a-z]+ ;";
 }
 
 test "render_dump names each repeat's kind and the strategy that decides it" {
-    let r = section_of(&dump_source("grammar D;
+    let r = section_of(dump_source("grammar D;
 r : (A B)? C (A? B)? A D (xs+=A)* E+ F .*? G ;
 A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;"), "r");
 
@@ -8063,7 +8063,7 @@ A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;"), "r");
 }
 
 test "render_dump marks a right-associative LR alt" {
-    let e = section_of(&dump_source("grammar D;
+    let e = section_of(dump_source("grammar D;
 e : <assoc=right> e '^' e | ID ;
 ID : [a-z]+ ;"), "e");
 
@@ -8071,7 +8071,7 @@ ID : [a-z]+ ;"), "e");
 }
 
 test "render_dump names a shared literal prefix by its token constant" {
-    let k = section_of(&dump_source("grammar D;
+    let k = section_of(dump_source("grammar D;
 k : 'k' A | 'k' B ;
 A : 'a' ; B : 'b' ;"), "k");
 
@@ -8085,11 +8085,11 @@ deep : A (B|C) (B|C) (B|C) (B|C) (B|C) (B|C) D | A (B|C) (B|C) (B|C) (B|C) (B|C)
 v : A ~B C | A ~B D ;
 A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ;");
 
-    let dd = section_of(&report, "dd");
+    let dd = section_of(report, "dd");
     assert dd.contains("Ambiguous([alt 0, alt 1]) — multiple alts end together: true ambiguity");
-    let deep = section_of(&report, "deep");
+    let deep = section_of(report, "deep");
     assert deep.contains("Ambiguous([alt 0, alt 1]) — branch-depth limit (5) reached: needs unbounded lookahead");
-    let v = section_of(&report, "v");
+    let v = section_of(report, "v");
     assert v.contains("Ambiguous([alt 0, alt 1]) — no token named: an alt admits every one (`.` / `~X`)");
 }
 
@@ -8097,7 +8097,7 @@ test "render_dump names an alternative an earlier one subsumes" {
     let report = dump_source("grammar D;
 ee : A B? | A ;
 A : 'a' ; B : 'b' ;");
-    let ee = section_of(&report, "ee");
+    let ee = section_of(report, "ee");
     assert ee.contains("alt 1 subsumed: an earlier alternative matches all it does, so it is never taken"), ee;
 }
 
@@ -8123,7 +8123,7 @@ use { Diagnostics } from "../src/gir/gir.wado";
 /// The simulable field set, reached as `generate` reaches it. Asked directly, it sees
 /// no translated bodies, and every rejection below would pass for the wrong reason.
 fn gate_fields(g: &Grammar) -> List<String> {
-    let mut grammar = *g;
+    let mut grammar = g;
     canonicalize_for_analysis(&mut grammar);
     let mut diagnostics = Diagnostics {};
     return install_action_context(&mut grammar, GenSettings {}, &mut diagnostics).settings.scan_gate_fields;
@@ -8280,7 +8280,7 @@ global GATE_SCOPE_INIT: String = "$sv = noStruct; noStruct = 0;";
 global GATE_SCOPE_AFTER: String = "noStruct = $sv;";
 
 test "scan_gate_fields: the recognised scope pair leaves its field simulable" {
-    let f = gate_fields_of(&gate_source(&GATE_SCOPE_INIT, &GATE_SCOPE_AFTER));
+    let f = gate_fields_of(gate_source(GATE_SCOPE_INIT, GATE_SCOPE_AFTER));
     assert f == ["no_struct"];
 }
 
@@ -8288,12 +8288,12 @@ test "scan_gate_fields: the recognised scope pair leaves its field simulable" {
 // goes everywhere, or other scans would restore a ban this one never lifts.
 
 test "scan_gate_fields: a left-recursive rule's scope disqualifies its field" {
-    let f = gate_fields_of(&gate_source(&GATE_SCOPE_INIT, &GATE_SCOPE_AFTER, "scope A | A"));
+    let f = gate_fields_of(gate_source(GATE_SCOPE_INIT, GATE_SCOPE_AFTER, "scope A | A"));
     assert f.is_empty();
 }
 
 test "scan_gate_fields: an unrunnable rule-level write disqualifies the field" {
-    let f = gate_fields_of(&gate_source("noStruct = depth();"));
+    let f = gate_fields_of(gate_source("noStruct = depth();"));
     assert f.is_empty();
 }
 
@@ -8302,7 +8302,7 @@ test "scan_gate_fields: an unrunnable rule-level write disqualifies the field" {
 
 test "scan_gate_fields: a compound assignment disqualifies the field" {
     for let op of ["+=", "|=", "&=", "^=", "%=", "<<=", ">>="] as List<String> {
-        let f = gate_fields_of(&gate_source(`noStruct ${op} 1;`));
+        let f = gate_fields_of(gate_source(`noStruct ${op} 1;`));
         assert f.is_empty();
     }
 }
@@ -8312,14 +8312,14 @@ test "scan_gate_fields: a compound assignment disqualifies the field" {
 
 test "scan_gate_fields: a conditional write disqualifies the field" {
     for let body of ["if (c) noStruct = 0;", "while (c) noStruct = 0;", "for (;;) noStruct = 0;"] as List<String> {
-        let f = gate_fields_of(&gate_source(&body));
+        let f = gate_fields_of(gate_source(body));
         assert f.is_empty();
     }
 }
 
 test "scan_gate_fields: an increment disqualifies the field" {
     for let body of ["noStruct++;", "--noStruct;", "noStruct--;"] as List<String> {
-        let f = gate_fields_of(&gate_source(&body));
+        let f = gate_fields_of(gate_source(body));
         assert f.is_empty();
     }
 }
@@ -8328,7 +8328,7 @@ test "scan_gate_fields: an increment disqualifies the field" {
 // gate unsimulated.
 
 test "scan_gate_fields: a body that merely names the field disqualifies it" {
-    let f = gate_fields_of(&gate_source("noStruct;"));
+    let f = gate_fields_of(gate_source("noStruct;"));
     assert f.is_empty();
 }
 
@@ -8336,7 +8336,7 @@ test "scan_gate_fields: a body that merely names the field disqualifies it" {
 // says which fields it leaves alone. The whole set goes.
 
 test "scan_gate_fields: a body that can call disqualifies every field" {
-    let f = gate_fields_of(&gate_source("ban();"));
+    let f = gate_fields_of(gate_source("ban();"));
     assert f.is_empty();
 }
 
@@ -8344,12 +8344,12 @@ test "scan_gate_fields: a body that can call disqualifies every field" {
 // cannot call leaves the field alone, so the set is not simply always empty.
 
 test "scan_gate_fields: a body naming other things leaves the field simulable" {
-    let f = gate_fields_of(&gate_source("depth = depth + 1;"));
+    let f = gate_fields_of(gate_source("depth = depth + 1;"));
     assert f == ["no_struct"];
 }
 
 test "scan_gate_fields: a write through a receiver disqualifies the field" {
-    let f = gate_fields_of(&gate_source("this.noStruct = depth();"));
+    let f = gate_fields_of(gate_source("this.noStruct = depth();"));
     assert f.is_empty();
 }
 
@@ -8357,10 +8357,10 @@ test "scan_gate_fields: a write through a receiver disqualifies the field" {
 // follow the group's actions however simply they are written.
 
 test "scan_gate_fields: a write inside a group disqualifies the field" {
-    let f = gate_fields_of(&gate_source(
+    let f = gate_fields_of(gate_source(
         "other = 1;",
         "",
-        &SCOPE_BODY,
+        SCOPE_BODY,
         "A ( { noStruct = 0; } A | A ) A",
     ));
     assert f.is_empty();

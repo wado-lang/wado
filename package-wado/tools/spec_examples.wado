@@ -43,9 +43,9 @@ pub variant Reference {
 impl Reference {
     /// The file's path from the repository root.
     pub fn path(&self) -> String {
-        return match self {
-            Fixture(name) | Helper(name) => `${FIXTURE_DIR}/${*name}`,
-            Source(path) => *path,
+        return match &self {
+            Fixture(name) | Helper(name) => `${FIXTURE_DIR}/${name}`,
+            Source(path) => path,
         };
     }
 }
@@ -93,7 +93,7 @@ pub fn reference_of(block: &FencedCode) -> Result<Option<Citation>, String> {
             if key == "fixture" {
                 fixture = Option::Some(path);
             } else {
-                let folded = fs::Path::parse(&path).map_err(&|e| `the reference's \`source\` is no path: ${e}`)?;
+                let folded = fs::Path::parse(path).map_err(&|e| `the reference's \`source\` is no path: ${e}`)?;
                 source = Option::Some(folded.to_string());
             }
         } else if key == "assert" {
@@ -134,21 +134,21 @@ fn is_blank<S: AsStrSlice>(line: S) -> bool {
 pub fn quotes<S: AsStrSlice>(text: S, code: &String) -> bool {
     let want: List<String> = code.lines().collect();
     let have: List<String> = text.lines().collect();
-    let Some(anchor) = want.into_iter().position(&|w| !is_blank(&w)) else {
+    let Some(anchor) = want.into_iter().position(&|w| !is_blank(w)) else {
         return false;
     };
     for let mut j = 0; j + want.len() <= have.len(); j += 1 {
         let line = have[j + anchor];
-        if !line.ends_with(&want[anchor]) {
+        if !line.ends_with(want[anchor]) {
             continue;
         }
         let prefix = line.substr_bytes(0, line.len() - want[anchor].len());
-        if !is_blank(&prefix) {
+        if !is_blank(prefix) {
             continue;
         }
         let mut all = true;
         for let mut k = 0; k < want.len() && all; k += 1 {
-            all = if is_blank(&want[k]) { is_blank(&have[j + k]) } else { have[j + k] == `${prefix}${want[k]}` };
+            all = if is_blank(want[k]) { is_blank(have[j + k]) } else { have[j + k] == `${prefix}${want[k]}` };
         }
         if all {
             return true;
@@ -170,7 +170,7 @@ pub fn states_a_claim(code: &String) -> bool {
         if i + 2 < tokens.len()
             && tokens.token_text(i) == "#"
             && tokens.token_text(i + 1) == "["
-            && TRAP_EXPECTATIONS.contains_str(&tokens.token_text(i + 2)) {
+            && TRAP_EXPECTATIONS.contains_str(tokens.token_text(i + 2)) {
             return true;
         }
     }
@@ -181,7 +181,7 @@ pub fn states_a_claim(code: &String) -> bool {
 /// relative to it, or a `dependencies` entry relative to `FIXTURE_DIR`.
 fn named_files(path: &String, text: &String) -> List<String> {
     let dir = fs::Path::parse(path).unwrap().parent().unwrap();
-    let fixtures = fs::Path::parse(&FIXTURE_DIR).unwrap();
+    let fixtures = fs::Path::parse(FIXTURE_DIR).unwrap();
     let mut out: List<String> = [];
     for let piece of text.split("\"") {
         if !piece.ends_with(".wado") || piece.contains("\n") {
@@ -206,7 +206,7 @@ fn reached_helpers(files: &HashMap<String, String>) -> HashSet<String> {
     }
     let mut reached = HashSet::<String>::new();
     while let Some(path) = pending.pop() {
-        let Some(text) = files.get_str(&path) else {
+        let Some(text) = files.get_str(path) else {
             continue;
         };
         for let named of named_files(&path, &text) {
@@ -232,7 +232,7 @@ fn split_data(source: &String) -> [String, String] {
             source.substr_bytes(0, at),
             source.substr_bytes(at + marker.len(), source.len()),
         ],
-        null => [*source, ""],
+        null => [source, ""],
     };
 }
 
@@ -240,7 +240,7 @@ fn expects_rejection(data: &String) -> Result<bool, String> {
     if is_blank(data) {
         return Result::Ok(false);
     }
-    return match from_string::<Expectation>(*data) {
+    return match from_string::<Expectation>(data) {
         Ok(e) => Result::Ok(e.compile_error matches { Some(_) } || e.compile_error_codes matches { Some(_) }),
         Err(e) => Result::Err(`cannot read its __DATA__: ${e:?}`),
     };
@@ -257,11 +257,11 @@ fn check_block(
 ) -> Option<String> {
     let reference = citation.reference;
     let path = reference.path();
-    let Some(text) = files.get_str(&path) else {
+    let Some(text) = files.get_str(path) else {
         return Option::Some(`no file \`${path}\``);
     };
     let Fixture(name) = reference else {
-        if !quotes(&text, &block.code) {
+        if !quotes(text, &block.code) {
             return Option::Some(`\`${path}\` does not contain the block`);
         }
         if reference matches { Helper(_) } && !reached.contains(path) {
@@ -270,7 +270,7 @@ fn check_block(
         return null;
     };
     let [code, data] = split_data(&text);
-    if !quotes(&code, &block.code) {
+    if !quotes(code, &block.code) {
         return Option::Some(`\`${name}\` does not contain the block`);
     }
     let rejected = match expects_rejection(&data) {
@@ -291,9 +291,9 @@ fn check_block(
 /// [`check_block`] reads them.
 pub fn audit(blocks: &List<FencedCode>, files: &HashMap<String, String>, reached: &HashSet<String>) -> List<Finding> {
     let mut out: List<Finding> = [];
-    for let block of blocks {
-        let why = match reference_of(block) {
-            Ok(Some(citation)) => check_block(block, &citation, files, reached),
+    for let block of &blocks {
+        let why = match reference_of(&block) {
+            Ok(Some(citation)) => check_block(&block, &citation, &files, &reached),
             Ok(null) => Option::Some("names no fixture or source"),
             Err(why) => Option::Some(why),
         };
@@ -308,11 +308,11 @@ pub fn audit(blocks: &List<FencedCode>, files: &HashMap<String, String>, reached
 
 /// Each file `blocks` names that can be read, by its path.
 fn read_files(blocks: &List<FencedCode>, into: &mut HashMap<String, String>) with Preopens {
-    for let block of blocks {
-        if let Ok(Some(citation)) = reference_of(block) {
+    for let block of &blocks {
+        if let Ok(Some(citation)) = reference_of(&block) {
             let path = citation.reference.path();
-            if !into.contains_key_str(&path) {
-                if let Ok(text) = fs::read_to_string(&path) {
+            if !into.contains_key_str(path) {
+                if let Ok(text) = fs::read_to_string(path) {
                     into[path] = text;
                 }
             }
@@ -322,10 +322,10 @@ fn read_files(blocks: &List<FencedCode>, into: &mut HashMap<String, String>) wit
 
 /// Every `.wado` file under `FIXTURE_DIR`, by its path.
 fn read_fixtures(into: &mut HashMap<String, String>) -> Result<(), fs::FsError> with Preopens {
-    for let found of fs::walk_dir(&FIXTURE_DIR)? {
+    for let found of fs::walk_dir(FIXTURE_DIR)? {
         let entry = found?;
         if entry.path.ends_with(".wado") {
-            into[entry.path.to_string()] = fs::read_to_string(&entry.path)?;
+            into[entry.path.to_string()] = fs::read_to_string(entry.path)?;
         }
     }
     return Result::Ok(());
@@ -342,7 +342,7 @@ fn report(paths: &List<String>) -> i32 with (Stderr, Preopens) {
     }
     let reached = reached_helpers(&files);
     let mut failed = 0;
-    for let path of paths {
+    for let path of &paths {
         let markdown = match fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
@@ -354,7 +354,7 @@ fn report(paths: &List<String>) -> i32 with (Stderr, Preopens) {
         let blocks = wado_blocks(markdown);
         read_files(&blocks, &mut files);
         for let f of audit(&blocks, &files, &reached) {
-            eprintln(`${*path}:${f.line}: ${f.why}`);
+            eprintln(`${path}:${f.line}: ${f.why}`);
             failed += 1;
         }
     }
@@ -456,7 +456,7 @@ fn file_map(path: String, text: String) -> HashMap<String, String> {
 
 #[allow(dead_code)]
 fn why_of(markdown: String, files: &HashMap<String, String>) -> Option<String> {
-    let findings = audit(&wado_blocks(markdown), files, &reached_helpers(files));
+    let findings = audit(&wado_blocks(markdown), &files, &reached_helpers(&files));
     assert findings.len() <= 1;
     return findings.into_iter().map(|f| f.why).next();
 }

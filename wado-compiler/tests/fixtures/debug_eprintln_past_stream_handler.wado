@@ -15,12 +15,10 @@ impl Stream<u8> for MockStream {
 
 impl StreamWritable<u8> for MockStream {
     fn write_raw_all(&mut self, this: &StreamWritable<u8>, data: Slice<u8>) -> CopyResult {
-        let _ = this;
         self.written += data.len();
         resume CopyResult::Completed;
     }
     fn drop(&mut self, this: &StreamWritable<u8>) {
-        let _ = this;
         self.drops += 1;
         resume ();
     }

@@ -165,7 +165,7 @@ global mut PAIR: Pair = Pair { x: 1, y: 0 };
 fn set(o: &mut i32, v: i32)
     contract v >= 0
 {
-    *o = v;
+    o = v;
 }
 
 test "a checked call writes through a global's field" {
@@ -181,9 +181,9 @@ test "a checked call writes through a global's field" {
 // argument put there.
 
 fn bump(o: &mut i32, _v: i32)
-    contract *o >= 0
+    contract o >= 0
 {
-    *o += 1;
+    o += 1;
 }
 
 fn bump_pair(p: &mut Pair, _v: i32)
@@ -198,7 +198,7 @@ fn replace_pair() -> i32 {
 }
 
 fn replace_local(p: &mut Pair) -> i32 {
-    *p = Pair { x: -5, y: 0 };
+    p = Pair { x: -5, y: 0 };
     return 0;
 }
 
@@ -244,15 +244,15 @@ struct Bag {
 }
 
 fn fill_after(n: &i32, p: &mut Payload)
-    contract *n >= 0
+    contract n >= 0
 {
-    *p = Payload::Text("filled");
+    p = Payload::Text("filled");
 }
 
 fn fill_before(p: &mut Payload, _n: i32)
     contract p matches { _::Empty }
 {
-    *p = Payload::Text("filled");
+    p = Payload::Text("filled");
 }
 
 fn empty_bag(b: &mut Bag) -> i32 {

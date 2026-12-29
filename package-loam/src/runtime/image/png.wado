@@ -10,7 +10,7 @@ internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 /// The image of a file that begins with `PNG_SIGNATURE`, or null where the file
 /// breaks its format.
 internal fn decode_png(bytes: &ByteSlice) -> Option<Raster> {
-    let chunks = Chunks::of(bytes)?;
+    let chunks = Chunks::of(&bytes)?;
     let header = PngHeader::of(&chunks.header)?;
     if header.color == ColorType::Indexed && (chunks.palette.is_empty() || chunks.palette.len() % 3 != 0) {
         return null;
@@ -23,7 +23,7 @@ internal fn decode_png(bytes: &ByteSlice) -> Option<Raster> {
     if held > i32::MAX as i64 {
         return null;
     }
-    let Ok(inflated) = decode(&chunks.image, Format::Zlib, held as i32) else {
+    let Ok(inflated) = decode(chunks.image, Format::Zlib, held as i32) else {
         return null;
     };
     let mut lines = inflated.output;
@@ -38,7 +38,7 @@ internal fn decode_png(bytes: &ByteSlice) -> Option<Raster> {
         for let row of 0..<pass.height {
             reconstruct(&mut lines, at, stride, header.pixel_bytes(), row == 0)?;
             let line = lines.as_byte_slice().slice(at + 1, at + 1 + stride);
-            draw(&mut raster, &header, &chunks.palette, pass, row, &line)?;
+            draw(&mut raster, &header, &chunks.palette, &pass, row, &line)?;
             at += 1 + stride;
         }
     }
@@ -68,7 +68,7 @@ impl Chunks {
             if left < 0 {
                 return null;
             }
-            let length = big_endian(bytes, at, 4);
+            let length = big_endian(&bytes, at, 4);
             if length > left as i64 {
                 return null;
             }
@@ -78,7 +78,7 @@ impl Chunks {
             // the chunk type field and chunk data fields, but not including the
             // length field"
             let own_crc = crc32(crc32_init(), bytes.slice(at + 4, end), 0, end - at - 4);
-            if own_crc as i64 != big_endian(bytes, end, 4) {
+            if own_crc as i64 != big_endian(&bytes, end, 4) {
                 return null;
             }
             let data = bytes.slice(data_at, end);
@@ -152,7 +152,7 @@ impl PngHeader {
             return null;
         }
         return Option::Some(PngHeader {
-            area: Area::of(big_endian(data, 0, 4), big_endian(data, 4, 4))?,
+            area: Area::of(big_endian(&data, 0, 4), big_endian(&data, 4, 4))?,
             depth,
             color,
             is_interlaced: data[12] == 1,
@@ -182,18 +182,18 @@ impl PngHeader {
     /// The reduced images the file holds, in order.
     fn passes(&self) -> List<Pass> {
         if !self.is_interlaced {
-            return [Pass::of(self, 0, 0, 1, 1)];
+            return [Pass::of(&self, 0, 0, 1, 1)];
         }
         // Where the pattern of interlace method 1 first has each number, and how
         // far apart it repeats.
         return [
-            Pass::of(self, 0, 0, 8, 8),
-            Pass::of(self, 4, 0, 8, 8),
-            Pass::of(self, 0, 4, 4, 8),
-            Pass::of(self, 2, 0, 4, 4),
-            Pass::of(self, 0, 2, 2, 4),
-            Pass::of(self, 1, 0, 2, 2),
-            Pass::of(self, 0, 1, 1, 2),
+            Pass::of(&self, 0, 0, 8, 8),
+            Pass::of(&self, 4, 0, 8, 8),
+            Pass::of(&self, 0, 4, 4, 8),
+            Pass::of(&self, 2, 0, 4, 4),
+            Pass::of(&self, 0, 2, 2, 4),
+            Pass::of(&self, 1, 0, 2, 2),
+            Pass::of(&self, 0, 1, 1, 2),
         ];
     }
 }
@@ -284,7 +284,7 @@ fn draw(
     for let i of 0..<pass.width {
         let x = pass.x + i * pass.across;
         if header.color == ColorType::Indexed {
-            let color = packed_number(line, 0, i, header.depth) * 3;
+            let color = packed_number(&line, 0, i, header.depth) * 3;
             if color >= palette.len() {
                 return null;
             }
@@ -296,9 +296,9 @@ fn draw(
         for let channel of 0..<raster.channels {
             let place = i * header.channels() + channel;
             let sample = if header.depth == 16 {
-                big_endian(line, place * 2, 2);
+                big_endian(&line, place * 2, 2);
             } else {
-                packed_number(line, 0, place, header.depth) as i64;
+                packed_number(&line, 0, place, header.depth) as i64;
             };
             raster.put(x, y, channel, to_sample(sample, most));
         }
@@ -309,5 +309,5 @@ fn draw(
 /// "All integers that require more than one byte shall be in network byte
 /// order".
 fn big_endian(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
-    return ByteOrder::MostFirst.number(bytes, at, count);
+    return ByteOrder::MostFirst.number(&bytes, at, count);
 }

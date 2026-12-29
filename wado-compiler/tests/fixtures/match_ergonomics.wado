@@ -26,8 +26,8 @@ test "if let over a reference binds references" {
     let opt: Option<i32> = Option::<i32>::Some(42);
     let ro = &opt;
     let mut got = 0;
-    if let Some(x) = ro {
-        got = *x;
+    if let Some(x) = &ro {
+        got = x;
     }
     assert got == 42;
 
@@ -52,14 +52,14 @@ test "match over a reference" {
     // `&Option<T>` binds `x` as `&i32`.
     let opt: Option<i32> = Option::<i32>::Some(42);
     let ro = &opt;
-    assert match ro { Some(x) => *x, null => 0 } == 42;
+    assert match &ro { Some(x) => x, null => 0 } == 42;
 
     // `&i32` with guards.
     let x = 50;
     let rx = &x;
     assert match rx {
-        _ && *rx > 100 => "large",
-        _ && *rx > 10 => "medium",
+        _ && rx > 100 => "large",
+        _ && rx > 10 => "medium",
         _ => "small",
     } == "medium";
 }
@@ -97,20 +97,20 @@ test "a &mut scrutinee writes through in match" {
 test "a let destructure of a reference binds references" {
     let p = Point { x: 10, y: 20 };
     let { x, y } = &p;
-    assert *x == 10;
-    assert *y == 20;
+    assert x == 10;
+    assert y == 20;
 
     let t = [10, 20];
     let [a, b] = &t;
-    assert *a == 10;
-    assert *b == 20;
+    assert a == 10;
+    assert b == 20;
 }
 
 test "the destructured value stays writable through its own name" {
     let mut p = Point { x: 10, y: 20 };
     let { x, y } = &p;
-    assert *x == 10;
-    assert *y == 20;
+    assert x == 10;
+    assert y == 20;
     p.x = 100;
     assert p.x == 100;
 }
@@ -142,7 +142,7 @@ test "a mut binding copies: an i32" {
 test "a mut binding copies: a String and a List" {
     let opt_str = Option::<String>::Some("hello");
     if let Some(mut s) = opt_str {
-        s.push_str(&" world");
+        s.push_str(" world");
         assert s == "hello world";
     }
     if let Some(orig) = opt_str {

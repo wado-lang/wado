@@ -14,14 +14,14 @@ impl Counter {
     fn tick(&mut self) {
         if let Some(n) = &mut self.count {
             self.clear();
-            *n += 1;
+            n += 1;
         }
     }
 
     fn peek(&mut self) -> Option<i32> {
         let mut seen: Option<i32> = null;
         if let Some(n) = &mut self.count {
-            *n += 1;
+            n += 1;
             seen = self.count;
         }
         return seen;
@@ -29,15 +29,15 @@ impl Counter {
 }
 
 fn bump_other(xs: &mut List<i32>, j: i32) {
-    for let v of &mut *xs {
-        *v += 1;
+    for let v of &mut xs {
+        v += 1;
         xs[j] = 10;
     }
 }
 
 fn two(a: &mut i32, b: &mut i32) {
-    *a += 1;
-    *b += 10;
+    a += 1;
+    b += 10;
 }
 
 fn pair(xs: &mut List<i32>, i: i32, j: i32) {
@@ -50,14 +50,14 @@ fn shifted(xs: &mut List<Option<i32>>) {
     if let Some(v) = &mut xs[i] {
         i += 1;
         xs[i] = Option::Some(7);
-        *v = 9;
+        v = 9;
     }
 }
 
 fn through(c: &mut Counter, alias: &mut Counter) {
     if let Some(n) = &mut c.count {
         alias.count = null;
-        *n += 1;
+        n += 1;
     }
 }
 
@@ -65,7 +65,7 @@ fn through(c: &mut Counter, alias: &mut Counter) {
 fn waived(c: &mut Counter) {
     if let Some(n) = &mut c.count {
         c.clear();
-        *n += 1;
+        n += 1;
     }
 }
 

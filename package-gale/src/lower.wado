@@ -185,11 +185,11 @@ use {
 /// `lower_op`, so computing a site there interns a dead `FOLLOW_SITE` and
 /// perturbs site ids.
 fn element_consumes_follow_arg(elem: &Element) -> bool {
-    return match elem {
+    return match &elem {
         RuleRef(_) => true,
         Label(lab) => element_consumes_follow_arg(&lab.element),
         Repeat(rep) => rep.kind matches { _::Optional } && element_consumes_follow_arg(&rep.element),
-        Group(g) => if let Some(inner) = transparent_inner(g) {
+        Group(g) => if let Some(inner) = transparent_inner(&g) {
             element_consumes_follow_arg(&inner);
         } else {
             false;
@@ -217,8 +217,8 @@ global NO_OUTER_SUFFIX: List<Element> = [];
 /// the first half is in the list the group walks. Inside a loop, what follows
 /// is the loop again (`repeat_body_suffix`).
 fn follow_elements_of(elements: &List<Element>, outer_suffix: &List<Element>) -> List<Element> {
-    let mut out = *elements;
-    out.extend(outer_suffix);
+    let mut out = elements;
+    out.extend(&outer_suffix);
     return out;
 }
 
@@ -227,7 +227,7 @@ fn follow_elements_of(elements: &List<Element>, outer_suffix: &List<Element>) ->
 /// continuation site the caller threads as data, so no callee is cloned per
 /// continuation.
 fn compute_follow_arg(ctx: &mut LowerContext, elements: &List<Element>, i: i32) -> FollowArg {
-    return forwarding_into(ctx, &elements[i], follow_arg_for(ctx, elements, i));
+    return forwarding_into(&mut ctx, &elements[i], follow_arg_for(&mut ctx, &elements, i));
 }
 
 /// `arg`, recorded as an edge where it spells the caller's own continuation
@@ -240,8 +240,8 @@ fn forwarding_into(ctx: &mut LowerContext, callee: &Element, arg: FollowArg) -> 
         Site(site) => site.ends,
     };
     if forwards {
-        if let Some(target) = rule_ref_name(callee) {
-            ctx.mark_rule_forwards_follow(&target);
+        if let Some(target) = rule_ref_name(&callee) {
+            ctx.mark_rule_forwards_follow(target);
         }
     }
     return arg;
@@ -250,11 +250,11 @@ fn forwarding_into(ctx: &mut LowerContext, callee: &Element, arg: FollowArg) -> 
 /// The callee a position names, through the `Label` and greedy-`?` wrappers
 /// `element_consumes_follow_arg` looks through.
 fn rule_ref_name(elem: &Element) -> Option<String> {
-    return match elem {
+    return match &elem {
         RuleRef(r) => Option::Some(r.name),
         Label(lab) => rule_ref_name(&lab.element),
         Repeat(rep) => rule_ref_name(&rep.element),
-        Group(g) => if let Some(inner) = transparent_inner(g) {
+        Group(g) => if let Some(inner) = transparent_inner(&g) {
             rule_ref_name(&inner);
         } else {
             null;
@@ -267,7 +267,7 @@ fn follow_arg_for(ctx: &mut LowerContext, elements: &List<Element>, i: i32) -> F
     if !element_consumes_follow_arg(&elements[i]) {
         return FollowArg::NoFollow;
     }
-    return continuation_arg(ctx, elements, i + 1);
+    return continuation_arg(&mut ctx, &elements, i + 1);
 }
 
 /// The FOLLOW argument for what continues from `elements[from]` on: nothing
@@ -275,7 +275,7 @@ fn follow_arg_for(ctx: &mut LowerContext, elements: &List<Element>, i: i32) -> F
 /// can match nothing reads on into what the current rule was called with,
 /// which is no reason to drop either: `x?` ahead of the caller's `x` is both.
 fn continuation_arg(ctx: &mut LowerContext, elements: &List<Element>, from: i32) -> FollowArg {
-    let readings = ctx.analysis.readings_from(elements, from, FOLLOW_SITE_DEPTH);
+    let readings = ctx.analysis.readings_from(&elements, from, FOLLOW_SITE_DEPTH);
     if readings_are_empty(&readings) {
         return FollowArg::Forward;
     }
@@ -289,9 +289,9 @@ fn continuation_arg(ctx: &mut LowerContext, elements: &List<Element>, from: i32)
 /// the repeat; a loop runs it again, so the loop and then that.
 fn repeat_body_suffix(rep: &RepeatElement, outer_suffix: &List<Element>) -> List<Element> {
     if rep.kind matches { _::Optional } {
-        return *outer_suffix;
+        return outer_suffix;
     }
-    return follow_elements_of(&[Element::Repeat(RepeatElement { ..*rep, kind: RepeatKind::Star })], outer_suffix);
+    return follow_elements_of(&[Element::Repeat(RepeatElement { ..rep, kind: RepeatKind::Star })], &outer_suffix);
 }
 
 /// What a repeat's body is told about its own continuation, `body_suffix`
@@ -309,7 +309,7 @@ fn repeat_body_follow(
     if !element_consumes_follow_arg(&rep.element) {
         return FollowArg::NoFollow;
     }
-    return forwarding_into(ctx, &rep.element, continuation_arg(ctx, body_suffix, 0));
+    return forwarding_into(&mut ctx, &rep.element, continuation_arg(&mut ctx, &body_suffix, 0));
 }
 
 /// Whether a tail-greedy `Repeat` at index `i` in `elements` should
@@ -321,7 +321,7 @@ fn repeat_body_follow(
 /// caller and subsumes both the old 1-token subtraction and the
 /// K-prefix variant gate.
 fn compute_gate_caller_follow(ctx: &mut LowerContext, elements: &List<Element>, i: i32) -> bool {
-    return ctx.analysis.tail_is_nullable_deep(elements, i + 1);
+    return ctx.analysis.tail_is_nullable_deep(&elements, i + 1);
 }
 
 /// Lower a `Grammar` to `LoweredGrammar`, the only grammar input the parser emit reads.
@@ -341,10 +341,10 @@ internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext:
     // only get computed once.
     let mut parser_rules: List<Rule> = [];
     for let rule of &grammar.parser_rules {
-        parser_rules.push(lower_rule(rule, ctx));
+        parser_rules.push(lower_rule(&rule, &mut ctx));
     }
-    ctx.marks.follow_rule_names = follow_rule_names(grammar, &ctx.analysis, &ctx.marks);
-    ctx.marks.entry_follow_sites = entry_follow_sites(grammar, ctx);
+    ctx.marks.follow_rule_names = follow_rule_names(&grammar, &ctx.analysis, &ctx.marks);
+    ctx.marks.entry_follow_sites = entry_follow_sites(&grammar, &mut ctx);
     return LoweredGrammar {
         name: grammar.name,
         source_files: grammar.source_files,
@@ -365,7 +365,7 @@ internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext:
 fn follow_rule_names(grammar: &Grammar, analysis: &GrammarAnalysis, marks: &LowerMarks) -> List<String> {
     let forwards: List<List<i32>> = marks.follow_forward_edges
         .into_iter()
-        .map(|targets| targets.into_iter().map(|t| analysis.defined_rule_index(&t)).collect())
+        .map(|targets| targets.into_iter().map(|t| analysis.defined_rule_index(t)).collect())
         .collect();
     let reads = close_over_callers(&forwards, marks.rule_reads_follow);
     let mut names: List<String> = [];
@@ -387,7 +387,7 @@ fn entry_follow_sites(grammar: &Grammar, ctx: &mut LowerContext) -> List<i32> {
     let entry = ctx.analysis.entry_readings(FOLLOW_SITE_DEPTH);
     for let ri of 0..<grammar.parser_rules.len() {
         assert !entry[ri].is_empty(), "every rule's entry reads on to the input end or a caller";
-        if ctx.marks.follow_rule_names.contains_str(&grammar.parser_rules[ri].name) {
+        if ctx.marks.follow_rule_names.contains_str(grammar.parser_rules[ri].name) {
             sites[ri] = ctx.intern_follow_site(&entry[ri]);
         }
     }
@@ -401,23 +401,23 @@ fn lower_rule(rule: &ParserRule, ctx: &mut LowerContext) -> Rule {
     // Scan-group leniency (`scan_group_is_nullable`) reads the rule's
     // scan-cyclic flag; record which rule we are lowering. Emit re-sets this per
     // rule later, so sharing the field is safe (lowering fully precedes emit).
-    ctx.set_current_rule_index(ctx.analysis.rule_index_of(&rule.name));
+    ctx.set_current_rule_index(ctx.analysis.rule_index_of(rule.name));
     if rule.alternatives.len() == 1 {
-        return Rule::Simple(lower_simple_rule(rule, ctx));
+        return Rule::Simple(lower_simple_rule(&rule, &mut ctx));
     }
-    if rule_is_left_recursive(rule) {
-        return Rule::LeftRecursive(lower_lr_rule(rule, ctx));
+    if rule_is_left_recursive(&rule) {
+        return Rule::LeftRecursive(lower_lr_rule(&rule, &mut ctx));
     }
-    return Rule::MultiAlt(lower_multi_alt_rule(rule, ctx));
+    return Rule::MultiAlt(lower_multi_alt_rule(&rule, &mut ctx));
 }
 
 fn lower_simple_rule(rule: &ParserRule, ctx: &mut LowerContext) -> SimpleRule {
     let case_names = case_names_for_rule(&rule.alternatives);
     let alt_gc_starts = compute_alt_gc_starts(&rule.alternatives);
-    let body = lower_alt_body(&rule.alternatives[0], 0, rule, ctx, &case_names, &alt_gc_starts, true);
-    let scan_body = lower_scan_body(&rule.alternatives[0], ctx, &rule.name, true);
+    let body = lower_alt_body(&rule.alternatives[0], 0, &rule, &mut ctx, &case_names, &alt_gc_starts, true);
+    let scan_body = lower_scan_body(&rule.alternatives[0], &mut ctx, rule.name, true);
     return SimpleRule {
-        header: lower_header(rule, ctx),
+        header: lower_header(&rule, &mut ctx),
         body,
         scan_body,
     };
@@ -426,26 +426,26 @@ fn lower_simple_rule(rule: &ParserRule, ctx: &mut LowerContext) -> SimpleRule {
 /// Lower a multi-alt rule (no LR alts); `lower_rule_decision` settles how it
 /// chooses among them.
 fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRule {
-    let header = lower_header(rule, ctx);
+    let header = lower_header(&rule, &mut ctx);
     let case_names = case_names_for_rule(&rule.alternatives);
     let alt_gc_starts = compute_alt_gc_starts(&rule.alternatives);
     let mut alts: List<AltBody> = [];
     let mut scan_alts: List<ScanBody> = [];
     let mut all_indices: List<i32> = [];
     for let mut i = 0; i < rule.alternatives.len(); i += 1 {
-        alts.push(lower_alt_body(&rule.alternatives[i], i, rule, ctx, &case_names, &alt_gc_starts, true));
-        scan_alts.push(lower_scan_body(&rule.alternatives[i], ctx, &rule.name, true));
+        alts.push(lower_alt_body(&rule.alternatives[i], i, &rule, &mut ctx, &case_names, &alt_gc_starts, true));
+        scan_alts.push(lower_scan_body(&rule.alternatives[i], &mut ctx, rule.name, true));
         all_indices.push(i);
     }
 
-    let simulator_chooses = ctx.simulator_makes_choice(rule, all_indices, true);
+    let simulator_chooses = ctx.simulator_makes_choice(&rule, all_indices, true);
     // The scan of a rule whose choice the simulator makes consults it as the
     // parse does.
     if simulator_chooses {
         ctx.mark_asks_simulator("the choice among the alternatives");
     }
-    let decision = lower_rule_decision(rule, all_indices, true, ctx);
-    warn_decision_tournaments(&DiagnosticOwner::rule_dispatch(&rule.name), rule, &decision, simulator_chooses, ctx);
+    let decision = lower_rule_decision(&rule, all_indices, true, &mut ctx);
+    warn_decision_tournaments(&DiagnosticOwner::rule_dispatch(rule.name), &rule, &decision, simulator_chooses, &mut ctx);
     return MultiAltRule {
         header,
         alts,
@@ -470,7 +470,7 @@ fn lower_multi_alt_rule(rule: &ParserRule, ctx: &mut LowerContext) -> MultiAltRu
 /// * `lr_dispatch: LrDispatchData` — the suffix-loop overlap groups
 ///   and the indices of LR alts that have a non-empty suffix.
 fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule {
-    let header = lower_header(rule, ctx);
+    let header = lower_header(&rule, &mut ctx);
 
     // Partition alts into atom (non-LR) and lr (LR). `check_left_recursion_ends`
     // has rejected a rule with no non-LR alt, so the GIR `atom: MultiAltRule`
@@ -478,7 +478,7 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     let mut non_lr_indices: List<i32> = [];
     let mut lr_indices: List<i32> = [];
     for let mut i = 0; i < rule.alternatives.len(); i += 1 {
-        if alt_is_left_recursive(&rule.alternatives[i], &rule.name) {
+        if alt_is_left_recursive(&rule.alternatives[i], rule.name) {
             lr_indices.push(i);
         } else {
             non_lr_indices.push(i);
@@ -488,7 +488,7 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     assert !lr_indices.is_empty();
 
     let total_lr: i32 = lr_indices.len();
-    let mut atom = lower_lr_atom(rule, &non_lr_indices, ctx);
+    let mut atom = lower_lr_atom(&rule, &non_lr_indices, &mut ctx);
 
     // Lower each LR alt's suffix and compute its precedence /
     // metadata. `own_prec` follows ANTLR4's convention: first LR
@@ -499,10 +499,10 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     let mut lr_alts: List<LrAlt> = [];
     let mut lr_position: i32 = 0;
     for let lr_idx of &lr_indices {
-        let alt = rule.alternatives[*lr_idx];
+        let alt = rule.alternatives[lr_idx];
         let own_prec = total_lr - lr_position;
-        let conflict_min = compute_lr_conflict_min_prec(&alt, own_prec, &lr_indices, rule, ctx, total_lr);
-        lr_alts.push(lower_lr_alt(rule, *lr_idx, own_prec, conflict_min, ctx, &case_names, &alt_gc_starts));
+        let conflict_min = compute_lr_conflict_min_prec(&alt, own_prec, &lr_indices, &rule, &mut ctx, total_lr);
+        lr_alts.push(lower_lr_alt(&rule, lr_idx, own_prec, conflict_min, &mut ctx, &case_names, &alt_gc_starts));
         lr_position += 1;
     }
     // The jar's loop ranks every binary alternative ahead of every suffix one,
@@ -514,8 +514,8 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
         let mut ranked: List<LrAlt> = [];
         for let binary of [true, false] {
             for let a of &lr_alts {
-                if lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) == binary {
-                    ranked.push(*a);
+                if lr_alt_is_binary(&rule.alternatives[a.alt_index], rule.name) == binary {
+                    ranked.push(a);
                 }
             }
         }
@@ -538,14 +538,14 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
     // rule whose atom choice the simulator makes: the static loop would take a
     // suffix the full context gives the caller (`new Map<T>()` in a TypeScript
     // initializer: `()` is the `new`'s, not a call suffix).
-    let suffix_classes = lr_suffix_classes(rule, &lr_alts, ctx);
-    let atom_routes = ctx.simulator_makes_choice(rule, non_lr_indices, false);
+    let suffix_classes = lr_suffix_classes(&rule, &lr_alts, &mut ctx);
+    let atom_routes = ctx.simulator_makes_choice(&rule, non_lr_indices, false);
     // An ambiguity between a binary and a suffix goes where the prediction
     // mode sends every ambiguity: to the simulator, or under `longest` to the
     // tournament.
     let atn_class = atom_routes
-        || ctx.simulator_takes_contested() && binary_meets_suffix(rule, &lr_alts)
-        || lr_rule_is_atn_class(rule, &non_lr_indices, &lr_alts, &suffix_classes, &mut ctx.analysis);
+        || ctx.simulator_takes_contested() && binary_meets_suffix(&rule, &lr_alts)
+        || lr_rule_is_atn_class(&rule, &non_lr_indices, &lr_alts, &suffix_classes, &mut ctx.analysis);
     if atn_class {
         ctx.mark_needs_lr_atn(
             if atom_routes { "the atom choice" } else { "the left-recursion loop's choice of suffix" },
@@ -559,9 +559,9 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
 
     let mut cont_rests: List<LrContRest> = [];
     if !atn_class {
-        stamp_lr_atom_mid_operands(&mut atom, rule, &non_lr_indices, &lr_alts, ctx, &mut cont_rests);
+        stamp_lr_atom_mid_operands(&mut atom, &rule, &non_lr_indices, &lr_alts, &mut ctx, &mut cont_rests);
     }
-    stamp_lr_self_ref_min_prec(&mut lr_alts, rule, ctx, atn_class, &mut cont_rests);
+    stamp_lr_self_ref_min_prec(&mut lr_alts, &rule, &mut ctx, atn_class, &mut cont_rests);
     let loop_checked = !atn_class && ctx.settings.prediction.verifies();
     if loop_checked {
         ctx.mark_checks_with_simulator();
@@ -586,7 +586,7 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
 /// The class of each LR alt's suffix (`elements[1..]`), in `lr_alts` order.
 fn lr_suffix_classes(rule: &ParserRule, lr_alts: &List<LrAlt>, ctx: &mut LowerContext) -> List<AltClass> {
     let mut out: List<AltClass> = [];
-    for let a of lr_alts {
+    for let a of &lr_alts {
         let alt = rule.alternatives[a.alt_index];
         let suffix = Alternative { ..alt, elements: elements_from(&alt.elements, 1), actions: [] };
         out.push(alt_class(&suffix, &a.suffix_first, &mut ctx.analysis));
@@ -617,20 +617,20 @@ fn lr_rule_is_atn_class(
 
     // A suffix that is a proper prefix of another's scans wherever the longer
     // one does, so no static pick between them is right.
-    for let a of lr_alts {
-        for let b of lr_alts {
+    for let a of &lr_alts {
+        for let b of &lr_alts {
             if lr_suffix_is_proper_prefix(
-                rule,
+                &rule,
                 &rule.alternatives[a.alt_index],
                 &rule.alternatives[b.alt_index],
-                analysis,
+                &mut analysis,
             ) {
                 return true;
             }
         }
     }
 
-    let suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(lr_alts);
+    let suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(&lr_alts);
     if suffix_first_tokens.is_empty() {
         return false;
     }
@@ -639,20 +639,20 @@ fn lr_rule_is_atn_class(
     // the rest of its suffix (`e (',' e)* '>>' e`). No precedence floor says
     // it: one that leaves the suffix its `'>>'` also refuses a `'>>'` when
     // another is left over.
-    for let a of lr_alts {
-        if nested_operand_meets_operator_in_suffix(&a.suffix.ops, &rule.name, &suffix_first_tokens) {
+    for let a of &lr_alts {
+        if nested_operand_meets_operator_in_suffix(&a.suffix.ops, rule.name, &suffix_first_tokens) {
             return true;
         }
     }
     // An atom operand followed by a loop delimiter: the static dispatch would
     // commit the loop and starve the atom's own delimiter.
-    for let idx of non_lr_indices {
-        let alt = rule.alternatives[*idx];
+    for let idx of &non_lr_indices {
+        let alt = rule.alternatives[idx];
         for let mut i = 0; i + 1 < alt.elements.len(); i += 1 {
-            if !element_is_self_ref(&alt.elements[i], &rule.name) {
+            if !element_is_self_ref(&alt.elements[i], rule.name) {
                 continue;
             }
-            let tok = fixed_token_kind(&alt.elements[i + 1], analysis);
+            let tok = fixed_token_kind(&alt.elements[i + 1], &mut analysis);
             if let Some(t) = tok {
                 if suffix_first_tokens.contains(&t) {
                     return true;
@@ -668,23 +668,23 @@ fn lr_rule_is_atn_class(
 /// where the rest of the input still parses (`a < b > (c)`, but not
 /// `f < a > ()`), which no scan of either suffix alone sees.
 fn binary_meets_suffix(rule: &ParserRule, lr_alts: &List<LrAlt>) -> bool {
-    for let a of lr_alts {
-        if !lr_alt_is_binary(&rule.alternatives[a.alt_index], &rule.name) {
+    for let a of &lr_alts {
+        if !lr_alt_is_binary(&rule.alternatives[a.alt_index], rule.name) {
             continue;
         }
-        for let b of lr_alts {
-            if b.loop_edge < 0 || lr_alt_is_binary(&rule.alternatives[b.alt_index], &rule.name) {
+        for let b of &lr_alts {
+            if b.loop_edge < 0 || lr_alt_is_binary(&rule.alternatives[b.alt_index], rule.name) {
                 continue;
             }
             for let t of &a.suffix_first {
-                if !b.suffix_first.contains(t) {
+                if !b.suffix_first.contains(&t) {
                     continue;
                 }
                 let [sa, sb] = [
-                    &a.second_token(*t),
-                    &b.second_token(*t),
+                    a.second_token(t),
+                    b.second_token(t),
                 ];
-                if sa.is_empty() || sb.is_empty() || sets_overlap(sa, sb) {
+                if sa.is_empty() || sb.is_empty() || sets_overlap(&sa, &sb) {
                     return true;
                 }
             }
@@ -707,11 +707,11 @@ fn lr_suffix_is_proper_prefix(
     for let mut i = 1; i < short.elements.len(); i += 1 {
         let s = short.elements[i];
         let l = long.elements[i];
-        let same = if element_is_self_ref(&s, &rule.name) {
-            element_is_self_ref(&l, &rule.name);
+        let same = if element_is_self_ref(&s, rule.name) {
+            element_is_self_ref(&l, rule.name);
         } else {
-            let tok = fixed_token_kind(&s, analysis);
-            tok != null && tok == fixed_token_kind(&l, analysis);
+            let tok = fixed_token_kind(&s, &mut analysis);
+            tok != null && tok == fixed_token_kind(&l, &mut analysis);
         };
         if !same {
             return false;
@@ -723,9 +723,9 @@ fn lr_suffix_is_proper_prefix(
 /// The kind id of a fixed-token element, labeled or not, or `null` for
 /// anything else.
 fn fixed_token_kind(elem: &Element, analysis: &mut GrammarAnalysis) -> Option<i32> {
-    return match elem {
-        TokenRef(_) | Literal(_) => Option::Some(analysis.terminal_kind(elem)),
-        Label(lab) => fixed_token_kind(&lab.element, analysis),
+    return match &elem {
+        TokenRef(_) | Literal(_) => Option::Some(analysis.terminal_kind(&elem)),
+        Label(lab) => fixed_token_kind(&lab.element, &mut analysis),
         _ => null,
     };
 }
@@ -742,7 +742,7 @@ fn stamp_lr_self_ref_min_prec(
     rests: &mut List<LrContRest>,
 ) {
     let rule_name = rule.name;
-    let lr_suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(lr_alts);
+    let lr_suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(&lr_alts);
     for let mut i = 0; i < lr_alts.len(); i += 1 {
         let suffix_len = lr_alts[i].suffix.ops.len();
         let conflict_min = lr_alts[i].conflict_min;
@@ -755,7 +755,7 @@ fn stamp_lr_self_ref_min_prec(
             // suffix.ops[k] / scan_suffix.elements[k] correspond to
             // alt.elements[k+1]. A scalar `Label` is collapsed by
             // `lower_label_op`, so only a `ListLabel` wraps an operand.
-            if find_self_ref_rule_call(&lr_alts[i].suffix.ops[k], &rule_name) matches { null } {
+            if find_self_ref_rule_call(&lr_alts[i].suffix.ops[k], rule_name) matches { null } {
                 continue;
             }
             let mut prec = compute_self_ref_prec_from_ops(
@@ -780,7 +780,7 @@ fn stamp_lr_self_ref_min_prec(
                     &rule.alternatives[lr_alts[i].alt_index].elements,
                     k + 2,
                     &lr_suffix_first_tokens,
-                    ctx,
+                    &mut ctx,
                 ) {
                 prec = 0;
                 cont = LrCont::Rest(rests.len());
@@ -792,8 +792,8 @@ fn stamp_lr_self_ref_min_prec(
                 cont,
             );
             lr_alts[i].scan_suffix.elements[k] = rebind_scan_self_ref_lr_cont(
-                rebind_scan_self_ref_min_prec(lr_alts[i].scan_suffix.elements[k], &rule_name, prec),
-                &rule_name,
+                rebind_scan_self_ref_min_prec(lr_alts[i].scan_suffix.elements[k], rule_name, prec),
+                rule_name,
                 cont,
             );
         }
@@ -811,9 +811,9 @@ fn mid_operand_rest_contested(
     lr_suffix_first_tokens: &List<i32>,
     ctx: &mut LowerContext,
 ) -> bool {
-    return ctx.analysis.tail_is_nullable_deep(elements, from)
-        || ctx.analysis.elements_reach_open_end(elements, from)
-        || sets_overlap(&ctx.analysis.first_of_elements_from(elements, from), lr_suffix_first_tokens);
+    return ctx.analysis.tail_is_nullable_deep(&elements, from)
+        || ctx.analysis.elements_reach_open_end(&elements, from)
+        || sets_overlap(&ctx.analysis.first_of_elements_from(&elements, from), &lr_suffix_first_tokens);
 }
 
 /// Stamps an atom's mid operand the way `stamp_lr_self_ref_min_prec` stamps a
@@ -827,25 +827,25 @@ fn stamp_lr_atom_mid_operands(
     ctx: &mut LowerContext,
     rests: &mut List<LrContRest>,
 ) {
-    let lr_suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(lr_alts);
+    let lr_suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(&lr_alts);
     for let mut a = 0; a < atom.alts.len(); a += 1 {
         let elements = rule.alternatives[non_lr_indices[a]].elements;
         let ops_len = atom.alts[a].ops.len();
         let scan_len = atom.scan_alts[a].elements.len();
         assert scan_len == ops_len, "LR atom walk length mismatch";
         for let mut k = 0; k + 1 < ops_len; k += 1 {
-            if find_self_ref_rule_call(&atom.alts[a].ops[k], &rule.name) matches { null } {
+            if find_self_ref_rule_call(&atom.alts[a].ops[k], rule.name) matches { null } {
                 continue;
             }
-            if !mid_operand_rest_contested(&elements, k + 1, &lr_suffix_first_tokens, ctx) {
+            if !mid_operand_rest_contested(&elements, k + 1, &lr_suffix_first_tokens, &mut ctx) {
                 continue;
             }
             let cont = LrCont::Rest(rests.len());
             rests.push(LrContRest { body: LrRestBody::Atom(a), from: k + 1 });
             atom.alts[a].ops[k] = rebind_self_ref_lr_cont(rebind_self_ref_min_prec(atom.alts[a].ops[k], 0), cont);
             atom.scan_alts[a].elements[k] = rebind_scan_self_ref_lr_cont(
-                rebind_scan_self_ref_min_prec(atom.scan_alts[a].elements[k], &rule.name, 0),
-                &rule.name,
+                rebind_scan_self_ref_min_prec(atom.scan_alts[a].elements[k], rule.name, 0),
+                rule.name,
                 cont,
             );
         }
@@ -857,10 +857,10 @@ fn stamp_lr_atom_mid_operands(
 /// before `and`, and `-a` as one stops `a` before the arguments a `new` owes.
 fn forward_lr_cont_to_trailing_operands(atom: &mut MultiAltRule, lr_alts: &mut List<LrAlt>, rule_name: &String) {
     for let mut a = 0; a < atom.alts.len(); a += 1 {
-        forward_lr_cont_to_trailing_operand(&mut atom.alts[a].ops, &mut atom.scan_alts[a].elements, rule_name);
+        forward_lr_cont_to_trailing_operand(&mut atom.alts[a].ops, &mut atom.scan_alts[a].elements, &rule_name);
     }
     for let mut i = 0; i < lr_alts.len(); i += 1 {
-        forward_lr_cont_to_trailing_operand(&mut lr_alts[i].suffix.ops, &mut lr_alts[i].scan_suffix.elements, rule_name);
+        forward_lr_cont_to_trailing_operand(&mut lr_alts[i].suffix.ops, &mut lr_alts[i].scan_suffix.elements, &rule_name);
     }
 }
 
@@ -895,7 +895,7 @@ fn rebind_scan_self_ref_lr_cont<S: AsStrSlice>(se: ScanElement, rule_name: S, lr
         return se;
     }
     if let RuleCall(rc) = se {
-        if rule_name.eq_str(&rc.target_name) {
+        if rule_name.eq_str(rc.target_name) {
             return ScanElement::RuleCall(ScanRuleCallElement { ..rc, lr_cont });
         }
     }
@@ -910,7 +910,7 @@ fn rebind_scan_self_ref_lr_cont<S: AsStrSlice>(se: ScanElement, rule_name: S, lr
 /// precedence argument.
 fn rebind_scan_self_ref_min_prec<S: AsStrSlice>(se: ScanElement, rule_name: S, prec: i32) -> ScanElement {
     if let RuleCall(mut rc) = se {
-        if rule_name.eq_str(&rc.target_name) {
+        if rule_name.eq_str(rc.target_name) {
             rc.min_prec_arg = Option::Some(prec);
             return ScanElement::RuleCall(rc);
         }
@@ -931,8 +931,8 @@ internal fn lr_operand_prec<S: AsStrSlice>(lr: &LrAlt, k: i32, rule_name: S) -> 
 }
 
 fn find_self_ref_rule_call<S: AsStrSlice>(op: &Op, rule_name: S) -> Option<RuleCallOp> {
-    return match op {
-        RuleCall(rc) => if rule_name.eq_str(&rc.target_name) { Option::Some(*rc) } else { null },
+    return match &op {
+        RuleCall(rc) => if rule_name.eq_str(rc.target_name) { Option::Some(rc) } else { null },
         ListLabel(ll) => find_self_ref_rule_call(&ll.inner, rule_name),
         Token(_) | Literal(_) | Wildcard(_) | Excluded(_) | Repeat(_) | Group(_) => null,
     };
@@ -945,8 +945,8 @@ fn nested_operand_meets_operator_in_suffix<S: AsStrSlice>(ops: &List<Op>, rule_n
         if find_self_ref_rule_call(&ops[k], rule_name) matches { Some(_) } {
             continue;
         }
-        let follow_has = seq_first_has_lr(ops, k + 1, operators, false);
-        if nested_operand_meets_operator(&ops[k], rule_name, operators, follow_has) {
+        let follow_has = seq_first_has_lr(&ops, k + 1, &operators, false);
+        if nested_operand_meets_operator(&ops[k], rule_name, &operators, follow_has) {
             return true;
         }
     }
@@ -956,19 +956,19 @@ fn nested_operand_meets_operator_in_suffix<S: AsStrSlice>(ops: &List<Op>, rule_n
 /// Whether a self-reference inside `op` can be followed by a token in
 /// `operators`; `follow_has` says whether what follows `op` can start with one.
 fn nested_operand_meets_operator<S: AsStrSlice>(op: &Op, rule_name: S, operators: &List<i32>, follow_has: bool) -> bool {
-    return match *op {
-        RuleCall(rc) => follow_has && rule_name.eq_str(&rc.target_name),
-        ListLabel(ll) => nested_operand_meets_operator(&ll.inner, rule_name, operators, follow_has),
+    return match op {
+        RuleCall(rc) => follow_has && rule_name.eq_str(rc.target_name),
+        ListLabel(ll) => nested_operand_meets_operator(&ll.inner, rule_name, &operators, follow_has),
         Repeat(r) => {
             // A `*` / `+` body is also followed by its own next iteration.
-            let reiterates = r.kind matches { _::Star | _::Plus } && op_first_has_lr(&r.body, operators);
-            nested_operand_meets_operator(&r.body, rule_name, operators, reiterates || follow_has);
+            let reiterates = r.kind matches { _::Star | _::Plus } && op_first_has_lr(&r.body, &operators);
+            nested_operand_meets_operator(&r.body, rule_name, &operators, reiterates || follow_has);
         },
         Group(g) => {
             for let alt of &g.alts {
                 for let mut j = 0; j < alt.ops.len(); j += 1 {
-                    let inner_follow_has = seq_first_has_lr(&alt.ops, j + 1, operators, follow_has);
-                    if nested_operand_meets_operator(&alt.ops[j], rule_name, operators, inner_follow_has) {
+                    let inner_follow_has = seq_first_has_lr(&alt.ops, j + 1, &operators, follow_has);
+                    if nested_operand_meets_operator(&alt.ops[j], rule_name, &operators, inner_follow_has) {
                         return true;
                     }
                 }
@@ -997,26 +997,26 @@ fn rebind_self_ref_min_prec(op: Op, prec: i32) -> Op {
 /// the rule's LR-suffix-first operator tokens). Opaque ops (RuleCall /
 /// Wildcard / Excluded) return true conservatively.
 fn op_first_has_lr(op: &Op, lr_first: &List<i32>) -> bool {
-    return match *op {
+    return match op {
         Token(t) => lr_first.contains(&t.kind),
         Literal(l) => lr_first.contains(&l.kind),
         RuleCall(_) | Wildcard(_) | Excluded(_) => true,
-        Repeat(r) => op_first_has_lr(&r.body, lr_first),
+        Repeat(r) => op_first_has_lr(&r.body, &lr_first),
         Group(g) => {
             for let alt of &g.alts {
-                if seq_first_has_lr(&alt.ops, 0, lr_first, false) {
+                if seq_first_has_lr(&alt.ops, 0, &lr_first, false) {
                     return true;
                 }
             }
             false;
         },
-        ListLabel(ll) => op_first_has_lr(&ll.inner, lr_first),
+        ListLabel(ll) => op_first_has_lr(&ll.inner, &lr_first),
     };
 }
 
 /// True iff `op` can match the empty string.
 fn op_nullable(op: &Op) -> bool {
-    return match *op {
+    return match op {
         Token(_) | Literal(_) | RuleCall(_) | Wildcard(_) | Excluded(_) => false,
         Repeat(r) => match r.kind {
             RepeatKind::Star => true,
@@ -1036,8 +1036,8 @@ fn op_nullable(op: &Op) -> bool {
 }
 
 fn seq_all_nullable(ops: &List<Op>) -> bool {
-    for let op of ops {
-        if !op_nullable(op) {
+    for let op of &ops {
+        if !op_nullable(&op) {
             return false;
         }
     }
@@ -1051,11 +1051,11 @@ fn seq_first_has_lr(ops: &List<Op>, idx: i32, lr_first: &List<i32>, tail_has: bo
     if idx >= ops.len() {
         return tail_has;
     }
-    if op_first_has_lr(&ops[idx], lr_first) {
+    if op_first_has_lr(&ops[idx], &lr_first) {
         return true;
     }
     if op_nullable(&ops[idx]) {
-        return seq_first_has_lr(ops, idx + 1, lr_first, tail_has);
+        return seq_first_has_lr(&ops, idx + 1, &lr_first, tail_has);
     }
     return false;
 }
@@ -1065,7 +1065,7 @@ fn seq_first_has_lr(ops: &List<Op>, idx: i32, lr_first: &List<i32>, tail_has: bo
 /// precedence so a shared delimiter binds at the right precedence.
 fn collect_lr_suffix_first_tokens_from_lowered(lr_alts: &List<LrAlt>) -> List<i32> {
     let mut result: List<i32> = [];
-    for let lr of lr_alts {
+    for let lr of &lr_alts {
         dedup_append_arr(&mut result, &lr.suffix_first);
     }
     return result;
@@ -1101,20 +1101,20 @@ fn compute_self_ref_prec_from_ops(ops: &List<Op>, k: i32, conflict_min: i32, lr_
 /// the surface `rule.alternatives` list. emit relies on that
 /// correspondence to look up case names from `header.case_names`.
 fn lower_lr_atom(rule: &ParserRule, non_lr_indices: &List<i32>, ctx: &mut LowerContext) -> MultiAltRule {
-    let header = lower_header(rule, ctx);
+    let header = lower_header(&rule, &mut ctx);
     let case_names = case_names_for_rule(&rule.alternatives);
     let alt_gc_starts = compute_alt_gc_starts(&rule.alternatives);
     let mut alts: List<AltBody> = [];
     let mut scan_alts: List<ScanBody> = [];
     // An atom alt ends where the LR suffix loop begins, not at the rule's
     // tail, so no continuation scan here may ask the caller.
-    for let idx of non_lr_indices {
-        let body = lower_alt_body(&rule.alternatives[*idx], *idx, rule, ctx, &case_names, &alt_gc_starts, false);
-        let mut scan = lower_scan_body(&rule.alternatives[*idx], ctx, &rule.name, false);
+    for let idx of &non_lr_indices {
+        let body = lower_alt_body(&rule.alternatives[idx], idx, &rule, &mut ctx, &case_names, &alt_gc_starts, false);
+        let mut scan = lower_scan_body(&rule.alternatives[idx], &mut ctx, rule.name, false);
         if body.prefix_self_ref_min_prec > 0 {
             let last = scan.elements.len() - 1;
             let RuleCall(mut operand) = scan.elements[last] else {
-                panic(`lower_lr_atom: prefix alt ${*idx} of '${rule.name}' does not scan its operand last`);
+                panic(`lower_lr_atom: prefix alt ${idx} of '${rule.name}' does not scan its operand last`);
             };
             operand.min_prec_arg = Option::Some(body.prefix_self_ref_min_prec);
             scan.elements[last] = ScanElement::RuleCall(operand);
@@ -1123,10 +1123,10 @@ fn lower_lr_atom(rule: &ParserRule, non_lr_indices: &List<i32>, ctx: &mut LowerC
         scan_alts.push(scan);
     }
 
-    let simulator_chooses = ctx.simulator_makes_choice(rule, *non_lr_indices, false);
-    let decision = lower_rule_decision(rule, *non_lr_indices, false, ctx);
+    let simulator_chooses = ctx.simulator_makes_choice(&rule, non_lr_indices, false);
+    let decision = lower_rule_decision(&rule, non_lr_indices, false, &mut ctx);
     let owner = DiagnosticOwner { rule: rule.name, site: DiagnosticSite::LrAtomDispatch };
-    warn_decision_tournaments(&owner, rule, &decision, simulator_chooses, ctx);
+    warn_decision_tournaments(&owner, &rule, &decision, simulator_chooses, &mut ctx);
     return MultiAltRule { header, alts, scan_alts, decision };
 }
 
@@ -1138,12 +1138,12 @@ fn lower_rule_decision(
     multi_alt: bool,
     ctx: &mut LowerContext,
 ) -> RuleDecision {
-    let og = ctx.rule_overlap(rule, alt_indices, multi_alt);
+    let og = ctx.rule_overlap(&rule, alt_indices, multi_alt);
     let alts = rule.alternatives;
     let classes = alt_classes(
         &og.non_lr_indices,
         &alts,
-        rule_is_left_recursive(rule),
+        rule_is_left_recursive(&rule),
         &og.first_sets,
         &mut ctx.analysis,
     );
@@ -1155,7 +1155,7 @@ fn lower_rule_decision(
         }
         let tree = build_group_prediction_tree(
             &alts,
-            group,
+            &group,
             &og.first_sets,
             &og.non_lr_indices,
             &mut ctx.analysis,
@@ -1166,8 +1166,8 @@ fn lower_rule_decision(
     let mut position_first_sets: List<List<List<i32>>> = [];
     let mut own_classes: List<AltClass> = [];
     for let i of &og.non_lr_indices {
-        position_first_sets.push(ctx.analysis.alt_position_first_sets(&alts[*i], MAX_LOOKAHEAD_DEPTH));
-        own_classes.push(alt_class_of(&alts[*i], &mut ctx.analysis));
+        position_first_sets.push(ctx.analysis.alt_position_first_sets(&alts[i], MAX_LOOKAHEAD_DEPTH));
+        own_classes.push(alt_class_of(&alts[i], &mut ctx.analysis));
     }
     let mut follow_admitted_nullable: Option<i32> = null;
     if !og.end_follow.is_empty() {
@@ -1199,28 +1199,28 @@ fn lower_prediction(
     skip: i32,
     analysis: &mut GrammarAnalysis,
 ) -> RulePrediction {
-    return match node {
-        Leaf(idx) => RulePrediction::Leaf(*idx),
+    return match &node {
+        Leaf(idx) => RulePrediction::Leaf(idx),
         Consume(c) => {
-            let reads_past = consume_reads_past(c, alts, skip);
+            let reads_past = consume_reads_past(&c, &alts, skip);
             let next_skip = if reads_past { skip + 1 } else { skip };
             RulePrediction::Consume(RuleConsumeNode { reads_past, child: lower_prediction(
                 &c.child,
-                alts,
+                &alts,
                 next_skip,
-                analysis,
+                &mut analysis,
             ) });
         },
         Dispatch(d) => {
             let mut branches: List<RuleBranchNode> = [];
             for let b of &d.branches {
-                branches.push({ tokens: b.tokens, child: lower_prediction(&b.child, alts, skip, analysis) });
+                branches.push({ tokens: b.tokens, child: lower_prediction(&b.child, &alts, skip, &mut analysis) });
             }
             RulePrediction::Dispatch(
                 RuleDispatchNode {
                     depth: d.depth,
                     branches,
-                    fallback: dispatch_fallback_indices(d, alts, analysis, skip),
+                    fallback: dispatch_fallback_indices(&d, &alts, &mut analysis, skip),
                 },
             );
         },
@@ -1228,13 +1228,13 @@ fn lower_prediction(
             assert skip == 0, "a Consume leading to an Ambiguous node is stripped when the tree is built";
             // Non-scannability's only source is a `RuleRef` to a name that is
             // not a parser rule, which `ir.wado` rejects first.
-            assert a.alts.len() >= 2 && alts_scannable(&a.alts, alts, analysis), "a tournament's candidates scan in full";
+            assert a.alts.len() >= 2 && alts_scannable(&a.alts, &alts, &mut analysis), "a tournament's candidates scan in full";
             let mut tournament = a.alts.sorted();
-            sort_group_by_element_count(&mut tournament, alts);
+            sort_group_by_element_count(&mut tournament, &alts);
             RulePrediction::Ambiguous(RuleAmbiguousNode {
                 alts: a.alts,
                 tournament,
-                interchangeable: alts_interchangeable(&a.alts, alts),
+                interchangeable: alts_interchangeable(&a.alts, &alts),
             });
         },
     };
@@ -1249,7 +1249,7 @@ fn consume_reads_past(c: &ConsumeNode, alts: &List<Alternative>, skip: i32) -> b
         return false;
     }
     for let a of &node_alts {
-        if skip >= alts[*a].elements.len() || !elements_match(&c.element, &alts[*a].elements[skip]) {
+        if skip >= alts[a].elements.len() || !elements_match(&c.element, &alts[a].elements[skip]) {
             return false;
         }
     }
@@ -1270,11 +1270,11 @@ fn dispatch_fallback_indices(
         prediction_collect_all_indices(&branch.child, &mut indices);
     }
     let mut sorted_indices = indices.sorted();
-    sort_group_by_element_count(&mut sorted_indices, alts);
-    if sorted_indices.len() < 2 || !alts_scannable(&sorted_indices, alts, analysis) {
+    sort_group_by_element_count(&mut sorted_indices, &alts);
+    if sorted_indices.len() < 2 || !alts_scannable(&sorted_indices, &alts, &mut analysis) {
         return [];
     }
-    if dispatch_claims_every_first_token(d, &sorted_indices, alts, analysis, skip) {
+    if dispatch_claims_every_first_token(&d, &sorted_indices, &alts, &mut analysis, skip) {
         return [];
     }
     return sorted_indices;
@@ -1303,13 +1303,13 @@ fn dispatch_claims_every_first_token(
     for let branch of &d.branches {
         dedup_append_arr(&mut claimed, &branch.tokens);
     }
-    for let idx of indices {
-        if analysis.tail_is_nullable_deep(&alts[*idx].elements, skip)
-            || analysis.elements_reach_open_end(&alts[*idx].elements, skip) {
+    for let idx of &indices {
+        if analysis.tail_is_nullable_deep(&alts[idx].elements, skip)
+            || analysis.elements_reach_open_end(&alts[idx].elements, skip) {
             return false;
         }
-        for let tk of &analysis.first_of_elements_from(&alts[*idx].elements, skip) {
-            if !claimed.contains(tk) {
+        for let tk of &analysis.first_of_elements_from(&alts[idx].elements, skip) {
+            if !claimed.contains(&tk) {
                 return false;
             }
         }
@@ -1327,8 +1327,8 @@ fn alts_interchangeable(amb_alts: &List<i32>, alts: &List<Alternative>) -> bool 
         return false;
     }
     let first = alts[amb_alts[0]].elements;
-    for let idx of amb_alts {
-        let els = alts[*idx].elements;
+    for let idx of &amb_alts {
+        let els = alts[idx].elements;
         if els.len() != first.len() {
             return false;
         }
@@ -1375,18 +1375,18 @@ fn lower_lr_alt(
     // only self-ref is the leading one. This drives emit's
     // "trailing self-ref drops back into the LR loop with the right
     // precedence" handling.
-    let last_self_ref_idx = find_last_self_ref_idx(&alt, &rule.name);
+    let last_self_ref_idx = find_last_self_ref_idx(&alt, rule.name);
 
     // Suffix first-set drives the LR loop's per-iteration dispatch.
     let suffix_first = ctx.analysis.first_of_elements_from(&alt.elements, 1);
     let mut second_tokens: List<List<i32>> = [];
     for let tk of &suffix_first {
-        second_tokens.push(lr_second_token(*tk, &alt.elements, &mut ctx.analysis));
+        second_tokens.push(lr_second_token(tk, &alt.elements, &mut ctx.analysis));
     }
 
     // Lower the suffix (elements[1..]) as an AltBody / ScanBody.
-    let suffix = lower_lr_alt_suffix(rule, alt_index, &case_name, &struct_name, ctx, alt_gc_starts);
-    let scan_suffix = lower_lr_alt_scan_suffix(rule, alt_index, ctx);
+    let suffix = lower_lr_alt_suffix(&rule, alt_index, case_name, struct_name, &mut ctx, &alt_gc_starts);
+    let scan_suffix = lower_lr_alt_scan_suffix(&rule, alt_index, &mut ctx);
 
     return LrAlt {
         alt_index: alt_index,
@@ -1400,7 +1400,7 @@ fn lower_lr_alt(
         suffix_first: suffix_first,
         second_tokens,
         right_associative: is_right_associative_alt(&alt),
-        prefix_self_ref: lr_prefix_field_decl(&alt.elements[0], &rule.name),
+        prefix_self_ref: lr_prefix_field_decl(&alt.elements[0], rule.name),
     };
 }
 
@@ -1419,15 +1419,15 @@ fn lr_second_token(shared_token: i32, elements: &List<Element>, analysis: &mut G
         // follows stands at offset 1 — but only when the optional is exactly
         // that token wide; a wider or repeatable one carries offset 1 itself.
         if is_nullable(&elem) {
-            if !optional_body_is_single_token(&elem, analysis) || i + 1 >= elements.len() {
+            if !optional_body_is_single_token(&elem, &mut analysis) || i + 1 >= elements.len() {
                 return [];
             }
-            return analysis.first_of_elements_from(elements, i + 1);
+            return analysis.first_of_elements_from(&elements, i + 1);
         }
         if let Group(g) = &elem {
-            return group_second_token(&g.alternatives, shared_token, elements, i, analysis);
+            return group_second_token(&g.alternatives, shared_token, &elements, i, &mut analysis);
         }
-        return suffix_second_token(elements, i, analysis);
+        return suffix_second_token(&elements, i, &mut analysis);
     }
     return [];
 }
@@ -1436,7 +1436,7 @@ fn lr_second_token(shared_token: i32, elements: &List<Element>, analysis: &mut G
 /// over a single token. A `*` can come round again, so it never does.
 fn optional_body_is_single_token(elem: &Element, analysis: &mut GrammarAnalysis) -> bool {
     let mut visiting: List<String> = [];
-    return match elem {
+    return match &elem {
         Repeat(rep) => rep.kind matches { _::Optional } && analysis.element_is_single_token(&rep.element, &mut visiting),
         _ => false,
     };
@@ -1452,7 +1452,7 @@ fn group_second_token(
     analysis: &mut GrammarAnalysis,
 ) -> List<i32> {
     let mut out: List<i32> = [];
-    for let alt of alts {
+    for let alt of &alts {
         if alt.elements.is_empty() {
             continue;
         }
@@ -1460,14 +1460,14 @@ fn group_second_token(
         if !analysis.first_of_element(&alt.elements[0], &mut visiting).contains(&shared_token) {
             continue;
         }
-        let inner = suffix_second_token(&alt.elements, 0, analysis);
+        let inner = suffix_second_token(&alt.elements, 0, &mut analysis);
         if !inner.is_empty() {
             dedup_append_arr(&mut out, &inner);
             continue;
         }
         let mut single: List<String> = [];
         if alt.elements.len() == 1 && analysis.element_is_single_token(&alt.elements[0], &mut single) {
-            let after = analysis.first_of_elements_from(elements, group_index + 1);
+            let after = analysis.first_of_elements_from(&elements, group_index + 1);
             // Nothing follows the group, or what does cannot be enumerated —
             // appending nothing would drop this alternative from the union.
             if after.is_empty() {
@@ -1485,11 +1485,11 @@ fn group_second_token(
 /// reaches that depth. They halt at different shapes, so both are tried.
 fn suffix_second_token(elements: &List<Element>, start: i32, analysis: &mut GrammarAnalysis) -> List<i32> {
     let mut visiting: List<String> = [];
-    let [deep, _] = analysis.deep_position_first_sets_from(elements, start, 2, &mut visiting);
+    let [deep, _] = analysis.deep_position_first_sets_from(&elements, start, 2, &mut visiting);
     if deep.len() >= 2 {
         return deep[1];
     }
-    let shallow = analysis.position_first_sets_from(elements, start, 2);
+    let shallow = analysis.position_first_sets_from(&elements, start, 2);
     if shallow.len() >= 2 {
         return shallow[1];
     }
@@ -1518,12 +1518,12 @@ fn lower_lr_alt_suffix<S: AsStrSlice, S1: AsStrSlice>(
     // together. Without this seed, a `e op e` suffix would produce two
     // ops both named `e` and the resulting CST struct would carry
     // duplicate fields.
-    let prefix_field = lr_prefix_field_decl(&alt.elements[0], &rule.name);
+    let prefix_field = lr_prefix_field_decl(&alt.elements[0], rule.name);
     let mut name_counts: List<[String, i32]> = [
         [prefix_field.name, 1],
     ];
     // Index 0 is the stripped leading self-ref.
-    let ops = lower_alt_ops(&alt.elements, 1, &mut name_counts, &rule.name, ctx, &mut group_counter, false);
+    let ops = lower_alt_ops(&alt.elements, 1, &mut name_counts, rule.name, &mut ctx, &mut group_counter, false);
 
     let fields = enumerate_alt_field_decls(&ops);
     let label_scope = ctx.alt_label_scope(&alt.elements, &ops, &alt.actions, 1);
@@ -1552,13 +1552,13 @@ fn lower_lr_alt_scan_suffix(rule: &ParserRule, alt_index: i32, ctx: &mut LowerCo
         elements.push(lower_alt_scan_element(
             &alt.elements,
             i,
-            ctx,
+            &mut ctx,
             false,
         ));
     }
     return ScanBody {
         elements,
-        gates: scan_gates_for(&alt, ctx, 1),
+        gates: scan_gates_for(&alt, &mut ctx, 1),
         gate_cond: String::new(),
     };
 }
@@ -1589,7 +1589,7 @@ fn is_right_associative_alt(alt: &Alternative) -> bool {
             continue;
         }
         if let Ident(v) = &opt.value {
-            if *v == "right" {
+            if v == "right" {
                 return true;
             }
         }
@@ -1610,7 +1610,7 @@ fn compute_lr_conflict_min_prec(
     ctx: &mut LowerContext,
     total_lr: i32,
 ) -> i32 {
-    let mut min_prec = lr_trailing_prec(own_prec, is_right_associative_alt(alt));
+    let mut min_prec = lr_trailing_prec(own_prec, is_right_associative_alt(&alt));
 
     let mut fixed_tokens: List<i32> = [];
     for let mut ei = 2; ei < alt.elements.len(); ei += 1 {
@@ -1623,8 +1623,8 @@ fn compute_lr_conflict_min_prec(
     }
 
     let mut lr_pos: i32 = 0;
-    for let lr_idx of lr_indices {
-        let other = rule.alternatives[*lr_idx];
+    for let lr_idx of &lr_indices {
+        let other = rule.alternatives[lr_idx];
         if !lr_alt_has_suffix(&other) {
             lr_pos += 1;
             continue;
@@ -1636,7 +1636,7 @@ fn compute_lr_conflict_min_prec(
         }
         let suffix_first = ctx.analysis.first_of_elements_from(&other.elements, 1);
         for let ft of &fixed_tokens {
-            if suffix_first.contains(ft) {
+            if suffix_first.contains(&ft) {
                 min_prec = i32::max(min_prec, other_prec + 1);
             }
         }
@@ -1701,8 +1701,8 @@ fn warn_decision_tournaments(
 ) {
     let mut ranked: List<i32> = [];
     for let tree of &decision.trees {
-        if let Some(node) = tree {
-            collect_tournament_alts(node, rule, simulator_chooses, ctx, &mut ranked);
+        if let Some(node) = &tree {
+            collect_tournament_alts(&node, &rule, simulator_chooses, &ctx, &mut ranked);
         }
     }
     if ranked.is_empty() {
@@ -1710,7 +1710,7 @@ fn warn_decision_tournaments(
     }
     ranked.sort();
     let classes = decision.slots_of(&ranked).into_iter().map(|s| decision.classes[s]).collect();
-    report_overlap_tournament(owner, &rule.alternatives, &ranked, &classes, ctx);
+    report_overlap_tournament(&owner, &rule.alternatives, &ranked, &classes, &mut ctx);
 }
 
 /// Push onto `out` every alternative a scan tournament below `node` ranks.
@@ -1721,21 +1721,21 @@ fn collect_tournament_alts(
     ctx: &LowerContext,
     out: &mut List<i32>,
 ) {
-    match node {
+    match &node {
         Leaf(_) => {
         },
-        Consume(c) => collect_tournament_alts(&c.child, rule, simulator_chooses, ctx, out),
+        Consume(c) => collect_tournament_alts(&c.child, &rule, simulator_chooses, &ctx, &mut out),
         Dispatch(d) => {
             for let b of &d.branches {
-                collect_tournament_alts(&b.child, rule, simulator_chooses, ctx, out);
+                collect_tournament_alts(&b.child, &rule, simulator_chooses, &ctx, &mut out);
             }
-            dedup_append_arr(out, &d.fallback);
+            dedup_append_arr(&mut out, &d.fallback);
         },
         Ambiguous(a) => {
             let predicate_chain = a.interchangeable
                 && a.alts.into_iter().any(&|i| ctx.alt_meets_gate(&rule.alternatives[i]));
             if !simulator_chooses && !predicate_chain {
-                dedup_append_arr(out, &a.tournament);
+                dedup_append_arr(&mut out, &a.tournament);
             }
         },
     }
@@ -1761,13 +1761,13 @@ fn warn_overlap_tournament(
 
     // Overlap is `compute_overlap_groups_of`'s answer, as at every emitted
     // decision: a branch of more than one alternative is exactly an overlap.
-    let disjoint = !compute_overlap_groups_of(classes).into_iter().any(&|g: List<i32>| g.len() > 1);
+    let disjoint = !compute_overlap_groups_of(&classes).into_iter().any(&|g: List<i32>| g.len() > 1);
     // An open-ended alt reads as disjoint by its static set, but no token
     // test selects it.
-    if disjoint && !any_open_ended(classes) {
+    if disjoint && !any_open_ended(&classes) {
         return;
     }
-    report_overlap_tournament(owner, alts, indices, classes, ctx);
+    report_overlap_tournament(&owner, &alts, &indices, &classes, &mut ctx);
 }
 
 /// The advisory diagnostic for a scan tournament among `indices`: ANTLR4's
@@ -1779,12 +1779,12 @@ fn report_overlap_tournament(
     classes: &List<AltClass>,
     ctx: &mut LowerContext,
 ) {
-    for let idx of indices {
+    for let idx of &indices {
         let mut visiting: List<String> = [];
-        assert ctx.analysis.is_alt_scannable(&alts[*idx].elements, &mut visiting), "a scan tournament needs every alt scannable";
+        assert ctx.analysis.is_alt_scannable(&alts[idx].elements, &mut visiting), "a scan tournament needs every alt scannable";
     }
 
-    let shared = shared_overlap_tokens(classes);
+    let shared = shared_overlap_tokens(&classes);
     // Reporting the shared set for an open-ended alt would read as `{}`.
     let cause = if shared.is_empty() {
         "an open-ended alternative (`.` / `~X`) overlaps every lookahead";
@@ -1792,9 +1792,9 @@ fn report_overlap_tournament(
         `share lookahead {${ctx.analysis.token_names_of(&shared).join(", ")}}`;
     };
     ctx.diagnostics.warn(
-        owner,
+        &owner,
         DiagnosticKind::OverlapTournament,
-        `alts ${join_kind_list(indices)} ${cause}; resolved by longest-match scan tournament, not a token-led branch`,
+        `alts ${join_kind_list(&indices)} ${cause}; resolved by longest-match scan tournament, not a token-led branch`,
     );
 }
 
@@ -1803,24 +1803,24 @@ fn report_overlap_tournament(
 /// appearance so the message is stable across runs.
 fn shared_overlap_tokens(classes: &List<AltClass>) -> List<i32> {
     let mut first_sets: List<List<i32>> = [];
-    for let c of classes {
-        first_sets.push(alt_class_first_set(c));
+    for let c of &classes {
+        first_sets.push(alt_class_first_set(&c));
     }
     let mut shared: List<i32> = [];
     for let mut i = 0; i < first_sets.len(); i += 1 {
         for let tok of &first_sets[i] {
-            if shared.contains(tok) {
+            if shared.contains(&tok) {
                 continue;
             }
             let mut seen_elsewhere = false;
             for let mut j = 0; j < first_sets.len(); j += 1 {
-                if j != i && first_sets[j].contains(tok) {
+                if j != i && first_sets[j].contains(&tok) {
                     seen_elsewhere = true;
                     break;
                 }
             }
             if seen_elsewhere {
-                shared.push(*tok);
+                shared.push(tok);
             }
         }
     }
@@ -1847,7 +1847,7 @@ fn join_kind_list(indices: &List<i32>) -> String {
 /// the same field as before the GIR migration.
 fn lr_prefix_field_decl<S: AsStrSlice>(elem: &Element, rule_name: S) -> FieldDecl {
     let type_str = rule_type_name(rule_name);
-    return match *elem {
+    return match elem {
         RuleRef(r) => FieldDecl {
             name: r.field_name,
             type_str: type_str,
@@ -1885,13 +1885,13 @@ fn lower_scan_body<S: AsStrSlice>(
         elements.push(lower_alt_scan_element(
             &alt.elements,
             i,
-            ctx,
+            &mut ctx,
             reaches_rule_tail,
             true,
             &enclosing_rule,
         ));
     }
-    return alt_scan_body(alt, elements, ctx);
+    return alt_scan_body(&alt, elements, &mut ctx);
 }
 
 /// What a scan of `alt` runs between elements — see `scan_gate.wado`: the
@@ -1912,19 +1912,19 @@ fn scan_gates_for(alt: &Alternative, ctx: &mut LowerContext, from: i32 = 0) -> L
     if !ctx.settings.emit_scan_gate() {
         return [];
     }
-    let checks = ctx.alt_scan_checks(alt, from);
-    let escapes = ctx.alt_scan_escapes(alt, from);
+    let checks = ctx.alt_scan_checks(&alt, from);
+    let escapes = ctx.alt_scan_escapes(&alt, from);
     let mut gates: List<ScanGate> = [];
     for let at of from..=alt.elements.len() {
         let mut push = |step: ScanGateStep| gates.push(ScanGate { step, before_index: at - from });
         for let [i, cond] of &escapes.after_elements {
-            if *i == at {
-                push(ScanGateStep::Escape(*cond));
+            if i == at {
+                push(ScanGateStep::Escape(cond));
             }
         }
         for let [i, cond] of &checks {
-            if *i == at {
-                push(ScanGateStep::Check(*cond));
+            if i == at {
+                push(ScanGateStep::Check(cond));
             }
         }
         for let a of &alt.actions {
@@ -1932,7 +1932,7 @@ fn scan_gates_for(alt: &Alternative, ctx: &mut LowerContext, from: i32 = 0) -> L
                 continue;
             }
             let body = ctx.settings.gate_body(a.source.action_id);
-            if let Some(hit) = gate_assignment(&body) && ctx.settings.scan_gate_fields.contains(&hit.0) {
+            if let Some(hit) = gate_assignment(body) && ctx.settings.scan_gate_fields.contains(&hit.0) {
                 push(ScanGateStep::Assign(hit));
             }
         }
@@ -1952,8 +1952,8 @@ fn lower_scan_element(
     follow_is_exact: bool = false,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
-    return match *elem {
-        TokenRef(_) | Literal(_) => ScanElement::Token(ScanTokenElement { kind: ctx.analysis.terminal_kind(elem) }),
+    return match elem {
+        TokenRef(_) | Literal(_) => ScanElement::Token(ScanTokenElement { kind: ctx.analysis.terminal_kind(&elem) }),
         RuleRef(r) => ScanElement::RuleCall(ScanRuleCallElement {
             target_name: r.name,
             follow_arg: follow_arg,
@@ -1966,30 +1966,30 @@ fn lower_scan_element(
         }),
         Label(lab) => lower_scan_element(
             &lab.element,
-            ctx,
-            outer_follow,
+            &mut ctx,
+            &outer_follow,
             follow_arg,
             gate_caller_follow,
             follow_is_exact,
-            outer_suffix,
+            &outer_suffix,
         ),
         Repeat(rep) => lower_scan_repeat(
             &rep,
-            ctx,
-            outer_follow,
+            &mut ctx,
+            &outer_follow,
             follow_arg,
             gate_caller_follow,
             follow_is_exact,
-            outer_suffix,
+            &outer_suffix,
         ),
         Group(g) => lower_scan_group(
             &g,
-            ctx,
-            outer_follow,
+            &mut ctx,
+            &outer_follow,
             follow_arg,
             follow_is_exact,
             gate_caller_follow,
-            outer_suffix,
+            &outer_suffix,
         ),
     };
 }
@@ -2018,14 +2018,14 @@ fn lower_scan_group(
             // answers it.
             let walk = lower_scan_element(
                 &alts[0].elements[0],
-                ctx,
-                outer_follow,
+                &mut ctx,
+                &outer_follow,
                 follow_arg,
                 enclosing_at_tail,
                 follow_is_exact,
-                outer_suffix,
+                &outer_suffix,
             );
-            let body = alt_scan_body(&alts[0], [walk], ctx);
+            let body = alt_scan_body(&alts[0], [walk], &mut ctx);
             if body.gates.is_empty() && body.gate_cond.is_empty() {
                 return body.elements[0];
             }
@@ -2042,15 +2042,15 @@ fn lower_scan_group(
                 elements.push(lower_alt_scan_element(
                     &alt.elements,
                     i,
-                    ctx,
+                    &mut ctx,
                     false,
                     enclosing_at_tail,
                     &NO_ENCLOSING_RULE,
-                    outer_suffix,
+                    &outer_suffix,
                 ));
             }
             return ScanElement::Group(ScanGroupElement {
-                alts: [alt_scan_body(&alt, elements, ctx)],
+                alts: [alt_scan_body(&alt, elements, &mut ctx)],
                 lenient: false,
                 alt_classes: [alt_class_of(&alt, &mut ctx.analysis)],
             });
@@ -2060,8 +2060,8 @@ fn lower_scan_group(
             let mut classes: List<AltClass> = [];
             for let alt of &alts {
                 let elem = alt.elements[0];
-                let token = lower_scan_element(&elem, ctx, outer_follow, FollowArg::NoFollow, false);
-                bodies.push(alt_scan_body(alt, [token], ctx));
+                let token = lower_scan_element(&elem, &mut ctx, &outer_follow, FollowArg::NoFollow, false);
+                bodies.push(alt_scan_body(&alt, [token], &mut ctx));
                 classes.push(AltClass::Selects([ctx.analysis.terminal_kind(&elem)]));
             }
             return ScanElement::Group(ScanGroupElement {
@@ -2071,19 +2071,19 @@ fn lower_scan_group(
             });
         },
         _::SimpleCst => {
-            let se = lower_simple_cst_scan_group(&alts, ctx, outer_follow, follow_is_exact, outer_suffix);
-            return with_scan_group_atn_site(se, g, outer_follow, follow_is_exact, ctx);
+            let se = lower_simple_cst_scan_group(&alts, &mut ctx, &outer_follow, follow_is_exact, &outer_suffix);
+            return with_scan_group_atn_site(se, &g, &outer_follow, follow_is_exact, &mut ctx);
         },
         _::General => {
             let se = lower_general_scan_group(
                 &alts,
-                ctx,
-                outer_follow,
+                &mut ctx,
+                &outer_follow,
                 follow_is_exact,
                 enclosing_at_tail,
-                outer_suffix,
+                &outer_suffix,
             );
-            return with_scan_group_atn_site(se, g, outer_follow, follow_is_exact, ctx);
+            return with_scan_group_atn_site(se, &g, &outer_follow, follow_is_exact, &mut ctx);
         },
     }
 }
@@ -2098,8 +2098,8 @@ fn with_scan_group_atn_site(
     let Group(mut sg) = se else {
         return se;
     };
-    let admits = group_empty_alt_admits(&g.alternatives, outer_follow, follow_is_exact, ctx);
-    sg.atn_site = group_atn_site(g, &sg.alt_classes, &admits, ctx);
+    let admits = group_empty_alt_admits(&g.alternatives, &outer_follow, follow_is_exact, &mut ctx);
+    sg.atn_site = group_atn_site(&g, &sg.alt_classes, &admits, &mut ctx);
     return ScanElement::Group(sg);
 }
 
@@ -2113,11 +2113,11 @@ fn group_atn_site(
     admits: &Option<EmptyAltAdmits>,
     ctx: &mut LowerContext,
 ) -> i32 {
-    if shares_empty_alt(classes, admits) {
+    if shares_empty_alt(&classes, &admits) {
         ctx.mark_asks_simulator("a group's choice between its empty alternative and another");
         return g.atn_decision;
     }
-    if ctx.simulator_takes_contested() && decision_partition(classes).into_iter().any(&|b| b.alts.len() > 1) {
+    if ctx.simulator_takes_contested() && decision_partition(&classes).into_iter().any(&|b| b.alts.len() > 1) {
         ctx.mark_asks_simulator("a group's choice among alternatives sharing a first token");
         return g.atn_decision;
     }
@@ -2133,22 +2133,22 @@ fn lower_general_scan_group(
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
     let mut bodies: List<ScanBody> = [];
-    for let alt of alts {
+    for let alt of &alts {
         let mut elements: List<ScanElement> = [];
         for let mut i = 0; i < alt.elements.len(); i += 1 {
             elements.push(lower_alt_scan_element(
                 &alt.elements,
                 i,
-                ctx,
+                &mut ctx,
                 false,
                 enclosing_at_tail,
                 &NO_ENCLOSING_RULE,
-                outer_suffix,
+                &outer_suffix,
             ));
         }
-        bodies.push(alt_scan_body(alt, elements, ctx));
+        bodies.push(alt_scan_body(&alt, elements, &mut ctx));
     }
-    return scan_group_element(bodies, alts, outer_follow, follow_is_exact, ctx);
+    return scan_group_element(bodies, &alts, &outer_follow, follow_is_exact, &mut ctx);
 }
 
 /// The scan body of `alt`, walking `elements` and clearing the alternative's
@@ -2157,8 +2157,8 @@ fn lower_general_scan_group(
 fn alt_scan_body(alt: &Alternative, elements: List<ScanElement>, ctx: &mut LowerContext) -> ScanBody {
     return ScanBody {
         elements,
-        gates: scan_gates_for(alt, ctx),
-        gate_cond: ctx.alt_scan_gate_conditions(alt),
+        gates: scan_gates_for(&alt, &mut ctx),
+        gate_cond: ctx.alt_scan_gate_conditions(&alt),
     };
 }
 
@@ -2171,11 +2171,11 @@ fn scan_group_element(
     follow_is_exact: bool,
     ctx: &mut LowerContext,
 ) -> ScanElement {
-    let empty_alt_admits = group_empty_alt_admits(alts, outer_follow, follow_is_exact, ctx);
+    let empty_alt_admits = group_empty_alt_admits(&alts, &outer_follow, follow_is_exact, &mut ctx);
     return ScanElement::Group(ScanGroupElement {
         alts: bodies,
-        lenient: scan_group_lenient(alts, ctx),
-        alt_classes: group_alt_classes(alts, &empty_alt_admits, &mut ctx.analysis),
+        lenient: scan_group_lenient(&alts, &mut ctx),
+        alt_classes: group_alt_classes(&alts, &empty_alt_admits, &mut ctx.analysis),
     });
 }
 
@@ -2190,10 +2190,10 @@ fn strict_repeat_body(body: ScanElement, elem: &Element, ctx: &mut LowerContext)
     let Group(ge) = body else {
         return body;
     };
-    let Group(g) = peel_labels(elem) else {
+    let Group(g) = peel_labels(&elem) else {
         unreachable();
     };
-    if scan_group_is_nullable(&g.alternatives, ctx) || alts_hold_non_greedy(&g.alternatives) {
+    if scan_group_is_nullable(&g.alternatives, &mut ctx) || alts_hold_non_greedy(&g.alternatives) {
         return body;
     }
     return ScanElement::Group(ScanGroupElement { ..ge, lenient: false });
@@ -2204,7 +2204,7 @@ fn alts_hold_non_greedy(alts: &List<Alternative>) -> bool {
 }
 
 fn element_holds_non_greedy(e: &Element) -> bool {
-    return match e {
+    return match &e {
         Repeat(r) => r.non_greedy || element_holds_non_greedy(&r.element),
         Label(l) => element_holds_non_greedy(&l.element),
         Group(g) => alts_hold_non_greedy(&g.alternatives),
@@ -2227,9 +2227,9 @@ fn group_op_scan_group(
     // the optional's entry guard, which cannot rewind and call it a match.
     let lenient = false;
     return ScanGroupElement {
-        alts: *bodies,
+        alts: bodies,
         lenient,
-        alt_classes: group_alt_classes(alts, empty_alt_admits, &mut ctx.analysis),
+        alt_classes: group_alt_classes(&alts, &empty_alt_admits, &mut ctx.analysis),
     };
 }
 
@@ -2245,9 +2245,9 @@ fn group_op(
     follow_is_exact: bool,
     ctx: &mut LowerContext,
 ) -> Op {
-    let empty_alt_admits = group_empty_alt_admits(alts, outer_follow, follow_is_exact, ctx);
-    let scan_group = group_op_scan_group(scan_bodies, alts, &empty_alt_admits, ctx);
-    let _ = warn_overlap_tournament(owner, alts, &identity_slots(alts.len()), &scan_group.alt_classes, ctx);
+    let empty_alt_admits = group_empty_alt_admits(&alts, &outer_follow, follow_is_exact, &mut ctx);
+    let scan_group = group_op_scan_group(&scan_bodies, &alts, &empty_alt_admits, &mut ctx);
+    let _ = warn_overlap_tournament(&owner, &alts, &identity_slots(alts.len()), &scan_group.alt_classes, &mut ctx);
     return Op::Group(GroupOp { shape, alts: bodies, scan_group, empty_alt_admits });
 }
 
@@ -2258,7 +2258,7 @@ fn group_op(
 /// same position (`is_rule_scan_cyclic`) must scan strict, or that
 /// zero-consumption cycle never terminates (issue #1671).
 fn scan_group_lenient(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool {
-    if scan_group_is_nullable(alts, ctx) {
+    if scan_group_is_nullable(&alts, &mut ctx) {
         return true;
     }
     // A group the scan decides rather than approximates: finding no alternative
@@ -2266,7 +2266,7 @@ fn scan_group_lenient(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool 
     // prefix before the group as a match —
     // `item : outerAttribute* (visItem | macroItem)` measures `#[a]` as an item
     // the parse refuses, and the tournament has already committed to it.
-    if scan_group_is_decidable(alts, ctx) {
+    if scan_group_is_decidable(&alts, &mut ctx) {
         return false;
     }
     let cyclic = ctx.analysis.is_rule_scan_cyclic(ctx.current_rule_index());
@@ -2282,13 +2282,13 @@ fn scan_group_lenient(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool 
 /// `create_table_stmt` has `( ',' column_def )*?` inside exactly such a group.
 /// A flat sequence has no such decision in it — it matches or it does not.
 fn scan_group_is_decidable(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let e of &alt.elements {
-            if !peel_labels(e) matches { RuleRef(_) | TokenRef(_) | Literal(_) } {
+            if !peel_labels(&e) matches { RuleRef(_) | TokenRef(_) | Literal(_) } {
                 return false;
             }
             let mut visiting: List<String> = [];
-            if !ctx.analysis.is_element_scannable(e, &mut visiting) {
+            if !ctx.analysis.is_element_scannable(&e, &mut visiting) {
                 return false;
             }
         }
@@ -2299,11 +2299,11 @@ fn scan_group_is_decidable(alts: &List<Alternative>, ctx: &mut LowerContext) -> 
 /// True iff some alternative of the group is fully nullable (the group can match
 /// zero tokens grammatically).
 fn scan_group_is_nullable(alts: &List<Alternative>, ctx: &mut LowerContext) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         let mut all_null = true;
         for let e of &alt.elements {
             let mut visiting: List<String> = [];
-            if !ctx.analysis.element_is_nullable_deep(e, &mut visiting) {
+            if !ctx.analysis.element_is_nullable_deep(&e, &mut visiting) {
                 all_null = false;
                 break;
             }
@@ -2319,11 +2319,11 @@ fn scan_group_is_nullable(alts: &List<Alternative>, ctx: &mut LowerContext) -> b
 /// reaching `.` or `~X`, nothing for one deriving only epsilon.
 fn repeat_inner_admits(inner: &Element, inner_first: &List<i32>, ctx: &mut LowerContext) -> Admits {
     let mut visiting: List<String> = [];
-    if ctx.analysis.element_reaches_open_end(inner, &mut visiting) {
+    if ctx.analysis.element_reaches_open_end(&inner, &mut visiting) {
         // The enumerated subset is kept: the repeat-exit probe gates on it.
-        return Admits::Everything(*inner_first);
+        return Admits::Everything(inner_first);
     }
-    return admits_or_untestable(inner_first);
+    return admits_or_untestable(&inner_first);
 }
 
 /// A repeat's `body_admits`, widened for a greedy `b?` whose `b` matches empty:
@@ -2336,7 +2336,7 @@ fn repeat_body_admits(
     follow_is_exact: bool,
     ctx: &mut LowerContext,
 ) -> Admits {
-    let admits = repeat_inner_admits(&rep.element, inner_first, ctx);
+    let admits = repeat_inner_admits(&rep.element, &inner_first, &mut ctx);
     if rep.non_greedy || !rep.kind matches { _::Optional } || !follow_is_exact || outer_follow.is_empty() {
         return admits;
     }
@@ -2346,7 +2346,7 @@ fn repeat_body_admits(
     }
     return match admits {
         Everything(_) => admits,
-        _ => admits_or_untestable(&union_kind_arrays(inner_first, outer_follow)),
+        _ => admits_or_untestable(&union_kind_arrays(&inner_first, &outer_follow)),
     };
 }
 
@@ -2364,19 +2364,19 @@ fn lower_scan_repeat(
     let inner = peel_labels(&rep.element);
     if !rep.non_greedy
         && rep.kind matches { _::Optional }
-        && !optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx)
-        && optional_takes_shapes(&inner, element_has_field(&rep.element), ctx)
+        && !optional_entry_decided_by_one_token(&rep.element, &outer_follow, follow_is_exact, &mut ctx)
+        && optional_takes_shapes(&inner, element_has_field(&rep.element), &mut ctx)
         && let Group(g) = &inner {
-        let plain = lower_scan_plain_repeat(rep, ctx, outer_follow, follow_arg, gate_caller_follow, outer_suffix);
-        return lower_scan_optional_lookahead_group(&g.alternatives[0], ctx, plain, gate_caller_follow, outer_suffix);
+        let plain = lower_scan_plain_repeat(&rep, &mut ctx, &outer_follow, follow_arg, gate_caller_follow, &outer_suffix);
+        return lower_scan_optional_lookahead_group(&g.alternatives[0], &mut ctx, plain, gate_caller_follow, &outer_suffix);
     }
     return ScanElement::Repeat(lower_scan_plain_repeat(
-        rep,
-        ctx,
-        outer_follow,
+        &rep,
+        &mut ctx,
+        &outer_follow,
         follow_arg,
         gate_caller_follow,
-        outer_suffix,
+        &outer_suffix,
     ));
 }
 
@@ -2388,23 +2388,23 @@ fn lower_scan_plain_repeat(
     gate_caller_follow: bool,
     outer_suffix: &List<Element>,
 ) -> ScanRepeatElement {
-    let inner_suffix = repeat_body_suffix(rep, outer_suffix);
-    let inner_follow_arg = repeat_body_follow(ctx, rep, follow_arg, &inner_suffix);
+    let inner_suffix = repeat_body_suffix(&rep, &outer_suffix);
+    let inner_follow_arg = repeat_body_follow(&mut ctx, &rep, follow_arg, &inner_suffix);
     let mut inner_visiting: List<String> = [];
     let inner_first = ctx.analysis.first_of_element(&rep.element, &mut inner_visiting);
 
-    let iter_follow = union_kind_arrays(&inner_first, outer_follow);
+    let iter_follow = union_kind_arrays(&inner_first, &outer_follow);
 
     let lowered = lower_scan_element(
         &rep.element,
-        ctx,
+        &mut ctx,
         &iter_follow,
         inner_follow_arg,
         gate_caller_follow,
         false,
         &inner_suffix,
     );
-    let body = strict_repeat_body(lowered, &rep.element, ctx);
+    let body = strict_repeat_body(lowered, &rep.element, &mut ctx);
     let effective_gate = gate_caller_follow && !rep.non_greedy;
     if effective_gate {
         ctx.mark_caller_follow_gate();
@@ -2414,11 +2414,11 @@ fn lower_scan_plain_repeat(
     return ScanRepeatElement {
         kind: rep.kind,
         body,
-        inner_admits: repeat_inner_admits(&rep.element, &inner_first, ctx),
-        caller_follow_first: *outer_follow,
+        inner_admits: repeat_inner_admits(&rep.element, &inner_first, &mut ctx),
+        caller_follow_first: outer_follow,
         gate_caller_follow: effective_gate,
         non_greedy: rep.non_greedy,
-        body_second_position_first: compute_body_second_position_first(&rep.element, ctx),
+        body_second_position_first: compute_body_second_position_first(&rep.element, &mut ctx),
         body_scannable: ctx.analysis.is_element_scannable(&rep.element, &mut body_visiting),
         atn_decision: rep.atn_decision,
     };
@@ -2441,7 +2441,7 @@ fn rebind_scan_repeat_caller_follow(
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
     let mut rebind = |re: ScanRepeatElement| {
-        let caller_follow_second = compute_caller_follow_second(alt_elements, index + 1, ctx);
+        let caller_follow_second = compute_caller_follow_second(&alt_elements, index + 1, &mut ctx);
         let stamps = lower_repeat_exit_stamps(
             re.non_greedy,
             re.kind,
@@ -2449,13 +2449,13 @@ fn rebind_scan_repeat_caller_follow(
             &caller_follow_first,
             &re.body_second_position_first,
             &caller_follow_second,
-            alt_elements,
+            &alt_elements,
             index,
-            ctx,
+            &mut ctx,
             reaches_rule_tail,
             re.gate_caller_follow,
             rule_name,
-            outer_suffix,
+            &outer_suffix,
         );
         return ScanRepeatElement {
             ..re,
@@ -2505,10 +2505,10 @@ fn lower_scan_continuation_elements(
             return null;
         }
     }
-    ctx.continuations.push(elements_after(alt_elements, index));
+    ctx.continuations.push(elements_after(&alt_elements, index));
     let mut out: List<ScanElement> = [];
     for let k of index + 1..<alt_elements.len() {
-        out.push(lower_alt_scan_element(alt_elements, k, ctx, false, false));
+        out.push(lower_alt_scan_element(&alt_elements, k, &mut ctx, false, false));
     }
     ctx.continuations.pop();
     return Option::Some(out);
@@ -2528,8 +2528,8 @@ fn continuation_elements_of(
     index: i32,
     ctx: &LowerContext,
 ) -> List<Element> {
-    let followed = follow_elements_of(alt_elements, outer_suffix);
-    return if ctx.continuations.contains(&elements_after(&followed, index)) { *alt_elements } else { followed };
+    let followed = follow_elements_of(&alt_elements, &outer_suffix);
+    return if ctx.continuations.contains(&elements_after(&followed, index)) { alt_elements } else { followed };
 }
 
 /// Lower one element of `alt_elements` at index `i` to a `ScanElement`,
@@ -2557,7 +2557,7 @@ fn lower_alt_scan_element(
     rule_name: &String = &NO_ENCLOSING_RULE,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> ScanElement {
-    let elem_follow = ctx.analysis.compute_call_site_follow(alt_elements, i);
+    let elem_follow = ctx.analysis.compute_call_site_follow(&alt_elements, i);
     // Mirror the parse side: the per-position `FollowArg` and the tail
     // Repeat's `gate_caller_follow` flag keep the scan tournament in
     // lockstep with the gated parse body, so the scan side doesn't
@@ -2566,21 +2566,21 @@ fn lower_alt_scan_element(
     // where there is one keeps that walk from copying the alt per position.
     let [elem_follow_arg, continuation] = if outer_suffix.is_empty() {
         [
-            compute_follow_arg(ctx, alt_elements, i),
-            elements_from(alt_elements, i + 1),
+            compute_follow_arg(&mut ctx, &alt_elements, i),
+            elements_from(&alt_elements, i + 1),
         ];
     } else {
-        let follow_elements = follow_elements_of(alt_elements, outer_suffix);
+        let follow_elements = follow_elements_of(&alt_elements, &outer_suffix);
         [
-            compute_follow_arg(ctx, &follow_elements, i),
+            compute_follow_arg(&mut ctx, &follow_elements, i),
             elements_from(&follow_elements, i + 1),
         ];
     };
-    let elem_gate = compute_gate_caller_follow(ctx, alt_elements, i) && enclosing_at_tail;
-    let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(alt_elements, i);
+    let elem_gate = compute_gate_caller_follow(&mut ctx, &alt_elements, i) && enclosing_at_tail;
+    let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(&alt_elements, i);
     let mut se = lower_scan_element(
         &alt_elements[i],
-        ctx,
+        &mut ctx,
         &elem_follow,
         elem_follow_arg,
         elem_gate,
@@ -2588,16 +2588,16 @@ fn lower_alt_scan_element(
         &continuation,
     );
     if se matches { Repeat(_) | OptionalLookahead(_) } {
-        let basic_follow = ctx.analysis.first_of_elements_from(alt_elements, i + 1);
+        let basic_follow = ctx.analysis.first_of_elements_from(&alt_elements, i + 1);
         se = rebind_scan_repeat_caller_follow(
             move se,
             basic_follow,
-            alt_elements,
+            &alt_elements,
             i,
-            ctx,
+            &mut ctx,
             reaches_rule_tail,
-            rule_name,
-            outer_suffix,
+            &rule_name,
+            &outer_suffix,
         );
     }
     return se;
@@ -2616,7 +2616,7 @@ fn shape_lookahead_fits(alt: &Alternative, ctx: &mut LowerContext) -> bool {
         return false;
     }
     for let shape of &compute_shapes_for_alt(&alt.elements) {
-        if !shape.is_empty() && shape_lookahead_signature_for_alt(shape, &alt.elements, ctx).is_empty() {
+        if !shape.is_empty() && shape_lookahead_signature_for_alt(&shape, &alt.elements, &mut ctx).is_empty() {
             return false;
         }
     }
@@ -2636,19 +2636,19 @@ fn lookahead_shapes(
         if shape.is_empty() {
             continue;
         }
-        let sig = shape_lookahead_signature_for_alt(shape, &alt.elements, ctx);
+        let sig = shape_lookahead_signature_for_alt(&shape, &alt.elements, &mut ctx);
         assert !sig.is_empty(), "a shape that selects something has a signature where `shape_lookahead_fits`";
         out.push(OptionalLookaheadShape {
-            positions: *shape,
+            positions: shape,
             sig,
-            scan_body: lower_scan_shape_body(shape, alt, enclosing_at_tail, outer_suffix, ctx),
+            scan_body: lower_scan_shape_body(&shape, &alt, enclosing_at_tail, &outer_suffix, &mut ctx),
         });
     }
     return out;
 }
 
 fn surface_is_optional_repeat(elem: &Element) -> bool {
-    return match elem {
+    return match &elem {
         Repeat(rep) => rep.kind matches { _::Optional },
         Label(lab) => surface_is_optional_repeat(&lab.element),
         Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => false,
@@ -2658,7 +2658,7 @@ fn surface_is_optional_repeat(elem: &Element) -> bool {
 /// True when `elem` contains a variable-length repeat (`Star` / `Plus`),
 /// even nested in an optional or group. Shape-lookahead can't model these.
 fn surface_contains_variable_repeat(elem: &Element) -> bool {
-    return match elem {
+    return match &elem {
         // A Star/Plus nested in an `Optional` (`( a (',' a)* )?`) defeats
         // shape enumeration too, so recurse through the optional's inner.
         Repeat(rep) => if rep.kind matches { _::Star | _::Plus } {
@@ -2670,7 +2670,7 @@ fn surface_contains_variable_repeat(elem: &Element) -> bool {
             let mut found = false;
             for let alt of &g.alternatives {
                 for let inner of &alt.elements {
-                    if surface_contains_variable_repeat(inner) {
+                    if surface_contains_variable_repeat(&inner) {
                         found = true;
                         break;
                     }
@@ -2700,7 +2700,7 @@ fn lower_scan_optional_lookahead_group(
     enclosing_at_tail: bool,
     outer_suffix: &List<Element>,
 ) -> ScanElement {
-    let shapes = lookahead_shapes(alt, enclosing_at_tail, outer_suffix, ctx);
+    let shapes = lookahead_shapes(&alt, enclosing_at_tail, &outer_suffix, &mut ctx);
     let sigs: List<List<List<i32>>> = shapes.into_iter().map(|s| s.sig).collect();
     let bodies: List<ScanBody> = shapes.into_iter().map(|s| s.scan_body).collect();
     let scan_guarded = shape_signatures_collide(&sigs);
@@ -2735,7 +2735,7 @@ fn lower_scan_shape_body(
 ) -> ScanBody {
     let elements = alt.elements;
     let mut shape_elements: List<Element> = [];
-    let mut gates = scan_gates_for(alt, ctx);
+    let mut gates = scan_gates_for(&alt, &mut ctx);
     assert !gates.into_iter().any(&|g| g.step matches { Assign(_) }), "a write inside a group is never simulated";
     let mut placed = 0;
     for let mut k = 0; k < shape.len(); k += 1 {
@@ -2760,22 +2760,32 @@ fn lower_scan_shape_body(
         body_elems.push(lower_alt_scan_element(
             &shape_elements,
             i,
-            ctx,
+            &mut ctx,
             false,
             enclosing_at_tail,
             &NO_ENCLOSING_RULE,
-            outer_suffix,
+            &outer_suffix,
         ));
     }
-    return ScanBody { elements: body_elems, gates, gate_cond: ctx.alt_scan_gate_conditions(alt) };
+    return ScanBody { elements: body_elems, gates, gate_cond: ctx.alt_scan_gate_conditions(&alt) };
 }
 
 fn surface_unwrap_optional(elem: &Element) -> &Element {
-    yield match elem {
-        Repeat(rep) => if rep.kind matches { _::Optional } { &rep.element } else { elem },
-        Label(lab) => &surface_unwrap_optional(&lab.element),
-        Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => elem,
-    };
+    match &elem {
+        Repeat(rep) => {
+            if rep.kind matches { _::Optional } {
+                yield &rep.element;
+            } else {
+                yield &elem;
+            }
+        },
+        Label(lab) => {
+            yield &surface_unwrap_optional(&lab.element);
+        },
+        Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
+            yield &elem;
+        },
+    }
 }
 
 /// Enumerate 2^n shape combinations of optional sub-elements in an
@@ -2827,9 +2837,9 @@ internal fn shape_lookahead_signature_for_alt(
     let mut sig: List<List<i32>> = [];
     for let mut si = 0; si < shape.len(); si += 1 {
         let actual = surface_unwrap_optional(&elements[shape[si]]);
-        let [part, aligned] = shape_signature_positions(&actual, ctx);
+        let [part, aligned] = shape_signature_positions(&actual, &mut ctx);
         for let position of &part {
-            sig.push(*position);
+            sig.push(position);
         }
         if !aligned {
             return sig;
@@ -2847,13 +2857,13 @@ internal fn shape_lookahead_signature_for_alt(
 /// left there, not `else`. A `.` admits any kind, which no kind set guards, so
 /// it contributes nothing and stops the signature too.
 fn shape_signature_positions(elem: &Element, ctx: &mut LowerContext) -> [List<List<i32>>, bool] {
-    if let Group(g) = elem {
+    if let Group(g) = &elem {
         if g.alternatives.len() == 1 {
             let mut out: List<List<i32>> = [];
             for let inner of &g.alternatives[0].elements {
-                let [part, aligned] = shape_signature_positions(inner, ctx);
+                let [part, aligned] = shape_signature_positions(&inner, &mut ctx);
                 for let position of &part {
-                    out.push(*position);
+                    out.push(position);
                 }
                 if !aligned {
                     return [out, false];
@@ -2863,12 +2873,12 @@ fn shape_signature_positions(elem: &Element, ctx: &mut LowerContext) -> [List<Li
         }
     }
     let mut visiting: List<String> = [];
-    let first = ctx.analysis.first_of_element(elem, &mut visiting);
+    let first = ctx.analysis.first_of_element(&elem, &mut visiting);
     if first.is_empty() {
         return [[], false];
     }
     let mut single_visiting: List<String> = [];
-    let aligned = ctx.analysis.element_is_single_token(elem, &mut single_visiting);
+    let aligned = ctx.analysis.element_is_single_token(&elem, &mut single_visiting);
     return [
         [first],
         aligned,
@@ -2906,7 +2916,7 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
     let mut first: List<i32> = [];
     for let alt of &rule.alternatives {
         let mut visiting: List<String> = [];
-        dedup_append_arr(&mut first, &ctx.analysis.first_of_alt(alt, &mut visiting));
+        dedup_append_arr(&mut first, &ctx.analysis.first_of_alt(&alt, &mut visiting));
     }
     return RuleHeader {
         name: rule.name,
@@ -2919,22 +2929,22 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
         after_action: rule.after_action,
         single_token_alts: single_token_alts(&rule.alternatives, &mut ctx.analysis),
         first,
-        nullable: ctx.analysis.rule_is_nullable(&rule.name, &mut []),
-        scan_consumes: ctx.analysis.scan_callee_consumes(&rule.name),
-        one_token_kinds: ctx.analysis.one_token_kinds(rule),
-        scan_gate_scope: scan_gate_scope(rule, &ctx.settings),
-        forwards_to: forwarding_target(rule),
-        after_labels: after_labels(rule),
+        nullable: ctx.analysis.rule_is_nullable(rule.name, &mut []),
+        scan_consumes: ctx.analysis.scan_callee_consumes(rule.name),
+        one_token_kinds: ctx.analysis.one_token_kinds(&rule),
+        scan_gate_scope: scan_gate_scope(&rule, &ctx.settings),
+        forwards_to: forwarding_target(&rule),
+        after_labels: after_labels(&rule),
     };
 }
 
 /// The token each of `alternatives` is, where each is one token.
 fn single_token_alts(alternatives: &List<Alternative>, analysis: &mut GrammarAnalysis) -> Option<List<i32>> {
-    if !all_alts_are_single_token(alternatives) {
+    if !all_alts_are_single_token(&alternatives) {
         return null;
     }
     let mut kinds: List<i32> = [];
-    for let a of alternatives {
+    for let a of &alternatives {
         kinds.push(analysis.terminal_kind(&a.elements[0]));
     }
     return Option::Some(kinds);
@@ -2960,7 +2970,7 @@ fn scan_gate_scope(rule: &ParserRule, settings: &GenSettings) -> Option<GateScop
     if !settings.emit_scan_gate() {
         return null;
     }
-    let Some(scope) = runnable_gate_scope(rule, &settings.gate_bodies) else {
+    let Some(scope) = runnable_gate_scope(&rule, &settings.gate_bodies) else {
         return null;
     };
     return if settings.scan_gate_fields.contains(&scope.field) { Option::Some(scope) } else { null };
@@ -2977,7 +2987,7 @@ fn scan_gate_scope(rule: &ParserRule, settings: &GenSettings) -> Option<GateScop
 fn compute_alt_gc_starts(alternatives: &List<Alternative>) -> List<i32> {
     let mut starts: List<i32> = [];
     let mut running: i32 = 0;
-    for let alt of alternatives {
+    for let alt of &alternatives {
         starts.push(running);
         running += count_general_groups(&alt.elements);
     }
@@ -3026,8 +3036,8 @@ fn lower_alt_body(
         &alt.elements,
         0,
         &mut name_counts,
-        &rule.name,
-        ctx,
+        rule.name,
+        &mut ctx,
         &mut group_counter,
         reaches_rule_tail,
     );
@@ -3038,10 +3048,10 @@ fn lower_alt_body(
     // `is_prefix_alt` only accepts a direct (possibly labeled) self-ref
     // as the trailing element; if it ever broadens to containers,
     // mirror the depth-walking fallback in `stamp_lr_self_ref_min_prec`.
-    let prefix_prec = compute_prefix_self_ref_min_prec(rule, idx);
+    let prefix_prec = compute_prefix_self_ref_min_prec(&rule, idx);
     if prefix_prec > 0 && !ops.is_empty() {
         let last_idx = ops.len() - 1;
-        if let Some(_) = find_self_ref_rule_call(&ops[last_idx], &rule.name) {
+        if let Some(_) = find_self_ref_rule_call(&ops[last_idx], rule.name) {
             ops[last_idx] = rebind_self_ref_min_prec(ops[last_idx], prefix_prec);
         }
     }
@@ -3075,41 +3085,41 @@ fn lower_alt_ops<S: AsStrSlice>(
 ) -> List<Op> {
     let mut ops: List<Op> = [];
     for let mut i = from; i < elements.len(); i += 1 {
-        let elem_follow = ctx.analysis.compute_call_site_follow(elements, i);
+        let elem_follow = ctx.analysis.compute_call_site_follow(&elements, i);
         // The runtime FOLLOW argument for a RuleRef at this position, and
         // whether a tail Repeat here gates on the caller's continuation.
         // Computed against the alt's surface elements, the only place the
         // suffix-nullability test has the context it needs.
-        let elem_follow_arg = compute_follow_arg(ctx, elements, i);
-        let elem_gate = compute_gate_caller_follow(ctx, elements, i);
-        let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(elements, i);
+        let elem_follow_arg = compute_follow_arg(&mut ctx, &elements, i);
+        let elem_gate = compute_gate_caller_follow(&mut ctx, &elements, i);
+        let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(&elements, i);
         let mut op = lower_op(
             &elements[i],
-            name_counts,
-            &rule_name,
-            ctx,
-            group_counter,
+            &mut name_counts,
+            rule_name,
+            &mut ctx,
+            &mut group_counter,
             &elem_follow,
             elem_follow_arg,
             elem_gate,
             elem_follow_exact,
-            &elements_from(elements, i + 1),
+            &elements_from(&elements, i + 1),
         );
         // A Repeat's `caller_follow_first` is the basic first set of the
         // suffix: `compute_call_site_follow` returns the deep follow, and
         // emit's per-position `gen_repeat*` decisions use the basic one.
         if let Some(rep_op) = op_repeat_inner(&op) {
-            let basic_follow = ctx.analysis.first_of_elements_from(elements, i + 1);
-            let basic_second = compute_caller_follow_second(elements, i + 1, ctx);
+            let basic_follow = ctx.analysis.first_of_elements_from(&elements, i + 1);
+            let basic_second = compute_caller_follow_second(&elements, i + 1, &mut ctx);
             let patched = Op::Repeat(patch_repeat_op_caller_follow(
                 &rep_op,
                 basic_follow,
                 basic_second,
-                elements,
+                &elements,
                 i,
-                ctx,
+                &mut ctx,
                 reaches_rule_tail,
-                &rule_name,
+                rule_name,
             ));
             op = rewrap_op_repeat(op, patched);
         }
@@ -3135,77 +3145,77 @@ fn lower_op<S: AsStrSlice>(
     follow_is_exact: bool = false,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> Op {
-    return match *elem {
-        TokenRef(_) | Literal(_) => lower_token_only_leaf(elem, name_counts, &mut ctx.analysis),
+    return match elem {
+        TokenRef(_) | Literal(_) => lower_token_only_leaf(&elem, &mut name_counts, &mut ctx.analysis),
         RuleRef(r) => Op::RuleCall(RuleCallOp {
             target_name: r.name,
             follow_arg: follow_arg,
             min_prec_arg: null,
-            field: dedup_name(&r.field_name, name_counts),
+            field: dedup_name(r.field_name, &mut name_counts),
             dedup_base: r.field_name,
             atn_call_site: r.atn_call_site,
             arg_action: r.arg_action,
         }),
         Wildcard(_) => Op::Wildcard(WildcardOp {
-            field: dedup_name("wildcard", name_counts),
+            field: dedup_name("wildcard", &mut name_counts),
             dedup_base: "wildcard",
         }),
         Not(ne) => {
             let base = not_element_field_name(&ne.element);
             Op::Excluded(ExcludedOp {
                 kinds: ctx.analysis.excluded_kinds(&ne.element),
-                field: dedup_name(&base, name_counts),
+                field: dedup_name(base, &mut name_counts),
                 dedup_base: base,
             });
         },
         Repeat(rep) => lower_repeat_op(
             &rep,
-            name_counts,
+            &mut name_counts,
             rule_name,
-            ctx,
-            group_counter,
-            outer_follow,
+            &mut ctx,
+            &mut group_counter,
+            &outer_follow,
             follow_arg,
             gate_caller_follow,
             follow_is_exact,
-            outer_suffix,
+            &outer_suffix,
         ),
         Group(g) => with_surface_group(
             lower_group_op(
                 &g,
-                name_counts,
+                &mut name_counts,
                 rule_name,
-                ctx,
-                group_counter,
-                outer_follow,
+                &mut ctx,
+                &mut group_counter,
+                &outer_follow,
                 follow_arg,
                 follow_is_exact,
                 gate_caller_follow,
-                outer_suffix,
+                &outer_suffix,
             ),
             &g,
             &mut ctx.analysis,
         ),
         Label(lab) => lower_label_op(
             &lab,
-            name_counts,
+            &mut name_counts,
             rule_name,
-            ctx,
-            group_counter,
-            outer_follow,
+            &mut ctx,
+            &mut group_counter,
+            &outer_follow,
             follow_arg,
             gate_caller_follow,
             follow_is_exact,
-            outer_suffix,
+            &outer_suffix,
         ),
     };
 }
 
 /// Whether a scan can measure every one of `elements`.
 fn elements_scannable(elements: &List<Element>, analysis: &mut GrammarAnalysis) -> bool {
-    for let e of elements {
+    for let e of &elements {
         let mut visiting: List<String> = [];
-        if !analysis.is_element_scannable(e, &mut visiting) {
+        if !analysis.is_element_scannable(&e, &mut visiting) {
             return false;
         }
     }
@@ -3214,8 +3224,8 @@ fn elements_scannable(elements: &List<Element>, analysis: &mut GrammarAnalysis) 
 
 /// `elements_scannable` of every one of `alts` that `indices` names.
 fn alts_scannable(indices: &List<i32>, alts: &List<Alternative>, analysis: &mut GrammarAnalysis) -> bool {
-    for let i of indices {
-        if !elements_scannable(&alts[*i].elements, analysis) {
+    for let i of &indices {
+        if !elements_scannable(&alts[i].elements, &mut analysis) {
             return false;
         }
     }
@@ -3233,8 +3243,8 @@ fn with_surface_group(op: Op, g: &GroupElement, analysis: &mut GrammarAnalysis) 
         let surface = g.alternatives[alt.alt_index];
         alt.actions = surface.actions;
         alt.nullable = analysis.tail_is_nullable_deep(&surface.elements, 0);
-        alt.match_rank = alt_match_rank(&surface, analysis);
-        alt.scannable = elements_scannable(&surface.elements, analysis);
+        alt.match_rank = alt_match_rank(&surface, &mut analysis);
+        alt.scannable = elements_scannable(&surface.elements, &mut analysis);
         assert alt.ops.len() == surface.elements.len(), "a group alternative lowers one op per element";
         for let i of 0..<alt.ops.len() {
             if let Repeat(mut r) = alt.ops[i] {
@@ -3266,48 +3276,48 @@ fn lower_group_op<S: AsStrSlice>(
         _::Transparent => {
             return lower_transparent_group(
                 &alts[0],
-                name_counts,
+                &mut name_counts,
                 rule_name,
-                ctx,
-                group_counter,
-                outer_follow,
+                &mut ctx,
+                &mut group_counter,
+                &outer_follow,
                 follow_arg,
                 follow_is_exact,
                 enclosing_at_tail,
-                outer_suffix,
+                &outer_suffix,
             );
         },
         _::SingleAlt => {
             return lower_single_alt_group(
                 &alts[0],
-                name_counts,
+                &mut name_counts,
                 rule_name,
-                ctx,
-                group_counter,
+                &mut ctx,
+                &mut group_counter,
                 enclosing_at_tail,
-                outer_suffix,
+                &outer_suffix,
             );
         },
         _::TokenOnly => {
-            return lower_token_only_group(&alts, name_counts, ctx);
+            return lower_token_only_group(&alts, &mut name_counts, &mut ctx);
         },
         _::SimpleCst => {
-            let op = lower_simple_cst_group(&alts, name_counts, ctx, outer_follow, follow_is_exact, outer_suffix);
-            return with_group_atn_site(op, g, ctx);
+            let op = lower_simple_cst_group(&alts, &mut name_counts, &mut ctx, &outer_follow, follow_is_exact, &outer_suffix);
+            return with_group_atn_site(op, &g, &mut ctx);
         },
         _::General => {
             let op = lower_general_group(
                 &alts,
-                name_counts,
+                &mut name_counts,
                 rule_name,
-                ctx,
-                group_counter,
-                outer_follow,
+                &mut ctx,
+                &mut group_counter,
+                &outer_follow,
                 follow_is_exact,
                 enclosing_at_tail,
-                outer_suffix,
+                &outer_suffix,
             );
-            return with_group_atn_site(op, g, ctx);
+            return with_group_atn_site(op, &g, &mut ctx);
         },
     }
 }
@@ -3316,7 +3326,7 @@ fn with_group_atn_site(op: Op, g: &GroupElement, ctx: &mut LowerContext) -> Op {
     let Group(mut go) = op else {
         return op;
     };
-    go.atn_site = group_atn_site(g, &go.scan_group.alt_classes, &go.empty_alt_admits, ctx);
+    go.atn_site = group_atn_site(&g, &go.scan_group.alt_classes, &go.empty_alt_admits, &mut ctx);
     go.scan_group.atn_site = go.atn_site;
     go.tournament_shadowed = go.atn_site >= 0
         && ctx.settings.prediction.verifies()
@@ -3327,10 +3337,10 @@ fn with_group_atn_site(op: Op, g: &GroupElement, ctx: &mut LowerContext) -> Op {
 /// Whether a branch of the group's decision holds its empty alternative beside
 /// another, a choice only the simulator makes.
 fn shares_empty_alt(classes: &List<AltClass>, admits: &Option<EmptyAltAdmits>) -> bool {
-    let Some(e) = *admits else {
+    let Some(e) = admits else {
         return false;
     };
-    return decision_partition(classes).into_iter().any(&|b| b.alts.len() > 1 && b.alts.contains(&e.alt_index));
+    return decision_partition(&classes).into_iter().any(&|b| b.alts.len() > 1 && b.alts.contains(&e.alt_index));
 }
 
 /// Single-element single-alt: `(e)` lowers to `e` with no struct of
@@ -3353,15 +3363,15 @@ fn lower_transparent_group<S: AsStrSlice>(
     let inner = alt.elements[0];
     let inner_op = lower_op(
         &inner,
-        name_counts,
+        &mut name_counts,
         rule_name,
-        ctx,
-        group_counter,
-        outer_follow,
+        &mut ctx,
+        &mut group_counter,
+        &outer_follow,
         follow_arg,
         gate_caller_follow,
         follow_is_exact,
-        outer_suffix,
+        &outer_suffix,
     );
     let body = AltBody {
         alt_index: 0,
@@ -3373,18 +3383,18 @@ fn lower_transparent_group<S: AsStrSlice>(
     };
     let walk = lower_scan_element(
         &inner,
-        ctx,
-        outer_follow,
+        &mut ctx,
+        &outer_follow,
         follow_arg,
         gate_caller_follow,
         follow_is_exact,
-        outer_suffix,
+        &outer_suffix,
     );
-    let scan_body = alt_scan_body(alt, [walk], ctx);
+    let scan_body = alt_scan_body(&alt, [walk], &mut ctx);
     return Op::Group(GroupOp {
         shape: GroupShape::Transparent,
         alts: [body],
-        scan_group: group_op_scan_group(&[scan_body], &[*alt], &null, ctx),
+        scan_group: group_op_scan_group(&[scan_body], &[alt], &null, &mut ctx),
         empty_alt_admits: null,
     });
 }
@@ -3405,7 +3415,7 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
 ) -> [List<Op>, List<ScanElement>] {
     // The continuation of a position inside the group runs off the end of the
     // group's alt into what follows it, so the FollowArg walk reads both.
-    let follow_elements = follow_elements_of(&alt.elements, outer_suffix);
+    let follow_elements = follow_elements_of(&alt.elements, &outer_suffix);
     let mut ops: List<Op> = [];
     let mut scan_elements: List<ScanElement> = [];
     for let mut i = 0; i < alt.elements.len(); i += 1 {
@@ -3415,16 +3425,16 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
         // first-set of the suffix in the group's alt. The last position
         // inherits the surrounding alt's `outer_follow`.
         let elem_follow = ctx.analysis.compute_call_site_follow(&alt.elements, i);
-        let elem_follow_arg = compute_follow_arg(ctx, &follow_elements, i);
-        let elem_gate = compute_gate_caller_follow(ctx, &alt.elements, i) && enclosing_at_tail;
+        let elem_follow_arg = compute_follow_arg(&mut ctx, &follow_elements, i);
+        let elem_gate = compute_gate_caller_follow(&mut ctx, &alt.elements, i) && enclosing_at_tail;
         let elem_follow_exact = ctx.analysis.call_site_follow_is_exact(&alt.elements, i);
         let inner_suffix = elements_from(&follow_elements, i + 1);
         let mut op = lower_op(
             &elem,
-            name_counts,
+            &mut name_counts,
             owner_rule,
-            ctx,
-            group_counter,
+            &mut ctx,
+            &mut group_counter,
             &elem_follow,
             elem_follow_arg,
             elem_gate,
@@ -3433,7 +3443,7 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
         );
         let mut se = lower_scan_element(
             &elem,
-            ctx,
+            &mut ctx,
             &elem_follow,
             elem_follow_arg,
             elem_gate,
@@ -3452,17 +3462,17 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
         if op_is_repeat || se_is_repeat {
             let basic_follow = ctx.analysis.first_of_elements_from(&alt.elements, i + 1);
             if let Some(rep_op) = op_repeat_inner(&op) {
-                let basic_second = compute_caller_follow_second(&alt.elements, i + 1, ctx);
+                let basic_second = compute_caller_follow_second(&alt.elements, i + 1, &mut ctx);
                 let patched = Op::Repeat(patch_repeat_op_caller_follow(
                     &rep_op,
                     basic_follow,
                     basic_second,
                     &alt.elements,
                     i,
-                    ctx,
+                    &mut ctx,
                     false,
                     rule_name,
-                    outer_suffix,
+                    &outer_suffix,
                 ));
                 op = rewrap_op_repeat(op, patched);
             }
@@ -3472,10 +3482,10 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
                     basic_follow,
                     &alt.elements,
                     i,
-                    ctx,
+                    &mut ctx,
                     false,
                     &NO_ENCLOSING_RULE,
-                    outer_suffix,
+                    &outer_suffix,
                 );
             }
         }
@@ -3494,10 +3504,10 @@ fn lower_group_alt<S: AsStrSlice, S1: AsStrSlice>(
 /// through here, so `x+=(y*)` cannot take that rebind — and with it the reserve
 /// guard — on the scan alone.
 fn op_repeat_inner(op: &Op) -> Option<RepeatOp> {
-    return match op {
-        Repeat(r) => Option::Some(*r),
+    return match &op {
+        Repeat(r) => Option::Some(r),
         ListLabel(l) => if let Repeat(r) = &l.inner {
-            Option::Some(*r);
+            Option::Some(r);
         } else {
             null;
         },
@@ -3534,9 +3544,9 @@ fn lower_single_alt_group<S: AsStrSlice>(
     // `(name=a b)`. Each elem is lowered through the standard
     // `lower_op` recursion.
 
-    let struct_name = single_alt_group_type_name(alt);
-    let dedup_base = single_alt_group_field_name(alt);
-    let field = dedup_name(&dedup_base, name_counts);
+    let struct_name = single_alt_group_type_name(&alt);
+    let dedup_base = single_alt_group_field_name(&alt);
+    let field = dedup_name(dedup_base, &mut name_counts);
 
     // Canonical owner for this single-alt struct: when the same body
     // appears in multiple rules CST emit deduplicates under the first
@@ -3545,20 +3555,20 @@ fn lower_single_alt_group<S: AsStrSlice>(
     // `lower_general_group` bakes type names (`<Owner>Group<idx>`)
     // that match the deduplicated CST types directly. Without this,
     // emit had to re-derive the names through `ctx.current_rule_name`.
-    let owner_rule = ctx.analysis.general_group_rule_name(&struct_name, rule_name);
+    let owner_rule = ctx.analysis.general_group_rule_name(struct_name, rule_name);
 
     // Inner ops use a fresh name table — bindings inside the
     // group's struct don't dedup against the outer alt.
     let mut inner_counts: List<[String, i32]> = [];
     let [ops, scan_elements] = lower_group_alt(
-        alt,
+        &alt,
         &mut inner_counts,
-        &owner_rule,
+        owner_rule,
         rule_name,
-        ctx,
-        group_counter,
+        &mut ctx,
+        &mut group_counter,
         enclosing_at_tail,
-        outer_suffix,
+        &outer_suffix,
     );
 
     let body = AltBody {
@@ -3569,7 +3579,7 @@ fn lower_single_alt_group<S: AsStrSlice>(
         ops: ops,
         prefix_self_ref_min_prec: 0,
     };
-    let scan_body = alt_scan_body(alt, scan_elements, ctx);
+    let scan_body = alt_scan_body(&alt, scan_elements, &mut ctx);
     return Op::Group(GroupOp {
         shape: GroupShape::SingleAlt(SingleAltShape {
             struct_name,
@@ -3578,7 +3588,7 @@ fn lower_single_alt_group<S: AsStrSlice>(
             owner_rule,
         }),
         alts: [body],
-        scan_group: group_op_scan_group(&[scan_body], &[*alt], &null, ctx),
+        scan_group: group_op_scan_group(&[scan_body], &[alt], &null, &mut ctx),
         empty_alt_admits: null,
     });
 }
@@ -3596,8 +3606,8 @@ fn lower_single_alt_group<S: AsStrSlice>(
 /// the matched token off the runtime stack and writes it into the
 /// outer `field` slot.
 fn lower_token_only_group(alts: &List<Alternative>, name_counts: &mut List<[String, i32]>, ctx: &mut LowerContext) -> Op {
-    let dedup_base = token_group_field_name(alts);
-    let field = dedup_name(&dedup_base, name_counts);
+    let dedup_base = token_group_field_name(&alts);
+    let field = dedup_name(dedup_base, &mut name_counts);
 
     let mut bodies: List<AltBody> = [];
     let mut scan_bodies: List<ScanBody> = [];
@@ -3618,35 +3628,35 @@ fn lower_token_only_group(alts: &List<Alternative>, name_counts: &mut List<[Stri
         // Token-only alts are by construction leaves with no inner
         // Repeats — outer_follow is irrelevant, pass empty.
         let empty_follow: List<i32> = [];
-        let token = lower_scan_element(&elem, ctx, &empty_follow, FollowArg::NoFollow, false);
-        scan_bodies.push(alt_scan_body(&alt, [token], ctx));
+        let token = lower_scan_element(&elem, &mut ctx, &empty_follow, FollowArg::NoFollow, false);
+        scan_bodies.push(alt_scan_body(&alt, [token], &mut ctx));
     }
     return Op::Group(GroupOp {
         shape: GroupShape::TokenOnly(TokenOnlyShape {
             field,
             dedup_base,
-            kinds: ctx.analysis.single_token_kinds(alts),
+            kinds: ctx.analysis.single_token_kinds(&alts),
         }),
         alts: bodies,
-        scan_group: group_op_scan_group(&scan_bodies, alts, &null, ctx),
+        scan_group: group_op_scan_group(&scan_bodies, &alts, &null, &mut ctx),
         empty_alt_admits: null,
     });
 }
 
 fn lower_token_only_leaf(elem: &Element, counts: &mut List<[String, i32]>, analysis: &mut GrammarAnalysis) -> Op {
-    let kind = analysis.terminal_kind(elem);
-    return match *elem {
+    let kind = analysis.terminal_kind(&elem);
+    return match elem {
         TokenRef(t) => Op::Token(TokenOp {
             kind,
-            field: dedup_name(&t.field_name, counts),
+            field: dedup_name(t.field_name, &mut counts),
             dedup_base: t.field_name,
             atn_leaf_site: t.atn_leaf_site,
         }),
         Literal(l) => {
-            let base = literal_field_name(&l.text);
+            let base = literal_field_name(l.text);
             Op::Literal(LiteralOp {
                 kind,
-                field: dedup_name(&base, counts),
+                field: dedup_name(base, &mut counts),
                 dedup_base: base,
                 atn_leaf_site: l.atn_leaf_site,
             });
@@ -3666,16 +3676,16 @@ fn lower_simple_cst_group(
     follow_is_exact: bool,
     outer_suffix: &List<Element>,
 ) -> Op {
-    let type_name = group_variant_type_name(alts);
-    let dedup_base = group_field_base_name(alts);
-    let field = dedup_name(&dedup_base, name_counts);
+    let type_name = group_variant_type_name(&alts);
+    let dedup_base = group_field_base_name(&alts);
+    let field = dedup_name(dedup_base, &mut name_counts);
 
     let mut bodies: List<AltBody> = [];
     let mut scan_bodies: List<ScanBody> = [];
     let mut inner_counts: List<[String, i32]> = [];
     for let mut i = 0; i < alts.len(); i += 1 {
         let alt = alts[i];
-        let follow_arg = simple_cst_alt_follow_arg(ctx, &alt, outer_suffix);
+        let follow_arg = simple_cst_alt_follow_arg(&mut ctx, &alt, &outer_suffix);
         let op = lower_simple_cst_alt_call(&alt.elements[0], follow_arg, &mut inner_counts);
         bodies.push(AltBody {
             alt_index: i,
@@ -3685,8 +3695,8 @@ fn lower_simple_cst_group(
             fields: [],
             prefix_self_ref_min_prec: 0,
         });
-        let call = lower_scan_element(&alt.elements[0], ctx, &SIMPLE_CST_UNREAD_FOLLOW, follow_arg, false);
-        scan_bodies.push(alt_scan_body(&alt, [call], ctx));
+        let call = lower_scan_element(&alt.elements[0], &mut ctx, &SIMPLE_CST_UNREAD_FOLLOW, follow_arg, false);
+        scan_bodies.push(alt_scan_body(&alt, [call], &mut ctx));
     }
     let owner = DiagnosticOwner {
         rule: ctx.current_rule_name(),
@@ -3695,12 +3705,12 @@ fn lower_simple_cst_group(
     return group_op(
         GroupShape::SimpleCst(SimpleCstShape { type_name, field, dedup_base }),
         &owner,
-        alts,
+        &alts,
         bodies,
         &scan_bodies,
-        outer_follow,
+        &outer_follow,
         follow_is_exact,
-        ctx,
+        &mut ctx,
     );
 }
 
@@ -3716,28 +3726,28 @@ fn lower_simple_cst_scan_group(
     outer_suffix: &List<Element>,
 ) -> ScanElement {
     let mut bodies: List<ScanBody> = [];
-    for let alt of alts {
-        let follow_arg = simple_cst_alt_follow_arg(ctx, alt, outer_suffix);
-        let call = lower_scan_element(&alt.elements[0], ctx, &SIMPLE_CST_UNREAD_FOLLOW, follow_arg, false);
-        bodies.push(alt_scan_body(alt, [call], ctx));
+    for let alt of &alts {
+        let follow_arg = simple_cst_alt_follow_arg(&mut ctx, &alt, &outer_suffix);
+        let call = lower_scan_element(&alt.elements[0], &mut ctx, &SIMPLE_CST_UNREAD_FOLLOW, follow_arg, false);
+        bodies.push(alt_scan_body(&alt, [call], &mut ctx));
     }
-    return scan_group_element(bodies, alts, outer_follow, follow_is_exact, ctx);
+    return scan_group_element(bodies, &alts, &outer_follow, follow_is_exact, &mut ctx);
 }
 
 /// What a SimpleCst alternative's one call continues into: what follows the
 /// group, as a General group's tail call is told.
 fn simple_cst_alt_follow_arg(ctx: &mut LowerContext, alt: &Alternative, outer_suffix: &List<Element>) -> FollowArg {
     assert alt.elements.len() == 1, "a SimpleCst alt is one RuleRef";
-    return compute_follow_arg(ctx, &follow_elements_of(&alt.elements, outer_suffix), 0);
+    return compute_follow_arg(&mut ctx, &follow_elements_of(&alt.elements, &outer_suffix), 0);
 }
 
 fn lower_simple_cst_alt_call(elem: &Element, follow_arg: FollowArg, counts: &mut List<[String, i32]>) -> Op {
-    if let RuleRef(r) = *elem {
+    if let RuleRef(r) = elem {
         return Op::RuleCall(RuleCallOp {
             target_name: r.name,
             follow_arg: follow_arg,
             min_prec_arg: null,
-            field: dedup_name(&r.field_name, counts),
+            field: dedup_name(r.field_name, &mut counts),
             dedup_base: r.field_name,
             atn_call_site: r.atn_call_site,
         });
@@ -3750,7 +3760,7 @@ fn lower_simple_cst_alt_call(elem: &Element, follow_arg: FollowArg, counts: &mut
 /// with a gateable alt-initial predicate is selected by the predicate instead,
 /// and keeps the unconditional branch the gate hangs on.
 fn alt_earns_group_follow(alt: &Alternative, class: &AltClass, ctx: &mut LowerContext) -> bool {
-    return !ctx.alt_has_gate(alt) && alt_class_is_nullable(class);
+    return !ctx.alt_has_gate(&alt) && alt_class_is_nullable(&class);
 }
 
 /// The admit set of a group's nullable alternative — `outer_follow`, what
@@ -3766,10 +3776,10 @@ internal fn group_empty_alt_admits(
     if !follow_is_exact || outer_follow.is_empty() {
         return null;
     }
-    let classes = alt_classes_of(alts, &mut ctx.analysis);
+    let classes = alt_classes_of(&alts, &mut ctx.analysis);
     for let mut i = 0; i < alts.len(); i += 1 {
-        if alt_earns_group_follow(&alts[i], &classes[i], ctx) {
-            return Option::Some(EmptyAltAdmits { alt_index: i, admits: *outer_follow });
+        if alt_earns_group_follow(&alts[i], &classes[i], &mut ctx) {
+            return Option::Some(EmptyAltAdmits { alt_index: i, admits: outer_follow });
         }
     }
     return null;
@@ -3782,8 +3792,8 @@ internal fn group_alt_classes(
     empty_alt_admits: &Option<EmptyAltAdmits>,
     analysis: &mut GrammarAnalysis,
 ) -> List<AltClass> {
-    let mut classes = alt_classes_of(alts, analysis);
-    apply_empty_alt_admits(&mut classes, empty_alt_admits);
+    let mut classes = alt_classes_of(&alts, &mut analysis);
+    apply_empty_alt_admits(&mut classes, &empty_alt_admits);
     return classes;
 }
 
@@ -3791,7 +3801,7 @@ internal fn group_alt_classes(
 /// joins that alternative's own first set rather than replacing it: `( A? | B ) C`
 /// is selected by `a` and by `c` alike.
 fn apply_empty_alt_admits(classes: &mut List<AltClass>, admits: &Option<EmptyAltAdmits>) {
-    let e = if let Some(x) = admits {
+    let e = if let Some(x) = &admits {
         x;
     } else {
         return;
@@ -3833,11 +3843,11 @@ fn lower_general_group<S: AsStrSlice>(
     enclosing_at_tail: bool = true,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> Op {
-    let group_index = *group_counter;
-    *group_counter += 1;
+    let group_index = group_counter;
+    group_counter += 1;
 
     let variant_type = general_group_type_name(rule_name, group_index);
-    let field = dedup_name(&general_group_field_name(group_index), name_counts);
+    let field = dedup_name(general_group_field_name(group_index), &mut name_counts);
 
     let mut bodies: List<AltBody> = [];
     let mut scan_bodies: List<ScanBody> = [];
@@ -3857,10 +3867,10 @@ fn lower_general_group<S: AsStrSlice>(
             &mut inner_counts,
             rule_name,
             rule_name,
-            ctx,
-            group_counter,
+            &mut ctx,
+            &mut group_counter,
             enclosing_at_tail,
-            outer_suffix,
+            &outer_suffix,
         );
 
         bodies.push(AltBody {
@@ -3871,7 +3881,7 @@ fn lower_general_group<S: AsStrSlice>(
             ops: ops,
             prefix_self_ref_min_prec: 0,
         });
-        scan_bodies.push(alt_scan_body(&alt, scan_elements, ctx));
+        scan_bodies.push(alt_scan_body(&alt, scan_elements, &mut ctx));
     }
     let owner = DiagnosticOwner {
         rule: rule_name.to_string(),
@@ -3885,12 +3895,12 @@ fn lower_general_group<S: AsStrSlice>(
             group_index: group_index,
         }),
         &owner,
-        alts,
+        &alts,
         bodies,
         &scan_bodies,
-        outer_follow,
+        &outer_follow,
         follow_is_exact,
-        ctx,
+        &mut ctx,
     );
 }
 
@@ -3905,12 +3915,12 @@ fn lower_general_group<S: AsStrSlice>(
 fn compute_repeat_outer_field(rep: &RepeatElement, name_counts: &mut List<[String, i32]>, group_counter: i32) -> String {
     if repeat_inner_is_list_label(&rep.element) {
         if let Label(lab) = rep.element {
-            return dedup_name(&lab.field_name, name_counts);
+            return dedup_name(lab.field_name, &mut name_counts);
         }
         panic("repeat_inner_is_list_label returned true for non-Label");
     }
     let outer_base = repeat_outer_base_name(&rep.element, rep.kind, group_counter);
-    return dedup_name(&outer_base, name_counts);
+    return dedup_name(outer_base, &mut name_counts);
 }
 
 /// Lower a `Repeat` element (`e?` / `e*` / `e+`). The strategy (`Plain` vs.
@@ -3931,9 +3941,9 @@ fn lower_repeat_op<S: AsStrSlice>(
     follow_is_exact: bool,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> Op {
-    let inner_suffix = repeat_body_suffix(rep, outer_suffix);
-    let inner_follow_arg = repeat_body_follow(ctx, rep, follow_arg, &inner_suffix);
-    let outer_field = compute_repeat_outer_field(rep, name_counts, *group_counter);
+    let inner_suffix = repeat_body_suffix(&rep, &outer_suffix);
+    let inner_follow_arg = repeat_body_follow(&mut ctx, &rep, follow_arg, &inner_suffix);
+    let outer_field = compute_repeat_outer_field(&rep, &mut name_counts, group_counter);
     // Every shape decision below reads the body the op was lowered from, not
     // the label wrapping it — a label changes a repeat's typing, never its
     // shape. Positional reads (`first_of_element`, scannability) take either.
@@ -3971,10 +3981,10 @@ fn lower_repeat_op<S: AsStrSlice>(
                 rule: rule_name.to_string(),
                 site: DiagnosticSite::Optional(outer_field),
             };
-            opt_specialised = if optional_entry_decided_by_one_token(&rep.element, outer_follow, follow_is_exact, ctx) {
-                try_optional_k_token_lookahead(&body_elem, ctx);
+            opt_specialised = if optional_entry_decided_by_one_token(&rep.element, &outer_follow, follow_is_exact, &mut ctx) {
+                try_optional_k_token_lookahead(&body_elem, &mut ctx);
             } else {
-                pick_optional_specialised(&body_elem, body_has_field, &owner, gate_caller_follow, &inner_suffix, ctx);
+                pick_optional_specialised(&body_elem, body_has_field, &owner, gate_caller_follow, &inner_suffix, &mut ctx);
             };
         }
     }
@@ -3991,7 +4001,7 @@ fn lower_repeat_op<S: AsStrSlice>(
             ctx.mark_asks_simulator("a non-greedy `??`");
             RepeatStrategy::Plain;
         } else {
-            compute_non_greedy_strategy(&body_elem, outer_follow, ctx);
+            compute_non_greedy_strategy(&body_elem, &outer_follow, &mut ctx);
         }
     } else {
         // Greedy: a specialised Optional strategy when one fires,
@@ -4005,7 +4015,7 @@ fn lower_repeat_op<S: AsStrSlice>(
     // (consuming a `first(inner)` token) or exits (the surrounding
     // `outer_follow`). Today this propagation is only consumed by
     // nested non-greedy Repeats.
-    let iter_follow = union_kind_arrays(&inner_first, outer_follow);
+    let iter_follow = union_kind_arrays(&inner_first, &outer_follow);
 
     let mut inner_counts: List<[String, i32]> = [];
     // `(name+=elem)*` / `name+=elem+` / `name+=elem?`: the Repeat
@@ -4020,13 +4030,13 @@ fn lower_repeat_op<S: AsStrSlice>(
     // without desyncing the visitor's parallel naming pipeline).
     let body = if repeat_inner_is_list_label(&rep.element) {
         if let Label(lab) = &rep.element {
-            let _ = dedup_name(&outer_field, &mut inner_counts);
+            let _ = dedup_name(outer_field, &mut inner_counts);
             lower_op(
                 &lab.element,
                 &mut inner_counts,
                 rule_name,
-                ctx,
-                group_counter,
+                &mut ctx,
+                &mut group_counter,
                 &iter_follow,
                 inner_follow_arg,
                 gate_caller_follow,
@@ -4041,8 +4051,8 @@ fn lower_repeat_op<S: AsStrSlice>(
             &rep.element,
             &mut inner_counts,
             rule_name,
-            ctx,
-            group_counter,
+            &mut ctx,
+            &mut group_counter,
             &iter_follow,
             inner_follow_arg,
             gate_caller_follow,
@@ -4061,20 +4071,20 @@ fn lower_repeat_op<S: AsStrSlice>(
     // baked on nested `ScanRepeatElement`s) lines up.
     let lowered_scan_body = lower_scan_element(
         &rep.element,
-        ctx,
+        &mut ctx,
         &iter_follow,
         inner_follow_arg,
         gate_caller_follow,
         false,
         &inner_suffix,
     );
-    let scan_body = strict_repeat_body(lowered_scan_body, &rep.element, ctx);
+    let scan_body = strict_repeat_body(lowered_scan_body, &rep.element, &mut ctx);
     let body_is_single_alt_group = if let Group(g) = &body_elem {
         g.alternatives.len() == 1;
     } else {
         false;
     };
-    let body_second_position_first = compute_body_second_position_first(&rep.element, ctx);
+    let body_second_position_first = compute_body_second_position_first(&rep.element, &mut ctx);
     let body_shape = classify_repeat_body_shape(&body);
     let effective_gate = gate_caller_follow && !rep.non_greedy;
     if effective_gate {
@@ -4088,11 +4098,11 @@ fn lower_repeat_op<S: AsStrSlice>(
         scan_body,
         strategy: strategy,
         field: outer_field,
-        caller_follow_first: *outer_follow,
+        caller_follow_first: outer_follow,
         caller_follow_second: [],
         body_scannable,
         body_has_field,
-        body_admits: repeat_body_admits(rep, &inner_first, outer_follow, follow_is_exact, ctx),
+        body_admits: repeat_body_admits(&rep, &inner_first, &outer_follow, follow_is_exact, &mut ctx),
         body_is_single_alt_group,
         body_second_position_first,
         body_shape,
@@ -4105,7 +4115,7 @@ fn lower_repeat_op<S: AsStrSlice>(
 /// disambiguation `non_greedy_static_cond` emits: when the inner is a single-alt `Group` of ≥ 2 elements,
 /// returns `first_of_elements_from(&elements, 1)`; otherwise `[]`.
 fn compute_body_second_position_first(elem: &Element, ctx: &mut LowerContext) -> List<i32> {
-    if let Group(g) = &peel_labels(elem) {
+    if let Group(g) = &peel_labels(&elem) {
         if g.alternatives.len() == 1 && g.alternatives[0].elements.len() >= 2 {
             return ctx.analysis.first_of_elements_from(&g.alternatives[0].elements, 1);
         }
@@ -4117,7 +4127,7 @@ fn compute_body_second_position_first(elem: &Element, ctx: &mut LowerContext) ->
 /// cover every shape `lower_op` produces for a Repeat's inner; lower
 /// asserts on anything else.
 fn classify_repeat_body_shape(body: &Op) -> RepeatBodyShape {
-    return match body {
+    return match &body {
         RuleCall(_) => RepeatBodyShape::LeafRuleCall,
         Token(_) | Literal(_) | Wildcard(_) | Excluded(_) => RepeatBodyShape::LeafOther,
         Group(g_op) => match &g_op.shape {
@@ -4148,7 +4158,7 @@ fn compute_caller_follow_second(elements: &List<Element>, start: i32, ctx: &mut 
     }
     let follow_elem = elements[start];
     if let Repeat(rep) = &follow_elem {
-        return compute_body_second_position_first(&rep.element, ctx);
+        return compute_body_second_position_first(&rep.element, &mut ctx);
     }
     return [];
 }
@@ -4156,7 +4166,7 @@ fn compute_caller_follow_second(elements: &List<Element>, start: i32, ctx: &mut 
 /// True iff the surface `Element` contributes a CST field. Baked into
 /// `RepeatOp.body_has_field` so emit never asks the surface IR.
 fn element_has_field(elem: &Element) -> bool {
-    return match elem {
+    return match &elem {
         TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => true,
         Label(lab) => element_has_field(&lab.element),
         Group(g) => is_storable_group(&g.alternatives),
@@ -4193,14 +4203,14 @@ fn pick_optional_specialised(
     outer_suffix: &List<Element>,
     ctx: &mut LowerContext,
 ) -> Option<RepeatStrategy> {
-    if optional_takes_shapes(inner, body_has_field, ctx) {
-        return Option::Some(optional_shape_lookahead(inner, enclosing_at_tail, outer_suffix, ctx));
+    if optional_takes_shapes(&inner, body_has_field, &mut ctx) {
+        return Option::Some(optional_shape_lookahead(&inner, enclosing_at_tail, &outer_suffix, &mut ctx));
     }
-    if let Some(s) = try_optional_k_token_lookahead(inner, ctx) {
+    if let Some(s) = try_optional_k_token_lookahead(&inner, &mut ctx) {
         return Option::Some(s);
     }
-    if let Some(s) = try_optional_scan_guard(inner, ctx) {
-        warn_optional_scan_guard(owner, ctx);
+    if let Some(s) = try_optional_scan_guard(&inner, &mut ctx) {
+        warn_optional_scan_guard(&owner, &mut ctx);
         return Option::Some(s);
     }
     return null;
@@ -4208,7 +4218,7 @@ fn pick_optional_specialised(
 
 fn warn_optional_scan_guard(owner: &DiagnosticOwner, ctx: &mut LowerContext) {
     ctx.diagnostics.warn(
-        owner,
+        &owner,
         DiagnosticKind::OptionalScanGuardFallback,
         "no fixed-token lookahead decides this optional; entry is gated by speculatively scanning the body on every visit",
     );
@@ -4222,7 +4232,7 @@ fn warn_optional_scan_guard(owner: &DiagnosticOwner, ctx: &mut LowerContext) {
 /// guard directly from `body_admits`, so the specialisation is
 /// unnecessary there.
 fn try_optional_k_token_lookahead(inner: &Element, ctx: &mut LowerContext) -> Option<RepeatStrategy> {
-    let sig = collect_optional_entry_signature(inner, ctx);
+    let sig = collect_optional_entry_signature(&inner, &mut ctx);
     if sig.is_empty() {
         return null;
     }
@@ -4250,22 +4260,22 @@ fn try_optional_k_token_lookahead(inner: &Element, ctx: &mut LowerContext) -> Op
 /// strategy at `Plain`.
 fn collect_optional_entry_signature(inner: &Element, ctx: &mut LowerContext) -> List<List<i32>> {
     let mut sig: List<List<i32>> = [];
-    if let Group(g) = inner {
+    if let Group(g) = &inner {
         if g.alternatives.len() != 1 {
             return sig;
         }
         for let elem of &g.alternatives[0].elements {
             if elem matches { TokenRef(_) | Literal(_) } {
-                sig.push([ctx.analysis.terminal_kind(elem)]);
+                sig.push([ctx.analysis.terminal_kind(&elem)]);
             } else {
                 // Deep: a `RuleRef` to a rule deriving epsilon matches nothing,
                 // so the position this would name may hold what follows it.
                 let mut null_visiting: List<String> = [];
-                if sig.is_empty() || ctx.analysis.element_is_nullable_deep(elem, &mut null_visiting) {
+                if sig.is_empty() || ctx.analysis.element_is_nullable_deep(&elem, &mut null_visiting) {
                     break;
                 }
                 let mut visiting: List<String> = [];
-                let first = ctx.analysis.first_of_element(elem, &mut visiting);
+                let first = ctx.analysis.first_of_element(&elem, &mut visiting);
                 if !first.is_empty() {
                     sig.push(first);
                 }
@@ -4291,11 +4301,11 @@ fn optional_entry_decided_by_one_token(
         return false;
     }
     let mut visiting: List<String> = [];
-    if ctx.analysis.element_is_nullable_deep(body, &mut visiting) {
+    if ctx.analysis.element_is_nullable_deep(&body, &mut visiting) {
         return false;
     }
     let mut first_visiting: List<String> = [];
-    return !sets_overlap(&ctx.analysis.first_of_element(body, &mut first_visiting), follow);
+    return !sets_overlap(&ctx.analysis.first_of_element(&body, &mut first_visiting), &follow);
 }
 
 /// Maximum number of nullable sub-elements for which shape enumeration
@@ -4308,13 +4318,13 @@ global MAX_SHAPE_OPTIONALS: i32 = 8;
 /// turn too: a scan choosing a shape the parse never chose can end where the
 /// parse does not.
 fn optional_takes_shapes(inner: &Element, body_has_field: bool, ctx: &mut LowerContext) -> bool {
-    let Group(g) = *inner else {
+    let Group(g) = inner else {
         return false;
     };
-    if g.alternatives.len() != 1 || !shape_lookahead_fits(&g.alternatives[0], ctx) {
+    if g.alternatives.len() != 1 || !shape_lookahead_fits(&g.alternatives[0], &mut ctx) {
         return false;
     }
-    return !body_has_field || collect_optional_entry_signature(inner, ctx).is_empty();
+    return !body_has_field || collect_optional_entry_signature(&inner, &mut ctx).is_empty();
 }
 
 /// The `OptionalShapeLookahead` strategy of an `inner` that
@@ -4327,10 +4337,10 @@ fn optional_shape_lookahead(
     outer_suffix: &List<Element>,
     ctx: &mut LowerContext,
 ) -> RepeatStrategy {
-    let Group(g) = *inner else {
+    let Group(g) = inner else {
         unreachable();
     };
-    let shapes = lookahead_shapes(&g.alternatives[0], enclosing_at_tail, outer_suffix, ctx);
+    let shapes = lookahead_shapes(&g.alternatives[0], enclosing_at_tail, &outer_suffix, &mut ctx);
     let signatures = shapes.into_iter().map(|s| s.sig).collect();
     return RepeatStrategy::OptionalShapeLookahead(
         OptionalShapeLookaheadStrategy {
@@ -4366,18 +4376,18 @@ fn pick_greedy_strategy(specialised: Option<RepeatStrategy>) -> RepeatStrategy {
 ///   with the "no backtracking" message);
 /// * RuleRef inners that are unscannable (same reason).
 fn try_optional_scan_guard(inner: &Element, ctx: &mut LowerContext) -> Option<RepeatStrategy> {
-    let needs_guard = match *inner {
+    let needs_guard = match inner {
         Group(_) | RuleRef(_) => true,
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) | Label(_) | Repeat(_) => false,
     };
     if !needs_guard {
         return null;
     }
-    if optional_body_decided_by_first(inner) {
+    if optional_body_decided_by_first(&inner) {
         return null;
     }
     let mut visiting: List<String> = [];
-    if !ctx.analysis.is_element_scannable(inner, &mut visiting) {
+    if !ctx.analysis.is_element_scannable(&inner, &mut visiting) {
         return null;
     }
     return Option::Some(RepeatStrategy::OptionalScanGuard);
@@ -4388,7 +4398,7 @@ fn try_optional_scan_guard(inner: &Element, ctx: &mut LowerContext) -> Option<Re
 /// `EOF` is the exception — `p.peek_kind()` reports it past the end of the
 /// stream, where a scan fails.
 fn optional_body_decided_by_first(inner: &Element) -> bool {
-    let alts = if let Group(g) = inner {
+    let alts = if let Group(g) = &inner {
         g.alternatives;
     } else {
         return false;
@@ -4418,9 +4428,9 @@ fn compute_non_greedy_strategy(inner: &Element, outer_follow: &List<i32>, ctx: &
     // their continue condition as "while not in follow". The strategy
     // payload just carries `outer_follow` as `exit_first`; emit
     // generates the appropriate "loop until follow appears" check.
-    if *inner matches { Wildcard(_) | Not(_) } {
+    if inner matches { Wildcard(_) | Not(_) } {
         return RepeatStrategy::NonGreedy(NonGreedyStrategy {
-            exit_first: *outer_follow,
+            exit_first: outer_follow,
             exit_second: [],
         });
     }
@@ -4431,13 +4441,13 @@ fn compute_non_greedy_strategy(inner: &Element, outer_follow: &List<i32>, ctx: &
     // and leave it empty otherwise — emit's check falls back to a
     // 1-token peek which conservatively matches minimum.
     let mut exit_second: List<i32> = [];
-    if let Group(g) = inner {
+    if let Group(g) = &inner {
         if g.alternatives.len() == 1 && g.alternatives[0].elements.len() >= 2 {
             exit_second = ctx.analysis.first_of_elements_from(&g.alternatives[0].elements, 1);
         }
     }
     return RepeatStrategy::NonGreedy(NonGreedyStrategy {
-        exit_first: *outer_follow,
+        exit_first: outer_follow,
         exit_second: exit_second,
     });
 }
@@ -4447,7 +4457,7 @@ fn compute_non_greedy_strategy(inner: &Element, outer_follow: &List<i32>, ctx: &
 /// of the input matches, which ANTLR4 predicts on, so the runtime simulator
 /// decides each exit on the parse and the scan alike.
 fn non_greedy_exit_by_atn(non_greedy: bool, kind: RepeatKind, body: &Admits) -> bool {
-    return non_greedy && kind matches { _::Star | _::Plus } && admits_is_everything(body);
+    return non_greedy && kind matches { _::Star | _::Plus } && admits_is_everything(&body);
 }
 
 /// Whether a Repeat's body and what follows it in its alternative can start on
@@ -4465,10 +4475,10 @@ fn repeat_contested(
     reaches_rule_tail: bool,
     gate_caller_follow: bool,
 ) -> bool {
-    return admits_is_everything(body_admits)
-        || admits_overlap(body_admits, caller_follow_first)
+    return admits_is_everything(&body_admits)
+        || admits_overlap(&body_admits, &caller_follow_first)
         || gate_caller_follow
-        || reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1);
+        || reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(&alt_elements, index + 1);
 }
 
 /// Rebuild a `RepeatOp` with fresh `caller_follow_first` /
@@ -4494,16 +4504,16 @@ fn patch_repeat_op_caller_follow<S: AsStrSlice>(
         &caller_follow_first,
         &rep_op.body_second_position_first,
         &caller_follow_second,
-        alt_elements,
+        &alt_elements,
         index,
-        ctx,
+        &mut ctx,
         reaches_rule_tail,
         rep_op.gate_caller_follow,
         rule_name,
-        outer_suffix,
+        &outer_suffix,
     );
     return RepeatOp {
-        ..*rep_op,
+        ..rep_op,
         caller_follow_first,
         caller_follow_second,
         continuation_scan: stamps.continuation.elements,
@@ -4551,28 +4561,32 @@ fn repeat_continuations(
     if !gate_caller_follow {
         return [FollowArg::NoFollow, FollowArg::NoFollow];
     }
-    let rest = follow_elements_of(&elements_from(alt_elements, index + 1), outer_suffix);
-    let exit = continuation_arg(ctx, &rest, 0);
+    let rest = follow_elements_of(&elements_from(&alt_elements, index + 1), &outer_suffix);
+    let exit = continuation_arg(&mut ctx, &rest, 0);
     if kind matches { _::Optional } {
         return [exit, exit];
     }
     let again = Element::Repeat(RepeatElement { ..repeat_at(&alt_elements[index]), kind: RepeatKind::Star });
-    return [exit, continuation_arg(ctx, &follow_elements_of(&[again], &rest), 0)];
+    return [exit, continuation_arg(&mut ctx, &follow_elements_of(&[again], &rest), 0)];
 }
 
 /// The repeat an alternative's element is, through its labels and the
 /// transparent groups (`(a*)`) that lower to it.
 fn repeat_at(elem: &Element) -> &RepeatElement {
-    if let Group(g) = elem && let Some(inner) = transparent_inner(g) {
+    if let Group(g) = &elem && let Some(inner) = transparent_inner(&g) {
         yield &repeat_at(&inner);
     } else {
-        yield match elem {
-            Repeat(rep) => rep,
-            Label(lab) => &repeat_at(&lab.element),
+        match &elem {
+            Repeat(rep) => {
+                yield &rep;
+            },
+            Label(lab) => {
+                yield &repeat_at(&lab.element);
+            },
             Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => {
                 panic("a repeat's exit stamps are read at the repeat");
             },
-        };
+        }
     }
 }
 
@@ -4588,11 +4602,11 @@ fn atn_asked_kinds(
     index: i32,
     ctx: &mut LowerContext,
 ) -> List<i32> {
-    if ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1)
-        || ctx.analysis.elements_reach_open_end(alt_elements, index + 1) {
+    if ctx.analysis.tail_is_nullable_deep(&alt_elements, index + 1)
+        || ctx.analysis.elements_reach_open_end(&alt_elements, index + 1) {
         return [];
     }
-    let Repeat(rep) = *repeat else {
+    let Repeat(rep) = repeat else {
         panic("a loop's exit stamps are read at the loop");
     };
     let refused = match &peel_labels(&rep.element) {
@@ -4602,7 +4616,7 @@ fn atn_asked_kinds(
             return [];
         },
     };
-    let mut asked = union_kind_arrays(exit_first, &refused);
+    let mut asked = union_kind_arrays(&exit_first, &refused);
     push_unique(&mut asked, ctx.analysis.eof_kind_id());
     return asked;
 }
@@ -4622,15 +4636,15 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
     rule_name: S,
     outer_suffix: &List<Element>,
 ) -> RepeatExitStamps {
-    let by_atn = non_greedy_exit_by_atn(non_greedy, kind, body_admits);
+    let by_atn = non_greedy_exit_by_atn(non_greedy, kind, &body_admits);
     let contested = ctx.simulator_takes_contested()
         && !by_atn
         && repeat_contested(
-            body_admits,
-            caller_follow_first,
-            alt_elements,
+            &body_admits,
+            &caller_follow_first,
+            &alt_elements,
             index,
-            ctx,
+            &mut ctx,
             reaches_rule_tail,
             gate_caller_follow,
         );
@@ -4640,14 +4654,14 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
     } else if contested {
         ctx.mark_asks_simulator("a repeat whose body and continuation can start on one token");
     }
-    let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, alt_elements, index, outer_suffix, ctx);
-    let continuation_elements = continuation_elements_of(alt_elements, outer_suffix, index, ctx);
+    let [exit, after_iteration] = repeat_continuations(kind, gate_caller_follow, &alt_elements, index, &outer_suffix, &mut ctx);
+    let continuation_elements = continuation_elements_of(&alt_elements, &outer_suffix, index, &ctx);
     let mut static_scan = || lower_continuation_scan(
         non_greedy,
         kind,
         &continuation_elements,
         index,
-        ctx,
+        &mut ctx,
         reaches_rule_tail,
         rule_name,
     );
@@ -4659,24 +4673,24 @@ fn lower_repeat_exit_stamps<S: AsStrSlice>(
         continuation_contested: optional_continuation_contested(
             non_greedy,
             kind,
-            body_admits,
+            &body_admits,
             &continuation_elements,
             index,
-            ctx,
+            &mut ctx,
         ),
         static_exit_undecided: non_greedy_static_undecided(
-            &admits_kinds(body_admits),
-            caller_follow_first,
-            body_second,
-            caller_follow_second,
+            &admits_kinds(&body_admits),
+            &caller_follow_first,
+            &body_second,
+            &caller_follow_second,
         ),
         atn_decides: by_atn || contested,
         atn_asked_kinds: if by_atn {
-            atn_asked_kinds(&alt_elements[index], caller_follow_first, alt_elements, index, ctx);
+            atn_asked_kinds(&alt_elements[index], &caller_follow_first, &alt_elements, index, &mut ctx);
         } else {
             [];
         },
-        duties: lower_iteration_duties(non_greedy, kind, body_admits, &continuation_elements, index, ctx),
+        duties: lower_iteration_duties(non_greedy, kind, &body_admits, &continuation_elements, index, &mut ctx),
     };
 }
 
@@ -4695,7 +4709,7 @@ fn lower_iteration_duties(
     ctx: &mut LowerContext,
 ) -> IterationDuties {
     let mut duties = IterationDuties {};
-    if let Some(scan) = lower_reserve_scan(non_greedy, kind, loop_admits, continuation, index, ctx) {
+    if let Some(scan) = lower_reserve_scan(non_greedy, kind, &loop_admits, &continuation, index, &mut ctx) {
         duties.reserve_scan = scan;
     }
     return duties;
@@ -4723,13 +4737,13 @@ fn lower_reserve_scan(
     if non_greedy || !kind matches { _::Star | _::Plus } {
         return null;
     }
-    if index + 1 >= alt_elements.len() || ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1) {
+    if index + 1 >= alt_elements.len() || ctx.analysis.tail_is_nullable_deep(&alt_elements, index + 1) {
         return null;
     }
-    if !admits_overlap(loop_admits, &ctx.analysis.first_of_elements_from(alt_elements, index + 1)) {
+    if !admits_overlap(&loop_admits, &ctx.analysis.first_of_elements_from(&alt_elements, index + 1)) {
         return null;
     }
-    return lower_scan_continuation_elements(alt_elements, index, ctx);
+    return lower_scan_continuation_elements(&alt_elements, index, &mut ctx);
 }
 
 /// The continuation emit scans, built only for the Repeat kinds whose decision
@@ -4746,10 +4760,10 @@ fn lower_continuation_scan<S: AsStrSlice>(
     let wants_scan = non_greedy || kind matches { _::Optional };
     // Only a tail walk may ask the caller (invariant 10: a group's walk ends at
     // the group, `use foo::*`); elsewhere the continuation must consume.
-    if !wants_scan || !reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(alt_elements, index + 1) {
+    if !wants_scan || !reaches_rule_tail && ctx.analysis.tail_is_nullable_deep(&alt_elements, index + 1) {
         return ContinuationScan {};
     }
-    let Some(elements) = lower_scan_continuation_elements(alt_elements, index, ctx) else {
+    let Some(elements) = lower_scan_continuation_elements(&alt_elements, index, &mut ctx) else {
         return ContinuationScan {};
     };
     if !reaches_rule_tail {
@@ -4770,11 +4784,11 @@ fn optional_continuation_contested(
     index: i32,
     ctx: &mut LowerContext,
 ) -> bool {
-    if non_greedy || !kind matches { _::Optional } || admits_is_untestable(body) {
+    if non_greedy || !kind matches { _::Optional } || admits_is_untestable(&body) {
         return false;
     }
-    return ctx.analysis.elements_reach_open_end(continuation_elements, index + 1)
-        || admits_overlap(body, &ctx.analysis.first_of_elements_from(continuation_elements, index + 1));
+    return ctx.analysis.elements_reach_open_end(&continuation_elements, index + 1)
+        || admits_overlap(&body, &ctx.analysis.first_of_elements_from(&continuation_elements, index + 1));
 }
 
 /// True iff `elem` is a list-label (`+=`). Used by
@@ -4782,7 +4796,7 @@ fn optional_continuation_contested(
 /// computation: when a Repeat's inner is `name+=expr`, the label
 /// name IS the array.
 fn repeat_inner_is_list_label(elem: &Element) -> bool {
-    if let Label(lab) = elem {
+    if let Label(lab) = &elem {
         return lab.list;
     }
     return false;
@@ -4799,7 +4813,7 @@ fn repeat_inner_is_list_label(elem: &Element) -> bool {
 /// (`group_<id>_list`) and the subsequent inner lowering consumes the
 /// same id and increments the counter. Other shapes ignore it.
 fn repeat_outer_base_name(elem: &Element, kind: RepeatKind, gc_speculative: i32) -> String {
-    let base = repeat_inner_base_name(elem, gc_speculative);
+    let base = repeat_inner_base_name(&elem, gc_speculative);
     return match kind {
         _::Optional => base,
         _::Star | _::Plus => `${base}_list`,
@@ -4809,14 +4823,14 @@ fn repeat_outer_base_name(elem: &Element, kind: RepeatKind, gc_speculative: i32)
 /// A repeat body's field base name. Unlike `ir_shape`'s `element_base_name`
 /// it names every element shape, groups by the shape `classify_group` gives.
 fn repeat_inner_base_name(elem: &Element, gc_speculative: i32) -> String {
-    return match elem {
+    return match &elem {
         TokenRef(t) => t.field_name,
-        Literal(l) => literal_field_name(&l.text),
+        Literal(l) => literal_field_name(l.text),
         RuleRef(r) => r.field_name,
         Wildcard(_) => "wildcard",
         Not(ne) => not_element_field_name(&ne.element),
         Label(lab) => lab.field_name,
-        Group(g) => repeat_inner_group_base_name(g, gc_speculative),
+        Group(g) => repeat_inner_group_base_name(&g, gc_speculative),
         Repeat(_) => panic("Nested Repeat (e**) is not valid g4 syntax"),
     };
 }
@@ -4869,7 +4883,7 @@ fn lower_label_op<S: AsStrSlice>(
     follow_is_exact: bool = false,
     outer_suffix: &List<Element> = &NO_OUTER_SUFFIX,
 ) -> Op {
-    let label_field = dedup_name(&lab.field_name, name_counts);
+    let label_field = dedup_name(lab.field_name, &mut name_counts);
     let mut inner_counts: List<[String, i32]> = [];
     // A label `name=elem` is positionally identical to `elem` at the
     // surrounding alt, so the FollowArg / tail-gate propagate verbatim —
@@ -4880,13 +4894,13 @@ fn lower_label_op<S: AsStrSlice>(
         &lab.element,
         &mut inner_counts,
         rule_name,
-        ctx,
-        group_counter,
-        outer_follow,
+        &mut ctx,
+        &mut group_counter,
+        &outer_follow,
         follow_arg,
         gate_caller_follow,
         follow_is_exact,
-        outer_suffix,
+        &outer_suffix,
     );
     if lab.list {
         // `name+=elem` outside a Repeat: the outer CST struct stores
@@ -4905,10 +4919,10 @@ fn lower_label_op<S: AsStrSlice>(
         // downstream depends on it; reserving it here is what keeps a later
         // sibling from claiming the same name.
         let item_base = `${label_field}_item`;
-        let item_field = dedup_name(&item_base, name_counts);
+        let item_field = dedup_name(item_base, &mut name_counts);
         return Op::ListLabel(ListLabelOp {
             field: label_field,
-            inner: rebind_op_field(inner_op, &item_field, &item_base),
+            inner: rebind_op_field(inner_op, item_field, item_base),
             dedup_base: lab.field_name,
         });
     }
@@ -4916,7 +4930,7 @@ fn lower_label_op<S: AsStrSlice>(
     // dedup_base so emit's leaf sync bumps the rebound name (the only
     // binding that actually surfaces in the generated source) rather
     // than the inner element's elided base.
-    return rebind_op_field(inner_op, &label_field, &lab.field_name);
+    return rebind_op_field(inner_op, label_field, lab.field_name);
 }
 
 /// Enumerate the CST struct fields for an alt's `ops` list. The
@@ -4935,9 +4949,9 @@ fn enumerate_alt_field_decls(ops: &List<Op>) -> List<FieldDecl> {
             kind: FieldKind::Span,
         },
     ];
-    let op_fields = enumerate_op_field_decls(ops);
+    let op_fields = enumerate_op_field_decls(&ops);
     for let f of &op_fields {
-        fields.push(*f);
+        fields.push(f);
     }
     return fields;
 }
@@ -4948,8 +4962,8 @@ fn enumerate_alt_field_decls(ops: &List<Op>) -> List<FieldDecl> {
 /// the surrounding rule-level alt struct owns the span.
 fn enumerate_op_field_decls(ops: &List<Op>) -> List<FieldDecl> {
     let mut fields: List<FieldDecl> = [];
-    for let op of ops {
-        if let Some(decl) = op_field_decl(op) {
+    for let op of &ops {
+        if let Some(decl) = op_field_decl(&op) {
             fields.push(decl);
         }
     }
@@ -4960,7 +4974,7 @@ fn enumerate_op_field_decls(ops: &List<Op>) -> List<FieldDecl> {
 /// struct field (Transparent groups inline their inner; Repeats
 /// over zero-field inners would do the same once supported).
 fn op_field_decl(op: &Op) -> Option<FieldDecl> {
-    return match op {
+    return match &op {
         Token(t) => Option::Some(FieldDecl {
             name: t.field,
             type_str: "i32",
@@ -4973,7 +4987,7 @@ fn op_field_decl(op: &Op) -> Option<FieldDecl> {
         }),
         RuleCall(r) => Option::Some(FieldDecl {
             name: r.field,
-            type_str: rule_type_name(&r.target_name),
+            type_str: rule_type_name(r.target_name),
             kind: FieldKind::Plain,
         }),
         Wildcard(w) => Option::Some(FieldDecl {
@@ -4986,9 +5000,9 @@ fn op_field_decl(op: &Op) -> Option<FieldDecl> {
             type_str: "i32",
             kind: FieldKind::Plain,
         }),
-        Repeat(rep) => repeat_field_decl(rep),
-        Group(g) => group_field_decl(g),
-        ListLabel(ll) => list_label_field_decl(ll),
+        Repeat(rep) => repeat_field_decl(&rep),
+        Group(g) => group_field_decl(&g),
+        ListLabel(ll) => list_label_field_decl(&ll),
     };
 }
 
@@ -5044,9 +5058,9 @@ fn repeat_field_decl(rep: &RepeatOp) -> Option<FieldDecl> {
 /// General payloads in `Option<>` to mirror parser_gen's
 /// `gen_consume_group_store_optional` / `gen_general_group_store_optional`.
 fn op_field_decl_for_repeat_inner(op: &Op) -> Option<FieldDecl> {
-    if let Group(g) = op {
+    if let Group(g) = &op {
         return match &g.shape {
-            _::Transparent => transparent_group_inner_decl(g),
+            _::Transparent => transparent_group_inner_decl(&g),
             TokenOnly(to) => Option::Some(FieldDecl {
                 name: to.field,
                 type_str: "i32",
@@ -5069,7 +5083,7 @@ fn op_field_decl_for_repeat_inner(op: &Op) -> Option<FieldDecl> {
             }),
         };
     }
-    return op_field_decl(op);
+    return op_field_decl(&op);
 }
 
 fn group_field_decl(g: &GroupOp) -> Option<FieldDecl> {
@@ -5080,7 +5094,7 @@ fn group_field_decl(g: &GroupOp) -> Option<FieldDecl> {
         // — except… it wasn't, because the Group op IS the only
         // entry in the alt's op list at that position. We need to
         // hand back the inner's decl directly.
-        _::Transparent => transparent_group_inner_decl(g),
+        _::Transparent => transparent_group_inner_decl(&g),
         TokenOnly(to) => Option::Some(FieldDecl {
             name: to.field,
             type_str: "i32",

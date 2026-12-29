@@ -29,8 +29,7 @@ use super::solver_bridge::ImplAsk;
 use super::synth::{ArgClass, KeyedAccess};
 use super::type_resolution::ArgList;
 use super::typecheck::{
-    LendHint, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable,
-    equations,
+    LendHint, MeetRules, SlotFrame, TypeCheckResult, admits_condition, check_assignable, equations,
 };
 use super::types::TypeLookup;
 use super::types::{CallableKind, FunctionContext, TypeError, VarRef};
@@ -1398,8 +1397,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some((kind, place)) = table.ref_kind(held).zip(table.referent(held)) else {
             return held;
         };
-        let copies_function = table.is_lent_function(held)
-            && ctx.lend_site.is_none_or(|site| site.expr != ident.id);
+        let copies_function =
+            table.is_lent_function(held) && ctx.lend_site.is_none_or(|site| site.expr != ident.id);
         drop(table);
         self.sem.types.lent_names.insert(ident.id, kind);
         if copies_function {

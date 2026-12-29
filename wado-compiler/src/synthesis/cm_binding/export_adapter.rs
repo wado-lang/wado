@@ -38,7 +38,9 @@ use crate::synthesis::common::{
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
 use super::import_adapter::make_binding_function;
-use super::lift::{lift_string_and_free, materialize_if_needed, synthesize_lift_into};
+use super::lift::{
+    borrow_of_handle, lift_string_and_free, materialize_if_needed, synthesize_lift_into,
+};
 use super::lower::buffer_bytes;
 use super::lower::synthesize_lower_map_to_buffer;
 use super::lower::synthesize_lower_wasi_type_to_memory;
@@ -960,6 +962,13 @@ pub(super) fn synthesize_lift_from_flat_params(
                     lift_ctx,
                 )
             }
+            Some(CompilerItem::Borrow) => (
+                borrow_of_handle(
+                    target_type_id,
+                    local_ref(flat_param_locals[0], "$p", TypeTable::I32),
+                ),
+                1,
+            ),
             // A stream, a future or a generic resource: an i32 handle.
             _ => (
                 cast(

@@ -28,19 +28,19 @@ internal fn translate_action<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice = Str
     members: &MemberNames,
     expected: S2 = NO_EXPECTED,
 ) -> Result<String, String> {
-    return match lang {
-        _::Wado => translate_wado_action(rule, rules, body, vals_in_scope, bindings),
+    return match &lang {
+        _::Wado => translate_wado_action(&rule, &rules, body, vals_in_scope, &bindings),
         _::Java => {
             let env = JEnv {
                 this_bind: PARSER_HANDLE,
                 grammar: grammar_name.to_string(),
-                members: *members,
-                args: arg_names(rule),
+                members: members,
+                args: arg_names(&rule),
                 expected: expected.to_string(),
             };
-            translate_java_stmts(rule, rules, body, vals_in_scope, bindings, &env);
+            translate_java_stmts(&rule, &rules, body, vals_in_scope, &bindings, &env);
         },
-        Other(name) => Result::Err(`unsupported action language '${*name}' for action '${body}'`),
+        Other(name) => Result::Err(`unsupported action language '${name}' for action '${body}'`),
     };
 }
 
@@ -76,18 +76,18 @@ internal fn translate_predicate<S: AsStrSlice, S1: AsStrSlice>(
     // see `scan_gate.wado`.
     handle: &String = &PARSER_HANDLE,
 ) -> Result<String, String> {
-    return match lang {
-        _::Wado => translate_wado_action(rule, rules, body, vals_in_scope, bindings),
+    return match &lang {
+        _::Wado => translate_wado_action(&rule, &rules, body, vals_in_scope, &bindings),
         _::Java => {
             let env = JEnv {
-                this_bind: *handle,
+                this_bind: handle,
                 grammar: grammar_name.to_string(),
-                members: *members,
-                args: arg_names(rule),
+                members: members,
+                args: arg_names(&rule),
             };
-            translate_java_expr(rule, rules, body, vals_in_scope, bindings, &env);
+            translate_java_expr(&rule, &rules, body, vals_in_scope, &bindings, &env);
         },
-        Other(name) => Result::Err(`unsupported action language '${*name}' for predicate '${body}'`),
+        Other(name) => Result::Err(`unsupported action language '${name}' for predicate '${body}'`),
     };
 }
 
@@ -100,9 +100,9 @@ internal fn translate_members<S: AsStrSlice, S1: AsStrSlice>(
     grammar_name: S1,
     lexer: bool = false,
 ) -> Result<MemberDecls, String> {
-    return match lang {
+    return match &lang {
         _::Java => translate_java_members(body, grammar_name, lexer),
         _::Wado => translate_wado_members(body),
-        Other(name) => Result::Err(`unsupported action language '${*name}' for @members`),
+        Other(name) => Result::Err(`unsupported action language '${name}' for @members`),
     };
 }

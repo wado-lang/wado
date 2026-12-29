@@ -52,7 +52,7 @@ impl CastValue for f32 {
 
     fn of_text(v: &String) -> f32 {
         let Ok(number) = f32::from_str(v) else {
-            panic(`the value ${*v} of a map is no number`);
+            panic(`the value ${v} of a map is no number`);
         };
         return number;
     }
@@ -69,7 +69,7 @@ impl CastValue for i64 {
 
     fn of_text(v: &String) -> i64 {
         let Ok(number) = i64::from_str(v) else {
-            panic(`the value ${*v} of a map is no integer`);
+            panic(`the value ${v} of a map is no integer`);
         };
         return number;
     }
@@ -85,7 +85,7 @@ impl CastValue for String {
     }
 
     fn of_text(v: &String) -> String {
-        return *v;
+        return v;
     }
 }
 
@@ -96,13 +96,13 @@ pub trait MapValue with () {
 
 impl MapValue for f32 {
     fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_float(*self);
+        return T::of_float(self);
     }
 }
 
 impl MapValue for String {
     fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_text(self);
+        return T::of_text(&self);
     }
 }
 

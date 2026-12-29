@@ -46,7 +46,7 @@ impl<T: Deser> Deser for Wrap<T> {
     fn deser<affine D: De>(d: &mut D) -> Self {
         let mut acc = d.begin();
         let _ = acc.get();
-        let inner = T::deser(d);
+        let inner = T::deser(&mut d);
         return Wrap { inner };
     }
 }

@@ -29,8 +29,8 @@ global OPTIONS: String = "{\"embed\": true}";
 /// `target/loam-main-test/<case>`, emptied, holding the graph and its options.
 fn scratch(case: String) -> String with Preopens {
     let dir = `target/loam-main-test/${case}`;
-    fs::remove_dir_all(&dir).unwrap();
-    fs::create_dir_all(&dir).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    fs::create_dir_all(dir).unwrap();
     fs::write(`${dir}/g.onnxtext`, &GRAPH).unwrap();
     fs::write(`${dir}/options.json`, &OPTIONS).unwrap();
     return dir;
@@ -38,9 +38,9 @@ fn scratch(case: String) -> String with Preopens {
 
 /// `loam gen` or `loam dump` on the case's graph under its options, then `rest`.
 fn on_graph(command: String, dir: &String, rest: List<String>) -> Result<String, String> with Preopens {
-    let mut argv: List<String> = [command, "--type", "onnxtext", "--options", `${*dir}/options.json`];
+    let mut argv: List<String> = [command, "--type", "onnxtext", "--options", `${dir}/options.json`];
     argv.extend(&rest);
-    argv.push(`${*dir}/g.onnxtext`);
+    argv.push(`${dir}/g.onnxtext`);
     return loam(argv);
 }
 
@@ -152,10 +152,10 @@ fn shards(dir: &String) with Preopens {
         shape: [1],
         data: ByteList::filled(4, 0),
     };
-    fs::write(`${*dir}/g-00001-of-00002.safetensors`, &write_safetensors(&[unread])).unwrap();
-    fs::write(`${*dir}/g-00002-of-00002.safetensors`, &checkpoint([2, 3])).unwrap();
+    fs::write(`${dir}/g-00001-of-00002.safetensors`, &write_safetensors(&[unread])).unwrap();
+    fs::write(`${dir}/g-00002-of-00002.safetensors`, &checkpoint([2, 3])).unwrap();
     fs::write(
-        `${*dir}/index.json`,
+        `${dir}/index.json`,
         &"{\"weight_map\": {\"V\": \"g-00001-of-00002.safetensors\", \"W\": \"g-00002-of-00002.safetensors\"}}",
     ).unwrap();
 }
@@ -298,12 +298,12 @@ test "dump reports as JSON, every node with its lowering" {
     let dir = scratch("dump-json");
     let json = on_graph("dump", &dir, ["--format", "json"]).unwrap();
     assert json.contains("\"lowering\":\"operation\"");
-    let nodes = from_string::<Report>(&json).unwrap().scope.nodes;
+    let nodes = from_string::<Report>(json).unwrap().scope.nodes;
     assert nodes[0].lowering matches { _::Operation } && nodes[0].inputs == ["X", "W"] as List<String>;
     assert nodes[2].lowering matches { _::Alias };
-    let constants = from_string::<Report>(&json).unwrap().scope.constants;
+    let constants = from_string::<Report>(json).unwrap().scope.constants;
     assert constants.len() == 1 && constants[0].values == Option::Some(["N", "2"] as List<String>);
-    let padding = from_string::<Report>(&json).unwrap().padding;
+    let padding = from_string::<Report>(json).unwrap().padding;
     assert padding.len() == 1 && padding[0].symbol == "N" && padding[0].refused matches { null };
 }
 

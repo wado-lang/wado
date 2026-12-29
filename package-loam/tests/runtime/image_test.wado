@@ -9,14 +9,14 @@ struct Image {
 
 fn decoded(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> Tensor<u8, Image> {
     return image_decoded(&Tensor::<u8, FileBytes> {
-        data: *file as List<u8>,
+        data: file as List<u8>,
         extents: [file.len()],
     }, format);
 }
 
 /// The rows of the image, each as hexadecimal digits.
 fn rows(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> List<String> {
-    let image = decoded(file, format);
+    let image = decoded(&file, format);
     let [height, stride] = [image.extents[0], image.extents[1] * image.extents[2]];
     assert image.data.len() == height * stride;
     return (0..<height)
@@ -27,7 +27,7 @@ fn rows(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> List<String>
 
 /// Whether the file holds no image that can be decoded.
 fn is_empty(file: &ByteList) -> bool {
-    let image = decoded(file);
+    let image = decoded(&file);
     return image.data.is_empty() && image.extents == [0, 0, 3] as List<i32>;
 }
 
@@ -211,8 +211,8 @@ fn bmp(size: [i32, i32], depth: u16, compression: u32, colors: &ByteList, pixels
     for let field of [0, 0, 0, used, 0] as List<u32> {
         file.push_le(field);
     }
-    file.extend(colors);
-    file.extend(pixels);
+    file.extend(&colors);
+    file.extend(&pixels);
     return file;
 }
 
@@ -227,7 +227,7 @@ fn table(count: i32) -> ByteList {
 
 /// The rows of a bitmap over `table`, each pixel its place there.
 fn places(file: &ByteList) -> List<List<i32>> {
-    let image = decoded(file);
+    let image = decoded(&file);
     let width = image.extents[1];
     return (0..<image.extents[0])
         .into_iter()
@@ -325,7 +325,7 @@ test "what a bitmap file may not hold" {
 fn chunk(file: &mut ByteList, kind: ByteList, data: &ByteList) {
     file.push_be(data.len() as u32);
     let mut own = kind;
-    own.extend(data);
+    own.extend(&data);
     file.extend(&own);
     file.push_be(crc32(crc32_init(), &own, 0, own.len()));
 }
@@ -350,7 +350,7 @@ fn png(form: PngForm, lines: &ByteList) -> ByteList {
         chunk(&mut file, b"PLTE", &form.palette);
     }
     chunk(&mut file, b"tEXt", &b"a\x00b");
-    let packed = compress(lines, Format::Zlib);
+    let packed = compress(&lines, Format::Zlib);
     let half = packed.len() / 2;
     chunk(&mut file, b"IDAT", &(packed.slice(0, half).to_list() as ByteList));
     chunk(&mut file, b"IDAT", &(packed.slice(half, packed.len()).to_list() as ByteList));
@@ -359,7 +359,7 @@ fn png(form: PngForm, lines: &ByteList) -> ByteList {
 }
 
 fn grays(form: PngForm, lines: &ByteList) -> List<String> {
-    return rows(&png(form, lines), PixelFormat::Grayscale);
+    return rows(&png(form, &lines), PixelFormat::Grayscale);
 }
 
 test "a gray PNG of each bit depth" {
@@ -561,8 +561,8 @@ test "what a PNG file may not hold" {
 /// The most any sample of the image `file` holds is off from `expected`, both in
 /// hexadecimal digits.
 fn farthest(file: &String, expected: &String, format: PixelFormat = PixelFormat::Rgb) -> i32 {
-    let image = decoded(&hex(file), format);
-    let samples = hex(expected);
+    let image = decoded(&hex(&file), format);
+    let samples = hex(&expected);
     let height = expected.trim_suffix("\n").split("\n").count();
     assert image.extents[0] == height && image.data.len() == samples.len();
     let mut most = 0;
@@ -607,7 +607,7 @@ test "a JPEG of each kind of subsampling, scan and restart interval" {
 fn segment(marker: u8, data: &ByteList) -> ByteList {
     let mut all: ByteList = [0xFF, marker];
     all.push_be((data.len() + 2) as u16);
-    all.extend(data);
+    all.extend(&data);
     return all;
 }
 
@@ -670,7 +670,7 @@ fn jpeg(form: JpegForm) -> ByteList {
 
 /// The first pixel of the image, in hexadecimal digits.
 fn first_pixel(file: &ByteList) -> String {
-    return rows(file)[0].substr_bytes(0, 6);
+    return rows(&file)[0].substr_bytes(0, 6);
 }
 
 test "the components of a JPEG are YCbCr, or RGB where an APP14 segment says so" {

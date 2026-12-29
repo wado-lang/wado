@@ -30,7 +30,7 @@ fn sampled(m: &mut Meter, n: i32) -> i32 {
     for let mut i = 0; i < n; i += 1 {
         sum += m.level * i;
         if i % 8 == 7 {
-            drain(m);
+            drain(&mut m);
         }
     }
     return sum;
@@ -40,7 +40,7 @@ fn sampled(m: &mut Meter, n: i32) -> i32 {
 fn stepped(c: &mut Counter, n: i32) -> i32 {
     let mut sum = 0;
     for let mut i = 0; i < n; i += 1 {
-        bump(c);
+        bump(&mut c);
         sum += c.value;
     }
     return sum;

@@ -111,27 +111,27 @@ impl SerializeStruct for JsonStructSerializer {
 }
 impl Serialize for i32 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_i32(*self);
+        return s.serialize_i32(self);
     }
 }
 impl Serialize for f64 {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_f64(*self);
+        return s.serialize_f64(self);
     }
 }
 impl Serialize for bool {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_bool(*self);
+        return s.serialize_bool(self);
     }
 }
 impl Serialize for String {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return s.serialize_string(self);
+        return s.serialize_string(&self);
     }
 }
 impl<T: Serialize> Serialize for Option<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        if let Some(v) = self {
+        if let Some(v) = &self {
         }
         return s.serialize_null();
     }

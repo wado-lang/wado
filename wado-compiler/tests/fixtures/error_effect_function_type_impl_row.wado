@@ -9,7 +9,7 @@ trait Go with _ {
 
 impl<effect E, F: fn() with E> Go for F {
     fn go(&self) with E {
-        (*self)();
+        self();
     }
 }
 
@@ -23,7 +23,7 @@ trait Lent with _ {
 
 impl<effect E, F: fn() with E> Lent for &F {
     fn lent(&self) with E {
-        (*self)();
+        self();
     }
 }
 
@@ -37,7 +37,7 @@ trait Fed with _ {
 
 impl<effect E, T: Default> Fed for fn(T) with E {
     fn fed(&self) with E {
-        (*self)(T::default());
+        self(T::default());
     }
 }
 
@@ -81,7 +81,7 @@ fn called() {
 fn through_a_bound() {
     let f = || println("x");
     go(&f);
-    lent(&f);
+    lent(f);
 }
 
 fn through_a_written_function_type() {
@@ -98,7 +98,7 @@ fn through_a_blanket() {
 
 fn through_its_own_parameter<effect E, F: fn() with E>(f: &F, held: &Held<F>) {
     f.go();
-    go(f);
+    go(&f);
     held.go();
 }
 
@@ -107,7 +107,7 @@ fn quiet() {
     let f = || {};
     f.go();
     go(&f);
-    lent(&f);
+    lent(f);
     f.twice();
     twice(&f);
     let g = |_x: i32| {};
@@ -117,7 +117,7 @@ fn quiet() {
 
 fn forwards<effect E, F: fn() with E>(f: &F, held: &Held<F>) with E {
     f.go();
-    go(f);
+    go(&f);
     held.go();
 }
 

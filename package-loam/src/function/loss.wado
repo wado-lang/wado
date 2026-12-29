@@ -27,7 +27,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     body.computes_in(ElementKind::F32);
     let mut chances = body.cast(given);
     if node.op matches { _::SoftmaxCrossEntropyLoss } {
-        chances = log_softmaxed(body, &chances, &body.ints([1]));
+        chances = log_softmaxed(&mut body, &chances, &body.ints([1]));
         if node.has_output(1) {
             body.output_to(_::CastLike, [chances, given], node.outputs[1]);
         }
@@ -45,7 +45,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     let labels = body.cast_to(node.inputs[1], ElementKind::I64);
     let skipped = ignored.map(&mut |label: i64| body.binary(_::Equal, &labels, &body.whole(label)));
     let class = match &skipped {
-        Some(s) => body.node(_::Where, [*s, body.whole(0), labels], []),
+        Some(s) => body.node(_::Where, [s, body.whole(0), labels], []),
         null => labels,
     };
     let mut weight: Option<String> = null;
@@ -61,13 +61,13 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
     coordinates.insert(1, class);
     let mut loss = body.unary(_::Neg, &body.gathered_at(&chances, coordinates, []));
     if let Some(w) = &weight {
-        loss = body.binary(_::Mul, &loss, w);
+        loss = body.binary(_::Mul, &loss, &w);
     }
     if let Some(s) = &skipped {
         let zero = body.constant(0.0);
         let counted = weight.unwrap_or(body.constant(1.0));
-        loss = body.node(_::Where, [*s, zero, loss], []);
-        weight = Option::Some(body.node(_::Where, [*s, zero, counted], []));
+        loss = body.node(_::Where, [s, zero, loss], []);
+        weight = Option::Some(body.node(_::Where, [s, zero, counted], []));
     }
     let all: List<i64> = (0..<rank as i64 - 1).into_iter().collect();
     let y = match reduction {
@@ -77,7 +77,7 @@ internal fn likelihood_loss(decomposed: &mut Decomposed, body: &mut FunctionBody
             Some(w) => body.binary(
                 _::Div,
                 &body.reduced_away(_::ReduceSum, &loss, all),
-                &body.reduced_away(_::ReduceSum, w, all),
+                &body.reduced_away(_::ReduceSum, &w, all),
             ),
             null => body.reduced_away(_::ReduceMean, &loss, all),
         },

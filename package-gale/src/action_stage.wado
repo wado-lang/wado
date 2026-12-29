@@ -26,10 +26,10 @@ use { body_names_word } from "./super_calls.wado";
 internal fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, members: &MemberNames) -> List<String> {
     let mut errors: List<String> = [];
     let mode_names: List<String> = if has_modes(&grammar.mode_names) { grammar.mode_names } else { [] };
-    let env = lexer_env(&grammar.name, members, mode_names);
+    let env = lexer_env(grammar.name, &members, mode_names);
     for let rule of &mut grammar.lexer_rules {
         for let alt of &mut rule.body {
-            stage_lexer_alt(alt, lang, &env, &mut errors);
+            stage_lexer_alt(&mut alt, &lang, &env, &mut errors);
         }
     }
     return errors;
@@ -39,18 +39,18 @@ internal fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, mem
 /// translator: `$`-references resolved, the rest verbatim.
 fn stage_lexer_body(a: &AltAction, lang: &ActionLanguage, env: &JEnv) -> Result<String, String> {
     let is_pred = a.kind matches { _::Predicate };
-    return match lang {
+    return match &lang {
         _::Java => if is_pred {
-            translate_java_lexer_expr(&a.source.text, env);
+            translate_java_lexer_expr(a.source.text, &env);
         } else {
-            translate_java_lexer_stmts(&a.source.text, env);
+            translate_java_lexer_stmts(a.source.text, &env);
         },
         _::Wado => {
             let text = translate_lexer_body(
-                &a.source.text,
+                a.source.text,
                 &LexerAttrEnv { in_action: !is_pred, uses_modes: !env.mode_names.is_empty() },
             )?;
-            Result::Ok(if body_names_word(&text, &LEXER_VIEW_LOCAL) { bind_lexer_view(&text) } else { text });
+            Result::Ok(if body_names_word(text, &LEXER_VIEW_LOCAL) { bind_lexer_view(&text) } else { text });
         },
         Other(name) => Result::Err(`no translator for action language '${name}'`),
     };
@@ -65,9 +65,9 @@ fn bind_lexer_view(body: &String) -> String {
 fn stage_lexer_alt(alt: &mut LexerAlternative, lang: &ActionLanguage, env: &JEnv, errors: &mut List<String>) {
     let mut kept: List<AltAction> = [];
     for let a of &alt.actions {
-        match stage_lexer_body(a, lang, env) {
+        match stage_lexer_body(&a, &lang, &env) {
             Ok(text) => {
-                let mut kept_action = *a;
+                let mut kept_action = a;
                 kept_action.source.text = text;
                 kept.push(kept_action);
             },
@@ -78,28 +78,28 @@ fn stage_lexer_alt(alt: &mut LexerAlternative, lang: &ActionLanguage, env: &JEnv
     }
     alt.actions = kept;
     for let mut i = 0; i < alt.elements.len(); i += 1 {
-        alt.elements[i] = stage_lexer_elem(&alt.elements[i], lang, env, errors);
+        alt.elements[i] = stage_lexer_elem(&alt.elements[i], &lang, &env, &mut errors);
     }
 }
 
 fn stage_lexer_elem(elem: &LexerElement, lang: &ActionLanguage, env: &JEnv, errors: &mut List<String>) -> LexerElement {
-    return match elem {
+    return match &elem {
         Group(alts) => {
             let mut new_alts: List<LexerAlternative> = [];
-            for let alt of alts {
-                let mut a = *alt;
-                stage_lexer_alt(&mut a, lang, env, errors);
+            for let alt of &alts {
+                let mut a = alt;
+                stage_lexer_alt(&mut a, &lang, &env, &mut errors);
                 new_alts.push(a);
             }
             LexerElement::Group(new_alts);
         },
         Repeat(rep) => LexerElement::Repeat(LexerRepeatElement {
             kind: rep.kind,
-            element: stage_lexer_elem(&rep.element, lang, env, errors),
+            element: stage_lexer_elem(&rep.element, &lang, &env, &mut errors),
             non_greedy: rep.non_greedy,
         }),
-        Not(nn) => LexerElement::Not(LexerNotElement { element: stage_lexer_elem(&nn.element, lang, env, errors) }),
-        _ => *elem,
+        Not(nn) => LexerElement::Not(LexerNotElement { element: stage_lexer_elem(&nn.element, &lang, &env, &mut errors) }),
+        _ => elem,
     };
 }
 
@@ -107,7 +107,7 @@ fn lexer_env<S: AsStrSlice>(grammar_name: S, members: &MemberNames, mode_names: 
     return JEnv {
         this_bind: LEXER_HANDLE,
         grammar: grammar_name.to_string(),
-        members: *members,
+        members: members,
         lexer: true,
         mode_names,
     };
@@ -117,7 +117,7 @@ fn lexer_env<S: AsStrSlice>(grammar_name: S, members: &MemberNames, mode_names: 
 /// `Wado` always, `Java` unless the grammar declares `superClass`.
 internal fn action_language_is_emittable(grammar: &Grammar) -> bool {
     return grammar.action_language matches { _::Wado }
-        || grammar.action_language matches { _::Java } && !grammar_has_superclass(grammar);
+        || grammar.action_language matches { _::Java } && !grammar_has_superclass(&grammar);
 }
 
 /// The parser half of the same question, where a `superClass` carves nothing
@@ -148,14 +148,14 @@ fn grammar_has_actions(grammar: &Grammar) -> bool {
             return true;
         }
         for let alt of &r.alternatives {
-            if alt_has_actions(alt) {
+            if alt_has_actions(&alt) {
                 return true;
             }
         }
     }
     for let lr of &grammar.lexer_rules {
         for let alt of &lr.body {
-            if lexer_alt_has_actions(alt) {
+            if lexer_alt_has_actions(&alt) {
                 return true;
             }
         }
@@ -176,10 +176,10 @@ fn alt_has_actions(alt: &Alternative) -> bool {
 }
 
 fn element_has_actions(elem: &Element) -> bool {
-    match *elem {
+    match elem {
         Group(g) => {
             for let alt of &g.alternatives {
-                if alt_has_actions(alt) {
+                if alt_has_actions(&alt) {
                     return true;
                 }
             }
@@ -210,10 +210,10 @@ fn lexer_alt_has_actions(alt: &LexerAlternative) -> bool {
 }
 
 fn lexer_element_has_actions(elem: &LexerElement) -> bool {
-    match *elem {
+    match elem {
         Group(alts) => {
             for let alt of &alts {
-                if lexer_alt_has_actions(alt) {
+                if lexer_alt_has_actions(&alt) {
                     return true;
                 }
             }
@@ -248,7 +248,7 @@ internal fn translate_attr_types(grammar: &mut Grammar) {
 
 fn translate_decl_types(decls: &mut List<AttrDecl>) {
     for let mut i = 0; i < decls.len(); i += 1 {
-        if let Some(w) = map_java_type(&decls[i].type_text) {
+        if let Some(w) = map_java_type(decls[i].type_text) {
             decls[i].type_text = w;
         }
     }
@@ -258,5 +258,5 @@ fn translate_decl_types(decls: &mut List<AttrDecl>) {
 /// grammar has action content. Gates `emit_actions` and the ctx-tree token table
 /// so a grammar without actions emits none of that machinery.
 internal fn should_emit_actions(grammar: &Grammar) -> bool {
-    return action_language_is_emittable(grammar) && grammar_has_actions(grammar);
+    return action_language_is_emittable(&grammar) && grammar_has_actions(&grammar);
 }

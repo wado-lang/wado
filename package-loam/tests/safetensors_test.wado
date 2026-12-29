@@ -27,7 +27,7 @@ g (float[N, 2] X) => (float[N, 3] Y)
 `;
 
 fn checked_graph() -> CheckedGraph {
-    return infer(read(&GRAPH).unwrap()).unwrap();
+    return infer(read(GRAPH).unwrap()).unwrap();
 }
 
 fn check(stored: List<StoredTensor>) -> Result<(), String> {
@@ -217,7 +217,7 @@ test "the index written places each tensor in its shard, and reads back" {
 }
 
 test "splitting moves every carried weight into the checkpoint, under its name" {
-    let graph = read(&GRAPH).unwrap();
+    let graph = read(GRAPH).unwrap();
     let [kept, stored] = split_weights(graph);
     assert kept.initializers.len() == 2;
     for let vi of kept.initializers {

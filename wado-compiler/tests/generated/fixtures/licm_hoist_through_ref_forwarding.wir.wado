@@ -23,7 +23,7 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./licm_hoist_through_ref_forwarding.wado/$cm_export__run" = fn();  // TypeId(8)
 
-type "functype//./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<&core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> i32;  // TypeId(9)
+type "functype//./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<core:prelude/string.wado/String>" = fn(ref "core:prelude/string.wado//String", ref Array<u8>, i32) -> i32;  // TypeId(9)
 
 type "functype//core:cli/println" = fn(ref Array<u8>, i32);  // TypeId(10)
 
@@ -80,133 +80,129 @@ fn "./licm_hoist_through_ref_forwarding.wado/$cm_binding__wasi:cli/stdout@0.3.0#
 }
 
 fn "./licm_hoist_through_ref_forwarding.wado/$cm_export__run"() {
-    let $sroa_out_used_1523: i32;
-    let is_negative_543: bool;
+    let $sroa_out_used_1508: i32;
+    let is_negative_535: bool;
     let at_2: i32;
-    let start_1156: i32;
-    let $sroa_out_repr_1522: ref Array<u8>;
+    let start_1149: i32;
+    let $sroa_out_repr_1507: ref Array<u8>;
+    let src: ref "core:prelude/string.wado//String";
     let out_0: ref "core:prelude/string.wado//String";
-    let $sroa_write_back_1526: ref "core:prelude/string.wado//String";
-    let x_547: i64;
-    at_2 = "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<&core:prelude/string.wado/String>"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }), black_box(global:./licm_hoist_through_ref_forwarding.wado::$const_obj_2));
-    $sroa_out_repr_1522 = builtin::array_new<u8>(33);
-    $sroa_out_used_1523 = 0;
-    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13: block {
-        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13;
+    let x_539: i64;
+    at_2 = "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<core:prelude/string.wado/String>"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }), local.tee src(black_box(global:./licm_hoist_through_ref_forwarding.wado::$const_obj_2)).repr, src.used);
+    $sroa_out_repr_1507 = builtin::array_new<u8>(33);
+    $sroa_out_used_1508 = 0;
+    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_12: block {
+        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_12;
     };
-    is_negative_543 = at_2 < 0;
-    at_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_547(select i64(x_547 < 0_i64, 0_i64 - local.tee x_547(builtin::i64_extend_i32_s(at_2)), x_547)));
-    if is_negative_543 {
-        if @unlikely(local.tee is_negative_543($sroa_out_used_1523 + 1) > builtin::array_len($sroa_out_repr_1522)) {
+    is_negative_535 = at_2 < 0;
+    at_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_539(select i64(x_539 < 0_i64, 0_i64 - local.tee x_539(builtin::i64_extend_i32_s(at_2)), x_539)));
+    if is_negative_535 {
+        if @unlikely(local.tee is_negative_535($sroa_out_used_1508 + 1) > builtin::array_len($sroa_out_repr_1507)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1526(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), is_negative_543);
-            $sroa_out_repr_1522 = $sroa_write_back_1526.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee src(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), is_negative_535);
+            $sroa_out_repr_1507 = src.repr;
         }
-        start_1156 = $sroa_out_used_1523;
-        $sroa_out_used_1523 = is_negative_543;
-        builtin::array_set<u8>($sroa_out_repr_1522, start_1156, 45);
+        start_1149 = $sroa_out_used_1508;
+        $sroa_out_used_1508 = is_negative_535;
+        builtin::array_set<u8>($sroa_out_repr_1507, start_1149, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_543($sroa_out_used_1523 + at_2) > builtin::array_len($sroa_out_repr_1522)) {
+    if @unlikely(local.tee is_negative_535($sroa_out_used_1508 + at_2) > builtin::array_len($sroa_out_repr_1507)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1526(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), is_negative_543);
-        $sroa_out_repr_1522 = $sroa_write_back_1526.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee src(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), is_negative_535);
+        $sroa_out_repr_1507 = src.repr;
     }
-    start_1156 = $sroa_out_used_1523;
-    $sroa_out_used_1523 = is_negative_543;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1522, start_1156, x_547, at_2);
-    if @unlikely(local.tee at_2($sroa_out_used_1523 + 1) > builtin::array_len($sroa_out_repr_1522)) {
+    start_1149 = $sroa_out_used_1508;
+    $sroa_out_used_1508 = is_negative_535;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1507, start_1149, x_539, at_2);
+    if @unlikely(local.tee at_2($sroa_out_used_1508 + 1) > builtin::array_len($sroa_out_repr_1507)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1526(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), at_2);
-        $sroa_out_repr_1522 = $sroa_write_back_1526.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee src(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), at_2);
+        $sroa_out_repr_1507 = src.repr;
     }
-    is_negative_543 = $sroa_out_used_1523;
-    $sroa_out_used_1523 = at_2;
-    builtin::array_copy<u8>($sroa_out_repr_1522, is_negative_543, global:./licm_hoist_through_ref_forwarding.wado::$const_obj_1, 0, 1);
+    is_negative_535 = $sroa_out_used_1508;
+    $sroa_out_used_1508 = at_2;
+    builtin::array_copy<u8>($sroa_out_repr_1507, is_negative_535, global:./licm_hoist_through_ref_forwarding.wado::$const_obj_1, 0, 1);
     $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___8__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
-        break_if $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___8__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee is_negative_543(out_0.used) == 0;
-        if @unlikely(local.tee at_2(at_2 + is_negative_543) > builtin::array_len($sroa_out_repr_1522)) {
+        break_if $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___8__$inline_core_prelude_string_wado_String__internal_push_string_2 local.tee is_negative_535(out_0.used) == 0;
+        if @unlikely(local.tee at_2(at_2 + is_negative_535) > builtin::array_len($sroa_out_repr_1507)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1526(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), at_2);
-            $sroa_out_repr_1522 = $sroa_write_back_1526.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee src(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), at_2);
+            $sroa_out_repr_1507 = src.repr;
         }
-        start_1156 = $sroa_out_used_1523;
-        $sroa_out_used_1523 = at_2;
-        builtin::array_copy<u8>($sroa_out_repr_1522, start_1156, out_0.repr, 0, is_negative_543);
+        start_1149 = $sroa_out_used_1508;
+        $sroa_out_used_1508 = at_2;
+        builtin::array_copy<u8>($sroa_out_repr_1507, start_1149, out_0.repr, 0, is_negative_535);
     };
     $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___8: block {
         break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa__mut_self_buf___8;
     };
-    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__53: block {
-        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__53;
+    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__51: block {
+        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__51;
     };
-    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_70: block {
-        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_70;
+    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_67: block {
+        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_9735897fc7613ff0__i32_core_prelude_string_wado_String___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_67;
     };
-    "core:cli/println"($sroa_out_repr_1522, $sroa_out_used_1523);
-    at_2 = "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<&core:prelude/string.wado/String>"(out_0, black_box(global:./licm_hoist_through_ref_forwarding.wado::$const_obj_0));
-    $sroa_out_repr_1522 = builtin::array_new<u8>(16);
-    $sroa_out_used_1523 = 0;
-    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    "core:cli/println"($sroa_out_repr_1507, $sroa_out_used_1508);
+    at_2 = "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<core:prelude/string.wado/String>"(out_0, local.tee src(black_box(global:./licm_hoist_through_ref_forwarding.wado::$const_obj_0)).repr, src.used);
+    $sroa_out_repr_1507 = builtin::array_new<u8>(16);
+    $sroa_out_used_1508 = 0;
+    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_19: block {
+        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_19;
     };
-    is_negative_543 = at_2 < 0;
-    at_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_547(select i64(x_547 < 0_i64, 0_i64 - local.tee x_547(builtin::i64_extend_i32_s(at_2)), x_547)));
-    if is_negative_543 {
-        if @unlikely(local.tee is_negative_543($sroa_out_used_1523 + 1) > builtin::array_len($sroa_out_repr_1522)) {
+    is_negative_535 = at_2 < 0;
+    at_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_539(select i64(x_539 < 0_i64, 0_i64 - local.tee x_539(builtin::i64_extend_i32_s(at_2)), x_539)));
+    if is_negative_535 {
+        if @unlikely(local.tee is_negative_535($sroa_out_used_1508 + 1) > builtin::array_len($sroa_out_repr_1507)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), is_negative_543);
-            $sroa_out_repr_1522 = out_0.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), is_negative_535);
+            $sroa_out_repr_1507 = out_0.repr;
         }
-        start_1156 = $sroa_out_used_1523;
-        $sroa_out_used_1523 = is_negative_543;
-        builtin::array_set<u8>($sroa_out_repr_1522, start_1156, 45);
+        start_1149 = $sroa_out_used_1508;
+        $sroa_out_used_1508 = is_negative_535;
+        builtin::array_set<u8>($sroa_out_repr_1507, start_1149, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_543($sroa_out_used_1523 + at_2) > builtin::array_len($sroa_out_repr_1522)) {
+    if @unlikely(local.tee is_negative_535($sroa_out_used_1508 + at_2) > builtin::array_len($sroa_out_repr_1507)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1522, used: $sroa_out_used_1523 }), is_negative_543);
-        $sroa_out_repr_1522 = out_0.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee out_0(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1507, used: $sroa_out_used_1508 }), is_negative_535);
+        $sroa_out_repr_1507 = out_0.repr;
     }
-    start_1156 = $sroa_out_used_1523;
-    $sroa_out_used_1523 = is_negative_543;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1522, start_1156, x_547, at_2);
-    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    start_1149 = $sroa_out_used_1508;
+    $sroa_out_used_1508 = is_negative_535;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1507, start_1149, x_539, at_2);
+    $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_37: block {
+        break $inline_core_prelude_string_wado_String__format___licm_hoist_through_ref_forwarding_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_37;
     };
-    "core:cli/println"($sroa_out_repr_1522, $sroa_out_used_1523);
+    "core:cli/println"($sroa_out_repr_1507, $sroa_out_used_1508);
     "wasi/task-return"(0);
 }
 
-fn "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<&core:prelude/string.wado/String>"(buf, s) {
-    let $hfs_used_34: i32;
+fn "./licm_hoist_through_ref_forwarding.wado/./licm_hoist_through_ref_forwarding.wado/count_quotes<core:prelude/string.wado/String>"(buf, $mv$s$repr, $mv$s$used) {
+    let $hfs_used_31: i32;
     let i: i32;
-    let self_4: i32;
-    let start_31: i32;
-    let $licm_repr_33: ref Array<u8>;
-    self_4 = s.used;
+    let start_26: i32;
     i = 0;
-    $licm_repr_33 = s.repr;
-    $hfs_used_34 = buf.used;
+    $hfs_used_31 = buf.used;
     b8: block {
         l9: loop {
-            if i >= self_4 {
-                buf.used = $hfs_used_34;
+            if i >= $mv$s$used {
+                buf.used = $hfs_used_31;
                 break b8;
             }
-            if builtin::array_get_value<u8>($licm_repr_33, i) != 34 {
+            if builtin::array_get_value<u8>($mv$s$repr, i) != 34 {
                 i = i + 1;
                 continue l9;
             }
-            if @unlikely(local.tee self_4($hfs_used_34 + 3) > builtin::array_len(buf.repr)) {
+            if @unlikely(local.tee $mv$s$used($hfs_used_31 + 3) > builtin::array_len(buf.repr)) {
                 cold_path;
-                buf.used = $hfs_used_34;
-                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, self_4);
+                buf.used = $hfs_used_31;
+                "core:prelude/string.wado/core:prelude/string.wado/String::grow"(buf, $mv$s$used);
             }
-            start_31 = $hfs_used_34;
-            $hfs_used_34 = self_4;
-            builtin::array_copy<u8>(buf.repr, start_31, global:./licm_hoist_through_ref_forwarding.wado::$const_obj_3, 0, 3);
-            buf.used = $hfs_used_34;
+            start_26 = $hfs_used_31;
+            $hfs_used_31 = $mv$s$used;
+            builtin::array_copy<u8>(buf.repr, start_26, global:./licm_hoist_through_ref_forwarding.wado::$const_obj_3, 0, 3);
+            buf.used = $hfs_used_31;
             return i;
         };
     };

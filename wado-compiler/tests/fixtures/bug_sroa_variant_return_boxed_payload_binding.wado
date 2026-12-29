@@ -22,9 +22,9 @@ struct Big {
 #[inline(never)]
 fn make(inputs: &List<[String, String]>) -> Result<Big, Failure> {
     let mut items: List<String> = [];
-    for let inp of inputs {
+    for let inp of &inputs {
         if inp.0.is_empty() {
-            return Result::<Big, Failure>::Err(Failure::Pair(*inp));
+            return Result::<Big, Failure>::Err(Failure::Pair(inp));
         }
         if inp.1.is_empty() {
             return Result::<Big, Failure>::Err(Failure::Message(inp.0));
@@ -35,7 +35,7 @@ fn make(inputs: &List<[String, String]>) -> Result<Big, Failure> {
 }
 
 fn describe(inputs: &List<[String, String]>) -> String {
-    let result = make(inputs);
+    let result = make(&inputs);
     if let Err(err) = &result {
         return `failed: ${err:?}`;
     }

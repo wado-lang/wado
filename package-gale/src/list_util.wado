@@ -1,11 +1,11 @@
 /// The index of the first of `items` equal to `text`, or -1.
 internal fn index_of_str<S: AsStrSlice>(items: &List<String>, text: S) -> i32 {
-    return items.into_iter().position(&|item| text.eq_str(&item)).unwrap_or(-1);
+    return items.into_iter().position(&|item| text.eq_str(item)).unwrap_or(-1);
 }
 
 /// The index of `text` in `items`, appended first if absent.
 internal fn intern_str<S: AsStrSlice>(items: &mut List<String>, text: S) -> i32 {
-    let i = index_of_str(items, text.as_str_slice());
+    let i = index_of_str(&items, text.as_str_slice());
     if i >= 0 {
         return i;
     }
@@ -20,7 +20,7 @@ internal fn push_unique<T: Eq>(arr: &mut List<T>, item: T) {
 }
 
 internal fn dedup_append_arr<T: Eq>(arr: &mut List<T>, source: &List<T>) {
-    for let item of source {
-        push_unique(arr, *item);
+    for let item of &source {
+        push_unique(&mut arr, item);
     }
 }

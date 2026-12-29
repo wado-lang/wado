@@ -26,7 +26,7 @@ fn visible_text<S: AsStrSlice>(html: S) -> String {
 fn assert_highlights<S: AsStrSlice>(src: S) {
     assert parse(src).ok(), "parse failed";
     let html = highlight(src.to_string());
-    assert visible_text(&html) == src.to_string(), "highlighting is not text-preserving";
+    assert visible_text(html) == src.to_string(), "highlighting is not text-preserving";
 }
 
 test "highlight template interpolation expression" {
@@ -34,7 +34,7 @@ test "highlight template interpolation expression" {
     // code rules give them and nothing more: `n` is bare inside `${}` exactly
     // as it is in the `let` before it.
     let src = "fn f() { let n = 1; let s = `n = ${n}, at ${self.now()}`; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"constant builtin\">self</span>"), "self is a constant";
     assert html.contains("<span class=\"function method\">now</span>"), "interp call -> function method";
@@ -43,7 +43,7 @@ test "highlight template interpolation expression" {
 
 test "highlight identifiers the grammar can place" {
     let src = "fn f<T>(p: Point) -> T { return p.x; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"type\">Point</span>"), "type reference -> type";
     assert html.contains("<span class=\"type\">T</span>"), "type parameter -> type";
@@ -59,7 +59,7 @@ test "highlight contextual keyword used as a member name" {
     // keeps the keyword class the token kind carries by default. The compiler
     // lexes it as a plain identifier here.
     let src = "fn f(h: H) -> i32 { return h.forward; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"property\">forward</span>"), "member -> property";
 }
@@ -69,7 +69,7 @@ test "highlight contextual keyword used as a value binder" {
     // keyword binds a parameter and a closure parameter, and is read back as an
     // ordinary name in the body.
     let src = "fn keep(from: &D) -> H { let c = |of| of + 1; return c(from.n); }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
 }
 
 test "a for loop's initializer may be an expression" {
@@ -86,7 +86,7 @@ test "highlight tagged template" {
     // `::` head like any other, so it stays uncoloured; the template itself
     // reads exactly as an untagged one.
     let src = "fn f() { let n = 1; let a = String::format`a ${n}`; let b = sql`b`; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"function\">format</span>"), "qualified tag -> function";
     assert html.contains("<span class=\"function\">sql</span>"), "bare tag -> function";
@@ -96,7 +96,7 @@ test "highlight tagged template" {
 
 test "highlight template format spec" {
     let src = "fn f() -> String { let x = 1.5; return `v = ${x:0.2}`; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"comment\">0.2</span>"), "format spec muted";
     assert !html.contains(">x</span>"), "the expression before the spec is ordinary code";
@@ -104,7 +104,7 @@ test "highlight template format spec" {
 
 test "highlight struct literal in interpolation" {
     let src = "struct P { x: i32 }\nfn f() -> String { return `p = ${P { x: 1 }}!`; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"property\">x</span>"), "interp literal field -> property";
     assert !html.contains(">P</span>"), "which kind the struct name is takes name resolution";
@@ -116,7 +116,7 @@ test "highlight nested template string" {
 
 test "highlight raw template" {
     let src = "fn f(n: i32) -> String { return re#`\\d${n}a`b`# + ##`x`#y`##; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"function\">re</span>"), "a raw template takes a tag";
     assert html.contains("<span class=\"string\">\\d</span>"), "a backslash is text";
@@ -126,7 +126,7 @@ test "highlight raw template" {
 
 test "a raw template closes at as many hashes as opened it" {
     let src = "fn f() -> String { return ###`a`##b`### + #`x${##`y`#z`##}w`#; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"string\">##b</span>"), "a shorter closer is text";
     assert html.contains("<span class=\"string\">#z</span>"), "a nested count is its own";
@@ -135,7 +135,7 @@ test "a raw template closes at as many hashes as opened it" {
 
 test "a raw string is one string token wherever a string goes" {
     let src = "use { x } from #\"./a.wado\"#;\nfn f() -> i32 { let b = b#\"\\x\"#; return match ##\"a\"#b\"## { #\"\\d\"# => 1, _ => 0 }; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"string\">#&quot;./a.wado&quot;#</span>"), "a use path";
     assert html.contains("<span class=\"string\">b#&quot;\\x&quot;#</span>"), "a raw byte string";
@@ -145,11 +145,11 @@ test "a raw string is one string token wherever a string goes" {
 
 test "highlight fragment: unterminated fn body keeps interpolation context" {
     let src = "fn f() { let x = 1.5; let s = `v = ${x:0.2}`;\n";
-    assert !parse(&src).ok(), "fragment should not parse cleanly";
+    assert !parse(src).ok(), "fragment should not parse cleanly";
     let html = highlight(src);
     assert html.contains("<span class=\"comment\">0.2</span>"), "format spec muted in fragment";
     assert html.contains("<span class=\"keyword\">let</span>"), "surrounding code still classified";
-    assert visible_text(&html) == src, "fragment highlighting is text-preserving";
+    assert visible_text(html) == src, "fragment highlighting is text-preserving";
 }
 
 test "highlight fragment: bare statements keep default classes and text" {
@@ -157,17 +157,17 @@ test "highlight fragment: bare statements keep default classes and text" {
     let html = highlight(src);
     assert html.contains("<span class=\"keyword\">let</span>"), "keyword highlighted in fragment";
     assert html.contains("<span class=\"constant builtin\">true</span>"), "constant highlighted in fragment";
-    assert visible_text(&html) == src, "bare-statement fragment is text-preserving";
+    assert visible_text(html) == src, "bare-statement fragment is text-preserving";
 }
 
 test "highlight fragment: bare statement recovers interpolation context" {
     let src = "let name = 1;\nlet s = `hi ${name} ${name:0.2}`;\n";
     let html = highlight(src);
-    assert !parse(&src).ok(), "fragment should not parse cleanly";
+    assert !parse(src).ok(), "fragment should not parse cleanly";
     assert html.contains("<span class=\"comment\">0.2</span>"), "format spec muted in bare fragment";
     assert html.contains("<span class=\"keyword\">let</span>"), "surrounding keyword still highlighted";
     assert !html.contains(">name</span>"), "interp id uncoloured in a fragment, as outside one";
-    assert visible_text(&html) == src, "bare-statement fragment is text-preserving";
+    assert visible_text(html) == src, "bare-statement fragment is text-preserving";
 }
 
 test "highlight fragment: bare expression recovers interpolation context" {
@@ -177,21 +177,21 @@ test "highlight fragment: bare expression recovers interpolation context" {
     // unrecovered fragment swallows the whole `${name}` as template text.
     assert html.contains("<span class=\"string\">${</span>"), "interpolation opened, not text";
     assert !html.contains(">name</span>"), "interp id uncoloured in a bare expression";
-    assert visible_text(&html) == src, "bare-expression fragment is text-preserving";
+    assert visible_text(html) == src, "bare-expression fragment is text-preserving";
 }
 
 test "highlight fragment: a statement that fails where the block loop re-enters it" {
     let src = "fn f() {\n    for path in paths {\n    }\n}\n";
-    assert !parse(&src).ok(), "`for ... in` is not Wado";
+    assert !parse(src).ok(), "`for ... in` is not Wado";
     let html = highlight(src);
-    assert visible_text(&html) == src, "fragment highlighting is text-preserving";
+    assert visible_text(html) == src, "fragment highlighting is text-preserving";
 }
 
 test "highlight fragment: an item that fails where the file's loop re-enters it" {
     let src = "#![line = 123]\n#![file = \"x.wado\"]\n";
-    assert !parse(&src).ok(), "an attribute takes no `= value`";
+    assert !parse(src).ok(), "an attribute takes no `= value`";
     let html = highlight(src);
-    assert visible_text(&html) == src, "fragment highlighting is text-preserving";
+    assert visible_text(html) == src, "fragment highlighting is text-preserving";
 }
 
 test "highlight __DATA__ section" {
@@ -246,7 +246,7 @@ test "highlight range inside an or-pattern" {
 
 test "highlight numeric literals with separators" {
     let src = "fn f() { let a = 1_000; let b = -1.5e0_3; let c = 0x1_f32; }\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"number\">1_000</span>"), "an `_` separates digits";
     assert html.contains("<span class=\"number\">1.5e0_3</span>"), "an exponent takes a separator";
@@ -259,7 +259,7 @@ test "highlight fn-type effect before next param" {
 
 test "a contextual keyword names an effect as a type does" {
     let src = "fn a() with (from, of) {}\n";
-    assert parse(&src).ok(), "parse failed";
+    assert parse(src).ok(), "parse failed";
     let html = highlight(src);
     assert html.contains("<span class=\"type\">from</span>, <span class=\"type\">of</span>");
 }
@@ -268,168 +268,168 @@ test "a contextual keyword names an effect as a type does" {
 // text preservation (and a clean parse) across the language surface.
 
 test "highlight example/cat.wado" {
-    assert_highlights(&#include_str("../../example/cat.wado"));
+    assert_highlights(#include_str("../../example/cat.wado"));
 }
 
 test "highlight example/closure_emit.wado" {
-    assert_highlights(&#include_str("../../example/closure_emit.wado"));
+    assert_highlights(#include_str("../../example/closure_emit.wado"));
 }
 
 test "highlight example/closure_iterators.wado" {
-    assert_highlights(&#include_str("../../example/closure_iterators.wado"));
+    assert_highlights(#include_str("../../example/closure_iterators.wado"));
 }
 
 test "highlight example/closure_numerics.wado" {
-    assert_highlights(&#include_str("../../example/closure_numerics.wado"));
+    assert_highlights(#include_str("../../example/closure_numerics.wado"));
 }
 
 test "highlight example/console_mock.wado" {
-    assert_highlights(&#include_str("../../example/console_mock.wado"));
+    assert_highlights(#include_str("../../example/console_mock.wado"));
 }
 
 test "highlight example/fizzbuzz.wado" {
-    assert_highlights(&#include_str("../../example/fizzbuzz.wado"));
+    assert_highlights(#include_str("../../example/fizzbuzz.wado"));
 }
 
 test "highlight example/hello.wado" {
-    assert_highlights(&#include_str("../../example/hello.wado"));
+    assert_highlights(#include_str("../../example/hello.wado"));
 }
 
 test "highlight example/hello_cm.wado" {
-    assert_highlights(&#include_str("../../example/hello_cm.wado"));
+    assert_highlights(#include_str("../../example/hello_cm.wado"));
 }
 
 test "highlight example/hello_tls.wado" {
-    assert_highlights(&#include_str("../../example/hello_tls.wado"));
+    assert_highlights(#include_str("../../example/hello_tls.wado"));
 }
 
 test "highlight example/http_bin.wado" {
-    assert_highlights(&#include_str("../../example/http_bin.wado"));
+    assert_highlights(#include_str("../../example/http_bin.wado"));
 }
 
 test "highlight example/http_get.wado" {
-    assert_highlights(&#include_str("../../example/http_get.wado"));
+    assert_highlights(#include_str("../../example/http_get.wado"));
 }
 
 test "highlight example/http_mock.wado" {
-    assert_highlights(&#include_str("../../example/http_mock.wado"));
+    assert_highlights(#include_str("../../example/http_mock.wado"));
 }
 
 test "highlight example/http_server.wado" {
-    assert_highlights(&#include_str("../../example/http_server.wado"));
+    assert_highlights(#include_str("../../example/http_server.wado"));
 }
 
 test "highlight example/iso8601.wado" {
-    assert_highlights(&#include_str("../../example/iso8601.wado"));
+    assert_highlights(#include_str("../../example/iso8601.wado"));
 }
 
 test "highlight example/json.wado" {
-    assert_highlights(&#include_str("../../example/json.wado"));
+    assert_highlights(#include_str("../../example/json.wado"));
 }
 
 test "highlight example/llm.wado" {
-    assert_highlights(&#include_str("../../example/llm.wado"));
+    assert_highlights(#include_str("../../example/llm.wado"));
 }
 
 // The stdlib's `core:log`, for the syntax no `example/` file carries:
 // effect handlers with `resume` and `..forward`, `#[ambient]`, `#[param]`.
 
 test "highlight core:log" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/log.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/log.wado"));
 }
 
 test "highlight example/mustache.wado" {
-    assert_highlights(&#include_str("../../example/mustache.wado"));
+    assert_highlights(#include_str("../../example/mustache.wado"));
 }
 
 test "highlight example/prng_bench.wado" {
-    assert_highlights(&#include_str("../../example/prng_bench.wado"));
+    assert_highlights(#include_str("../../example/prng_bench.wado"));
 }
 
 test "highlight example/router_bench.wado" {
-    assert_highlights(&#include_str("../../example/router_bench.wado"));
+    assert_highlights(#include_str("../../example/router_bench.wado"));
 }
 
 test "highlight example/router_common.wado" {
-    assert_highlights(&#include_str("../../example/router_common.wado"));
+    assert_highlights(#include_str("../../example/router_common.wado"));
 }
 
 test "highlight example/router_dfa.wado" {
-    assert_highlights(&#include_str("../../example/router_dfa.wado"));
+    assert_highlights(#include_str("../../example/router_dfa.wado"));
 }
 
 test "highlight example/router_linear.wado" {
-    assert_highlights(&#include_str("../../example/router_linear.wado"));
+    assert_highlights(#include_str("../../example/router_linear.wado"));
 }
 
 test "highlight example/router_radix.wado" {
-    assert_highlights(&#include_str("../../example/router_radix.wado"));
+    assert_highlights(#include_str("../../example/router_radix.wado"));
 }
 
 test "highlight example/sha256.wado" {
-    assert_highlights(&#include_str("../../example/sha256.wado"));
+    assert_highlights(#include_str("../../example/sha256.wado"));
 }
 
 test "highlight example/simd_ascii.wado" {
-    assert_highlights(&#include_str("../../example/simd_ascii.wado"));
+    assert_highlights(#include_str("../../example/simd_ascii.wado"));
 }
 
 test "highlight example/simd_color.wado" {
-    assert_highlights(&#include_str("../../example/simd_color.wado"));
+    assert_highlights(#include_str("../../example/simd_color.wado"));
 }
 
 test "highlight example/simd_stats.wado" {
-    assert_highlights(&#include_str("../../example/simd_stats.wado"));
+    assert_highlights(#include_str("../../example/simd_stats.wado"));
 }
 
 test "highlight example/simd_vec2d.wado" {
-    assert_highlights(&#include_str("../../example/simd_vec2d.wado"));
+    assert_highlights(#include_str("../../example/simd_vec2d.wado"));
 }
 
 test "highlight example/tree.wado" {
-    assert_highlights(&#include_str("../../example/tree.wado"));
+    assert_highlights(#include_str("../../example/tree.wado"));
 }
 
 test "highlight example/uuid_v7.wado" {
-    assert_highlights(&#include_str("../../example/uuid_v7.wado"));
+    assert_highlights(#include_str("../../example/uuid_v7.wado"));
 }
 
 test "highlight stdlib core/allocator.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/allocator.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/allocator.wado"));
 }
 
 test "highlight stdlib core/json.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/json.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/json.wado"));
 }
 
 test "highlight stdlib core/kiln/worlds.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/kiln/worlds.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/kiln/worlds.wado"));
 }
 
 test "highlight stdlib core/prelude/string.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/prelude/string.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/prelude/string.wado"));
 }
 
 test "highlight stdlib core/prelude/traits.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/prelude/traits.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/prelude/traits.wado"));
 }
 
 test "highlight stdlib core/prelude/option.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/prelude/option.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/prelude/option.wado"));
 }
 
 test "highlight stdlib core/prelude/async.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/prelude/async.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/prelude/async.wado"));
 }
 
 test "highlight stdlib core/serde.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/core/serde.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/core/serde.wado"));
 }
 
 test "highlight stdlib wasi/filesystem/types.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/wasi/filesystem/types.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/wasi/filesystem/types.wado"));
 }
 
 test "highlight stdlib wasi/sockets/types.wado" {
-    assert_highlights(&#include_str("../../wado-compiler/lib/wasi/sockets/types.wado"));
+    assert_highlights(#include_str("../../wado-compiler/lib/wasi/sockets/types.wado"));
 }

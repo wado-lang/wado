@@ -13,7 +13,7 @@ fn width(e: &Elem) -> i32 {
 
 fn total(es: &List<Elem>) -> i32 {
     let mut t = 0;
-    for let e of es { t += width(e); }
+    for let e of &es { t += width(&e); }
     return t;
 }
 
@@ -33,7 +33,7 @@ fn one_total(w: &Wrap) -> i32 {
 
 #[inline("never")]
 fn wrapped_width(e: &Elem) -> i32 {
-    let w = Wrap { inner: *e, n: 1 };
+    let w = Wrap { inner: e, n: 1 };
     return width(&w.inner) + w.n;
 }
 

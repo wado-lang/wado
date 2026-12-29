@@ -83,10 +83,10 @@ internal fn hyper_connection_low_rank_mix(decomposed: &mut Decomposed, body: &mu
     decomposed.fitted([3, 0], [2, 1], _::Equal)?;
     decomposed.fitted([3, 1], [0, last], _::Equal)?;
     decomposed.fitted([4, 0], [0, last], _::Equal)?;
-    counts_branches(decomposed, [4, 1])?;
+    counts_branches(&mut decomposed, [4, 1])?;
 
     body.computes_in(ElementKind::F32);
-    let rounded = |body: &mut FunctionBody, x: &String| body.binary(_::CastLike, x, &given);
+    let rounded = |body: &mut FunctionBody, x: &String| body.binary(_::CastLike, &x, &given);
     let shape = body.unary(_::Shape, &given);
     let mut streams = given;
     // "Provide together".
@@ -94,35 +94,35 @@ internal fn hyper_connection_low_rank_mix(decomposed: &mut Decomposed, body: &mu
         return Result::Err(`${site}: is given one of prev_block_output and prev_post_gate without the other`);
     }
     if node.has_operand(5) {
-        led_as_streams(decomposed, 5, last + 1)?;
-        counts_elements(decomposed, [5, last])?;
-        led_as_streams(decomposed, 6, last + 1)?;
-        counts_branches(decomposed, [6, last])?;
+        led_as_streams(&mut decomposed, 5, last + 1)?;
+        counts_elements(&mut decomposed, [5, last])?;
+        led_as_streams(&mut decomposed, 6, last + 1)?;
+        counts_branches(&mut decomposed, [6, last])?;
         let gate = body.binary(_::Unsqueeze, &body.cast(node.inputs[6]), &body.ints([-1]));
         let block = body.binary(_::Unsqueeze, &body.cast(node.inputs[5]), &body.ints([-2]));
-        let apart = branches_apart(decomposed, body, &body.cast(given))?;
+        let apart = branches_apart(&mut decomposed, &mut body, &body.cast(given))?;
         let mixed = body.binary(_::Add, &apart, &body.binary(_::Mul, &gate, &block));
-        streams = rounded(body, &body.shaped(&mixed, [shape]));
+        streams = rounded(&mut body, &body.shaped(&mixed, [shape]));
     }
     if node.has_output(2) {
         body.output_to(_::Identity, [streams], node.outputs[2]);
     }
-    let apart = branches_apart(decomposed, body, &body.cast(streams))?;
-    let scale = branches_apart(decomposed, body, &body.cast(node.inputs[1]))?;
+    let apart = branches_apart(&mut decomposed, &mut body, &body.cast(streams))?;
+    let scale = branches_apart(&mut decomposed, &mut body, &body.cast(node.inputs[1]))?;
     let unit = body.rms_normalized(&apart, &body.ints([-1]), epsilon);
-    let normed = body.cast(rounded(body, &body.binary(_::Mul, &unit, &scale)));
+    let normed = body.cast(rounded(&mut body, &body.binary(_::Mul, &unit, &scale)));
     let rows = body.shaped(&normed, [shape]);
     if node.has_output(0) {
-        let down = rounded(body, &body.binary(_::MatMul, &rows, &body.cast(node.inputs[2])));
-        let hidden = scaled_silu_of(body, &down, &body.constant(alpha));
-        let up = rounded(body, &body.binary(_::MatMul, &body.cast(hidden), &body.cast(node.inputs[3])));
-        let gates = branches_apart(decomposed, body, &body.cast(body.unary(_::Sigmoid, &up)))?;
+        let down = rounded(&mut body, &body.binary(_::MatMul, &rows, &body.cast(node.inputs[2])));
+        let hidden = scaled_silu_of(&mut body, &down, &body.constant(alpha));
+        let up = rounded(&mut body, &body.binary(_::MatMul, &body.cast(hidden), &body.cast(node.inputs[3])));
+        let gates = branches_apart(&mut decomposed, &mut body, &body.cast(body.unary(_::Sigmoid, &up)))?;
         let sum = body.reduced_away(_::ReduceSum, &body.binary(_::Mul, &normed, &gates), [-2]);
         body.output_to(_::CastLike, [body.binary(_::Mul, &body.constant(reduction), &sum), given], node.outputs[0]);
     }
     if node.has_output(1) {
-        let inject = rounded(body, &body.binary(_::MatMul, &rows, &body.cast(node.inputs[4])));
-        let divided = rounded(body, &body.binary(_::Div, &body.cast(inject), &body.constant(gate_div)));
+        let inject = rounded(&mut body, &body.binary(_::MatMul, &rows, &body.cast(node.inputs[4])));
+        let divided = rounded(&mut body, &body.binary(_::Div, &body.cast(inject), &body.constant(gate_div)));
         let open = body.cast(body.unary(_::Sigmoid, &divided));
         body.output_to(_::CastLike, [body.binary(_::Mul, &open, &body.constant(gate_mul)), given], node.outputs[1]);
     }

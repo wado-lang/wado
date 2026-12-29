@@ -25,7 +25,7 @@ test "a List, a ByteList, a LinearArray and a list literal convert" {
 }
 
 fn pass_on(data: &ListView<u8>) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 fn sum_floats(data: &ListView<f32>) -> f32 {
@@ -47,11 +47,11 @@ test "a view passes on unconverted" {
 }
 
 fn through_bound<T: ListArg<u8>>(data: &T) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 fn through_mut_bound<T: ListArg<u8>>(data: &mut T) -> i32 {
-    return sum(data);
+    return sum(&data);
 }
 
 test "a reference to a bounded parameter converts as the parameter" {
@@ -65,7 +65,7 @@ struct Summer {}
 
 impl Summer {
     fn sum(&self, data: &ListView<u8>) -> i32 {
-        return sum(data);
+        return sum(&data);
     }
 }
 
@@ -120,11 +120,11 @@ test "a reference converts as what it points at" {
 }
 
 fn sum_lent(array: &LinearArray<u8>) -> i32 {
-    return sum(array);
+    return sum(&array);
 }
 
 fn sum_lent_mut(array: &mut LinearArray<u8>) -> i32 {
-    return sum(array);
+    return sum(&array);
 }
 
 test "a temporary array lives through the call" {

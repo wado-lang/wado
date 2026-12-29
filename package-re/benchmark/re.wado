@@ -111,7 +111,7 @@ test "fuel" {
         count_matches(&c.email, &INPUT);
         count_matches(&c.uri, &INPUT);
         sum_hours(&c.timestamp, &INPUT, 4);
-        c.pathological.is_match(&text);
+        c.pathological.is_match(text);
         count_matches(&c.lookahead, &INPUT);
         count_matches(&c.lookbehind, &INPUT);
         count_matches(&c.negated_lookaround, &INPUT);
@@ -123,7 +123,7 @@ test "fuel" {
     measure("re/email", &mut || count_matches(&c.email, &INPUT));
     measure("re/uri", &mut || count_matches(&c.uri, &INPUT));
     measure("re/timestamp-captures", &mut || sum_hours(&c.timestamp, &INPUT, 4));
-    measure("re/pathological", &mut || c.pathological.is_match(&text));
+    measure("re/pathological", &mut || c.pathological.is_match(text));
     measure("re/lookahead", &mut || count_matches(&c.lookahead, &INPUT));
     measure("re/lookbehind", &mut || count_matches(&c.lookbehind, &INPUT));
     measure("re/negated-lookaround", &mut || count_matches(&c.negated_lookaround, &INPUT));
@@ -147,5 +147,5 @@ export(Command::run) fn run() with (Stdout, MonotonicClock) {
 
     let text = pathological_text();
     b.input_size = Option::Some(text.len());
-    b.run("pathological", &mut || c.pathological.is_match(&text));
+    b.run("pathological", &mut || c.pathological.is_match(text));
 }

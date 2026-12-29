@@ -13,31 +13,31 @@ variant Shape {
 }
 
 fn bump_all(xs: &mut List<i32>) {
-    for let v of xs {
-        *v += 1;
+    for let v of &mut xs {
+        v += 1;
     }
 }
 
 fn first_over(xs: &mut List<i32>, limit: i32) -> i32 {
-    for let v of xs {
-        *v *= 10;
-        if *v > limit {
-            return *v;
+    for let v of &mut xs {
+        v *= 10;
+        if v > limit {
+            return v;
         }
     }
     return -1;
 }
 
 fn square_all<T: Mul<Output = T>>(xs: &mut List<T>) {
-    for let x of xs {
-        *x = *x * *x;
+    for let x of &mut xs {
+        x = x * x;
     }
 }
 
 test "primitives" {
     let mut xs: List<i32> = [1, 2, 3];
     for let v of &mut xs {
-        *v *= 2;
+        v *= 2;
     }
     assert xs == [2, 4, 6];
     bump_all(&mut xs);
@@ -47,14 +47,14 @@ test "primitives" {
 test "continue and break store the turn back" {
     let mut xs: List<i32> = [1, 2, 3, 4, 5];
     for let v of &mut xs {
-        *v += 100;
-        if *v == 102 {
+        v += 100;
+        if v == 102 {
             continue;
         }
-        if *v == 104 {
+        if v == 104 {
             break;
         }
-        *v += 1000;
+        v += 1000;
     }
     assert xs == [1101, 102, 1103, 104, 5];
 }
@@ -69,9 +69,9 @@ test "a labeled break out of nested walks" {
     let mut grid: List<List<i32>> = [[1, 2], [3, 4]];
     out: {
         for let row of &mut grid {
-            for let v of row {
-                *v += 10;
-                if *v == 13 {
+            for let v of &mut row {
+                v += 10;
+                if v == 13 {
                     break out;
                 }
             }
@@ -83,7 +83,7 @@ test "a labeled break out of nested walks" {
 test "options, enums and variants" {
     let mut os: List<Option<i32>> = [Some(1), null];
     for let o of &mut os {
-        *o = match *o {
+        o = match o {
             Some(n) => Some(n * 2),
             null => Some(0),
         };
@@ -91,12 +91,12 @@ test "options, enums and variants" {
     assert os == [Some(2), Some(0)];
     let mut cs: List<Color> = [Color::Red, Color::Red];
     for let c of &mut cs {
-        *c = Color::Green;
+        c = Color::Green;
     }
     assert cs == [Color::Green, Color::Green];
     let mut shapes: List<Shape> = [Shape::Circle(1)];
     for let s of &mut shapes {
-        *s = Shape::Square(9);
+        s = Shape::Square(9);
     }
     assert shapes[0] matches { Square(9) };
 }

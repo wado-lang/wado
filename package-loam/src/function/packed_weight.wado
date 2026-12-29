@@ -10,7 +10,7 @@ use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let coding = Coding::of(decomposed)?;
+    let coding = Coding::of(&mut decomposed)?;
     let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
     let storage = decomposed.element_attr("output_type")?;
     let word = word_bits(storage).ok_or(`${site}: output_type ${storage} does not store codes`)?;
@@ -19,14 +19,14 @@ internal fn pack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     let words = (groups * coding.width).div_ceil(word);
 
     body.computes_in(ElementKind::I64);
-    let rows = PackedRows::of(decomposed, body, axis)?;
+    let rows = PackedRows::of(&decomposed, &mut body, axis)?;
     // "Zero-pad the last group if incomplete."
-    let codes = rows.filled(body, &rows.tensor, groups * coding.size - count);
-    let indices = body.undigitized(&rows.split(body, &codes, [groups, coding.size]), coding.radix, coding.size);
-    let bits = rows.digits_of(body, &indices, 2, [groups, coding.width]);
-    let whole = rows.filled(body, &bits, words * word - groups * coding.width);
-    let stored = body.undigitized(&rows.split(body, &whole, [words, word]), 2, word);
-    body.output(body.cast_to(rows.restored(body, &stored), storage), &node);
+    let codes = rows.filled(&mut body, &rows.tensor, groups * coding.size - count);
+    let indices = body.undigitized(&rows.split(&mut body, &codes, [groups, coding.size]), coding.radix, coding.size);
+    let bits = rows.digits_of(&mut body, &indices, 2, [groups, coding.width]);
+    let whole = rows.filled(&mut body, &bits, words * word - groups * coding.width);
+    let stored = body.undigitized(&rows.split(&mut body, &whole, [words, word]), 2, word);
+    body.output(body.cast_to(rows.restored(&mut body, &stored), storage), &node);
     return Result::Ok(());
 }
 
@@ -40,7 +40,7 @@ fn word_bits(storage: ElementKind) -> Option<i64> {
 internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let coding = Coding::of(decomposed)?;
+    let coding = Coding::of(&mut decomposed)?;
     let storage = decomposed.element_of(0)?;
     let word = word_bits(storage).ok_or(`${site}: operand ${node.inputs[0]}, of ${storage}, does not store codes`)?;
     let axis = decomposed.axis_attr("axis", decomposed.extents_of(0)?.len())?;
@@ -53,13 +53,13 @@ internal fn unpack(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     decomposed.extent_is([0, axis], &Poly::constant(words))?;
 
     body.computes_in(ElementKind::I64);
-    let rows = PackedRows::of(decomposed, body, axis)?;
-    let bits = rows.digits_of(body, &rows.tensor, 2, [words, word]);
+    let rows = PackedRows::of(&decomposed, &mut body, axis)?;
+    let bits = rows.digits_of(&mut body, &rows.tensor, 2, [words, word]);
     let held = body.sliced(&bits, rows.last, 0, groups * coding.width);
-    let indices = body.undigitized(&rows.split(body, &held, [groups, coding.width]), 2, coding.width);
-    let codes = rows.digits_of(body, &indices, coding.radix, [groups, coding.size]);
+    let indices = body.undigitized(&rows.split(&mut body, &held, [groups, coding.width]), 2, coding.width);
+    let codes = rows.digits_of(&mut body, &indices, coding.radix, [groups, coding.size]);
     let y = body.sliced(&codes, rows.last, 0, count);
-    body.output(body.cast_to(rows.restored(body, &y), ElementKind::U8), &node);
+    body.output(body.cast_to(rows.restored(&mut body, &y), ElementKind::U8), &node);
     return Result::Ok(());
 }
 
@@ -126,7 +126,7 @@ impl PackedRows {
     /// `x`, its rows of as many elements as `extents` hold in place of its own,
     /// split into them.
     fn split(&self, body: &mut FunctionBody, x: &String, extents: List<i64>) -> String {
-        return body.shaped(x, [
+        return body.shaped(&x, [
             body.extents(&self.tensor, 0, Option::Some(self.last as i64)),
             body.ints(extents),
         ]);
@@ -135,19 +135,19 @@ impl PackedRows {
     /// `counts[1]` digits in `radix` of each of the `counts[0]` elements of a row
     /// of `x`, one after another, the least significant first.
     fn digits_of(&self, body: &mut FunctionBody, x: &String, radix: i64, counts: [i64, i64]) -> String {
-        let each = body.binary(_::Unsqueeze, x, &body.ints([-1]));
+        let each = body.binary(_::Unsqueeze, &x, &body.ints([-1]));
         let digits = body.digits(&each, &body.powers_of(radix, counts.1), radix);
-        return self.split(body, &digits, [counts.0 * counts.1]);
+        return self.split(&mut body, &digits, [counts.0 * counts.1]);
     }
 
     /// `x` with `count` zeros after each of its rows.
     fn filled(&self, body: &mut FunctionBody, x: &String, count: i64) -> String {
-        return body.resized(x, self.last, [0, count], &body.constant(0.0));
+        return body.resized(&x, self.last, [0, count], &body.constant(0.0));
     }
 
     /// `x` with its rows back along the axis operand 0 had them.
     fn restored(&self, body: &mut FunctionBody, x: &String) -> String {
-        return body.moved(x, self.last + 1, self.last, self.axis);
+        return body.moved(&x, self.last + 1, self.last, self.axis);
     }
 }
 
@@ -159,7 +159,7 @@ internal fn dequantize_packed(decomposed: &mut Decomposed, body: &mut FunctionBo
     let Some(format) = BlockFormat::identified(identifier) else {
         return Result::Err(`${site}: format ${identifier} is not one ONNX defines`);
     };
-    let to = float_attr_element(decomposed, "output_dtype")?;
+    let to = float_attr_element(&mut decomposed, "output_dtype")?;
     let shape = decomposed.ints_attr("shape")?;
     if shape.is_empty() || shape.into_iter().any(&|e| e < 0) {
         return Result::Err(`${site}: shape ${shape:?} is not one or more extents of at least 0`);
@@ -173,7 +173,7 @@ internal fn dequantize_packed(decomposed: &mut Decomposed, body: &mut FunctionBo
 
     body.computes_in(ElementKind::F32);
     let rows = body.shaped(&node.inputs[0], [body.ints(packed)]);
-    body.output(body.cast_to(format.decoded(body, &rows, rank, width), to), &node);
+    body.output(body.cast_to(format.decoded(&mut body, &rows, rank, width), to), &node);
     return Result::Ok(());
 }
 
@@ -182,14 +182,14 @@ internal fn dequantize_packed(decomposed: &mut Decomposed, body: &mut FunctionBo
 internal fn gather_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let table = node.inputs[0];
-    let format = format_attr(decomposed, "packed_type", [_::NVFP4])?;
+    let format = format_attr(&mut decomposed, "packed_type", [_::NVFP4])?;
     let width = decomposed.count_attr("K")?;
-    let to = float_attr_element(decomposed, "output_dtype")?;
+    let to = float_attr_element(&mut decomposed, "output_dtype")?;
     decomposed.ranked(0, 2)?;
-    format.owed_of(decomposed, 0, width)?;
+    format.owed_of(&mut decomposed, 0, width)?;
 
     body.computes_in(ElementKind::F32);
-    let given = decomposed.indices(body)?;
+    let given = decomposed.indices(&mut body)?;
     // "Negative indices and indices >= vocab_size select row 0."
     let zero = body.whole(0);
     let within = body.binary(
@@ -199,7 +199,7 @@ internal fn gather_packed(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     );
     let rows = body.binary(_::Gather, &table, &body.node(_::Where, [within, given, zero], []));
     let rank = decomposed.extents_of(1)?.len() + 1;
-    body.output(body.cast_to(format.decoded(body, &rows, rank, width), to), &node);
+    body.output(body.cast_to(format.decoded(&mut body, &rows, rank, width), to), &node);
     return Result::Ok(());
 }
 
@@ -211,27 +211,27 @@ internal fn mat_mul_packed(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let element = decomposed.element_of(0)?;
     let width = decomposed.count_attr("K")?;
     let rows = decomposed.count_attr("N")?;
-    let epilogue = Epilogue::of(decomposed)?;
+    let epilogue = Epilogue::of(&mut decomposed)?;
     let to = if decomposed.int_attr("output_dtype")? == 0 {
         element;
     } else {
-        float_attr_element(decomposed, "output_dtype")?;
+        float_attr_element(&mut decomposed, "output_dtype")?;
     };
     if to != element && to != ElementKind::F32 {
         return Result::Err(`${site}: output_dtype ${to} is neither float nor ${node.inputs[0]}'s ${element}`);
     }
-    let weight = BlockWeight::of(decomposed, 1, "packed_type", 2, [rows, width], [])?;
+    let weight = BlockWeight::of(&mut decomposed, 1, "packed_type", 2, [rows, width], [])?;
     if node.has_operand(2) && weight.format != BlockFormat::NVFP4 {
         return Result::Err(`${site}: gives a global_scale, which only NVFP4 takes`);
     }
 
     body.computes_in(ElementKind::F32);
-    let mut y = weight.product(decomposed, body, 0)?;
+    let mut y = weight.product(&mut decomposed, &mut body, 0)?;
     if node.has_operand(2) {
         decomposed.ranked(2, 0)?;
         y = body.binary(_::Mul, &y, &body.cast(node.inputs[2]));
     }
-    y = epilogue.applied(body, y, element);
+    y = epilogue.applied(&mut body, y, element);
     body.output(body.cast_to(y, to), &node);
     return Result::Ok(());
 }
@@ -247,7 +247,7 @@ internal fn packed_attention_projection(decomposed: &mut Decomposed, body: &mut 
     let width = decomposed.count_attr("K")?;
     let mut projection = |index: i32, rows: String, format: String| -> Result<BlockWeight, String> {
         let count = decomposed.count_attr(rows)?;
-        return BlockWeight::of(decomposed, index, format, 2, [count, width], []);
+        return BlockWeight::of(&mut decomposed, index, format, 2, [count, width], []);
     };
     let query = projection(3, "N_q", "wq_packed_type")?;
     let key = projection(4, "N_kv", "wk_packed_type")?;
@@ -263,7 +263,7 @@ internal fn packed_attention_projection(decomposed: &mut Decomposed, body: &mut 
     body.computes_in(ElementKind::F32);
     let element = decomposed.element_of(0)?;
     let mut rounded = |weight: &BlockWeight, input: i32| -> Result<String, String> {
-        return Result::Ok(body.cast_to(weight.product(decomposed, body, input)?, element));
+        return Result::Ok(body.cast_to(weight.product(&mut decomposed, &mut body, input)?, element));
     };
     let q = rounded(&query, 0)?;
     let both = [
@@ -305,10 +305,10 @@ impl BlockWeight {
         extents: [i64, i64],
         refused: List<BlockFormat>,
     ) -> Result<BlockWeight, String> {
-        let format = format_attr(decomposed, name, refused)?;
+        let format = format_attr(&mut decomposed, name, refused)?;
         decomposed.ranked(index, rank)?;
         decomposed.extent_is([index, rank - 2], &Poly::constant(extents.0))?;
-        format.owed_of(decomposed, index, extents.1)?;
+        format.owed_of(&mut decomposed, index, extents.1)?;
         return Result::Ok(BlockWeight {
             operand: decomposed.node.inputs[index],
             rank,
@@ -322,14 +322,14 @@ impl BlockWeight {
     fn product(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
         decomposed.extent_is([at, decomposed.last_axis(at)?], &Poly::constant(self.width))?;
         let element = decomposed.element_of(at)?;
-        let across = self.transposed(body, element);
+        let across = self.transposed(&mut body, element);
         return Result::Ok(body.binary(_::MatMul, &body.cast(decomposed.node.inputs[at]), &across));
     }
 
     /// The weight, "every complete decoded weight ... rounded to the activation
     /// dtype", `element`, with its last two axes exchanged.
     internal fn transposed(&self, body: &mut FunctionBody, element: ElementKind) -> String {
-        let decoded = self.format.decoded(body, &self.operand, self.rank, self.width);
+        let decoded = self.format.decoded(&mut body, &self.operand, self.rank, self.width);
         let rounded = body.cast(body.cast_to(decoded, element));
         return body.moved(&rounded, self.rank, self.rank - 1, self.rank - 2);
     }
@@ -370,7 +370,7 @@ impl Epilogue {
             return y;
         }
         let rounded = body.cast(body.cast_to(y, element));
-        return match *self {
+        return match self {
             _::None => unreachable(),
             _::Relu2 => body.relu_squared(&rounded),
             _::Silu => body.silu(&rounded),
@@ -404,7 +404,7 @@ fn float_attr_element(decomposed: &mut Decomposed, name: String) -> Result<Eleme
 /// How many elements `extents` hold, or `None` past an i64.
 fn elements_of(extents: &List<i64>) -> Option<i64> {
     let mut count = Poly::constant(1);
-    for let e of *extents {
+    for let e of extents {
         let Some(product) = count.try_mul(&Poly::constant(e)) else {
             return null;
         };

@@ -61,7 +61,7 @@ impl ExpertLayout {
     fn shape(&self, most: &fn(&StoredExperts) -> i32) -> ExpertShape {
         let mut most_slots = i32::MAX;
         for let w of &self.layers[0] {
-            most_slots = i32::min(most_slots, most(w));
+            most_slots = i32::min(most_slots, most(&w));
         }
         return ExpertShape {
             layers: self.layers.len(),
@@ -117,7 +117,7 @@ pub fn planned(shapes: &List<ExpertShape>, budget: i64) -> Result<List<List<Laye
     let rest = shapes.into_iter().map(|s| (all_of(&s) - least_of(&s)) as i64 * s.slot_bytes).sum().unwrap_or(0);
     let spare = i64::min(budget - least, rest);
     let mut plans: List<List<LayerRun>> = [];
-    for let s of *shapes {
+    for let s of shapes {
         let others = all_of(&s) - least_of(&s);
         let extra = if spare == rest { others } else { (others as i64 * spare / rest) as i32 };
         plans.push(runs_of(&s, least_of(&s) + extra)?);
@@ -142,7 +142,7 @@ fn runs_of(shape: &ExpertShape, slots: i32) -> Result<List<LayerRun>, LoadError>
     }
     let kept = |runs: &List<LayerRun>| -> List<LayerRun> {
         let mut kept: List<LayerRun> = [];
-        for let run of *runs {
+        for let run of runs {
             if run.count == 1 || run.slots >= run.count * experts {
                 kept.extend(&own(run.first, run.count));
             } else {
@@ -397,14 +397,14 @@ pub fn replayed(
     eviction: Eviction,
     step_fills: i32,
 ) -> Result<[ExpertCounts, ExpertCounts], LoadError> {
-    let [mut runs, of_step] = shared_runs(shapes, &planned(shapes, budget)?, eviction);
+    let [mut runs, of_step] = shared_runs(&shapes, &planned(&shapes, budget)?, eviction);
     // The fetch that next picks each expert, by step and expert: at first the
     // one that first does, and past each fetch the one after it.
     let mut upcoming = HashMap::<[i32, i32], i64>::new();
     let mut after: List<List<i64>> = [];
     for let back of 1..=fetches.len() {
         let i = fetches.len() - back;
-        let f = (*fetches)[i];
+        let f = fetches[i];
         let mut next: List<i64> = [];
         for let e of f.experts {
             next.push(upcoming.get([f.step, e]).unwrap_or(i64::MAX));
@@ -533,7 +533,7 @@ impl HeldExperts {
     /// Pools of `layouts`, each layer holding its own experts, as `g` holds
     /// them.
     pub fn resident<affine G: Backend>(layouts: List<ExpertLayout>, g: &mut G) -> HeldExperts with _ {
-        return match HeldExperts::within(layouts, Budget::Bytes(i64::MAX), g) {
+        return match HeldExperts::within(layouts, Budget::Bytes(i64::MAX), &mut g) {
             Ok(held) => held,
             Err(e) => panic(`${e}`),
         };
@@ -579,11 +579,11 @@ impl HeldExperts {
                 }
                 if !run.shared() {
                     let experts: List<i32> = (0..<layout.experts).into_iter().collect();
-                    written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
+                    written(&mut g, &source, &layout.layers[run.first], &experts, &experts, &mut pools);
                 } else if g.computes_on_host(&layout.quantized) {
                     for let layer of run.first..<run.first + run.count {
                         let on_host = g.host_layer(&pools[0], layout.steps[layer]);
-                        held_on_host(g, source, &layout.layers[layer], layout.experts, on_host);
+                        held_on_host(&mut g, &source, &layout.layers[layer], layout.experts, on_host);
                     }
                 }
                 for let layer of run.first..<run.first + run.count {
@@ -613,7 +613,7 @@ impl HeldExperts {
         read: &List<Any<G>>,
         weights: &mut List<Any<G>>,
     ) -> List<Any<G>> with _ {
-        self.settled(g);
+        self.settled(&mut g);
         let Some([r, layer]) = self.of_step.get(step) else {
             panic(`no shared pool's experts are fetched at host step ${step}`);
         };
@@ -621,7 +621,7 @@ impl HeldExperts {
         let at = self.runs[r].layout;
         let [first, count] = [self.runs[r].run.first, self.runs[r].run.count];
         let experts = self.layouts[at].experts;
-        let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
+        let read_picks = typed::<G, i64, [Tokens, Picked]>(&g, &read[0]);
         let extents = g.extents_of(&read_picks);
         let tokens = extents[0];
         let by_picks = runs_picks(tokens * extents[1], experts);
@@ -642,9 +642,13 @@ impl HeldExperts {
             for let e of 0..<experts {
                 slot_of.push(self.runs[r].slots.slot_of(layer - first, e) as i64);
             }
-            return slots_and_order(g, slot_of, [], experts, true);
+            return slots_and_order(&mut g, slot_of, [], experts, true);
         }
-        g.reading(if host_may_compute { read } else { &[read[0]] });
+        if host_may_compute {
+            g.reading(&read);
+        } else {
+            g.reading(&[read[0]]);
+        }
         let picks = g.download(&read_picks);
         let mut order: List<i64> = [];
         for let pick of picks.data {
@@ -694,14 +698,14 @@ impl HeldExperts {
                 }
             }
         } else {
-            written(g, source, &self.layouts[at].layers[layer], &loading, &into, &mut pools);
+            written(&mut g, &source, &self.layouts[at].layers[layer], &loading, &into, &mut pools);
         }
         for let l of first..<first + count {
             for let [w, pool] of pools.into_iter().enumerate() {
                 weights[self.layouts[at].weights[l][w]] = pool;
             }
         }
-        return slots_and_order(g, slot_of, order, experts, by_picks);
+        return slots_and_order(&mut g, slot_of, order, experts, by_picks);
     }
 
     /// Counts the picks of the host steps that answered without reading
@@ -742,7 +746,7 @@ fn slots_and_order<affine G: Backend>(
     by_picks: bool,
 ) -> List<Any<G>> with _ {
     let column: List<i32> = [experts, 1];
-    let slots = uploaded(g, Tensor::<i64, [Pool, One]> { data: slot_of, extents: column });
+    let slots = uploaded(&mut g, Tensor::<i64, [Pool, One]> { data: slot_of, extents: column });
     if by_picks {
         return [slots];
     }
@@ -753,8 +757,8 @@ fn slots_and_order<affine G: Backend>(
     }
     return [
         slots,
-        uploaded(g, Tensor::<i64, [Pool, One]> { data: padded, extents: column }),
-        uploaded(g, Tensor::<i64, []> {
+        uploaded(&mut g, Tensor::<i64, [Pool, One]> { data: padded, extents: column }),
+        uploaded(&mut g, Tensor::<i64, []> {
             data: [count as i64],
             extents: [],
         }),
@@ -788,8 +792,8 @@ fn written<affine G: Backend, affine Src: WeightSource>(
                         ranges.push([file, first + start, first + start + size]);
                         targets.push([slots[at], i]);
                     },
-                    Held(bytes) => write_slot(g, pools, &w, i, slots[at], LinearArray::<u8>::of_bytes(
-                        &bytes,
+                    Held(bytes) => write_slot(&mut g, &mut pools, &w, i, slots[at], LinearArray::<u8>::of_bytes(
+                        bytes,
                         start,
                         size,
                     )),
@@ -803,7 +807,7 @@ fn written<affine G: Backend, affine Src: WeightSource>(
         let mut r = 0;
         for let bytes of move read {
             let [slot, i] = targets[r];
-            write_slot(g, pools, &stored[i], i, slot, move bytes);
+            write_slot(&mut g, &mut pools, &stored[i], i, slot, move bytes);
             r += 1;
         }
     }
@@ -824,7 +828,7 @@ fn held_on_host<affine G: Backend, affine Src: WeightSource>(
                 Ok(read) => move read,
                 Err(e) => panic(`${e}`),
             },
-            Held(held) => LinearArray::<u8>::of_bytes(&held, 0, size),
+            Held(held) => LinearArray::<u8>::of_bytes(held, 0, size),
         };
         let mut extents: List<i32> = [experts];
         extents.extend(&w.extents);

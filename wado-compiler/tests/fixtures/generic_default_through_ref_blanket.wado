@@ -30,7 +30,7 @@ impl Meas for B {
 
 impl<T: Meas> Meas for &T {
     fn raw(&self) -> i32 {
-        return (*self).raw();
+        return self.raw();
     }
 }
 
@@ -48,11 +48,11 @@ test "generic default on a value receiver" {
 
 test "generic default through the universal ref blanket" {
     let b = B { n: 5 };
-    assert take_scaled(&b) == 15;
+    assert take_scaled(b) == 15;
 }
 
 test "non-generic default through the universal ref blanket" {
     let b = B { n: 7 };
-    assert take_doubled(&b) == 14;
+    assert take_doubled(b) == 14;
     assert take_doubled(b) == 14;
 }

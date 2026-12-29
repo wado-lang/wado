@@ -221,7 +221,7 @@ impl Parser {
         }
         self.advance()?;
         let name = match &self.cur.tok {
-            Ident(s) => *s,
+            Ident(s) => s,
             _ => {
                 return Result::Err(self.mk_err("expected a capture name after '@'"));
             },
@@ -238,7 +238,7 @@ impl Parser {
                     break;
                 },
                 Str(s) => {
-                    let text = *s;
+                    let text = s;
                     self.advance()?;
                     let cap = self.expect_capture()?;
                     rules.push(HighlightRule {
@@ -261,7 +261,7 @@ impl Parser {
     fn parse_paren(&mut self) -> Result<HighlightRule, HighlightQueryError> {
         self.advance()?;
         let name = match &self.cur.tok {
-            Ident(s) => *s,
+            Ident(s) => s,
             _ => {
                 return Result::Err(self.mk_err("expected a rule or token name after '('"));
             },
@@ -288,7 +288,7 @@ impl Parser {
                 });
             },
             Str(s) => {
-                let text = *s;
+                let text = s;
                 self.advance()?;
                 let cap = self.expect_capture()?;
                 self.expect_rparen()?;
@@ -310,7 +310,7 @@ impl Parser {
     fn parse_inner_selector(&mut self) -> Result<TokenSelector, HighlightQueryError> {
         self.advance()?;
         let name = match &self.cur.tok {
-            Ident(s) => *s,
+            Ident(s) => s,
             _ => {
                 return Result::Err(self.mk_err("expected a token name in the nested pattern"));
             },

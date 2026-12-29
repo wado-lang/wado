@@ -179,7 +179,7 @@ fn set_count(family: &Family) -> i32 {
 
 fn make_case(family: &Family, set: i32, site: Site, argument: &Argument, expected: Option<String>, id: i32) -> Case {
     let on = `${family.name}${set}`;
-    let impls = impls_of(family, set);
+    let impls = impls_of(&family, set);
     let mut positions: List<Lists> = [if site == Site::Receiver { argument.alone } else { argument.admits }];
     let mut binding = "let _r";
     let mut label = `${site} ${argument.source}`;
@@ -220,17 +220,17 @@ fn cases(family: &Family) -> List<Case> {
             continue;
         }
         for let argument of family.arguments {
-            for let set of 1..<set_count(family) {
+            for let set of 1..<set_count(&family) {
                 if site == Site::Bounds && set >> family.lists.len() != 0 {
                     continue;
                 }
-                all.push(make_case(family, set, site, &argument, null, all.len()));
+                all.push(make_case(&family, set, site, &argument, null, all.len()));
                 if !family.open || !(argument.source == "42" || argument.source == "n64") {
                     continue;
                 }
                 if site matches { _::Method | _::Static | _::Operator } {
                     for let list of family.lists {
-                        all.push(make_case(family, set, site, &argument, Option::Some(list), all.len()));
+                        all.push(make_case(&family, set, site, &argument, Option::Some(list), all.len()));
                     }
                 }
             }
@@ -293,16 +293,16 @@ fn error_lines(report: &String) -> List<i32> {
 /// What each case does: the impl it prints, or `error`.
 fn compiled(family: &Family, all: &List<Case>) -> List<String> with EvalHost {
     let mut head = PRELUDE;
-    for let set of 1..<set_count(family) {
+    for let set of 1..<set_count(&family) {
         let on = `${family.name}${set}`;
         head.push_str(`struct ${on} { n: i32 }\nstruct B${on}<T> { v: T }\n`);
-        for let candidate of impls_of(family, set) {
+        for let candidate of impls_of(&family, set) {
             head.push_str(impls_source(on, &candidate));
         }
     }
     let first = head.split("\n").count() as i32;
     let mut answers: List<String> = [];
-    for let _ of *all {
+    for let _ of all {
         answers.push("");
     }
     loop {
@@ -347,8 +347,8 @@ fn compiled(family: &Family, all: &List<Case>) -> List<String> with EvalHost {
 }
 
 fn differences(family: &Family) -> String with EvalHost {
-    let all = cases(family);
-    let answers = compiled(family, &all);
+    let all = cases(&family);
+    let answers = compiled(&family, &all);
     let mut same = 0;
     // Each call with the sets of impls it differs on, the wrongly refused first.
     let mut refused = TreeMap::<String, String>::new();

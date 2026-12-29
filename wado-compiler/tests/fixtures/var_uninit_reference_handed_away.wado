@@ -21,7 +21,7 @@ fn read_after(n: i32) -> i32 {
     let mut x: P;
     x = P { a: 1, b: 1 };
     let r = &x;
-    builtin::black_box(r);
+    builtin::black_box(&r);
     x = P { a: 5, b: n };
     return r.a + r.b;
 }
@@ -30,7 +30,7 @@ fn unread_after(n: i32) -> i32 {
     let mut x: P;
     x = P { a: 1, b: 1 };
     let r = &x;
-    builtin::black_box(r);
+    builtin::black_box(&r);
     x = P { a: 5, b: n };
     return n;
 }
@@ -42,7 +42,7 @@ fn first_assigned_in_an_arm(n: i32) -> i32 {
     }
     let r = &x;
     while builtin::black_box(false) {
-        builtin::black_box(r);
+        builtin::black_box(&r);
     }
     x = P { a: 5, b: n };
     return r.sum();
@@ -54,7 +54,7 @@ fn referenced_by_a_loop_after(n: i32) -> i32 {
     x = P { a: 1, b: 1 };
     while r.a < 1 {
         r = &x;
-        builtin::black_box(r);
+        builtin::black_box(&r);
     }
     x = P { a: 5, b: n };
     return r.a + r.b;

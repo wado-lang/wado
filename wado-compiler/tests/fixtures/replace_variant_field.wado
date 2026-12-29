@@ -37,8 +37,8 @@ test "a field reached through a reference" {
 }
 
 fn next_index(cursor: &mut i32) -> i32 {
-    *cursor += 1;
-    return *cursor - 1;
+    cursor += 1;
+    return cursor - 1;
 }
 
 test "the place is evaluated once" {
@@ -66,7 +66,7 @@ test "a reference base rebound by the value still names the place" {
 }
 
 fn switch(cell: &mut Shared<Holder>, other: Shared<Holder>) -> Phase {
-    *cell = other;
+    cell = other;
     return Phase::B;
 }
 

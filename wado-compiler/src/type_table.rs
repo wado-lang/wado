@@ -5478,6 +5478,14 @@ impl TypeTable {
         self.make_generic_instance(def, vec![element])
     }
 
+    /// Create a `Borrow<R>` type.
+    pub fn make_borrow(&mut self, resource: TypeId) -> TypeId {
+        let def = self
+            .compiler_item_def(CompilerItem::Borrow)
+            .expect("the Borrow declaration is a registered compiler item");
+        self.make_generic_instance(def, vec![resource])
+    }
+
     /// Create a `core:linear::ListView<T>` type.
     pub fn make_list_view(&mut self, element: TypeId) -> TypeId {
         let def = self

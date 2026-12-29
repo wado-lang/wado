@@ -39,7 +39,9 @@ pub(crate) fn lend_position_diagnostics(sem: &Semantics) -> Vec<Diagnostic> {
                      holders"
                 ),
                 What::Argument(op) => {
-                    format!("this parameter takes a value, so the argument is written without `{op}`")
+                    format!(
+                        "this parameter takes a value, so the argument is written without `{op}`"
+                    )
                 }
             },
             span: Some(DiagnosticSpan::from_span(
@@ -117,11 +119,9 @@ fn lent_place(expr: &Expr) -> Option<(&'static str, &Expr, Span)> {
     let op = match unary.op {
         UnaryOp::Ref => "&",
         UnaryOp::MutRef => "&mut",
-        UnaryOp::Neg
-        | UnaryOp::Not
-        | UnaryOp::BitNot
-        | UnaryOp::Vouched
-        | UnaryOp::Move => return None,
+        UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move => {
+            return None;
+        }
     };
     Some((op, &unary.expr, unary.span))
 }

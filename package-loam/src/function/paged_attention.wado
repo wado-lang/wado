@@ -38,26 +38,26 @@ internal fn paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody
     let scale = decomposed.asked_scale()?;
     let softcap = decomposed.float_attr("softcap")?;
     decomposed.attr("qk_norm_epsilon");
-    let rotation = Rotation::asked(decomposed, [8, 9])?;
+    let rotation = Rotation::asked(&mut decomposed, [8, 9])?;
     let stored = [
-        Stored::of(decomposed, 3, 14, "k")?,
-        Stored::of(decomposed, 4, 15, "v")?,
+        Stored::of(&mut decomposed, 3, 14, "k")?,
+        Stored::of(&mut decomposed, 4, 15, "v")?,
     ];
-    let relative = Relative::of(decomposed)?;
+    let relative = Relative::of(&mut decomposed)?;
     for let index of [5, 6, 7] as List<i32> {
         decomposed.required(index)?;
     }
-    returns_cache(decomposed, if latent { 1 } else { 2 })?;
+    returns_cache(&decomposed, if latent { 1 } else { 2 })?;
 
     if latent && relative matches { Some(_) } {
         return Result::Err(`${site}: relative positions over a LATENT cache are not compiled`);
     }
     let [mut q, mut k, mut v] = if latent {
-        latent_heads(decomposed, body)?;
+        latent_heads(&mut decomposed, &mut body)?;
     } else if relative matches { Some(_) } && node.has_operand(1) && !node.has_operand(2) {
-        joined_heads(decomposed, body)?;
+        joined_heads(&mut decomposed, &mut body)?;
     } else {
-        let [q, k, v] = projected(decomposed, body, 2)?;
+        let [q, k, v] = projected(&mut decomposed, &mut body, 2)?;
         [q, k, Option::Some(v)];
     };
     let width = if value_width == 0 { q.width } else { value_width };
@@ -68,24 +68,24 @@ internal fn paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody
     }
 
     body.computes_in(ElementKind::F32);
-    let paged = Paged::of(decomposed, body, 10)?;
+    let paged = Paged::of(&mut decomposed, &mut body, 10)?;
     let mut added: Option<String> = null;
     let mut gate: Option<String> = null;
     if let Some(r) = relative {
-        let prepared = r.prepared(decomposed, body, [q, k, v.unwrap()])?;
+        let prepared = r.prepared(&mut decomposed, &mut body, [q, k, v.unwrap()])?;
         q = prepared.q;
         k = prepared.k;
         v = Option::Some(prepared.v);
-        added = Option::Some(prepared.by_distance(body, &paged.back(body)));
+        added = Option::Some(prepared.by_distance(&mut body, &paged.back(&mut body)));
         gate = prepared.gate;
     } else {
-        [q, k] = turned_and_normalized(decomposed, body, [q, k], [12, 13], &rotation, &paged)?;
+        [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], [12, 13], &rotation, &paged)?;
     }
 
-    let keys = paged.stored(decomposed, body, &stored.0, &k)?;
+    let keys = paged.stored(&mut decomposed, &mut body, &stored.0, &k)?;
     let values = if let Some(own) = v {
         decomposed.shaped_as(4, 3)?;
-        paged.stored(decomposed, body, &stored.1, &own)?;
+        paged.stored(&mut decomposed, &mut body, &stored.1, &own)?;
     } else {
         // "V for every head is the leading 'v_head_size' channels of the same
         // 'key_cache' row that supplies K."
@@ -99,7 +99,7 @@ internal fn paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody
         return Result::Ok(());
     }
     let sink = if node.has_operand(11) {
-        Option::Some(sinks(decomposed, body, 11, q.count, added matches { Some(_) })?);
+        Option::Some(sinks(&mut decomposed, &mut body, 11, q.count, added matches { Some(_) })?);
     } else {
         null;
     };
@@ -107,12 +107,12 @@ internal fn paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody
         q,
         k: keys.heads,
         v: values.heads,
-        reads: paged.visible(body, is_causal, window),
+        reads: paged.visible(&mut body, is_causal, window),
         sink,
         added,
         softcap,
     };
-    let mut y = body.binary(_::Squeeze, &reading.read(body, scale), &body.ints([0]));
+    let mut y = body.binary(_::Squeeze, &reading.read(&mut body, scale), &body.ints([0]));
     if let Some(opened) = gate {
         y = body.binary(_::Mul, &y, &opened);
     }
@@ -124,22 +124,22 @@ internal fn paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody
 /// "'value' and 'value_cache' must be absent, 'kv_num_heads' must be 1".
 fn latent_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
     let node = decomposed.node;
-    let [count, groups] = grouped_heads(decomposed)?;
+    let [count, groups] = grouped_heads(&mut decomposed)?;
     decomposed.required(1)?;
     if groups != 1 || node.has_operand(2) || node.has_operand(4) || node.has_output(2) {
         return Result::Err(`${node.site()}: a LATENT cache holds one head, and no value apart from it`);
     }
-    let q = queries(decomposed, body, count)?;
-    return Result::Ok([q, split_beside(decomposed, body, 1, 1, q.width)?, null]);
+    let q = queries(&decomposed, &mut body, count)?;
+    return Result::Ok([q, split_beside(&mut decomposed, &mut body, 1, 1, q.width)?, null]);
 }
 
 /// The queries, and the keys and the values that operand 1 holds beside each
 /// other: "'key' holds packed K and V with shape (num_tokens, 2 *
 /// kv_hidden_size)".
 fn joined_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let [count, groups] = grouped_heads(decomposed)?;
-    let q = queries(decomposed, body, count)?;
-    let both = split_beside(decomposed, body, 1, 2 * groups, q.width)?;
+    let [count, groups] = grouped_heads(&mut decomposed)?;
+    let q = queries(&decomposed, &mut body, count)?;
+    let both = split_beside(&mut decomposed, &mut body, 1, 2 * groups, q.width)?;
     let k = Heads { ..both, tensor: body.sliced(&both.tensor, 1, 0, groups), count: groups };
     let v = Heads { ..k, tensor: body.sliced(&both.tensor, 1, groups, 2 * groups) };
     return Result::Ok([q, k, Option::Some(v)]);
@@ -148,7 +148,7 @@ fn joined_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 /// The `count` heads of the queries that operand 0 holds alone.
 fn queries(decomposed: &Decomposed, body: &mut FunctionBody, count: i64) -> Result<Heads, String> {
     decomposed.ranked(0, 2)?;
-    return split(decomposed, body, &rows_of(decomposed, body, 0)?, decomposed.known_extent(0, 1)?, count);
+    return split(&decomposed, &mut body, &rows_of(&decomposed, &mut body, 0)?, decomposed.known_extent(0, 1)?, count);
 }
 
 /// `SparsePagedAttention`: "Selected-index attention over the PagedAttention
@@ -156,7 +156,7 @@ fn queries(decomposed: &Decomposed, body: &mut FunctionBody, count: i64) -> Resu
 internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let beside_window = reads_beside_window(decomposed)?;
+    let beside_window = reads_beside_window(&mut decomposed)?;
     let layout = decomposed.string_attr("auxiliary_cache_layout")?;
     if layout != "contiguous" {
         return Result::Err(`${site}: auxiliary_cache_layout ${layout} is not contiguous`);
@@ -166,55 +166,55 @@ internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut Funct
     let window = decomposed.int_attr("local_window_size")?;
     let scale = decomposed.asked_scale()?;
     let softcap = decomposed.float_attr("softcap")?;
-    let rotation = Rotation::asked(decomposed, [14, 15])?;
+    let rotation = Rotation::asked(&mut decomposed, [14, 15])?;
     let stored = [
-        Stored::of(decomposed, 3, 19, "k")?,
-        Stored::of(decomposed, 4, 20, "v")?,
+        Stored::of(&mut decomposed, 3, 19, "k")?,
+        Stored::of(&mut decomposed, 4, 20, "v")?,
     ];
     for let index of [5, 6, 7, 9, 10] as List<i32> {
         decomposed.required(index)?;
     }
-    returns_cache(decomposed, 2)?;
+    returns_cache(&decomposed, 2)?;
 
-    let [mut q, mut k, v] = projected(decomposed, body, 2)?;
+    let [mut q, mut k, v] = projected(&mut decomposed, &mut body, 2)?;
     body.computes_in(ElementKind::F32);
-    let paged = Paged::of(decomposed, body, 8)?;
-    [q, k] = turned_and_normalized(decomposed, body, [q, k], [17, 18], &rotation, &paged)?;
+    let paged = Paged::of(&mut decomposed, &mut body, 8)?;
+    [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], [17, 18], &rotation, &paged)?;
     decomposed.shaped_as(4, 3)?;
-    let keys = paged.stored(decomposed, body, &stored.0, &k)?;
-    let values = paged.stored(decomposed, body, &stored.1, &v)?;
+    let keys = paged.stored(&mut decomposed, &mut body, &stored.0, &k)?;
+    let values = paged.stored(&mut decomposed, &mut body, &stored.1, &v)?;
     body.outputs_after(&node, [keys.present, values.present]);
     if !node.has_output(0) {
         return Result::Ok(());
     }
 
-    let [entries, is_used] = listed(decomposed, body, 9)?;
+    let [entries, is_used] = listed(&mut decomposed, &mut body, 9)?;
     decomposed.fitted([9, 0], [0, 0], _::Equal)?;
     let requests = body.binary(_::Unsqueeze, &paged.tokens.request, &body.ints([1]));
     let mut sources = [keys.heads, values.heads];
     let mut reads = "";
     if beside_window {
-        let auxiliary = Auxiliary::of(decomposed, body, &paged, &k, shared)?;
+        let auxiliary = Auxiliary::of(&mut decomposed, &mut body, &paged, &k, shared)?;
         let mut after = |held: &Heads, more: &String| Heads {
-            ..*held,
-            tensor: body.node(_::Concat, [held.tensor, *more], [int_holder("axis", 2)]),
+            ..held,
+            tensor: body.node(_::Concat, [held.tensor, more], [int_holder("axis", 2)]),
         };
         sources = [
             after(&sources.0, &auxiliary.keys),
             after(&sources.1, &auxiliary.values),
         ];
-        let chosen = auxiliary.chosen(decomposed, body, [entries, is_used], &requests);
-        reads = body.node(_::Concat, [paged.visible(body, is_causal, window), chosen], [int_holder("axis", 1)]);
+        let chosen = auxiliary.chosen(&decomposed, &mut body, [entries, is_used], &requests);
+        reads = body.node(_::Concat, [paged.visible(&mut body, is_causal, window), chosen], [int_holder("axis", 1)]);
     } else {
-        let slots = paged.slots(body, &requests, &entries);
+        let slots = paged.slots(&mut body, &requests, &entries);
         let is_held = body.binary(_::And, &is_used, &body.binary(_::LessOrEqual, &body.whole(0), &slots));
-        let chosen = marked(decomposed, body, [slots, is_held], &paged.length);
+        let chosen = marked(&decomposed, &mut body, [slots, is_held], &paged.length);
         // A window is of `local_plus_selected` alone.
-        reads = body.binary(_::And, &chosen, &paged.visible(body, is_causal, -1));
+        reads = body.binary(_::And, &chosen, &paged.visible(&mut body, is_causal, -1));
     }
-    let sink = if node.has_operand(16) { Option::Some(sinks(decomposed, body, 16, q.count, false)?) } else { null };
+    let sink = if node.has_operand(16) { Option::Some(sinks(&mut decomposed, &mut body, 16, q.count, false)?) } else { null };
     let reading = Reading { q, k: sources.0, v: sources.1, reads, sink, softcap };
-    let y = body.binary(_::Squeeze, &reading.read(body, scale), &body.ints([0]));
+    let y = body.binary(_::Squeeze, &reading.read(&mut body, scale), &body.ints([0]));
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -245,12 +245,12 @@ fn turned_and_normalized(
     if decomposed.node.has_operand(weights.0) != decomposed.node.has_operand(weights.1) {
         return Result::Err(`${decomposed.node.site()}: is given one of q_norm_weight and k_norm_weight`);
     }
-    let mut q = normalized_heads(decomposed, body, heads.0, weights.0, null)?;
-    let mut k = normalized_heads(decomposed, body, heads.1, weights.1, null)?;
-    if let Some(turn) = rotation {
+    let mut q = normalized_heads(&mut decomposed, &mut body, heads.0, weights.0, null)?;
+    let mut k = normalized_heads(&mut decomposed, &mut body, heads.1, weights.1, null)?;
+    if let Some(turn) = &rotation {
         let places = body.binary(_::Unsqueeze, &paged.positions, &body.ints([0]));
-        q = turn.applied(decomposed, body, &q, &places)?;
-        k = turn.applied(decomposed, body, &k, &places)?;
+        q = turn.applied(&mut decomposed, &mut body, &q, &places)?;
+        k = turn.applied(&mut decomposed, &mut body, &k, &places)?;
     }
     return Result::Ok([q, k]);
 }
@@ -369,7 +369,7 @@ impl Paged {
     fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, mapping: i32) -> Result<Paged, String> {
         let node = decomposed.node;
         decomposed.ranked(3, 4)?;
-        let requests = Requests::of(decomposed, body, 5)?;
+        let requests = Requests::of(&decomposed, &mut body, 5)?;
         decomposed.ranked(6, 1)?;
         decomposed.extent_is([6, 0], &requests.count)?;
         decomposed.ranked(7, 2)?;
@@ -378,7 +378,7 @@ impl Paged {
         let zero = body.whole(0);
         let none = body.whole(-1);
         let token = body.counted_to(0, &body.extents(&node.inputs[0], 0, Option::Some(1)));
-        let tokens = requests.of_tokens(body, &token);
+        let tokens = requests.of_tokens(&mut body, &token);
         let past = body.binary(_::Gather, &body.cast_to(node.inputs[6], ElementKind::I64), &tokens.request);
         let positions = body.binary(_::Add, &past, &body.binary(_::Sub, &token, &tokens.start));
         let lengths = body.binary(_::Sub, &requests.ends, &requests.starts);
@@ -391,7 +391,7 @@ impl Paged {
         // The page each block is of each request, and then each slot of each token.
         let is_mapped = body.binary(_::LessOrEqual, &zero, &table);
         let numbers = body.binary(_::Expand, &body.positions_along(&table, 1, 2), &body.unary(_::Shape, &table));
-        let pages = placed(decomposed, body, &numbers, [table, is_mapped], &blocks, &none);
+        let pages = placed(&decomposed, &mut body, &numbers, [table, is_mapped], &blocks, &none);
         let place = body.counted_to(0, &length);
         let page = body.node(
             _::Gather,
@@ -420,7 +420,7 @@ impl Paged {
             decomposed.spans(mapping, 0, [0])?;
             paged.own = body.cast_to(node.inputs[mapping], ElementKind::I64);
         } else {
-            paged.own = paged.slots(body, &tokens.request, &positions);
+            paged.own = paged.slots(&mut body, &tokens.request, &positions);
         }
         return Result::Ok(paged);
     }
@@ -430,14 +430,14 @@ impl Paged {
     /// where the table names a block past the last.
     fn slots(&self, body: &mut FunctionBody, requests: &String, positions: &String) -> String {
         let pages = body.extent(&self.table, 1);
-        let page = body.binary(_::Div, positions, &self.size);
-        let block = body.gathered_at(&self.table, [*requests, body.held_within(&page, &pages)], []);
+        let page = body.binary(_::Div, &positions, &self.size);
+        let block = body.gathered_at(&self.table, [requests, body.held_within(&page, &pages)], []);
         let is_mapped = body.binary(
             _::And,
             &body.binary(_::Less, &page, &pages),
             &body.binary(_::LessOrEqual, &body.whole(0), &block),
         );
-        let within = body.binary(_::Mod, positions, &self.size);
+        let within = body.binary(_::Mod, &positions, &self.size);
         let slot = body.binary(_::Add, &body.binary(_::Mul, &block, &self.size), &within);
         return body.node(_::Where, [is_mapped, slot, body.whole(-1)], []);
     }
@@ -465,12 +465,12 @@ impl Paged {
             } else {
                 decomposed.lists(at.scales, 1)?;
             }
-            rows = quantized(body, &body.binary(_::Div, &body.cast(rows), &step), null, ElementKind::I8);
+            rows = quantized(&mut body, &body.binary(_::Div, &body.cast(rows), &step), null, ElementKind::I8);
         }
         let by_token = body.permuted(&body.binary(_::Squeeze, &rows, &body.ints([0])), [1, 0, 2]);
         let row = body.ints([heads.count, heads.width]);
         let flat = body.shaped(&cache, [self.length, row]);
-        let filled = replaced(decomposed, body, &flat, &by_token, &self.own);
+        let filled = replaced(&decomposed, &mut body, &flat, &by_token, &self.own);
         let present = body.shaped(&filled, [body.unary(_::Shape, &cache)]);
         let by_head = body.binary(_::Unsqueeze, &body.permuted(&filled, [1, 0, 2]), &body.ints([0]));
         let mut tensor = body.cast(by_head);
@@ -479,7 +479,7 @@ impl Paged {
         }
         return Result::Ok(Kept {
             present,
-            heads: Heads { ..*heads, tensor },
+            heads: Heads { ..heads, tensor },
         });
     }
 
@@ -497,7 +497,7 @@ impl Paged {
             body.binary(_::LessOrEqual, &body.whole(0), &self.held),
             body.binary(_::Less, &self.held, &body.binary(_::Unsqueeze, &self.totals, &body.ints([1]))),
         ];
-        conditions.extend(&reaching_back(body, &self.back(body), is_causal, window));
+        conditions.extend(&reaching_back(&mut body, &self.back(&mut body), is_causal, window));
         return body.folded(_::And, conditions);
     }
 }
@@ -553,7 +553,7 @@ impl Auxiliary {
             body.ints([k.width]),
         ]);
         let mut by_head = |rows: &String| {
-            let flat = body.shaped(rows, [slots, body.ints([count, k.width])]);
+            let flat = body.shaped(&rows, [slots, body.ints([count, k.width])]);
             let heads = body.binary(_::Unsqueeze, &body.permuted(&body.cast(flat), [1, 0, 2]), &body.ints([0]));
             return if count == k.count { heads } else { body.binary(_::Expand, &heads, &every) };
         };
@@ -576,10 +576,10 @@ impl Auxiliary {
         requests: &String,
     ) -> String {
         let [entries, is_used] = at;
-        let filled = body.binary(_::Gather, &self.lengths, requests);
+        let filled = body.binary(_::Gather, &self.lengths, &requests);
         let is_filled = body.binary(_::And, &is_used, &body.binary(_::Less, &entries, &filled));
-        let slot = body.binary(_::Add, &body.binary(_::Mul, requests, &self.capacity), &entries);
-        return marked(decomposed, body, [slot, is_filled], &self.slots);
+        let slot = body.binary(_::Add, &body.binary(_::Mul, &requests, &self.capacity), &entries);
+        return marked(&decomposed, &mut body, [slot, is_filled], &self.slots);
     }
 }
 
@@ -669,7 +669,7 @@ impl Relative {
         decomposed.ranked(17, 2)?;
         decomposed.fitted([17, 0], [0, 0], _::Equal)?;
         let hidden = decomposed.known_extent(17, 1)?;
-        let r = split(decomposed, body, &rows_of(decomposed, body, 17)?, hidden, q.count)?;
+        let r = split(&decomposed, &mut body, &rows_of(&decomposed, &mut body, 17)?, hidden, q.count)?;
         decomposed.ranked(18, 2)?;
         decomposed.extent_is([18, 0], &Poly::constant(r.width))?;
         let mut warm: Option<String> = null;
@@ -693,15 +693,15 @@ impl Relative {
                 let by = body.binary(_::Unsqueeze, &node.inputs[scales], &body.ints([1]));
                 x = body.binary(_::Mul, &x, &body.cast(by));
             }
-            x = clipped(body, &x, clip);
+            x = clipped(&mut body, &x, clip);
             if let Some(tau) = warm {
                 x = body.binary(_::Mul, &x, &tau);
             }
-            return Result::Ok(Heads { ..*heads, tensor: x });
+            return Result::Ok(Heads { ..heads, tensor: x });
         };
         let q = asked(&q, 20, self.clips.0)?;
         let r = asked(&r, 21, self.clips.1)?;
-        let k = Heads { ..k, tensor: clipped(body, &body.cast(k.tensor), self.clips.0) };
+        let k = Heads { ..k, tensor: clipped(&mut body, &body.cast(k.tensor), self.clips.0) };
         let mut v = v;
         if let Some(epsilon) = self.value_epsilon {
             v.tensor = body.rms_normalized(&body.cast(v.tensor), &body.ints([-1]), epsilon);
@@ -730,7 +730,7 @@ impl Prepared {
     fn by_distance(&self, body: &mut FunctionBody, back: &String) -> String {
         let table = self.by_distance;
         let extent = body.extent(&table, 2);
-        let within = body.held_within(back, &extent);
+        let within = body.held_within(&back, &extent);
         let coordinates: List<String> = [
             body.positions_along(&table, 0, 3),
             body.positions_along(&table, 1, 3),
@@ -740,7 +740,7 @@ impl Prepared {
         let term = body.node(
             _::Where,
             [
-                body.binary(_::Equal, &within, back),
+                body.binary(_::Equal, &within, &back),
                 read,
                 body.constant(0.0),
             ],
@@ -754,10 +754,10 @@ impl Prepared {
 /// of 0 disables it."
 fn clipped(body: &mut FunctionBody, x: &String, threshold: f32) -> String {
     if threshold == 0.0 {
-        return *x;
+        return x;
     }
-    let square = body.binary(_::ReduceSum, &body.binary(_::Mul, x, x), &body.ints([-1]));
+    let square = body.binary(_::ReduceSum, &body.binary(_::Mul, &x, &x), &body.ints([-1]));
     let norm = body.binary(_::Add, &body.unary(_::Sqrt, &square), &body.constant(1e-6));
     let share = body.binary(_::Div, &body.constant(threshold), &norm);
-    return body.binary(_::Mul, x, &body.binary(_::Min, &body.constant(1.0), &share));
+    return body.binary(_::Mul, &x, &body.binary(_::Min, &body.constant(1.0), &share));
 }

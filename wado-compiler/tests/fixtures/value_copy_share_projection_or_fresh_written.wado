@@ -13,17 +13,17 @@ fn holds(c: &Class, x: i32) -> bool {
 #[inline("never")]
 fn folded(c: &Class, fold: bool) -> Class {
     if !fold {
-        return *c;
+        return c;
     }
     return Class { ranges: [], neg: c.neg };
 }
 
 #[inline("never")]
 fn count_after_write(c: &mut Class, xs: &List<i32>) -> i32 {
-    let f = folded(c, builtin::black_box(false));
+    let f = folded(&c, builtin::black_box(false));
     c.ranges[0].hi = 100;
     let mut n = 0;
-    for let x of xs { if holds(&f, *x) { n += 1; } }
+    for let x of &xs { if holds(&f, x) { n += 1; } }
     return n;
 }
 

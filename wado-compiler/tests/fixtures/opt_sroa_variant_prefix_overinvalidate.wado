@@ -28,18 +28,18 @@ fn h(c: &mut Counter, x: i32) -> Result<i32, String> {
 
 #[inline(always)]
 fn helper(c: &mut Counter, x: i32) -> Result<i32, String> {
-    let y = g(c, x);
+    let y = g(&mut c, x);
     if let Ok(_) = y {
         c.n = c.n + 100;  // observable side effect — keeps the ref.test alive
     } else {
         c.n = c.n + 1000;
     }
-    return h(c, x + 1);
+    return h(&mut c, x + 1);
 }
 
 #[inline("never")]
 fn caller(c: &mut Counter, x: i32) -> Result<i32, String> {
-    let r = helper(c, x);
+    let r = helper(&mut c, x);
     if let Ok(v) = r {
         return Result::<i32, String>::Ok(v);
     }

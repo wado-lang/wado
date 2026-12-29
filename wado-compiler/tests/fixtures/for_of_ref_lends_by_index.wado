@@ -22,24 +22,24 @@ impl Indexed for Ring {
 
 fn ids(conns: &List<Conn>) -> List<i32> {
     let mut out: List<i32> = [];
-    for let c of conns { out.push(c.id); }
+    for let c of &conns { out.push(c.id); }
     return out;
 }
 
 fn count<affine C: Indexed>(xs: &C) -> i32 {
     let mut n = 0;
-    for let _x of xs { n += 1; }
+    for let _x of &xs { n += 1; }
     return n;
 }
 
 fn sum_of<C: Indexed + Index<i32, Output = i32>>(xs: &C) -> i32 {
     let mut n = 0;
-    for let x of xs { n += *x; }
+    for let x of &xs { n += x; }
     return n;
 }
 
 fn double<C: Indexed + IndexMut<i32, Output = i32>>(xs: &mut C) {
-    for let x of xs { *x *= 2; }
+    for let x of &mut xs { x *= 2; }
 }
 
 test "a type parameter bounded by Indexed is walked" {
@@ -59,7 +59,7 @@ impl Logged {
 
 test "what follows a projection's yield runs after the walk" {
     let logged = Logged { items: [1, 2], log: Shared::new("") };
-    for let v of &logged.all() { logged.log.value.push_str(`${*v} `); }
+    for let v of &logged.all() { logged.log.value.push_str(`${v} `); }
     assert logged.log.value == "1 2 end";
 }
 
@@ -74,7 +74,7 @@ test "an affine element is lent" {
 test "a user type that is Indexed is walked" {
     let ring = Ring { items: [1, 2, 3], head: 1 };
     let mut seen: List<i32> = [];
-    for let v of &ring { seen.push(*v); }
+    for let v of &ring { seen.push(v); }
     assert seen == [2, 3, 1];
 }
 
@@ -86,7 +86,7 @@ test "an array, a slice and a newtype" {
     for let n of &names.slice(1, 2) { text.push_str(n); }
     let a: Array<i32> = [4, 5];
     let mut sum = 0;
-    for let x of &a { sum += *x; }
+    for let x of &a { sum += x; }
     assert text == "abb" && sum == 9;
 }
 
@@ -95,10 +95,10 @@ test "continue, break and a nested walk" {
     let mut seen: List<i32> = [];
     out: {
         for let row of &grid {
-            for let v of row {
-                if *v == 2 { continue; }
-                if *v == 5 { break out; }
-                seen.push(*v);
+            for let v of &row {
+                if v == 2 { continue; }
+                if v == 5 { break out; }
+                seen.push(v);
             }
         }
     }
@@ -108,7 +108,7 @@ test "continue, break and a nested walk" {
 test "a pattern binds through the lent element" {
     let pairs: List<[i32, String]> = [[1, "a"], [2, "bc"]];
     let mut total = 0;
-    for let [n, s] of &pairs { total += *n * s.len(); }
+    for let [n, s] of &pairs { total += n * s.len(); }
     assert total == 5;
 }
 
@@ -116,7 +116,7 @@ test "a body that shrinks the list ends the walk at its new end" {
     let mut xs: List<i32> = [1, 2, 3, 4];
     let mut seen: List<i32> = [];
     for let x of &xs {
-        seen.push(*x);
+        seen.push(x);
         xs.truncate(2);
     }
     assert seen == [1, 2];

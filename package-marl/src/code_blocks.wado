@@ -26,7 +26,7 @@ export struct FencedCode {
 /// inside list items and blockquotes.
 export fn fenced_code_blocks(source: String) -> List<FencedCode> {
     let mut out: List<FencedCode> = [];
-    let Node::Document(children) = parse_document(&source) else {
+    let Node::Document(children) = parse_document(source) else {
         unreachable();
     };
     collect(&children, &line_ends(&source), &mut out);
@@ -59,28 +59,28 @@ fn code_offsets(code: &String, line: i32, ends: &List<i32>) -> List<i32> {
 
 fn collect(nodes: &List<Node>, ends: &List<i32>, out: &mut List<FencedCode>) {
     let mut comment_before: Option<String> = null;
-    for let node of nodes {
-        match node {
+    for let node of &nodes {
+        match &node {
             Node::CodeBlock(cb) && cb.fenced => {
                 out.push(FencedCode {
                     tag: cb.tag,
                     code: cb.code,
-                    code_offsets: code_offsets(&cb.code, cb.line, ends),
+                    code_offsets: code_offsets(&cb.code, cb.line, &ends),
                     line: cb.line,
                     comment_before,
                 });
             },
-            Node::BlockQuote(inner) => collect(inner, ends, out),
+            Node::BlockQuote(inner) => collect(&inner, &ends, &mut out),
             Node::List(list) => {
                 for let item of &list.items {
-                    collect(&item.children, ends, out);
+                    collect(&item.children, &ends, &mut out);
                 }
             },
             _ => {
             },
         }
-        comment_before = match node {
-            Node::Comment(text) => Option::Some(*text),
+        comment_before = match &node {
+            Node::Comment(text) => Option::Some(text),
             _ => null,
         };
     }

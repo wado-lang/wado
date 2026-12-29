@@ -16,7 +16,7 @@ global mut HELD: Rec = Rec { name: "g" };
 
 #[inline(never)]
 fn through_alias(base: &Rec, other: &mut Rec) -> String {
-    let r = *base;
+    let r = base;
     other.name.push_str("!");
     return r.name;
 }
@@ -28,14 +28,14 @@ fn touch_global() {
 
 #[inline(never)]
 fn through_callee(base: &Rec) -> String {
-    let r = *base;
+    let r = base;
     touch_global();
     return r.name;
 }
 
 #[inline(never)]
 fn through_closure(base: &Rec, f: &mut fn()) -> String {
-    let r = *base;
+    let r = base;
     f();
     return r.name;
 }
@@ -47,8 +47,8 @@ fn call_it(f: &mut fn()) {
 
 #[inline(never)]
 fn through_handed_closure(base: &Rec, f: &mut fn()) -> String {
-    let r = *base;
-    call_it(f);
+    let r = base;
+    call_it(&mut f);
     return r.name;
 }
 
@@ -63,7 +63,7 @@ fn poke(h: &mut Holder) {
 
 #[inline(never)]
 fn through_held_reference(base: &Rec, other: &mut Rec) -> String {
-    let r = *base;
+    let r = base;
     let mut h = Holder { r: other };
     poke(&mut h);
     return r.name;
@@ -71,7 +71,7 @@ fn through_held_reference(base: &Rec, other: &mut Rec) -> String {
 
 #[inline(never)]
 fn through_unnamed_place(base: &Rec, other: &mut Rec, pick: bool) -> String {
-    let r = *base;
+    let r = base;
     let h = Holder { r: other };
     (if pick { h.r } else { h.r }).name.push_str("!");
     return r.name;
@@ -79,7 +79,7 @@ fn through_unnamed_place(base: &Rec, other: &mut Rec, pick: bool) -> String {
 
 #[inline(never)]
 fn through_global_write(base: &Rec) -> String {
-    let r = *base;
+    let r = base;
     HELD.name.push_str("!");
     return r.name;
 }
@@ -87,20 +87,20 @@ fn through_global_write(base: &Rec) -> String {
 export fn run() with Stdout {
     let mut a = Rec { name: "a" };
     let p: &Rec = &a;
-    let x = through_alias(p, &mut a);
+    let x = through_alias(&p, &mut a);
     let y = through_callee(&HELD);
     let mut c = Rec { name: "c" };
     let q: &Rec = &c;
-    let z = through_closure(q, &mut || c.name.push_str("!"));
+    let z = through_closure(&q, &mut || c.name.push_str("!"));
     let mut d = Rec { name: "d" };
     let s: &Rec = &d;
-    let w = through_handed_closure(s, &mut || d.name.push_str("!"));
+    let w = through_handed_closure(&s, &mut || d.name.push_str("!"));
     let mut e = Rec { name: "e" };
     let t: &Rec = &e;
-    let v = through_held_reference(t, &mut e);
+    let v = through_held_reference(&t, &mut e);
     let mut f = Rec { name: "f" };
     let u: &Rec = &f;
-    let o = through_unnamed_place(u, &mut f, builtin::black_box(true));
+    let o = through_unnamed_place(&u, &mut f, builtin::black_box(true));
     let k = through_global_write(&HELD);
     println(`${x} ${y} ${z} ${w} ${v} ${o} ${k}`);
     println(`${a.name} ${HELD.name} ${c.name} ${d.name} ${e.name} ${f.name}`);

@@ -23,12 +23,12 @@ fn kernel(
     let width = vectors.len() / count;
     decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(width as i64))?;
     let form = decomposed.string_attr("kernel_type")?;
-    let params = floats_or_none(decomposed, "kernel_params")?;
-    let x = rows(decomposed, body, 0)?;
+    let params = floats_or_none(&mut decomposed, "kernel_params")?;
+    let x = rows(&decomposed, &mut body, 0)?;
     let table = body.shaped(&body.floats(vectors), [body.ints([count as i64, width as i64])]);
     let product = |inner: &mut FunctionBody| inner.binary(_::MatMul, &x, &inner.permuted(&table, [1, 0]));
     if form == "LINEAR" {
-        return Result::Ok(product(body));
+        return Result::Ok(product(&mut body));
     }
     // "List of 3 elements containing gamma, coef0, and degree, in that order."
     if params.len() != 3 {
@@ -36,16 +36,16 @@ fn kernel(
     }
     let gamma = body.constant(params[0]);
     let shifted = |inner: &mut FunctionBody| {
-        let scaled = inner.binary(_::Mul, &product(inner), &gamma);
+        let scaled = inner.binary(_::Mul, &product(&mut inner), &gamma);
         return inner.binary(_::Add, &scaled, &inner.constant(params[1]));
     };
     return match form {
         "POLY" => {
-            let base = shifted(body);
+            let base = shifted(&mut body);
             Result::Ok(body.binary(_::Pow, &base, &body.constant(params[2])));
         },
         "SIGMOID" => {
-            let angle = shifted(body);
+            let angle = shifted(&mut body);
             Result::Ok(body.unary(_::Tanh, &angle));
         },
         "RBF" => {
@@ -68,7 +68,7 @@ fn linear(
     if form != "LINEAR" {
         return Result::Err(`${decomposed.node.site()}: the kernel ${form} is given no support vectors`);
     }
-    return kernel(decomposed, body, weights, models);
+    return kernel(&mut decomposed, &mut body, weights, models);
 }
 
 /// `rho`, of which a model needs `count`.
@@ -85,24 +85,24 @@ fn offsets(decomposed: &mut Decomposed, count: i32) -> Result<List<f32>, String>
 internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let supports = decomposed.int_attr("n_supports")?;
-    let vectors = floats_or_none(decomposed, "support_vectors")?;
+    let vectors = floats_or_none(&mut decomposed, "support_vectors")?;
     let weights = decomposed.floats_attr("coefficients")?;
-    let rho = offsets(decomposed, 1)?;
-    let transform = Transform::of(decomposed)?;
+    let rho = offsets(&mut decomposed, 1)?;
+    let transform = Transform::of(&mut decomposed)?;
     body.computes_in(ElementKind::F32);
     let products = if supports == 0 {
-        linear(decomposed, body, weights, 1)?;
+        linear(&mut decomposed, &mut body, weights, 1)?;
     } else {
         if weights.len() as i64 != supports {
             return Result::Err(`${node.site()}: ${weights.len()} coefficients for ${supports} support vectors`);
         }
-        let of_vectors = kernel(decomposed, body, vectors, weights.len())?;
+        let of_vectors = kernel(&mut decomposed, &mut body, vectors, weights.len())?;
         let column = body.shaped(&body.floats(weights), [body.ints([supports, 1])]);
         body.binary(_::MatMul, &of_vectors, &column);
     };
     let mut y = body.binary(_::Add, &products, &body.floats(rho));
     if decomposed.int_attr("one_class")? == 0 {
-        y = transform.applied(body, &y);
+        y = transform.applied(&mut body, &y);
     } else {
         if transform != Transform::None {
             return Result::Err(`${node.site()}: a one-class machine is given a post_transform`);
@@ -130,12 +130,12 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
-    let labels = Labels::of(decomposed, "classlabels_ints", "classlabels_strings")?;
-    let transform = Transform::of(decomposed)?;
+    let labels = Labels::of(&mut decomposed, "classlabels_ints", "classlabels_strings")?;
+    let transform = Transform::of(&mut decomposed)?;
     let weights = decomposed.floats_attr("coefficients")?;
-    let vectors = floats_or_none(decomposed, "support_vectors")?;
-    let slopes = floats_or_none(decomposed, "prob_a")?;
-    let shifts = floats_or_none(decomposed, "prob_b")?;
+    let vectors = floats_or_none(&mut decomposed, "support_vectors")?;
+    let slopes = floats_or_none(&mut decomposed, "prob_a")?;
+    let shifts = floats_or_none(&mut decomposed, "prob_b")?;
     let counts: List<i64> = if decomposed.attr("vectors_per_class") matches { Some(_) } {
         decomposed.ints_attr("vectors_per_class")?;
     } else {
@@ -146,19 +146,19 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
         if !slopes.is_empty() {
             return Result::Err(`${site}: prob_a is given to a machine without support vectors`);
         }
-        let rho = offsets(decomposed, 1)?;
-        let products = linear(decomposed, body, weights, labels.len())?;
+        let rho = offsets(&mut decomposed, 1)?;
+        let products = linear(&mut decomposed, &mut body, weights, labels.len())?;
         let scores = body.binary(_::Add, &products, &body.floats(rho));
-        classified(decomposed, body, labels, &highest(body, &scores), transform.applied(body, &scores));
+        classified(&decomposed, &mut body, labels, &highest(&mut body, &scores), transform.applied(&mut body, &scores));
         return Result::Ok(());
     }
 
-    let machines = Machines::of(decomposed, &counts, labels.len(), &weights)?;
-    let rho = offsets(decomposed, machines.pairs.len())?;
-    let of_vectors = kernel(decomposed, body, vectors, machines.vectors)?;
-    let products = machines.weighed(body, &of_vectors, &counts, &weights);
+    let machines = Machines::of(&decomposed, &counts, labels.len(), &weights)?;
+    let rho = offsets(&mut decomposed, machines.pairs.len())?;
+    let of_vectors = kernel(&mut decomposed, &mut body, vectors, machines.vectors)?;
+    let products = machines.weighed(&mut body, &of_vectors, &counts, &weights);
     let margins = body.binary(_::Add, &products, &body.floats(rho));
-    let best = highest(body, &machines.votes(body, &margins));
+    let best = highest(&mut body, &machines.votes(&mut body, &margins));
     let scores = if !slopes.is_empty() {
         for let given of [
             slopes.len(),
@@ -170,21 +170,21 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
         }
         let scaled = body.binary(_::Mul, &margins, &body.floats(slopes));
         let odds = body.binary(_::Add, &scaled, &body.floats(shifts));
-        transform.applied(body, &machines.probabilities(body, &odds));
+        transform.applied(&mut body, &machines.probabilities(&mut body, &odds));
     } else if machines.classes == 2 {
         let rest: Rest = if transform == Transform::None { _::OfZero } else { _::OfOne };
-        transform.of_two(decomposed, body, &margins, rest)?;
+        transform.of_two(&decomposed, &mut body, &margins, rest)?;
     } else {
-        transform.applied(body, &margins);
+        transform.applied(&mut body, &margins);
     };
-    classified(decomposed, body, labels, &best, scores);
+    classified(&decomposed, &mut body, labels, &best, scores);
     return Result::Ok(());
 }
 
 /// Where an element of the matrices `x` holds, one for each example, is on the
 /// diagonal.
 fn on_diagonal(body: &mut FunctionBody, x: &String) -> String {
-    return body.binary(_::Equal, &body.diagonals(x, 3), &body.whole(0));
+    return body.binary(_::Equal, &body.diagonals(&x, 3), &body.whole(0));
 }
 
 /// The machines of a classifier, one for each two of its classes.
@@ -202,11 +202,11 @@ impl Machines {
             return Result::Err(`${site}: vectors_per_class counts for ${counts.len()} classes of ${classes}`);
         }
         let mut vectors = 0;
-        for let count of counts {
-            if *count < 0 {
-                return Result::Err(`${site}: a class has ${*count} support vectors`);
+        for let count of &counts {
+            if count < 0 {
+                return Result::Err(`${site}: a class has ${count} support vectors`);
             }
-            vectors += *count as i32;
+            vectors += count as i32;
         }
         if vectors == 0 || weights.len() != (classes - 1) * vectors {
             return Result::Err(
@@ -230,16 +230,16 @@ impl Machines {
         let others = self.classes - 1;
         let mut parts: List<String> = [];
         let mut start = 0;
-        for let count of counts {
-            let end = start + *count as i32;
+        for let count of &counts {
+            let end = start + count as i32;
             let mut own: List<f32> = [];
             for let vector of start..<end {
                 for let other of 0..<others {
                     own.push(weights[other * self.vectors + vector]);
                 }
             }
-            let table = body.shaped(&body.floats(own), [body.ints([*count, others as i64])]);
-            parts.push(body.binary(_::MatMul, &body.sliced(of_vectors, 1, start as i64, end as i64), &table));
+            let table = body.shaped(&body.floats(own), [body.ints([count, others as i64])]);
+            parts.push(body.binary(_::MatMul, &body.sliced(&of_vectors, 1, start as i64, end as i64), &table));
             start = end;
         }
         let sums = body.node(_::Concat, parts, [int_holder("axis", 1)]);
@@ -254,15 +254,15 @@ impl Machines {
             [sums, inner.ints(columns)],
             [int_holder("axis", 1)],
         );
-        return body.binary(_::Add, &of(body, firsts), &of(body, seconds));
+        return body.binary(_::Add, &of(&mut body, firsts), &of(&mut body, seconds));
     }
 
     /// How many machines vote for each class, `[examples, classes]`.
     fn votes(&self, body: &mut FunctionBody, margins: &String) -> String {
-        let is_first = body.binary(_::Greater, margins, &body.constant(0.0));
+        let is_first = body.binary(_::Greater, &margins, &body.constant(0.0));
         let firsts = body.cast(is_first);
         let seconds = body.binary(_::Sub, &body.constant(1.0), &firsts);
-        return body.reduced_away(_::ReduceSum, &self.against(body, [firsts, seconds]), [-1]);
+        return body.reduced_away(_::ReduceSum, &self.against(&mut body, [firsts, seconds]), [-1]);
     }
 
     /// What each class has against each other, `[examples, classes, classes]`,
@@ -279,7 +279,7 @@ impl Machines {
         let all = body.node(_::Concat, both, [int_holder("axis", 1)]);
         let entries = body.node(_::Gather, [all, square], [int_holder("axis", 1)]);
         return body.node(_::Where, [
-            on_diagonal(body, &entries),
+            on_diagonal(&mut body, &entries),
             body.constant(0.0),
             entries,
         ], []);
@@ -296,22 +296,22 @@ impl Machines {
     /// itself has no inverse where the machines agree. onnxruntime iterates
     /// towards that `p` and stops within `0.005 / classes` of it.
     fn probabilities(&self, body: &mut FunctionBody, odds: &String) -> String {
-        let firsts = body.unary(_::Sigmoid, &body.unary(_::Neg, odds));
-        let seconds = body.unary(_::Sigmoid, odds);
+        let firsts = body.unary(_::Sigmoid, &body.unary(_::Neg, &odds));
+        let seconds = body.unary(_::Sigmoid, &odds);
         if self.classes == 2 {
             return body.node(_::Concat, [firsts, seconds], [int_holder("axis", 1)]);
         }
         // Row `i` and column `j` of `own` hold `r_ij`, and of `beside` `r_ji`.
-        let own = self.against(body, [firsts, seconds]);
+        let own = self.against(&mut body, [firsts, seconds]);
         let beside = body.permuted(&own, [0, 2, 1]);
         let squares = body.binary(_::ReduceSum, &body.binary(_::Mul, &beside, &beside), &body.ints([-1]));
         let one = body.constant(1.0);
         let system = body.node(_::Where, [
-            on_diagonal(body, &own),
+            on_diagonal(&mut body, &own),
             body.binary(_::Add, &squares, &one),
             body.binary(_::Sub, &one, &body.binary(_::Mul, &beside, &own)),
         ], []);
-        let p = body.reduced_away(_::ReduceSum, &inverted(body, &system, 3, self.classes as i64), [-1]);
+        let p = body.reduced_away(_::ReduceSum, &inverted(&mut body, &system, 3, self.classes as i64), [-1]);
         return body.binary(_::Div, &p, &body.binary(_::ReduceSum, &p, &body.ints([-1])));
     }
 }

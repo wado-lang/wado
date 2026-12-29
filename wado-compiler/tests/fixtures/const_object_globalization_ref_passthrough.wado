@@ -27,12 +27,12 @@ fn total(s: &String) -> i32 {
 #[inline(never)]
 fn relay(s: &String, out: &mut String) -> i32 {
     out.push_str(s);
-    return total(s);
+    return total(&s);
 }
 
 #[inline(never)]
 fn emit(out: &mut String) -> i32 {
-    return relay(&"created_at", out);
+    return relay(&"created_at", &mut out);
 }
 
 export fn run() with Stdout {

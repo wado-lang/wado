@@ -32,7 +32,7 @@ internal fn fused_dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let biased = node.op != OnnxOp::ComMicrosoftBitmaskDropout;
     // A seed only draws the numbers training reads.
     decomposed.attr("seed");
-    infers(decomposed, if biased { 4 } else { 2 })?;
+    infers(&decomposed, if biased { 4 } else { 2 })?;
     if node.has_output(1) {
         if node.op != OnnxOp::ComMicrosoftBiasDropout {
             return Result::Err(`${node.site()}: its mask, which packs bits in a uint32, is not compiled`);
@@ -142,7 +142,7 @@ internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let node = decomposed.node;
     let given = node.inputs[0];
     let rounds = decomposed.int_attr("round_activation")? != 0;
-    let gating = Gating::asked(decomposed)?;
+    let gating = Gating::asked(&mut decomposed)?;
     body.computes_in(ElementKind::F32);
     let halves = if node.has_operand(1) {
         decomposed.shaped_as(1, 0)?;
@@ -153,7 +153,7 @@ internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody)
     } else {
         body.halved(&body.cast(given));
     };
-    let y = gating.applied(body, halves, if rounds { Option::Some(given) } else { null });
+    let y = gating.applied(&mut body, halves, if rounds { Option::Some(given) } else { null });
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
@@ -169,7 +169,7 @@ internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut Function
     if activation != "swiglu" {
         return Result::Err(`${site}: activation ${activation} is not swiglu, the only one defined`);
     }
-    let gating = Gating::asked(decomposed)?;
+    let gating = Gating::asked(&mut decomposed)?;
     decomposed.ranked(1, 2)?;
     let columns = decomposed.known_extent(1, 1)?;
     let router = decomposed.int_attr("router_size")?;
@@ -184,7 +184,7 @@ internal fn router_gate_up_proj(decomposed: &mut Decomposed, body: &mut Function
     }
     if node.has_output(1) {
         let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router, columns)));
-        body.output_to(_::CastLike, [gating.applied(body, halves, null), given], node.outputs[1]);
+        body.output_to(_::CastLike, [gating.applied(&mut body, halves, null), given], node.outputs[1]);
     }
     return Result::Ok(());
 }

@@ -10,7 +10,7 @@ internal fn decode_netpbm(bytes: &ByteSlice) -> Option<Raster> {
     let magic = bytes[1] - b'0';
     let is_plain = magic <= 3;
     let is_bitmap = magic % 3 == 1;
-    let mut text = Reader { bytes: *bytes, at: 2 };
+    let mut text = Reader { bytes: bytes, at: 2 };
     let area = Area::of(text.number()?, text.number()?)?;
     // PBM has no Maxval: "Each bit represents a pixel: 1 is black, 0 is white."
     let most = if is_bitmap { 1 } else { text.number()? };
@@ -43,9 +43,9 @@ internal fn decode_netpbm(bytes: &ByteSlice) -> Option<Raster> {
     for let i of 0..<raster.samples.len() {
         let sample = if is_bitmap {
             let row = text.at + i / area.width() * stride;
-            1 - packed_number(bytes, row, i % area.width(), 1) as i64;
+            1 - packed_number(&bytes, row, i % area.width(), 1) as i64;
         } else {
-            ByteOrder::MostFirst.number(bytes, text.at + i * sample_bytes, sample_bytes);
+            ByteOrder::MostFirst.number(&bytes, text.at + i * sample_bytes, sample_bytes);
         };
         if sample > most {
             return null;

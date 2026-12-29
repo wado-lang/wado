@@ -45,8 +45,8 @@ fn admitted_by(positions: &List<Lists>, candidate: &Impl) -> Lists {
 /// Every list some impl answers at and every position admits.
 pub fn possible_lists(positions: &List<Lists>, impls: &List<Impl>) -> Lists {
     let mut lists: Lists = [];
-    for let candidate of *impls {
-        for let list of admitted_by(positions, &candidate) {
+    for let candidate of impls {
+        for let list of admitted_by(&positions, &candidate) {
             if !lists.contains(&list) {
                 lists.push(list);
             }
@@ -62,8 +62,8 @@ pub fn possible_lists(positions: &List<Lists>, impls: &List<Impl>) -> Lists {
 /// admits its own type. A result nothing expects a type of is no position.
 pub fn select_list(positions: &List<Lists>, impls: &List<Impl>) -> Selection {
     let mut possible: List<String> = [];
-    for let candidate of *impls {
-        if !admitted_by(positions, &candidate).is_empty() {
+    for let candidate of impls {
+        if !admitted_by(&positions, &candidate).is_empty() {
             possible.push(candidate.name);
         }
     }
@@ -73,7 +73,7 @@ pub fn select_list(positions: &List<Lists>, impls: &List<Impl>) -> Selection {
     if possible.len() == 1 {
         return Selection::OneImpl(possible[0]);
     }
-    let lists = possible_lists(positions, impls);
+    let lists = possible_lists(&positions, &impls);
     if lists.len() == 1 {
         return Selection::OneList(lists[0]);
     }

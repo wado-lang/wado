@@ -96,13 +96,13 @@ fn next_at(q: &Queue) -> i32 {
 // read on the panic path alone: it is loaded at every call too.
 #[inline("never")]
 fn advanced(q: &Queue) -> i32 {
-    return q.step * 2 + next_at(q);
+    return q.step * 2 + next_at(&q);
 }
 
 // A `&mut` handed to a `&S` reads at the call all the same.
 #[inline("never")]
 fn through_mut(w: &mut Pair) -> i32 {
-    return total_plus(w, bump_a(w));
+    return total_plus(&w, bump_a(&mut w));
 }
 
 // `p.b` is read only past an early return. Splitting loads it at every call
@@ -138,7 +138,7 @@ fn bump(w: &mut Pair) {
 #[inline("never")]
 fn read_around_a_callee(w: &mut Pair, r: &Pair) -> i32 {
     let before = r.b;
-    bump(w);
+    bump(&mut w);
     return r.b - before;
 }
 

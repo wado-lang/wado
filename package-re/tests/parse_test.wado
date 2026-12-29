@@ -23,7 +23,7 @@ fn flags(f: Flag) -> String {
 }
 
 fn item(i: &ClassItem) -> String {
-    return match *i {
+    return match i {
         Range([lo, hi]) => if lo == hi { code(lo) } else { `${code(lo)}-${code(hi)}` },
         Named(set) => {
             let [letter, rest] = match set.kind {
@@ -39,15 +39,15 @@ fn item(i: &ClassItem) -> String {
 
 fn seq(nodes: &List<Node>) -> String {
     let mut parts: List<String> = [];
-    for let n of nodes {
-        parts.push(show(n));
+    for let n of &nodes {
+        parts.push(show(&n));
     }
     return parts.join(" ");
 }
 
 /// A compact rendering of the tree, one form per node.
 fn show(node: &Node) -> String {
-    return match *node {
+    return match node {
         Char(c) => code(c),
         _::Any => ".",
         _::Start => "^",
@@ -57,7 +57,7 @@ fn show(node: &Node) -> String {
         Set(set) => {
             let mut parts: List<String> = [];
             for let i of &set.items {
-                parts.push(item(i));
+                parts.push(item(&i));
             }
             `[${if set.negated { "^" } else { "" }}${parts.join(" ")}]`;
         },

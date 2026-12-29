@@ -13,20 +13,20 @@ use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 /// arithmetic would.
 internal fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
-    let x = body.widened(decomposed, 0);
+    let x = body.widened(&decomposed, 0);
     let reduced = |body: &mut FunctionBody, y: String| -> String {
         let mut inputs = node.inputs;
         inputs[0] = y;
         return body.node(_::ReduceSum, inputs, node.attrs);
     };
     let y = match node.op {
-        _::ReduceSumSquare => reduced(body, body.binary(_::Mul, &x, &x)),
+        _::ReduceSumSquare => reduced(&mut body, body.binary(_::Mul, &x, &x)),
         _::ReduceL1 => {
             let magnitude = if body.computes_integers() { body.integer_magnitude(&x) } else { body.unary(_::Abs, &x) };
-            reduced(body, magnitude);
+            reduced(&mut body, magnitude);
         },
         _::ReduceL2 => {
-            let squares = reduced(body, body.binary(_::Mul, &x, &x));
+            let squares = reduced(&mut body, body.binary(_::Mul, &x, &x));
             if body.computes_integers() {
                 body.integer_root(&squares);
             } else {
@@ -37,7 +37,7 @@ internal fn composite_reduction(decomposed: &mut Decomposed, body: &mut Function
         // power of e truncates to one less. ONNX admits an integer here only
         // before opset 28.
         _::ReduceLogSum => {
-            let sum = reduced(body, x);
+            let sum = reduced(&mut body, x);
             if body.computes_integers() {
                 body.cast(body.unary(_::Log, &body.cast_to(sum, ElementKind::F32)));
             } else {
@@ -72,7 +72,7 @@ internal fn global_lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let given = node.inputs[0];
     let axes = body.axes_from(2, &given);
     body.computes_in(ElementKind::F32);
-    let norm = body.lp_norm(&body.cast(given), p, &|body, powers| body.binary(_::ReduceSum, powers, &axes));
+    let norm = body.lp_norm(&body.cast(given), p, &|body, powers| body.binary(_::ReduceSum, &powers, &axes));
     body.output(body.binary(_::CastLike, &norm, &given), &node);
     return Result::Ok(());
 }
@@ -87,15 +87,15 @@ internal fn log_softmax(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let axis = decomposed.int_attr("axis")?;
     let axes = if decomposed.since < 13 { body.axes_from(axis, &given) } else { body.ints([axis]) };
     body.computes_in(ElementKind::F32);
-    let y = log_softmaxed(body, &body.cast(given), &axes);
+    let y = log_softmaxed(&mut body, &body.cast(given), &axes);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
 }
 
 /// The logarithm of `x`'s softmax over `axes`.
 internal fn log_softmaxed(body: &mut FunctionBody, x: &String, axes: &String) -> String {
-    let below = body.binary(_::Sub, x, &body.binary(_::ReduceMax, x, axes));
-    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), axes);
+    let below = body.binary(_::Sub, &x, &body.binary(_::ReduceMax, &x, &axes));
+    let sum = body.binary(_::ReduceSum, &body.unary(_::Exp, &below), &axes);
     return body.binary(_::Sub, &below, &body.unary(_::Log, &sum));
 }
 
@@ -113,15 +113,15 @@ internal fn reduce_log_sum_exp(decomposed: &mut Decomposed, body: &mut FunctionB
         inputs[0] = y;
         return body.node(op, inputs, attrs);
     };
-    let greatest = reduced(body, _::ReduceMax, x, kept);
+    let greatest = reduced(&mut body, _::ReduceMax, x, kept);
     let zero = body.constant(0.0);
     let infinite = body.binary(_::Equal, &body.unary(_::Abs, &greatest), &body.constant(f32::INFINITY));
     let m = body.node(_::Where, [infinite, zero, greatest], []);
-    let sum = reduced(body, _::ReduceSum, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)), kept);
+    let sum = reduced(&mut body, _::ReduceSum, body.unary(_::Exp, &body.binary(_::Sub, &x, &m)), kept);
     let mut y = body.binary(_::Add, &body.unary(_::Log, &sum), &m);
     if decomposed.int_attr("keepdims")? == 0 {
         // Each reduced axis holds one element, so the sum only drops it.
-        y = reduced(body, _::ReduceSum, y, node.attrs);
+        y = reduced(&mut body, _::ReduceSum, y, node.attrs);
     }
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());

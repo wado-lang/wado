@@ -66,7 +66,7 @@ impl Line {
     }
 
     fn is_blank(&self) -> bool {
-        return is_blank(&self.text);
+        return is_blank(self.text);
     }
 
     /// The line as paragraph text, which keeps no indentation.
@@ -132,12 +132,12 @@ fn column_after(column: i32, c: char) -> i32 {
 }
 
 fn build_document(lines: &List<Line>, refs: &RefTable) -> Node {
-    if let Some([fm, consumed]) = try_front_matter(lines) {
+    if let Some([fm, consumed]) = try_front_matter(&lines) {
         let mut children: List<Node> = [Node::FrontMatter(fm)];
-        children.extend(&parse_blocks(lines, consumed, lines.len(), 1, refs));
+        children.extend(&parse_blocks(&lines, consumed, lines.len(), 1, &refs));
         return Node::Document(children);
     }
-    return Node::Document(parse_blocks(lines, 0, lines.len(), 1, refs));
+    return Node::Document(parse_blocks(&lines, 0, lines.len(), 1, &refs));
 }
 
 // --- link reference definitions (first pass) ---
@@ -148,19 +148,19 @@ fn build_document(lines: &List<Line>, refs: &RefTable) -> Node {
 fn collect_ref_defs(lines: &List<Line>) -> RefTable {
     let mut table = new_ref_table();
     if lines.into_iter().any(&|line| line.text.contains("]:")) {
-        insert_ref_defs(&[build_document(lines, &table)], &mut table);
+        insert_ref_defs(&[build_document(&lines, &table)], &mut table);
     }
     return table;
 }
 
 fn insert_ref_defs(nodes: &List<Node>, table: &mut RefTable) {
-    for let node of nodes {
-        match node {
-            Node::LinkReferenceDef(def) => ref_table_insert(table, *def),
-            Node::Document(children) | Node::BlockQuote(children) => insert_ref_defs(children, table),
+    for let node of &nodes {
+        match &node {
+            Node::LinkReferenceDef(def) => ref_table_insert(&mut table, def),
+            Node::Document(children) | Node::BlockQuote(children) => insert_ref_defs(&children, &mut table),
             Node::List(list) => {
                 for let item of &list.items {
-                    insert_ref_defs(&item.children, table);
+                    insert_ref_defs(&item.children, &mut table);
                 }
             },
             _ => {
@@ -175,7 +175,7 @@ fn insert_ref_defs(nodes: &List<Node>, table: &mut RefTable) {
 /// backends").
 fn try_ref_def_line_chars(chars: &List<char>) -> Option<LinkReferenceDef> {
     let len = chars.len();
-    let mut p = skip_indent(chars, len);
+    let mut p = skip_indent(&chars, len);
     if p >= len || chars[p] != '[' {
         return null;
     }
@@ -195,7 +195,7 @@ fn try_ref_def_line_chars(chars: &List<char>) -> Option<LinkReferenceDef> {
     if j >= len {
         return null;
     }
-    let label = slice_chars(chars, p + 1, j);
+    let label = slice_chars(&chars, p + 1, j);
     if label.trim().len() == 0 {
         return null;
     }
@@ -203,11 +203,11 @@ fn try_ref_def_line_chars(chars: &List<char>) -> Option<LinkReferenceDef> {
     if !(q < len && chars[q] == ':') {
         return null;
     }
-    q = skip_blanks(chars, q + 1);
+    q = skip_blanks(&chars, q + 1);
     if q >= len {
         return null;
     }
-    let Some([url, title]) = parse_dest_and_title(&slice_chars(chars, q, len)) else {
+    let Some([url, title]) = parse_dest_and_title(slice_chars(&chars, q, len)) else {
         return null;
     };
     if url.len() == 0 {
@@ -232,7 +232,7 @@ fn try_front_matter(lines: &List<Line>) -> Option<[FrontMatterNode, i32]> {
     };
     let mut body_lines: List<String> = [];
     for let mut i = 1; i < lines.len(); i += 1 {
-        if lines[i].text.trim_end().eq_str(&delim) {
+        if lines[i].text.trim_end().eq_str(delim) {
             return Option::Some([
                 FrontMatterNode { kind: k, body: body_lines.join("\n") },
                 i + 1,
@@ -254,71 +254,71 @@ fn parse_blocks(lines: &List<Line>, start: i32, end: i32, origin: i32, refs: &Re
     while i < end {
         let line = lines[i];
         if line.is_blank() {
-            flush_paragraph(&mut out, &mut para, refs);
+            flush_paragraph(&mut out, &mut para, &refs);
             i += 1;
             continue;
         }
         let chars = line.chars();
-        if line.is_text || !para.is_empty() && !line.interrupts_paragraph(false) && !table_starts_at(lines, i, end) {
+        if line.is_text || !para.is_empty() && !line.interrupts_paragraph(false) && !table_starts_at(&lines, i, end) {
             para.push(line.text);
             i += 1;
             continue;
         }
         if let Some(def) = try_ref_def_line_chars(&chars) {
-            flush_paragraph(&mut out, &mut para, refs);
+            flush_paragraph(&mut out, &mut para, &refs);
             out.push(Node::LinkReferenceDef(def));
             i += 1;
             continue;
         }
         if is_html_block_start(&chars) {
-            flush_paragraph(&mut out, &mut para, refs);
-            let block_end = html_block_bounds(lines, &chars, i, end);
-            out.push(html_block_node(lines_slice(lines, i, block_end).join("\n").trim_end().to_string()));
+            flush_paragraph(&mut out, &mut para, &refs);
+            let block_end = html_block_bounds(&lines, &chars, i, end);
+            out.push(html_block_node(lines_slice(&lines, i, block_end).join("\n").trim_end().to_string()));
             i = block_end;
             continue;
         }
         if let Some([ch, fence_len, info]) = fence_marker(&chars) {
-            flush_paragraph(&mut out, &mut para, refs);
-            i = parse_fenced_code(lines, i, end, origin, ch, fence_len, &info, &mut out);
+            flush_paragraph(&mut out, &mut para, &refs);
+            i = parse_fenced_code(&lines, i, end, origin, ch, fence_len, info, &mut out);
             continue;
         }
         if para.is_empty() && line.indent() >= 4 {
-            i = parse_indented_code(lines, i, end, origin, &mut out);
+            i = parse_indented_code(&lines, i, end, origin, &mut out);
             continue;
         }
         let level = heading_level(&chars);
         if level > 0 {
-            flush_paragraph(&mut out, &mut para, refs);
+            flush_paragraph(&mut out, &mut para, &refs);
             let content = heading_content(&chars, level);
-            out.push(Node::Heading(Heading { level, children: parse_inline(&content, refs) }));
+            out.push(Node::Heading(Heading { level, children: parse_inline(content, &refs) }));
             i += 1;
             continue;
         }
         if is_thematic_break(&chars) {
-            flush_paragraph(&mut out, &mut para, refs);
+            flush_paragraph(&mut out, &mut para, &refs);
             out.push(Node::ThematicBreak);
             i += 1;
             continue;
         }
         if is_blockquote(&chars) {
-            flush_paragraph(&mut out, &mut para, refs);
-            i = parse_blockquote(lines, i, end, origin, refs, &mut out);
+            flush_paragraph(&mut out, &mut para, &refs);
+            i = parse_blockquote(&lines, i, end, origin, &refs, &mut out);
             continue;
         }
         if let Some(first) = parse_list_marker(&line) {
-            flush_paragraph(&mut out, &mut para, refs);
-            i = parse_list(lines, &first, i, end, origin, refs, &mut out);
+            flush_paragraph(&mut out, &mut para, &refs);
+            i = parse_list(&lines, &first, i, end, origin, &refs, &mut out);
             continue;
         }
-        if table_starts_at(lines, i, end) {
-            flush_paragraph(&mut out, &mut para, refs);
-            i = parse_table(lines, i, end, refs, &mut out);
+        if table_starts_at(&lines, i, end) {
+            flush_paragraph(&mut out, &mut para, &refs);
+            i = parse_table(&lines, i, end, &refs, &mut out);
             continue;
         }
         para.push(line.text);
         i += 1;
     }
-    flush_paragraph(&mut out, &mut para, refs);
+    flush_paragraph(&mut out, &mut para, &refs);
     return out;
 }
 
@@ -328,7 +328,7 @@ fn flush_paragraph(out: &mut List<Node>, para: &mut List<String>, refs: &RefTabl
     }
     let joined = para.join("\n");
     para.clear();
-    out.push(Node::Paragraph(Paragraph { children: parse_inline(&joined, refs) }));
+    out.push(Node::Paragraph(Paragraph { children: parse_inline(joined, &refs) }));
 }
 
 fn lines_slice(lines: &List<Line>, s: i32, e: i32) -> List<String> {
@@ -354,13 +354,13 @@ fn html_block_node(block: String) -> Node {
 
 /// Whether this line opens a CommonMark HTML block of any type (1–7).
 fn is_html_block_start(chars: &List<char>) -> bool {
-    return html_block_interrupts_paragraph(chars) || is_lone_complete_tag(chars);
+    return html_block_interrupts_paragraph(&chars) || is_lone_complete_tag(&chars);
 }
 
 /// Whether this line opens an HTML block that may interrupt an open paragraph:
 /// CommonMark's types 1–6. Type 7 cannot, so its line stays paragraph text.
 fn html_block_interrupts_paragraph(chars: &List<char>) -> bool {
-    return html_block_end_markers(chars) matches { Some(_) } || opens_block_level_tag(chars);
+    return html_block_end_markers(&chars) matches { Some(_) } || opens_block_level_tag(&chars);
 }
 
 /// The block-level tag names that open a type-6 HTML block.
@@ -376,7 +376,7 @@ global BLOCK_LEVEL_TAGS: List<String> = [
 /// whitespace, the end of the line, `>`, or `/>`.
 fn opens_block_level_tag(chars: &List<char>) -> bool {
     let len = chars.len();
-    let mut p = skip_indent(chars, len);
+    let mut p = skip_indent(&chars, len);
     if p >= len || chars[p] != '<' {
         return false;
     }
@@ -388,7 +388,7 @@ fn opens_block_level_tag(chars: &List<char>) -> bool {
     while p < len && chars[p].is_ascii_alphanumeric() {
         p += 1;
     }
-    if !BLOCK_LEVEL_TAGS.contains_str(slice_chars(chars, name_start, p).to_ascii_lowercase()) {
+    if !BLOCK_LEVEL_TAGS.contains_str(slice_chars(&chars, name_start, p).to_ascii_lowercase()) {
         return false;
     }
     return p >= len || chars[p] matches { ' ' | '\t' | '>' } || chars[p] == '/' && p + 1 < len && chars[p + 1] == '>';
@@ -398,14 +398,14 @@ fn opens_block_level_tag(chars: &List<char>) -> bool {
 /// whitespace.
 fn is_lone_complete_tag(chars: &List<char>) -> bool {
     let len = chars.len();
-    let p = skip_indent(chars, len);
+    let p = skip_indent(&chars, len);
     if p >= len || chars[p] != '<' {
         return false;
     }
-    let Some(end) = html_tag_end(chars, p) else {
+    let Some(end) = html_tag_end(&chars, p) else {
         return false;
     };
-    return is_blank(slice_chars(chars, end, len));
+    return is_blank(slice_chars(&chars, end, len));
 }
 
 /// The position past the open or closing tag that starts at `chars[lt]`, read
@@ -426,13 +426,13 @@ fn html_tag_end(chars: &List<char>, lt: i32) -> Option<i32> {
     }
     if !closing {
         loop {
-            let Some(after) = html_attribute_end(chars, p) else {
+            let Some(after) = html_attribute_end(&chars, p) else {
                 break;
             };
             p = after;
         }
     }
-    p = skip_blanks(chars, p);
+    p = skip_blanks(&chars, p);
     if !closing && p < len && chars[p] == '/' {
         p += 1;
     }
@@ -443,18 +443,18 @@ fn html_tag_end(chars: &List<char>, lt: i32) -> Option<i32> {
 /// where none is there.
 fn html_attribute_end(chars: &List<char>, p: i32) -> Option<i32> {
     let len = chars.len();
-    let mut q = skip_blanks(chars, p);
+    let mut q = skip_blanks(&chars, p);
     if q == p || !(q < len && (chars[q].is_ascii_alphabetic() || chars[q] matches { '_' | ':' })) {
         return null;
     }
     while q < len && (chars[q].is_ascii_alphanumeric() || chars[q] matches { '_' | '.' | ':' | '-' }) {
         q += 1;
     }
-    let eq = skip_blanks(chars, q);
+    let eq = skip_blanks(&chars, q);
     if !(eq < len && chars[eq] == '=') {
         return Option::Some(q);
     }
-    let v = skip_blanks(chars, eq + 1);
+    let v = skip_blanks(&chars, eq + 1);
     if v >= len {
         return null;
     }
@@ -478,14 +478,14 @@ fn html_attribute_end(chars: &List<char>, p: i32) -> Option<i32> {
 /// the start line included, or to `end` when no line holds it. Types 6/7 end at
 /// the next blank line.
 fn html_block_bounds(lines: &List<Line>, chars: &List<char>, start: i32, end: i32) -> i32 {
-    let Some([markers, after_open]) = html_block_end_markers(chars) else {
+    let Some([markers, after_open]) = html_block_end_markers(&chars) else {
         let mut k = start + 1;
         while k < end && !lines[k].is_blank() {
             k += 1;
         }
         return k;
     };
-    if contains_any(&slice_chars(chars, after_open, chars.len()), &markers) {
+    if contains_any(&slice_chars(&chars, after_open, chars.len()), &markers) {
         return start + 1;
     }
     for let mut k = start + 1; k < end; k += 1 {
@@ -511,17 +511,17 @@ global RAW_TEXT_END_TAGS: List<String> = ["</script>", "</pre>", "</style>", "</
 /// `<!-->` ends where it starts.
 fn html_block_end_markers(chars: &List<char>) -> Option<[List<String>, i32]> {
     let len = chars.len();
-    let p = skip_indent(chars, len);
-    let rest = slice_chars(chars, p, len);
+    let p = skip_indent(&chars, len);
+    let rest = slice_chars(&chars, p, len);
     let lower = rest.to_ascii_lowercase();
     for let tag of RAW_TEXT_TAGS {
         let open = `<${tag}`;
         let after = p + open.len();
-        if lower.starts_with(&open) && (after >= len || chars[after] matches { ' ' | '\t' | '>' }) {
+        if lower.starts_with(open) && (after >= len || chars[after] matches { ' ' | '\t' | '>' }) {
             return Option::Some([RAW_TEXT_END_TAGS, after]);
         }
     }
-    if rest.starts_with(&COMMENT_OPEN) {
+    if rest.starts_with(COMMENT_OPEN) {
         return Option::Some([
             [COMMENT_CLOSE],
             p,
@@ -569,7 +569,7 @@ fn parse_fenced_code<S: AsStrSlice>(
             k += 1;
             break;
         }
-        code.push_str(&lines[k].dedent(indent).text);
+        code.push_str(lines[k].dedent(indent).text);
         code.push('\n');
         k += 1;
     }
@@ -589,7 +589,7 @@ fn parse_indented_code(lines: &List<Line>, start: i32, end: i32, origin: i32, ou
             break;
         }
         while k <= next {
-            code.push_str(&lines[k].dedent(4).text);
+            code.push_str(lines[k].dedent(4).text);
             code.push('\n');
             k += 1;
         }
@@ -600,7 +600,7 @@ fn parse_indented_code(lines: &List<Line>, start: i32, end: i32, origin: i32, ou
 
 fn fence_marker(chars: &List<char>) -> Option<[char, i32, String]> {
     let len = chars.len();
-    let mut p = skip_indent(chars, len);
+    let mut p = skip_indent(&chars, len);
     if p >= len {
         return null;
     }
@@ -616,7 +616,7 @@ fn fence_marker(chars: &List<char>) -> Option<[char, i32, String]> {
     if run < 3 {
         return null;
     }
-    let info = slice_chars(chars, p, len).trim().to_string();
+    let info = slice_chars(&chars, p, len).trim().to_string();
     if ch == '`' && info.contains("`") {
         return null;
     }
@@ -625,12 +625,12 @@ fn fence_marker(chars: &List<char>) -> Option<[char, i32, String]> {
 
 fn is_code_fence_close(chars: &List<char>, ch: char, fence_len: i32) -> bool {
     let len = chars.len();
-    let start = skip_indent(chars, len);
+    let start = skip_indent(&chars, len);
     let mut p = start;
     while p < len && chars[p] == ch {
         p += 1;
     }
-    return p - start >= fence_len && skip_blanks(chars, p) == len;
+    return p - start >= fence_len && skip_blanks(&chars, p) == len;
 }
 
 fn first_word<S: AsStrSlice>(s: S) -> String {
@@ -648,7 +648,7 @@ fn first_word<S: AsStrSlice>(s: S) -> String {
 
 fn heading_level(chars: &List<char>) -> i32 {
     let len = chars.len();
-    let mut p = skip_indent(chars, len);
+    let mut p = skip_indent(&chars, len);
     let mut hashes = 0;
     while p < len && chars[p] == '#' {
         hashes += 1;
@@ -663,8 +663,8 @@ fn heading_level(chars: &List<char>) -> i32 {
 
 fn heading_content(chars: &List<char>, level: i32) -> String {
     let len = chars.len();
-    let start = skip_indent(chars, len) + level;
-    return strip_atx_closing(&slice_chars(chars, start, len).trim());
+    let start = skip_indent(&chars, len) + level;
+    return strip_atx_closing(slice_chars(&chars, start, len).trim());
 }
 
 fn strip_atx_closing<S: AsStrSlice>(s: S) -> String {
@@ -687,14 +687,14 @@ fn strip_atx_closing<S: AsStrSlice>(s: S) -> String {
 }
 
 fn is_thematic_break(chars: &List<char>) -> bool {
-    let start = skip_indent(chars, chars.len());
+    let start = skip_indent(&chars, chars.len());
     if start < chars.len() && is_indent(chars[start]) {
         return false;
     }
     let mut marker = '-';
     let mut has_marker = false;
     let mut count = 0;
-    for let c of *chars {
+    for let c of chars {
         if c matches { ' ' | '\t' } {
             continue;
         }
@@ -717,7 +717,7 @@ fn is_thematic_break(chars: &List<char>) -> bool {
 
 fn is_blockquote(chars: &List<char>) -> bool {
     let len = chars.len();
-    let mut p = skip_indent(chars, len);
+    let mut p = skip_indent(&chars, len);
     return p < len && chars[p] == '>';
 }
 
@@ -728,12 +728,12 @@ fn parse_blockquote(lines: &List<Line>, start: i32, end: i32, origin: i32, refs:
         if !lines[k].is_text && is_blockquote(&lines[k].chars()) {
             // The marker is the `>` and one column after it.
             inner.claim(lines[k].dedent(3).after(1).dedent(1));
-        } else if !inner.take_lazy(&lines[k], refs) {
+        } else if !inner.take_lazy(&lines[k], &refs) {
             break;
         }
         k += 1;
     }
-    out.push(Node::BlockQuote(parse_blocks(&inner.lines, 0, inner.lines.len(), origin + start, refs)));
+    out.push(Node::BlockQuote(parse_blocks(&inner.lines, 0, inner.lines.len(), origin + start, &refs)));
     return k;
 }
 
@@ -857,7 +857,7 @@ fn parse_list(
                 j += 1;
                 continue;
             }
-            if inner.take_lazy(&lines[j], refs) {
+            if inner.take_lazy(&lines[j], &refs) {
                 j += 1;
                 continue;
             }
@@ -869,7 +869,7 @@ fn parse_list(
             0,
             inner.lines.len(),
             origin + item_start,
-            refs,
+            &refs,
         ), loose });
         k = j;
     }
@@ -894,7 +894,7 @@ fn strip_task_marker(line: &Line) -> [Option<TaskMarker>, Line] {
             ];
         }
     }
-    return [null, *line];
+    return [null, line];
 }
 
 /// Whether `text`, printed at the start of a line, would start a block instead
@@ -924,7 +924,7 @@ impl Line {
         if is_thematic_break(&chars) || is_blockquote(&chars) {
             return true;
         }
-        return match parse_list_marker(self) {
+        return match parse_list_marker(&self) {
             Some(m) => lazy || (!m.ordered || m.number == 1) && !m.content.is_blank(),
             null => false,
         };
@@ -951,7 +951,7 @@ impl ContainerLines {
     /// Takes `line` if it continues the open paragraph lazily: it must start no
     /// block of its own.
     fn take_lazy(&mut self, line: &Line, refs: &RefTable) -> bool {
-        if line.is_blank() || line.interrupts_paragraph(true) || !self.ends_in_paragraph(refs) {
+        if line.is_blank() || line.interrupts_paragraph(true) || !self.ends_in_paragraph(&refs) {
             return false;
         }
         self.lines.push(line.as_text());
@@ -963,7 +963,7 @@ impl ContainerLines {
             return open;
         }
         let open = !self.lines[self.lines.len() - 1].is_blank()
-            && last_block_is_paragraph(&parse_blocks(&self.lines, 0, self.lines.len(), 0, refs));
+            && last_block_is_paragraph(&parse_blocks(&self.lines, 0, self.lines.len(), 0, &refs));
         self.open_paragraph = Option::Some(open);
         return open;
     }
@@ -984,9 +984,9 @@ fn last_block_is_paragraph(blocks: &List<Node>) -> bool {
 /// delimiter rows.
 fn table_starts_at(lines: &List<Line>, i: i32, end: i32) -> bool {
     return i + 1 < end
-        && line_has_pipe(&lines[i].text)
-        && line_has_pipe(&lines[i + 1].text)
-        && is_table_header(&lines[i].text, &lines[i + 1].text);
+        && line_has_pipe(lines[i].text)
+        && line_has_pipe(lines[i + 1].text)
+        && is_table_header(lines[i].text, lines[i + 1].text);
 }
 
 fn line_has_pipe<S: AsStrSlice>(line: S) -> bool {
@@ -1006,7 +1006,7 @@ fn is_delimiter_row<S: AsStrSlice>(line: S) -> bool {
         return false;
     }
     for let cell of cells {
-        if !is_delim_cell(&cell) {
+        if !is_delim_cell(cell) {
             return false;
         }
     }
@@ -1110,11 +1110,11 @@ fn split_row<S: AsStrSlice>(line: S) -> List<String> {
 /// matching close within `[start, end)` — the opening backticks are then
 /// just literal characters, consumed as-is.
 fn code_span_end(chars: &List<char>, start: i32, end: i32) -> i32 {
-    let run = backtick_run_length(chars, start, end);
+    let run = backtick_run_length(&chars, start, end);
     let mut p = start + run;
     while p < end {
         if chars[p] == '`' {
-            let m = backtick_run_length(chars, p, end);
+            let m = backtick_run_length(&chars, p, end);
             if m == run {
                 return p + run;
             }
@@ -1137,20 +1137,20 @@ fn backtick_run_length(chars: &List<char>, start: i32, end: i32) -> i32 {
 }
 
 fn parse_table(lines: &List<Line>, start: i32, end: i32, refs: &RefTable, out: &mut List<Node>) -> i32 {
-    let header_cells = split_row(&lines[start].text);
-    let delims = split_row(&lines[start + 1].text);
+    let header_cells = split_row(lines[start].text);
+    let delims = split_row(lines[start + 1].text);
     let mut align: List<ColumnAlign> = [];
     for let d of delims {
-        align.push(column_alignment(&d));
+        align.push(column_alignment(d));
     }
     let ncol = header_cells.len();
-    let header = MdTableRow { cells: cells_to_nodes(&header_cells, ncol, refs) };
+    let header = MdTableRow { cells: cells_to_nodes(&header_cells, ncol, &refs) };
 
     let mut rows: List<MdTableRow> = [];
     let mut k = start + 2;
-    while k < end && !lines[k].is_blank() && line_has_pipe(&lines[k].text) {
-        let row_cells = split_row(&lines[k].text);
-        rows.push(MdTableRow { cells: cells_to_nodes(&row_cells, ncol, refs) });
+    while k < end && !lines[k].is_blank() && line_has_pipe(lines[k].text) {
+        let row_cells = split_row(lines[k].text);
+        rows.push(MdTableRow { cells: cells_to_nodes(&row_cells, ncol, &refs) });
         k += 1;
     }
     out.push(Node::Table(MdTable { align, header, rows }));
@@ -1164,7 +1164,7 @@ fn cells_to_nodes(cells: &List<String>, ncol: i32, refs: &RefTable) -> List<List
             Some(c) => c,
             null => "",
         };
-        out.push(parse_inline(&text, refs));
+        out.push(parse_inline(text, &refs));
     }
     return out;
 }

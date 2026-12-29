@@ -446,7 +446,7 @@ pub struct CreatePipelineError {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-layout-mode")]
 pub variant GpuLayoutMode {
     #[cm("specific")]
-    Specific(&GpuPipelineLayout),
+    Specific(Borrow<GpuPipelineLayout>),
     #[cm("auto")]
     Auto,
 }
@@ -601,7 +601,7 @@ pub type GpuSize32 = u32;
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-compute-pass-timestamp-writes")]
 pub struct GpuComputePassTimestampWrites {
     #[cm("query-set")]
-    pub query_set: &GpuQuerySet,
+    pub query_set: Borrow<GpuQuerySet>,
     #[cm("beginning-of-pass-write-index")]
     pub beginning_of_pass_write_index: Option<GpuSize32>,
     #[cm("end-of-pass-write-index")]
@@ -629,7 +629,7 @@ pub struct GpuMultisampleState {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-pipeline-layout-descriptor")]
 pub struct GpuPipelineLayoutDescriptor {
     #[cm("bind-group-layouts")]
-    pub bind_group_layouts: List<Option<&GpuBindGroupLayout>>,
+    pub bind_group_layouts: List<Option<Borrow<GpuBindGroupLayout>>>,
     #[cm("immediate-size")]
     pub immediate_size: Option<GpuSize32>,
     #[cm("label")]
@@ -649,7 +649,7 @@ pub struct GpuQuerySetDescriptor {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-render-pass-timestamp-writes")]
 pub struct GpuRenderPassTimestampWrites {
     #[cm("query-set")]
-    pub query_set: &GpuQuerySet,
+    pub query_set: Borrow<GpuQuerySet>,
     #[cm("beginning-of-pass-write-index")]
     pub beginning_of_pass_write_index: Option<GpuSize32>,
     #[cm("end-of-pass-write-index")]
@@ -665,7 +665,7 @@ pub type GpuSize64 = u64;
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-buffer-binding")]
 pub struct GpuBufferBinding {
     #[cm("buffer")]
-    pub buffer: &GpuBuffer,
+    pub buffer: Borrow<GpuBuffer>,
     #[cm("offset")]
     pub offset: Option<GpuSize64>,
     #[cm("size")]
@@ -753,7 +753,7 @@ pub enum GpuStoreOp {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-texel-copy-buffer-info")]
 pub struct GpuTexelCopyBufferInfo {
     #[cm("buffer")]
-    pub buffer: &GpuBuffer,
+    pub buffer: Borrow<GpuBuffer>,
     #[cm("offset")]
     pub offset: Option<GpuSize64>,
     #[cm("bytes-per-row")]
@@ -785,7 +785,7 @@ pub enum GpuTextureAspect {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-texel-copy-texture-info")]
 pub struct GpuTexelCopyTextureInfo {
     #[cm("texture")]
-    pub texture: &GpuTexture,
+    pub texture: Borrow<GpuTexture>,
     #[cm("mip-level")]
     pub mip_level: Option<GpuIntegerCoordinate>,
     #[cm("origin")]
@@ -1093,15 +1093,15 @@ pub flags GpuTextureUsage {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-binding-resource")]
 pub variant GpuBindingResource {
     #[cm("gpu-buffer")]
-    GpuBuffer(&GpuBuffer),
+    GpuBuffer(Borrow<GpuBuffer>),
     #[cm("gpu-buffer-binding")]
     GpuBufferBinding(GpuBufferBinding),
     #[cm("gpu-sampler")]
-    GpuSampler(&GpuSampler),
+    GpuSampler(Borrow<GpuSampler>),
     #[cm("gpu-texture")]
-    GpuTexture(&GpuTexture),
+    GpuTexture(Borrow<GpuTexture>),
     #[cm("gpu-texture-view")]
-    GpuTextureView(&GpuTextureView),
+    GpuTextureView(Borrow<GpuTextureView>),
 }
 
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-bind-group-entry")]
@@ -1115,7 +1115,7 @@ pub struct GpuBindGroupEntry {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-bind-group-descriptor")]
 pub struct GpuBindGroupDescriptor {
     #[cm("layout")]
-    pub layout: &GpuBindGroupLayout,
+    pub layout: Borrow<GpuBindGroupLayout>,
     #[cm("entries")]
     pub entries: List<GpuBindGroupEntry>,
     #[cm("label")]
@@ -1125,11 +1125,11 @@ pub struct GpuBindGroupDescriptor {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-render-pass-color-attachment")]
 pub struct GpuRenderPassColorAttachment {
     #[cm("view")]
-    pub view: &GpuTextureView,
+    pub view: Borrow<GpuTextureView>,
     #[cm("depth-slice")]
     pub depth_slice: Option<GpuIntegerCoordinate>,
     #[cm("resolve-target")]
-    pub resolve_target: Option<&GpuTextureView>,
+    pub resolve_target: Option<Borrow<GpuTextureView>>,
     #[cm("clear-value")]
     pub clear_value: Option<GpuColor>,
     #[cm("load-op")]
@@ -1141,7 +1141,7 @@ pub struct GpuRenderPassColorAttachment {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-render-pass-depth-stencil-attachment")]
 pub struct GpuRenderPassDepthStencilAttachment {
     #[cm("view")]
-    pub view: &GpuTextureView,
+    pub view: Borrow<GpuTextureView>,
     #[cm("depth-clear-value")]
     pub depth_clear_value: Option<f32>,
     #[cm("depth-load-op")]
@@ -1167,7 +1167,7 @@ pub struct GpuRenderPassDescriptor {
     #[cm("depth-stencil-attachment")]
     pub depth_stencil_attachment: Option<GpuRenderPassDepthStencilAttachment>,
     #[cm("occlusion-query-set")]
-    pub occlusion_query_set: Option<&GpuQuerySet>,
+    pub occlusion_query_set: Option<Borrow<GpuQuerySet>>,
     #[cm("timestamp-writes")]
     pub timestamp_writes: Option<GpuRenderPassTimestampWrites>,
     #[cm("max-draw-count")]
@@ -1439,7 +1439,7 @@ pub enum PredefinedColorSpace {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-canvas-configuration")]
 pub struct GpuCanvasConfiguration {
     #[cm("device")]
-    pub device: &GpuDevice,
+    pub device: Borrow<GpuDevice>,
     #[cm("format")]
     pub format: GpuTextureFormat,
     #[cm("usage")]
@@ -1477,7 +1477,7 @@ pub affine struct GpuFragmentState {
     #[cm("targets")]
     pub targets: List<Option<GpuColorTargetState>>,
     #[cm("module")]
-    pub module: &GpuShaderModule,
+    pub module: Borrow<GpuShaderModule>,
     #[cm("entry-point")]
     pub entry_point: Option<String>,
     #[cm("constants")]
@@ -1487,7 +1487,7 @@ pub affine struct GpuFragmentState {
 #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#gpu-programmable-stage")]
 pub affine struct GpuProgrammableStage {
     #[cm("module")]
-    pub module: &GpuShaderModule,
+    pub module: Borrow<GpuShaderModule>,
     #[cm("entry-point")]
     pub entry_point: Option<String>,
     #[cm("constants")]
@@ -1509,7 +1509,7 @@ pub affine struct GpuVertexState {
     #[cm("buffers")]
     pub buffers: Option<List<Option<GpuVertexBufferLayout>>>,
     #[cm("module")]
-    pub module: &GpuShaderModule,
+    pub module: Borrow<GpuShaderModule>,
     #[cm("entry-point")]
     pub entry_point: Option<String>,
     #[cm("constants")]
@@ -1931,7 +1931,7 @@ pub resource GpuComputePassEncoder {
     fn set_bind_group(
         &self,
         index: GpuIndex32,
-        bind_group: Option<&GpuBindGroup>,
+        bind_group: Option<Borrow<GpuBindGroup>>,
         dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>,
         dynamic_offsets_data_start: Option<GpuSize64>,
         dynamic_offsets_data_length: Option<GpuSize32>,
@@ -2119,7 +2119,7 @@ pub resource GpuQuerySet {
 pub resource GpuQueue {
     #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-queue.submit")]
     #[cm_params("self", "command-buffers")]
-    fn submit(&self, command_buffers: List<&GpuCommandBuffer>);
+    fn submit(&self, command_buffers: List<Borrow<GpuCommandBuffer>>);
     #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-queue.on-submitted-work-done")]
     #[cm_params("self")]
     async fn on_submitted_work_done(&self) -> AsyncCall<()>;
@@ -2191,7 +2191,7 @@ pub resource GpuRenderBundleEncoder {
     fn set_bind_group(
         &self,
         index: GpuIndex32,
-        bind_group: Option<&GpuBindGroup>,
+        bind_group: Option<Borrow<GpuBindGroup>>,
         dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>,
         dynamic_offsets_data_start: Option<GpuSize64>,
         dynamic_offsets_data_length: Option<GpuSize32>,
@@ -2222,7 +2222,7 @@ pub resource GpuRenderBundleEncoder {
     fn set_vertex_buffer(
         &self,
         slot: GpuIndex32,
-        buffer: Option<&GpuBuffer>,
+        buffer: Option<Borrow<GpuBuffer>>,
         offset: Option<GpuSize64>,
         size: Option<GpuSize64>,
     );
@@ -2284,7 +2284,7 @@ pub resource GpuRenderPassEncoder {
     fn end_occlusion_query(&self);
     #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.execute-bundles")]
     #[cm_params("self", "bundles")]
-    fn execute_bundles(&self, bundles: List<&GpuRenderBundle>);
+    fn execute_bundles(&self, bundles: List<Borrow<GpuRenderBundle>>);
     #[cm("wasi:webgpu/webgpu@0.3.0-rc.2#[method]gpu-render-pass-encoder.end")]
     #[cm_params("self")]
     fn end(&self);
@@ -2308,7 +2308,7 @@ pub resource GpuRenderPassEncoder {
     fn set_bind_group(
         &self,
         index: GpuIndex32,
-        bind_group: Option<&GpuBindGroup>,
+        bind_group: Option<Borrow<GpuBindGroup>>,
         dynamic_offsets_data: Option<List<GpuBufferDynamicOffset>>,
         dynamic_offsets_data_start: Option<GpuSize64>,
         dynamic_offsets_data_length: Option<GpuSize32>,
@@ -2339,7 +2339,7 @@ pub resource GpuRenderPassEncoder {
     fn set_vertex_buffer(
         &self,
         slot: GpuIndex32,
-        buffer: Option<&GpuBuffer>,
+        buffer: Option<Borrow<GpuBuffer>>,
         offset: Option<GpuSize64>,
         size: Option<GpuSize64>,
     );

@@ -124,7 +124,7 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     }
     let inverse = decomposed.int_attr("inverse")? != 0;
     let onesided = decomposed.int_attr("onesided")? != 0;
-    let is_complex = holds_complex(decomposed)?;
+    let is_complex = holds_complex(&decomposed)?;
     if onesided && is_complex != inverse {
         return Result::Err(`${site}: a one-sided transform reads a real signal, or with inverse a complex spectrum`);
     }
@@ -159,21 +159,21 @@ internal fn dft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
     };
 
     let last = rank - 2;
-    let mut x = parted(body, &node.inputs[0], is_complex).each(&mut |part| {
-        let turned = body.moved(part, rank - 1, axis, last);
+    let mut x = parted(&mut body, &node.inputs[0], is_complex).each(&mut |part| {
+        let turned = body.moved(&part, rank - 1, axis, last);
         return body.resized(&turned, last, [0, added], &body.constant(0.0));
     });
     if halved {
-        x = mirrored(body, &x, &n);
+        x = mirrored(&mut body, &x, &n);
     }
-    let kept = if onesided && !inverse { Option::Some(half_of(body, &n)) } else { null };
-    let mut y = transformed(body, &x, rank - 1, &n, kept, inverse, halved);
+    let kept = if onesided && !inverse { Option::Some(half_of(&mut body, &n)) } else { null };
+    let mut y = transformed(&mut body, &x, rank - 1, &n, kept, inverse, halved);
     if inverse {
         let count = body.cast(n.list);
-        y = y.each(&mut |part| body.binary(_::Div, part, &count));
+        y = y.each(&mut |part| body.binary(_::Div, &part, &count));
     }
-    y = y.each(&mut |part| body.moved(part, rank - 1, last, axis));
-    joined_output(body, &y, &node);
+    y = y.each(&mut |part| body.moved(&part, rank - 1, last, axis));
+    joined_output(&mut body, &y, &node);
     return Result::Ok(());
 }
 
@@ -200,9 +200,9 @@ internal fn rfft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         known: decomposed.extent_of(0, rank - 1)?.poly().as_constant(),
     };
     let signal = Complex { re: body.cast(node.inputs[0]), im: null };
-    let kept = half_of(body, &n);
-    let y = transformed(body, &signal, rank, &n, Option::Some(kept), false, false);
-    joined_output(body, &y, &node);
+    let kept = half_of(&mut body, &n);
+    let y = transformed(&mut body, &signal, rank, &n, Option::Some(kept), false, false);
+    joined_output(&mut body, &y, &node);
     return Result::Ok(());
 }
 
@@ -214,7 +214,7 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
     let site = node.site();
     let signal = node.inputs[0];
     decomposed.ranked(0, 3)?;
-    let is_complex = holds_complex(decomposed)?;
+    let is_complex = holds_complex(&decomposed)?;
     let onesided = decomposed.int_attr("onesided")? != 0;
     if onesided && is_complex {
         return Result::Err(`${site}: a one-sided transform reads a real signal`);
@@ -250,13 +250,13 @@ internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         body.listed(node.inputs[1]),
     ], []);
     let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &body.counted_to(0, &n.list));
-    let framed = parted(body, &signal, is_complex).each(&mut |part| {
-        let read = body.node(_::Gather, [*part, at], [int_holder("axis", 1)]);
+    let framed = parted(&mut body, &signal, is_complex).each(&mut |part| {
+        let read = body.node(_::Gather, [part, at], [int_holder("axis", 1)]);
         return if windowed { body.binary(_::Mul, &read, &body.cast(node.inputs[2])) } else { read };
     });
-    let kept = if onesided { Option::Some(half_of(body, &n)) } else { null };
-    let y = transformed(body, &framed, 3, &n, kept, false, false);
-    joined_output(body, &y, &node);
+    let kept = if onesided { Option::Some(half_of(&mut body, &n)) } else { null };
+    let y = transformed(&mut body, &framed, 3, &n, kept, false, false);
+    joined_output(&mut body, &y, &node);
     return Result::Ok(());
 }
 
@@ -266,7 +266,7 @@ impl Complex {
         return Complex {
             re: f(&self.re),
             im: match &self.im {
-                Some(im) => Option::Some(f(im)),
+                Some(im) => Option::Some(f(&im)),
                 null => null,
             },
         };
@@ -296,7 +296,7 @@ fn holds_complex(decomposed: &Decomposed) -> Result<bool, String> {
 /// The parts of `x`, which its last axis lists, in the element the body computes
 /// in.
 fn parted(body: &mut FunctionBody, x: &String, is_complex: bool) -> Complex {
-    let given = body.cast(*x);
+    let given = body.cast(x);
     let mut part = |i: i64| body.node(_::Gather, [given, body.whole(i)], [int_holder("axis", -1)]);
     return Complex { re: part(0), im: if is_complex { Option::Some(part(1)) } else { null } };
 }
@@ -304,16 +304,16 @@ fn parted(body: &mut FunctionBody, x: &String, is_complex: bool) -> Complex {
 /// Names the function's output the numbers `y` holds, their parts listed along
 /// an axis past its own.
 fn joined_output(body: &mut FunctionBody, y: &Complex, node: &Node) {
-    let mut listed = |part: &String| body.binary(_::Unsqueeze, part, &body.ints([-1]));
+    let mut listed = |part: &String| body.binary(_::Unsqueeze, &part, &body.ints([-1]));
     let re = listed(&y.re);
     let numbers = match &y.im {
         Some(im) => {
-            let im = listed(im);
+            let im = listed(&im);
             body.node(_::Concat, [re, im], [int_holder("axis", -1)]);
         },
         null => re,
     };
-    body.output(body.binary(_::CastLike, &numbers, &node.inputs[0]), node);
+    body.output(body.binary(_::CastLike, &numbers, &node.inputs[0]), &node);
 }
 
 /// How many bins of the spectrum of `n` real elements are its own, the rest
@@ -331,7 +331,7 @@ fn mirrored(body: &mut FunctionBody, x: &Complex, n: &Length) -> Complex {
     let own = body.cast(body.binary(_::LessOrEqual, &bins, &opposite));
     // 1 where a bin is held, and -1 where its conjugate is.
     let sign = body.binary(_::Sub, &body.binary(_::Add, &own, &own), &body.constant(1.0));
-    let mut read = x.each(&mut |part| body.node(_::Gather, [*part, at], [int_holder("axis", -1)]));
+    let mut read = x.each(&mut |part| body.node(_::Gather, [part, at], [int_holder("axis", -1)]));
     if let Some(im) = read.im {
         read.im = Option::Some(body.binary(_::Mul, &im, &sign));
     }
@@ -345,15 +345,15 @@ fn waves(body: &mut FunctionBody, rows: &String, columns: &String, n: &String, i
     let turns = body.wrapped(
         &body.binary(
             _::Mul,
-            &body.followed(&body.counted_to(0, rows), &body.ints([2])),
-            &body.counted_to(0, columns),
+            &body.followed(&body.counted_to(0, &rows), &body.ints([2])),
+            &body.counted_to(0, &columns),
         ),
-        n,
+        &n,
     );
     let around = if inverse { 2.0 * f32::PI } else { -2.0 * f32::PI };
     let angle = body.binary(
         _::Mul,
-        &body.binary(_::Div, &body.cast(turns), &body.cast(*n)),
+        &body.binary(_::Div, &body.cast(turns), &body.cast(n)),
         &body.constant(around),
     );
     return Complex {
@@ -368,14 +368,14 @@ fn product(body: &mut FunctionBody, op: OnnxOp, x: &Complex, by: &Complex, real:
     let sine = by.im.unwrap();
     let mut re = body.binary(op, &x.re, &by.re);
     if let Some(im) = &x.im {
-        re = body.binary(_::Sub, &re, &body.binary(op, im, &sine));
+        re = body.binary(_::Sub, &re, &body.binary(op, &im, &sine));
     }
     if real {
         return Complex { re, im: null };
     }
     let mut im = body.binary(op, &x.re, &sine);
     if let Some(given) = &x.im {
-        im = body.binary(_::Add, &im, &body.binary(op, given, &by.re));
+        im = body.binary(_::Add, &im, &body.binary(op, &given, &by.re));
     }
     return Complex { re, im: Option::Some(im) };
 }
@@ -400,8 +400,8 @@ fn transformed(
         _ => 1,
     };
     if factor == 1 {
-        let matrix = waves(body, &n.list, &kept.unwrap_or(n.list), &n.list, inverse);
-        return product(body, _::MatMul, x, &matrix, real);
+        let matrix = waves(&mut body, &n.list, &kept.unwrap_or(n.list), &n.list, inverse);
+        return product(&mut body, _::MatMul, &x, &matrix, real);
     }
     let counts = [factor, n.known.unwrap() / factor];
     let [rows, columns] = [
@@ -415,19 +415,19 @@ fn transformed(
         },
     ];
     let leading = body.extents(&x.re, 0, Option::Some(rank as i64 - 1));
-    let mut swapped = |t: &String| body.moved(t, rank + 1, rank - 1, rank);
-    let split = x.each(&mut |part| swapped(&body.shaped(part, [leading, rows.list, columns.list])));
-    let over_rows = transformed(body, &split, rank + 1, &rows, null, inverse, false);
-    let turns = waves(body, &columns.list, &rows.list, &n.list, inverse);
-    let turned = product(body, _::Mul, &over_rows, &turns, false).each(&mut swapped);
-    let over_columns = transformed(body, &turned, rank + 1, &columns, null, inverse, real);
+    let mut swapped = |t: &String| body.moved(&t, rank + 1, rank - 1, rank);
+    let split = x.each(&mut |part| swapped(&body.shaped(&part, [leading, rows.list, columns.list])));
+    let over_rows = transformed(&mut body, &split, rank + 1, &rows, null, inverse, false);
+    let turns = waves(&mut body, &columns.list, &rows.list, &n.list, inverse);
+    let turned = product(&mut body, _::Mul, &over_rows, &turns, false).each(&mut swapped);
+    let over_columns = transformed(&mut body, &turned, rank + 1, &columns, null, inverse, real);
     return over_columns.each(&mut |part| {
-        let whole = body.shaped(&swapped(part), [leading, n.list]);
+        let whole = body.shaped(&swapped(&part), [leading, n.list]);
         return match &kept {
             Some(bins) => body.node(_::Slice, [
                 whole,
                 body.ints([0]),
-                *bins,
+                bins,
                 body.ints([-1]),
             ], []),
             null => whole,

@@ -21,14 +21,14 @@ internal fn scaled_silu(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     } else {
         body.constant(alpha);
     };
-    body.output(scaled_silu_of(body, &given, &scale), &node);
+    body.output(scaled_silu_of(&mut body, &given, &scale), &node);
     return Result::Ok(());
 }
 
 /// `ScaledSiLU` of `x` by `scale`, in the element of `x`, each step rounded to
 /// it.
 internal fn scaled_silu_of(body: &mut FunctionBody, x: &String, scale: &String) -> String {
-    let z = body.binary(_::CastLike, &body.binary(_::Mul, &body.cast(*x), scale), x);
+    let z = body.binary(_::CastLike, &body.binary(_::Mul, &body.cast(x), &scale), &x);
     return body.silu(&z);
 }
 
@@ -93,11 +93,11 @@ internal fn branchwise_rms_norm(decomposed: &mut Decomposed, body: &mut Function
     let given = node.inputs[0];
     let epsilon = decomposed.float_attr("epsilon")?;
     body.computes_in(ElementKind::F32);
-    let x = by_branch(decomposed, body)?;
+    let x = by_branch(&mut decomposed, &mut body)?;
     let mut y = body.rms_normalized(&x, &body.ints([-1]), epsilon);
     if node.has_operand(1) {
         let mut scale = body.cast(node.inputs[1]);
-        if scales_every_element(decomposed)? {
+        if scales_every_element(&mut decomposed)? {
             scale = body.shaped(&scale, [body.extents(&x, -2, null)]);
         }
         y = body.binary(_::Mul, &y, &scale);
@@ -117,7 +117,7 @@ fn flattened(decomposed: &mut Decomposed) -> Result<bool, String> {
 /// Operand 0 in f32, its last two axes the branches and the elements of each.
 fn by_branch(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
     let x = body.cast(decomposed.node.inputs[0]);
-    return if flattened(decomposed)? { branches_apart(decomposed, body, &x) } else { Result::Ok(x) };
+    return if flattened(&mut decomposed)? { branches_apart(&mut decomposed, &mut body, &x) } else { Result::Ok(x) };
 }
 
 /// `rows`, which hold their branches one after another, with those an axis.
@@ -127,12 +127,12 @@ internal fn branches_apart(
     rows: &String,
 ) -> Result<String, String> {
     let count = body.ints([decomposed.int_attr("num_branches")?]);
-    return Result::Ok(body.row_split(rows, [count, body.share_of_row(rows, &count)]));
+    return Result::Ok(body.row_split(&rows, [count, body.share_of_row(&rows, &count)]));
 }
 
 /// How many axes operand 0 has ahead of its branches.
 fn leading(decomposed: &mut Decomposed) -> Result<i32, String> {
-    let own = if flattened(decomposed)? { 1 } else { 2 };
+    let own = if flattened(&mut decomposed)? { 1 } else { 2 };
     let rank = decomposed.extents_of(0)?.len();
     if rank < own {
         return Result::Err(`${decomposed.node.site()}: X has ${rank} axes, and its branches take ${own}`);
@@ -144,7 +144,7 @@ fn leading(decomposed: &mut Decomposed) -> Result<i32, String> {
 /// has ahead of its branches, and answers how many those are.
 internal fn led_as_streams(decomposed: &mut Decomposed, index: i32, rank: i32) -> Result<i32, String> {
     decomposed.ranked(index, rank)?;
-    let count = leading(decomposed)?;
+    let count = leading(&mut decomposed)?;
     for let axis of 0..<count {
         decomposed.fitted([index, axis], [0, axis], _::Equal)?;
     }
@@ -153,16 +153,16 @@ internal fn led_as_streams(decomposed: &mut Decomposed, index: i32, rank: i32) -
 
 /// Owes that axis `place.1` of operand `place.0` is `C`, operand 0's branches.
 internal fn counts_branches(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
-    if flattened(decomposed)? {
+    if flattened(&mut decomposed)? {
         return decomposed.extent_is(place, &Poly::constant(decomposed.int_attr("num_branches")?));
     }
-    return decomposed.fitted(place, [0, leading(decomposed)?], _::Equal);
+    return decomposed.fitted(place, [0, leading(&mut decomposed)?], _::Equal);
 }
 
 /// Owes that axis `place.1` of operand `place.0` is `H`, a branch's elements.
 internal fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> Result<(), String> {
     let last = decomposed.last_axis(0)?;
-    if !flattened(decomposed)? {
+    if !flattened(&mut decomposed)? {
         return decomposed.fitted(place, [0, last], _::Equal);
     }
     let branches = decomposed.int_attr("num_branches")?;
@@ -180,15 +180,15 @@ internal fn counts_elements(decomposed: &mut Decomposed, place: [i32, i32]) -> R
 fn mixing(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
     let given = body.cast(decomposed.node.inputs[index]);
     let shape = decomposed.extents_of(index)?;
-    let branch = leading(decomposed)?;
+    let branch = leading(&mut decomposed)?;
     let by_branch_alone = shape.len() == branch + 1;
-    led_as_streams(decomposed, index, if by_branch_alone { branch + 1 } else { branch + 2 })?;
-    counts_branches(decomposed, [index, branch])?;
+    led_as_streams(&mut decomposed, index, if by_branch_alone { branch + 1 } else { branch + 2 })?;
+    counts_branches(&mut decomposed, [index, branch])?;
     if by_branch_alone {
         return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([-1])));
     }
     if shape[branch + 1].poly() != Poly::constant(1) {
-        counts_elements(decomposed, [index, branch + 1])?;
+        counts_elements(&mut decomposed, [index, branch + 1])?;
     }
     return Result::Ok(given);
 }
@@ -206,13 +206,13 @@ internal fn hyper_connection_pre_mix(decomposed: &mut Decomposed, body: &mut Fun
     ];
     let last = decomposed.last_axis(0)?;
     let as_rows = shape.len() == rows.len() && shape[last].poly() == rows[last].poly();
-    let mix = if flattened(decomposed)? && as_rows {
+    let mix = if flattened(&mut decomposed)? && as_rows {
         decomposed.shaped_as(1, 0)?;
-        branches_apart(decomposed, body, &body.cast(node.inputs[1]))?;
+        branches_apart(&mut decomposed, &mut body, &body.cast(node.inputs[1]))?;
     } else {
-        mixing(decomposed, body, 1)?;
+        mixing(&mut decomposed, &mut body, 1)?;
     };
-    let mixed = body.binary(_::Mul, &by_branch(decomposed, body)?, &mix);
+    let mixed = body.binary(_::Mul, &by_branch(&mut decomposed, &mut body)?, &mix);
     let y = body.binary(_::Mul, &body.reduced_away(_::ReduceSum, &mixed, [-2]), &body.constant(scale));
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
     return Result::Ok(());
@@ -225,21 +225,21 @@ internal fn hyper_connection_post_mix(decomposed: &mut Decomposed, body: &mut Fu
     let node = decomposed.node;
     let given = node.inputs[0];
     // "Feature tensor with shape (..., H)".
-    let branch = led_as_streams(decomposed, 1, leading(decomposed)? + 1)?;
-    counts_elements(decomposed, [1, branch])?;
+    let branch = led_as_streams(&mut decomposed, 1, leading(&mut decomposed)? + 1)?;
+    counts_elements(&mut decomposed, [1, branch])?;
     body.computes_in(ElementKind::F32);
-    let mut streams = by_branch(decomposed, body)?;
+    let mut streams = by_branch(&mut decomposed, &mut body)?;
     if node.has_operand(3) {
         // "Optional stream matrix with shape (..., C, C)".
         let rank = branch + 2;
-        led_as_streams(decomposed, 3, rank)?;
-        counts_branches(decomposed, [3, branch])?;
-        counts_branches(decomposed, [3, branch + 1])?;
+        led_as_streams(&mut decomposed, 3, rank)?;
+        counts_branches(&mut decomposed, [3, branch])?;
+        counts_branches(&mut decomposed, [3, branch + 1])?;
         let by_target = body.moved(&body.cast(node.inputs[3]), rank, rank - 1, rank - 2);
         streams = body.binary(_::MatMul, &by_target, &streams);
     }
     let block = body.binary(_::Unsqueeze, &body.cast(node.inputs[1]), &body.ints([-2]));
-    let injected = body.binary(_::Mul, &mixing(decomposed, body, 2)?, &block);
+    let injected = body.binary(_::Mul, &mixing(&mut decomposed, &mut body, 2)?, &block);
     let y = body.shaped(&body.binary(_::Add, &streams, &injected), [body.unary(_::Shape, &given)]);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());
@@ -251,18 +251,18 @@ fn scales_every_element(decomposed: &mut Decomposed) -> Result<bool, String> {
     let shape = decomposed.extents_of(1)?;
     if shape.len() != 1 {
         decomposed.ranked(1, 2)?;
-        counts_branches(decomposed, [1, 0])?;
-        counts_elements(decomposed, [1, 1])?;
+        counts_branches(&mut decomposed, [1, 0])?;
+        counts_elements(&mut decomposed, [1, 1])?;
         return Result::Ok(false);
     }
-    let branch = leading(decomposed)?;
+    let branch = leading(&mut decomposed)?;
     let row = decomposed.extents_of(0)?;
     let length = row[decomposed.last_axis(0)?].poly();
-    let every = if flattened(decomposed)? { Option::Some(length) } else { row[branch].poly().try_mul(&length) };
+    let every = if flattened(&mut decomposed)? { Option::Some(length) } else { row[branch].poly().try_mul(&length) };
     if every matches { Some(e) && e == shape[0].poly() } {
         return Result::Ok(true);
     }
-    counts_elements(decomposed, [1, 0])?;
+    counts_elements(&mut decomposed, [1, 0])?;
     return Result::Ok(false);
 }
 
@@ -277,10 +277,10 @@ internal fn gated_rms_norm(decomposed: &mut Decomposed, body: &mut FunctionBody)
     decomposed.ranked(1, 1)?;
     decomposed.shaped_as(2, 0)?;
     body.computes_in(ElementKind::F32);
-    let gate = opened(decomposed, body, &body.cast(node.inputs[2]), "activation")?;
+    let gate = opened(&mut decomposed, &mut body, &body.cast(node.inputs[2]), "activation")?;
     let length = body.unary(_::Shape, &node.inputs[1]);
     let groups = body.row_split(&body.cast(given), [body.share_of_row(&given, &length), length]);
-    let scaled = rms_scaled(body, &groups, &body.ints([-1]), epsilon, &body.cast(node.inputs[1]));
+    let scaled = rms_scaled(&mut body, &groups, &body.ints([-1]), epsilon, &body.cast(node.inputs[1]));
     let rows = body.shaped(&scaled, [body.unary(_::Shape, &given)]);
     body.output(body.binary(_::CastLike, &body.binary(_::Mul, &rows, &gate), &given), &node);
     return Result::Ok(());
@@ -295,8 +295,8 @@ internal fn opened(
     name: String,
 ) -> Result<String, String> {
     return match decomposed.string_attr(name)? {
-        "silu" | "swish" => Result::Ok(body.silu(gate)),
-        "sigmoid" => Result::Ok(body.unary(_::Sigmoid, gate)),
+        "silu" | "swish" => Result::Ok(body.silu(&gate)),
+        "sigmoid" => Result::Ok(body.unary(_::Sigmoid, &gate)),
         other => Result::Err(`${decomposed.node.site()}: ${name} ${other} is none of silu, swish and sigmoid`),
     };
 }
@@ -348,10 +348,11 @@ internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionB
         let scores = if let Some(scale) = asked {
             body.binary(_::Mul, &dots, &body.constant(scale));
         } else {
-            body.binary(_::Div, &dots, &root_of_width(body, &first));
+            body.binary(_::Div, &dots, &root_of_width(&mut body, &first));
         };
         let shares = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
-        body.binary(_::MatMul, &shares, if normed { &keys } else { &raw });
+        let values = if normed { keys } else { raw };
+        body.binary(_::MatMul, &shares, &values);
     };
     if node.has_operand(1) {
         // "shape (D), (1, D) or (Q, D)".
@@ -377,7 +378,7 @@ internal fn attention_residual(decomposed: &mut Decomposed, body: &mut FunctionB
 
 /// The square root of how many elements a row of `x` has.
 fn root_of_width(body: &mut FunctionBody, x: &String) -> String {
-    return body.unary(_::Sqrt, &body.cast(body.extents(x, -1, null)));
+    return body.unary(_::Sqrt, &body.cast(body.extents(&x, -1, null)));
 }
 
 /// `EngramGate`: "gate = sigmoid(sign(dot) * sqrt(max(abs(dot), 1e-6))) where dot
@@ -406,19 +407,19 @@ internal fn engram_gate(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let last = body.ints([-1]);
     let normed = |body: &mut FunctionBody, x: &String, scale: i32| body.binary(
         _::Mul,
-        &body.rms_normalized(x, &last, epsilon),
+        &body.rms_normalized(&x, &last, epsilon),
         &body.cast(node.inputs[scale]),
     );
-    let key = normed(body, &body.cast(node.inputs[0]), 3);
-    let query = normed(body, &body.cast(node.inputs[1]), 4);
+    let key = normed(&mut body, &body.cast(node.inputs[0]), 3);
+    let query = normed(&mut body, &body.cast(node.inputs[1]), 4);
     let sum = body.binary(_::ReduceSum, &body.binary(_::Mul, &key, &query), &last);
-    let dot = body.binary(_::Div, &sum, &root_of_width(body, &value));
+    let dot = body.binary(_::Div, &sum, &root_of_width(&mut body, &value));
     let root = body.unary(_::Sqrt, &body.binary(_::Max, &body.unary(_::Abs, &dot), &body.constant(1e-6)));
     let gate = body.unary(_::Sigmoid, &body.binary(_::Mul, &body.sign(&dot), &root));
     let product = body.binary(_::Mul, &gate, &body.binary(_::Unsqueeze, &body.cast(value), &body.ints([2])));
     let gated = body.binary(_::CastLike, &product, &value);
     if node.has_output(1) {
-        body.output_to(_::CastLike, [normed(body, &body.cast(gated), 5), value], node.outputs[1]);
+        body.output_to(_::CastLike, [normed(&mut body, &body.cast(gated), 5), value], node.outputs[1]);
     }
     if node.has_output(0) {
         body.output_to(_::Identity, [gated], node.outputs[0]);
@@ -443,7 +444,7 @@ internal fn gated_relative_position_bias(decomposed: &mut Decomposed, body: &mut
     decomposed.spans(1, 0, [2])?;
     body.computes_in(ElementKind::F32);
     let rows = body.binary(_::Add, &body.cast(given), &body.cast(node.inputs[1]));
-    let heads = split(decomposed, body, &rows, hidden, count)?;
+    let heads = split(&decomposed, &mut body, &rows, hidden, count)?;
 
     // "tensor with shape (1, num_head, seq_len, seq_len)".
     decomposed.ranked(2, 4)?;

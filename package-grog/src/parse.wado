@@ -108,7 +108,7 @@ impl Reader {
 
     /// A message, or a group's body, which is a message named for the group.
     fn read_message(&mut self, def: i32, outer: &List<String>) -> Result<(), String> {
-        let mut path = *outer;
+        let mut path = outer;
         path.push(self.text(self.child(def, protobuf::NodeKind::ident)));
         let mut fields: List<Field> = [];
         let mut features = Features {};
@@ -209,7 +209,7 @@ impl Reader {
     }
 
     fn read_enum(&mut self, def: i32, outer: &List<String>) -> Result<(), String> {
-        let mut path = *outer;
+        let mut path = outer;
         path.push(self.text(self.child(def, protobuf::NodeKind::ident)));
         let mut values: List<EnumValue> = [];
         let mut features = Features {};
@@ -350,9 +350,9 @@ impl Reader {
     fn push_text(&self, out: &mut String, node: i32) {
         for let mut c = self.s.first_child(node); c >= 0; c = self.s.next_sibling(c) {
             if self.s.is_token(c) {
-                self.toks.push_token_text(out, self.s.token_index(c));
+                self.toks.push_token_text(&mut out, self.s.token_index(c));
             } else {
-                self.push_text(out, c);
+                self.push_text(&mut out, c);
             }
         }
     }
@@ -364,7 +364,7 @@ impl Reader {
         for let mut c = self.s.first_child(lit); c >= 0; c = self.s.next_sibling(c) {
             let quoted = self.toks.token_text(self.s.token_index(c));
             let view = quoted.as_str_slice();
-            out.push_str(&view.slice(1, view.len() - 1).to_string());
+            out.push_str(view.slice(1, view.len() - 1).to_string());
         }
         return out;
     }

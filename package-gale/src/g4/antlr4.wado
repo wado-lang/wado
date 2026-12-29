@@ -69,7 +69,7 @@ impl Antlr4Base {
         if ty != TokenKind::ID {
             return ty;
         }
-        let retyped = if is_token_ref_name(view) { TokenKind::TOKEN_REF } else { TokenKind::RULE_REF };
+        let retyped = if is_token_ref_name(&view) { TokenKind::TOKEN_REF } else { TokenKind::RULE_REF };
         if self.current_rule_type matches { null } && !self.in_block {
             self.current_rule_type = Some(retyped);
         }
@@ -102,12 +102,12 @@ impl LexerAdaptor for Antlr4Base {
     }
 
     fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
-        self.begin_argument(lx);
+        self.begin_argument(&mut lx);
         resume ();
     }
 
     fn handle_end_argument(&mut self, view: LexerView, lx: &mut Lexer) {
-        self.end_argument(lx);
+        self.end_argument(&mut lx);
         resume ();
     }
 }

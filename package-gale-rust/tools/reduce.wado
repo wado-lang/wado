@@ -13,7 +13,7 @@ use { Preopens } from "core:fs";
 
 /// The tree of a source `verified` reports a mismatch on.
 fn tree_of(source: &String) -> ReduceTree<NodeKind> {
-    let p = verified(source).unwrap_err().parse;
+    let p = verified(&source).unwrap_err().parse;
     let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(&mut |k, s, e| tree.open(k, s, e), &mut || tree.close(), &mut |_, _, s, e| tree.leaf(s, e));
     return tree;
@@ -25,7 +25,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
         eprintln("usage: reduce.wado <file.rs>");
         exit(2);
     }
-    let source = match fs::read_to_string(&argv[0]) {
+    let source = match fs::read_to_string(argv[0]) {
         Ok(text) => text,
         Err(e) => {
             eprintln(`error: ${e}`);
@@ -40,7 +40,7 @@ export(Command::run) fn run() with (Stdout, Stderr, Environment, Exit, Preopens)
     let mut tests = 0;
     let reduced = reduce(source, tree_of, &mut |text| {
         tests += 1;
-        return match verified(text) {
+        return match verified(&text) {
             Err(m) => m.decision == target.decision && m.picker == target.picker,
             Ok(_) => false,
         };

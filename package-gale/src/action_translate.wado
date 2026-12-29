@@ -25,7 +25,7 @@ use { is_ident_char } from "./text.wado";
 
 /// Name of a rule's value-channel struct (`e` -> `EVals`).
 internal fn vals_struct_name(rule: &RuleAttrs) -> String {
-    return `${capitalized(&rule.name)}Vals`;
+    return `${capitalized(rule.name)}Vals`;
 }
 
 /// Translate `body` against `rule`'s environment, resolving `$`-refs over the
@@ -40,15 +40,15 @@ internal fn translate_wado_action<S: AsStrSlice>(
     bindings: &List<AltBinding>,
     handle: &String = &PARSER_HANDLE,
 ) -> Result<String, String> {
-    let resolved = resolve_attrs(body, rule, rules, bindings)?;
+    let resolved = resolve_attrs(body, &rule, &rules, &bindings)?;
     let src = body.as_str_slice();
     let mut adjusted: List<ResolvedAttr> = [];
     let mut repls: List<String> = [];
     for let r of &resolved {
-        let e = action_attr_expr(rule, rules, r, vals_in_scope, bindings, handle)?;
+        let e = action_attr_expr(&rule, &rules, &r, vals_in_scope, &bindings, handle)?;
         repls.push(e);
-        let mut r2 = *r;
-        if is_ctx_to_string_tree(r) {
+        let mut r2 = r;
+        if is_ctx_to_string_tree(&r) {
             r2.end = swallow_trailing_call(&src, r.end);
         }
         adjusted.push(r2);
@@ -67,17 +67,17 @@ internal fn resolve_attr_ref<S: AsStrSlice>(
     bindings: &List<AltBinding>,
     handle: &String = &PARSER_HANDLE,
 ) -> Result<String, String> {
-    return translate_wado_action(rule, rules, ref_text, vals_in_scope, bindings, handle);
+    return translate_wado_action(&rule, &rules, ref_text, vals_in_scope, &bindings, &handle);
 }
 
 /// The single source of truth for the `$ctx.toStringTree` special: a `ctx`
 /// reference with the `toStringTree` member.
 fn is_ctx_to_string_tree_ref<S: AsStrSlice>(name: S, member: &Option<String>) -> bool {
-    return name.as_str_slice() == "ctx" && *member matches { Some("toStringTree") };
+    return name.as_str_slice() == "ctx" && member matches { Some("toStringTree") };
 }
 
 fn is_ctx_to_string_tree(r: &ResolvedAttr) -> bool {
-    return r.target matches { _::ParserSpecial } && is_ctx_to_string_tree_ref(&r.name, &r.member);
+    return r.target matches { _::ParserSpecial } && is_ctx_to_string_tree_ref(r.name, &r.member);
 }
 
 /// Whether `ref_text` is exactly the `$ctx.toStringTree` special. Its Wado form
@@ -87,7 +87,7 @@ fn is_ctx_to_string_tree(r: &ResolvedAttr) -> bool {
 /// `$`-attr lexer captures `$ctx.toStringTree` as the call target.
 internal fn ref_is_ctx_to_string_tree<S: AsStrSlice>(ref_text: S) -> bool {
     let refs = find_attr_refs(ref_text);
-    return refs.len() == 1 && is_ctx_to_string_tree_ref(&refs[0].name, &refs[0].member);
+    return refs.len() == 1 && is_ctx_to_string_tree_ref(refs[0].name, &refs[0].member);
 }
 
 /// Whether `ref_text` is exactly one `$<label>.ctx` — the node reference a
@@ -103,7 +103,7 @@ internal fn ref_is_call_ctx<S: AsStrSlice>(ref_text: S) -> bool {
 /// parens — that ref is spliced on its own.
 fn swallow_trailing_call(src: &StrSlice, end: i32) -> i32 {
     let n = src.len();
-    let j = skip_ws(src, end, n);
+    let j = skip_ws(&src, end, n);
     if j >= n || src.byte_at(j) != b'(' {
         return end;
     }
@@ -130,7 +130,7 @@ fn swallow_trailing_call(src: &StrSlice, end: i32) -> i32 {
 /// The actual local a `$ref` binds to: the post-dedup binding (so `e_2` resolves
 /// correctly), falling back to `base` when the reference is not in the map.
 fn binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, is_token: bool, base: S) -> AltBinding {
-    return match bindings.into_iter().find(&|b: AltBinding| b.binds(is_token, &base)) {
+    return match bindings.into_iter().find(&|b: AltBinding| b.binds(is_token, base)) {
         Some(b) => b,
         null => AltBinding {
             is_token,
@@ -178,15 +178,15 @@ internal fn rule_node_field<S: AsStrSlice>(field: S) -> String {
 /// capture outlives the block it is written in — see `action.md`, "The value
 /// channel is the context object".
 internal fn rule_span_lo_ref<S: AsStrSlice>(field: S) -> String {
-    return vals_field_ref(&rule_span_lo_field(field));
+    return vals_field_ref(rule_span_lo_field(field));
 }
 
 internal fn rule_span_hi_ref<S: AsStrSlice>(field: S) -> String {
-    return vals_field_ref(&rule_span_hi_field(field));
+    return vals_field_ref(rule_span_hi_field(field));
 }
 
 internal fn rule_node_ref<S: AsStrSlice>(field: S) -> String {
-    return vals_field_ref(&rule_node_field(field));
+    return vals_field_ref(rule_node_field(field));
 }
 
 fn vals_field_ref<S: AsStrSlice>(field: S) -> String {
@@ -202,7 +202,7 @@ internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSli
     member: S2,
 ) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some(m) && member.eq_str(m) } && dedup_base.eq_str(binding_name(&r.name)) {
+        if r.member matches { Some(m) && member.eq_str(m) } && dedup_base.eq_str(binding_name(r.name)) {
             return true;
         }
     }
@@ -217,14 +217,14 @@ internal global LR_ACC_LOCAL: String = "_lr_acc";
 /// named `name` — the same lookup the identity translator uses for `$rule`.
 /// Shared with java2wado's ctx-child accessor (`((Ctx)$ctx).<rule>(k)`).
 internal fn rule_binding_for<S: AsStrSlice>(bindings: &List<AltBinding>, name: S) -> String {
-    return rule_value(&binding_for(bindings, false, &binding_name(name)));
+    return rule_value(&binding_for(&bindings, false, binding_name(name)));
 }
 
 /// Whether any of `rule`'s actions references a rule-span special (`$text`,
 /// `$start`, `$stop`), so codegen must capture the rule's start token before the
 /// body.
 internal fn rule_uses_rule_span(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {
-    return rule.action_bodies.into_iter().any(&|b: String| body_uses_rule_span(&b, rule, rules));
+    return rule.action_bodies.into_iter().any(&|b: String| body_uses_rule_span(b, &rule, &rules));
 }
 
 /// The binding bases `rule`'s actions read, or `null` where that cannot be
@@ -233,14 +233,14 @@ internal fn rule_uses_rule_span(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bo
 internal fn rule_binding_reads(rule: &RuleAttrs, rules: &List<RuleAttrs>) -> Option<List<String>> {
     let mut reads: List<String> = [];
     for let body of &rule.action_bodies {
-        let Ok(resolved) = resolve_attrs(body, rule, rules) else {
+        let Ok(resolved) = resolve_attrs(body, &rule, &rules) else {
             return null;
         };
         for let r of &resolved {
             if r.target matches { _::ParserSpecial } && r.name == "ctx" {
                 return null;
             }
-            push_unique(&mut reads, binding_name(&r.name));
+            push_unique(&mut reads, binding_name(r.name));
         }
     }
     return Option::Some(reads);
@@ -270,9 +270,9 @@ fn named_bindings<S: AsStrSlice>(body: S) -> List<String> {
     let src = body.as_str_slice();
     let mut out: List<String> = [];
     for let r of &find_attr_refs(src) {
-        push_unique(&mut out, binding_name(&r.name));
-        if r.name == "ctx" && let Some(token) = ctx_token_accessor(&src, r) {
-            push_unique(&mut out, binding_name(&token));
+        push_unique(&mut out, binding_name(r.name));
+        if r.name == "ctx" && let Some(token) = ctx_token_accessor(&src, &r) {
+            push_unique(&mut out, binding_name(token));
         }
     }
     return out;
@@ -284,23 +284,23 @@ fn named_bindings<S: AsStrSlice>(body: S) -> List<String> {
 fn ctx_token_accessor(src: &StrSlice, r: &AttrRef) -> Option<String> {
     let n = src.len();
     let [name, after_name] = if let Some(m) = &r.member {
-        [*m, r.end];
+        [m, r.end];
     } else {
-        let mut i = skip_ws(src, r.end, n);
+        let mut i = skip_ws(&src, r.end, n);
         while i < n && src.byte_at(i) == b')' {
-            i = skip_ws(src, i + 1, n);
+            i = skip_ws(&src, i + 1, n);
         }
         if i >= n || src.byte_at(i) != b'.' {
             return null;
         }
-        let start = skip_ws(src, i + 1, n);
+        let start = skip_ws(&src, i + 1, n);
         let mut end = start;
         while end < n && is_ident_char(src.byte_at(end) as char) {
             end += 1;
         }
         [src.slice(start, end).to_string(), end];
     };
-    let open = skip_ws(src, after_name, n);
+    let open = skip_ws(&src, after_name, n);
     if name.is_empty() || !name.chars().next().unwrap().is_ascii_uppercase() || open >= n || src.byte_at(open) != b'(' {
         return null;
     }
@@ -308,7 +308,7 @@ fn ctx_token_accessor(src: &StrSlice, r: &AttrRef) -> Option<String> {
 }
 
 fn body_uses_rule_span<S: AsStrSlice>(body: S, rule: &RuleAttrs, rules: &List<RuleAttrs>) -> bool {
-    if let Ok(resolved) = resolve_attrs(body, rule, rules) {
+    if let Ok(resolved) = resolve_attrs(body, &rule, &rules) {
         for let r of &resolved {
             if r.target matches { _::ParserSpecial } && (r.name == "text" || r.name == "start" || r.name == "stop") {
                 return true;
@@ -329,12 +329,12 @@ fn action_attr_expr<S: AsStrSlice>(
     handle: S,
 ) -> Result<String, String> {
     if r.target matches { _::ParserSpecial } {
-        return parser_special_expr(r, rule.left_recursive, handle);
+        return parser_special_expr(&r, rule.left_recursive, handle);
     }
     return match r.target {
         _::RuleAttr => {
-            if is_arg(rule, &r.name) {
-                if !rule_threads_args(rule) {
+            if is_arg(&rule, r.name) {
+                if !rule_threads_args(&rule) {
                     Result::Err(
                         `$${r.name}: rule arguments are threaded only for single-alt rules with defaultable arg types`,
                     );
@@ -343,9 +343,9 @@ fn action_attr_expr<S: AsStrSlice>(
                 } else {
                     Result::Ok(`vals.${r.name}`);
                 }
-            } else if field_default(rule, &r.name) matches { null } {
+            } else if field_default(&rule, r.name) matches { null } {
                 Result::Err(
-                    `$${r.name}: value-channel field type '${field_type(rule, &r.name)}' has no Wado default`,
+                    `$${r.name}: value-channel field type '${field_type(&rule, r.name)}' has no Wado default`,
                 );
             } else if !vals_in_scope {
                 Result::Err(`$${r.name}: no value channel in the enclosing rule`);
@@ -353,10 +353,10 @@ fn action_attr_expr<S: AsStrSlice>(
                 Result::Ok(`vals.${r.name}`);
             }
         },
-        _::RuleLabel => rule_member_expr(rules, r, bindings, handle),
-        _::RuleRef => rule_member_expr(rules, r, bindings, handle),
-        _::TokenLabel => token_member_expr(r, bindings, handle),
-        _::TokenRef => token_member_expr(r, bindings, handle),
+        _::RuleLabel => rule_member_expr(&rules, &r, &bindings, handle),
+        _::RuleRef => rule_member_expr(&rules, &r, &bindings, handle),
+        _::TokenLabel => token_member_expr(&r, &bindings, handle),
+        _::TokenRef => token_member_expr(&r, &bindings, handle),
         _ => Result::Err(`$${r.name}: this attribute form is not yet emitted`),
     };
 }
@@ -372,7 +372,7 @@ fn parser_special_expr<S: AsStrSlice>(r: &ResolvedAttr, is_lr: bool, handle: S) 
         "text" && r.member matches { null } => Result::Ok(
             `${handle}.rule_text(${RULE_START_TOK_LOCAL})`,
         ),
-        "start" => token_member_of(&RULE_START_TOK_LOCAL, &r.member, handle),
+        "start" => token_member_of(RULE_START_TOK_LOCAL, &r.member, handle),
         "stop" => token_member_of(`(${handle}.pos - 1)`, &r.member, handle),
         "ctx" && r.member matches { Some("toStringTree") } => {
             let method = if is_lr { "rule_string_tree_final" } else { "rule_string_tree" };
@@ -401,7 +401,7 @@ internal fn translate_lexer_body<S: AsStrSlice>(body: S, env: &LexerAttrEnv) -> 
     let mut refs: List<ResolvedAttr> = [];
     let mut replacements: List<String> = [];
     for let r of &raw {
-        replacements.push(lexer_attr_expr(r, env, attr_ref_use(&src, r))?);
+        replacements.push(lexer_attr_expr(&r, &env, attr_ref_use(&src, &r))?);
         refs.push(ResolvedAttr {
             target: AttrTarget::LexerSpecial,
             name: r.name,
@@ -469,14 +469,14 @@ fn lexer_attr_expr(r: &AttrRef, env: &LexerAttrEnv, use_: AttrUse) -> Result<Str
         builtin::cold_path();
         return Result::Err(`$${r.name}: a lexer attribute has no members`);
     }
-    return match lexer_attr(&r.name) {
+    return match lexer_attr(r.name) {
         Window(expr) => if use_ matches { _::Read } {
             Result::Ok(expr);
         } else {
             builtin::cold_path();
             Result::Err(`$${r.name}: this lexer attribute is a read of the match window, not a settable one`);
         },
-        _::Latch => lexer_latch_expr(r, env, use_),
+        _::Latch => lexer_latch_expr(&r, &env, use_),
         _::Unsupported => {
             builtin::cold_path();
             Result::Err(`$${r.name}: this lexer attribute is not yet emitted`);
@@ -533,7 +533,7 @@ internal fn resolve_lexer_attr_ref<S: AsStrSlice>(
         builtin::cold_path();
         return Result::Err(`lexer attribute: '${text}' is not a single $-reference`);
     }
-    return lexer_attr_expr(&refs[0], env, use_);
+    return lexer_attr_expr(&refs[0], &env, use_);
 }
 
 /// Which of `$mode`'s two fields a grammar's lexer bodies name — each gates an
@@ -555,7 +555,7 @@ internal fn body_mode_attr_use<S: AsStrSlice>(body: S, out: &mut ModeAttrUse) {
         if r.name != "mode" || r.member matches { Some(_) } {
             continue;
         }
-        match attr_ref_use(&src, r) {
+        match attr_ref_use(&src, &r) {
             _::Read => out.reads = true,
             _::Write => out.writes = true,
             // Refused by `lexer_attr_expr`; the body is dropped with a
@@ -570,22 +570,22 @@ internal fn body_mode_attr_use<S: AsStrSlice>(body: S, out: &mut ModeAttrUse) {
 /// assigns, a compound one does both. `$x` is a leaf, so nothing but the
 /// operator right after it can make the site a write.
 fn attr_ref_use(src: &StrSlice, r: &AttrRef) -> AttrUse {
-    let j = skip_ws(src, r.end, src.len());
+    let j = skip_ws(&src, r.end, src.len());
     if j >= src.len() {
         return AttrUse::Read;
     }
     let b = src.byte_at(j);
     if b == b'=' {
         // `==` compares.
-        return if byte_or_nul(src, j + 1) == b'=' { AttrUse::Read } else { AttrUse::Write };
+        return if byte_or_nul(&src, j + 1) == b'=' { AttrUse::Read } else { AttrUse::Write };
     }
     // `<<=` and `>>=` assign; `<=` and `>=` compare.
     if b matches { b'<' | b'>' } {
-        let shift = byte_or_nul(src, j + 1) == b && byte_or_nul(src, j + 2) == b'=';
+        let shift = byte_or_nul(&src, j + 1) == b && byte_or_nul(&src, j + 2) == b'=';
         return if shift { AttrUse::ReadWrite } else { AttrUse::Read };
     }
     // The rest of Wado's compound assignments, all one character before `=`.
-    if b matches { b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' } && byte_or_nul(src, j + 1) == b'=' {
+    if b matches { b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' } && byte_or_nul(&src, j + 1) == b'=' {
         return AttrUse::ReadWrite;
     }
     return AttrUse::Read;
@@ -600,14 +600,14 @@ fn byte_or_nul(src: &StrSlice, i: i32) -> u8 {
 /// The local a call site binds a rule / label / token result to, matching
 /// `RuleRefElement` / `LabelElement` field-name derivation.
 internal fn binding_name<S: AsStrSlice>(name: S) -> String {
-    return escape_ident(&to_snake_case(name));
+    return escape_ident(to_snake_case(name));
 }
 
 /// A token reference resolves to its bound stream index; a member reads that
 /// token through the context API.
 fn token_member_expr<S: AsStrSlice>(r: &ResolvedAttr, bindings: &List<AltBinding>, handle: S) -> Result<String, String> {
-    let b = binding_for(bindings, true, &binding_name(&r.name));
-    let read = token_member_of(&b.field, &r.member, handle)?;
+    let b = binding_for(&bindings, true, binding_name(r.name));
+    let read = token_member_of(b.field, &r.member, handle)?;
     // The jar reads a member of a token that never matched as `null`, and as
     // `0` where the member is a number.
     let unset = match r.member {
@@ -635,7 +635,7 @@ internal fn token_null_test<S: AsStrSlice>(
     bindings: &List<AltBinding>,
     negated: bool,
 ) -> Option<String> {
-    let Ok(resolved) = resolve_attrs(ref_text, rule, rules, bindings) else {
+    let Ok(resolved) = resolve_attrs(ref_text, &rule, &rules, &bindings) else {
         return null;
     };
     if resolved.len() != 1
@@ -643,7 +643,7 @@ internal fn token_null_test<S: AsStrSlice>(
         || !resolved[0].target matches { _::TokenLabel | _::TokenRef } {
         return null;
     }
-    let b = binding_for(bindings, true, &binding_name(&resolved[0].name));
+    let b = binding_for(&bindings, true, binding_name(resolved[0].name));
     if b.reach matches { _::Unmatched } {
         return Option::Some(if negated { "false" } else { "true" });
     }
@@ -660,7 +660,7 @@ internal fn text_presence<S: AsStrSlice>(
     ref_text: S,
     bindings: &List<AltBinding>,
 ) -> Option<String> {
-    let Ok(resolved) = resolve_attrs(ref_text, rule, rules, bindings) else {
+    let Ok(resolved) = resolve_attrs(ref_text, &rule, &rules, &bindings) else {
         return null;
     };
     if resolved.len() != 1 || !resolved[0].member matches { Some("text") } {
@@ -673,7 +673,7 @@ internal fn text_presence<S: AsStrSlice>(
             return null;
         },
     };
-    let b = binding_for(bindings, is_token, &binding_name(&resolved[0].name));
+    let b = binding_for(&bindings, is_token, binding_name(resolved[0].name));
     return match b.reach {
         _::Bound => Option::Some("true"),
         _::Shared => Option::Some(if is_token { `${b.field} >= 0` } else { `${b.field} matches { Some(_) }` }),
@@ -684,8 +684,8 @@ internal fn text_presence<S: AsStrSlice>(
 /// A token member read on a token-index expression `idx`. `.index` is `idx`
 /// itself and `.channel` is `0`; the rest go through the `token_*` context API.
 fn token_member_of<S: AsStrSlice, S1: AsStrSlice>(idx: S, member: &Option<String>, handle: S1) -> Result<String, String> {
-    let m = match member {
-        Some(m) => *m,
+    let m = match &member {
+        Some(m) => m,
         null => {
             return Result::Ok(idx.to_string());
         },
@@ -708,17 +708,17 @@ fn rule_member_expr<S: AsStrSlice>(
     bindings: &List<AltBinding>,
     handle: S,
 ) -> Result<String, String> {
-    let b = binding_for(bindings, false, &binding_name(&r.name));
+    let b = binding_for(&bindings, false, binding_name(r.name));
     let capture = rule_capture(&b);
     // `.text` is the invocation's own span and `.ctx` its tree, not
     // value-channel fields. Only `toStringTree` is modelled on ANTLR's context
     // object, so `.ctx` resolves straight to the rendering (java2wado drops the
     // call above it).
     let captured = match &r.member {
-        Some(m) && *m == "text" => Option::Some(
-            `${handle}.text_between(${rule_span_lo_ref(&capture)}, ${rule_span_hi_ref(&capture)})`,
+        Some(m) && m == "text" => Option::Some(
+            `${handle}.text_between(${rule_span_lo_ref(capture)}, ${rule_span_hi_ref(capture)})`,
         ),
-        Some(m) && *m == "ctx" => Option::Some(`${handle}.rule_tree_at(${rule_node_ref(&capture)})`),
+        Some(m) && m == "ctx" => Option::Some(`${handle}.rule_tree_at(${rule_node_ref(capture)})`),
         _ => null,
     };
     if let Some(read) = captured {
@@ -747,9 +747,9 @@ fn rule_member_expr<S: AsStrSlice>(
             if b.reach matches { _::Unmatched } {
                 Result::Ok(binding);
             } else if field_default(&target, m) matches { Some(_) } {
-                Result::Ok(`${binding}.${*m}`);
+                Result::Ok(`${binding}.${m}`);
             } else {
-                Result::Err(`$${r.name}.${*m}: not an emittable value-channel field of '${r.rule_name}'`);
+                Result::Err(`$${r.name}.${m}: not an emittable value-channel field of '${r.rule_name}'`);
             }
         },
         null => Result::Ok(binding),
@@ -759,28 +759,28 @@ fn rule_member_expr<S: AsStrSlice>(
 /// The `wado_type_default` of a rule's returns/locals field named `name`, or
 /// `None` if there is no such field or its type has no Wado default.
 fn field_default<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<String> {
-    return match find_field(rule, name) {
-        Some(d) => wado_type_default(&d.type_text),
+    return match find_field(&rule, name) {
+        Some(d) => wado_type_default(d.type_text),
         null => null,
     };
 }
 
 fn field_type<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> String {
-    return match find_field(rule, name) {
+    return match find_field(&rule, name) {
         Some(d) => d.type_text,
         null => "",
     };
 }
 
 fn find_field<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<AttrDecl> {
-    if let Some(d) = rule.returns_decls.into_iter().find(&|d| name.eq_str(&d.name)) {
+    if let Some(d) = rule.returns_decls.into_iter().find(&|d| name.eq_str(d.name)) {
         return Option::Some(d);
     }
-    return rule.locals_decls.into_iter().find(&|d| name.eq_str(&d.name));
+    return rule.locals_decls.into_iter().find(&|d| name.eq_str(d.name));
 }
 
 fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
-    return rule.args.into_iter().any(&|d| name.eq_str(&d.name));
+    return rule.args.into_iter().any(&|d| name.eq_str(d.name));
 }
 
 /// Whether a rule exposes a value channel to callers (a defaultable
@@ -791,7 +791,7 @@ fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
 internal fn rule_returns_vals(rule: &RuleAttrs) -> bool {
     return rule.returns_decls.into_iter().any(&|d| field_in_vals(&d))
         || rule.locals_decls.into_iter().any(&|d| field_in_vals(&d))
-        || rule_threads_args(rule);
+        || rule_threads_args(&rule);
 }
 
 /// Whether a rule's arguments are threaded as `_parse_<rule>` parameters and
@@ -802,7 +802,7 @@ internal fn rule_threads_args(rule: &RuleAttrs) -> bool {
         return false;
     }
     for let a of &rule.args {
-        if wado_type_default(&a.type_text) matches { null } {
+        if wado_type_default(a.type_text) matches { null } {
             return false;
         }
     }
@@ -812,7 +812,7 @@ internal fn rule_threads_args(rule: &RuleAttrs) -> bool {
 /// Whether a returns / locals field goes into the `<Rule>Vals` struct: its type
 /// has a Wado default.
 internal fn field_in_vals(d: &AttrDecl) -> bool {
-    return wado_type_default(&d.type_text) matches { Some(_) };
+    return wado_type_default(d.type_text) matches { Some(_) };
 }
 
 /// A Wado default-value expression for a value-channel field type, or `None` if
@@ -828,7 +828,7 @@ internal fn wado_type_default<S: AsStrSlice>(type_text: S) -> Option<String> {
     if t.starts_with("List") || t.starts_with("[") {
         return Option::Some("[]");
     }
-    if is_numeric_type(&t) {
+    if is_numeric_type(t) {
         return Option::Some("0");
     }
     return null;

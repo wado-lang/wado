@@ -22,13 +22,13 @@ impl LexerAdaptor for CountingBase {
 
     fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.begins += 1;
-        self.base.begin_argument(lx);
+        self.base.begin_argument(&mut lx);
         resume ();
     }
 
     fn handle_end_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.ends += 1;
-        self.base.end_argument(lx);
+        self.base.end_argument(&mut lx);
         resume ();
     }
 }

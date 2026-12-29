@@ -55,8 +55,8 @@ export(Command::run) fn run() with (Stdout, Preopens) {
     let mut files = json_files("");
     files.extend(&json_files("optional"));
     files.extend(&json_files(FORMAT_DIR));
-    fs::remove_dir_all(&OUT).unwrap();
-    fs::create_dir_all(&OUT).unwrap();
+    fs::remove_dir_all(OUT).unwrap();
+    fs::create_dir_all(OUT).unwrap();
     let mut suite = Suite { names: HashSet::new(), embedded: [], harnesses: [], sections: "" };
     for let file of files {
         if let Some(why) = skip_reason(&file) {
@@ -73,10 +73,10 @@ export(Command::run) fn run() with (Stdout, Preopens) {
 /// The suite's JSON files directly under `dir`, as paths from the suite, sorted.
 fn json_files(dir: String) -> List<String> with Preopens {
     let mut files: List<String> = [];
-    let dir = fs::Path::parse(&dir).unwrap();
+    let dir = fs::Path::parse(dir).unwrap();
     for let entry of fs::read_dir(`${SUITE}/${dir}`).unwrap() {
         if entry.name.ends_with(".json") {
-            files.push(dir.join(&entry.name).unwrap().to_string());
+            files.push(dir.join(entry.name).unwrap().to_string());
         }
     }
     files.sort();
@@ -85,7 +85,7 @@ fn json_files(dir: String) -> List<String> with Preopens {
 
 fn skip_reason(file: &String) -> Option<String> {
     for let [name, why] of SKIPPED_FILES {
-        if name == *file {
+        if name == file {
             return Option::Some(why);
         }
     }
@@ -122,10 +122,10 @@ impl Suite {
                 },
             };
             for let [path, text] of remotes {
-                if !self.embedded.contains_str(&path) {
+                if !self.embedded.contains_str(path) {
                     let to = fs::Path::parse(`${OUT_REMOTES}/${path}`).unwrap();
                     fs::create_dir_all(to.parent().unwrap()).unwrap();
-                    fs::write(&to, &text).unwrap();
+                    fs::write(to, &text).unwrap();
                     self.embedded.push(path);
                 }
             }
@@ -141,8 +141,8 @@ impl Suite {
                 tests.push_str(wado`
 test "${name}" {
     ${harness}(
-        ${raw_string_literal(&schema_text)},
-        ${raw_string_literal(&data)},
+        ${raw_string_literal(schema_text)},
+        ${raw_string_literal(data)},
         ${valid},${remotes_arg}
     );
 }
@@ -150,7 +150,7 @@ test "${name}" {
             }
         }
         self.sections.push_str(wado`
-// ${*file}
+// ${file}
 `);
         if !skipped.is_empty() {
             self.sections.push_str("//\n// Left out:\n");
@@ -201,7 +201,7 @@ fn json(node: &Node) -> String {
             let members: List<String> = node.entries().map(|m| `${to_string(&m.0).unwrap()}:${json(&m.1)}`).collect();
             `{${members.join(",")}}`;
         },
-        _::Null | _::Bool | _::String => to_string(node).unwrap(),
+        _::Null | _::Bool | _::String => to_string(&node).unwrap(),
     };
 }
 
@@ -213,13 +213,13 @@ fn remotes_of(text: &String) -> Result<List<[String, String]>, String> with Preo
     let Ok(root) = Schema::parse(text) else {
         return Result::Ok([]);
     };
-    let base = Uri::from_str(&DEFAULT_BASE).unwrap();
+    let base = Uri::from_str(DEFAULT_BASE).unwrap();
     let mut set = SchemaSet::new();
     set.insert(base, root);
     let mut remotes: List<[String, String]> = [];
     let loaded = set.load(&base, &mut |u| {
-        let unserved = `refers to ${*u}, which the suite does not serve`;
-        let Some(under) = `${*u}`.strip_prefix(&REMOTE_BASE) else {
+        let unserved = `refers to ${u}, which the suite does not serve`;
+        let Some(under) = `${u}`.strip_prefix(REMOTE_BASE) else {
             return Result::<Schema, String>::Err(unserved);
         };
         let path = under.to_string();
@@ -227,7 +227,7 @@ fn remotes_of(text: &String) -> Result<List<[String, String]>, String> with Preo
             return Result::Err(unserved);
         };
         let Ok(schema) = Schema::parse(served) else {
-            return Result::Err(`refers to ${*u}, which is no Draft 2020-12 schema`);
+            return Result::Err(`refers to ${u}, which is no Draft 2020-12 schema`);
         };
         remotes.push([path, served]);
         return Result::Ok(schema);

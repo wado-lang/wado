@@ -220,8 +220,8 @@ fn decode_content(
     let mut decoded = body;
     for let coding of codings {
         decoded = match coding {
-            "gzip" | "x-gzip" => decompress(&decoded, Format::Gzip, max_size)?,
-            "deflate" => decompress(&decoded, Format::Zlib, max_size)?,
+            "gzip" | "x-gzip" => decompress(decoded, Format::Gzip, max_size)?,
+            "deflate" => decompress(decoded, Format::Zlib, max_size)?,
             _ => {
                 return Result::Err(BodyError::UnsupportedCoding(coding));
             },
@@ -234,7 +234,7 @@ fn parse_status_code(s: String) -> Option<u16> {
     if s.is_empty() {
         return null;
     }
-    if let Ok(f) = f64::from_str(&s) {
+    if let Ok(f) = f64::from_str(s) {
         let code = f as i32;
         if 100 <= code <= 599 && f == code as f64 {
             return Option::Some(code as u16);
@@ -244,7 +244,7 @@ fn parse_status_code(s: String) -> Option<u16> {
 }
 
 fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<String>) -> ByteList with Fields {
-    let origin = match get_header(headers, "x-forwarded-for") {
+    let origin = match get_header(&headers, "x-forwarded-for") {
         Some(s) => s,
         null => "",
     };
@@ -252,7 +252,7 @@ fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<
         method: method_name(method),
         path: url.path,
         args: url.query_params(),
-        headers: headers_to_map(headers),
+        headers: headers_to_map(&headers),
         origin,
         url,
         body,
@@ -261,7 +261,7 @@ fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<
 
 /// Serialize `value` to pretty UTF-8 JSON bytes with a trailing newline.
 fn json_line<T: Serialize>(value: &T) -> ByteList {
-    return json::to_bytes_pretty(value, Option::Some('\n')).unwrap().to_list() as ByteList;
+    return json::to_bytes_pretty(&value, Option::Some('\n')).unwrap().to_list() as ByteList;
 }
 
 fn json_error(msg: String) -> ByteList {
@@ -400,7 +400,7 @@ export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Mo
     let resp = if let Some(m) = ROUTER.match_request(&request) {
         (m.handler)(move request, m.params);
     } else {
-        let allowed = ROUTER.allowed_methods(&url.path);
+        let allowed = ROUTER.allowed_methods(url.path);
         if !allowed.is_empty() {
             RouteResponse {
                 status: 405,

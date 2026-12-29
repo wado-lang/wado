@@ -14,7 +14,7 @@ pub fn upgraded(nodes: List<Node>, opsets: &Opsets) -> Result<List<Node>, String
     for let read of nodes {
         let opset = opsets.of(read.op);
         form_checked(&read, opset)?;
-        let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opsets)?) };
+        let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, &opsets)?) };
         let broadcasts = operator_form(node.op, opset) matches { Some(f) && f.attribute(&"broadcast") matches { Some(_) } };
         if broadcasts && node.attr("axis") matches { Some(_) } {
             let aligns = node.int_attr_at("broadcast", opset).map_err(&|e| at_node(&node, e))? != 0;
@@ -46,7 +46,7 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
             continue;
         };
         if !newest.attribute(&a.name) matches { Some(n) && n.default == Option::Some(values) } {
-            kept.push(default_holder(a, values));
+            kept.push(default_holder(&a, values));
         }
     }
     return kept;
@@ -65,7 +65,7 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
     };
     for let a of &node.attrs {
         if form.attribute(&a.name) matches { null } {
-            return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
+            return Result::Err(at_node(&node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
     for let [noun, given, [fewest, most]] of [
@@ -89,7 +89,7 @@ fn upgraded_subgraphs(attrs: List<Attr>, opsets: &Opsets) -> Result<List<Attr>, 
             out.push(a);
             continue;
         };
-        out.push(Attr { ..a, graph: Option::Some(Graph { ..g, nodes: upgraded(g.nodes, opsets)?, opsets: *opsets }) });
+        out.push(Attr { ..a, graph: Option::Some(Graph { ..g, nodes: upgraded(g.nodes, &opsets)?, opsets: opsets }) });
     }
     return Result::Ok(out);
 }

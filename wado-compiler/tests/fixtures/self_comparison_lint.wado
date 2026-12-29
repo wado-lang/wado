@@ -86,7 +86,7 @@ export fn run() with Stdout {
     let mut c = Counter { n: 0 };
     assert c.bump() != c.bump();         // no warning: `bump` takes `&mut self`
     let r = &mut c;
-    assert advance(r) != advance(r);     // no warning: `r` is a `&mut` argument
+    assert advance(&mut r) != advance(&mut r);     // no warning: `r` is a `&mut` argument
     assert r.peek() == r.peek();         // warns: a `&self` method writes nothing
     let t = Tally { c: Shared::new(Counter { n: 0 }) };
     assert t.bump() != t.bump();         // no warning: `t` holds a cell

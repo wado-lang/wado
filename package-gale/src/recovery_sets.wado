@@ -93,7 +93,7 @@ impl Walker {
                     }
                 } else if t.kind == ATN_TR_SET {
                     for let k of &atn.sets[t.label] {
-                        bits_set(&mut out.bits, *k);
+                        bits_set(&mut out.bits, k);
                     }
                 } else if t.kind == ATN_TR_NOT_ATOM || t.kind == ATN_TR_WILDCARD {
                     let _ = bits_union_into(&mut out.bits, &self.any_token);
@@ -116,7 +116,7 @@ impl Walker {
         while changed {
             changed = false;
             for let mut r = 0; r < atn.rule_start.len(); r += 1 {
-                let next = self.local_next(atn, atn.rule_start[r]);
+                let next = self.local_next(&atn, atn.rule_start[r]);
                 if bits_union_into(&mut self.rule_first[r], &next.bits) {
                     changed = true;
                 }
@@ -133,13 +133,13 @@ impl Walker {
     fn follows(&mut self, atn: &Atn, states: &List<i32>) -> [List<List<i32>>, List<bool>] {
         let mut kinds: List<List<i32>> = [];
         let mut ends: List<bool> = [];
-        for let s of states {
-            if *s < 0 {
+        for let s of &states {
+            if s < 0 {
                 kinds.push([]);
                 ends.push(false);
                 continue;
             }
-            let next = self.local_next(atn, *s);
+            let next = self.local_next(&atn, s);
             kinds.push(bits_to_kinds(&next.bits, atn.num_tokens));
             ends.push(next.reaches_end);
         }
@@ -148,7 +148,7 @@ impl Walker {
 
     /// `null` where the rule may end instead: what comes next is the caller's.
     fn expected(&mut self, atn: &Atn, from: i32) -> Option<List<i32>> {
-        let next = self.local_next(atn, from);
+        let next = self.local_next(&atn, from);
         if next.reaches_end {
             return null;
         }
@@ -159,7 +159,7 @@ impl Walker {
 fn bits_to_kinds(bits: &List<u64>, num_tokens: i32) -> List<i32> {
     let mut out: List<i32> = [];
     for let mut k = 0; k < num_tokens; k += 1 {
-        if bits_test(bits, k) {
+        if bits_test(&bits, k) {
             out.push(k);
         }
     }
@@ -182,36 +182,36 @@ internal fn recovery_sets(atn: &Atn, eof: i32) -> RecoverySets {
         stamp: 0,
         any_token,
     };
-    w.settle_rule_first(atn);
+    w.settle_rule_first(&atn);
 
-    let [call_follow, call_follow_ends] = w.follows(atn, &atn.call_site_returns);
-    let [leaf_follow, leaf_follow_ends] = w.follows(atn, &atn.leaf_site_states);
+    let [call_follow, call_follow_ends] = w.follows(&atn, &atn.call_site_returns);
+    let [leaf_follow, leaf_follow_ends] = w.follows(&atn, &atn.leaf_site_states);
 
     let mut decision_entry: List<Option<List<i32>>> = [];
     let mut decision_back: List<Option<List<i32>>> = [];
     let mut decision_exit: List<Option<LoopExit>> = [];
     for let d of &atn.decision_sites {
-        if *d < 0 {
+        if d < 0 {
             decision_entry.push(null);
             decision_back.push(null);
             decision_exit.push(null);
             continue;
         }
-        let state = atn.decision_state[*d];
-        let at_decision = w.expected(atn, state);
+        let state = atn.decision_state[d];
+        let at_decision = w.expected(&atn, state);
         if atn.states[state].kind == ATN_PLUS_LOOP_BACK {
-            decision_entry.push(w.expected(atn, plus_body_entry(atn, state)));
+            decision_entry.push(w.expected(&atn, plus_body_entry(&atn, state)));
         } else {
             decision_entry.push(at_decision);
         }
         decision_back.push(at_decision);
-        decision_exit.push(loop_exit(&mut w, atn, state));
+        decision_exit.push(loop_exit(&mut w, &atn, state));
     }
 
     let mut rule_entry: List<Option<List<i32>>> = [];
     for let mut r = 0; r < nrules; r += 1 {
-        let d = rule_body_decision(atn, r);
-        rule_entry.push(if d < 0 { null } else { w.expected(atn, atn.decision_state[d]) });
+        let d = rule_body_decision(&atn, r);
+        rule_entry.push(if d < 0 { null } else { w.expected(&atn, atn.decision_state[d]) });
     }
     return RecoverySets {
         call_follow,
@@ -228,7 +228,7 @@ internal fn recovery_sets(atn: &Atn, eof: i32) -> RecoverySets {
 fn loop_exit(w: &mut Walker, atn: &Atn, state: i32) -> Option<LoopExit> {
     for let t of &atn.states[state].transitions {
         if atn.states[t.target].kind == ATN_LOOP_END {
-            let next = w.local_next(atn, t.target);
+            let next = w.local_next(&atn, t.target);
             return Option::Some(LoopExit {
                 rule: atn.states[state].rule,
                 kinds: bits_to_kinds(&next.bits, atn.num_tokens),

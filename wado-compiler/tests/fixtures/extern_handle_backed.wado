@@ -93,7 +93,7 @@ fn wrap(tag: Tag) -> Node {
 
 #[inline("never")]
 fn wrap_ref(tag: &Tag) -> Node {
-    return Node::backed_by(*tag);
+    return Node::backed_by(tag);
 }
 
 test "a constant value is not shared between handles" {
@@ -120,7 +120,7 @@ test "a string literal backing is the handle's own" {
     let a = Node::backed_by("text");
     let b = Node::backed_by("text");
     a.backing::<String>().unwrap().push_str("x");
-    assert b.backing::<String>() matches { Some(s) && *s == "text" };
+    assert b.backing::<String>() matches { Some(s) && s == "text" };
     let again: String = "text";
     assert again == "text";
 }
@@ -155,11 +155,11 @@ test "a field, an element and a global are copied in" {
 
 test "a value read back is a copy of the handle's" {
     let node = make();
-    let mut out = *node.backing::<Tag>().unwrap();
+    let mut out = node.backing::<Tag>().unwrap();
     out.uses = 9;
     out.name = "other";
     assert uses_of(&node) == 0;
-    bump(wrap(*node.backing::<Tag>().unwrap()));
+    bump(wrap(node.backing::<Tag>().unwrap()));
     assert uses_of(&node) == 0;
     assert node.backing::<Tag>() matches { Some(t) && t.name == "div" };
 }
@@ -188,7 +188,7 @@ test "a list and a string back a handle" {
     assert names.len() == 2;
     assert of_list.backing::<List<String>>() matches { Some(l) && l.len() == 3 };
     let of_string = Node::backed_by("text");
-    assert of_string.backing::<String>() matches { Some(s) && *s == "text" };
+    assert of_string.backing::<String>() matches { Some(s) && s == "text" };
 }
 
 test "an upcast keeps the backing and the class" {

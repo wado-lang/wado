@@ -29,30 +29,30 @@ struct Sections {
 /// elements of each head, `x1` and `x2` their halves, or their even and odd
 /// ones where `interleaved`.
 internal fn rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let heads = by_head(decomposed, body, 0, "num_heads")?;
+    let heads = by_head(&mut decomposed, &mut body, 0, "num_heads")?;
     let mut placed: Placed = _::Own;
     if decomposed.node.has_operand(3) {
         decomposed.ranked(3, 2)?;
-        one_for_each_token(decomposed, 3, 0)?;
+        one_for_each_token(&mut decomposed, 3, 0)?;
         placed = Placed::At(decomposed.node.inputs[3]);
     }
-    return turned_heads(decomposed, body, &heads, 1, &placed);
+    return turned_heads(&mut decomposed, &mut body, &heads, 1, &placed);
 }
 
 /// onnxruntime's `RotaryEmbedding`, `rotary_embedding` with the positions
 /// before the tables, "1D tensor with shape (1) or 2D tensor with shape
 /// (batch_size, sequence_length)": the first is where the sequence starts.
 internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let heads = contrib_heads(decomposed, body)?;
+    let heads = contrib_heads(&mut decomposed, &mut body)?;
     let mut positions = decomposed.node.inputs[1];
     if decomposed.extents_of(1)?.len() != 1 {
         decomposed.ranked(1, 2)?;
-        one_for_each_token(decomposed, 1, 0)?;
+        one_for_each_token(&mut decomposed, 1, 0)?;
     } else {
         decomposed.extent_is([1, 0], &Poly::constant(1))?;
-        positions = counted_from(body, &positions, &body.extents(&heads.tensor, 2, Option::Some(3)));
+        positions = counted_from(&mut body, &positions, &body.extents(&heads.tensor, 2, Option::Some(3)));
     }
-    return turned_heads(decomposed, body, &heads, 2, &Placed::At(positions));
+    return turned_heads(&mut decomposed, &mut body, &heads, 2, &Placed::At(positions));
 }
 
 /// `MRotaryEmbedding`, `contrib_rotary_embedding` by "three positions per token
@@ -60,17 +60,17 @@ internal fn contrib_rotary_embedding(decomposed: &mut Decomposed, body: &mut Fun
 /// `mrope_section` gives it.
 internal fn multimodal_rotary_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let site = decomposed.node.site();
-    let heads = contrib_heads(decomposed, body)?;
+    let heads = contrib_heads(&mut decomposed, &mut body)?;
     decomposed.ranked(1, 3)?;
     decomposed.extent_is([1, 0], &Poly::constant(3))?;
-    one_for_each_token(decomposed, 1, 1)?;
+    one_for_each_token(&mut decomposed, 1, 1)?;
     let section = decomposed.ints_attr("mrope_section")?;
     if section.len() != 3 || section.into_iter().any(&|n| n < 0) {
         return Result::Err(`${site}: mrope_section ${section:?} is not 3 counts`);
     }
     // "section_t + section_h + section_w must equal rotary_embedding_dim / 2".
     let half = section[0] + section[1] + section[2];
-    let turned = turned_width(decomposed, &heads)?;
+    let turned = turned_width(&mut decomposed, &heads)?;
     if 2 * half != turned {
         return Result::Err(`${site}: mrope_section ${section:?} does not share the ${turned / 2} pairs of a head`);
     }
@@ -91,7 +91,7 @@ internal fn multimodal_rotary_embedding(decomposed: &mut Decomposed, body: &mut 
         },
     };
     let placed = Placed::Sectioned(Sections { positions: decomposed.node.inputs[1], taken });
-    return turned_heads(decomposed, body, &heads, 2, &placed);
+    return turned_heads(&mut decomposed, &mut body, &heads, 2, &placed);
 }
 
 /// `GemmaRotaryEmbedding`: "q_embed = (q * casted_cos) + (q_rot * casted_sin)"
@@ -163,7 +163,7 @@ fn contrib_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result
         };
         count = hidden / (2 * half);
     }
-    return split_by_head(decomposed, body, 0, Option::Some(count));
+    return split_by_head(&decomposed, &mut body, 0, Option::Some(count));
 }
 
 /// How many elements of each of `heads` turn, an even count.
@@ -178,18 +178,18 @@ fn turned_width(decomposed: &mut Decomposed, heads: &Heads) -> Result<i64, Strin
 
 /// The rows of `table` that turn each token, `[batch, sequence, pairs]`.
 fn turning(body: &mut FunctionBody, table: &String, placed: &Placed) -> String {
-    return match placed {
-        _::Own => body.cast(*table),
-        At(positions) => body.looked_up(table, positions),
+    return match &placed {
+        _::Own => body.cast(table),
+        At(positions) => body.looked_up(&table, &positions),
         Sectioned(sections) => {
             let mut of_stream = |body: &mut FunctionBody, stream: i64| {
                 let positions = body.binary(_::Gather, &sections.positions, &body.whole(stream));
-                return body.looked_up(table, &positions);
+                return body.looked_up(&table, &positions);
             };
-            let mut rows = of_stream(body, 0);
+            let mut rows = of_stream(&mut body, 0);
             for let [i, taken] of sections.taken.into_iter().enumerate() {
                 let own = body.cast_to(body.ints(taken), ElementKind::Bool);
-                rows = body.node(_::Where, [own, of_stream(body, i as i64 + 1), rows], []);
+                rows = body.node(_::Where, [own, of_stream(&mut body, i as i64 + 1), rows], []);
             }
             rows;
         },
@@ -211,12 +211,12 @@ impl Turn {
     /// cosine and the sine of each pair, in the element of the three.
     internal fn applied(&self, body: &mut FunctionBody, x: &String, by: [String, String]) -> String {
         let [cos, sin] = by;
-        let { start, count, width, interleaved } = *self;
+        let { start, count, width, interleaved } = self;
         let [half, end] = [count / 2, start + count];
         let [x1, x2] = if interleaved {
-            let read = if count == width { *x } else { body.sliced(x, 3, start, end) };
+            let read = if count == width { x } else { body.sliced(&x, 3, start, end) };
             let pairs = body.shaped(&read, [
-                body.extents(x, 0, Option::Some(3)),
+                body.extents(&x, 0, Option::Some(3)),
                 body.ints([half, 2]),
             ]);
             let mut of_pair = |at: i64| body.node(_::Gather, [pairs, body.whole(at)], [int_holder("axis", 4)]);
@@ -226,31 +226,31 @@ impl Turn {
             ];
         } else {
             [
-                body.sliced(x, 3, start, start + half),
-                body.sliced(x, 3, start + half, end),
+                body.sliced(&x, 3, start, start + half),
+                body.sliced(&x, 3, start + half, end),
             ];
         };
         let real = body.binary(_::Sub, &body.binary(_::Mul, &cos, &x1), &body.binary(_::Mul, &sin, &x2));
         let imaginary = body.binary(_::Add, &body.binary(_::Mul, &sin, &x1), &body.binary(_::Mul, &cos, &x2));
         let mut parts: List<String> = [];
         if start > 0 {
-            parts.push(body.sliced(x, 3, 0, start));
+            parts.push(body.sliced(&x, 3, 0, start));
         }
         if interleaved {
-            let mut apart = |t: &String| body.binary(_::Unsqueeze, t, &body.ints([4]));
+            let mut apart = |t: &String| body.binary(_::Unsqueeze, &t, &body.ints([4]));
             let pairs = body.node(_::Concat, [
                 apart(&real),
                 apart(&imaginary),
             ], [int_holder("axis", 4)]);
             parts.push(body.shaped(&pairs, [
-                body.extents(x, 0, Option::Some(3)),
+                body.extents(&x, 0, Option::Some(3)),
                 body.ints([count]),
             ]));
         } else {
             parts.extend(&[real, imaginary]);
         }
         if end < width {
-            parts.push(body.sliced(x, 3, end, width));
+            parts.push(body.sliced(&x, 3, end, width));
         }
         return if parts.len() == 1 { parts[0] } else { body.node(_::Concat, parts, [int_holder("axis", 3)]) };
     }
@@ -259,7 +259,7 @@ impl Turn {
 /// The positions of `length` tokens, which any batch reads, `[1, length]`: they
 /// count on from `start`, one element.
 fn counted_from(body: &mut FunctionBody, start: &String, length: &String) -> String {
-    let along = body.binary(_::Add, &body.counted_to(0, length), start);
+    let along = body.binary(_::Add, &body.counted_to(0, &length), &start);
     return body.binary(_::Unsqueeze, &along, &body.ints([0]));
 }
 
@@ -307,7 +307,7 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
     } else if let Ok(prefills) = decomposed.number_of(5) {
         Prefill::Known(prefills != 0);
     } else {
-        Prefill::Asked(body.cast_to(single(decomposed, body, 5)?, ElementKind::Bool));
+        Prefill::Asked(body.cast_to(single(&mut decomposed, &mut body, 5)?, ElementKind::Bool));
     };
 
     // "One base position or [B,S] positions."
@@ -320,7 +320,7 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
         if flattens {
             decomposed.extent_is([0, 0], &Poly::constant(1))?;
         }
-        positions = counted_from(body, &single(decomposed, body, 2)?, &body.extents(&given, 1, Option::Some(2)));
+        positions = counted_from(&mut body, &single(&mut decomposed, &mut body, 2)?, &body.extents(&given, 1, Option::Some(2)));
     }
 
     body.computes_in(ElementKind::F32);
@@ -341,7 +341,7 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
     };
     let rotated = |body: &mut FunctionBody, prefills: bool| {
         let arithmetic = if wide || decodes_wide && !prefills { ElementKind::F32 } else { ElementKind::BF16 };
-        let held = body.cast_to(normalized(body, prefills), arithmetic);
+        let held = body.cast_to(normalized(&mut body, prefills), arithmetic);
         let mut row = |index: i32| {
             let rows = body.cast_to(body.binary(_::Gather, &node.inputs[index], &positions), arithmetic);
             return body.binary(_::Unsqueeze, &rows, &body.ints([2]));
@@ -351,15 +351,15 @@ internal fn rms_norm_rotary(decomposed: &mut Decomposed, body: &mut FunctionBody
             row(4),
         ];
         let turn = Turn { start: 0, count: turned, width, interleaved: false };
-        return body.cast_to(turn.applied(body, &held, by), into);
+        return body.cast_to(turn.applied(&mut body, &held, by), into);
     };
     if node.has_output(1) {
-        body.output_to(_::Identity, [body.cast(prefill.chosen(body, &normalized))], node.outputs[1]);
+        body.output_to(_::Identity, [body.cast(prefill.chosen(&mut body, &normalized))], node.outputs[1]);
     }
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    let heads = prefill.chosen(body, &rotated);
+    let heads = prefill.chosen(&mut body, &rotated);
     let [batch, sequence, count] = [
         body.extents(&given, 0, Option::Some(1)),
         body.extents(&given, 1, Option::Some(2)),
@@ -389,12 +389,12 @@ variant Prefill {
 impl Prefill {
     /// What `computed` gives of the numerics chosen.
     fn chosen(&self, body: &mut FunctionBody, computed: &fn(&mut FunctionBody, bool) -> String) -> String {
-        return match self {
-            Known(prefills) => computed(body, *prefills),
+        return match &self {
+            Known(prefills) => computed(&mut body, prefills),
             Asked(prefills) => body.node(_::Where, [
-                *prefills,
-                computed(body, true),
-                computed(body, false),
+                prefills,
+                computed(&mut body, true),
+                computed(&mut body, false),
             ], []),
         };
     }
@@ -417,8 +417,8 @@ fn turned_heads(
     let node = decomposed.node;
     let given = node.inputs[0];
     let rank = decomposed.extents_of(0)?.len();
-    let { tensor, count, width } = *heads;
-    let turned = turned_width(decomposed, heads)?;
+    let { tensor, count, width } = heads;
+    let turned = turned_width(&mut decomposed, &heads)?;
     let interleaved = decomposed.int_attr("interleaved")? != 0;
     let half = turned / 2;
     let own = placed matches { _::Own };
@@ -426,7 +426,7 @@ fn turned_heads(
     decomposed.ranked(tables, table_rank)?;
     decomposed.extent_is([tables, table_rank - 1], &Poly::constant(half))?;
     if own {
-        one_for_each_token(decomposed, tables, 0)?;
+        one_for_each_token(&mut decomposed, tables, 0)?;
     }
     decomposed.shaped_as(tables + 1, tables)?;
 
@@ -434,16 +434,16 @@ fn turned_heads(
     let x = body.cast(tensor);
     let mut cached = |index: i32| body.binary(
         _::Unsqueeze,
-        &turning(body, &node.inputs[index], placed),
+        &turning(&mut body, &node.inputs[index], &placed),
         &body.ints([1]),
     );
     let [cos, sin] = [
         cached(tables),
         cached(tables + 1),
     ];
-    let mut y = Turn { start: 0, count: turned, width, interleaved }.applied(body, &x, [cos, sin]);
+    let mut y = Turn { start: 0, count: turned, width, interleaved }.applied(&mut body, &x, [cos, sin]);
     if rank == 3 {
-        y = packed(body, &Heads { tensor: y, count, width });
+        y = packed(&mut body, &Heads { tensor: y, count, width });
     }
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());

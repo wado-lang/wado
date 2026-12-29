@@ -2029,7 +2029,7 @@ p: "), used: 96 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String
             $local_247 = ref.null none;
             drop("core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked$specialized0"(struct.new "core:prelude/slice.wado//Slice<u8>" { repr: $licm_repr_307, start: 0, end: req_headers }, if @unlikely($sroa_$pattern_temp_0_1_296 == req_headers) {
                 cold_path;
-                "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$contract_report0"($sroa_$pattern_temp_0_1_296, req_headers, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:989"), used: 28 });
+                "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$contract_report0"($sroa_$pattern_temp_0_1_296, req_headers, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:998"), used: 28 });
                 unreachable;
             }; $sroa_$pattern_temp_0_1_296));
             break $inline_core_prelude_string_wado_String__try_from_utf8_core_prelude_bytes_wado_ByteList__sroa_return__4;
@@ -3405,57 +3405,57 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
 }
 
 fn "core:prelude/async.wado/settled_copy$sroa[set.value]"(handle, packed, set) with WaitableSet {
-    let self_38: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
-    let self_44: i32;
+    let self_37: ref "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>";
+    let self_43: i32;
     let set_4: ref null "core:prelude//$Resource";
-    let $load_50: ref "Array<core:prelude/async.wado/CopySettlement>";
-    if packed != -1 {
+    let $load_49: ref "Array<core:prelude/async.wado/CopySettlement>";
+    if @likely(packed != -1) {
         return packed;
     }
     packed = 0;
     b465: block {
         l466: loop {
             break_if b465 packed >= global:core:prelude/async.wado::SETTLED_COPIES.used;
-            self_38 = global:core:prelude/async.wado::SETTLED_COPIES;
-            if @unlikely(packed >=u local.tee self_44(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
+            self_37 = global:core:prelude/async.wado::SETTLED_COPIES;
+            if @unlikely(packed >=u local.tee self_43(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
                 cold_path;
-                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(packed, self_44, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
+                "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(packed, self_43, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:578"), used: 27 });
                 unreachable;
             }
-            if builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_38.repr, packed).handle == handle {
-                self_38 = global:core:prelude/async.wado::SETTLED_COPIES;
+            if builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(self_37.repr, packed).handle == handle {
+                self_37 = global:core:prelude/async.wado::SETTLED_COPIES;
                 if @unlikely(packed >= local.tee handle(global:core:prelude/async.wado::SETTLED_COPIES.used)) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::remove$contract_report0"(packed, handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:658"), used: 27 });
                     unreachable;
                 }
-                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_50(self_38.repr), packed).packed;
-                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_50, packed, $load_50, packed + 1, (local.tee self_44(self_38.used) - 1) - packed);
-                self_38.used = local.tee packed(self_44 - 1);
-                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_50, packed, ref.null none);
+                handle = builtin::array_get_value<ref "core:prelude/async.wado//CopySettlement">(local.tee $load_49(self_37.repr), packed).packed;
+                builtin::array_copy<ref "core:prelude/async.wado//CopySettlement">($load_49, packed, $load_49, packed + 1, (local.tee self_43(self_37.used) - 1) - packed);
+                self_37.used = local.tee packed(self_43 - 1);
+                builtin::array_set<ref "core:prelude/async.wado//CopySettlement">($load_49, packed, ref.null none);
                 return handle;
             }
             packed = packed + 1;
             continue l466;
         };
     };
-    "wasi/waitable-join"(handle, if @unlikely(ref.is_null(local.tee set_4((if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set)) -> ref null "core:prelude//$Resource" {
-        ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set).payload_0;
+    if @likely(ref.test "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set)) {
+        "wasi/waitable-join"(handle, if @unlikely(ref.is_null(local.tee set_4(ref.cast "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some"(set).payload_0).backing) == 0) {
+            unreachable;
+        }; set_4.value);
+        packed = "mem/realloc"(0, 0, 4, 8);
+        drop("wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
+            unreachable;
+        }; set_4.value, packed));
+        self_43 = builtin::load_i32(packed + 4);
+        drop("mem/realloc"(packed, 8, 4, 0));
+        "wasi/waitable-join"(handle, 0);
+        return self_43;
     } else {
-        cold_path;
-        "core:rt/unreachable"();
-        unreachable;
-    })).backing) == 0) {
-        unreachable;
-    }; set_4.value);
-    packed = "mem/realloc"(0, 0, 4, 8);
-    drop("wasi/waitable-set-wait"(if @unlikely(ref.is_null(set_4.backing) == 0) {
-        unreachable;
-    }; set_4.value, packed));
-    self_44 = builtin::load_i32(packed + 4);
-    drop("mem/realloc"(packed, 8, 4, 0));
-    "wasi/waitable-join"(handle, 0);
-    return self_44;
+    }
+    cold_path;
+    "core:rt/unreachable"();
+    unreachable;
 }
 
 fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
@@ -3772,116 +3772,116 @@ fn "core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_al
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Result<(),()>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 107), used: 2 };
-    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 114, 114), used: 3 };
+    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 107), used: 2 };
+    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 114, 114), used: 3 };
     if self.value.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
         "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),()>$()"(self, 0);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<()>$dae[payload]"(f);
     }
     if self.value.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
         "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),()>$()"(self, 1);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<()>$dae[payload]"(f);
     }
 }
 
 fn "core:prelude/traits.wado/wasi:http/types.wado/Method^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_304_case_name_315: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_305_case_name_318: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_306_case_name_321: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_3_307_case_name_324: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_4_308_case_name_327: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_5_309_case_name_330: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_6_310_case_name_333: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_7_311_case_name_336: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_8_312_case_name_339: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_9_313_case_name_342: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_304_case_name_315 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(71, 101, 116), used: 3 };
-    $sroa_$sroa_$tuple_0_1_305_case_name_318 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(72, 101, 97, 100), used: 4 };
-    $sroa_$sroa_$tuple_0_2_306_case_name_321 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 111, 115, 116), used: 4 };
-    $sroa_$sroa_$tuple_0_3_307_case_name_324 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 117, 116), used: 3 };
-    $sroa_$sroa_$tuple_0_4_308_case_name_327 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Delete"), used: 6 };
-    $sroa_$sroa_$tuple_0_5_309_case_name_330 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Connect"), used: 7 };
-    $sroa_$sroa_$tuple_0_6_310_case_name_333 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Options"), used: 7 };
-    $sroa_$sroa_$tuple_0_7_311_case_name_336 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Trace"), used: 5 };
-    $sroa_$sroa_$tuple_0_8_312_case_name_339 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Patch"), used: 5 };
-    $sroa_$sroa_$tuple_0_9_313_case_name_342 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
+    let $sroa_$sroa_$tuple_0_0_264_case_name_275: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_265_case_name_278: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_266_case_name_281: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_3_267_case_name_284: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_4_268_case_name_287: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_5_269_case_name_290: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_6_270_case_name_293: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_7_271_case_name_296: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_8_272_case_name_299: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_9_273_case_name_302: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_264_case_name_275 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(71, 101, 116), used: 3 };
+    $sroa_$sroa_$tuple_0_1_265_case_name_278 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(72, 101, 97, 100), used: 4 };
+    $sroa_$sroa_$tuple_0_2_266_case_name_281 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 111, 115, 116), used: 4 };
+    $sroa_$sroa_$tuple_0_3_267_case_name_284 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 117, 116), used: 3 };
+    $sroa_$sroa_$tuple_0_4_268_case_name_287 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Delete"), used: 6 };
+    $sroa_$sroa_$tuple_0_5_269_case_name_290 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Connect"), used: 7 };
+    $sroa_$sroa_$tuple_0_6_270_case_name_293 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Options"), used: 7 };
+    $sroa_$sroa_$tuple_0_7_271_case_name_296 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Trace"), used: 5 };
+    $sroa_$sroa_$tuple_0_8_272_case_name_299 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Patch"), used: 5 };
+    $sroa_$sroa_$tuple_0_9_273_case_name_302 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
     if self.value.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_304_case_name_315);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_264_case_name_275);
     }
     if self.value.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_305_case_name_318);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_265_case_name_278);
     }
     if self.value.discriminant == 2 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_306_case_name_321);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_266_case_name_281);
     }
     if self.value.discriminant == 3 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_3_307_case_name_324);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_3_267_case_name_284);
     }
     if self.value.discriminant == 4 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_4_308_case_name_327);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_4_268_case_name_287);
     }
     if self.value.discriminant == 5 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_5_309_case_name_330);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_5_269_case_name_290);
     }
     if self.value.discriminant == 6 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_6_310_case_name_333);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_6_270_case_name_293);
     }
     if self.value.discriminant == 7 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_7_311_case_name_336);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_7_271_case_name_296);
     }
     if self.value.discriminant == 8 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_8_312_case_name_339);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_8_272_case_name_299);
     }
     if self.value.discriminant == 9 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Method"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_9_313_case_name_342);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_9_273_case_name_302);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>"("wasi:http/types.wado/$case_ref$wasi:http/types.wado/Method$core:prelude/string.wado/String"(self, 9), f);
     }
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Result<(),wasi:http/types.wado/RequestOptionsError>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 107), used: 2 };
-    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 114, 114), used: 3 };
+    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 107), used: 2 };
+    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(69, 114, 114), used: 3 };
     if ref.is_null(self.value) {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
         "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),wasi:http/types.wado/RequestOptionsError>$()"(self, 0);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<()>$dae[payload]"(f);
     }
     if ref.is_null(self.value) == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Result"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wasi:http/types.wado/RequestOptionsError>$sroa[payload.value]"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),wasi:http/types.wado/RequestOptionsError>$wasi:http/types.wado/RequestOptionsError$sroa[v.value]$lend"(self.value, 1).value, f);
     }
 }
@@ -3992,19 +3992,19 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self) {
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<core:prelude/string.wado/String>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
+    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
+    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
     if ref.is_null(self.value) {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
     }
     if ref.is_null(self.value) == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/string.wado/String>$core:prelude/string.wado/String"(self, 1), f);
     }
 }
@@ -4508,7 +4508,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unch
     }
     if @unlikely(((1 <= local.tee prefix("core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$specialized0$sroa[bytes.repr]"(bytes.repr, -1 - prefix))) & (prefix <= 3)) == 0) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"(prefix, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1084"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"(prefix, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1093"), used: 29 });
         unreachable;
     }
     return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$57;
@@ -4529,26 +4529,26 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len$s
 }
 
 fn "core:prelude/traits.wado/wasi:http/types.wado/RequestOptionsError^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_94_case_name_98: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_95_case_name_101: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_96_case_name_104: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_94_case_name_98 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NotSupported"), used: 12 };
-    $sroa_$sroa_$tuple_0_1_95_case_name_101 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Immutable"), used: 9 };
-    $sroa_$sroa_$tuple_0_2_96_case_name_104 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
+    let $sroa_$sroa_$tuple_0_0_82_case_name_86: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_83_case_name_89: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_84_case_name_92: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_82_case_name_86 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NotSupported"), used: 12 };
+    $sroa_$sroa_$tuple_0_1_83_case_name_89 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Immutable"), used: 9 };
+    $sroa_$sroa_$tuple_0_2_84_case_name_92 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("RequestOptionsError"), used: 19 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_94_case_name_98);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_82_case_name_86);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("RequestOptionsError"), used: 19 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_95_case_name_101);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_83_case_name_89);
     }
     if self.discriminant == 2 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("RequestOptionsError"), used: 19 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_96_case_name_104);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_84_case_name_92);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/option.wado/Option<core:prelude/string.wado/String>>"(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>>" { value: "wasi:http/types.wado/$case_ref$wasi:http/types.wado/RequestOptionsError$core:prelude/option.wado/Option<core:prelude/string.wado/String>$sroa[v.value]$lend"(self, 2).value }, f);
     }
 }

@@ -102,140 +102,140 @@ internal fn parse_java_stmts(tokens: &List<JToken>) -> Result<List<JStmt>, Strin
     let mut pos = 0;
     let mut out: List<JStmt> = [];
     while pos < tokens.len() {
-        out.push(parse_stmt(tokens, &mut pos)?);
+        out.push(parse_stmt(&tokens, &mut pos)?);
     }
     return Result::Ok(out);
 }
 
 fn parse_stmt(tokens: &List<JToken>, pos: &mut i32) -> Result<JStmt, String> {
-    if ident_at(tokens, *pos) matches { Some("if") } {
-        *pos += 1;
-        expect_punct(tokens, pos, "(", "java2wado: expected '(' after 'if'")?;
-        let cond = parse_or(tokens, pos)?;
-        expect_punct(tokens, pos, ")", "java2wado: expected ')' after an if condition")?;
-        let then = parse_branch(tokens, pos)?;
+    if ident_at(&tokens, pos) matches { Some("if") } {
+        pos += 1;
+        expect_punct(&tokens, &mut pos, "(", "java2wado: expected '(' after 'if'")?;
+        let cond = parse_or(&tokens, &mut pos)?;
+        expect_punct(&tokens, &mut pos, ")", "java2wado: expected ')' after an if condition")?;
+        let then = parse_branch(&tokens, &mut pos)?;
         let mut els: List<JStmt> = [];
-        if ident_at(tokens, *pos) matches { Some("else") } {
-            *pos += 1;
-            els = parse_branch(tokens, pos)?;
+        if ident_at(&tokens, pos) matches { Some("else") } {
+            pos += 1;
+            els = parse_branch(&tokens, &mut pos)?;
         }
         return Result::Ok(JStmt::If(JIf { cond, then, els }));
     }
-    if ident_at(tokens, *pos) matches { Some("assert") } {
-        *pos += 1;
-        let cond = parse_or(tokens, pos)?;
+    if ident_at(&tokens, pos) matches { Some("assert") } {
+        pos += 1;
+        let cond = parse_or(&tokens, &mut pos)?;
         // `assert c : msg;` — Wado's message is a string, so a literal one
         // carries over. Java stringifies any expression there; dropping one
         // would weaken the assertion silently, so it is refused instead.
         let mut msg: Option<String> = null;
-        if punct_is(tokens, *pos, ":") {
-            *pos += 1;
-            if let Some(s) = string_at(tokens, *pos) && punct_is(tokens, *pos + 1, ";") {
+        if punct_is(&tokens, pos, ":") {
+            pos += 1;
+            if let Some(s) = string_at(&tokens, pos) && punct_is(&tokens, pos + 1, ";") {
                 msg = Option::Some(s);
-                *pos += 1;
+                pos += 1;
             } else {
                 return Result::Err("java2wado: an assert message must be a string literal");
             }
         }
-        expect_semi(tokens, pos)?;
+        expect_semi(&tokens, &mut pos)?;
         return Result::Ok(JStmt::Assert(JAssert { cond, message: msg }));
     }
-    if ident_at(tokens, *pos) matches { Some("return") } {
-        *pos += 1;
+    if ident_at(&tokens, pos) matches { Some("return") } {
+        pos += 1;
         let mut val: Option<JExpr> = null;
-        if !punct_is(tokens, *pos, ";") {
-            val = Option::Some(parse_or(tokens, pos)?);
+        if !punct_is(&tokens, pos, ";") {
+            val = Option::Some(parse_or(&tokens, &mut pos)?);
         }
-        expect_semi(tokens, pos)?;
+        expect_semi(&tokens, &mut pos)?;
         return Result::Ok(JStmt::Return(val));
     }
-    if is_local_decl(tokens, *pos) {
-        let ty = ident_at(tokens, *pos).unwrap();
-        let name = ident_at(tokens, *pos + 1).unwrap();
-        *pos += 2;
+    if is_local_decl(&tokens, pos) {
+        let ty = ident_at(&tokens, pos).unwrap();
+        let name = ident_at(&tokens, pos + 1).unwrap();
+        pos += 2;
         let mut init: Option<JExpr> = null;
-        if punct_is(tokens, *pos, "=") {
-            *pos += 1;
-            init = Option::Some(parse_or(tokens, pos)?);
+        if punct_is(&tokens, pos, "=") {
+            pos += 1;
+            init = Option::Some(parse_or(&tokens, &mut pos)?);
         }
-        expect_semi(tokens, pos)?;
+        expect_semi(&tokens, &mut pos)?;
         return Result::Ok(JStmt::Local(JLocal { ty, name, init }));
     }
-    if let Some(op) = step_assign_op(tokens, *pos) {
-        *pos += 1;
-        let target = parse_primary(tokens, pos)?;
-        expect_semi(tokens, pos)?;
+    if let Some(op) = step_assign_op(&tokens, pos) {
+        pos += 1;
+        let target = parse_primary(&tokens, &mut pos)?;
+        expect_semi(&tokens, &mut pos)?;
         return step_assign(target, op);
     }
-    let e = parse_or(tokens, pos)?;
-    if let Some(op) = step_assign_op(tokens, *pos) {
-        *pos += 1;
-        expect_semi(tokens, pos)?;
+    let e = parse_or(&tokens, &mut pos)?;
+    if let Some(op) = step_assign_op(&tokens, pos) {
+        pos += 1;
+        expect_semi(&tokens, &mut pos)?;
         return step_assign(e, op);
     }
-    if is_assign_op(tokens, *pos) {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let value = parse_or(tokens, pos)?;
-        expect_semi(tokens, pos)?;
+    if is_assign_op(&tokens, pos) {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let value = parse_or(&tokens, &mut pos)?;
+        expect_semi(&tokens, &mut pos)?;
         return Result::Ok(JStmt::Assign(JAssign { target: e, op, value }));
     }
-    expect_semi(tokens, pos)?;
+    expect_semi(&tokens, &mut pos)?;
     return Result::Ok(JStmt::Expr(e));
 }
 
 /// An `if` branch: a braced statement list, or one statement.
 fn parse_branch(tokens: &List<JToken>, pos: &mut i32) -> Result<List<JStmt>, String> {
     let mut out: List<JStmt> = [];
-    if !punct_is(tokens, *pos, "{") {
-        out.push(parse_stmt(tokens, pos)?);
+    if !punct_is(&tokens, pos, "{") {
+        out.push(parse_stmt(&tokens, &mut pos)?);
         return Result::Ok(out);
     }
-    *pos += 1;
-    while !punct_is(tokens, *pos, "}") {
-        if *pos >= tokens.len() {
+    pos += 1;
+    while !punct_is(&tokens, pos, "}") {
+        if pos >= tokens.len() {
             return Result::Err("java2wado: unterminated '{' block");
         }
-        out.push(parse_stmt(tokens, pos)?);
+        out.push(parse_stmt(&tokens, &mut pos)?);
     }
-    *pos += 1;
+    pos += 1;
     return Result::Ok(out);
 }
 
 /// A type: a dotted name with an optional `<...>` argument list, which may be
 /// empty (Java's diamond). Spelled back without spaces, `java.util.ArrayDeque<Integer>`.
 internal fn parse_java_type(tokens: &List<JToken>, pos: &mut i32) -> Result<String, String> {
-    let Some(first) = ident_at(tokens, *pos) else {
+    let Some(first) = ident_at(&tokens, pos) else {
         return Result::Err("java2wado: expected a type");
     };
-    *pos += 1;
+    pos += 1;
     let mut out = first;
-    while punct_is(tokens, *pos, ".") && ident_at(tokens, *pos + 1) matches { Some(_) } {
-        out.push_str(`.${ident_at(tokens, *pos + 1).unwrap()}`);
-        *pos += 2;
+    while punct_is(&tokens, pos, ".") && ident_at(&tokens, pos + 1) matches { Some(_) } {
+        out.push_str(`.${ident_at(&tokens, pos + 1).unwrap()}`);
+        pos += 2;
     }
-    if !punct_is(tokens, *pos, "<") {
+    if !punct_is(&tokens, pos, "<") {
         return Result::Ok(out);
     }
-    *pos += 1;
+    pos += 1;
     out.push('<');
-    if !punct_is(tokens, *pos, ">") {
-        out.push_str(&parse_java_type(tokens, pos)?);
-        while punct_is(tokens, *pos, ",") {
-            *pos += 1;
+    if !punct_is(&tokens, pos, ">") {
+        out.push_str(parse_java_type(&tokens, &mut pos)?);
+        while punct_is(&tokens, pos, ",") {
+            pos += 1;
             out.push(',');
-            out.push_str(&parse_java_type(tokens, pos)?);
+            out.push_str(parse_java_type(&tokens, &mut pos)?);
         }
     }
-    expect_punct(tokens, pos, ">", "java2wado: expected '>' closing a type's arguments")?;
+    expect_punct(&tokens, &mut pos, ">", "java2wado: expected '>' closing a type's arguments")?;
     out.push('>');
     return Result::Ok(out);
 }
 
 /// A known type keyword followed by an identifier (a local declaration).
 fn is_local_decl(tokens: &List<JToken>, pos: i32) -> bool {
-    return match ident_at(tokens, pos) {
-        Some(name) => is_type_keyword(&name) && ident_at(tokens, pos + 1) matches { Some(_) },
+    return match ident_at(&tokens, pos) {
+        Some(name) => is_type_keyword(name) && ident_at(&tokens, pos + 1) matches { Some(_) },
         null => false,
     };
 }
@@ -245,11 +245,11 @@ fn is_type_keyword<S: AsStrSlice>(name: S) -> bool {
 }
 
 fn is_assign_op(tokens: &List<JToken>, pos: i32) -> bool {
-    return punct_is(tokens, pos, "=")
-        || punct_is(tokens, pos, "+=")
-        || punct_is(tokens, pos, "-=")
-        || punct_is(tokens, pos, "*=")
-        || punct_is(tokens, pos, "/=");
+    return punct_is(&tokens, pos, "=")
+        || punct_is(&tokens, pos, "+=")
+        || punct_is(&tokens, pos, "-=")
+        || punct_is(&tokens, pos, "*=")
+        || punct_is(&tokens, pos, "/=");
 }
 
 // Java's `++` / `--` yield a value as well as writing, and Wado has no
@@ -259,10 +259,10 @@ global STEP_ONLY_AS_STATEMENT: String = "java2wado: `++` and `--` are supported 
 
 /// The compound assignment a `++` / `--` at `pos` stands for.
 fn step_assign_op(tokens: &List<JToken>, pos: i32) -> Option<String> {
-    if punct_is(tokens, pos, "++") {
+    if punct_is(&tokens, pos, "++") {
         return Option::Some("+=");
     }
-    if punct_is(tokens, pos, "--") {
+    if punct_is(&tokens, pos, "--") {
         return Option::Some("-=");
     }
     return null;
@@ -292,10 +292,10 @@ fn step_assign(target: JExpr, op: String) -> Result<JStmt, String> {
 }
 
 fn expect_semi(tokens: &List<JToken>, pos: &mut i32) -> Result<(), String> {
-    if step_assign_op(tokens, *pos) matches { Some(_) } {
+    if step_assign_op(&tokens, pos) matches { Some(_) } {
         return Result::Err(STEP_ONLY_AS_STATEMENT);
     }
-    return expect_punct(tokens, pos, ";", "java2wado: expected ';'");
+    return expect_punct(&tokens, &mut pos, ";", "java2wado: expected ';'");
 }
 
 /// Step over `punct`, or fail with `message` where another token stands.
@@ -305,10 +305,10 @@ internal fn expect_punct<S: AsStrSlice, S1: AsStrSlice>(
     punct: S,
     message: S1,
 ) -> Result<(), String> {
-    if !punct_is(tokens, *pos, punct) {
+    if !punct_is(&tokens, pos, punct) {
         return Result::Err(message.to_string());
     }
-    *pos += 1;
+    pos += 1;
     return Result::Ok(());
 }
 
@@ -319,7 +319,7 @@ internal fn parse_java_expr(tokens: &List<JToken>) -> Result<JExpr, String> {
         return Result::Err("java2wado: empty expression");
     }
     let mut pos = 0;
-    let e = parse_or(tokens, &mut pos)?;
+    let e = parse_or(&tokens, &mut pos)?;
     if pos != tokens.len() {
         return Result::Err(`java2wado: unexpected trailing token in expression`);
     }
@@ -327,101 +327,101 @@ internal fn parse_java_expr(tokens: &List<JToken>) -> Result<JExpr, String> {
 }
 
 fn parse_or(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_and(tokens, pos)?;
-    while punct_is(tokens, *pos, "||") {
-        *pos += 1;
-        let rhs = parse_and(tokens, pos)?;
+    let mut lhs = parse_and(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "||") {
+        pos += 1;
+        let rhs = parse_and(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op: "||", lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_and(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_eq(tokens, pos)?;
-    while punct_is(tokens, *pos, "&&") {
-        *pos += 1;
-        let rhs = parse_eq(tokens, pos)?;
+    let mut lhs = parse_eq(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "&&") {
+        pos += 1;
+        let rhs = parse_eq(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op: "&&", lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_eq(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_rel(tokens, pos)?;
-    while punct_is(tokens, *pos, "==") || punct_is(tokens, *pos, "!=") {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let rhs = parse_rel(tokens, pos)?;
+    let mut lhs = parse_rel(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "==") || punct_is(&tokens, pos, "!=") {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let rhs = parse_rel(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op, lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_rel(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_add(tokens, pos)?;
-    while punct_is(tokens, *pos, "<")
-        || punct_is(tokens, *pos, ">")
-        || punct_is(tokens, *pos, "<=")
-        || punct_is(tokens, *pos, ">=") {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let rhs = parse_add(tokens, pos)?;
+    let mut lhs = parse_add(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "<")
+        || punct_is(&tokens, pos, ">")
+        || punct_is(&tokens, pos, "<=")
+        || punct_is(&tokens, pos, ">=") {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let rhs = parse_add(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op, lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_add(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_mul(tokens, pos)?;
-    while punct_is(tokens, *pos, "+") || punct_is(tokens, *pos, "-") {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let rhs = parse_mul(tokens, pos)?;
+    let mut lhs = parse_mul(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "+") || punct_is(&tokens, pos, "-") {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let rhs = parse_mul(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op, lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_mul(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut lhs = parse_unary(tokens, pos)?;
-    while punct_is(tokens, *pos, "*") || punct_is(tokens, *pos, "/") || punct_is(tokens, *pos, "%") {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let rhs = parse_unary(tokens, pos)?;
+    let mut lhs = parse_unary(&tokens, &mut pos)?;
+    while punct_is(&tokens, pos, "*") || punct_is(&tokens, pos, "/") || punct_is(&tokens, pos, "%") {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let rhs = parse_unary(&tokens, &mut pos)?;
         lhs = JExpr::Binary(JBinary { op, lhs, rhs });
     }
     return Result::Ok(lhs);
 }
 
 fn parse_unary(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    if punct_is(tokens, *pos, "!") || punct_is(tokens, *pos, "-") {
-        let op = punct_at(tokens, *pos);
-        *pos += 1;
-        let operand = parse_unary(tokens, pos)?;
+    if punct_is(&tokens, pos, "!") || punct_is(&tokens, pos, "-") {
+        let op = punct_at(&tokens, pos);
+        pos += 1;
+        let operand = parse_unary(&tokens, &mut pos)?;
         return Result::Ok(JExpr::Unary(JUnary { op, operand }));
     }
-    return parse_primary(tokens, pos);
+    return parse_primary(&tokens, &mut pos);
 }
 
 /// A primary: an atom followed by any run of `.member` / `(args)` postfixes,
 /// so `_input.LA(1)`, `this.foo()`, `System.out.println(x)` all parse.
 fn parse_primary(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    let mut atom = parse_atom(tokens, pos)?;
+    let mut atom = parse_atom(&tokens, &mut pos)?;
     loop {
-        if punct_is(tokens, *pos, ".") {
-            match ident_at(tokens, *pos + 1) {
+        if punct_is(&tokens, pos, ".") {
+            match ident_at(&tokens, pos + 1) {
                 Some(name) => {
-                    *pos += 2;
+                    pos += 2;
                     atom = JExpr::Member(JMember { recv: atom, name });
                 },
                 null => {
                     return Result::Err("java2wado: expected identifier after '.'");
                 },
             }
-        } else if punct_is(tokens, *pos, "(") {
-            let args = parse_args(tokens, pos)?;
+        } else if punct_is(&tokens, pos, "(") {
+            let args = parse_args(&tokens, &mut pos)?;
             atom = JExpr::Call(JCall { callee: atom, args });
-        } else if step_assign_op(tokens, *pos) matches { Some(_) } && !punct_is(tokens, *pos + 1, ";") {
+        } else if step_assign_op(&tokens, pos) matches { Some(_) } && !punct_is(&tokens, pos + 1, ";") {
             return Result::Err(STEP_ONLY_AS_STATEMENT);
         } else {
             return Result::Ok(atom);
@@ -430,60 +430,60 @@ fn parse_primary(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> 
 }
 
 fn parse_atom(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
-    if *pos >= tokens.len() {
+    if pos >= tokens.len() {
         return Result::Err("java2wado: unexpected end of expression");
     }
-    return match &tokens[*pos] {
+    return match &tokens[pos] {
         Int(v) => {
-            *pos += 1;
-            Result::Ok(JExpr::Int(*v));
+            pos += 1;
+            Result::Ok(JExpr::Int(v));
         },
         Char(code) => {
-            *pos += 1;
-            Result::Ok(JExpr::Char(*code));
+            pos += 1;
+            Result::Ok(JExpr::Char(code));
         },
         Str(v) => {
-            *pos += 1;
-            Result::Ok(JExpr::Str(*v));
+            pos += 1;
+            Result::Ok(JExpr::Str(v));
         },
         Attr(v) => {
-            *pos += 1;
-            Result::Ok(JExpr::Attr(*v));
+            pos += 1;
+            Result::Ok(JExpr::Attr(v));
         },
         Ident(name) => {
-            *pos += 1;
-            if *name == "new" {
-                let ty = parse_java_type(tokens, pos)?;
-                if !punct_is(tokens, *pos, "(") {
+            pos += 1;
+            if name == "new" {
+                let ty = parse_java_type(&tokens, &mut pos)?;
+                if !punct_is(&tokens, pos, "(") {
                     return Result::Err("java2wado: expected '(' after the type of a 'new'");
                 }
-                let args = parse_args(tokens, pos)?;
+                let args = parse_args(&tokens, &mut pos)?;
                 Result::Ok(JExpr::New(JNew { ty, args }));
-            } else if *name == "true" {
+            } else if name == "true" {
                 Result::Ok(JExpr::Bool(true));
-            } else if *name == "false" {
+            } else if name == "false" {
                 Result::Ok(JExpr::Bool(false));
             } else {
-                Result::Ok(JExpr::Name(*name));
+                Result::Ok(JExpr::Name(name));
             }
         },
         Punct(p) => {
-            if *p == "(" {
-                if looks_like_cast(tokens, *pos) {
-                    let ty = ident_at(tokens, *pos + 1).unwrap();
-                    *pos += 3;
-                    let operand = parse_unary(tokens, pos)?;
+            if p == "(" {
+                if looks_like_cast(&tokens, pos) {
+                    let ty = ident_at(&tokens, pos + 1).unwrap();
+                    pos += 3;
+                    let operand = parse_unary(&tokens, &mut pos)?;
                     Result::Ok(JExpr::Cast(JCast { ty, operand }));
                 } else {
-                    *pos += 1;
-                    let inner = parse_or(tokens, pos)?;
-                    expect_punct(tokens, pos, ")", "java2wado: expected ')'")?;
+                    pos += 1;
+                    let inner = parse_or(&tokens, &mut pos)?;
+                    expect_punct(&tokens, &mut pos, ")", "java2wado: expected ')'")?;
                     Result::Ok(JExpr::Paren(JParen { inner }));
                 }
-            } else if step_assign_op(tokens, *pos) matches { Some(_) } {
+            } else if step_assign_op(&tokens, pos) matches { Some(_) } {
                 Result::Err(STEP_ONLY_AS_STATEMENT);
             } else {
-                Result::Err(`java2wado: unexpected '${*p}' in expression`);
+                Result::Err(`java2wado: unexpected '${p}' in expression`);
             }
         },
     };
@@ -492,10 +492,10 @@ fn parse_atom(tokens: &List<JToken>, pos: &mut i32) -> Result<JExpr, String> {
 /// `( Ident )` followed by an operand-starting token — a cast `(BinaryContext)$ctx`
 /// rather than a parenthesized group `(a) + b` (where an operator follows `)`).
 fn looks_like_cast(tokens: &List<JToken>, pos: i32) -> bool {
-    if ident_at(tokens, pos + 1) matches { null } {
+    if ident_at(&tokens, pos + 1) matches { null } {
         return false;
     }
-    if !punct_is(tokens, pos + 2, ")") {
+    if !punct_is(&tokens, pos + 2, ")") {
         return false;
     }
     let nx = pos + 3;
@@ -506,26 +506,26 @@ fn looks_like_cast(tokens: &List<JToken>, pos: i32) -> bool {
         Attr(_) => true,
         Int(_) | Char(_) | Str(_) => true,
         Ident(_) => true,
-        Punct(q) => *q == "(" || *q == "!",
+        Punct(q) => q == "(" || q == "!",
     };
 }
 
 /// Parse `( expr (, expr)* )` — `pos` at the `(`; returns the arguments.
 fn parse_args(tokens: &List<JToken>, pos: &mut i32) -> Result<List<JExpr>, String> {
-    *pos += 1;
+    pos += 1;
     let mut args: List<JExpr> = [];
-    if punct_is(tokens, *pos, ")") {
-        *pos += 1;
+    if punct_is(&tokens, pos, ")") {
+        pos += 1;
         return Result::Ok(args);
     }
     loop {
-        args.push(parse_or(tokens, pos)?);
-        if punct_is(tokens, *pos, ",") {
-            *pos += 1;
+        args.push(parse_or(&tokens, &mut pos)?);
+        if punct_is(&tokens, pos, ",") {
+            pos += 1;
             continue;
         }
-        if punct_is(tokens, *pos, ")") {
-            *pos += 1;
+        if punct_is(&tokens, pos, ")") {
+            pos += 1;
             return Result::Ok(args);
         }
         return Result::Err("java2wado: expected ',' or ')' in argument list");
@@ -546,7 +546,7 @@ fn punct_at(tokens: &List<JToken>, pos: i32) -> String
     contract 0 <= pos < tokens.len() && tokens[pos] matches { Punct(_) }
 {
     return match &tokens[pos] {
-        Punct(p) => *p,
+        Punct(p) => p,
         _ => unreachable(),
     };
 }
@@ -556,7 +556,7 @@ internal fn ident_at(tokens: &List<JToken>, pos: i32) -> Option<String> {
         return null;
     }
     return match &tokens[pos] {
-        Ident(name) => Option::Some(*name),
+        Ident(name) => Option::Some(name),
         _ => null,
     };
 }
@@ -566,7 +566,7 @@ fn string_at(tokens: &List<JToken>, pos: i32) -> Option<String> {
         return null;
     }
     return match &tokens[pos] {
-        Str(s) => Option::Some(*s),
+        Str(s) => Option::Some(s),
         _ => null,
     };
 }

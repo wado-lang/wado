@@ -85,7 +85,7 @@ impl Display for Judged {
 pub fn padding(graph: &Graph<CoreNode>, checked: &Checked) -> List<Judged> {
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
-    judge_scope(graph, checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
+    judge_scope(&graph, &checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
     // A refusal spreads to every length it is owed equal to a sum with,
     // through as many equalities as link them.
     let mut spread = true;
@@ -146,14 +146,14 @@ fn judge_scope(
     for let operation of &graph.nodes {
         let op = operation.origin.op.name();
         let mut refuse = |read: List<String>, why: Why| {
-            first_refusals(refusals, read, PadRefusal { node: operation.results[0], op, why });
+            first_refusals(&mut refusals, read, PadRefusal { node: operation.results[0], op, why });
         };
         let folded = operation.results.into_iter().all(&|t| checked.known.contains_key(t));
-        if !folded && let Some([read, why]) = refused_by(operation, checked) {
+        if !folded && let Some([read, why]) = refused_by(&operation, &checked) {
             refuse(read, why);
         }
         if !folded {
-            match carried(operation, checked, merged) {
+            match carried(&operation, &checked, &merged) {
                 Ok(Some(merges)) && merges.into_iter().any(&|m| m matches { Some(_) }) => {
                     merged[operation.results[0]] = Merged { merges, op };
                 },
@@ -163,12 +163,12 @@ fn judge_scope(
             }
         }
         // A folded output is spelled at the capacity too.
-        refuse(shrinking(&operation.results, checked), Why::Shrinks);
+        refuse(shrinking(&operation.results, &checked), Why::Shrinks);
         // Sibling regions may reuse a name, so each reads only what merged
         // around it.
-        for let region of regions(operation, checked) {
-            let mut around = *merged;
-            judge_scope(&region.graph, &region.checked, refusals, ties, &mut around);
+        for let region of regions(&operation, &checked) {
+            let mut around = merged;
+            judge_scope(&region.graph, &region.checked, &mut refusals, &mut ties, &mut around);
         }
     }
     // Read back cut to their lengths, the outputs keep their valid elements a
@@ -177,7 +177,7 @@ fn judge_scope(
         let Some(m) = merged.get(vi.name) else {
             continue;
         };
-        first_refusals(refusals, behind(&m.merges), PadRefusal { node: vi.name, op: m.op, why: Why::MergedBehind });
+        first_refusals(&mut refusals, behind(&m.merges), PadRefusal { node: vi.name, op: m.op, why: Why::MergedBehind });
     }
 }
 
@@ -193,8 +193,8 @@ fn first_refusals(refusals: &mut HashMap<String, PadRefusal>, read: List<String>
 /// The symbols an extent behind the first of each merged axis reads.
 fn behind(merges: &Merges) -> List<String> {
     let mut read: List<String> = [];
-    for let m of merges {
-        if let Some(extents) = m {
+    for let m of &merges {
+        if let Some(extents) = &m {
             for let e of extents.into_iter().skip(1) {
                 read.extend(&e.symbols());
             }
@@ -231,7 +231,7 @@ fn carried(
     let reads = || {
         let mut read: List<String> = [];
         for let [_, m] of &operands {
-            read.extend(&behind(m));
+            read.extend(&behind(&m));
         }
         return Result::<Option<Merges>, [List<String>, Why]>::Err([read, Why::ReadsMerged]);
     };
@@ -312,12 +312,12 @@ fn carried(
     for let k of 0..<out.rank() {
         let mut agreed: Option<Option<List<Poly>>> = null;
         for let t of &operation.operands {
-            let shape = shapes[*t];
+            let shape = shapes[t];
             let at = k - (out.rank() - shape.rank());
             if at < 0 || shape.axes[at].extent.is_one() {
                 continue;
             }
-            let own = match merged.get(*t) {
+            let own = match merged.get(t) {
                 Some(m) => m.merges[at],
                 null => null,
             };
@@ -346,12 +346,12 @@ fn rows_under(merges: &Merges, shape: &Shape, n: i32, end: i32) -> bool {
 /// bound a length is owed to stay within caps no extent.
 fn shrinking(outputs: &List<String>, checked: &Checked) -> List<String> {
     let mut read: List<String> = [];
-    for let output of *outputs {
+    for let output of outputs {
         let Some(shape) = checked.shapes.get(output) else {
             continue;
         };
         for let axis of shape.axes {
-            let extent = owed_presumed(&axis.extent.poly(), checked).unwrap_or(axis.extent.poly());
+            let extent = owed_presumed(&axis.extent.poly(), &checked).unwrap_or(axis.extent.poly());
             for let symbol of extent.symbols() {
                 if !extent.grows_with(&symbol) {
                     read.push(symbol);

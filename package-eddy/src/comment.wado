@@ -18,14 +18,14 @@ global CELL_LIMIT: i32 = 200;
 /// see, which is all a later run may take from the comment: anyone can write
 /// one, so the rest is read from Eddy's record.
 pub fn comment(f: &Finding, id: &String) -> String {
-    let text = body(f, id);
+    let text = body(&f, &id);
     assert text.len() <= BODY_LIMIT, "SUMMARY_LIMIT and DETAIL_LIMIT keep a comment within BODY_LIMIT";
     return text;
 }
 
 /// The id of finding `n`, from 1, of a review of `commit`.
 pub fn finding_id(commit: &String, n: i32) -> String {
-    return `${short_sha(commit)}-${n}`;
+    return `${short_sha(&commit)}-${n}`;
 }
 
 fn short_sha(commit: &String) -> String {
@@ -33,12 +33,12 @@ fn short_sha(commit: &String) -> String {
 }
 
 fn body(f: &Finding, id: &String) -> String {
-    return `**${shortened(&f.summary, SUMMARY_LIMIT)}**\n\n${shortened(&f.detail, DETAIL_LIMIT)}\n\n<!-- eddy ${*id} -->\n`;
+    return `**${shortened(&f.summary, SUMMARY_LIMIT)}**\n\n${shortened(&f.detail, DETAIL_LIMIT)}\n\n<!-- eddy ${id} -->\n`;
 }
 
 /// The comment for a `commit` whose change Eddy reads none of.
 pub fn unreviewed_comment(commit: &String) -> String {
-    return `## Eddy\n\nNothing to review in \`${short_sha(commit)}\`: the change touches only generated, vendored and Markdown files, which Eddy does not read.\n`;
+    return `## Eddy\n\nNothing to review in \`${short_sha(&commit)}\`: the change touches only generated, vendored and Markdown files, which Eddy does not read.\n`;
 }
 
 /// The one pull request comment for a review of `commit`: a table of the
@@ -53,20 +53,20 @@ pub fn review_comment(
     error: &Option<String>,
     incomplete: &List<String>,
 ) -> String {
-    let short = short_sha(commit);
-    if let Some(e) = error {
-        return `## Eddy\n\nThe review of \`${short}\` failed: ${shortened(e, SUMMARY_LIMIT)}\n\n${*cost}\n`;
+    let short = short_sha(&commit);
+    if let Some(e) = &error {
+        return `## Eddy\n\nThe review of \`${short}\` failed: ${shortened(&e, SUMMARY_LIMIT)}\n\n${cost}\n`;
     }
     let mut unfinished = "";
-    for let s of incomplete {
-        unfinished.push_str(`${shortened(s, SUMMARY_LIMIT)}\n\n`);
+    for let s of &incomplete {
+        unfinished.push_str(`${shortened(&s, SUMMARY_LIMIT)}\n\n`);
     }
     if findings.is_empty() {
-        let text = `## Eddy\n\nReviewed \`${short}\`. No findings; ${*cost}\n\n${unfinished}`;
+        let text = `## Eddy\n\nReviewed \`${short}\`. No findings; ${cost}\n\n${unfinished}`;
         return `${text.trim_end()}\n`;
     }
     let noun = if findings.len() == 1 { "finding" } else { "findings" };
-    let mut out = `## Eddy\n\nReviewed \`${short}\`. ${findings.len()} ${noun}; ${*cost}\n\n${unfinished}`;
+    let mut out = `## Eddy\n\nReviewed \`${short}\`. ${findings.len()} ${noun}; ${cost}\n\n${unfinished}`;
     out.push_str("| # | Where | Finding |\n| - | - | - |\n");
     for let [i, f] of findings.into_iter().enumerate() {
         let place = if f.line > 0 { `${f.file}:${f.line}` } else { f.file };
@@ -80,7 +80,7 @@ pub fn review_comment(
         let n = i + 1;
         let open = `<details><summary>Finding ${n}</summary>\n\n`;
         let close = "\n</details>\n\n";
-        let text = body(&f, &finding_id(commit, n));
+        let text = body(&f, &finding_id(&commit, n));
         if out.len() + open.len() + text.len() + close.len() <= budget {
             out.push_str(`${open}${text}${close}`);
         } else {
@@ -106,7 +106,7 @@ fn omitted_note(numbers: &List<i32>) -> String {
 fn cell(text: &String) -> String {
     let mut out = "";
     let mut in_code = false;
-    for let c of shortened(text, CELL_LIMIT).chars() {
+    for let c of shortened(&text, CELL_LIMIT).chars() {
         match c {
             '\n' => out.push(' '),
             '|' => out.push_str("\\|"),
@@ -124,12 +124,12 @@ fn cell(text: &String) -> String {
 
 /// `text`, or its first `limit` bytes and a mark that more followed.
 fn shortened(text: &String, limit: i32) -> String {
-    return if text.len() <= limit { *text } else { `${text.substr_bytes(0, text.floor_char_boundary(limit))}…` };
+    return if text.len() <= limit { text } else { `${text.substr_bytes(0, text.floor_char_boundary(limit))}…` };
 }
 
 fn code_span(text: &String) -> String {
-    let ticks = "`".repeat(longest_backticks(text) + 1);
-    return `${ticks} ${*text} ${ticks}`;
+    let ticks = "`".repeat(longest_backticks(&text) + 1);
+    return `${ticks} ${text} ${ticks}`;
 }
 
 fn longest_backticks(text: &String) -> i32 {

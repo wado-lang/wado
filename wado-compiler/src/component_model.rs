@@ -3885,7 +3885,9 @@ impl CmInterfaceRegistry {
                     out.push(CmValType::I32);
                     out.push(CmValType::I32);
                 }
-                Some(CompilerItem::Stream | CompilerItem::Future) => out.push(CmValType::I32),
+                Some(CompilerItem::Stream | CompilerItem::Future | CompilerItem::Borrow) => {
+                    out.push(CmValType::I32);
+                }
                 Some(CompilerItem::Option) => {
                     out.push(CmValType::I32);
                     self.cm_flatten_into(&g.args[0], out);
@@ -4809,18 +4811,15 @@ impl CmTypeGen {
                 }
             }
             Type::Reference(inner) | Type::MutReference(inner) => {
-                if let Type::Named(n) = inner.as_ref()
-                    && let Some(source) = cm_interface_registry.source_interface(n)
-                    && let Some(cm_name) =
-                        cm_interface_registry.get_resource_cm_name_by_source(&source, &n.name)
-                {
-                    let export_idx = resource_exports.declared(&source, cm_name);
-                    let idx = self.define_borrow(sink, export_idx, &source, cm_name);
-                    return ComponentValType::Type(idx);
-                }
-                panic!("unsupported reference type for CM instance: {ty:?}")
+                self.borrow_to_cm(sink, inner, cm_interface_registry, resource_exports)
             }
             Type::Generic(generic) => match decls.item_at(generic.id) {
+                Some(CompilerItem::Borrow) => self.borrow_to_cm(
+                    sink,
+                    &generic.args[0],
+                    cm_interface_registry,
+                    resource_exports,
+                ),
                 Some(CompilerItem::List) => {
                     let elem_cm = self.ast_type_to_cm(
                         sink,
@@ -4951,6 +4950,27 @@ impl CmTypeGen {
             }
             _ => panic!("unsupported type for CM instance: {ty:?}"),
         }
+    }
+
+    /// `borrow<resource>`.
+    fn borrow_to_cm(
+        &mut self,
+        sink: &mut dyn CmTypeSink,
+        resource: &Type,
+        cm_interface_registry: &CmInterfaceRegistry,
+        resource_exports: &ResourceExports,
+    ) -> ComponentValType {
+        let Type::Named(named) = resource else {
+            panic!("a borrow lends a resource, not {resource:?}");
+        };
+        let source = cm_interface_registry
+            .source_interface(named)
+            .expect("a resource belongs to an interface");
+        let cm_name = cm_interface_registry
+            .get_resource_cm_name_by_source(&source, &named.name)
+            .expect("a borrow lends a resource its interface declares");
+        let export_idx = resource_exports.declared(&source, cm_name);
+        ComponentValType::Type(self.define_borrow(sink, export_idx, &source, cm_name))
     }
 }
 
@@ -5244,7 +5264,7 @@ pub fn cm_layout_with_registry(ty: &Type, registry: &CmInterfaceRegistry) -> (u3
             Some(CompilerItem::Result) => {
                 layout_result_with_registry(&g.args[0], &g.args[1], registry).size_align()
             }
-            // A stream or a future is a handle.
+            // A stream, a future or a `Borrow` is a handle.
             _ => HANDLE,
         },
         Type::Tuple(elems) if elems.is_empty() => (0, 1),

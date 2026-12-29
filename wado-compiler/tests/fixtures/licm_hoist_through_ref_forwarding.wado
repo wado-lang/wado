@@ -14,7 +14,7 @@ fn count_quotes<S: AsStrSlice>(buf: &mut String, s: S) -> i32 {
             i += 1;
             continue;
         }
-        buf.push_str(&"[Q]");
+        buf.push_str("[Q]");
         return i;
     }
     return -1;
@@ -23,10 +23,10 @@ fn count_quotes<S: AsStrSlice>(buf: &mut String, s: S) -> i32 {
 export fn run() with Stdout {
     let mut out: String = "";
     let src: String = builtin::black_box("ab\"c");
-    let at = count_quotes(&mut out, &src);
+    let at = count_quotes(&mut out, src);
     println(`${at} ${out}`);
     let none: String = builtin::black_box("abc");
-    println(`${count_quotes(&mut out, &none)}`);
+    println(`${count_quotes(&mut out, none)}`);
 }
 
 __DATA__

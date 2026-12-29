@@ -123,7 +123,7 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
     constants.add("GREEN", 1.0);
     let pipeline = device
         .create_render_pipeline_async({
-            vertex: { buffers: null, module: &module, entry_point: Option::Some("vertex"), constants: null },
+            vertex: { buffers: null, module: Borrow::of(&module), entry_point: Option::Some("vertex"), constants: null },
             primitive: null,
             depth_stencil: null,
             multisample: null,
@@ -135,11 +135,11 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
                         write_mask: Option::Some(GpuColorWrite::Green | GpuColorWrite::Alpha),
                     }),
                 ],
-                module: &module,
+                module: Borrow::of(&module),
                 entry_point: Option::Some("fragment"),
                 constants: Option::Some(move constants),
             }),
-            layout: GpuLayoutMode::Specific(&layout),
+            layout: GpuLayoutMode::Specific(Borrow::of(&layout)),
             label: null,
         })
         .wait()
@@ -147,7 +147,7 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
 
     let missing = device
         .create_compute_pipeline_async({
-            compute: { module: &module, entry_point: Option::Some("absent"), constants: null },
+            compute: { module: Borrow::of(&module), entry_point: Option::Some("absent"), constants: null },
             layout: GpuLayoutMode::Auto,
             label: null,
         })
@@ -178,11 +178,11 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
         label: null,
     });
     let group = device.create_bind_group({
-        layout: &group_layout,
+        layout: Borrow::of(&group_layout),
         entries: [
             {
                 binding: 0,
-                resource: GpuBindingResource::GpuBufferBinding({ buffer: &uniforms, offset: null, size: Option::Some(
+                resource: GpuBindingResource::GpuBufferBinding({ buffer: Borrow::of(&uniforms), offset: null, size: Option::Some(
                     256,
                 ) }),
             },
@@ -206,7 +206,7 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
     let pass = encoder.begin_render_pass({
         color_attachments: [
             Option::Some({
-                view: &view,
+                view: Borrow::of(&view),
                 depth_slice: null,
                 resolve_target: null,
                 clear_value: Option::Some({ r: 0.0, g: 0.0, b: 0.0, a: 0.0 }),
@@ -221,19 +221,19 @@ export fn run() with (Stdout, Gpu, GpuAdapter, GpuBindGroupLayout, GpuBuffer, Gp
         label: null,
     });
     // From the second offset on: the length left out is what remains.
-    pass.set_bind_group(0, Option::Some(&group), Option::Some([1, 256]), Option::Some(1), null).unwrap();
-    assert pass.set_bind_group(0, Option::Some(&group), Option::Some([256]), Option::Some(1), Option::Some(1)) matches { Err(e) && e.kind matches { _::RangeError } };
+    pass.set_bind_group(0, Option::Some(Borrow::of(&group)), Option::Some([1, 256]), Option::Some(1), null).unwrap();
+    assert pass.set_bind_group(0, Option::Some(Borrow::of(&group)), Option::Some([256]), Option::Some(1), Option::Some(1)) matches { Err(e) && e.kind matches { _::RangeError } };
     pass.set_pipeline(&pipeline);
     pass.draw(3, null, null, null);
     pass.end();
     encoder.copy_texture_to_buffer(
-        { texture: &texture, mip_level: null, origin: null, aspect: null },
-        { buffer: &unmapped, offset: null, bytes_per_row: null, rows_per_image: null },
+        { texture: Borrow::of(&texture), mip_level: null, origin: null, aspect: null },
+        { buffer: Borrow::of(&unmapped), offset: null, bytes_per_row: null, rows_per_image: null },
         { width: 1, height: null, depth_or_array_layers: null },
     );
     let commands = encoder.finish(null);
     let queue = device.queue();
-    queue.submit([&commands]);
+    queue.submit([Borrow::of(&commands)]);
     unmapped.map_async(GpuMapMode::Read, null, null).wait().unwrap();
     let pixel = unmapped.get_mapped_range_get_with_copy(null, Option::Some(4)).unwrap();
     assert pixel == [0, 255, 0, 255];

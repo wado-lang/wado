@@ -7,7 +7,7 @@
 // `!x matches { P }` = "does not match" idiom is preserved.
 
 fn is_kw(m: &String) -> bool {
-    return *m matches { "text" | "int" };
+    return m matches { "text" | "int" };
 }
 
 fn neg_is_five(n: i32) -> bool {
@@ -72,13 +72,13 @@ test "not-match idiom preserved" {
 
 test "not combined with deref" {
     let m: &i32 = &5;
-    assert !*m matches { 6 };
-    assert *m matches { 5 };
+    assert !m matches { 6 };
+    assert m matches { 5 };
 }
 
 test "explicit parens still work" {
     let m: &i32 = &7;
-    assert (*m) matches { 7 };
+    assert m matches { 7 };
 }
 
 test "matches in boolean chain" {

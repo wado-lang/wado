@@ -17,10 +17,10 @@ fn through_local() -> i32 {
 }
 
 fn through_reference(o: &mut Option<P>) -> i32 {
-    let Some(x) = *o else {
+    let Some(x) = o else {
         return 0;
     };
-    if let Some(p) = o {
+    if let Some(p) = &mut o {
         p.v = 9;
     }
     return x.v;

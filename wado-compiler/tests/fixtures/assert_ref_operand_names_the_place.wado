@@ -14,13 +14,13 @@ struct H {
 test "a reference to an element" {
     let xs: List<P> = [P { a: 1 }];
     let r = &xs[0];
-    assert ref_eq(r, &xs[0]);
+    assert ref_eq(&r, &xs[0]);
 }
 
 test "a reference to a field" {
     let h = H { p: P { a: 1 } };
     let r = &h.p;
-    assert ref_eq(r, &h.p);
+    assert ref_eq(&r, &h.p);
 }
 
 // The two elements differ, and the difference is read: equal content may be
@@ -33,5 +33,5 @@ test "a failing `ref_eq` still renders" {
         return;
     }
     let r = &xs[0];
-    assert ref_eq(r, &xs[1]);
+    assert ref_eq(&r, &xs[1]);
 }

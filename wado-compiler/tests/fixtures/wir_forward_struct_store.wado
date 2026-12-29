@@ -36,14 +36,14 @@ fn observed(c: &mut Counter, d: &Counter) -> i32 {
 
 #[inline(never)]
 fn peek(c: &Counter) -> i32 {
-    return builtin::black_box(c).used;
+    return builtin::black_box(&c).used;
 }
 
 // `peek` writes nothing but reads `used`.
 #[inline(never)]
 fn across_call(c: &mut Counter) -> i32 {
     c.used = 7;
-    let seen = peek(c);
+    let seen = peek(&c);
     c.used = 8;
     return seen * 10 + c.used;
 }

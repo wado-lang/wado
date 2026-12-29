@@ -25,50 +25,50 @@ internal fn decode_bmp(bytes: &ByteSlice) -> Option<Raster> {
     if bytes.len() < FILE_HEADER + CORE_HEADER {
         return null;
     }
-    let header_size = unsigned(bytes, FILE_HEADER, 4);
+    let header_size = unsigned(&bytes, FILE_HEADER, 4);
     let is_core = header_size == CORE_HEADER as i64;
     if !is_core && header_size < INFO_HEADER as i64 || header_size > (bytes.len() - FILE_HEADER) as i64 {
         return null;
     }
     let colors_at = FILE_HEADER + header_size as i32;
-    let pixels_at = unsigned(bytes, 10, 4);
+    let pixels_at = unsigned(&bytes, 10, 4);
     if pixels_at > bytes.len() as i64 {
         return null;
     }
     let pixels = bytes.slice(pixels_at as i32, bytes.len());
     if is_core {
-        let depth = unsigned(bytes, 24, 2) as i32;
+        let depth = unsigned(&bytes, 24, 2) as i32;
         let form = PixelForm {
-            area: Area::of(unsigned(bytes, 18, 2), unsigned(bytes, 20, 2))?,
+            area: Area::of(unsigned(&bytes, 18, 2), unsigned(&bytes, 20, 2))?,
             depth,
             is_top_down: false,
         };
         return if depth <= 8 {
-            indexed(&pixels, &form, &Colors { bytes: *bytes, at: colors_at, size: 3, count: 1 << depth as i64 });
+            indexed(&pixels, &form, &Colors { bytes: bytes, at: colors_at, size: 3, count: 1 << depth as i64 });
         } else {
             direct(&pixels, &form, &masks_of(depth)?);
         };
     }
-    let depth = unsigned(bytes, 28, 2) as i32;
+    let depth = unsigned(&bytes, 28, 2) as i32;
     // "If the height of the bitmap is positive, the bitmap is a bottom-up DIB
     // and its origin is the lower-left corner. If the height is negative, the
     // bitmap is a top-down DIB".
-    let height = signed(bytes, 22);
+    let height = signed(&bytes, 22);
     let form = PixelForm {
-        area: Area::of(unsigned(bytes, 18, 4), i64::abs(height))?,
+        area: Area::of(unsigned(&bytes, 18, 4), i64::abs(height))?,
         depth,
         is_top_down: height < 0,
     };
-    let compression = unsigned(bytes, 30, 4);
+    let compression = unsigned(&bytes, 30, 4);
     if depth > 8 {
         let masks = if compression == BITFIELDS && (depth == 16 || depth == 32) {
             if bytes.len() < MASKS + 12 {
                 return null;
             }
             [
-                unsigned(bytes, MASKS, 4),
-                unsigned(bytes, MASKS + 4, 4),
-                unsigned(bytes, MASKS + 8, 4),
+                unsigned(&bytes, MASKS, 4),
+                unsigned(&bytes, MASKS + 4, 4),
+                unsigned(&bytes, MASKS + 8, 4),
             ];
         } else if compression == RGB {
             masks_of(depth)?;
@@ -77,9 +77,9 @@ internal fn decode_bmp(bytes: &ByteSlice) -> Option<Raster> {
         };
         return direct(&pixels, &form, &masks);
     }
-    let used = unsigned(bytes, 46, 4);
+    let used = unsigned(&bytes, 46, 4);
     let colors = Colors {
-        bytes: *bytes,
+        bytes: bytes,
         at: colors_at,
         size: 4,
         count: if used == 0 { 1 << depth as i64 } else { used },
@@ -135,7 +135,7 @@ impl PixelForm {
 
 /// An image whose pixels are numbers, each color the bits its mask has.
 fn direct(pixels: &ByteSlice, form: &PixelForm, masks: &[i64, i64, i64]) -> Option<Raster> {
-    let rows = form.rows(pixels)?;
+    let rows = form.rows(&pixels)?;
     let mut raster = Raster::black(form.area, 3);
     let [red, green, blue] = [
         Mask::of(masks.0),
@@ -145,7 +145,7 @@ fn direct(pixels: &ByteSlice, form: &PixelForm, masks: &[i64, i64, i64]) -> Opti
     let pixel_bytes = form.depth / 8;
     for let [y, row] of rows.into_iter().enumerate() {
         for let x of 0..<form.area.width() {
-            let pixel = unsigned(pixels, row + x * pixel_bytes, pixel_bytes);
+            let pixel = unsigned(&pixels, row + x * pixel_bytes, pixel_bytes);
             raster.put(x, y, 0, red.sample(pixel));
             raster.put(x, y, 1, green.sample(pixel));
             raster.put(x, y, 2, blue.sample(pixel));
@@ -186,14 +186,14 @@ fn indexed(pixels: &ByteSlice, form: &PixelForm, colors: &Colors) -> Option<Rast
     if !form.depth matches { 1 | 4 | 8 } {
         return null;
     }
-    let rows = form.rows(pixels)?;
+    let rows = form.rows(&pixels)?;
     let mut places = Raster::black(form.area, 1);
     for let [y, row] of rows.into_iter().enumerate() {
         for let x of 0..<form.area.width() {
-            places.put(x, y, 0, packed_number(pixels, row, x, form.depth) as u8);
+            places.put(x, y, 0, packed_number(&pixels, row, x, form.depth) as u8);
         }
     }
-    return colored(&places, colors);
+    return colored(&places, &colors);
 }
 
 /// `places`, whose one sample a pixel is its place in `colors`, with the colors
@@ -268,9 +268,9 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<Raster> {
         }
         for let i of 0..<drawn {
             let place = if is_encoded {
-                packed_number(pixels, at - 1, i % (8 / depth), depth);
+                packed_number(&pixels, at - 1, i % (8 / depth), depth);
             } else {
-                packed_number(pixels, at, i, depth);
+                packed_number(&pixels, at, i, depth);
             };
             places.put(x + i, height - 1 - up, 0, place as u8);
         }
@@ -280,10 +280,10 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<Raster> {
 }
 
 fn unsigned(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
-    return ByteOrder::LeastFirst.number(bytes, at, count);
+    return ByteOrder::LeastFirst.number(&bytes, at, count);
 }
 
 /// A `LONG`.
 fn signed(bytes: &ByteSlice, at: i32) -> i64 {
-    return unsigned(bytes, at, 4) as i32 as i64;
+    return unsigned(&bytes, at, 4) as i32 as i64;
 }

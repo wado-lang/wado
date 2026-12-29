@@ -39,7 +39,7 @@ impl GateCond {
     /// The text, handing `note` the fn it calls.
     pub fn text_noting(&self, note: &mut fn(&String)) -> String {
         if let Some(name) = &self.calls {
-            note(name);
+            note(&name);
         }
         return self.text;
     }
@@ -90,7 +90,7 @@ internal fn gate_condition_for(
 ) -> Option<GateCond>
     contract a.before_index == 0
 {
-    return predicate_condition_for(a, settings, facts, site, handle);
+    return predicate_condition_for(&a, &settings, &facts, &site, &handle);
 }
 
 /// `gate_condition_for` at any position in the alternative.
@@ -101,15 +101,15 @@ internal fn predicate_condition_for(
     site: &PredicateSite,
     handle: &String = &PARSER_HANDLE,
 ) -> Option<GateCond> {
-    if a.kind matches { _::Action } || body_names_unwired_base(&a.source.text, settings) {
+    if a.kind matches { _::Action } || body_names_unwired_base(a.source.text, &settings) {
         return null;
     }
     // Only the parser calls the fn: it takes one, and a scan has none. A scan
     // asks for its own handle and falls through to the translator, which
     // renders against it.
-    if *handle == PARSER_HANDLE && predicate_is_fn(a, settings) {
+    if handle == PARSER_HANDLE && predicate_is_fn(&a, &settings) {
         let name = pred_fn_name(facts.predicate_fn_id(a.source.action_id));
-        return Option::Some(GateCond::calling(name, `${name}(p)`));
+        return Option::Some(GateCond::calling(name, `${name}(&p)`));
     }
     let bindings = if site.before_alternatives {
         unmatched_bindings(&facts.rule_attrs()[site.rule_index]);
@@ -120,12 +120,12 @@ internal fn predicate_condition_for(
         &settings.action_language,
         &facts.rule_attrs()[site.rule_index],
         &facts.rule_attrs(),
-        &a.source.text,
+        a.source.text,
         site.vals_in_scope,
         &bindings,
-        &settings.grammar_name,
+        settings.grammar_name,
         &settings.action_members,
-        handle,
+        &handle,
     ) {
         Ok(code) => Option::Some(GateCond::new(code)),
         Err(_) => null,
@@ -137,8 +137,8 @@ internal fn predicate_condition_for(
 /// verbatim, rather than one translated per site.
 internal fn predicate_is_fn(a: &AltAction, settings: &GenSettings) -> bool {
     return a.kind matches { _::Predicate }
-        && !body_names_unwired_base(&a.source.text, settings)
-        && body_needs_no_translator(&a.source.text, settings);
+        && !body_names_unwired_base(a.source.text, &settings)
+        && body_needs_no_translator(a.source.text, &settings);
 }
 
 /// Whether an alternative's `actions` carry an alt-initial predicate that will
@@ -157,14 +157,14 @@ internal fn actions_have_gate(
     site: &PredicateSite,
 ) -> bool {
     return settings.emit_actions
-        && edge_gates(actions).into_iter().any(&|a| gate_condition_for(&a, settings, facts, site) matches { Some(_) });
+        && edge_gates(&actions).into_iter().any(&|a| gate_condition_for(&a, &settings, &facts, &site) matches { Some(_) });
 }
 
 /// Whether a predicate met at a decision reaches the simulator as a verdict:
 /// it renders, and it reads no values of an invocation the decision is not in.
 internal fn met_renders(m: &MetPredicate, settings: &GenSettings, facts: &ActionFacts) -> bool {
-    return !(m.1.foreign && !find_attr_refs(&m.0.source.text).is_empty())
-        && predicate_condition_for(&m.0, settings, facts, &m.1) matches { Some(_) };
+    return !(m.1.foreign && !find_attr_refs(m.0.source.text).is_empty())
+        && predicate_condition_for(&m.0, &settings, &facts, &m.1) matches { Some(_) };
 }
 
 /// A predicate prediction meets at a decision, beside the site it renders in.
@@ -242,11 +242,11 @@ internal fn scan_gate_condition_for(
     site: &PredicateSite,
 ) -> Option<String> {
     let unlabelled = PredicateSite { rule_index: site.rule_index, vals_in_scope: site.vals_in_scope };
-    let Some(rendered) = predicate_condition_for(a, settings, facts, &unlabelled, &SCAN_GATE_HANDLE) else {
+    let Some(rendered) = predicate_condition_for(&a, &settings, &facts, &unlabelled, &SCAN_GATE_HANDLE) else {
         return null;
     };
-    let code = scan_gate_condition(&rendered.scan_text(), &settings.scan_gate_fields);
-    if !reads_only_scan_gate_fields(&code, &settings.scan_gate_fields) {
+    let code = scan_gate_condition(rendered.scan_text(), &settings.scan_gate_fields);
+    if !reads_only_scan_gate_fields(code, &settings.scan_gate_fields) {
         return null;
     }
     return Some(code);
@@ -270,11 +270,11 @@ internal fn body_needs_no_translator<S: AsStrSlice>(text: S, settings: &GenSetti
         return false;
     }
     return settings.action_language matches { _::Wado }
-        || settings.has_parser_superclass() && body_is_base_calls_only(text, &settings.parser_superclass_name);
+        || settings.has_parser_superclass() && body_is_base_calls_only(text, settings.parser_superclass_name);
 }
 
 /// Join predicate conditions into one short-circuit `c0 && c1` guard, each
 /// parenthesized only where `&&` would bind to part of it.
 internal fn join_gate_conds(conds: &List<String>) -> String {
-    return conds.into_iter().map(|c| and_operand(&c)).collect().join(" && ");
+    return conds.into_iter().map(|c| and_operand(c)).collect().join(" && ");
 }

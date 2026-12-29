@@ -32,12 +32,12 @@ fn once(x: i32, y: i32) -> i32 {
 #[inline(never)]
 fn tally(xs: &List<i32>) -> i32 {
     let mut total = 0;
-    for let x of xs {
-        if *x % 2 == 0 {
-            let h = wrap(*x, total);
+    for let x of &xs {
+        if x % 2 == 0 {
+            let h = wrap(x, total);
             total += h;
         } else {
-            let h = wrap(total, *x);
+            let h = wrap(total, x);
             total -= h;
         }
     }

@@ -35,9 +35,9 @@ struct Cursor {
 }
 
 fn swap(a: &mut i32, b: &mut i32) {
-    let t = *a;
-    *a = *b;
-    *b = t;
+    let t = a;
+    a = b;
+    b = t;
 }
 
 export fn run() with Stdout {
@@ -45,7 +45,7 @@ export fn run() with Stdout {
     let mut e = E::B([1, 2]);
     match &mut e {
         A([x, _y]) | B([_y, x]) => {
-            *x += 10;
+            x += 10;
         },
     }
     println(`${e:?}`);
@@ -53,7 +53,7 @@ export fn run() with Stdout {
     let mut s = S { count: Option::Some(1), name: "a" };
     match &mut s.count {
         Some(n) => {
-            *n += 1;
+            n += 1;
             println(s.name);
         },
         _ => {},
@@ -65,7 +65,7 @@ export fn run() with Stdout {
     let mut cur = &mut a;
     match &mut cur.tag {
         Some(n) => {
-            *n += 1;
+            n += 1;
             cur = &mut b;
         },
         _ => {},
@@ -78,7 +78,7 @@ export fn run() with Stdout {
     let mut at = Cursor { i: 0 };
     match &mut ys[at.i] {
         Some(n) => {
-            *n = 10;
+            n = 10;
             at.i = 1;
             ys[at.i] = null;
         },

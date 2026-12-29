@@ -85,7 +85,7 @@ internal fn mat_mul_n_bits(decomposed: &mut Decomposed, body: &mut FunctionBody)
     let last = decomposed.last_axis(0)?;
     let mut operands = node.inputs;
     body.computes_in(ElementKind::F32);
-    if is_empty(decomposed, 1)? {
+    if is_empty(&decomposed, 1)? {
         if decomposed.int_attr("weight_prepacked")? != 0 {
             return Result::Err(`${site}: only a weight that is not prepacked may be omitted`);
         }
@@ -196,7 +196,7 @@ impl Products {
         } else {
             "";
         };
-        let base = by_blocks(body, &self.x, packed(weight)?, &bias, [self.columns, rows], &self.base);
+        let base = by_blocks(&mut body, &self.x, packed(weight)?, &bias, [self.columns, rows], &self.base);
         let Some(packing) = self.adapter else {
             return Result::Ok(base);
         };
@@ -206,13 +206,13 @@ impl Products {
         ];
         // "An empty lora_B returns the base projection. An empty lora_A produces a
         // zero down projection".
-        if is_empty(decomposed, adapter)? || is_empty(decomposed, adapter + 2)? {
+        if is_empty(&decomposed, adapter)? || is_empty(&decomposed, adapter + 2)? {
             return Result::Ok(base);
         }
         decomposed.ranked(adapter + 1, 2)?;
         let rank = decomposed.known_extent(adapter + 1, 0)?;
-        let within = by_blocks(body, &self.x, down, &"", [self.columns, rank], &packing);
-        let adapted = by_blocks(body, &within, up, &"", [rank, rows], &packing);
+        let within = by_blocks(&mut body, &self.x, down, &"", [self.columns, rank], &packing);
+        let adapted = by_blocks(&mut body, &within, up, &"", [rank, rows], &packing);
         return Result::Ok(body.binary(_::Add, &base, &adapted));
     }
 }
@@ -227,7 +227,7 @@ fn by_blocks(
     shape: [i64, i64],
     p: &Packing,
 ) -> String {
-    return body.node(_::ComMicrosoftMatMulNBits, [*x, packed.0, packed.1, "", "", *bias], [
+    return body.node(_::ComMicrosoftMatMulNBits, [x, packed.0, packed.1, "", "", bias], [
         int_holder("K", shape.0),
         int_holder("N", shape.1),
         int_holder("bits", p.bits),
@@ -265,8 +265,8 @@ fn shared_input(decomposed: &mut Decomposed, body: &mut FunctionBody, kept: i32)
     }
     decomposed.ranked(2, 1)?;
     decomposed.fitted([2, 0], [0, decomposed.last_axis(0)?], _::Equal)?;
-    let sum = residual(&node, body, [1], kept);
-    return Result::Ok(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
+    let sum = residual(&node, &mut body, [1], kept);
+    return Result::Ok(rms_scaled(&mut body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
 }
 
 /// `MatMulNBitsQLoRA`: "MatMulNBits(X,W,scales) +
@@ -274,8 +274,8 @@ fn shared_input(decomposed: &mut Decomposed, body: &mut FunctionBody, kept: i32)
 internal fn mat_mul_qlora(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let rows = decomposed.count_attr("N")?;
-    let products = Products::of(decomposed, node.inputs[0])?;
-    let y = products.projected(decomposed, body, 1, rows, null, 3)?;
+    let products = Products::of(&mut decomposed, node.inputs[0])?;
+    let y = products.projected(&mut decomposed, &mut body, 1, rows, null, 3)?;
     body.output(y, &node);
     return Result::Ok(());
 }
@@ -290,13 +290,13 @@ internal fn mat_mul_mlp(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     }
     let rows = decomposed.count_attr("N")?;
     body.computes_in(ElementKind::F32);
-    let x = shared_input(decomposed, body, 1)?;
-    let products = Products::of(decomposed, x)?;
+    let x = shared_input(&mut decomposed, &mut body, 1)?;
+    let products = Products::of(&mut decomposed, x)?;
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    let gate = products.projected(decomposed, body, 3, rows, Option::Some(5), 9)?;
-    let up = products.projected(decomposed, body, 6, rows, Option::Some(8), 13)?;
+    let gate = products.projected(&mut decomposed, &mut body, 3, rows, Option::Some(5), 9)?;
+    let up = products.projected(&mut decomposed, &mut body, 6, rows, Option::Some(8), 13)?;
     let open = body.binary(_::CastLike, &body.silu(&body.cast(gate)), &up);
     body.output(body.binary(_::Mul, &open, &up), &node);
     return Result::Ok(());
@@ -312,12 +312,12 @@ internal fn mat_mul_qkv(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let of_query = decomposed.count_attr("Nq")?;
     let of_cache = decomposed.count_attr("Nkv")?;
     body.computes_in(ElementKind::F32);
-    let x = shared_input(decomposed, body, 3)?;
-    let products = Products::of(decomposed, x)?;
+    let x = shared_input(&mut decomposed, &mut body, 3)?;
+    let products = Products::of(&mut decomposed, x)?;
     for let [at, rows] of ([of_query, of_cache, of_cache] as List<i64>).into_iter().enumerate() {
         if node.has_output(at) {
             let weight = 3 + 3 * at;
-            let y = products.projected(decomposed, body, weight, rows, Option::Some(weight + 2), 12 + 4 * at)?;
+            let y = products.projected(&mut decomposed, &mut body, weight, rows, Option::Some(weight + 2), 12 + 4 * at)?;
             body.output_to(_::Identity, [y], node.outputs[at]);
         }
     }
@@ -339,10 +339,10 @@ internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     decomposed.extent_is([2, 1], &Poly::constant(columns.div_ceil(block)))?;
     // "Accepted for parity with quantized checkpoints; it is a no-op".
     if node.has_operand(4) {
-        single(decomposed, body, 4)?;
+        single(&mut decomposed, &mut body, 4)?;
     }
     body.computes_in(ElementKind::F32);
-    let mut whole = |x: &String| body.cast_to(*x, ElementKind::I64);
+    let mut whole = |x: &String| body.cast_to(x, ElementKind::I64);
     let bytes = body.binary(_::Unsqueeze, &whole(&node.inputs[1]), &body.ints([-1]));
     let codes = body.shaped(&body.digits(&bytes, &body.powers_of(16, 2), 16), [
         body.extents(&bytes, 0, Option::Some(1)),
@@ -351,7 +351,7 @@ internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     let given = body.binary(
         _::Mul,
         &body.binary(_::Gather, &body.floats(e2m1()), &codes),
-        &single(decomposed, body, 3)?,
+        &single(&mut decomposed, &mut body, 3)?,
     );
     let of_block = body.binary(_::Div, &body.counted_to(0, &body.ints([columns])), &body.whole(block));
     let scales = body.node(

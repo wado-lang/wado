@@ -8,17 +8,17 @@ struct P {
 export fn run() {
     let opt: Option<i32> = Some(builtin::black_box(42));
     let ro = &opt;
-    if let Some(x) = ro {
+    if let Some(x) = &ro {
         let rx = &x;
-        builtin::black_box(rx);
-        assert *x == 42;
+        builtin::black_box(&rx);
+        assert x == 42;
     }
     let point: Option<P> = Some(P { x: builtin::black_box(7) });
     let rp = &point;
-    match rp {
+    match &rp {
         Some(p) => {
             let pp = &p;
-            builtin::black_box(pp);
+            builtin::black_box(&pp);
             assert p.x == 7;
         },
         null => unreachable(),
@@ -27,10 +27,10 @@ export fn run() {
 }
 
 fn nested_leaf(c: &Option<Option<i32>>) -> i32 {
-    if let Some(Some(v)) = c {
+    if let Some(Some(v)) = &c {
         let rv = &v;
-        builtin::black_box(rv);
-        return *v;
+        builtin::black_box(&rv);
+        return v;
     }
     return -1;
 }

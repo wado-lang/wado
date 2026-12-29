@@ -6,18 +6,18 @@ trait Show with () {
 }
 
 impl Show for i32 {
-    fn show(&self) -> String { return `${*self}`; }
+    fn show(&self) -> String { return `${self}`; }
 }
 
 impl Show for String {
-    fn show(&self) -> String { return *self; }
+    fn show(&self) -> String { return self; }
 }
 
 impl<T: ReflectStruct<FieldTypes = [..F]>, ..F: Show> Show for T {
     fn show(&self) -> String {
         let mut out = `${Reflect::<T>::decl_name()}(`;
         for let f of ReflectStruct::<T>::members() {
-            out.push_str(`${f.name()}=${f.get(self).show()};`);
+            out.push_str(`${f.name()}=${f.get(&self).show()};`);
         }
         return `${out})`;
     }
@@ -45,7 +45,7 @@ trait CaseName with () {
 impl<T: ReflectEnum<Members = [..M]>, ..M> CaseName for T {
     fn case_name(&self) -> String {
         for let c of ReflectEnum::<T>::members() {
-            if c.holds(self) {
+            if c.holds(&self) {
                 return c.name();
             }
         }
@@ -100,7 +100,7 @@ test "a static derivation maps over the field types without a value" {
 fn set_members<L: ReflectFlags<Members = [..M]>, ..M>(v: &L) -> String {
     let mut out = "";
     for let b of ReflectFlags::<L>::members() {
-        if b.is_set(v) {
+        if b.is_set(&v) {
             out.push_str(b.name());
         }
     }

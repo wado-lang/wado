@@ -42,7 +42,7 @@ impl Inst {
     /// Pushes to `to` where a thread may go from this instruction, which lies at
     /// `pc`. An assertion is taken to pass.
     internal fn push_next(&self, pc: i32, to: &mut List<i32>) {
-        match *self {
+        match self {
             Split([first, second]) => {
                 to.push(first);
                 to.push(second);
@@ -92,7 +92,7 @@ impl Program {
     /// Whether an instruction asks about the text around it.
     internal fn asserts(&self) -> bool {
         for let inst of &self.insts {
-            if *inst matches { Assert(_) } {
+            if inst matches { Assert(_) } {
                 return true;
             }
         }
@@ -113,7 +113,7 @@ internal enum Direction {
 impl Direction {
     /// The byte a program reading this way consumes at `pos`.
     internal fn byte_at(&self, text: StrSlice, pos: i32) -> u8 {
-        return text.byte_at(if *self == Direction::Forward { pos } else { pos - 1 });
+        return text.byte_at(if self == Direction::Forward { pos } else { pos - 1 });
     }
 }
 
@@ -163,15 +163,15 @@ internal fn compile(
         direction,
         used,
     };
-    c.group(0, |c| c.node(node))?;
+    c.group(0, |c| c.node(&node))?;
     c.push(Inst::Match)?;
     let [shortest, longest] = match_lens(&c.insts);
     let mut looks = false;
     for let inst of &c.insts {
-        looks = looks || *inst matches { Lookaround(_) };
+        looks = looks || inst matches { Lookaround(_) };
     }
     let mut marked: List<i32> = [];
-    collect_marked(node, &mut marked);
+    collect_marked(&node, &mut marked);
     return Ok(Program {
         insts: c.insts,
         slots: c.slots,
@@ -189,13 +189,13 @@ internal fn compile(
 /// position in a slot: not those inside another lookaround, whose
 /// instructions are in its programs.
 fn collect_marked(node: &Node, marked: &mut List<i32>) {
-    if let Lookaround(l) = *node {
+    if let Lookaround(l) = node {
         if slots_read(&l) matches { Some(_) } {
             marked.push(l.index);
         }
         return;
     }
-    each_child(node, &mut |n| collect_marked(n, marked));
+    each_child(&node, &mut |n| collect_marked(&n, &mut marked));
 }
 
 /// The programs of each lookaround in `tree`, by index, where `main` is the
@@ -206,7 +206,7 @@ internal fn compile_lookarounds(
     main: &Program,
 ) -> Result<List<LookaroundPrograms>, PatternError> {
     let mut found: List<[Lookaround, Flag, bool]> = [];
-    collect_lookarounds(tree, Flag::none(), true, &mut found);
+    collect_lookarounds(&tree, Flag::none(), true, &mut found);
     let mut used = main.states();
     let mut programs: List<LookaroundPrograms> = [];
     for let [l, flags, keeps_groups] of &found {
@@ -216,11 +216,11 @@ internal fn compile_lookarounds(
         } else {
             [Direction::Reverse, Direction::Forward];
         };
-        let holds = compile(&l.body, groups, against, *flags, used)?;
+        let holds = compile(&l.body, groups, against, flags, used)?;
         used += holds.states();
         let mut reads: List<Reads> = [];
-        if *keeps_groups && let Some([from, until]) = slots_read(l) {
-            let program = compile(&l.body, groups, own, *flags, used)?;
+        if keeps_groups && let Some([from, until]) = slots_read(&l) {
+            let program = compile(&l.body, groups, own, flags, used)?;
             used += program.states();
             reads.push(Reads { program, from, until });
         }
@@ -234,16 +234,16 @@ internal fn compile_lookarounds(
 /// `keeps_groups` says so of `node`: no negated lookaround encloses it.
 fn collect_lookarounds(node: &Node, flags: Flag, keeps_groups: bool, found: &mut List<[Lookaround, Flag, bool]>) {
     let mut kept_inside = keeps_groups;
-    if let Lookaround(l) = *node {
+    if let Lookaround(l) = node {
         found.push([l, flags, keeps_groups]);
         kept_inside = keeps_groups && !l.negated;
     }
-    let flags_inside = if let Modified(m) = *node {
+    let flags_inside = if let Modified(m) = node {
         m.inside(flags);
     } else {
         flags;
     };
-    each_child(node, &mut |n| collect_lookarounds(n, flags_inside, kept_inside, found));
+    each_child(&node, &mut |n| collect_lookarounds(&n, flags_inside, kept_inside, &mut found));
 }
 
 /// The slots `[from, until)` of the groups `l` leaves set: those in its body,
@@ -310,7 +310,7 @@ struct Compiler {
 
 /// Whether `node` can match without consuming a character.
 fn can_match_empty(node: &Node) -> bool {
-    return match *node {
+    return match node {
         Char(_) | _::Any | Set(_) => false,
         _::Start | _::End | _::WordBoundary | _::NotWordBoundary | Lookaround(_) => true,
         Group(g) => can_match_empty(&g.body),
@@ -318,7 +318,7 @@ fn can_match_empty(node: &Node) -> bool {
         Repeat(r) => r.min == 0 || can_match_empty(&r.body),
         Concat(nodes) => {
             for let n of &nodes {
-                if !can_match_empty(n) {
+                if !can_match_empty(&n) {
                     return false;
                 }
             }
@@ -326,7 +326,7 @@ fn can_match_empty(node: &Node) -> bool {
         },
         Alternation(nodes) => {
             for let n of &nodes {
-                if can_match_empty(n) {
+                if can_match_empty(&n) {
                     return true;
                 }
             }
@@ -359,10 +359,10 @@ fn group_span(node: &Node) -> Option<[i32, i32]> {
             };
         }
     };
-    if let Group(g) = *node && let Some(i) = g.index {
+    if let Group(g) = node && let Some(i) = g.index {
         widen(Some([i, i]));
     }
-    each_child(node, &mut |n| widen(group_span(n)));
+    each_child(&node, &mut |n| widen(group_span(&n)));
     return span;
 }
 
@@ -394,7 +394,7 @@ impl Compiler {
     }
 
     fn node(&mut self, node: &Node) -> Result<(), PatternError> {
-        match *node {
+        match node {
             Char(c) => self.chars([
                 [c, c],
             ])?,
@@ -452,7 +452,7 @@ impl Compiler {
                     self.node(&nodes[self.in_reading_order(i, nodes.len())])?;
                 }
             },
-            Alternation(nodes) => self.choice(&nodes, |c, n| c.node(n))?,
+            Alternation(nodes) => self.choice(&nodes, |c, n| c.node(&n))?,
         }
         return Ok(());
     }
@@ -462,7 +462,7 @@ impl Compiler {
     fn group(&mut self, index: i32, emit: fn(&mut Compiler) -> Result<(), PatternError>) -> Result<(), PatternError> {
         let reverse = (self.direction == Direction::Reverse) as i32;
         self.push(Inst::Save(2 * index + reverse))?;
-        emit(self)?;
+        emit(&mut self)?;
         self.push(Inst::Save(2 * index + 1 - reverse))?;
         return Ok(());
     }
@@ -500,12 +500,12 @@ impl Compiler {
         let mut jumps: List<i32> = [];
         for let i of 0..<items.len() - 1 {
             let split = self.push(Inst::Split([0, 0]))?;
-            emit(self, &items[i])?;
+            emit(&mut self, &items[i])?;
             jumps.push(self.push(Inst::Jump(0))?);
             let next = self.pc();
             self.patch(split, Inst::Split([split + 1, next]));
         }
-        emit(self, &items[items.len() - 1])?;
+        emit(&mut self, &items[items.len() - 1])?;
         let end = self.pc();
         for let j of jumps {
             self.patch(j, Inst::Jump(end));
@@ -515,10 +515,10 @@ impl Compiler {
 
     /// One iteration of a quantified atom: its groups start unset.
     fn iteration(&mut self, body: &Node) -> Result<(), PatternError> {
-        if let Some([lo, hi]) = group_span(body) {
+        if let Some([lo, hi]) = group_span(&body) {
             self.push(Inst::Clear([2 * lo, 2 * hi + 2]))?;
         }
-        return self.node(body);
+        return self.node(&body);
     }
 
     fn split_toward(&mut self, at: i32, body: i32, skip: i32, greedy: bool) {
@@ -526,13 +526,13 @@ impl Compiler {
     }
 
     fn repeat(&mut self, body: &Node, min: u32, max: Option<u32>, greedy: bool) -> Result<(), PatternError> {
-        self.copies(min, |c| c.iteration(body))?;
-        let progress: Option<i32> = if can_match_empty(body) { Some(self.slot()) } else { null };
-        let optional = |c: &mut Compiler| c.optional_iteration(body, progress);
+        self.copies(min, |c| c.iteration(&body))?;
+        let progress: Option<i32> = if can_match_empty(&body) { Some(self.slot()) } else { null };
+        let optional = |c: &mut Compiler| c.optional_iteration(&body, progress);
         let Some(max) = max else {
             // body*: L: split(body, end); body; jump L
             let top = self.pc();
-            optional(self)?;
+            optional(&mut self)?;
             self.push(Inst::Jump(top))?;
             let end = self.pc();
             self.split_toward(top, top + 1, end, greedy);
@@ -554,11 +554,11 @@ impl Compiler {
     fn optional_iteration(&mut self, body: &Node, progress: Option<i32>) -> Result<(), PatternError> {
         self.push(Inst::Split([0, 0]))?;
         let Some(k) = progress else {
-            return self.iteration(body);
+            return self.iteration(&body);
         };
         self.push(Inst::Save(k))?;
         self.depth += 1;
-        self.iteration(body)?;
+        self.iteration(&body)?;
         self.push(Inst::Progress(k))?;
         self.depth -= 1;
         return Ok(());
@@ -573,7 +573,7 @@ impl Compiler {
             return Ok(0);
         }
         let from = self.pc();
-        emit(self)?;
+        emit(&mut self)?;
         let to = self.pc();
         if to > from {
             for let _i of 1..<count {
@@ -594,7 +594,7 @@ impl Compiler {
     /// A choice among `set`'s UTF-8 sequences, lowest first.
     fn ranges(&mut self, set: &List<[u32, u32]>) -> Result<(), PatternError> {
         let mut seqs: List<List<[u8, u8]>> = [];
-        for let r of set {
+        for let r of &set {
             sequences(r.0, r.1, &mut seqs);
         }
         if seqs.is_empty() {

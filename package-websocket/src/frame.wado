@@ -144,7 +144,7 @@ pub variant FrameError {
 
 impl Display for FrameError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
+        match &self {
             _::ReservedBits => f.write_str("a reserved bit is set"),
             ReservedOpcode(bits) => f.write_str(`opcode ${bits:#x} is reserved`),
             _::Masking => f.write_str("the frame's masking is wrong for its sender"),
@@ -210,7 +210,7 @@ impl FrameDecoder {
             self.buffer = self.buffer.slice(self.at, self.buffer.len()).to_list() as ByteList;
             self.at = 0;
         }
-        self.buffer.extend(bytes);
+        self.buffer.extend(&bytes);
     }
 
     /// The next whole frame, or None until more bytes arrive. After an error

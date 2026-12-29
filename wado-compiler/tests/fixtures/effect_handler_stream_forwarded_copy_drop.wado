@@ -14,18 +14,16 @@ impl Proxy {
         let Some(inner) = &self.inner else {
             unreachable();
         };
-        yield inner;
+        yield &inner;
     }
 }
 
 impl Stream<u8> for Proxy {
     fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> with Stream {
-        let _ = this;
         resume self.inner().begin_read(max, into);
     }
 
     fn cancel_read(&mut self, this: &Stream<u8>) -> u32 with Stream {
-        let _ = this;
         resume self.inner().cancel_read();
     }
 

@@ -95,14 +95,14 @@ internal fn settle_lexer<S: AsStrSlice>(
     tokens: LexerTokenTable,
 ) -> LexerDecisions {
     let grammar_ci = grammar_case_insensitive(&grammar.options);
-    let executes_actions = lexer_grammar_executes_actions(grammar);
+    let executes_actions = lexer_grammar_executes_actions(&grammar);
     let keywords = collect_keyword_rules(&grammar.lexer_rules);
     let act_rule_names = executed_action_rule_names(&grammar.lexer_rules, executes_actions);
-    let routes = lexer_rule_routes(&grammar.lexer_rules, &keywords, lit_tokens, grammar_ci, &atn_class, &act_rule_names);
+    let routes = lexer_rule_routes(&grammar.lexer_rules, &keywords, &lit_tokens, grammar_ci, &atn_class, &act_rule_names);
     check_lexer_calls_resolve(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names);
     let plans = lexer_matcher_plans(&grammar.lexer_rules, &routes, &atn_class, &act_rule_names, sc_name);
-    let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, members, sc_ops, mode_use);
-    let tokenize = lexer_tokenize_plan(grammar, lit_tokens, &routes, &keywords, &act_rule_names, grammar_ci);
+    let surface = lexer_surface(!act_rule_names.is_empty(), &grammar.mode_names, &members, &sc_ops, &mode_use);
+    let tokenize = lexer_tokenize_plan(&grammar, &lit_tokens, &routes, &keywords, &act_rule_names, grammar_ci);
     return LexerDecisions {
         grammar_ci,
         keywords,
@@ -132,14 +132,14 @@ fn lexer_surface(
     mode_use: &ModeAttrUse,
 ) -> LexerSurface {
     let drives = runs_actions
-        || members_call(members, [
+        || members_call(&members, [
             "set_type", "set_channel", "skip", "more", "push_mode", "pop_mode", "set_mode", "mode_depth",
         ]);
-    let reads_mode = mode_use.reads || members_call(members, [LEXER_MODE_READER]);
-    let modes = (drives || reads_mode) && has_modes(mode_names);
+    let reads_mode = mode_use.reads || members_call(&members, [LEXER_MODE_READER]);
+    let modes = (drives || reads_mode) && has_modes(&mode_names);
     return LexerSurface {
         commit_latches: drives || modes,
-        sink: runs_actions || members_present(members),
+        sink: runs_actions || members_present(&members),
         mode_commands: modes,
         current_mode: modes && reads_mode,
         mode_write_guard: modes && mode_use.writes,
@@ -152,7 +152,7 @@ fn lexer_surface(
 fn members_call(members: &MemberDecls, names: List<String>) -> bool {
     return members.methods
         .into_iter()
-        .any(&|m: MemberMethod| names.into_iter().any(&|name: String| calls_method(&m.source.as_str_slice(), &name)));
+        .any(&|m: MemberMethod| names.into_iter().any(&|name: String| calls_method(&m.source.as_str_slice(), name)));
 }
 
 /// Every lexer rule's route, by declaration index. `atn_class` names the rules
@@ -166,11 +166,11 @@ fn lexer_rule_routes(
     replayed: &List<String>,
 ) -> List<LexerRuleRoute> {
     let mut routes: List<LexerRuleRoute> = [];
-    for let rule of lexer_rules {
-        let route = lexer_rule_route(rule, &routes, lexer_rules, keywords, lit_tokens, grammar_ci);
+    for let rule of &lexer_rules {
+        let route = lexer_rule_route(&rule, &routes, &lexer_rules, &keywords, &lit_tokens, grammar_ci);
         routes.push(route);
     }
-    let called = statically_called_rules(lexer_rules, &routes, atn_class, replayed);
+    let called = statically_called_rules(&lexer_rules, &routes, &atn_class, &replayed);
     for let mut i = 0; i < routes.len(); i += 1 {
         routes[i] = route_with_callers(routes[i], called.contains(&lexer_rules[i].name));
     }
@@ -188,20 +188,20 @@ fn statically_called_rules(
     let mut emitted: List<String> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let name = lexer_rules[i].name;
-        if routes[i].is_dispatched() && !atn_class.contains_key_str(&name) || replayed.contains(&name) {
+        if routes[i].is_dispatched() && !atn_class.contains_key_str(name) || replayed.contains(&name) {
             emitted.push(name);
         }
     }
     let mut called: List<String> = [];
     for let mut k = 0; k < emitted.len(); k += 1 {
-        let rule = find_lexer_rule(lexer_rules, &emitted[k]).expect("an emitted matcher names no rule");
-        for let name of &lexer_rule_calls(&rule, lexer_rules) {
-            if called.contains(name) {
+        let rule = find_lexer_rule(&lexer_rules, emitted[k]).expect("an emitted matcher names no rule");
+        for let name of &lexer_rule_calls(&rule, &lexer_rules) {
+            if called.contains(&name) {
                 continue;
             }
-            called.push(*name);
+            called.push(name);
             if !atn_class.contains_key_str(name) {
-                push_unique(&mut emitted, *name);
+                push_unique(&mut emitted, name);
             }
         }
     }
@@ -231,23 +231,23 @@ fn lexer_rule_route(
         return LexerRuleRoute::Virtual;
     }
     if rule.is_fragment {
-        return if fragment_is_recursive(rule, lexer_rules) {
+        return if fragment_is_recursive(&rule, &lexer_rules) {
             LexerRuleRoute::RecursiveFragment;
-        } else if fragment_is_callable(rule, lexer_rules) {
+        } else if fragment_is_callable(&rule, &lexer_rules) {
             LexerRuleRoute::CalledFragment;
         } else {
             LexerRuleRoute::InlinedFragment;
         };
     }
-    for let kw of keywords {
+    for let kw of &keywords {
         if kw.rule_name == rule.name {
             return LexerRuleRoute::Keyword(LexerKeywordRoute { carrier: kw.carrier });
         }
     }
-    if let Some(const_name) = literal_duplicate_const(rule, lexer_rules, lit_tokens, grammar_ci) {
+    if let Some(const_name) = literal_duplicate_const(&rule, &lexer_rules, &lit_tokens, grammar_ci) {
         return LexerRuleRoute::SharedLiteral(LexerLiteralRoute { const_name });
     }
-    let by = lexer_rule_subsumers(rule, earlier, lexer_rules);
+    let by = lexer_rule_subsumers(&rule, &earlier, &lexer_rules);
     if !by.is_empty() {
         return LexerRuleRoute::Subsumed(LexerSubsumedRoute { by });
     }
@@ -263,17 +263,17 @@ fn lexer_rule_subsumers(rule: &LexerRule, earlier: &List<LexerRuleRoute>, lexer_
     if lexer_alts_are_rule_refs(&rule.body, &mut refs) {
         let mut by: List<String> = [];
         for let name of &refs {
-            if !lexer_rule_outranks(name, rule.mode, earlier, lexer_rules) {
+            if !lexer_rule_outranks(&name, rule.mode, &earlier, &lexer_rules) {
                 return [];
             }
-            push_unique(&mut by, *name);
+            push_unique(&mut by, name);
         }
         return by;
     }
     for let mut i = 0; i < index; i += 1 {
         let prior = lexer_rules[i];
         if prior.body.into_iter().any(&|alt| lexer_alt_offers_whole(&alt, &rule.name))
-            && lexer_rule_outranks(&prior.name, rule.mode, earlier, lexer_rules) {
+            && lexer_rule_outranks(&prior.name, rule.mode, &earlier, &lexer_rules) {
             return [prior.name];
         }
     }
@@ -283,14 +283,14 @@ fn lexer_rule_subsumers(rule: &LexerRule, earlier: &List<LexerRuleRoute>, lexer_
 /// Whether every alternative is one rule reference, reading through a group
 /// that is an alternative's only element.
 fn lexer_alts_are_rule_refs(alts: &List<LexerAlternative>, out: &mut List<String>) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         if alt.elements.len() != 1 {
             return false;
         }
         match &alt.elements[0] {
-            RuleRef(name) => out.push(*name),
+            RuleRef(name) => out.push(name),
             Group(inner) => {
-                if !lexer_alts_are_rule_refs(inner, out) {
+                if !lexer_alts_are_rule_refs(&inner, &mut out) {
                     return false;
                 }
             },
@@ -312,7 +312,7 @@ fn lexer_alt_offers_whole(alt: &LexerAlternative, name: &String) -> bool {
         RuleRef(n) => n == name,
         Group(arms) => arms
             .into_iter()
-            .any(&|a| a.elements.len() == 1 && a.elements[0] matches { RuleRef(n) && n == *name }),
+            .any(&|a| a.elements.len() == 1 && a.elements[0] matches { RuleRef(n) && n == name }),
         _ => false,
     };
     let rest_optional = (1..<alt.elements.len())
@@ -326,7 +326,7 @@ fn lexer_alt_offers_whole(alt: &LexerAlternative, name: &String) -> bool {
 /// Whether token rule `name` is one of the `earlier` rules, dispatched in
 /// `mode`, and matches whatever its body does: no predicate can refuse it.
 fn lexer_rule_outranks(name: &String, mode: i32, earlier: &List<LexerRuleRoute>, lexer_rules: &List<LexerRule>) -> bool {
-    let Some(at) = lexer_rules.into_iter().position(&|r| r.name == *name) else {
+    let Some(at) = lexer_rules.into_iter().position(&|r| r.name == name) else {
         return false;
     };
     if at >= earlier.len() {
@@ -337,7 +337,7 @@ fn lexer_rule_outranks(name: &String, mode: i32, earlier: &List<LexerRuleRoute>,
         return false;
     }
     let mut preds: List<i32> = [];
-    collect_lexer_predicate_ids(&prior, lexer_rules, &mut preds);
+    collect_lexer_predicate_ids(&prior, &lexer_rules, &mut preds);
     return preds.is_empty();
 }
 
@@ -355,14 +355,14 @@ fn check_lexer_calls_resolve(
 ) {
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let caller = lexer_rules[i];
-        if !emits_static_matcher(&routes[i], &caller, atn_class) && !replayed.contains(&caller.name) {
+        if !emits_static_matcher(&routes[i], &caller, &atn_class) && !replayed.contains(&caller.name) {
             continue;
         }
-        for let name of &lexer_rule_calls(&caller, lexer_rules) {
-            let target = lexer_rules.into_iter().position(&|r| r.name == *name);
+        for let name of &lexer_rule_calls(&caller, &lexer_rules) {
+            let target = lexer_rules.into_iter().position(&|r| r.name == name);
             if !target matches { Some(t) && routes[t].has_match_fn() } {
                 panic(
-                    `lexer rule '${caller.name}' calls ${lexer_try_fn_name(name)}, but '${*name}' has no matcher`,
+                    `lexer rule '${caller.name}' calls ${lexer_try_fn_name(name)}, but '${name}' has no matcher`,
                 );
             }
         }
@@ -372,7 +372,7 @@ fn check_lexer_calls_resolve(
 /// Whether `rule` gets a `try_` matcher whose body is emitted here rather than
 /// delegated to `latn_match`.
 fn emits_static_matcher(route: &LexerRuleRoute, rule: &LexerRule, atn_class: &HashMap<String, i32>) -> bool {
-    return route.has_match_fn() && !atn_class.contains_key_str(&rule.name);
+    return route.has_match_fn() && !atn_class.contains_key_str(rule.name);
 }
 
 /// The rules `rule`'s emitted body calls by their `try_` matcher, reading
@@ -381,7 +381,7 @@ fn lexer_rule_calls(rule: &LexerRule, all_rules: &List<LexerRule>) -> List<Strin
     let mut out: List<String> = [];
     for let alt of &rule.body {
         for let elem of &alt.elements {
-            collect_lexer_calls(elem, all_rules, &mut out);
+            collect_lexer_calls(&elem, &all_rules, &mut out);
         }
     }
     return out;
@@ -391,32 +391,32 @@ fn lexer_rule_calls(rule: &LexerRule, all_rules: &List<LexerRule>) -> List<Strin
 /// plan will hold. The routes read it, so it walks the rules the plans are
 /// built from.
 fn collect_lexer_calls(elem: &LexerElement, all_rules: &List<LexerRule>, out: &mut List<String>) {
-    match *elem {
+    match elem {
         RuleRef(name) => {
             if name == "EOF" {
                 return;
             }
-            if let Some(f) = find_fragment(all_rules, &name) {
-                if !fragment_is_recursive(&f, all_rules) {
+            if let Some(f) = find_fragment(&all_rules, name) {
+                if !fragment_is_recursive(&f, &all_rules) {
                     for let alt of &f.body {
                         for let e of &alt.elements {
-                            collect_lexer_calls(e, all_rules, out);
+                            collect_lexer_calls(&e, &all_rules, &mut out);
                         }
                     }
                     return;
                 }
             }
-            push_unique(out, name);
+            push_unique(&mut out, name);
         },
         Group(alts) => {
             for let alt of &alts {
                 for let e of &alt.elements {
-                    collect_lexer_calls(e, all_rules, out);
+                    collect_lexer_calls(&e, &all_rules, &mut out);
                 }
             }
         },
-        Repeat(rep) => collect_lexer_calls(&rep.element, all_rules, out),
-        Not(not_elem) => collect_lexer_calls(&not_elem.element, all_rules, out),
+        Repeat(rep) => collect_lexer_calls(&rep.element, &all_rules, &mut out),
+        Not(not_elem) => collect_lexer_calls(&not_elem.element, &all_rules, &mut out),
         _ => {
         },
     }
@@ -427,7 +427,7 @@ fn collect_lexer_calls(elem: &LexerElement, all_rules: &List<LexerRule>, out: &m
 fn fragment_is_callable(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     return !rule.body
         .into_iter()
-        .any(&|a| lexer_alt_has_predicate_below(&a, all_rules) || lexer_alt_has_any_action(&a, all_rules));
+        .any(&|a| lexer_alt_has_predicate_below(&a, &all_rules) || lexer_alt_has_any_action(&a, &all_rules));
 }
 
 /// Rewrite each group or fragment reference hiding a contested alternation from
@@ -437,7 +437,7 @@ internal fn splice_suffixed_alternations(grammar: &mut Grammar) {
     for let rule of &mut grammar.lexer_rules {
         scope.ci = rule.case_insensitive;
         for let alt of &mut rule.body {
-            splice_alt(alt, &scope);
+            splice_alt(&mut alt, &scope);
         }
     }
 }
@@ -454,14 +454,14 @@ fn splice_alt(alt: &mut LexerAlternative, scope: &SpliceScope) {
     // Re-reading `i` after a splice reaches what the splice exposed, which a
     // nested group's own last element may now be followed by.
     for let mut i = 0; i < alt.elements.len(); i += 1 {
-        splice_within(&mut alt.elements[i], scope);
+        splice_within(&mut alt.elements[i], &scope);
         if i + 1 < alt.elements.len() && let Group(arms) = &mut alt.elements[i] {
-            *arms = distribute_contested_ends(arms, scope);
+            arms = distribute_contested_ends(&arms, &scope);
         }
-        if i + 1 == alt.elements.len() && !is_spliced_token_ref(&alt.elements[i], scope) {
+        if i + 1 == alt.elements.len() && !is_spliced_token_ref(&alt.elements[i], &scope) {
             continue;
         }
-        let Some(inner) = spliced_elements(&alt.elements[i], scope) else {
+        let Some(inner) = spliced_elements(&alt.elements[i], &scope) else {
             continue;
         };
         let added = inner.len() - 1;
@@ -484,13 +484,13 @@ fn splice_alt(alt: &mut LexerAlternative, scope: &SpliceScope) {
 }
 
 fn splice_within(elem: &mut LexerElement, scope: &SpliceScope) {
-    match elem {
+    match &mut elem {
         Group(arms) => {
-            for let arm of arms {
-                splice_alt(arm, scope);
+            for let arm of &mut arms {
+                splice_alt(&mut arm, &scope);
             }
         },
-        Repeat(rep) => splice_within(&mut rep.element, scope),
+        Repeat(rep) => splice_within(&mut rep.element, &scope),
         _ => {
         },
     }
@@ -503,15 +503,15 @@ fn splice_within(elem: &mut LexerElement, scope: &SpliceScope) {
 /// carrying actions keeps its shape: they are placed by element index.
 fn distribute_contested_ends(arms: &List<LexerAlternative>, scope: &SpliceScope) -> List<LexerAlternative> {
     let mut out: List<LexerAlternative> = [];
-    for let arm of arms {
+    for let arm of &arms {
         let n = arm.elements.len();
         let ends = if n == 0 || !arm.actions.is_empty() {
             null;
         } else {
-            match spliced_elements(&arm.elements[n - 1], scope) {
+            match spliced_elements(&arm.elements[n - 1], &scope) {
                 Some(inner) => Option::Some(inner),
                 null => match &arm.elements[n - 1] {
-                    Group(g) && lexer_alts_contested(g, &scope.rules, Casing::Unknown) => {
+                    Group(g) && lexer_alts_contested(&g, &scope.rules, Casing::Unknown) => {
                         Option::Some([arm.elements[n - 1]] as List<LexerElement>);
                     },
                     _ => null,
@@ -519,7 +519,7 @@ fn distribute_contested_ends(arms: &List<LexerAlternative>, scope: &SpliceScope)
             }
         };
         let Some(ends) = ends else {
-            out.push(*arm);
+            out.push(arm);
             continue;
         };
         let mut head = arm.elements;
@@ -544,12 +544,12 @@ fn distribute_contested_ends(arms: &List<LexerAlternative>, scope: &SpliceScope)
         // What the splice brought in is a rule body as written, which the
         // rule-by-rule pass has not reached in this copy.
         for let a of &mut split {
-            splice_alt(a, scope);
+            splice_alt(&mut a, &scope);
         }
         if split.len() == 1 {
             out.extend(&split);
         } else {
-            out.extend(&distribute_contested_ends(&split, scope));
+            out.extend(&distribute_contested_ends(&split, &scope));
         }
     }
     assert out.len() <= MAX_DISTRIBUTED_ARMS, "a group's contested ends must distribute into a bounded number of arms";
@@ -561,14 +561,14 @@ global MAX_DISTRIBUTED_ARMS: i32 = 4096;
 /// The elements `elem` stands for in its sequence, when a contested alternation
 /// sits at its end: a single alternative's own, or a rule body as a group.
 fn spliced_elements(elem: &LexerElement, scope: &SpliceScope) -> Option<List<LexerElement>> {
-    let body = match elem {
-        Group(arms) => *arms,
+    let body = match &elem {
+        Group(arms) => arms,
         RuleRef(name) => match find_fragment(&scope.rules, name) {
             Some(f) && !fragment_is_recursive(&f, &scope.rules) => f.body,
             Some(_) => {
                 return null;
             },
-            null => match spliceable_token_body(name, scope) {
+            null => match spliceable_token_body(name, &scope) {
                 Some(b) => b,
                 null => {
                     return null;
@@ -579,7 +579,7 @@ fn spliced_elements(elem: &LexerElement, scope: &SpliceScope) -> Option<List<Lex
             return null;
         },
     };
-    if body.len() == 1 && body[0].actions.is_empty() && seq_ends_contested(&body[0], scope) {
+    if body.len() == 1 && body[0].actions.is_empty() && seq_ends_contested(&body[0], &scope) {
         return Option::Some(body[0].elements);
     }
     // Read wide: a splice rewrites to an equal sequence, so a superset only
@@ -617,14 +617,14 @@ fn spliceable_token_body<S: AsStrSlice>(name: S, scope: &SpliceScope) -> Option<
 
 fn without_actions(arms: &List<LexerAlternative>) -> List<LexerAlternative> {
     let mut out: List<LexerAlternative> = [];
-    for let arm of arms {
+    for let arm of &arms {
         let mut kept = LexerAlternative { elements: [], actions: [] };
         for let e of &arm.elements {
-            kept.elements.push(element_without_actions(e));
+            kept.elements.push(element_without_actions(&e));
         }
         for let a of &arm.actions {
             if a.kind matches { _::Predicate } {
-                kept.actions.push(*a);
+                kept.actions.push(a);
             }
         }
         out.push(kept);
@@ -633,12 +633,12 @@ fn without_actions(arms: &List<LexerAlternative>) -> List<LexerAlternative> {
 }
 
 fn element_without_actions(elem: &LexerElement) -> LexerElement {
-    return match *elem {
+    return match elem {
         Group(arms) => LexerElement::Group(without_actions(&arms)),
         Repeat(rep) => LexerElement::Repeat(
             LexerRepeatElement { ..rep, element: element_without_actions(&rep.element) },
         ),
-        _ => *elem,
+        _ => elem,
     };
 }
 
@@ -646,8 +646,8 @@ fn element_without_actions(elem: &LexerElement) -> LexerElement {
 /// fragment it has one matcher for its own token and for every call, planned
 /// as a call, so a splice is the only way it keeps its own tail position.
 fn is_spliced_token_ref(elem: &LexerElement, scope: &SpliceScope) -> bool {
-    return elem matches { RuleRef(name) && find_fragment(&scope.rules, &name) matches { null } }
-        && spliced_elements(elem, scope) matches { Some(_) };
+    return &elem matches { RuleRef(name) && find_fragment(&scope.rules, name) matches { null } }
+        && spliced_elements(&elem, &scope) matches { Some(_) };
 }
 
 fn seq_ends_contested(seq: &LexerAlternative, scope: &SpliceScope) -> bool {
@@ -655,10 +655,10 @@ fn seq_ends_contested(seq: &LexerAlternative, scope: &SpliceScope) -> bool {
         return false;
     }
     let last = seq.elements[seq.elements.len() - 1];
-    if let Group(arms) = &last && lexer_alts_contested(arms, &scope.rules, Casing::Unknown) {
+    if let Group(arms) = &last && lexer_alts_contested(&arms, &scope.rules, Casing::Unknown) {
         return true;
     }
-    return spliced_elements(&last, scope) matches { Some(_) };
+    return spliced_elements(&last, &scope) matches { Some(_) };
 }
 
 /// Whether an alternation takes the longest arm and two arms can match the same
@@ -666,23 +666,23 @@ fn seq_ends_contested(seq: &LexerAlternative, scope: &SpliceScope) -> bool {
 /// such an alternation is never the undecidable-arms case routed to the lexer ATN.
 internal fn lexer_alts_contested(arms: &List<LexerAlternative>, rules: &List<LexerRule>, casing: Casing) -> bool {
     return arms.len() >= 2
-        && !arms.into_iter().any(&|a| lexer_alt_has_predicate_below(&a, rules))
-        && !lexer_arms_share_fixed_len(arms, rules)
-        && lexer_alts_can_collide(arms, rules, casing);
+        && !arms.into_iter().any(&|a| lexer_alt_has_predicate_below(&a, &rules))
+        && !lexer_arms_share_fixed_len(&arms, &rules)
+        && lexer_alts_can_collide(&arms, &rules, casing);
 }
 
 /// Whether a fragment references itself (directly or through another
 /// fragment), which is what keeps it from being inlined at its use sites.
 fn fragment_is_recursive(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     let mut visited: List<String> = [];
-    return lexer_alts_reach(&rule.name, &rule.body, all_rules, false, &mut visited);
+    return lexer_alts_reach(rule.name, &rule.body, &all_rules, false, &mut visited);
 }
 
 /// `fragment_is_recursive` through token rules too, which a splice inlines as
 /// it does fragments.
 fn lexer_rule_reaches_self(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     let mut visited: List<String> = [];
-    return lexer_alts_reach(&rule.name, &rule.body, all_rules, true, &mut visited);
+    return lexer_alts_reach(rule.name, &rule.body, &all_rules, true, &mut visited);
 }
 
 /// Whether `alts` reference the rule `target`, directly or through the
@@ -695,9 +695,9 @@ internal fn lexer_alts_reach<S: AsStrSlice>(
     through_tokens: bool,
     visited: &mut List<String>,
 ) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            if lexer_elem_reaches(target, elem, all_rules, through_tokens, visited) {
+            if lexer_elem_reaches(target, &elem, &all_rules, through_tokens, &mut visited) {
                 return true;
             }
         }
@@ -713,36 +713,36 @@ internal fn lexer_elem_reaches<S: AsStrSlice>(
     through_tokens: bool,
     visited: &mut List<String>,
 ) -> bool {
-    match *elem {
+    match elem {
         RuleRef(name) => {
-            if target.eq_str(&name) {
+            if target.eq_str(name) {
                 return true;
             }
-            if visited.contains_str(&name) {
+            if visited.contains_str(name) {
                 return false;
             }
             visited.push(name);
             let callee = if through_tokens {
-                lexer_rule_index(all_rules, &name);
+                lexer_rule_index(&all_rules, name);
             } else {
-                fragment_index(all_rules, &name);
+                fragment_index(&all_rules, name);
             };
             return callee matches { Some(i) && lexer_alts_reach(
                 target,
                 &all_rules[i].body,
-                all_rules,
+                &all_rules,
                 through_tokens,
-                visited,
+                &mut visited,
             ) };
         },
         Group(alts) => {
-            return lexer_alts_reach(target, &alts, all_rules, through_tokens, visited);
+            return lexer_alts_reach(target, &alts, &all_rules, through_tokens, &mut visited);
         },
         Repeat(rep) => {
-            return lexer_elem_reaches(target, &rep.element, all_rules, through_tokens, visited);
+            return lexer_elem_reaches(target, &rep.element, &all_rules, through_tokens, &mut visited);
         },
         Not(not_elem) => {
-            return lexer_elem_reaches(target, &not_elem.element, all_rules, through_tokens, visited);
+            return lexer_elem_reaches(target, &not_elem.element, &all_rules, through_tokens, &mut visited);
         },
         _ => {
             return false;
@@ -753,12 +753,12 @@ internal fn lexer_elem_reaches<S: AsStrSlice>(
 /// Whether some lexer rule reaches `rule` through its `try_` matcher, which is
 /// then never in tail position: the caller's suffix is still to consume.
 fn lexer_rule_is_called(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
-    if rule.is_fragment && !fragment_is_recursive(rule, all_rules) {
+    if rule.is_fragment && !fragment_is_recursive(&rule, &all_rules) {
         return false;
     }
-    for let other of all_rules {
+    for let other of &all_rules {
         for let alt of &other.body {
-            if lexer_alt_refs_rule(alt, &rule.name) {
+            if lexer_alt_refs_rule(&alt, rule.name) {
                 return true;
             }
         }
@@ -771,11 +771,11 @@ fn lexer_alt_refs_rule<S: AsStrSlice>(alt: &LexerAlternative, name: S) -> bool {
 }
 
 fn lexer_elem_refs_rule<S: AsStrSlice>(elem: &LexerElement, name: S) -> bool {
-    return match *elem {
-        RuleRef(n) => name.eq_str(&n),
+    return match elem {
+        RuleRef(n) => name.eq_str(n),
         Group(alts) => {
             for let a of &alts {
-                if lexer_alt_refs_rule(a, name) {
+                if lexer_alt_refs_rule(&a, name) {
                     return true;
                 }
             }
@@ -793,7 +793,7 @@ internal fn lexer_mode_attr_use(grammar: &Grammar) -> ModeAttrUse {
     let mut out = ModeAttrUse {};
     for let rule of &grammar.lexer_rules {
         for let alt of &rule.body {
-            alt_mode_attr_use(alt, &mut out);
+            alt_mode_attr_use(&alt, &mut out);
         }
     }
     return out;
@@ -804,23 +804,23 @@ fn alt_mode_attr_use(alt: &LexerAlternative, out: &mut ModeAttrUse) {
         // A predicate reaching a commit latch is refused, so a `$mode` there
         // reaches neither field and must not turn one on.
         if a.kind matches { _::Action } {
-            body_mode_attr_use(&a.source.text, out);
+            body_mode_attr_use(a.source.text, &mut out);
         }
     }
     for let e of &alt.elements {
-        element_mode_attr_use(e, out);
+        element_mode_attr_use(&e, &mut out);
     }
 }
 
 fn element_mode_attr_use(elem: &LexerElement, out: &mut ModeAttrUse) {
-    match *elem {
+    match elem {
         Group(alts) => {
             for let alt of &alts {
-                alt_mode_attr_use(alt, out);
+                alt_mode_attr_use(&alt, &mut out);
             }
         },
-        Repeat(rep) => element_mode_attr_use(&rep.element, out),
-        Not(n) => element_mode_attr_use(&n.element, out),
+        Repeat(rep) => element_mode_attr_use(&rep.element, &mut out),
+        Not(n) => element_mode_attr_use(&n.element, &mut out),
         _ => {
         },
     }
@@ -835,14 +835,14 @@ fn element_mode_attr_use(elem: &LexerElement, out: &mut ModeAttrUse) {
 internal fn lexer_grammar_executes_actions(grammar: &Grammar) -> bool {
     // An unwired base leaves every `this.` call in place, and no translator has
     // a receiver for it.
-    if lexer_bodies_name_unwired_base(grammar) {
+    if lexer_bodies_name_unwired_base(&grammar) {
         return false;
     }
-    if grammar.action_language matches { _::Wado } || action_language_is_emittable(grammar) {
+    if grammar.action_language matches { _::Wado } || action_language_is_emittable(&grammar) {
         return true;
     }
-    return match lexer_superclass_name(grammar) {
-        Some(base) => lexer_action_bodies_are_base_calls(grammar, &base),
+    return match lexer_superclass_name(&grammar) {
+        Some(base) => lexer_action_bodies_are_base_calls(&grammar, base),
         null => false,
     };
 }
@@ -872,10 +872,10 @@ fn lexer_rule_executed_action_ids(
     rule: &LexerRule,
     out: &mut List<i32>,
 ) {
-    if !lexer_rule_executes_actions(grammar_executes, rule) {
+    if !lexer_rule_executes_actions(grammar_executes, &rule) {
         return;
     }
-    for let a of &lexer_rule_run_actions(rule, all_rules) {
+    for let a of &lexer_rule_run_actions(&rule, &all_rules) {
         out.push(a.source.action_id);
     }
 }
@@ -883,7 +883,7 @@ fn lexer_rule_executed_action_ids(
 /// Remove every `{ ... }` action written in a fragment, predicates kept: the
 /// jar runs only the actions of the rule that matched the token.
 internal fn drop_fragment_actions(rules: &mut List<LexerRule>) {
-    for let rule of &mut *rules {
+    for let rule of &mut rules {
         if rule.is_fragment {
             rule.body = without_actions(&rule.body);
         }
@@ -894,7 +894,7 @@ internal fn drop_fragment_actions(rules: &mut List<LexerRule>) {
 fn lexer_rule_run_actions(rule: &LexerRule, all_rules: &List<LexerRule>) -> List<AltAction> {
     let mut out: List<AltAction> = [];
     for let alt of &rule.body {
-        collect_lexer_run_actions(alt, all_rules, &mut out);
+        collect_lexer_run_actions(&alt, &all_rules, &mut out);
     }
     return out;
 }
@@ -905,12 +905,12 @@ fn lexer_rule_run_actions(rule: &LexerRule, all_rules: &List<LexerRule>) -> List
 fn collect_lexer_run_actions(alt: &LexerAlternative, all_rules: &List<LexerRule>, out: &mut List<AltAction>) {
     for let a of &alt.actions {
         if a.kind matches { _::Action } {
-            out.push(*a);
+            out.push(a);
         }
     }
     for let e of &alt.elements {
-        for let inner of &inlined_alts_of(e, all_rules) {
-            collect_lexer_run_actions(inner, all_rules, out);
+        for let inner of &inlined_alts_of(&e, &all_rules) {
+            collect_lexer_run_actions(&inner, &all_rules, &mut out);
         }
     }
 }
@@ -918,12 +918,12 @@ fn collect_lexer_run_actions(alt: &LexerAlternative, all_rules: &List<LexerRule>
 /// The alternatives `elem` inlines into its enclosing sequence: a `Group`'s
 /// arms, a non-recursive fragment's body, or what a `Repeat` iterates.
 fn inlined_alts_of(elem: &LexerElement, all_rules: &List<LexerRule>) -> List<LexerAlternative> {
-    return match *elem {
+    return match elem {
         Group(alts) => alts,
-        Repeat(rep) => inlined_alts_of(&rep.element, all_rules),
-        RuleRef(name) => match find_fragment(all_rules, &name) {
+        Repeat(rep) => inlined_alts_of(&rep.element, &all_rules),
+        RuleRef(name) => match find_fragment(&all_rules, name) {
             Some(f) => {
-                if fragment_is_recursive(&f, all_rules) {
+                if fragment_is_recursive(&f, &all_rules) {
                     return [];
                 }
                 f.body;
@@ -939,8 +939,8 @@ fn inlined_alts_of(elem: &LexerElement, all_rules: &List<LexerRule>) -> List<Lex
 /// entry, so the warn pass has to ask the whole grammar rather than one rule.
 internal fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<i32> {
     let mut out: List<i32> = [];
-    for let rule of all_rules {
-        lexer_rule_executed_action_ids(all_rules, grammar_executes, rule, &mut out);
+    for let rule of &all_rules {
+        lexer_rule_executed_action_ids(&all_rules, grammar_executes, &rule, &mut out);
     }
     return out;
 }
@@ -952,9 +952,9 @@ internal fn lexer_grammar_run_action_ids(all_rules: &List<LexerRule>, grammar_ex
 /// action-effect surface on `Lexer`, no `apply_*` fn, no `best_act` wiring).
 fn executed_action_rule_names(all_rules: &List<LexerRule>, grammar_executes: bool) -> List<String> {
     let mut names: List<String> = [];
-    for let rule of all_rules {
+    for let rule of &all_rules {
         let mut ids: List<i32> = [];
-        lexer_rule_executed_action_ids(all_rules, grammar_executes, rule, &mut ids);
+        lexer_rule_executed_action_ids(&all_rules, grammar_executes, &rule, &mut ids);
         if ids.len() > 0 {
             names.push(rule.name);
         }
@@ -974,17 +974,17 @@ internal fn collect_unhandled_lexer_alt_action_ids(
     out: &mut List<i32>,
 ) {
     if !executes {
-        push_all_lexer_alt_action_ids(alt, out);
+        push_all_lexer_alt_action_ids(&alt, &mut out);
         return;
     }
     for let e of &alt.elements {
-        let inlined = inlined_alts_of(e, all_rules);
+        let inlined = inlined_alts_of(&e, &all_rules);
         if inlined.is_empty() {
-            push_all_lexer_element_action_ids(e, out);
+            push_all_lexer_element_action_ids(&e, &mut out);
             continue;
         }
         for let inner of &inlined {
-            collect_unhandled_lexer_alt_action_ids(inner, true, all_rules, out);
+            collect_unhandled_lexer_alt_action_ids(&inner, true, &all_rules, &mut out);
         }
     }
 }
@@ -993,7 +993,7 @@ internal fn collect_unhandled_lexer_alt_action_ids(
 /// the lexer ATN inlines those, so their predicates share the rule's fate.
 internal fn collect_lexer_predicate_ids(rule: &LexerRule, all_rules: &List<LexerRule>, out: &mut List<i32>) {
     let mut visiting: List<String> = [];
-    push_lexer_rule_predicate_ids(rule, all_rules, &mut visiting, out);
+    push_lexer_rule_predicate_ids(&rule, &all_rules, &mut visiting, &mut out);
 }
 
 fn push_lexer_rule_predicate_ids(
@@ -1007,7 +1007,7 @@ fn push_lexer_rule_predicate_ids(
     }
     visiting.push(rule.name);
     for let alt of &rule.body {
-        push_lexer_alt_predicate_ids(alt, all_rules, visiting, out);
+        push_lexer_alt_predicate_ids(&alt, &all_rules, &mut visiting, &mut out);
     }
 }
 
@@ -1023,7 +1023,7 @@ fn push_lexer_alt_predicate_ids(
         }
     }
     for let e of &alt.elements {
-        push_lexer_element_predicate_ids(e, all_rules, visiting, out);
+        push_lexer_element_predicate_ids(&e, &all_rules, &mut visiting, &mut out);
     }
 }
 
@@ -1033,17 +1033,17 @@ fn push_lexer_element_predicate_ids(
     visiting: &mut List<String>,
     out: &mut List<i32>,
 ) {
-    match *elem {
+    match elem {
         Group(alts) => {
             for let alt of &alts {
-                push_lexer_alt_predicate_ids(alt, all_rules, visiting, out);
+                push_lexer_alt_predicate_ids(&alt, &all_rules, &mut visiting, &mut out);
             }
         },
-        Repeat(rep) => push_lexer_element_predicate_ids(&rep.element, all_rules, visiting, out),
-        Not(n) => push_lexer_element_predicate_ids(&n.element, all_rules, visiting, out),
+        Repeat(rep) => push_lexer_element_predicate_ids(&rep.element, &all_rules, &mut visiting, &mut out),
+        Not(n) => push_lexer_element_predicate_ids(&n.element, &all_rules, &mut visiting, &mut out),
         RuleRef(name) => {
-            if let Some(r) = find_lexer_rule(all_rules, &name) {
-                push_lexer_rule_predicate_ids(&r, all_rules, visiting, out);
+            if let Some(r) = find_lexer_rule(&all_rules, name) {
+                push_lexer_rule_predicate_ids(&r, &all_rules, &mut visiting, &mut out);
             }
         },
         _ => {
@@ -1058,19 +1058,19 @@ fn push_all_lexer_alt_action_ids(alt: &LexerAlternative, out: &mut List<i32>) {
         }
     }
     for let e of &alt.elements {
-        push_all_lexer_element_action_ids(e, out);
+        push_all_lexer_element_action_ids(&e, &mut out);
     }
 }
 
 fn push_all_lexer_element_action_ids(elem: &LexerElement, out: &mut List<i32>) {
-    match *elem {
+    match elem {
         Group(alts) => {
             for let alt of &alts {
-                push_all_lexer_alt_action_ids(alt, out);
+                push_all_lexer_alt_action_ids(&alt, &mut out);
             }
         },
-        Repeat(rep) => push_all_lexer_element_action_ids(&rep.element, out),
-        Not(n) => push_all_lexer_element_action_ids(&n.element, out),
+        Repeat(rep) => push_all_lexer_element_action_ids(&rep.element, &mut out),
+        Not(n) => push_all_lexer_element_action_ids(&n.element, &mut out),
         _ => {
         },
     }
@@ -1081,15 +1081,15 @@ fn push_all_lexer_element_action_ids(elem: &LexerElement, out: &mut List<i32>) {
 /// says whether its own arm matches, never how the lengths compare, so an arm
 /// carrying one is measured like any other.
 fn lexer_arms_share_fixed_len(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>) -> bool {
-    return lexer_alts_fixed_len(alts, all_rules) matches { Some(_) };
+    return lexer_alts_fixed_len(&alts, &all_rules) matches { Some(_) };
 }
 
 /// The number of chars every one of `alts` consumes, or null when they differ
 /// or one is not a fixed count.
 fn lexer_alts_fixed_len(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>) -> Option<i32> {
     let mut common: Option<i32> = null;
-    for let alt of alts {
-        let n = lexer_alt_fixed_len(alt, all_rules)?;
+    for let alt of &alts {
+        let n = lexer_alt_fixed_len(&alt, &all_rules)?;
         if common matches { Some(c) && c != n } {
             return null;
         }
@@ -1102,10 +1102,10 @@ fn lexer_alts_emit(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, c
     if !tail {
         return LexerAltsEmit::FirstMatchNotTail;
     }
-    if lexer_arms_share_fixed_len(alts, all_rules) {
+    if lexer_arms_share_fixed_len(&alts, &all_rules) {
         return LexerAltsEmit::FirstMatchFixedLenArms;
     }
-    return if lexer_alts_can_collide(alts, all_rules, casing_of(ci)) {
+    return if lexer_alts_can_collide(&alts, &all_rules, casing_of(ci)) {
         LexerAltsEmit::MaximalMunch;
     } else {
         LexerAltsEmit::FirstMatchArmsDisjoint;
@@ -1117,7 +1117,7 @@ fn lexer_alts_emit(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, c
 /// is an ordinary maximal-munch token and the simulator must take the longest.
 fn lexer_rule_has_non_greedy(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
     let mut visiting: List<String> = [rule.name];
-    return lexer_alts_have_non_greedy(&rule.body, all_rules, &mut visiting);
+    return lexer_alts_have_non_greedy(&rule.body, &all_rules, &mut visiting);
 }
 
 internal fn lexer_alts_have_non_greedy(
@@ -1125,9 +1125,9 @@ internal fn lexer_alts_have_non_greedy(
     all_rules: &List<LexerRule>,
     visiting: &mut List<String>,
 ) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         for let elem of &alt.elements {
-            if lexer_elem_has_non_greedy(elem, all_rules, visiting) {
+            if lexer_elem_has_non_greedy(&elem, &all_rules, &mut visiting) {
                 return true;
             }
         }
@@ -1138,15 +1138,15 @@ internal fn lexer_alts_have_non_greedy(
 /// `visiting` guards a fragment that reaches itself — the recursive comment
 /// fragment walks forever without it.
 fn lexer_elem_has_non_greedy(elem: &LexerElement, all_rules: &List<LexerRule>, visiting: &mut List<String>) -> bool {
-    match *elem {
+    match elem {
         Repeat(rep) => {
-            return rep.non_greedy || lexer_elem_has_non_greedy(&rep.element, all_rules, visiting);
+            return rep.non_greedy || lexer_elem_has_non_greedy(&rep.element, &all_rules, &mut visiting);
         },
         Group(alts) => {
-            return lexer_alts_have_non_greedy(&alts, all_rules, visiting);
+            return lexer_alts_have_non_greedy(&alts, &all_rules, &mut visiting);
         },
         Not(n) => {
-            return lexer_elem_has_non_greedy(&n.element, all_rules, visiting);
+            return lexer_elem_has_non_greedy(&n.element, &all_rules, &mut visiting);
         },
         RuleRef(name) => {
             if visiting.contains(&name) {
@@ -1156,11 +1156,11 @@ fn lexer_elem_has_non_greedy(elem: &LexerElement, all_rules: &List<LexerRule>, v
             // so a token rule reached from here is as much a part of the
             // simulated rule as a fragment: the decision must walk the same
             // graph the ATN is built from.
-            let Some(f) = find_lexer_rule(all_rules, &name) else {
+            let Some(f) = find_lexer_rule(&all_rules, name) else {
                 return false;
             };
             visiting.push(name);
-            let found = lexer_alts_have_non_greedy(&f.body, all_rules, visiting);
+            let found = lexer_alts_have_non_greedy(&f.body, &all_rules, &mut visiting);
             visiting.pop();
             return found;
         },
@@ -1174,7 +1174,7 @@ fn lexer_elem_has_non_greedy(elem: &LexerElement, all_rules: &List<LexerRule>, v
 /// emit inlines below it. A nested predicate constrains the emit exactly as a
 /// top-level one does, so both must disable the maximal-munch scan.
 fn lexer_alt_has_predicate_below(alt: &LexerAlternative, all_rules: &List<LexerRule>) -> bool {
-    return lexer_alt_carries(alt, ActionKind::Predicate, all_rules);
+    return lexer_alt_carries(&alt, ActionKind::Predicate, &all_rules);
 }
 
 /// Whether matching `alt` can evaluate a predicate, inside the rules it calls
@@ -1184,7 +1184,7 @@ fn lexer_alt_reaches_predicate(alt: &LexerAlternative, all_rules: &List<LexerRul
         return true;
     }
     for let el of &alt.elements {
-        if lexer_elem_reaches_predicate(el, all_rules, seen) {
+        if lexer_elem_reaches_predicate(&el, &all_rules, &mut seen) {
             return true;
         }
     }
@@ -1196,8 +1196,8 @@ fn lexer_alts_reach_predicate(
     all_rules: &List<LexerRule>,
     seen: &mut List<String>,
 ) -> bool {
-    for let a of alts {
-        if lexer_alt_reaches_predicate(a, all_rules, seen) {
+    for let a of &alts {
+        if lexer_alt_reaches_predicate(&a, &all_rules, &mut seen) {
             return true;
         }
     }
@@ -1205,10 +1205,10 @@ fn lexer_alts_reach_predicate(
 }
 
 fn lexer_elem_reaches_predicate(elem: &LexerElement, all_rules: &List<LexerRule>, seen: &mut List<String>) -> bool {
-    return match *elem {
-        Group(alts) => lexer_alts_reach_predicate(&alts, all_rules, seen),
-        Repeat(rep) => lexer_elem_reaches_predicate(&rep.element, all_rules, seen),
-        Not(n) => lexer_elem_reaches_predicate(&n.element, all_rules, seen),
+    return match elem {
+        Group(alts) => lexer_alts_reach_predicate(&alts, &all_rules, &mut seen),
+        Repeat(rep) => lexer_elem_reaches_predicate(&rep.element, &all_rules, &mut seen),
+        Not(n) => lexer_elem_reaches_predicate(&n.element, &all_rules, &mut seen),
         RuleRef(name) => {
             if seen.contains(&name) {
                 return false;
@@ -1217,7 +1217,7 @@ fn lexer_elem_reaches_predicate(elem: &LexerElement, all_rules: &List<LexerRule>
             let Some(rule) = all_rules.into_iter().find(&|r: LexerRule| r.name == name) else {
                 return false;
             };
-            return lexer_alts_reach_predicate(&rule.body, all_rules, seen);
+            return lexer_alts_reach_predicate(&rule.body, &all_rules, &mut seen);
         },
         Literal(_) | CharRange(_) | CharClass(_) | _::AnyChar => false,
     };
@@ -1228,18 +1228,18 @@ fn lexer_elem_reaches_predicate(elem: &LexerElement, all_rules: &List<LexerRule>
 /// non-recursive fragment's body.
 fn lexer_alt_carries(alt: &LexerAlternative, kind: ActionKind, all_rules: &List<LexerRule>) -> bool {
     return alt.actions.into_iter().any(&|a: AltAction| a.kind == kind)
-        || alt.elements.into_iter().any(&|el: LexerElement| lexer_elem_carries(&el, kind, all_rules));
+        || alt.elements.into_iter().any(&|el: LexerElement| lexer_elem_carries(&el, kind, &all_rules));
 }
 
 fn lexer_elem_carries(elem: &LexerElement, kind: ActionKind, all_rules: &List<LexerRule>) -> bool {
-    return match *elem {
-        Group(alts) => alts.into_iter().any(&|a: LexerAlternative| lexer_alt_carries(&a, kind, all_rules)),
-        Repeat(rep) => lexer_elem_carries(&rep.element, kind, all_rules),
-        Not(n) => lexer_elem_carries(&n.element, kind, all_rules),
-        RuleRef(name) => match find_fragment(all_rules, &name) {
+    return match elem {
+        Group(alts) => alts.into_iter().any(&|a: LexerAlternative| lexer_alt_carries(&a, kind, &all_rules)),
+        Repeat(rep) => lexer_elem_carries(&rep.element, kind, &all_rules),
+        Not(n) => lexer_elem_carries(&n.element, kind, &all_rules),
+        RuleRef(name) => match find_fragment(&all_rules, name) {
             // A recursive fragment is a call, so what it carries stays inside it.
-            Some(f) => !fragment_is_recursive(&f, all_rules)
-                && f.body.into_iter().any(&|a: LexerAlternative| lexer_alt_carries(&a, kind, all_rules)),
+            Some(f) => !fragment_is_recursive(&f, &all_rules)
+                && f.body.into_iter().any(&|a: LexerAlternative| lexer_alt_carries(&a, kind, &all_rules)),
             null => false,
         },
         Literal(_) | CharRange(_) | CharClass(_) | _::AnyChar => false,
@@ -1251,28 +1251,28 @@ fn lexer_elem_carries(elem: &LexerElement, kind: ActionKind, all_rules: &List<Le
 fn lexer_alt_fixed_len(alt: &LexerAlternative, all_rules: &List<LexerRule>) -> Option<i32> {
     let mut total = 0;
     for let elem of &alt.elements {
-        total += lexer_elem_fixed_len(elem, all_rules)?;
+        total += lexer_elem_fixed_len(&elem, &all_rules)?;
     }
     return Option::Some(total);
 }
 
 fn lexer_elem_fixed_len(elem: &LexerElement, all_rules: &List<LexerRule>) -> Option<i32> {
-    return match *elem {
+    return match elem {
         Literal(text) => Option::<i32>::Some(text.chars().count()),
         CharRange(_) | CharClass(_) | _::AnyChar => Option::<i32>::Some(1),
         // The g4 parser admits only a set under a `~`, so it takes one char.
         Not(_) => Option::<i32>::Some(1),
-        Group(alts) => lexer_alts_fixed_len(&alts, all_rules),
+        Group(alts) => lexer_alts_fixed_len(&alts, &all_rules),
         RuleRef(name) => {
             if name == "EOF" {
                 return Option::<i32>::Some(0);
             }
-            let frag = find_fragment(all_rules, &name);
+            let frag = find_fragment(&all_rules, name);
             if let Some(f) = frag {
-                if fragment_is_recursive(&f, all_rules) {
+                if fragment_is_recursive(&f, &all_rules) {
                     return null;
                 }
-                return lexer_alts_fixed_len(&f.body, all_rules);
+                return lexer_alts_fixed_len(&f.body, &all_rules);
             }
             null;
         },
@@ -1287,14 +1287,14 @@ fn lexer_repeat_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerR
     if rep.non_greedy {
         return LexerRepeatEmit::NonGreedy;
     }
-    let predicate_follows = lexer_predicate_follows(alt, index, all_rules, ci);
+    let predicate_follows = lexer_predicate_follows(&alt, index, &all_rules, ci);
     if index + 1 >= alt.elements.len() && !predicate_follows {
         return LexerRepeatEmit::PlainNoSuffix;
     }
-    if !lexer_element_one_path(&rep.element, all_rules) {
+    if !lexer_element_one_path(&rep.element, &all_rules) {
         return LexerRepeatEmit::PlainInnerChooses;
     }
-    if !predicate_follows && !lexer_repeat_can_eat_suffix(&rep.element, &lexer_alt_suffix(alt, index), all_rules, ci) {
+    if !predicate_follows && !lexer_repeat_can_eat_suffix(&rep.element, &lexer_alt_suffix(&alt, index), &all_rules, ci) {
         return LexerRepeatEmit::PlainSuffixDisjoint;
     }
     return LexerRepeatEmit::LookaheadAware;
@@ -1307,16 +1307,16 @@ fn lexer_group_emit(alt: &LexerAlternative, index: i32, all_rules: &List<LexerRu
     if g_alts.len() < 2 {
         return LexerGroupEmit::FirstMatchSingleArm;
     }
-    if index + 1 >= alt.elements.len() && !lexer_predicate_follows(alt, index, all_rules, ci) {
+    if index + 1 >= alt.elements.len() && !lexer_predicate_follows(&alt, index, &all_rules, ci) {
         return LexerGroupEmit::FirstMatchNoSuffix;
     }
     // An arm carrying a predicate is measured here, unlike in
     // `lexer_alts_contested`: this is an emit decision, and the emit runs the
     // predicate while scoring.
-    if lexer_arms_share_fixed_len(&g_alts, all_rules) {
+    if lexer_arms_share_fixed_len(&g_alts, &all_rules) {
         return LexerGroupEmit::FirstMatchFixedLenArms;
     }
-    if !lexer_alts_can_collide(&g_alts, all_rules, casing_of(ci)) {
+    if !lexer_alts_can_collide(&g_alts, &all_rules, casing_of(ci)) {
         return LexerGroupEmit::FirstMatchArmsDisjoint;
     }
     return LexerGroupEmit::ArmScoring;
@@ -1346,7 +1346,7 @@ fn lexer_alt_rest(alt: &LexerAlternative, after: i32) -> LexerAlternative {
             actions.push(AltAction { kind: a.kind, source: a.source, before_index: a.before_index - (after + 1) });
         }
     }
-    return LexerAlternative { elements: lexer_alt_suffix(alt, after), actions };
+    return LexerAlternative { elements: lexer_alt_suffix(&alt, after), actions };
 }
 
 /// Whether the alternative's last element inherits the sequence's tail
@@ -1354,7 +1354,7 @@ fn lexer_alt_rest(alt: &LexerAlternative, after: i32) -> LexerAlternative {
 /// maximal-munch emit would gate the longest arm on a predicate a shorter one
 /// might have satisfied.
 fn lexer_alt_last_is_tail(alt: &LexerAlternative, tail: bool) -> bool {
-    return tail && !lexer_alt_has_predicate_at(alt, alt.elements.len());
+    return tail && !lexer_alt_has_predicate_at(&alt, alt.elements.len());
 }
 
 /// Whether a semantic predicate of `alt`, the trailing one included, can run
@@ -1372,7 +1372,7 @@ fn lexer_predicate_follows(alt: &LexerAlternative, after: i32, all_rules: &List<
             between.push(alt.elements[j]);
         }
         let mut visiting: List<String> = [];
-        let reached = match lexer_seq_leading_chars(&between, all_rules, casing_of(ci), true, &mut visiting) {
+        let reached = match lexer_seq_leading_chars(&between, &all_rules, casing_of(ci), true, &mut visiting) {
             Some(s) => s.nullable,
             null => true,
         };
@@ -1396,17 +1396,17 @@ fn lexer_matcher_plans<S: AsStrSlice>(
     replayed: &List<String>,
     sc_name: S,
 ) -> LexerMatcherPlans {
-    let match_super = |rule: &LexerRule| !sc_name.is_empty() && lexer_rule_match_calls_super(rule, lexer_rules, sc_name);
+    let match_super = |rule: &LexerRule| !sc_name.is_empty() && lexer_rule_match_calls_super(&rule, &lexer_rules, sc_name);
     let mut rules: List<Option<LexerMatcherFn>> = [];
     let mut replays: List<LexerReplayFn> = [];
     let mut keys: List<LexerFragmentKey> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = lexer_rules[i];
         let ci = rule.case_insensitive;
-        let static_matcher = emits_static_matcher(&routes[i], &rule, atn_class);
+        let static_matcher = emits_static_matcher(&routes[i], &rule, &atn_class);
         let replays_actions = replayed.contains(&rule.name);
         let plan = if static_matcher || replays_actions {
-            let p = lexer_rule_plan(&rule, lexer_rules);
+            let p = lexer_rule_plan(&rule, &lexer_rules);
             collect_body_calls(&p, &mut keys);
             Option::Some(p);
         } else {
@@ -1418,10 +1418,10 @@ fn lexer_matcher_plans<S: AsStrSlice>(
                 LexerReplayFn {
                     rule: rule.name,
                     ci,
-                    calls_super: !sc_name.is_empty() && lexer_rule_replay_calls_super(&rule, lexer_rules, sc_name),
+                    calls_super: !sc_name.is_empty() && lexer_rule_replay_calls_super(&rule, &lexer_rules, sc_name),
                     plan: plan.unwrap(),
-                    defers_actions: lexer_alts_reach_predicate(&rule.body, lexer_rules, &mut seen),
-                    run_actions: lexer_rule_run_actions(&rule, lexer_rules),
+                    defers_actions: lexer_alts_reach_predicate(&rule.body, &lexer_rules, &mut seen),
+                    run_actions: lexer_rule_run_actions(&rule, &lexer_rules),
                 },
             );
         }
@@ -1432,7 +1432,7 @@ fn lexer_matcher_plans<S: AsStrSlice>(
         let body = match atn_class.get(rule.name) {
             Some(index) => LexerMatcherBody::Atn(LexerAtnMatch {
                 index,
-                longest: !lexer_rule_has_non_greedy(&rule, lexer_rules),
+                longest: !lexer_rule_has_non_greedy(&rule, &lexer_rules),
             }),
             null => LexerMatcherBody::Static(LexerStaticMatcher { ci, plan: plan.unwrap() }),
         };
@@ -1446,8 +1446,8 @@ fn lexer_matcher_plans<S: AsStrSlice>(
     let mut fragments: List<LexerFragmentFn> = [];
     for let mut i = 0; i < keys.len(); i += 1 {
         let key = keys[i];
-        let f = find_fragment(lexer_rules, &key.name).expect("a fragment call names no fragment");
-        let plan = plan_body(&f.body, lexer_rules, key.ci, key.tail);
+        let f = find_fragment(&lexer_rules, key.name).expect("a fragment call names no fragment");
+        let plan = plan_body(&f.body, &lexer_rules, key.ci, key.tail);
         collect_body_calls(&plan, &mut keys);
         fragments.push(LexerFragmentFn { key, plan, calls_super: match_super(&f) });
     }
@@ -1455,11 +1455,11 @@ fn lexer_matcher_plans<S: AsStrSlice>(
 }
 
 fn collect_body_calls(plan: &LexerBodyPlan, out: &mut List<LexerFragmentKey>) {
-    match plan {
-        Single(seq) => collect_seq_calls(seq, out),
+    match &plan {
+        Single(seq) => collect_seq_calls(&seq, &mut out),
         Alts(ap) => {
             for let arm of &ap.arms {
-                collect_seq_calls(arm, out);
+                collect_seq_calls(&arm, &mut out);
             }
         },
     }
@@ -1467,31 +1467,31 @@ fn collect_body_calls(plan: &LexerBodyPlan, out: &mut List<LexerFragmentKey>) {
 
 fn collect_seq_calls(plan: &LexerSeqPlan, out: &mut List<LexerFragmentKey>) {
     for let step of &plan.steps {
-        match step {
+        match &step {
             Repeat(rp) => {
-                collect_elem_calls(&rp.inner, out);
+                collect_elem_calls(&rp.inner, &mut out);
                 if let Some(rest) = &rp.rest {
-                    collect_seq_calls(rest, out);
+                    collect_seq_calls(&rest, &mut out);
                 }
             },
             Group(gp) => match &gp.shape {
                 Scored(arms) => {
-                    for let arm of arms {
-                        collect_seq_calls(arm, out);
+                    for let arm of &arms {
+                        collect_seq_calls(&arm, &mut out);
                     }
                 },
-                FirstMatch(body) => collect_body_calls(body, out),
+                FirstMatch(body) => collect_body_calls(&body, &mut out),
             },
-            Elem(ep) => collect_elem_calls(ep, out),
+            Elem(ep) => collect_elem_calls(&ep, &mut out),
         }
     }
 }
 
 fn collect_elem_calls(plan: &LexerElemPlan, out: &mut List<LexerFragmentKey>) {
-    match plan {
-        Body(ip) => collect_body_calls(&ip.body, out),
-        Not(nested) => collect_elem_calls(&nested.inner, out),
-        Call(key) => push_unique(out, *key),
+    match &plan {
+        Body(ip) => collect_body_calls(&ip.body, &mut out),
+        Not(nested) => collect_elem_calls(&nested.inner, &mut out),
+        Call(key) => push_unique(&mut out, key),
         // A set test replaces what `of` would have called.
         CharSet(_) | Leaf(_) => {
         },
@@ -1502,42 +1502,42 @@ fn collect_elem_calls(plan: &LexerElemPlan, out: &mut List<LexerFragmentKey>) {
 /// call is entered with its caller's suffix still to consume, so its body
 /// alternation is not in tail position.
 fn lexer_rule_plan(rule: &LexerRule, all_rules: &List<LexerRule>) -> LexerBodyPlan {
-    let tail = !lexer_rule_is_called(rule, all_rules);
-    return plan_body(&rule.body, all_rules, rule.case_insensitive, tail);
+    let tail = !lexer_rule_is_called(&rule, &all_rules);
+    return plan_body(&rule.body, &all_rules, rule.case_insensitive, tail);
 }
 
 fn plan_body(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerBodyPlan {
     if alts.len() == 1 {
-        return LexerBodyPlan::Single(plan_seq(&alts[0], all_rules, ci, tail));
+        return LexerBodyPlan::Single(plan_seq(&alts[0], &all_rules, ci, tail));
     }
-    let emit = lexer_alts_emit(alts, all_rules, ci, tail);
+    let emit = lexer_alts_emit(&alts, &all_rules, ci, tail);
     // Maximal munch scans every arm to its end, and of disjoint arms only one
     // can match, so each arm inherits the tail position; first-match does not.
     let arm_tail = emit matches { _::MaximalMunch | _::FirstMatchArmsDisjoint };
     let mut arms: List<LexerSeqPlan> = [];
-    for let alt of alts {
-        arms.push(plan_seq(alt, all_rules, ci, arm_tail));
+    for let alt of &alts {
+        arms.push(plan_seq(&alt, &all_rules, ci, arm_tail));
     }
     return LexerBodyPlan::Alts(LexerAltsPlan { emit, arms });
 }
 
 fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerSeqPlan {
-    let last_is_tail = lexer_alt_last_is_tail(alt, tail);
+    let last_is_tail = lexer_alt_last_is_tail(&alt, tail);
     let mut steps: List<LexerStepPlan> = [];
     for let mut i = 0; i < alt.elements.len(); i += 1 {
         let elem = alt.elements[i];
         let elem_tail = last_is_tail && i == alt.elements.len() - 1;
         if let Repeat(rep) = &elem {
-            let emit = lexer_repeat_emit(alt, i, all_rules, ci);
+            let emit = lexer_repeat_emit(&alt, i, &all_rules, ci);
             // Every emit runs the inner as its own loop body, so nothing of the
             // alternative follows it there.
-            let inner = plan_elem(&rep.element, all_rules, ci, false);
+            let inner = plan_elem(&rep.element, &all_rules, ci, false);
             let step = LexerRepeatPlan { emit, kind: rep.kind, non_greedy: rep.non_greedy, inner };
             // The exit try runs the rest of the alternative — its re-based
             // predicates included — outside the sequence's tail position, so it
             // is the one cut planned apart.
             if emit matches { _::NonGreedy } {
-                let rest = plan_seq(&lexer_alt_rest(alt, i), all_rules, ci, false);
+                let rest = plan_seq(&lexer_alt_rest(&alt, i), &all_rules, ci, false);
                 steps.push(LexerStepPlan::Repeat(LexerRepeatPlan { ..step, rest: Option::Some(rest) }));
                 return LexerSeqPlan { steps, actions: alt.actions };
             }
@@ -1547,49 +1547,49 @@ fn plan_seq(alt: &LexerAlternative, all_rules: &List<LexerRule>, ci: bool, tail:
             continue;
         }
         if let Group(g_alts) = &elem {
-            if let Some(set) = lexer_composite_char_set(&elem, all_rules, ci) {
+            if let Some(set) = lexer_composite_char_set(&elem, &all_rules, ci) {
                 steps.push(LexerStepPlan::Elem(LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(&elem) })));
                 continue;
             }
-            let emit = lexer_group_emit(alt, i, all_rules, ci);
+            let emit = lexer_group_emit(&alt, i, &all_rules, ci);
             let shape = if emit matches { _::ArmScoring } {
                 // Each arm is scanned match-only, outside tail position.
                 let mut arms: List<LexerSeqPlan> = [];
-                for let g of g_alts {
-                    arms.push(plan_seq(g, all_rules, ci, false));
+                for let g of &g_alts {
+                    arms.push(plan_seq(&g, &all_rules, ci, false));
                 }
                 LexerGroupShape::Scored(arms);
             } else {
-                LexerGroupShape::FirstMatch(plan_body(g_alts, all_rules, ci, elem_tail));
+                LexerGroupShape::FirstMatch(plan_body(&g_alts, &all_rules, ci, elem_tail));
             };
             steps.push(LexerStepPlan::Group(LexerGroupPlan { emit, shape }));
             continue;
         }
-        steps.push(LexerStepPlan::Elem(plan_elem(&elem, all_rules, ci, elem_tail)));
+        steps.push(LexerStepPlan::Elem(plan_elem(&elem, &all_rules, ci, elem_tail)));
     }
     return LexerSeqPlan { steps, actions: alt.actions };
 }
 
 fn plan_elem(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: bool) -> LexerElemPlan {
-    if let Some(set) = lexer_composite_char_set(elem, all_rules, ci) {
-        return LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(elem) });
+    if let Some(set) = lexer_composite_char_set(&elem, &all_rules, ci) {
+        return LexerElemPlan::CharSet(LexerSetPlan { set, of: lexer_set_of(&elem) });
     }
-    return match *elem {
-        Group(alts) => LexerElemPlan::Body(LexerInlinedPlan { body: plan_body(&alts, all_rules, ci, tail) }),
+    return match elem {
+        Group(alts) => LexerElemPlan::Body(LexerInlinedPlan { body: plan_body(&alts, &all_rules, ci, tail) }),
         Repeat(_) => panic("a repeat is always a sequence step: the g4 parser nests none under a repeat or a `~`"),
-        Not(n) => LexerElemPlan::Not(LexerNestedPlan { inner: plan_elem(&n.element, all_rules, ci, false) }),
+        Not(n) => LexerElemPlan::Not(LexerNestedPlan { inner: plan_elem(&n.element, &all_rules, ci, false) }),
         // A recursive fragment keeps its own matcher and is reached by call, as
         // a non-fragment rule is.
-        RuleRef(name) => match find_fragment(all_rules, &name) {
-            Some(f) => if fragment_is_recursive(&f, all_rules) {
+        RuleRef(name) => match find_fragment(&all_rules, name) {
+            Some(f) => if fragment_is_recursive(&f, &all_rules) {
                 LexerElemPlan::Leaf(LexerLeaf::RuleCall(name));
-            } else if fragment_is_callable(&f, all_rules) {
+            } else if fragment_is_callable(&f, &all_rules) {
                 let tail_changes_plan = tail
-                    && plan_body(&f.body, all_rules, ci, true) != plan_body(&f.body, all_rules, ci, false);
+                    && plan_body(&f.body, &all_rules, ci, true) != plan_body(&f.body, &all_rules, ci, false);
                 LexerElemPlan::Call(LexerFragmentKey { name, ci, tail: tail_changes_plan });
             } else {
                 LexerElemPlan::Body(LexerInlinedPlan {
-                    body: plan_body(&f.body, all_rules, ci, tail),
+                    body: plan_body(&f.body, &all_rules, ci, tail),
                     fragment: Option::Some(name),
                 });
             },
@@ -1605,7 +1605,7 @@ fn plan_elem(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool, tail: b
 /// The shape of an element `lexer_elem_char_set` reduced to a set: a group of
 /// one-element arms, a `~`, a fragment reference or a one-char leaf.
 fn lexer_set_of(elem: &LexerElement) -> LexerSetOf {
-    return match *elem {
+    return match elem {
         Group(alts) => {
             let mut arms: List<LexerSetOf> = [];
             for let alt of &alts {
@@ -1628,13 +1628,13 @@ fn lexer_composite_char_set(elem: &LexerElement, all_rules: &List<LexerRule>, ci
     if elem matches { Literal(_) | CharRange(_) | CharClass(_) | _::AnyChar | Repeat(_) } {
         return null;
     }
-    return lexer_elem_char_set(elem, all_rules, ci);
+    return lexer_elem_char_set(&elem, &all_rules, ci);
 }
 
 /// The set `elem` takes exactly one char from, folded for `ci`, when that is
 /// all it does: no action, no predicate, no other length.
 fn lexer_elem_char_set(elem: &LexerElement, all_rules: &List<LexerRule>, ci: bool) -> Option<CharClass> {
-    return match elem {
+    return match &elem {
         Literal(s) => {
             let mut cs = s.chars();
             let Some(c) = cs.next() else {
@@ -1646,17 +1646,17 @@ fn lexer_elem_char_set(elem: &LexerElement, all_rules: &List<LexerRule>, ci: boo
             Option::Some(folded_class(c, c, ci));
         },
         CharRange(pair) => Option::Some(folded_class(pair.0, pair.1, ci)),
-        CharClass(cc) => Option::Some(folded_char_class(cc, ci)),
-        Not(n) => match lexer_elem_char_set(&n.element, all_rules, ci) {
+        CharClass(cc) => Option::Some(folded_char_class(&cc, ci)),
+        Not(n) => match lexer_elem_char_set(&n.element, &all_rules, ci) {
             Some(inner) => Option::Some(CharClass { ranges: inner.ranges, negated: !inner.negated }),
             null => null,
         },
-        Group(alts) => lexer_alts_char_set(alts, all_rules, ci),
-        RuleRef(name) => match find_fragment(all_rules, name) {
-            Some(f) => if fragment_is_recursive(&f, all_rules) {
+        Group(alts) => lexer_alts_char_set(&alts, &all_rules, ci),
+        RuleRef(name) => match find_fragment(&all_rules, name) {
+            Some(f) => if fragment_is_recursive(&f, &all_rules) {
                 null;
             } else {
-                lexer_alts_char_set(&f.body, all_rules, ci);
+                lexer_alts_char_set(&f.body, &all_rules, ci);
             },
             null => null,
         },
@@ -1667,18 +1667,18 @@ fn lexer_elem_char_set(elem: &LexerElement, all_rules: &List<LexerRule>, ci: boo
 /// The union of the arms' sets, each arm one positive set and nothing else.
 fn lexer_alts_char_set(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, ci: bool) -> Option<CharClass> {
     let mut ranges: List<CharRange> = [];
-    for let alt of alts {
+    for let alt of &alts {
         if !alt.actions.is_empty() || alt.elements.len() != 1 {
             return null;
         }
-        let Some(set) = lexer_elem_char_set(&alt.elements[0], all_rules, ci) else {
+        let Some(set) = lexer_elem_char_set(&alt.elements[0], &all_rules, ci) else {
             return null;
         };
         if set.negated {
             return null;
         }
         for let r of &set.ranges {
-            ranges.push(*r);
+            ranges.push(r);
         }
     }
     return Option::Some(CharClass { ranges: merged_char_ranges(&ranges), negated: false });
@@ -1686,7 +1686,7 @@ fn lexer_alts_char_set(alts: &List<LexerAlternative>, all_rules: &List<LexerRule
 
 /// `ranges` sorted, with overlapping and adjacent ones joined.
 fn merged_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
-    let mut sorted = *ranges;
+    let mut sorted = ranges;
     sorted.sort_by(&|a, b| a.start.cmp(&b.start));
     let mut out: List<CharRange> = [];
     for let r of &sorted {
@@ -1697,7 +1697,7 @@ fn merged_char_ranges(ranges: &List<CharRange>) -> List<CharRange> {
             }
             continue;
         }
-        out.push(*r);
+        out.push(r);
     }
     return out;
 }
@@ -1718,9 +1718,9 @@ fn lexer_repeat_can_eat_suffix(
     ci: bool,
 ) -> bool {
     let mut inner_visiting: List<String> = [];
-    let inner_chars = lexer_elem_leading_chars(inner, all_rules, casing_of(ci), false, &mut inner_visiting);
+    let inner_chars = lexer_elem_leading_chars(&inner, &all_rules, casing_of(ci), false, &mut inner_visiting);
     let mut suffix_visiting: List<String> = [];
-    let suffix_chars = lexer_seq_leading_chars(suffix, all_rules, casing_of(ci), true, &mut suffix_visiting);
+    let suffix_chars = lexer_seq_leading_chars(&suffix, &all_rules, casing_of(ci), true, &mut suffix_visiting);
     return match [inner_chars, suffix_chars] {
         [Some(a), Some(b)] => leading_chars_overlap(&a, &b),
         _ => true,
@@ -1747,9 +1747,9 @@ struct LeadingChars {
 /// where they part at the second.
 fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, casing: Casing) -> bool {
     let mut sets: List<LeadingChars> = [];
-    for let alt of alts {
+    for let alt of &alts {
         let mut visiting: List<String> = [];
-        let leading = lexer_seq_leading_chars(&alt.elements, all_rules, casing, /*follow_refs=*/ true, &mut visiting);
+        let leading = lexer_seq_leading_chars(&alt.elements, &all_rules, casing, /*follow_refs=*/ true, &mut visiting);
         match leading {
             Some(s) => {
                 if s.nullable {
@@ -1766,7 +1766,7 @@ fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerR
     // alternations have none of.
     let mut seconds: List<Option<SecondChars>> = [];
     let mut seconds_read: List<bool> = [];
-    for let _ of alts {
+    for let _ of &alts {
         seconds.push(null);
         seconds_read.push(false);
     }
@@ -1777,7 +1777,7 @@ fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerR
             }
             for let k of [i, j] {
                 if !seconds_read[k] {
-                    seconds[k] = lexer_second_chars(&[alts[k]], all_rules, casing);
+                    seconds[k] = lexer_second_chars(&[alts[k]], &all_rules, casing);
                     seconds_read[k] = true;
                 }
             }
@@ -1792,7 +1792,7 @@ fn lexer_alts_can_collide(alts: &List<LexerAlternative>, all_rules: &List<LexerR
 /// Whether two arms sharing a first char part at the next: each reads a second
 /// char, and no char is second in both.
 fn second_chars_apart(a: &Option<SecondChars>, b: &Option<SecondChars>) -> bool {
-    return match [*a, *b] {
+    return match [a, b] {
         [Some(x), Some(y)] => !x.may_end && !y.may_end && ranges_intersect(&x.ranges, &y.ranges).is_empty(),
         _ => false,
     };
@@ -1810,8 +1810,8 @@ fn lexer_seq_leading_chars(
 ) -> Option<LeadingChars> {
     // The empty positive set matches nothing — the identity this folds from.
     let mut acc = LeadingChars { ranges: [], negated: false, nullable: true };
-    for let elem of elements {
-        let step = lexer_elem_leading_chars(elem, all_rules, casing, follow_refs, visiting);
+    for let elem of &elements {
+        let step = lexer_elem_leading_chars(&elem, &all_rules, casing, follow_refs, &mut visiting);
         match step {
             Some(s) => {
                 acc = union_leading_chars(&acc, &s);
@@ -1840,8 +1840,8 @@ fn lexer_alts_leading_chars(
         return null;
     }
     let mut acc = LeadingChars { ranges: [], negated: false, nullable: false };
-    for let alt of alts {
-        let arm = lexer_seq_leading_chars(&alt.elements, all_rules, casing, follow_refs, visiting);
+    for let alt of &alts {
+        let arm = lexer_seq_leading_chars(&alt.elements, &all_rules, casing, follow_refs, &mut visiting);
         match arm {
             Some(s) => {
                 let nullable = acc.nullable || s.nullable;
@@ -1878,7 +1878,7 @@ fn folds_positive(casing: Casing) -> bool {
 /// fragment is planned in its caller's folding; a rule with its own matcher
 /// folds as it resolves, which the read does not see.
 internal fn callee_casing(rule: &LexerRule, all_rules: &List<LexerRule>, casing: Casing) -> Casing {
-    return if rule.is_fragment && !fragment_is_recursive(rule, all_rules) { casing } else { Casing::Unknown };
+    return if rule.is_fragment && !fragment_is_recursive(&rule, &all_rules) { casing } else { Casing::Unknown };
 }
 
 fn lexer_elem_leading_chars(
@@ -1889,7 +1889,7 @@ fn lexer_elem_leading_chars(
     visiting: &mut List<String>,
 ) -> Option<LeadingChars> {
     let fold = folds_positive(casing);
-    return match *elem {
+    return match elem {
         Literal(text) => match text.chars().next() {
             Some(c) => plain_leading_chars(&folded_ranges(c, c, fold)),
             null => null,
@@ -1901,7 +1901,7 @@ fn lexer_elem_leading_chars(
             let mut ranges: List<[i32, i32]> = [];
             for let r of &cc.ranges {
                 for let f of &folded_ranges(r.start, r.end, fold_set) {
-                    ranges.push(*f);
+                    ranges.push(f);
                 }
             }
             Option::<LeadingChars>::Some(LeadingChars { ranges, negated: cc.negated, nullable: false });
@@ -1909,7 +1909,7 @@ fn lexer_elem_leading_chars(
         _::AnyChar => any_leading_chars(),
         Not(not_inner) => {
             let inner_casing = if casing matches { _::Unknown } { Casing::Sensitive } else { casing };
-            let inner = lexer_elem_leading_chars(&not_inner.element, all_rules, inner_casing, follow_refs, visiting).expect(
+            let inner = lexer_elem_leading_chars(&not_inner.element, &all_rules, inner_casing, follow_refs, &mut visiting).expect(
                 "the g4 parser admits only a set under `~`, and a set has leading chars",
             );
             assert !inner.nullable, "a set under `~` consumes one char";
@@ -1920,7 +1920,7 @@ fn lexer_elem_leading_chars(
                 Option::<LeadingChars>::Some(LeadingChars { ranges: inner.ranges, negated: true, nullable: false });
             }
         },
-        Repeat(rep) => match lexer_elem_leading_chars(&rep.element, all_rules, casing, follow_refs, visiting) {
+        Repeat(rep) => match lexer_elem_leading_chars(&rep.element, &all_rules, casing, follow_refs, &mut visiting) {
             Some(inner) => Option::<LeadingChars>::Some(
                 LeadingChars {
                     ranges: inner.ranges,
@@ -1930,7 +1930,7 @@ fn lexer_elem_leading_chars(
             ),
             null => null,
         },
-        Group(alts) => lexer_alts_leading_chars(&alts, all_rules, casing, follow_refs, visiting),
+        Group(alts) => lexer_alts_leading_chars(&alts, &all_rules, casing, follow_refs, &mut visiting),
         RuleRef(name) => {
             if !follow_refs || name == "EOF" || visiting.contains(&name) {
                 return null;
@@ -1938,13 +1938,13 @@ fn lexer_elem_leading_chars(
             // On the path, not visited: a rule named twice in one suffix is two
             // independent reads, and only a cycle is unanswerable.
             visiting.push(name);
-            let reached = match find_lexer_rule(all_rules, &name) {
+            let reached = match find_lexer_rule(&all_rules, name) {
                 Some(rule) => lexer_alts_leading_chars(
                     &rule.body,
-                    all_rules,
-                    callee_casing(&rule, all_rules, casing),
+                    &all_rules,
+                    callee_casing(&rule, &all_rules, casing),
                     follow_refs,
-                    visiting,
+                    &mut visiting,
                 ),
                 null => null,
             };
@@ -1955,7 +1955,7 @@ fn lexer_elem_leading_chars(
 }
 
 fn plain_leading_chars(ranges: &List<[i32, i32]>) -> Option<LeadingChars> {
-    return Option::<LeadingChars>::Some(LeadingChars { ranges: *ranges, negated: false, nullable: false });
+    return Option::<LeadingChars>::Some(LeadingChars { ranges: ranges, negated: false, nullable: false });
 }
 
 /// The set every char satisfies — `.`, and the reading a complement that
@@ -1985,7 +1985,7 @@ fn union_leading_chars(acc: &LeadingChars, add: &LeadingChars) -> LeadingChars {
     }
     let mut ranges = acc.ranges;
     for let r of &add.ranges {
-        ranges.push(*r);
+        ranges.push(r);
     }
     return LeadingChars { ranges, negated: false, nullable };
 }
@@ -2009,13 +2009,13 @@ fn leading_chars_overlap(a: &LeadingChars, b: &LeadingChars) -> bool {
 /// `a` with every char of `b` cut out.
 fn ranges_minus(a: &List<[i32, i32]>, b: &List<[i32, i32]>) -> List<[i32, i32]> {
     let mut out: List<[i32, i32]> = [];
-    for let r of a {
-        let mut pieces: List<[i32, i32]> = [*r];
-        for let cut of b {
+    for let r of &a {
+        let mut pieces: List<[i32, i32]> = [r];
+        for let cut of &b {
             let mut next: List<[i32, i32]> = [];
             for let p of &pieces {
                 if cut.1 < p.0 || cut.0 > p.1 {
-                    next.push(*p);
+                    next.push(p);
                     continue;
                 }
                 if p.0 < cut.0 {
@@ -2028,7 +2028,7 @@ fn ranges_minus(a: &List<[i32, i32]>, b: &List<[i32, i32]>) -> List<[i32, i32]> 
             pieces = next;
         }
         for let p of &pieces {
-            out.push(*p);
+            out.push(p);
         }
     }
     return out;
@@ -2049,8 +2049,8 @@ struct SecondChars {
 fn lexer_second_chars(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>, casing: Casing) -> Option<SecondChars> {
     let mut budget = SECOND_CHARS_BUDGET;
     let mut acc = SecondChars { ranges: [], may_end: false };
-    for let alt of alts {
-        if !add_second_chars(&alt.elements, all_rules, casing, &mut budget, &mut acc) {
+    for let alt of &alts {
+        if !add_second_chars(&alt.elements, &all_rules, casing, &mut budget, &mut acc) {
             return null;
         }
     }
@@ -2066,9 +2066,9 @@ fn add_second_chars(
     budget: &mut i32,
     acc: &mut SecondChars,
 ) -> bool {
-    *budget -= 1;
+    budget -= 1;
     // A path that ends here consumed no first char, so no second char tests it.
-    if *budget < 0 || elements.is_empty() {
+    if budget < 0 || elements.is_empty() {
         return false;
     }
     let rest: List<LexerElement> = elements.iter_value().skip(1).collect();
@@ -2076,24 +2076,24 @@ fn add_second_chars(
         Literal(text) => {
             let chars: List<char> = text.chars().collect();
             if chars.is_empty() {
-                return add_second_chars(&rest, all_rules, casing, budget, acc);
+                return add_second_chars(&rest, &all_rules, casing, &mut budget, &mut acc);
             }
             if chars.len() == 1 {
-                return add_following_chars(&rest, all_rules, casing, acc);
+                return add_following_chars(&rest, &all_rules, casing, &mut acc);
             }
             acc.ranges.extend(&folded_ranges(chars[1], chars[1], folds_positive(casing)));
             true;
         },
-        CharRange(_) | CharClass(_) | _::AnyChar | Not(_) => add_following_chars(&rest, all_rules, casing, acc),
-        Group(alts) => add_alts_second_chars(&alts, &rest, all_rules, casing, budget, acc),
-        RuleRef(name) => match find_lexer_rule(all_rules, &name) {
+        CharRange(_) | CharClass(_) | _::AnyChar | Not(_) => add_following_chars(&rest, &all_rules, casing, &mut acc),
+        Group(alts) => add_alts_second_chars(&alts, &rest, &all_rules, casing, &mut budget, &mut acc),
+        RuleRef(name) => match find_lexer_rule(&all_rules, name) {
             Some(r) => add_alts_second_chars(
                 &r.body,
                 &rest,
-                all_rules,
-                callee_casing(&r, all_rules, casing),
-                budget,
-                acc,
+                &all_rules,
+                callee_casing(&r, &all_rules, casing),
+                &mut budget,
+                &mut acc,
             ),
             null => false,
         },
@@ -2103,8 +2103,8 @@ fn add_second_chars(
                 taken.push(LexerElement::Repeat(LexerRepeatElement { ..rep, kind: RepeatKind::Star }));
             }
             taken.extend(&rest);
-            let skipped = rep.kind matches { _::Plus } || add_second_chars(&rest, all_rules, casing, budget, acc);
-            skipped && add_second_chars(&taken, all_rules, casing, budget, acc);
+            let skipped = rep.kind matches { _::Plus } || add_second_chars(&rest, &all_rules, casing, &mut budget, &mut acc);
+            skipped && add_second_chars(&taken, &all_rules, casing, &mut budget, &mut acc);
         },
     };
 }
@@ -2117,10 +2117,10 @@ fn add_alts_second_chars(
     budget: &mut i32,
     acc: &mut SecondChars,
 ) -> bool {
-    for let alt of alts {
+    for let alt of &alts {
         let mut seq = alt.elements;
-        seq.extend(rest);
-        if !add_second_chars(&seq, all_rules, casing, budget, acc) {
+        seq.extend(&rest);
+        if !add_second_chars(&seq, &all_rules, casing, &mut budget, &mut acc) {
             return false;
         }
     }
@@ -2135,7 +2135,7 @@ fn add_following_chars(
     acc: &mut SecondChars,
 ) -> bool {
     let mut visiting: List<String> = [];
-    let Some(lead) = lexer_seq_leading_chars(rest, all_rules, casing, /*follow_refs=*/ true, &mut visiting) else {
+    let Some(lead) = lexer_seq_leading_chars(&rest, &all_rules, casing, /*follow_refs=*/ true, &mut visiting) else {
         return false;
     };
     if lead.nullable {
@@ -2147,8 +2147,8 @@ fn add_following_chars(
 
 fn ranges_intersect(a: &List<[i32, i32]>, b: &List<[i32, i32]>) -> List<[i32, i32]> {
     let mut out: List<[i32, i32]> = [];
-    for let x of a {
-        for let y of b {
+    for let x of &a {
+        for let y of &b {
             let lo = i32::max(x.0, y.0);
             let hi = i32::min(x.1, y.1);
             if lo <= hi {
@@ -2166,23 +2166,23 @@ fn ranges_intersect(a: &List<[i32, i32]>, b: &List<[i32, i32]>) -> List<[i32, i3
 /// fragment, a call of a non-fragment rule) would leave the scan a choice it
 /// does not make.
 fn lexer_element_one_path(elem: &LexerElement, all_rules: &List<LexerRule>) -> bool {
-    return match elem {
+    return match &elem {
         Literal(text) => !text.is_empty(),
-        Group(alts) => lexer_alts_one_path(alts, all_rules),
+        Group(alts) => lexer_alts_one_path(&alts, &all_rules),
         // A fragment is its body inlined, as the jar reads it.
-        RuleRef(name) => match find_fragment(all_rules, name) {
-            Some(f) => !fragment_is_recursive(&f, all_rules) && lexer_alts_one_path(&f.body, all_rules),
+        RuleRef(name) => match find_fragment(&all_rules, name) {
+            Some(f) => !fragment_is_recursive(&f, &all_rules) && lexer_alts_one_path(&f.body, &all_rules),
             null => false,
         },
-        _ => lexer_element_can_consume_simple(elem),
+        _ => lexer_element_can_consume_simple(&elem),
     };
 }
 
 fn lexer_alts_one_path(alts: &List<LexerAlternative>, all_rules: &List<LexerRule>) -> bool {
     if alts.len() != 1 {
-        return lexer_alts_one_char(alts);
+        return lexer_alts_one_char(&alts);
     }
-    return !alts[0].elements.is_empty() && alts[0].elements.into_iter().all(&|e| lexer_element_one_path(&e, all_rules));
+    return !alts[0].elements.is_empty() && alts[0].elements.into_iter().all(&|e| lexer_element_one_path(&e, &all_rules));
 }
 
 /// Whether every arm is one element taking exactly one char.
@@ -2197,7 +2197,7 @@ fn lexer_alts_one_char(alts: &List<LexerAlternative>) -> bool {
 /// as `Not(Group([Alt(['b']), Alt([' '])]))`; either consumes exactly one
 /// char as long as every alt body is a single one-char element.
 fn lexer_element_can_consume_simple(elem: &LexerElement) -> bool {
-    return match *elem {
+    return match elem {
         Literal(text) => text.chars().count() == 1,
         CharRange(_) | CharClass(_) | _::AnyChar => true,
         Not(not_inner) => lexer_element_can_consume_simple(&not_inner.element),
@@ -2207,17 +2207,17 @@ fn lexer_element_can_consume_simple(elem: &LexerElement) -> bool {
 }
 
 fn lexer_alt_has_any_action(alt: &LexerAlternative, all_rules: &List<LexerRule>) -> bool {
-    return lexer_alt_carries(alt, ActionKind::Action, all_rules);
+    return lexer_alt_carries(&alt, ActionKind::Action, &all_rules);
 }
 
 /// Where `all_rules` holds the fragment `name`, for a caller that reads it in
 /// place.
 fn fragment_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<i32> {
-    return all_rules.into_iter().position(&|r| name.eq_str(&r.name) && r.is_fragment);
+    return all_rules.into_iter().position(&|r| name.eq_str(r.name) && r.is_fragment);
 }
 
 fn find_fragment<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<LexerRule> {
-    return fragment_index(all_rules, name).map(&|i| all_rules[i]);
+    return fragment_index(&all_rules, name).map(&|i| all_rules[i]);
 }
 
 /// The lowercase char a both-cases pair like `[aA]` matches.
@@ -2245,15 +2245,15 @@ fn push_keyword_chars(
     text: &mut String,
     char_ci: &mut List<bool>,
 ) -> bool {
-    match elem {
+    match &elem {
         Literal(s) => {
             for let c of s.chars() {
-                push_keyword_char(c, rule_ci, text, char_ci);
+                push_keyword_char(c, rule_ci, &mut text, &mut char_ci);
             }
             return true;
         },
         CharClass(cc) => {
-            if let Some(c) = try_extract_ci_char(cc) {
+            if let Some(c) = try_extract_ci_char(&cc) {
                 text.push(c);
                 char_ci.push(true);
                 return true;
@@ -2261,18 +2261,18 @@ fn push_keyword_chars(
             if cc.negated || cc.ranges.len() != 1 || cc.ranges[0].start != cc.ranges[0].end {
                 return false;
             }
-            push_keyword_char(cc.ranges[0].start, rule_ci, text, char_ci);
+            push_keyword_char(cc.ranges[0].start, rule_ci, &mut text, &mut char_ci);
             return true;
         },
         RuleRef(name) => {
-            let Some(f) = find_fragment(all_rules, name) else {
+            let Some(f) = find_fragment(&all_rules, name) else {
                 return false;
             };
-            if f.body.len() != 1 || fragment_is_recursive(&f, all_rules) {
+            if f.body.len() != 1 || fragment_is_recursive(&f, &all_rules) {
                 return false;
             }
             for let e of &f.body[0].elements {
-                if !push_keyword_chars(e, all_rules, rule_ci, text, char_ci) {
+                if !push_keyword_chars(&e, &all_rules, rule_ci, &mut text, &mut char_ci) {
                     return false;
                 }
             }
@@ -2296,11 +2296,11 @@ fn push_keyword_char(c: char, rule_ci: bool, text: &mut String, char_ci: &mut Li
 /// dispatch entry they stand in for is what records `best_act`, so a rule folded
 /// into either would have its actions collected as running and then never run.
 fn lexer_rule_carries_body(rule: &LexerRule, all_rules: &List<LexerRule>) -> bool {
-    if rule.body.into_iter().any(&|a: LexerAlternative| lexer_alt_has_any_action(&a, all_rules)) {
+    if rule.body.into_iter().any(&|a: LexerAlternative| lexer_alt_has_any_action(&a, &all_rules)) {
         return true;
     }
     let mut preds: List<i32> = [];
-    collect_lexer_predicate_ids(rule, all_rules, &mut preds);
+    collect_lexer_predicate_ids(&rule, &all_rules, &mut preds);
     return !preds.is_empty();
 }
 
@@ -2320,7 +2320,7 @@ fn try_extract_keyword_info(rule: &LexerRule, all_rules: &List<LexerRule>) -> Op
     // classifier runs behind a carrier's match, so the winner replay dispatches
     // the carrier's actions and never this rule's, and the carrier's match
     // already settled what a predicate here would have had a say in.
-    if lexer_rule_carries_body(rule, all_rules) {
+    if lexer_rule_carries_body(&rule, &all_rules) {
         return null;
     }
     let alt = rule.body[0];
@@ -2330,7 +2330,7 @@ fn try_extract_keyword_info(rule: &LexerRule, all_rules: &List<LexerRule>) -> Op
     let mut text = String::with_capacity(alt.elements.len());
     let mut char_ci: List<bool> = [];
     for let elem of &alt.elements {
-        if !push_keyword_chars(elem, all_rules, rule.case_insensitive, &mut text, &mut char_ci) {
+        if !push_keyword_chars(&elem, &all_rules, rule.case_insensitive, &mut text, &mut char_ci) {
             return null;
         }
     }
@@ -2357,10 +2357,10 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
         // A keyword is matched by reclassifying a carrier's match, so the rule
         // gets no `try_` matcher of its own — which a rule referencing it
         // would still call.
-        if rule.is_fragment || rule.is_virtual() || lexer_rule_is_called(&rule, lexer_rules) {
+        if rule.is_fragment || rule.is_virtual() || lexer_rule_is_called(&rule, &lexer_rules) {
             continue;
         }
-        let info = try_extract_keyword_info(&rule, lexer_rules);
+        let info = try_extract_keyword_info(&rule, &lexer_rules);
         if let Some(kw) = info {
             candidates.push(kw);
             candidate_indices.push(i);
@@ -2376,10 +2376,10 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
         if rule.is_fragment || rule.is_virtual() {
             continue;
         }
-        if is_keyword_rule_name(&rule.name, &candidates) {
+        if is_keyword_rule_name(rule.name, &candidates) {
             continue;
         }
-        let [first_chars, is_wildcard] = rule_first_chars(&rule, lexer_rules);
+        let [first_chars, is_wildcard] = rule_first_chars(&rule, &lexer_rules);
         carrier_indices.push(i);
         carrier_first_chars.push(first_chars);
         carrier_is_wildcard.push(is_wildcard);
@@ -2390,7 +2390,7 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
         let carrier = keyword_carrier_admits(
             &kw,
             candidate_indices[c],
-            lexer_rules,
+            &lexer_rules,
             &carrier_indices,
             &carrier_first_chars,
             &carrier_is_wildcard,
@@ -2419,7 +2419,7 @@ fn lexer_rule_matches_keyword(
     reading: KeywordReading,
 ) -> bool {
     let mut visiting: List<String> = [rule.name];
-    let ends = keyword_alts_ends(&rule.body, all_rules, kw, reading, rule.case_insensitive, &[0], &mut visiting);
+    let ends = keyword_alts_ends(&rule.body, &all_rules, &kw, reading, rule.case_insensitive, &[0], &mut visiting);
     return ends.contains(&kw.text.len());
 }
 
@@ -2434,13 +2434,13 @@ fn keyword_alts_ends(
     visiting: &mut List<String>,
 ) -> List<i32> {
     let mut out: List<i32> = [];
-    for let alt of alts {
-        if reading matches { _::Proven } && lexer_alt_has_predicate_below(alt, all_rules) {
+    for let alt of &alts {
+        if reading matches { _::Proven } && lexer_alt_has_predicate_below(&alt, &all_rules) {
             continue;
         }
-        let mut at = *starts;
+        let mut at = starts;
         for let elem of &alt.elements {
-            at = keyword_elem_ends(elem, all_rules, kw, reading, ci, &at, visiting);
+            at = keyword_elem_ends(&elem, &all_rules, &kw, reading, ci, &at, &mut visiting);
         }
         dedup_append_arr(&mut out, &at);
     }
@@ -2457,7 +2457,7 @@ fn keyword_elem_ends(
     visiting: &mut List<String>,
 ) -> List<i32> {
     let len = kw.text.len();
-    match elem {
+    match &elem {
         Literal(s) => {
             let classes: List<CharClass> = s.chars().map(|c| folded_class(c, c, ci)).collect();
             return starts
@@ -2467,53 +2467,53 @@ fn keyword_elem_ends(
                         && (0..<classes.len())
                             .into_iter()
                             .all(
-                                &|i| keyword_chars_admitted(kw, p + i, reading, |c| class_holds(&classes[i], c)),
+                                &|i| keyword_chars_admitted(&kw, p + i, reading, |c| class_holds(&classes[i], c)),
                             ),
                 )
                 .map(|p| p + classes.len())
                 .collect();
         },
         RuleRef(name) => {
-            let Some(callee) = lexer_rule_index(all_rules, name) else {
-                return unread_keyword_ends(kw, reading, starts);
+            let Some(callee) = lexer_rule_index(&all_rules, name) else {
+                return unread_keyword_ends(&kw, reading, &starts);
             };
-            if visiting.contains(name) {
-                return unread_keyword_ends(kw, reading, starts);
+            if visiting.contains(&name) {
+                return unread_keyword_ends(&kw, reading, &starts);
             }
-            let inlined = all_rules[callee].is_fragment && !fragment_is_recursive(&all_rules[callee], all_rules);
+            let inlined = all_rules[callee].is_fragment && !fragment_is_recursive(&all_rules[callee], &all_rules);
             let callee_ci = if inlined { ci } else { all_rules[callee].case_insensitive };
-            visiting.push(*name);
+            visiting.push(name);
             let ends = keyword_alts_ends(
                 &all_rules[callee].body,
-                all_rules,
-                kw,
+                &all_rules,
+                &kw,
                 reading,
                 callee_ci,
-                starts,
-                visiting,
+                &starts,
+                &mut visiting,
             );
             visiting.pop();
             return ends;
         },
         Group(alts) => {
-            return keyword_alts_ends(alts, all_rules, kw, reading, ci, starts, visiting);
+            return keyword_alts_ends(&alts, &all_rules, &kw, reading, ci, &starts, &mut visiting);
         },
         Repeat(rep) => {
             // A non-greedy loop stops at its shortest match, not at the keyword's end.
             if rep.non_greedy && reading matches { _::Proven } {
                 return [];
             }
-            let mut out: List<i32> = if rep.kind matches { _::Plus } { [] } else { *starts };
-            let mut frontier = *starts;
+            let mut out: List<i32> = if rep.kind matches { _::Plus } { [] } else { starts };
+            let mut frontier = starts;
             loop {
                 let reached = keyword_elem_ends(
                     &rep.element,
-                    all_rules,
-                    kw,
+                    &all_rules,
+                    &kw,
                     reading,
                     ci,
                     &frontier,
-                    visiting,
+                    &mut visiting,
                 );
                 let fresh: List<i32> = reached.into_iter().filter(|p| !out.contains(&p)).collect();
                 dedup_append_arr(&mut out, &fresh);
@@ -2527,27 +2527,27 @@ fn keyword_elem_ends(
             let folded = folded_class(pair.0, pair.1, ci);
             return starts
                 .into_iter()
-                .filter(|p| p < len && keyword_chars_admitted(kw, p, reading, |c| class_holds(&folded, c)))
+                .filter(|p| p < len && keyword_chars_admitted(&kw, p, reading, |c| class_holds(&folded, c)))
                 .map(|p| p + 1)
                 .collect();
         },
         CharClass(cc) => {
-            let folded = folded_char_class(cc, ci);
+            let folded = folded_char_class(&cc, ci);
             let admits = |c: char| class_holds(&folded, c);
             return starts
                 .into_iter()
-                .filter(|p| p < len && keyword_chars_admitted(kw, p, reading, admits))
+                .filter(|p| p < len && keyword_chars_admitted(&kw, p, reading, admits))
                 .map(|p| p + 1)
                 .collect();
         },
         _::AnyChar | Not(_) => {
             let mut no_refs: List<String> = [];
-            let Some(set) = lexer_elem_leading_chars(elem, all_rules, casing_of(ci), false, &mut no_refs) else {
-                return unread_keyword_ends(kw, reading, starts);
+            let Some(set) = lexer_elem_leading_chars(&elem, &all_rules, casing_of(ci), false, &mut no_refs) else {
+                return unread_keyword_ends(&kw, reading, &starts);
             };
             return starts
                 .into_iter()
-                .filter(|p| p < len && keyword_chars_in(kw, p, &set, reading))
+                .filter(|p| p < len && keyword_chars_in(&kw, p, &set, reading))
                 .map(|p| p + 1)
                 .collect();
         },
@@ -2559,8 +2559,8 @@ fn keyword_elem_ends(
 fn unread_keyword_ends(kw: &KeywordInfo, reading: KeywordReading, starts: &List<i32>) -> List<i32> {
     let mut out: List<i32> = [];
     if reading matches { _::Possible } {
-        for let p of starts {
-            dedup_append_arr(&mut out, &(*p..=kw.text.len()).into_iter().collect());
+        for let p of &starts {
+            dedup_append_arr(&mut out, &(p..=kw.text.len()).into_iter().collect());
         }
     }
     return out;
@@ -2570,7 +2570,7 @@ fn unread_keyword_ends(kw: &KeywordInfo, reading: KeywordReading, starts: &List<
 /// proving, any one otherwise.
 fn keyword_chars_in(kw: &KeywordInfo, pos: i32, set: &LeadingChars, reading: KeywordReading) -> bool {
     return keyword_chars_admitted(
-        kw,
+        &kw,
         pos,
         reading,
         |c| set.negated != set.ranges.into_iter().any(&|r| c as i32 >= r.0 && c as i32 <= r.1),
@@ -2621,7 +2621,7 @@ fn keyword_carrier_admits(
 ) -> i32 {
     let mut carrier = -1;
     for let mut i = 0; i < carrier_indices.len(); i += 1 {
-        if !keyword_first_char_covered(kw, &carrier_first_chars[i], carrier_is_wildcard[i]) {
+        if !keyword_first_char_covered(&kw, &carrier_first_chars[i], carrier_is_wildcard[i]) {
             continue;
         }
         if carrier_indices[i] < kw_index {
@@ -2632,7 +2632,7 @@ fn keyword_carrier_admits(
             return -1;
         }
         let rule = lexer_rules[carrier_indices[i]];
-        if carrier < 0 && rule.mode == 0 && lexer_rule_matches_keyword(&rule, lexer_rules, kw, KeywordReading::Proven) {
+        if carrier < 0 && rule.mode == 0 && lexer_rule_matches_keyword(&rule, &lexer_rules, &kw, KeywordReading::Proven) {
             carrier = i;
         }
     }
@@ -2640,7 +2640,7 @@ fn keyword_carrier_admits(
 }
 
 fn keyword_first_char_covered(kw: &KeywordInfo, first_chars: &List<[char, char]>, is_wildcard: bool) -> bool {
-    return is_wildcard || kw.accepts(0).into_iter().any(&|c| char_matches_ranges(c, first_chars));
+    return is_wildcard || kw.accepts(0).into_iter().any(&|c| char_matches_ranges(c, &first_chars));
 }
 
 /// The kinds of the default-mode dispatched rules that could match some
@@ -2657,12 +2657,12 @@ fn keyword_carrier_kinds(
             continue;
         }
         let kind = lexer_rule_token_kind(&rule);
-        let [first_chars, is_wildcard] = rule_first_chars(&rule, lexer_rules);
+        let [first_chars, is_wildcard] = rule_first_chars(&rule, &lexer_rules);
         let carries = keywords
             .into_iter()
             .any(
                 &|kw| keyword_first_char_covered(&kw, &first_chars, is_wildcard)
-                    && lexer_rule_matches_keyword(&rule, lexer_rules, &kw, KeywordReading::Possible),
+                    && lexer_rule_matches_keyword(&rule, &lexer_rules, &kw, KeywordReading::Possible),
             );
         if carries {
             push_unique(&mut kinds, kind);
@@ -2672,7 +2672,7 @@ fn keyword_carrier_kinds(
 }
 
 fn is_keyword_rule_name<S: AsStrSlice>(name: S, keywords: &List<KeywordInfo>) -> bool {
-    return keywords.into_iter().any(&|kw| name.eq_str(&kw.rule_name));
+    return keywords.into_iter().any(&|kw| name.eq_str(kw.rule_name));
 }
 
 /// Extracts the fixed literal text from a lexer rule, if it's a pure literal sequence.
@@ -2683,7 +2683,7 @@ fn try_extract_fixed_text(rule: &LexerRule) -> Option<String> {
     let alt = rule.body[0];
     let mut text = String::with_capacity(alt.elements.len());
     for let elem of &alt.elements {
-        if let Literal(s) = elem {
+        if let Literal(s) = &elem {
             text.push_str(s);
         } else {
             return null;
@@ -2709,16 +2709,16 @@ fn literal_duplicate_const(
     }
     // The shared matcher has no `best_act` entry to record, so a rule folded
     // into it would never run its own body (`lexer_rule_carries_body`).
-    if lexer_rule_carries_body(rule, all_rules) {
+    if lexer_rule_carries_body(&rule, &all_rules) {
         return null;
     }
     if rule.case_insensitive != grammar_ci {
         return null;
     }
-    let text = try_extract_fixed_text(rule);
+    let text = try_extract_fixed_text(&rule);
     if let Some(t) = &text {
-        for let lit of lit_tokens {
-            if lit.text == *t {
+        for let lit of &lit_tokens {
+            if lit.text == t {
                 return Option::<String>::Some(lit.const_name);
             }
         }
@@ -2748,7 +2748,7 @@ fn lexer_rule_total_on_first_char(rule: &LexerRule, all_rules: &List<LexerRule>)
             return false;
         }
         // `('a' {p}? | 'b')` carries its predicate on the group's arm, not here.
-        if lexer_alt_has_predicate_below(alt, all_rules) {
+        if lexer_alt_has_predicate_below(&alt, &all_rules) {
             return false;
         }
         if !lexer_element_can_consume_simple(&alt.elements[0]) {
@@ -2762,7 +2762,7 @@ fn lexer_rule_total_on_first_char(rule: &LexerRule, all_rules: &List<LexerRule>)
 /// those every member outranks. A member declared earlier that matches whenever
 /// its first character does ties the catch-all's one char or beats it.
 fn branch_catch_all_calls(calls: &List<TryCall>, members: &List<i32>) -> List<i32> {
-    let last_resort = last_resort_calls(calls);
+    let last_resort = last_resort_calls(&calls);
     return (0..<calls.len())
         .into_iter()
         .filter(
@@ -2812,7 +2812,7 @@ fn rule_commands(rule: &LexerRule, mode_sequences: &List<List<ModeOp>>) -> Lexer
 /// `LexerCommands.mode_ops`.
 fn distinct_mode_sequences(rules: &List<LexerRule>) -> List<List<ModeOp>> {
     let mut out: List<List<ModeOp>> = [];
-    for let r of rules {
+    for let r of &rules {
         if !r.mode_ops.is_empty() && !out.contains(&r.mode_ops) {
             out.push(r.mode_ops);
         }
@@ -2828,15 +2828,15 @@ fn literal_commands(
     mode_sequences: &List<List<ModeOp>>,
     grammar_ci: bool,
 ) -> LexerCommands {
-    for let rule of lexer_rules {
+    for let rule of &lexer_rules {
         if rule.is_fragment || rule.is_virtual() || rule.mode != 0 {
             continue;
         }
         if rule.case_insensitive != grammar_ci {
             continue;
         }
-        if try_extract_fixed_text(rule) == Option::Some(lit.text) {
-            return rule_commands(rule, mode_sequences);
+        if try_extract_fixed_text(&rule) == Option::Some(lit.text) {
+            return rule_commands(&rule, &mode_sequences);
         }
     }
     return LexerCommands {};
@@ -2848,7 +2848,7 @@ fn lexer_rule_token_kind(rule: &LexerRule) -> String {
     if let Some(target) = rule.type_override {
         return type_target_path(&target);
     }
-    return token_kind_path(&rule.name);
+    return token_kind_path(rule.name);
 }
 
 fn build_rule_try_call(
@@ -2857,7 +2857,7 @@ fn build_rule_try_call(
     mode_sequences: &List<List<ModeOp>>,
     act_index: i32,
 ) -> TryCall {
-    let [chars, is_wc] = rule_first_chars(rule, all_rules);
+    let [chars, is_wc] = rule_first_chars(&rule, &all_rules);
     // A catch-all (`UNEXPECTED_CHAR : .`) matches any single character, so it
     // is redundant only in a branch whose rules all match on their first
     // character and precede it — see `branch_catch_all_calls`.
@@ -2867,23 +2867,23 @@ fn build_rule_try_call(
         && rule.body[0].elements[0] matches { _::AnyChar };
     return TryCall {
         call: LexerTryCall {
-            fn_name: lexer_try_fn_name(&rule.name),
-            kind: lexer_rule_token_kind(rule),
-            commands: rule_commands(rule, mode_sequences),
+            fn_name: lexer_try_fn_name(rule.name),
+            kind: lexer_rule_token_kind(&rule),
+            commands: rule_commands(&rule, &mode_sequences),
             act_index,
         },
         first_chars: chars,
         is_wildcard: is_wc,
         is_catch_all: catch_all,
-        total_on_first_char: lexer_rule_total_on_first_char(rule, all_rules),
-        second_chars: lexer_second_chars(&rule.body, all_rules, casing_of(rule.case_insensitive)),
+        total_on_first_char: lexer_rule_total_on_first_char(&rule, &all_rules),
+        second_chars: lexer_second_chars(&rule.body, &all_rules, casing_of(rule.case_insensitive)),
     };
 }
 
 /// A rule's first-char ranges, and whether its first char is unbounded.
 fn rule_first_chars(rule: &LexerRule, all_rules: &List<LexerRule>) -> [List<[char, char]>, bool] {
     let mut chars: List<[char, char]> = [];
-    let is_wc = compute_elem_first_chars(&rule.body, all_rules, &mut chars, rule.case_insensitive).0;
+    let is_wc = compute_elem_first_chars(&rule.body, &all_rules, &mut chars, rule.case_insensitive).0;
     return [chars, is_wc];
 }
 
@@ -2905,7 +2905,7 @@ internal fn compute_elem_first_chars(
 ) -> [bool, bool] {
     let mut seen = HashSet::<i64>::new();
     let mut visiting: List<String> = [];
-    return elem_first_chars_dedup(body, all_rules, out, &mut seen, ci, &mut visiting);
+    return elem_first_chars_dedup(&body, &all_rules, &mut out, &mut seen, ci, &mut visiting);
 }
 
 fn elem_first_chars_dedup(
@@ -2917,13 +2917,13 @@ fn elem_first_chars_dedup(
     visiting: &mut List<String>,
 ) -> [bool, bool] {
     let mut any_nullable = false;
-    for let alt of body {
+    for let alt of &body {
         if alt.elements.is_empty() {
             return [true, false];
         }
         let mut alt_nullable = true;
         for let mut i = 0; i < alt.elements.len(); i += 1 {
-            let r = compute_single_elem_first(&alt.elements[i], all_rules, out, seen, ci, visiting);
+            let r = compute_single_elem_first(&alt.elements[i], &all_rules, &mut out, &mut seen, ci, &mut visiting);
             if r.0 {
                 return [true, false];
             }
@@ -2941,13 +2941,13 @@ fn elem_first_chars_dedup(
 
 fn add_folded_range(out: &mut List<[char, char]>, seen: &mut HashSet<i64>, start: char, end: char, ci: bool) {
     if !ci {
-        add_range(out, seen, start, end);
+        add_range(&mut out, &mut seen, start, end);
         return;
     }
     let mut folded: List<CharRange> = [];
     fold_range_ci(start, end, &mut folded);
     for let r of &folded {
-        add_range(out, seen, r.start, r.end);
+        add_range(&mut out, &mut seen, r.start, r.end);
     }
 }
 
@@ -2961,14 +2961,14 @@ fn compute_single_elem_first(
     ci: bool,
     visiting: &mut List<String>,
 ) -> [bool, bool] {
-    match *elem {
+    match elem {
         Literal(text) => {
             let c = text.chars().next().unwrap();
-            add_folded_range(out, seen, c, c, ci);
+            add_folded_range(&mut out, &mut seen, c, c, ci);
             return [false, false];
         },
         CharRange(pair) => {
-            add_folded_range(out, seen, pair.0, pair.1, ci);
+            add_folded_range(&mut out, &mut seen, pair.0, pair.1, ci);
             return [false, false];
         },
         CharClass(cc) => {
@@ -2976,7 +2976,7 @@ fn compute_single_elem_first(
                 return [true, false];
             }
             for let r of &cc.ranges {
-                add_folded_range(out, seen, r.start, r.end, ci);
+                add_folded_range(&mut out, &mut seen, r.start, r.end, ci);
             }
             return [false, false];
         },
@@ -2984,13 +2984,13 @@ fn compute_single_elem_first(
             // A reference contributes the referenced rule's first chars,
             // `fragment` or not. Two cases fall back to wildcard: a rule
             // already on the walk, and a callee this walk cannot fold for.
-            for let rule of all_rules {
+            for let rule of &all_rules {
                 if rule.name == name {
-                    if visiting.contains(&rule.name) || callee_folds_other_case(rule, all_rules, ci) {
+                    if visiting.contains(&rule.name) || callee_folds_other_case(&rule, &all_rules, ci) {
                         return [true, false];
                     }
                     visiting.push(rule.name);
-                    let r = elem_first_chars_dedup(&rule.body, all_rules, out, seen, ci, visiting);
+                    let r = elem_first_chars_dedup(&rule.body, &all_rules, &mut out, &mut seen, ci, &mut visiting);
                     visiting.pop();
                     return r;
                 }
@@ -2998,7 +2998,7 @@ fn compute_single_elem_first(
             return [true, false];
         },
         Repeat(rep) => {
-            let inner = compute_single_elem_first(&rep.element, all_rules, out, seen, ci, visiting);
+            let inner = compute_single_elem_first(&rep.element, &all_rules, &mut out, &mut seen, ci, &mut visiting);
             if inner.0 {
                 return [true, false];
             }
@@ -3008,7 +3008,7 @@ fn compute_single_elem_first(
             return [false, nullable];
         },
         Group(alts) => {
-            return elem_first_chars_dedup(&alts, all_rules, out, seen, ci, visiting);
+            return elem_first_chars_dedup(&alts, &all_rules, &mut out, &mut seen, ci, &mut visiting);
         },
         _ => {
             return [true, false];
@@ -3019,7 +3019,7 @@ fn compute_single_elem_first(
 /// Whether `rule` has its own `try_` and folds a case the walk's `ci` does
 /// not. An inlined fragment carries the caller's folding, so it cannot.
 fn callee_folds_other_case(rule: &LexerRule, all_rules: &List<LexerRule>, ci: bool) -> bool {
-    if rule.is_fragment && !fragment_is_recursive(rule, all_rules) {
+    if rule.is_fragment && !fragment_is_recursive(&rule, &all_rules) {
         return false;
     }
     return rule.case_insensitive != ci;
@@ -3049,7 +3049,7 @@ struct RangeIndex {
 }
 
 fn build_range_index(ranges: &List<[char, char]>) -> RangeIndex {
-    let mut sorted = *ranges;
+    let mut sorted = ranges;
     sorted.sort();
     let mut starts: List<char> = [];
     let mut max_end: List<char> = [];
@@ -3092,12 +3092,12 @@ fn upper_bound(chars: &List<char>, c: char) -> i32 {
 /// every first-set boundary, one arm per distinct call list. A lone `_` arm
 /// reads no char, so it splits on none.
 fn first_char_arms(calls: &List<TryCall>) -> List<LexerFirstCharArm> {
-    let arms = char_arms_by_first_char(calls);
+    let arms = char_arms_by_first_char(&calls);
     let reads_first_char = !(arms.len() == 1 && arms[0].chars.is_empty());
     return arms
         .into_iter()
         .map(|arm| LexerFirstCharArm { second: if reads_first_char {
-            second_char_split(calls, &arm.calls);
+            second_char_split(&calls, &arm.calls);
         } else {
             null;
         }, arm })
@@ -3106,7 +3106,7 @@ fn first_char_arms(calls: &List<TryCall>) -> List<LexerFirstCharArm> {
 
 fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
     let mut cuts = HashSet::<i32>::new();
-    for let call of calls {
+    for let call of &calls {
         if call.is_wildcard {
             continue;
         }
@@ -3120,7 +3120,7 @@ fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
     points.sort();
 
     let mut range_indexes: List<RangeIndex> = [];
-    for let call of calls {
+    for let call of &calls {
         range_indexes.push(build_range_index(&call.first_chars));
     }
 
@@ -3148,8 +3148,8 @@ fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
             continue;
         }
         claimed_scalars += scalar_count(&spans);
-        for let ci of &branch_catch_all_calls(calls, &members) {
-            members.push(*ci);
+        for let ci of &branch_catch_all_calls(&calls, &members) {
+            members.push(ci);
         }
         // Grammar order, so a same-length match goes to the first rule in the
         // grammar (ANTLR4's tie-break). Insertion order does not carry it.
@@ -3169,7 +3169,7 @@ fn char_arms_by_first_char(calls: &List<TryCall>) -> List<LexerCharArm> {
     }
     // A char no interval claims is outside every bounded first set, so only a
     // rule with an unbounded one can match it.
-    let last_resort = last_resort_calls(calls);
+    let last_resort = last_resort_calls(&calls);
     let mut wildcard_calls: List<i32> = [];
     for let mut i = 0; i < calls.len(); i += 1 {
         if calls[i].is_wildcard && !last_resort.contains(&i) {
@@ -3197,7 +3197,7 @@ fn build_mode_try_calls(
 ) -> List<TryCall> {
     let mut calls: List<TryCall> = [];
     if mode == 0 {
-        for let lit of lit_tokens {
+        for let lit of &lit_tokens {
             let text: List<char> = lit.text.chars().collect();
             let c = text[0];
             let mut fc: List<[char, char]> = [];
@@ -3208,7 +3208,7 @@ fn build_mode_try_calls(
                 call: LexerTryCall {
                     fn_name: lit_try_fn_name(&lit.const_name),
                     kind: lit.const_name,
-                    commands: literal_commands(lit, lexer_rules, mode_sequences, grammar_ci),
+                    commands: literal_commands(&lit, &lexer_rules, &mode_sequences, grammar_ci),
                 },
                 first_chars: fc,
                 is_wildcard: false,
@@ -3226,7 +3226,7 @@ fn build_mode_try_calls(
         let rule = lexer_rules[i];
         if rule.mode == mode && routes[i].is_dispatched() {
             calls.push(
-                build_rule_try_call(&rule, lexer_rules, mode_sequences, index_of_str(act_rule_names, &rule.name)),
+                build_rule_try_call(&rule, &lexer_rules, &mode_sequences, index_of_str(&act_rule_names, rule.name)),
             );
         }
     }
@@ -3248,7 +3248,7 @@ fn second_char_split(calls: &List<TryCall>, members: &List<i32>) -> Option<Lexer
     if members.is_empty() {
         return null;
     }
-    let arms = second_char_arms(calls, members);
+    let arms = second_char_arms(&calls, &members);
     if !arms.into_iter().any(&|a| a.calls.len() < members.len()) {
         return null;
     }
@@ -3281,8 +3281,8 @@ fn second_char_split(calls: &List<TryCall>, members: &List<i32>) -> Option<Lexer
 /// The `_` arm holds the calls `second_char_admits` places in every arm.
 fn second_char_arms(calls: &List<TryCall>, members: &List<i32>) -> List<LexerCharArm> {
     let mut cuts = HashSet::<i32>::new();
-    for let m of members {
-        if let Some(s) = &calls[*m].second_chars && !s.may_end {
+    for let m of &members {
+        if let Some(s) = &calls[m].second_chars && !s.may_end {
             for let r of &s.ranges {
                 cuts.insert(r.0);
                 cuts.insert(r.1 + 1);
@@ -3357,10 +3357,10 @@ fn lexer_tokenize_plan(
                     mi,
                     &lexer_rules,
                     &mode_sequences,
-                    lit_tokens,
-                    routes,
+                    &lit_tokens,
+                    &routes,
                     grammar_ci,
-                    act_rule_names,
+                    &act_rule_names,
                 ),
             ),
         );
@@ -3368,7 +3368,7 @@ fn lexer_tokenize_plan(
     let keyword_carriers: List<String> = if keywords.is_empty() {
         [];
     } else {
-        keyword_carrier_kinds(&lexer_rules, routes, keywords);
+        keyword_carrier_kinds(&lexer_rules, &routes, &keywords);
     };
     assert keywords.is_empty() || !keyword_carriers.is_empty(), "an admitted keyword's carrier, or the rule subsuming it, is dispatched";
     return LexerTokenizePlan {
@@ -3377,7 +3377,7 @@ fn lexer_tokenize_plan(
         mode_sequences,
         commits,
         keyword_carriers,
-        skip_kinds: lexer_rules.into_iter().filter(|rule| rule.skip).map(|rule| token_kind_path(&rule.name)).collect(),
-        replayed: *act_rule_names,
+        skip_kinds: lexer_rules.into_iter().filter(|rule| rule.skip).map(|rule| token_kind_path(rule.name)).collect(),
+        replayed: act_rule_names,
     };
 }

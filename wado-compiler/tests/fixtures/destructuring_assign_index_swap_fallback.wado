@@ -86,7 +86,7 @@ fn index_captured() {
 fn container_reference_referenced(ts: &mut List<Tok>) {
     let mut r = move ts;
     let rr = &mut r;
-    [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
+    [r[0], r[1]] = [r[1], r[0]];
 }
 
 fn mutable_global_index() {
@@ -105,7 +105,7 @@ fn global_container() {
 fn moves_a_non_target(r: &Tok) {
     let mut a = Tok { id: 1 };
     let mut b = Tok { id: 2 };
-    [a, b] = [*r, move a];
+    [a, b] = [r, move a];
 }
 
 export fn run() {

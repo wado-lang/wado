@@ -24,7 +24,7 @@ impl Dfa {
     internal fn scan_forward(&mut self, oracle: &mut Oracle, start: i32, earliest: bool) -> Answer
         contract !oracle.table.text.is_empty()
     {
-        let end = self.read_forward(oracle, start, earliest);
+        let end = self.read_forward(&mut oracle, start, earliest);
         if self.gave_up {
             return Answer::GaveUp;
         }

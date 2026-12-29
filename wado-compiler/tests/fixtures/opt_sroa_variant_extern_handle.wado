@@ -19,9 +19,9 @@ fn maybe(w: Weight) -> Option<Node> {
 #[inline("never")]
 fn last_positive(ws: &List<Weight>) -> f64 {
     let mut found: Option<Node> = null;
-    for let w of ws {
+    for let w of &ws {
         if w.value > 0.0 {
-            found = Option::Some(Node::backed_by(*w));
+            found = Option::Some(Node::backed_by(w));
         }
     }
     return match found {

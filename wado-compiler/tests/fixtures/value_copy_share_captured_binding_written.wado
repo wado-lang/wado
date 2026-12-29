@@ -12,7 +12,7 @@ fn holds(c: &Class, x: i32) -> bool {
 
 #[inline("never")]
 fn count_after_write(c: &mut Class, xs: &List<i32>) -> i32 {
-    let f = *c;
+    let f = c;
     let admits = |x: i32| holds(&f, x);
     c.ranges[0].hi = 100;
     return xs.into_iter().filter(|x| admits(x)).count();
@@ -20,7 +20,7 @@ fn count_after_write(c: &mut Class, xs: &List<i32>) -> i32 {
 
 #[inline("never")]
 fn make_admits(c: &Class) -> fn(i32) -> bool {
-    let f = *c;
+    let f = c;
     return |x: i32| holds(&f, x);
 }
 
@@ -36,7 +36,7 @@ fn moved_after_capture(xs: &List<i32>) -> i32 {
 
 #[inline("never")]
 fn stored_closure(c: &mut Class) -> bool {
-    let f = *c;
+    let f = c;
     let mut kept: List<fn(i32) -> bool> = [];
     kept.push(|x: i32| holds(&f, x));
     c.ranges[0].hi = 100;

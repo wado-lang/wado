@@ -141,7 +141,7 @@ test "intern_fn defines each distinct key once, where write_interned is" {
     let mut defined = 0;
     let mut define = |w: &mut CodeWriter, name: String| {
         defined += 1;
-        FnSpec::new(name).emit(w, &mut |w| w.line("return;"));
+        FnSpec::new(name).emit(&mut w, &mut |w| w.line("return;"));
     };
     let a = w.intern_fn("x", "f", &mut define);
     let b = w.intern_fn("y", "f", &mut define);
@@ -155,7 +155,7 @@ test "intern_fn defines each distinct key once, where write_interned is" {
 
 test "an interned function prunable and never called is pruned" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).set_prunable().emit(w, &mut |w| w.line("work();")));
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).set_prunable().emit(&mut w, &mut |w| w.line("work();")));
     w.write_interned();
     w.prune();
     assert w.to_string() == "";
@@ -165,14 +165,14 @@ test "an interned function prunable and never called is pruned" {
 test "intern_fn after prune traps, as prune may have dropped what a key names" {
     let mut w = CodeWriter::new();
     w.prune();
-    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |w| w.line("work();")));
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |w| w.line("work();")));
 }
 
 test "a function interned while another is defined is queued beside it, under a name of its own" {
     let mut w = CodeWriter::new();
     let outer = w.intern_fn("outer", "f", &mut |w, name| {
-        let inner = w.intern_fn("inner", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |w| w.line("return;")));
-        FnSpec::new(name).emit(w, &mut |w| w.line(`${inner}();`));
+        let inner = w.intern_fn("inner", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |w| w.line("return;")));
+        FnSpec::new(name).emit(&mut w, &mut |w| w.line(`${inner}();`));
     });
     w.write_interned();
     assert outer == "f0";
@@ -182,10 +182,10 @@ test "a function interned while another is defined is queued beside it, under a 
 test "interned names stay distinct where one prefix extends another" {
     let mut w = CodeWriter::new();
     let mut names: List<String> = [];
-    names.push(w.intern_fn("y", "f1", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
+    names.push(w.intern_fn("y", "f1", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |_| {
     })));
     for let i of 0..<11 {
-        names.push(w.intern_fn(`k${i}`, "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
+        names.push(w.intern_fn(`k${i}`, "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |_| {
         })));
     }
     for let i of 0..<names.len() {
@@ -199,7 +199,7 @@ test "interned names stay distinct where one prefix extends another" {
 #[expect_trap]
 test "write_interned refuses an open block" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |_| {
     }));
     w.begin("impl T");
     w.write_interned();
@@ -208,7 +208,7 @@ test "write_interned refuses an open block" {
 #[expect_trap]
 test "to_string refuses an interned definition never written" {
     let mut w = CodeWriter::new();
-    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(w, &mut |_| {
+    w.intern_fn("x", "f", &mut |w, name| FnSpec::new(name).emit(&mut w, &mut |_| {
     }));
     w.to_string();
 }
@@ -243,7 +243,7 @@ fn unit_fn(w: &mut CodeWriter, name: String, prunable: bool, body: &mut fn(&mut 
     if prunable {
         f.set_prunable();
     }
-    f.emit(w, body);
+    f.emit(&mut w, &mut body);
     w.blank();
 }
 
@@ -551,7 +551,7 @@ test "a declaration's doc comment and attributes precede it, and its members' th
     f.emit(&mut w);
     n.emit(&mut w);
     g.emit(&mut w);
-    i.emit(&mut w, &mut |w| m.emit(w, &mut |w| w.line("return 0.0;")));
+    i.emit(&mut w, &mut |w| m.emit(&mut w, &mut |w| w.line("return 0.0;")));
     assert w.to_string() == "/// A point.
 ///
 /// In the plane.
@@ -616,7 +616,7 @@ test "what every spec writes above a declaration compiles" {
     i.set_doc("Bits.").add_attr("coverage(off)");
     let mut m = FnSpec::new("read");
     m.set_doc("Readable.").set_return_type("Perms");
-    i.emit(&mut w, &mut |w| m.emit(w, &mut |w| w.line("return Perms::Read;")));
+    i.emit(&mut w, &mut |w| m.emit(&mut w, &mut |w| w.line("return Perms::Read;")));
     let run = "HITS += 1; let b: Bag<i32> = [1]; let j: Maybe<i32> = Just(2); print(`${Perms::read() as u32}${b.len()}${HITS}${j matches { Just(2) }}`);";
     assert printed(run, w.to_string()) == "111true";
 }
@@ -866,7 +866,7 @@ test "a hole in a string literal reads back as its value" {
     let mut expected = String::new();
     for let v of values {
         run.push_str(wado`print("${v}");`);
-        expected.push_str(&v);
+        expected.push_str(v);
     }
     // Adjacent holes: the empty segment between them carries the context.
     let [a, b] = ["a\"", "b"];
@@ -947,7 +947,7 @@ test "wado keeps a comment's hole as written where it cannot end the comment" {
 #[expect_trap]
 test "raw_string_literal refuses a carriage return, which a raw string cannot hold" {
     let text = "a\rb";
-    raw_string_literal(&text);
+    raw_string_literal(text);
 }
 
 test "raw_string_literal reads back as its text, whatever it holds" {
@@ -955,8 +955,8 @@ test "raw_string_literal reads back as its text, whatever it holds" {
     let mut run = String::new();
     let mut expected = String::new();
     for let v of values {
-        run.push_str(wado`print(${raw_string_literal(&v)});`);
-        expected.push_str(&v);
+        run.push_str(wado`print(${raw_string_literal(v)});`);
+        expected.push_str(v);
     }
     assert printed(run) == expected;
 }
@@ -1015,7 +1015,7 @@ test "byte_string_literal keeps printable ASCII and escapes the rest" {
 test "byte_string_literal reads back byte for byte" {
     let bytes = b"\x89PNG\r\n\x1a\n\"\\\x00\xff~";
     let mut run = "for let b of ";
-    run.push_str(&byte_string_literal(&bytes));
+    run.push_str(byte_string_literal(bytes));
     run.push_str(" { print(`${b} `); }");
     let mut expected = String::new();
     for let b of bytes {
@@ -1030,7 +1030,7 @@ test "ImplSpec basic" {
     let i = ImplSpec::new("Point");
     let mut f = FnSpec::new("origin");
     f.set_return_type("Point");
-    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return Point { x: 0, y: 0 };")));
+    i.emit(&mut w, &mut |w| f.emit(&mut w, &mut |w| w.line("return Point { x: 0, y: 0 };")));
     let expected = "impl Point {\n    fn origin() -> Point {\n        return Point { x: 0, y: 0 };\n    }\n}\n";
     assert w.to_string() == expected;
 }
@@ -1042,7 +1042,7 @@ test "ImplSpec trait impl" {
     f.set_receiver("&self");
     f.add_param({ name: "other", type: "&Self" });
     f.set_return_type("bool");
-    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return self.x == other.x && self.y == other.y;")));
+    i.emit(&mut w, &mut |w| f.emit(&mut w, &mut |w| w.line("return self.x == other.x && self.y == other.y;")));
     let expected = "impl Eq for Point {\n    fn eq(&self, other: &Self) -> bool {\n        return self.x == other.x && self.y == other.y;\n    }\n}\n";
     assert w.to_string() == expected;
 }
@@ -1056,7 +1056,7 @@ test "a generic struct and its impl compile" {
     i.add_generic("T: Default");
     let mut f = FnSpec::new("fresh", Vis::Pub);
     f.set_return_type("Holder<T>");
-    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return Holder { value: T::default() };")));
+    i.emit(&mut w, &mut |w| f.emit(&mut w, &mut |w| w.line("return Holder { value: T::default() };")));
     let source = w.to_string();
     assert source.starts_with("pub struct Holder<T: Default> {\n");
     assert source.contains("impl<T: Default> Holder<T> {\n");
@@ -1077,7 +1077,7 @@ test "struct + impl trait composition" {
     let mut f = FnSpec::new("title");
     f.set_receiver("&self");
     f.set_return_type("String");
-    i.emit(&mut w, &mut |w| f.emit(w, &mut |w| w.line("return self.name;")));
+    i.emit(&mut w, &mut |w| f.emit(&mut w, &mut |w| w.line("return self.name;")));
 
     let items = `trait Summary with () {
     fn title(&self) -> String;
@@ -1107,7 +1107,7 @@ test "a hole in a template reads back as its value" {
     for let v of values {
         run.push_str(wado`print(\`don't ${v}\`);`);
         expected.push_str("don't ");
-        expected.push_str(&v);
+        expected.push_str(v);
     }
     assert printed(run) == expected;
 }

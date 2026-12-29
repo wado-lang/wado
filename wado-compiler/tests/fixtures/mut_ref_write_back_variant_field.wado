@@ -15,7 +15,7 @@ struct Bag {
 
 #[inline("never")]
 fn replace(p: &mut Payload) {
-    *p = Payload::Text(`xyz`);
+    p = Payload::Text(`xyz`);
 }
 
 variant Slot<T> {
@@ -29,7 +29,7 @@ struct Crate {
 
 #[inline("never")]
 fn refill(s: &mut Slot<String>) {
-    *s = Slot::Full(`xyz`);
+    s = Slot::Full(`xyz`);
 }
 
 struct Counter {
@@ -50,17 +50,17 @@ fn writes_through_the_other_argument(b: &mut Bag, p: &mut Payload) {
 #[inline("never")]
 fn takes_by_value(mut xs: List<i32>, p: &mut Payload) {
     xs.push(99);
-    *p = Payload::Text(`xyz`);
+    p = Payload::Text(`xyz`);
 }
 
 #[inline("never")]
 fn hoists_a_by_value_arg(xs: &mut List<i32>, b: &mut Bag) {
-    takes_by_value(*xs, &mut b.item);
+    takes_by_value(xs, &mut b.item);
 }
 
 #[inline("never")]
 fn takes_a_snapshot(seen: Counter, p: &mut Payload) {
-    *p = Payload::Text(`${seen.n}`);
+    p = Payload::Text(`${seen.n}`);
 }
 
 #[inline("never")]
@@ -71,9 +71,9 @@ fn reads_a_local_before_the_place(bs: &mut List<Bag>) {
 
 #[inline("never")]
 fn appends(p: &mut Payload) {
-    match p {
+    match &mut p {
         Text(s) => {
-            *s = `${*s}!`;
+            s = `${s}!`;
         },
         _::Empty => (),
     }
@@ -87,7 +87,7 @@ fn pick(b: &mut Bag) -> fn(&mut Payload) {
 
 #[inline("never")]
 fn swap_to_appends(g: &mut fn(&mut Payload)) -> i32 {
-    *g = appends;
+    g = appends;
     return 0
 }
 
@@ -99,14 +99,14 @@ fn reads_the_callee_before_the_place(bs: &mut List<Bag>) {
 
 #[inline("never")]
 fn forwards_a_reference(r: &mut Payload) {
-    replace(&mut *r);
+    replace(&mut r);
 }
 
 #[inline("never")]
 fn mutate_payload(p: &mut Payload) {
-    match p {
+    match &mut p {
         Text(s) => {
-            *s = `zz`;
+            s = `zz`;
         },
         _::Empty => (),
     }
@@ -202,7 +202,7 @@ test "an argument before the place is read before the place is" {
 
 #[inline("never")]
 fn set_to(p: &mut Payload, value: Payload) {
-    *p = value;
+    p = value;
 }
 
 // The store back follows the place the reference was taken from: a later
@@ -283,13 +283,13 @@ test "a destructuring let-else through the reference lands" {
     let Text(s) = &mut b.item else {
         return;
     };
-    *s = `zz`;
+    s = `zz`;
     assert b.item matches { Text(t) && t == `zz` };
 }
 
 #[inline("never")]
 fn replace_counted(n: &i32, p: &mut Payload) {
-    *p = Payload::Text(`n=${*n}`);
+    p = Payload::Text(`n=${n}`);
 }
 
 // A borrow of a value naming no storage reaches nothing the place does, even

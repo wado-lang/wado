@@ -22,7 +22,7 @@ global TYPE_TABLE: String = "wado-compiler/src/type_table.rs";
 global BASELINE: String = "tools/reference_shape.baseline";
 
 export fn run() with (Preopens, Stderr, Exit) {
-    let baseline_text = match fs::read_to_string(&BASELINE) {
+    let baseline_text = match fs::read_to_string(BASELINE) {
         Ok(text) => text,
         Err(e) => fail(`${e}`),
     };
@@ -102,7 +102,7 @@ fn reference_match_lines(code: &String) -> List<i32> {
         }
         let case_name = all.slice(name, end);
         if case_name == "Ref" || case_name == "MutRef" {
-            lines.push(line_of(code, from + at));
+            lines.push(line_of(&code, from + at));
         }
         from = end;
     }

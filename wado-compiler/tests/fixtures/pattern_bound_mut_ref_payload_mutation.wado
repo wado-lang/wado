@@ -17,15 +17,15 @@ struct Holder {
 }
 
 fn overwrite<T>(slot: &mut Option<T>, value: T) {
-    if let Some(held) = slot {
-        *held = value;
+    if let Some(held) = &mut slot {
+        held = value;
     }
 }
 
 test "a nested payload is mutated through a payload binding" {
     let mut held: Option<Shape> = Option::Some(Shape::Circle(Point { x: 1 }));
     if let Some(shape) = &mut held {
-        if let Circle(point) = shape {
+        if let Circle(point) = &mut shape {
             point.x = 7;
         }
     }
@@ -36,7 +36,7 @@ test "a payload is mutated through a destructured field" {
     let mut holder = Holder { shape: Shape::Circle(Point { x: 1 }), count: 0 };
     match &mut holder {
         { shape, .. } => {
-            if let Circle(point) = shape {
+            if let Circle(point) = &mut shape {
                 point.x = 7;
             }
         },

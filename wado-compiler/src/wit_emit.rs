@@ -866,6 +866,12 @@ impl<'a> Emitter<'a> {
                     self.map_ast_type(inner, current_fq, uses)
                 }
             }
+            AstType::Generic(g)
+                if g.name == "Borrow"
+                    && let [AstType::Named(resource)] = &g.args[..] =>
+            {
+                Ok(Type::borrow(self.cm_type_name(resource, current_fq, uses)))
+            }
             other => {
                 let mut written = String::new();
                 unparse_type_into(other, &mut written);
@@ -1015,6 +1021,12 @@ impl<'a> Emitter<'a> {
         match self.types.get(id) {
             ResolvedType::Primitive(p) => map_primitive(*p),
             ResolvedType::Struct { .. } if self.types.is_string(id) => Ok(Type::String),
+            ResolvedType::Struct { type_args, .. }
+                if self.types.is_compiler_item_type(id, CompilerItem::Borrow)
+                    && self.is_named_resource(type_args[0]) =>
+            {
+                Ok(self.borrow_of(type_args[0]))
+            }
             // A generic instance has no named WIT type to stand for it.
             ResolvedType::Struct { type_args, .. } | ResolvedType::Variant { type_args, .. }
                 if !type_args.is_empty() =>
@@ -1040,11 +1052,7 @@ impl<'a> Emitter<'a> {
             ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) => {
                 let inner = *inner;
                 if self.is_named_resource(inner) {
-                    let def = self
-                        .types
-                        .nominal_def(inner)
-                        .expect("a resource names a declaration");
-                    Ok(Type::borrow(to_cm_name(self.types.decl_name(def))))
+                    Ok(self.borrow_of(inner))
                 } else {
                     self.map_type(inner)
                 }
@@ -1053,6 +1061,14 @@ impl<'a> Emitter<'a> {
                 description: self.describe_type(id),
             }),
         }
+    }
+
+    fn borrow_of(&self, resource: TypeId) -> Type {
+        let def = self
+            .types
+            .nominal_def(resource)
+            .expect("a resource names a declaration");
+        Type::borrow(to_cm_name(self.types.decl_name(def)))
     }
 
     fn describe_type(&self, id: TypeId) -> String {

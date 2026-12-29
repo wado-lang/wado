@@ -45,7 +45,7 @@ struct FormatWire {
 
 impl Serialize for Format {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        return FormatWire { schema: self.schema }.serialize(s);
+        return FormatWire { schema: self.schema }.serialize(&mut s);
     }
 }
 
@@ -159,7 +159,7 @@ impl Usage {
         self.cache_read_input_tokens += other.cache_read_input_tokens;
         if let Some(theirs) = &other.long_prompts {
             let mut long = self.long_prompts.unwrap_or(Usage {});
-            long.add(theirs);
+            long.add(&theirs);
             self.long_prompts = Some(long);
         }
     }
@@ -168,7 +168,7 @@ impl Usage {
     pub fn add_request(&mut self, one: &Usage) {
         assert one.long_prompts matches { null }, "the API reports one request's usage";
         let prompt = one.input_tokens + one.cache_creation_input_tokens + one.cache_read_input_tokens;
-        self.add(&Usage { ..*one, long_prompts: if prompt > LONG_PROMPT { Some(*one) } else { null } });
+        self.add(&Usage { ..one, long_prompts: if prompt > LONG_PROMPT { Some(one) } else { null } });
     }
 }
 
@@ -236,7 +236,7 @@ impl Turn {
     pub fn blocks(&self) -> List<ContentBlock> {
         let mut blocks: List<ContentBlock> = [];
         for let v of &self.content {
-            blocks.push(from_value::<ContentBlock>(v).unwrap());
+            blocks.push(from_value::<ContentBlock>(&v).unwrap());
         }
         return blocks;
     }
@@ -248,7 +248,7 @@ impl Turn {
 
 fn text_of(blocks: &List<ContentBlock>) -> String {
     let mut text = "";
-    for let b of blocks {
+    for let b of &blocks {
         if let Some(t) = &b.text {
             text.push_str(t);
         }
@@ -258,7 +258,7 @@ fn text_of(blocks: &List<ContentBlock>) -> String {
 
 /// `value` as a message in a conversation.
 pub fn message<T: Serialize>(value: &T) -> Value {
-    return to_value(value).unwrap();
+    return to_value(&value).unwrap();
 }
 
 /// `model`'s reply to `user` under `system`, which the API holds to the JSON
@@ -280,7 +280,7 @@ pub fn ask_json<T: Deserialize + JsonSchema>(
         ],
         output_config: Shaped { format: Format::of::<T>() },
     };
-    let parsed = post::<MessagesResponse>(credential, to_bytes(&request).unwrap())?;
+    let parsed = post::<MessagesResponse>(&mut credential, to_bytes(&request).unwrap())?;
     spent.add_request(&parsed.usage);
     // A reply cut short or refused is not held to the format.
     if parsed.stop_reason != "end_turn" {
@@ -291,7 +291,7 @@ pub fn ask_json<T: Deserialize + JsonSchema>(
 
 /// A reply the API held to the JSON form of `T`, read as one.
 pub fn shaped<T: Deserialize>(text: &String) -> Result<T, String> {
-    return from_string::<T, StrSlice>(text.as_str_slice()).map_err(&|e| `unparsed: ${e:?}: ${*text}`);
+    return from_string::<T, StrSlice>(text.as_str_slice()).map_err(&|e| `unparsed: ${e:?}: ${text}`);
 }
 
 /// `model`'s next turn in `messages`, its text held to `format`. With
@@ -312,15 +312,15 @@ pub fn converse(
         model,
         max_tokens,
         system,
-        tools: *tools,
+        tools: tools,
         tool_choice: Kind { kind: if use_tools { "auto" } else { "none" } },
-        messages: *messages,
+        messages: messages,
         cache_control: Kind { kind: "ephemeral" },
         // On every turn, not the last alone: the format is part of what the
         // cache keys a conversation by.
-        output_config: OutputConfig { effort, format: *format },
+        output_config: OutputConfig { effort, format: format },
     };
-    return post::<Turn>(credential, to_bytes(&request).unwrap());
+    return post::<Turn>(&mut credential, to_bytes(&request).unwrap());
 }
 
 /// How many times a request the API could not serve for now is sent again.

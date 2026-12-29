@@ -59,7 +59,7 @@ impl ByteMarks {
         let mut bits: List<i32> = [];
         let mut any = 0;
         for let says of &self.says {
-            let set = *says & (1 << MAX_BYTE_MARKED) - 1;
+            let set = says & (1 << MAX_BYTE_MARKED) - 1;
             any |= set;
             bits.push(set << 8);
         }
@@ -104,7 +104,7 @@ fn matched_bytes(body: &Program) -> Option<List<bool>> {
     if body.match_len() != Some(1) || body.asserts() {
         return null;
     }
-    return Dfa::new(*body, DfaScan::Every, &[]).matches_byte();
+    return Dfa::new(body, DfaScan::Every, &[]).matches_byte();
 }
 
 impl Dfa {
@@ -184,7 +184,7 @@ internal fn mark_by_threads(table: &mut Table, index: i32, lookaround: &Lookarou
     };
     loop {
         if text.is_char_boundary(pos) {
-            threads.add(&program, table, 0, pos);
+            threads.add(&program, &table, 0, pos);
         }
         if threads.matched {
             table.set(index, pos);
@@ -196,8 +196,8 @@ internal fn mark_by_threads(table: &mut Table, index: i32, lookaround: &Lookarou
         pos += step;
         threads.advance();
         for let pc of &threads.current {
-            if let Byte([lo, hi]) = program.insts[*pc] && byte >= lo && byte <= hi {
-                threads.add(&program, table, *pc + 1, pos);
+            if let Byte([lo, hi]) = program.insts[pc] && byte >= lo && byte <= hi {
+                threads.add(&program, &table, pc + 1, pos);
             }
         }
     }

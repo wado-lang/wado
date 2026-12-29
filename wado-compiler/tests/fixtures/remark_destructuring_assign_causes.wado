@@ -28,7 +28,7 @@ fn reference_readable() -> i32 {
 }
 
 fn not_owned(rs: &mut List<List<i32>>, x: &mut List<i32>) -> i32 {
-    [rs[0], *x] = [*x, rs[0]];
+    [rs[0], x] = [x, rs[0]];
     return rs.len();
 }
 
@@ -44,7 +44,7 @@ fn index_referenced() -> i32 {
     let i = builtin::black_box(0);
     let r = &i;
     [ts[i], ts[1]] = [ts[1], ts[i]]; ts[0][0] = 5;
-    return ts[0].len() + *r;
+    return ts[0].len() + r;
 }
 
 fn mutable_global_index() -> i32 {

@@ -35,7 +35,7 @@ impl<K: Ord, V> BTreeNode<K, V> {
 
     fn find_key_index(&self, key: &K) -> i32 {
         let mut i = 0;
-        while i < self.keys.len() && self.keys[i] < *key {
+        while i < self.keys.len() && self.keys[i] < key {
             i += 1;
         }
         return i;
@@ -108,7 +108,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
     fn get(&self, key: &K) -> Option<V> {
         if let Some(root) = self.root {
-            return self.search_in_node(&root.value, key);
+            return self.search_in_node(&root.value, &key);
         }
         return null;
     }
@@ -116,11 +116,11 @@ impl<K: Ord, V> TreeMap<K, V> {
     fn search_in_node(&self, node: &BTreeNode<K, V>, key: &K) -> Option<V> {
         let mut i = 0;
 
-        while i < node.keys.len() && *key > node.keys[i] {
+        while i < node.keys.len() && key > node.keys[i] {
             i += 1;
         }
 
-        if i < node.keys.len() && *key == node.keys[i] {
+        if i < node.keys.len() && key == node.keys[i] {
             if !node.deleted[i] {
                 return Option::<V>::Some(node.values[i]);
             }
@@ -131,7 +131,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             return null;
         }
 
-        return self.search_in_node(&node.children[i].value, key);
+        return self.search_in_node(&node.children[i].value, &key);
     }
 
     fn insert(&mut self, key: K, value: V) {
@@ -179,7 +179,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             node.values.push(value);
             node.deleted.push(false);
 
-            self.sort_node_entries(node);
+            self.sort_node_entries(&mut node);
             self.size += 1;
         } else {
             let mut pos = 0;
@@ -188,7 +188,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             }
 
             if node.children[pos].value.is_full(self.max_keys()) {
-                self.split_child(node, pos);
+                self.split_child(&mut node, pos);
 
                 if key > node.keys[pos] {
                     pos += 1;
@@ -229,7 +229,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         parent.deleted.push(promoted_deleted);
         parent.children.push(Shared::new(new_sibling));
 
-        self.sort_node_entries(parent);
+        self.sort_node_entries(&mut parent);
     }
 
     fn sort_node_entries(&self, node: &mut BTreeNode<K, V>) {
@@ -254,7 +254,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
     fn delete(&mut self, key: &K) -> bool {
         if let Some(root) = self.root {
-            return self.delete_in_node(&mut root.value, key);
+            return self.delete_in_node(&mut root.value, &key);
         }
         return false;
     }
@@ -262,11 +262,11 @@ impl<K: Ord, V> TreeMap<K, V> {
     fn delete_in_node(&mut self, node: &mut BTreeNode<K, V>, key: &K) -> bool {
         let mut i = 0;
 
-        while i < node.keys.len() && *key > node.keys[i] {
+        while i < node.keys.len() && key > node.keys[i] {
             i += 1;
         }
 
-        if i < node.keys.len() && *key == node.keys[i] {
+        if i < node.keys.len() && key == node.keys[i] {
             if !node.deleted[i] {
                 node.deleted[i] = true;
                 self.deleted_count += 1;
@@ -280,7 +280,7 @@ impl<K: Ord, V> TreeMap<K, V> {
             return false;
         }
 
-        return self.delete_in_node(&mut node.children[i].value, key);
+        return self.delete_in_node(&mut node.children[i].value, &key);
     }
 
     fn compact(&mut self) {
@@ -315,7 +315,7 @@ impl<K: Ord, V> TreeMap<K, V> {
 
         while i < node.keys.len() {
             if !node.is_leaf && i < node.children.len() {
-                self.collect_entries(&node.children[i].value, result);
+                self.collect_entries(&node.children[i].value, &mut result);
             }
 
             if !node.deleted[i] {
@@ -326,7 +326,7 @@ impl<K: Ord, V> TreeMap<K, V> {
         }
 
         if !node.is_leaf && node.children.len() > i {
-            self.collect_entries(&node.children[i].value, result);
+            self.collect_entries(&node.children[i].value, &mut result);
         }
     }
 }

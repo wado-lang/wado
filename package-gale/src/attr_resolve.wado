@@ -54,8 +54,8 @@ internal fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
     let env = rule.env;
     let mut out: List<AltBinding> = [];
     let mut push = |is_token: bool, name: &String, ref_name: &String| {
-        let base = escape_ident(&to_snake_case(name));
-        out.push(AltBinding { is_token, base, field: base, ref_name: *ref_name, reach: LabelReach::Unmatched });
+        let base = escape_ident(to_snake_case(name));
+        out.push(AltBinding { is_token, base, field: base, ref_name: ref_name, reach: LabelReach::Unmatched });
     };
     for let lab of &env.labels {
         if !lab.list {
@@ -63,10 +63,10 @@ internal fn unmatched_bindings(rule: &RuleAttrs) -> List<AltBinding> {
         }
     }
     for let name of &env.token_refs {
-        push(true, name, &"");
+        push(true, &name, &"");
     }
     for let name of &env.rule_refs {
-        push(false, name, name);
+        push(false, &name, &name);
     }
     return out;
 }
@@ -84,7 +84,7 @@ internal fn resolve_attrs<S: AsStrSlice>(
     let refs = find_attr_refs(body);
     let mut out: List<ResolvedAttr> = [];
     for let r of &refs {
-        let resolved = resolve_one(r, &rule.env, rules, bindings)?;
+        let resolved = resolve_one(&r, &rule.env, &rules, &bindings)?;
         out.push(resolved);
     }
     return Result::Ok(out);
@@ -96,36 +96,36 @@ fn resolve_one(
     rules: &List<RuleAttrs>,
     bindings: &List<AltBinding>,
 ) -> Result<ResolvedAttr, String> {
-    if let Some(lab) = label_named(env, &r.name, bindings) {
+    if let Some(lab) = label_named(&env, r.name, &bindings) {
         let target = label_target(&lab);
-        check_member(r, &target, &lab.ref_name, rules)?;
-        return ok_attr(r, target, &lab.ref_name);
+        check_member(&r, &target, lab.ref_name, &rules)?;
+        return ok_attr(&r, target, lab.ref_name);
     }
-    if env.attrs.contains_str(&r.name) {
-        check_member(r, &AttrTarget::RuleAttr, "", rules)?;
-        return ok_attr(r, AttrTarget::RuleAttr, "");
+    if env.attrs.contains_str(r.name) {
+        check_member(&r, &AttrTarget::RuleAttr, "", &rules)?;
+        return ok_attr(&r, AttrTarget::RuleAttr, "");
     }
-    if is_parser_special(&r.name) {
-        check_member(r, &AttrTarget::ParserSpecial, "", rules)?;
-        return ok_attr(r, AttrTarget::ParserSpecial, "");
+    if is_parser_special(r.name) {
+        check_member(&r, &AttrTarget::ParserSpecial, "", &rules)?;
+        return ok_attr(&r, AttrTarget::ParserSpecial, "");
     }
-    if env.token_refs.contains_str(&r.name) {
-        check_member(r, &AttrTarget::TokenRef, "", rules)?;
-        return ok_attr(r, AttrTarget::TokenRef, "");
+    if env.token_refs.contains_str(r.name) {
+        check_member(&r, &AttrTarget::TokenRef, "", &rules)?;
+        return ok_attr(&r, AttrTarget::TokenRef, "");
     }
-    if env.rule_refs.contains_str(&r.name) {
-        check_member(r, &AttrTarget::RuleRef, &r.name, rules)?;
-        return ok_attr(r, AttrTarget::RuleRef, &r.name);
+    if env.rule_refs.contains_str(r.name) {
+        check_member(&r, &AttrTarget::RuleRef, r.name, &rules)?;
+        return ok_attr(&r, AttrTarget::RuleRef, r.name);
     }
     // Fallback only: a labeled ref reachable by its underlying name (`$e` for
     // `q=e`). Tried after direct resolution so it never shadows a same-named
     // declared attribute or label.
-    let alias = alias_target(env, &r.name);
+    let alias = alias_target(&env, r.name);
     if alias != r.name {
-        if let Some(lab) = label_named(env, &alias, bindings) {
+        if let Some(lab) = label_named(&env, alias, &bindings) {
             let target = label_target(&lab);
-            check_member(r, &target, &lab.ref_name, rules)?;
-            return ok_attr_named(r, &alias, target, &lab.ref_name);
+            check_member(&r, &target, lab.ref_name, &rules)?;
+            return ok_attr_named(&r, alias, target, lab.ref_name);
         }
     }
     builtin::cold_path();
@@ -145,18 +145,18 @@ global NO_BINDINGS: List<AltBinding> = [];
 fn label_named<S: AsStrSlice>(env: &AttrEnv, name: S, bindings: &List<AltBinding>) -> Option<LabelInfo> {
     // Compare on the name codegen derived, not the surface one: `myLabel` would
     // otherwise never match a binding and every alternative would take `first`.
-    let key = escape_ident(&to_snake_case(name));
+    let key = escape_ident(to_snake_case(name));
     let mut first: Option<LabelInfo> = null;
     for let lab of &env.labels {
-        if !name.eq_str(&lab.name) {
+        if !name.eq_str(lab.name) {
             continue;
         }
         if first matches { null } {
-            first = Option::Some(*lab);
+            first = Option::Some(lab);
         }
-        for let b of bindings {
-            if b.binds(lab.is_token, &key) && binding_names(b, lab) {
-                return Option::Some(*lab);
+        for let b of &bindings {
+            if b.binds(lab.is_token, key) && binding_names(&b, &lab) {
+                return Option::Some(lab);
             }
         }
     }
@@ -181,7 +181,7 @@ fn label_target(lab: &LabelInfo) -> AttrTarget {
 }
 
 fn ok_attr<S: AsStrSlice>(r: &AttrRef, target: AttrTarget, rule_name: S) -> Result<ResolvedAttr, String> {
-    return ok_attr_named(r, &r.name, target, rule_name);
+    return ok_attr_named(&r, r.name, target, rule_name);
 }
 
 /// Like `ok_attr` but with an explicit binding `name` (the fragment span still
@@ -208,7 +208,7 @@ fn ok_attr_named<S: AsStrSlice, S1: AsStrSlice>(
 /// when it is not an alias.
 fn alias_target<S: AsStrSlice>(env: &AttrEnv, name: S) -> String {
     for let a of &env.label_aliases {
-        if name.eq_str(&a.0) {
+        if name.eq_str(a.0) {
             return a.1;
         }
     }
@@ -226,20 +226,20 @@ fn check_member<S: AsStrSlice>(
     rules: &List<RuleAttrs>,
 ) -> Result<(), String> {
     let member = match &r.member {
-        Some(m) => *m,
+        Some(m) => m,
         null => {
             return Result::Ok(());
         },
     };
-    let ok = match *target {
-        _::TokenLabel => is_token_member(&member),
-        _::TokenRef => is_token_member(&member),
-        _::RuleLabel => is_rule_member(&member, rule_name, rules),
-        _::RuleRef => is_rule_member(&member, rule_name, rules),
+    let ok = match target {
+        _::TokenLabel => is_token_member(member),
+        _::TokenRef => is_token_member(member),
+        _::RuleLabel => is_rule_member(member, rule_name, &rules),
+        _::RuleRef => is_rule_member(member, rule_name, &rules),
         // `$start` / `$stop` are the rule's first / last token, so they take the
         // token member set; `$ctx` exposes `toStringTree`; `$text` / `$_p` take
         // no member.
-        _::ParserSpecial => r.name matches { "start" | "stop" } && is_token_member(&member)
+        _::ParserSpecial => r.name matches { "start" | "stop" } && is_token_member(member)
             || r.name == "ctx" && member == "toStringTree",
         _::LexerSpecial | _::RuleAttr | _::ListLabel => false,
     };
@@ -268,10 +268,10 @@ fn is_rule_member<S: AsStrSlice, S1: AsStrSlice>(m: S, rule_name: S1, rules: &Li
     if is_rule_pseudo_member(m) {
         return true;
     }
-    for let rule of rules {
-        if rule_name.eq_str(&rule.name) {
+    for let rule of &rules {
+        if rule_name.eq_str(rule.name) {
             for let d of &rule.returns_decls {
-                if m.eq_str(&d.name) {
+                if m.eq_str(d.name) {
                     return true;
                 }
             }

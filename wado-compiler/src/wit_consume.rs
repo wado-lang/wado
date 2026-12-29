@@ -592,7 +592,13 @@ impl Builder {
                     self.uses_list_view = true;
                     Type::Reference(Box::new(self.generic("ListView", vec![elem])))
                 }
-                None => self.map_type(resolve, p.ty, fq),
+                None => match borrowed_resource(resolve, p.ty) {
+                    Some(resource) => {
+                        let resource = self.map_leaf(resolve, WitType::Id(resource), fq);
+                        Type::Reference(Box::new(resource))
+                    }
+                    None => self.map_type(resolve, p.ty, fq),
+                },
             };
             params.push(Param {
                 id: self.id(),
@@ -924,7 +930,7 @@ impl Builder {
                 Handle::Own(resource) => self.map_leaf(resolve, WitType::Id(resource), current_fq),
                 Handle::Borrow(resource) => {
                     let resource = self.map_leaf(resolve, WitType::Id(resource), current_fq);
-                    Type::Reference(Box::new(resource))
+                    self.generic("Borrow", vec![resource])
                 }
             };
         }
@@ -1035,6 +1041,17 @@ fn classify_wit(resolve: &Resolve, ty: WitType) -> CmShape<WitType> {
         TypeDefKind::Stream(t) => CmShape::Stream(*t),
         TypeDefKind::Type(inner) => classify_wit(resolve, *inner),
         _ => CmShape::Leaf,
+    }
+}
+
+/// The resource `ty` lends, where it is a `borrow` itself.
+fn borrowed_resource(resolve: &Resolve, ty: WitType) -> Option<TypeId> {
+    let WitType::Id(id) = ty else {
+        return None;
+    };
+    match resolve.types[used_origin(resolve, id)].kind {
+        TypeDefKind::Handle(Handle::Borrow(resource)) => Some(resource),
+        _ => None,
     }
 }
 

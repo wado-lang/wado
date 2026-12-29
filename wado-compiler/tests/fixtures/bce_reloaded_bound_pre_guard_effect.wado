@@ -17,15 +17,15 @@ impl Holder {
 
 #[inline("never")]
 fn tick(count: &mut i32) -> i32 {
-    *count += 1;
-    return *count;
+    count += 1;
+    return count;
 }
 
 fn probe(sink: &mut Holder, h: &Holder, out: &mut List<i32>, count: &mut i32) {
     let n = h.data.len();
     let mut i = 0;
     loop {
-        let t = tick(count);
+        let t = tick(&mut count);
         if i >= n {
             break;
         }

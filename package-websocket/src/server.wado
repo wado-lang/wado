@@ -80,7 +80,7 @@ affine variant Stage {
 impl Stage {
     /// The mark the client must move on by, where its stage has one.
     fn deadline(&self) -> Option<Mark> {
-        return match self {
+        return match &self {
             Head(head) => Option::Some(head.deadline),
             Deciding(_) => null,
             Open(open) => open.deadline,
@@ -91,8 +91,8 @@ impl Stage {
     fn opened(&mut self) -> &mut Open
         contract self matches { Open(_) }
     {
-        if let Open(open) = self {
-            yield open;
+        if let Open(open) = &mut self {
+            yield &mut open;
         } else {
             unreachable();
         }
@@ -377,7 +377,7 @@ impl<affine W: Waitable> Server<W> {
     pub fn accept(&mut self, id: &ClientId, protocol: Option<String>) with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
-        let at = self.deciding(id);
+        let at = self.deciding(&id);
         let [connection, answer] = match &self.clients[at].stage {
             Deciding([request, rest]) => {
                 let deflate = if let Some(bits) = self.limits.deflate_window_bits {
@@ -386,7 +386,7 @@ impl<affine W: Waitable> Server<W> {
                     null;
                 };
                 let mut connection = Connection::new(self.limits, deflate);
-                connection.push(rest);
+                connection.push(&rest);
                 [move connection, request.accept(protocol, deflate)];
             },
             _ => unreachable(),
@@ -401,7 +401,7 @@ impl<affine W: Waitable> Server<W> {
         contract id.server == self.serial, "the client is one of this server's"
         contract can_reject_with(status), "a refusal is a client or server error other than 401, 405 and 407"
     {
-        let at = self.deciding(id);
+        let at = self.deciding(&id);
         let _ = self.write(at, reject(status));
         self.shut_down(at, null);
     }
@@ -413,7 +413,7 @@ impl<affine W: Waitable> Server<W> {
     ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
-        return self.send(id, |connection| connection.send_text(text));
+        return self.send(&id, |connection| connection.send_text(text));
     }
 
     pub fn send_binary(
@@ -423,7 +423,7 @@ impl<affine W: Waitable> Server<W> {
     ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock)
         contract id.server == self.serial, "the client is one of this server's"
     {
-        return self.send(id, |connection| connection.send_binary(data));
+        return self.send(&id, |connection| connection.send_binary(data));
     }
 
     /// Sends a Ping carrying `data`, at most `MAX_CONTROL_PAYLOAD` bytes; the
@@ -436,7 +436,7 @@ impl<affine W: Waitable> Server<W> {
         contract id.server == self.serial, "the client is one of this server's"
         contract data.len() <= MAX_CONTROL_PAYLOAD
     {
-        return self.send(id, |connection| connection.ping(data));
+        return self.send(&id, |connection| connection.ping(data));
     }
 
     /// Starts the closing handshake. A `Closed` event follows once the client
@@ -450,8 +450,8 @@ impl<affine W: Waitable> Server<W> {
         contract id.server == self.serial, "the client is one of this server's"
         contract server_sends(code), "the close code must be one a server may send"
     {
-        self.send(id, |connection| connection.close(code, reason))?;
-        let at = self.open(id);
+        self.send(&id, |connection| connection.close(code, reason))?;
+        let at = self.open(&id);
         let deadline = self.deadline(self.limits.close_timeout);
         self.clients[at].stage.opened().deadline = Option::Some(deadline);
         return Ok(());
@@ -464,7 +464,7 @@ impl<affine W: Waitable> Server<W> {
         id: &ClientId,
         queue: fn(&mut Connection) -> Result<(), SendError>,
     ) -> Result<(), SendError> with (Stream, StreamWritable, MonotonicClock) {
-        let at = self.open(id);
+        let at = self.open(&id);
         if at < 0 {
             return Err(SendError::Closed);
         }
@@ -645,7 +645,7 @@ impl<affine W: Waitable> Server<W> {
         // Dropping the write in flight, or the idle stream, sends the FIN
         // behind what the host already took.
         let id = self.clients[at].id;
-        self.cancel(|member| member matches { Write([_, owner]) && *owner == id });
+        self.cancel(|member| &member matches { Write([_, owner]) && owner == id });
         builtin::drop(builtin::replace(&mut self.clients[at].outlet, Outlet::Shut));
         return false;
     }
@@ -777,7 +777,7 @@ impl<affine W: Waitable> Server<W> {
     fn remove(&mut self, at: i32) with Stream {
         let id = self.clients[at].id;
         if self.clients[at].inlet matches { _::Reading } || self.clients[at].outlet matches { Writing(_) } {
-            self.cancel(|member| member matches { Read([_, owner]) | Write([_, owner]) && *owner == id });
+            self.cancel(|member| &member matches { Read([_, owner]) | Write([_, owner]) && owner == id });
         }
         builtin::drop(self.clients.remove(at));
         if self.acceptor matches { Full(_) } {
@@ -811,14 +811,14 @@ impl<affine W: Waitable> Server<W> {
     /// Where the client is that a read or write in flight is for. It is there,
     /// since `remove` cancels those of the client it removes.
     fn client(&self, id: &ClientId) -> i32 {
-        let at = self.position(|client| client.id == *id);
+        let at = self.position(|client| client.id == id);
         assert at >= 0;
         return at;
     }
 
     /// Where the `Connecting` client `id` is.
     fn deciding(&self, id: &ClientId) -> i32 {
-        let at = self.position(|client| client.id == *id && client.stage matches { Deciding(_) });
+        let at = self.position(|client| client.id == id && client.stage matches { Deciding(_) });
         assert at >= 0, "the client must be one a `Connecting` event named, not yet answered";
         return at;
     }
@@ -827,7 +827,7 @@ impl<affine W: Waitable> Server<W> {
     /// can still reach it, or -1.
     fn open(&self, id: &ClientId) -> i32 {
         return self.position(
-            |client| client.id == *id && client.stage matches { Open(_) } && !client.outlet matches { _::Failed },
+            |client| client.id == id && client.stage matches { Open(_) } && !client.outlet matches { _::Failed },
         );
     }
 }

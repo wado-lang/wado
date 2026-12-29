@@ -26,9 +26,9 @@ variant Once {
 impl Iterator for Once {
     type Item = i32;
     fn next(&mut self) -> Option<i32> {
-        match *self {
+        match self {
             Ready(v) => {
-                *self = Once::Done;
+                self = Once::Done;
                 return Option::Some(v);
             },
             _::Done => return null,
@@ -63,11 +63,11 @@ affine struct Cursor {
 }
 
 fn identity(it: &mut Steps) -> &mut Steps {
-    yield it;
+    yield &mut it;
 }
 
 fn hold(h: &mut Holder) -> &mut Holder {
-    yield h;
+    yield &mut h;
 }
 
 export fn run() with Stdout {
@@ -86,7 +86,7 @@ export fn run() with Stdout {
 
     let mut it = Steps { n: 5 };
     let r = &mut it;
-    for let _x of *r {
+    for let _x of r {
         break;
     }
     println(`through deref ${it.n}`);
@@ -105,7 +105,7 @@ export fn run() with Stdout {
     let mut b = Steps { n: 5 };
     let mut c = Cursor { steps: &mut a };
     let mut seen = 0;
-    for let _x of *c.steps {
+    for let _x of c.steps {
         seen += 1;
         c.steps = &mut b;
         if seen == 2 {

@@ -24,10 +24,10 @@ fn advance(ctx: Context, lit: &StrSlice) -> Context {
 fn escape(ctx: Context, value: &String, out: &mut String) {
     for let c of value.chars() {
         match c {
-            '<' => out.push_str(&"&lt;"),
-            '&' => out.push_str(&"&amp;"),
+            '<' => out.push_str("&lt;"),
+            '&' => out.push_str("&amp;"),
             '"' => match ctx {
-                Context::Attr => out.push_str(&"&quot;"),
+                Context::Attr => out.push_str("&quot;"),
                 Context::Text => out.push(c),
             },
             _ => out.push(c),
@@ -39,13 +39,13 @@ fn html<T: ReflectTemplate<Holes = [..V]>, ..V: Display>(t: T) -> String {
     let mut out = "";
     let mut ctx = Context::Text;
     for let h of ReflectTemplate::<T>::members() {
-        out.push_str(&h.lit(&t));
+        out.push_str(h.lit(&t));
         ctx = advance(ctx, &h.lit(&t));
         let mut f = Formatter::new();
         h.fmt(&t, &mut f);
         escape(ctx, &f.buf, &mut out);
     }
-    out.push_str(&ReflectTemplate::<T>::tail(&t));
+    out.push_str(ReflectTemplate::<T>::tail(&t));
     return out;
 }
 

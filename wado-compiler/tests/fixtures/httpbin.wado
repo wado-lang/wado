@@ -94,7 +94,7 @@ fn headers_to_json(headers: List<[String, String]>) -> Value {
 
 fn get_header(headers: List<[String, String]>, name: String) -> String {
     for let [n, v] of headers {
-        if n.eq_ignore_ascii_case(&name) {
+        if n.eq_ignore_ascii_case(name) {
             return v;
         }
     }
@@ -150,11 +150,11 @@ fn route(request: &MockRequest) -> MockResponse {
             if method != only {
                 return json_error(405, `Method Not Allowed. Use ${only}.`);
             }
-            return echo(request, path, query, sends_body);
+            return echo(&request, path, query, sends_body);
         }
     }
     if path == "/anything" || path.starts_with("/anything/") {
-        return echo(request, path, query, sends_body);
+        return echo(&request, path, query, sends_body);
     }
     if path == "/headers" {
         let mut obj = HashMap::<String, Value>::new();

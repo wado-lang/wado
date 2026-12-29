@@ -124,38 +124,38 @@ fn "./hfs_nested_loop_no_call_no_sync.wado/arm"(r) {
 }
 
 fn "./hfs_nested_loop_no_call_no_sync.wado/run"() with Stdout {
-    let $hfs_hold_906: u32;
+    let $hfs_hold_894: u32;
     let out_2: i32;
-    let $hfs_bits_907: i32;
+    let $hfs_bits_895: i32;
     let round: i32;
     let k: i32;
-    let $licm_arith_207: i32;
-    let $sroa_out_repr_890: ref Array<u8>;
-    let line_180: ref Array<u8>;
-    let x_85: i64;
-    let $sroa_write_back_900: ref "core:prelude/string.wado//String";
+    let $licm_arith_201: i32;
+    let $sroa_out_repr_885: ref Array<u8>;
+    let line_174: ref Array<u8>;
+    let x_83: i64;
+    let $sroa_write_back_888: ref "core:prelude/string.wado//String";
     let state: ref "./hfs_nested_loop_no_call_no_sync.wado//Reader";
     "./hfs_nested_loop_no_call_no_sync.wado/arm"(local.tee state(struct.new "./hfs_nested_loop_no_call_no_sync.wado//Reader" { hold: 0, bits: 0 }));
     out_2 = 0;
     round = 0;
-    $hfs_hold_906 = state.hold;
-    $hfs_bits_907 = state.bits;
+    $hfs_hold_894 = state.hold;
+    $hfs_bits_895 = state.bits;
     b0: block {
         l1: loop {
             if round >= black_box(3) {
-                state.hold = $hfs_hold_906;
-                state.bits = $hfs_bits_907;
+                state.hold = $hfs_hold_894;
+                state.bits = $hfs_bits_895;
                 break b0;
             }
             k = 0;
-            if (((round >= -1073741824) & (round <= 1073741823)) & (local.tee $licm_arith_207(round * 2) >= 0)) & ($licm_arith_207 <= 6) {
+            if (((round >= -1073741824) & (round <= 1073741823)) & (local.tee $licm_arith_201(round * 2) >= 0)) & ($licm_arith_201 <= 6) {
                 b4: block {
                     l5: loop {
                         if k >= 2 {
                             break b4;
                         }
-                        $hfs_hold_906 = $hfs_hold_906 | (builtin::array_get_value<u8>(global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $licm_arith_207 + k) << $hfs_bits_907);
-                        $hfs_bits_907 = $hfs_bits_907 + 8;
+                        $hfs_hold_894 = $hfs_hold_894 | (builtin::array_get_value<u8>(global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $licm_arith_201 + k) << $hfs_bits_895);
+                        $hfs_bits_895 = $hfs_bits_895 + 8;
                         k = k + 1;
                         continue l5;
                     };
@@ -166,86 +166,86 @@ fn "./hfs_nested_loop_no_call_no_sync.wado/run"() with Stdout {
                         if k >= 2 {
                             break b7;
                         }
-                        $hfs_hold_906 = $hfs_hold_906 | (if @unlikely(local.tee $hfs_hold_906($licm_arith_207 + k) >=u 8) {
+                        $hfs_hold_894 = $hfs_hold_894 | (if @unlikely(local.tee $hfs_hold_894($licm_arith_201 + k) >=u 8) {
                             cold_path;
-                            "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($hfs_hold_906, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./hfs_nested_loop_no_call_no_sync.wado:34"), used: 41 });
+                            "core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/Index<i32>::index$contract_report0"($hfs_hold_894, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./hfs_nested_loop_no_call_no_sync.wado:34"), used: 41 });
                             unreachable;
-                        }; builtin::array_get_value<u8>(global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $hfs_hold_906) << $hfs_bits_907);
-                        $hfs_bits_907 = $hfs_bits_907 + 8;
+                        }; builtin::array_get_value<u8>(global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_1, $hfs_hold_894) << $hfs_bits_895);
+                        $hfs_bits_895 = $hfs_bits_895 + 8;
                         k = k + 1;
                         continue l8;
                     };
                 };
             }
-            out_2 = out_2 + ($hfs_hold_906 & 255);
-            $hfs_hold_906 = $hfs_hold_906 >>u 8;
-            $hfs_bits_907 = $hfs_bits_907 - 8;
-            out_2 = out_2 + ($hfs_hold_906 & 255);
-            $hfs_hold_906 = $hfs_hold_906 >>u 8;
-            $hfs_bits_907 = $hfs_bits_907 - 8;
+            out_2 = out_2 + ($hfs_hold_894 & 255);
+            $hfs_hold_894 = $hfs_hold_894 >>u 8;
+            $hfs_bits_895 = $hfs_bits_895 - 8;
+            out_2 = out_2 + ($hfs_hold_894 & 255);
+            $hfs_hold_894 = $hfs_hold_894 >>u 8;
+            $hfs_bits_895 = $hfs_bits_895 - 8;
             round = round + 1;
             continue l1;
         };
     };
     round = state.bits;
-    $sroa_out_repr_890 = builtin::array_new<u8>(33);
-    $hfs_hold_906 = 0;
-    $inline_core_prelude_string_wado_String__internal_push_view_19: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_19;
+    $sroa_out_repr_885 = builtin::array_new<u8>(33);
+    $hfs_hold_894 = 0;
+    $inline_core_prelude_string_wado_String__internal_push_view_18: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_18;
     };
-    $hfs_bits_907 = out_2 < 0;
-    out_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(select i64(x_85 < 0_i64, 0_i64 - local.tee x_85(builtin::i64_extend_i32_s(out_2)), x_85)));
-    if $hfs_bits_907 {
-        $hfs_hold_906 = 1;
-        builtin::array_set<u8>($sroa_out_repr_890, 0, 45);
+    $hfs_bits_895 = out_2 < 0;
+    out_2 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_83(select i64(x_83 < 0_i64, 0_i64 - local.tee x_83(builtin::i64_extend_i32_s(out_2)), x_83)));
+    if $hfs_bits_895 {
+        $hfs_hold_894 = 1;
+        builtin::array_set<u8>($sroa_out_repr_885, 0, 45);
     } else {
     }
-    if @unlikely(local.tee $hfs_bits_907($hfs_hold_906 + out_2) > 33) {
+    if @unlikely(local.tee $hfs_bits_895($hfs_hold_894 + out_2) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_900(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_890, used: $hfs_hold_906 }), $hfs_bits_907);
-        $sroa_out_repr_890 = $sroa_write_back_900.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_888(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_885, used: $hfs_hold_894 }), $hfs_bits_895);
+        $sroa_out_repr_885 = $sroa_write_back_888.repr;
     }
-    k = $hfs_hold_906;
-    $hfs_hold_906 = $hfs_bits_907;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_890, k, x_85, out_2);
-    if @unlikely(local.tee out_2($hfs_hold_906 + 1) > builtin::array_len($sroa_out_repr_890)) {
+    k = $hfs_hold_894;
+    $hfs_hold_894 = $hfs_bits_895;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_885, k, x_83, out_2);
+    if @unlikely(local.tee out_2($hfs_hold_894 + 1) > builtin::array_len($sroa_out_repr_885)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_900(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_890, used: $hfs_hold_906 }), out_2);
-        $sroa_out_repr_890 = $sroa_write_back_900.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_888(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_885, used: $hfs_hold_894 }), out_2);
+        $sroa_out_repr_885 = $sroa_write_back_888.repr;
     }
-    $hfs_bits_907 = $hfs_hold_906;
-    $hfs_hold_906 = out_2;
-    builtin::array_copy<u8>($sroa_out_repr_890, $hfs_bits_907, global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_0, 0, 1);
+    $hfs_bits_895 = $hfs_hold_894;
+    $hfs_hold_894 = out_2;
+    builtin::array_copy<u8>($sroa_out_repr_885, $hfs_bits_895, global:./hfs_nested_loop_no_call_no_sync.wado::$const_obj_0, 0, 1);
     out_2 = round < 0;
-    round = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_85(select i64(x_85 < 0_i64, 0_i64 - local.tee x_85(builtin::i64_extend_i32_s(round)), x_85)));
+    round = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_83(select i64(x_83 < 0_i64, 0_i64 - local.tee x_83(builtin::i64_extend_i32_s(round)), x_83)));
     if out_2 {
-        if @unlikely(local.tee out_2($hfs_hold_906 + 1) > builtin::array_len($sroa_out_repr_890)) {
+        if @unlikely(local.tee out_2($hfs_hold_894 + 1) > builtin::array_len($sroa_out_repr_885)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_900(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_890, used: $hfs_hold_906 }), out_2);
-            $sroa_out_repr_890 = $sroa_write_back_900.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_888(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_885, used: $hfs_hold_894 }), out_2);
+            $sroa_out_repr_885 = $sroa_write_back_888.repr;
         }
-        $hfs_bits_907 = $hfs_hold_906;
-        $hfs_hold_906 = out_2;
-        builtin::array_set<u8>($sroa_out_repr_890, $hfs_bits_907, 45);
+        $hfs_bits_895 = $hfs_hold_894;
+        $hfs_hold_894 = out_2;
+        builtin::array_set<u8>($sroa_out_repr_885, $hfs_bits_895, 45);
     } else {
     }
-    if @unlikely(local.tee out_2($hfs_hold_906 + round) > builtin::array_len($sroa_out_repr_890)) {
+    if @unlikely(local.tee out_2($hfs_hold_894 + round) > builtin::array_len($sroa_out_repr_885)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_900(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_890, used: $hfs_hold_906 }), out_2);
-        $sroa_out_repr_890 = $sroa_write_back_900.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_888(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_885, used: $hfs_hold_894 }), out_2);
+        $sroa_out_repr_885 = $sroa_write_back_888.repr;
     }
-    $hfs_bits_907 = $hfs_hold_906;
-    $hfs_hold_906 = out_2;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_890, $hfs_bits_907, x_85, round);
-    $inline_core_prelude_string_wado_String__internal_push_view_64: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_64;
+    $hfs_bits_895 = $hfs_hold_894;
+    $hfs_hold_894 = out_2;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_885, $hfs_bits_895, x_83, round);
+    $inline_core_prelude_string_wado_String__internal_push_view_61: block {
+        break $inline_core_prelude_string_wado_String__internal_push_view_61;
     };
-    out_2 = builtin::i32_wrap_i64(local.tee x_85("wasi/stream-new"()));
-    round = builtin::i32_wrap_i64(x_85 >> 32_i64);
+    out_2 = builtin::i32_wrap_i64(local.tee x_83("wasi/stream-new"()));
+    round = builtin::i32_wrap_i64(x_83 >> 32_i64);
     out_2 = "./hfs_nested_loop_no_call_no_sync.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(out_2);
-    builtin::array_copy<u8>(local.tee line_180(builtin::array_new<u8>($hfs_hold_906 + 1)), 0, $sroa_out_repr_890, 0, $hfs_hold_906);
-    builtin::array_set<u8>(line_180, $hfs_hold_906, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(round, line_180, $hfs_hold_906 + 1);
+    builtin::array_copy<u8>(local.tee line_174(builtin::array_new<u8>($hfs_hold_894 + 1)), 0, $sroa_out_repr_885, 0, $hfs_hold_894);
+    builtin::array_set<u8>(line_174, $hfs_hold_894, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(round, line_174, $hfs_hold_894 + 1);
     "wasi/stream-drop-writable"(round);
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(out_2);
 }

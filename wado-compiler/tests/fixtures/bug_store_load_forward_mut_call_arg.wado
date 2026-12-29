@@ -5,13 +5,13 @@
 // or it forwards the initial `pos = 0` across `step`/`bump` and `run` returns 0.
 
 fn bump(pos: &mut i32) {
-    *pos += 1;
+    pos += 1;
 }
 
 fn step(xs: &List<i32>, pos: &mut i32) {
-    bump(pos);
-    while *pos < xs.len() && xs[*pos] == 0 {
-        bump(pos);
+    bump(&mut pos);
+    while pos < xs.len() && xs[pos] == 0 {
+        bump(&mut pos);
     }
 }
 

@@ -103,8 +103,8 @@ impl GrammarAnalysis {
         let eof_kind = token_kinds.intern(token_kind_path("EOF"));
         return GrammarAnalysis {
             parser_rules: parser_rules.into_iter().map(|rule| Shared::new(rule)).collect(),
-            actions: action_facts(parser_rules),
-            scan_cyclic: compute_scan_cyclic(parser_rules),
+            actions: action_facts(&parser_rules),
+            scan_cyclic: compute_scan_cyclic(&parser_rules),
             rule_index,
             token_kinds,
             eof_kind,
@@ -116,14 +116,14 @@ impl GrammarAnalysis {
             open_end_cache: none_cache(rule_count),
             tail_greedy_cache: none_cache(rule_count),
             readings_cache: HashMap::new(),
-            single_alt_owner: build_single_alt_owner_map(parser_rules),
+            single_alt_owner: build_single_alt_owner_map(&parser_rules),
         };
     }
 
     /// The distinct kinds of `alts`, each one terminal, in first-seen order.
     pub fn single_token_kinds(&mut self, alts: &List<Alternative>) -> List<i32> {
         let mut kinds: List<i32> = [];
-        for let alt of alts {
+        for let alt of &alts {
             push_unique(&mut kinds, self.terminal_kind(&alt.elements[0]));
         }
         return kinds;
@@ -197,11 +197,11 @@ impl GrammarAnalysis {
         let rule = self.parser_rules[i];
         if rule.value.alternatives.len() == 1 {
             let mut nullable_visiting: List<String> = [];
-            return !self.rule_is_nullable(&rule.value.name, &mut nullable_visiting);
+            return !self.rule_is_nullable(rule.value.name, &mut nullable_visiting);
         }
         visiting.push(i);
         for let alt of &rule.value.alternatives {
-            if alt.elements.is_empty() || !self.element_scan_consumes(&alt.elements[0], visiting) {
+            if alt.elements.is_empty() || !self.element_scan_consumes(&alt.elements[0], &mut visiting) {
                 visiting.pop();
                 return false;
             }
@@ -211,10 +211,10 @@ impl GrammarAnalysis {
     }
 
     fn element_scan_consumes(&mut self, e: &Element, visiting: &mut List<i32>) -> bool {
-        return match e {
+        return match &e {
             TokenRef(_) | Literal(_) => true,
-            Label(l) => self.element_scan_consumes(&l.element, visiting),
-            RuleRef(r) => self.rule_scan_consumes(self.rule_index[r.name], visiting),
+            Label(l) => self.element_scan_consumes(&l.element, &mut visiting),
+            RuleRef(r) => self.rule_scan_consumes(self.rule_index[r.name], &mut visiting),
             _ => false,
         };
     }
@@ -254,9 +254,9 @@ impl GrammarAnalysis {
     /// The kind a `TokenRef` or `Literal` matches: its resolved `kind_id`, or,
     /// for IR that was never resolved (unit tests), one interned for its name.
     pub fn terminal_kind(&mut self, elem: &Element) -> i32 {
-        return match elem {
-            TokenRef(t) => if t.kind_id >= 0 { t.kind_id } else { self.token_kinds.intern(token_kind_path(&t.name)) },
-            Literal(l) => if l.kind_id >= 0 { l.kind_id } else { self.token_kinds.intern(&l.const_name) },
+        return match &elem {
+            TokenRef(t) => if t.kind_id >= 0 { t.kind_id } else { self.token_kinds.intern(token_kind_path(t.name)) },
+            Literal(l) => if l.kind_id >= 0 { l.kind_id } else { self.token_kinds.intern(l.const_name) },
             _ => panic("terminal_kind: not a TokenRef or Literal"),
         };
     }
@@ -264,7 +264,7 @@ impl GrammarAnalysis {
     /// The ids of `TokenKind::*` names, in order, interning a name the table lacks.
     pub fn token_ids_of(&mut self, names: &List<String>) -> List<i32> {
         let mut out: List<i32> = [];
-        for let name of names {
+        for let name of &names {
             out.push(self.token_kinds.intern(name));
         }
         return out;
@@ -272,7 +272,7 @@ impl GrammarAnalysis {
 
     /// The `TokenKind::*` names of `ids`, in order: what generated code and reports spell.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
-        return self.token_kinds.names_of(ids);
+        return self.token_kinds.names_of(&ids);
     }
 
     pub fn token_kind_count(&self) -> i32 {
@@ -283,8 +283,8 @@ impl GrammarAnalysis {
     /// kind, `~ ( A | B | C )` one per alternative, each a single `TokenRef` or
     /// `Literal`.
     pub fn excluded_kinds(&mut self, inner: &Element) -> List<i32> {
-        return match inner {
-            TokenRef(_) | Literal(_) => [self.terminal_kind(inner)],
+        return match &inner {
+            TokenRef(_) | Literal(_) => [self.terminal_kind(&inner)],
             Group(g) => {
                 let mut kinds: List<i32> = [];
                 for let alt of &g.alternatives {
@@ -299,7 +299,7 @@ impl GrammarAnalysis {
 
     /// The kinds a `.` or `~ X` takes: every kind but EOF, less what `~` excludes.
     fn open_position_kinds(&mut self, elem: &Element) -> List<i32> {
-        let excluded: List<i32> = if let Not(ne) = elem {
+        let excluded: List<i32> = if let Not(ne) = &elem {
             self.excluded_kinds(&ne.element);
         } else {
             [];
@@ -315,7 +315,7 @@ impl GrammarAnalysis {
 
     pub fn first_of_rule<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> List<i32> {
         let mut min_cycle = i32::MAX;
-        return self.first_of_rule_at(name, visiting, &mut min_cycle);
+        return self.first_of_rule_at(name, &mut visiting, &mut min_cycle);
     }
 
     /// FIRST set with SCC-aware memoization; see `is_rule_scannable_at` for the
@@ -336,7 +336,7 @@ impl GrammarAnalysis {
             }
         }
 
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return [];
         }
 
@@ -350,14 +350,14 @@ impl GrammarAnalysis {
         if rid >= 0 {
             let rule = self.parser_rules[rid];
             for let alt of &rule.value.alternatives {
-                let af = self.first_of_alt_at(alt, visiting, &mut local_min);
+                let af = self.first_of_alt_at(&alt, &mut visiting, &mut local_min);
                 append_ids(&mut result, &mut seen, &af);
             }
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
-        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+        if scc_closed(local_min, p, &mut min_cycle) && rid >= 0 {
             self.first_cache[rid] = Option::Some(result);
         }
 
@@ -366,24 +366,24 @@ impl GrammarAnalysis {
 
     pub fn first_of_element(&mut self, elem: &Element, visiting: &mut List<String>) -> List<i32> {
         let mut min_cycle = i32::MAX;
-        return self.first_of_element_at(elem, visiting, &mut min_cycle);
+        return self.first_of_element_at(&elem, &mut visiting, &mut min_cycle);
     }
 
     fn first_of_element_at(&mut self, elem: &Element, visiting: &mut List<String>, min_cycle: &mut i32) -> List<i32> {
-        return match elem {
-            TokenRef(_) | Literal(_) => [self.terminal_kind(elem)],
-            RuleRef(r) => self.first_of_rule_at(&r.name, visiting, min_cycle),
+        return match &elem {
+            TokenRef(_) | Literal(_) => [self.terminal_kind(&elem)],
+            RuleRef(r) => self.first_of_rule_at(r.name, &mut visiting, &mut min_cycle),
             Group(g) => {
                 let mut result: List<i32> = [];
                 let mut seen: List<u64> = [];
                 for let alt of &g.alternatives {
-                    let af = self.first_of_alt_at(alt, visiting, min_cycle);
+                    let af = self.first_of_alt_at(&alt, &mut visiting, &mut min_cycle);
                     append_ids(&mut result, &mut seen, &af);
                 }
                 result;
             },
-            Repeat(rep) => self.first_of_element_at(&rep.element, visiting, min_cycle),
-            Label(lab) => self.first_of_element_at(&lab.element, visiting, min_cycle),
+            Repeat(rep) => self.first_of_element_at(&rep.element, &mut visiting, &mut min_cycle),
+            Label(lab) => self.first_of_element_at(&lab.element, &mut visiting, &mut min_cycle),
             // Wildcard and Not match an open-ended set of tokens; we cannot
             // enumerate FIRST statically. Returning [] disables static prediction
             // for alternatives starting with them — such alternatives must either
@@ -395,7 +395,7 @@ impl GrammarAnalysis {
 
     pub fn first_of_alt(&mut self, alt: &Alternative, visiting: &mut List<String>) -> List<i32> {
         let mut min_cycle = i32::MAX;
-        return self.first_of_alt_at(alt, visiting, &mut min_cycle);
+        return self.first_of_alt_at(&alt, &mut visiting, &mut min_cycle);
     }
 
     fn first_of_alt_at(&mut self, alt: &Alternative, visiting: &mut List<String>, min_cycle: &mut i32) -> List<i32> {
@@ -403,12 +403,12 @@ impl GrammarAnalysis {
         let mut seen: List<u64> = [];
 
         for let elem of &alt.elements {
-            let elem_first = self.first_of_element_at(elem, visiting, min_cycle);
+            let elem_first = self.first_of_element_at(&elem, &mut visiting, &mut min_cycle);
             append_ids(&mut result, &mut seen, &elem_first);
             // Deep: a `RuleRef` to a rule deriving nothing (`mods : 'pub'?`)
             // is nullable, so FIRST has to reach past it.
             let mut nv: List<String> = [];
-            if !self.element_is_nullable_deep(elem, &mut nv) {
+            if !self.element_is_nullable_deep(&elem, &mut nv) {
                 break;
             }
         }
@@ -452,7 +452,7 @@ impl GrammarAnalysis {
     pub fn readings_from(&mut self, elements: &List<Element>, from: i32, k: i32) -> List<Reading> {
         let mut visiting: List<i32> = [];
         let mut cycled = false;
-        return self.readings_of_elements(elements, from, k, &mut visiting, &mut cycled);
+        return self.readings_of_elements(&elements, from, k, &mut visiting, &mut cycled);
     }
 
     /// Per rule, what follows it where a parse enters it directly, at most `k`
@@ -483,7 +483,7 @@ impl GrammarAnalysis {
         for let s of &sites {
             for let r of &s.readings {
                 if !r.ends {
-                    readings_add(&mut entry[s.callee], r, k);
+                    readings_add(&mut entry[s.callee], &r, k);
                 }
             }
         }
@@ -493,11 +493,11 @@ impl GrammarAnalysis {
             queued[caller] = false;
             let tail = entry[caller];
             for let si of &sites_of_caller[caller] {
-                let s = sites[*si];
+                let s = sites[si];
                 let mut grew = false;
                 for let r of &s.readings {
                     if r.ends {
-                        grew = reading_then(&mut entry[s.callee], r, &tail, k) || grew;
+                        grew = reading_then(&mut entry[s.callee], &r, &tail, k) || grew;
                     }
                 }
                 if grew && !queued[s.callee] {
@@ -520,28 +520,28 @@ impl GrammarAnalysis {
         sites: &mut List<EntrySite>,
     ) {
         for let i of 0..<elements.len() {
-            let mut rest = elements_from(elements, i + 1);
-            rest.extend(suffix);
+            let mut rest = elements_from(&elements, i + 1);
+            rest.extend(&suffix);
             match &elements[i] {
                 RuleRef(r) => {
-                    let callee = self.rule_index_of(&r.name);
+                    let callee = self.rule_index_of(r.name);
                     assert callee >= 0, "a rule reference names a parser rule";
                     sites.push(EntrySite { caller, callee, readings: self.readings_from(&rest, 0, k) });
                 },
                 Group(g) => {
                     for let alt of &g.alternatives {
-                        self.collect_entry_sites(&alt.elements, &rest, caller, k, sites);
+                        self.collect_entry_sites(&alt.elements, &rest, caller, k, &mut sites);
                     }
                 },
                 Repeat(rep) => {
                     let mut body_suffix: List<Element> = [];
                     if !rep.kind matches { _::Optional } {
-                        body_suffix.push(Element::Repeat(RepeatElement { ..*rep, kind: RepeatKind::Star }));
+                        body_suffix.push(Element::Repeat(RepeatElement { ..rep, kind: RepeatKind::Star }));
                     }
                     body_suffix.extend(&rest);
-                    self.collect_entry_sites(&[rep.element], &body_suffix, caller, k, sites);
+                    self.collect_entry_sites(&[rep.element], &body_suffix, caller, k, &mut sites);
                 },
-                Label(lab) => self.collect_entry_sites(&[lab.element], &rest, caller, k, sites),
+                Label(lab) => self.collect_entry_sites(&[lab.element], &rest, caller, k, &mut sites),
                 TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => {
                 },
             }
@@ -559,12 +559,12 @@ impl GrammarAnalysis {
         if from >= elements.len() {
             return readings_empty(k);
         }
-        let head = self.readings_of_element(&elements[from], k, visiting, cycled);
+        let head = self.readings_of_element(&elements[from], k, &mut visiting, &mut cycled);
         let mut tails: List<Option<List<Reading>>> = [];
         let mut out: List<Reading> = [];
         for let h of &head {
             if !h.ends {
-                readings_add(&mut out, h, k);
+                readings_add(&mut out, &h, k);
                 continue;
             }
             let left = k - h.positions.len();
@@ -572,12 +572,12 @@ impl GrammarAnalysis {
                 tails.push(null);
             }
             if tails[left] matches { null } {
-                tails[left] = Option::Some(self.readings_of_elements(elements, from + 1, left, visiting, cycled));
+                tails[left] = Option::Some(self.readings_of_elements(&elements, from + 1, left, &mut visiting, &mut cycled));
             }
             let Some(tail) = tails[left] else {
                 unreachable();
             };
-            reading_then(&mut out, h, &tail, k);
+            reading_then(&mut out, &h, &tail, k);
         }
         return out;
     }
@@ -589,13 +589,13 @@ impl GrammarAnalysis {
         visiting: &mut List<i32>,
         cycled: &mut bool,
     ) -> List<Reading> {
-        return match elem {
-            TokenRef(_) | Literal(_) => readings_of_position(&[self.terminal_kind(elem)], k),
-            Wildcard(_) | Not(_) => readings_of_position(&self.open_position_kinds(elem), k),
-            Label(lab) => self.readings_of_element(&lab.element, k, visiting, cycled),
-            RuleRef(r) => self.readings_of_rule(&r.name, k, visiting, cycled),
-            Group(g) => self.readings_of_alternatives(&g.alternatives, k, visiting, cycled),
-            Repeat(rep) => self.readings_of_repeat(rep, k, visiting, cycled),
+        return match &elem {
+            TokenRef(_) | Literal(_) => readings_of_position(&[self.terminal_kind(&elem)], k),
+            Wildcard(_) | Not(_) => readings_of_position(&self.open_position_kinds(&elem), k),
+            Label(lab) => self.readings_of_element(&lab.element, k, &mut visiting, &mut cycled),
+            RuleRef(r) => self.readings_of_rule(&r.name, k, &mut visiting, &mut cycled),
+            Group(g) => self.readings_of_alternatives(&g.alternatives, k, &mut visiting, &mut cycled),
+            Repeat(rep) => self.readings_of_repeat(&rep, k, &mut visiting, &mut cycled),
         };
     }
 
@@ -607,8 +607,8 @@ impl GrammarAnalysis {
         cycled: &mut bool,
     ) -> List<Reading> {
         let mut out: List<Reading> = [];
-        for let alt of alts {
-            readings_union_into(&mut out, &self.readings_of_elements(&alt.elements, 0, k, visiting, cycled), k);
+        for let alt of &alts {
+            readings_union_into(&mut out, &self.readings_of_elements(&alt.elements, 0, k, &mut visiting, &mut cycled), k);
         }
         return out;
     }
@@ -623,20 +623,20 @@ impl GrammarAnalysis {
         cycled: &mut bool,
     ) -> List<Reading> {
         if rep.kind matches { _::Optional } {
-            let mut out = self.readings_of_element(&rep.element, k, visiting, cycled);
+            let mut out = self.readings_of_element(&rep.element, k, &mut visiting, &mut cycled);
             readings_union_into(&mut out, &readings_empty(k), k);
             return out;
         }
         let mut star: List<List<Reading>> = [];
         let mut body: List<Reading> = [];
         for let budget of 0..=k {
-            body = self.readings_of_element(&rep.element, budget, visiting, cycled);
+            body = self.readings_of_element(&rep.element, budget, &mut visiting, &mut cycled);
             let mut out = readings_empty(budget);
             for let h of &body {
                 if !h.ends {
-                    readings_add(&mut out, h, budget);
+                    readings_add(&mut out, &h, budget);
                 } else if !h.positions.is_empty() {
-                    reading_then(&mut out, h, &star[budget - h.positions.len()], budget);
+                    reading_then(&mut out, &h, &star[budget - h.positions.len()], budget);
                 }
             }
             star.push(out);
@@ -647,9 +647,9 @@ impl GrammarAnalysis {
         let mut out: List<Reading> = [];
         for let h of &body {
             if h.ends {
-                reading_then(&mut out, h, &star[k - h.positions.len()], k);
+                reading_then(&mut out, &h, &star[k - h.positions.len()], k);
             } else {
-                readings_add(&mut out, h, k);
+                readings_add(&mut out, &h, k);
             }
         }
         return out;
@@ -667,17 +667,17 @@ impl GrammarAnalysis {
             return cached;
         }
         if visiting.contains(&key) {
-            *cycled = true;
+            cycled = true;
             return [];
         }
         let rule = self.parser_rules[rid];
         let mut heads: List<Alternative> = [];
         let mut suffixes: List<Alternative> = [];
         for let alt of &rule.value.alternatives {
-            if alt_is_left_recursive(alt, name) {
+            if alt_is_left_recursive(&alt, name) {
                 suffixes.push(Alternative::new(elements_from(&alt.elements, 1)));
             } else {
-                heads.push(*alt);
+                heads.push(alt);
             }
         }
         let mut elements: List<Element> = [Element::Group(GroupElement::new(heads))];
@@ -690,10 +690,10 @@ impl GrammarAnalysis {
         }
         visiting.push(key);
         let mut inner_cycled = false;
-        let out = self.readings_of_elements(&elements, 0, k, visiting, &mut inner_cycled);
+        let out = self.readings_of_elements(&elements, 0, k, &mut visiting, &mut inner_cycled);
         visiting.pop();
         if inner_cycled {
-            *cycled = true;
+            cycled = true;
         } else {
             self.readings_cache[key] = out;
         }
@@ -724,7 +724,7 @@ impl GrammarAnalysis {
         visiting: &mut List<String>,
     ) -> [List<List<i32>>, i32] {
         let mut result: List<List<i32>> = [];
-        let final_cursor = self.deep_position_walk(elements, start, max_depth, &mut result, visiting);
+        let final_cursor = self.deep_position_walk(&elements, start, max_depth, &mut result, &mut visiting);
         return [result, final_cursor - start];
     }
 
@@ -747,7 +747,7 @@ impl GrammarAnalysis {
         while result.len() < max_depth && cursor < elements.len() {
             // Suffix from `cursor` must consume ≥1 token — otherwise the
             // alignment from position-d-set to input-offset-d breaks.
-            if self.tail_is_nullable_deep(elements, cursor) {
+            if self.tail_is_nullable_deep(&elements, cursor) {
                 return cursor;
             }
             let elem = elements[cursor];
@@ -770,7 +770,7 @@ impl GrammarAnalysis {
                     // subsequent surface elements at depths that no
                     // longer align with the un-fully-walked label.
                     let single: List<Element> = [lab.element];
-                    let inner_final = self.deep_position_walk(&single, 0, max_depth, result, visiting);
+                    let inner_final = self.deep_position_walk(&single, 0, max_depth, &mut result, &mut visiting);
                     if inner_final < single.len() {
                         return cursor;
                     }
@@ -780,7 +780,7 @@ impl GrammarAnalysis {
                     if visiting.contains(&r.name) {
                         return cursor;
                     }
-                    let rule = self.find_rule(&r.name);
+                    let rule = self.find_rule(r.name);
                     if let Some(rule) = rule {
                         if rule.value.alternatives.len() != 1 {
                             // Multi-alt: the per-depth union over-yields past
@@ -789,7 +789,7 @@ impl GrammarAnalysis {
                             // halt. A nullable rule contributes none — the
                             // position may be the next element's.
                             let mut null_visiting: List<String> = [];
-                            if !self.rule_is_nullable(&r.name, &mut null_visiting) {
+                            if !self.rule_is_nullable(r.name, &mut null_visiting) {
                                 let mut first_visiting: List<String> = [];
                                 let first = self.first_of_element(&elem, &mut first_visiting);
                                 if !first.is_empty() {
@@ -804,10 +804,10 @@ impl GrammarAnalysis {
                             &rule.value.alternatives[0].elements,
                             0,
                             max_depth,
-                            result,
-                            visiting,
+                            &mut result,
+                            &mut visiting,
                         );
-                        remove_from_visiting(visiting, &r.name);
+                        remove_from_visiting(&mut visiting, r.name);
                         // If the expansion halted inside the rule body
                         // (didn't reach `inner_len`), the
                         // surface element index of subsequent elements
@@ -865,13 +865,13 @@ impl GrammarAnalysis {
             // alt can match 0 tokens from this offset — input[result.len()]
             // is in the follow-set, which `first` doesn't include. Guard
             // would be unsound. Halt.
-            if self.tail_is_nullable_deep(elements, cursor) {
+            if self.tail_is_nullable_deep(&elements, cursor) {
                 break;
             }
             // Deep first-set: accumulate across deeply-nullable elements so the
             // set covers every token that can legitimately appear at this offset
             // when the alt matches.
-            let first = self.first_of_elements_from(elements, cursor);
+            let first = self.first_of_elements_from(&elements, cursor);
             if first.len() == 0 {
                 break;
             }
@@ -907,24 +907,24 @@ impl GrammarAnalysis {
 
     pub fn element_is_nullable_deep(&mut self, elem: &Element, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.element_is_nullable_deep_at(elem, visiting, &mut min_cycle);
+        return self.element_is_nullable_deep_at(&elem, &mut visiting, &mut min_cycle);
     }
 
     fn element_is_nullable_deep_at(&mut self, elem: &Element, visiting: &mut List<String>, min_cycle: &mut i32) -> bool {
-        return match elem {
+        return match &elem {
             TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => false,
-            RuleRef(r) => self.rule_is_nullable_at(&r.name, visiting, min_cycle),
-            Label(lab) => self.element_is_nullable_deep_at(&lab.element, visiting, min_cycle),
+            RuleRef(r) => self.rule_is_nullable_at(r.name, &mut visiting, &mut min_cycle),
+            Label(lab) => self.element_is_nullable_deep_at(&lab.element, &mut visiting, &mut min_cycle),
             Repeat(rep) => match rep.kind {
                 _::Star | _::Optional => true,
-                _ => self.element_is_nullable_deep_at(&rep.element, visiting, min_cycle),
+                _ => self.element_is_nullable_deep_at(&rep.element, &mut visiting, &mut min_cycle),
             },
             Group(g) => {
                 let mut any_nullable = false;
                 for let alt of &g.alternatives {
                     let mut all_null = true;
                     for let e of &alt.elements {
-                        if !self.element_is_nullable_deep_at(e, visiting, min_cycle) {
+                        if !self.element_is_nullable_deep_at(&e, &mut visiting, &mut min_cycle) {
                             all_null = false;
                             break;
                         }
@@ -941,7 +941,7 @@ impl GrammarAnalysis {
 
     pub fn rule_is_nullable<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.rule_is_nullable_at(name, visiting, &mut min_cycle);
+        return self.rule_is_nullable_at(name, &mut visiting, &mut min_cycle);
     }
 
     /// Nullability with SCC-aware memoization (see `is_rule_scannable_at`). A
@@ -957,7 +957,7 @@ impl GrammarAnalysis {
             }
         }
 
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return false;
         }
 
@@ -971,7 +971,7 @@ impl GrammarAnalysis {
             for let alt of &rule.value.alternatives {
                 let mut all_null = true;
                 for let e of &alt.elements {
-                    if !self.element_is_nullable_deep_at(e, visiting, &mut local_min) {
+                    if !self.element_is_nullable_deep_at(&e, &mut visiting, &mut local_min) {
                         all_null = false;
                         break;
                     }
@@ -983,9 +983,9 @@ impl GrammarAnalysis {
             }
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
-        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+        if scc_closed(local_min, p, &mut min_cycle) && rid >= 0 {
             self.nullable_cache[rid] = Option::Some(result);
         }
 
@@ -997,18 +997,18 @@ impl GrammarAnalysis {
     /// settles nothing: `A? .` is selected by `a` and by every other token too.
     pub fn alt_reaches_open_end(&mut self, alt: &Alternative, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.alt_reaches_open_end_at(alt, visiting, &mut min_cycle);
+        return self.alt_reaches_open_end_at(&alt, &mut visiting, &mut min_cycle);
     }
 
     /// `alt_reaches_open_end` for the elements from `start` on.
     pub fn elements_reach_open_end(&mut self, elements: &List<Element>, start: i32) -> bool {
         let mut visiting: List<String> = [];
         let mut min_cycle = i32::MAX;
-        return self.elements_reach_open_end_at(elements, start, &mut visiting, &mut min_cycle);
+        return self.elements_reach_open_end_at(&elements, start, &mut visiting, &mut min_cycle);
     }
 
     fn alt_reaches_open_end_at(&mut self, alt: &Alternative, visiting: &mut List<String>, min_cycle: &mut i32) -> bool {
-        return self.elements_reach_open_end_at(&alt.elements, 0, visiting, min_cycle);
+        return self.elements_reach_open_end_at(&alt.elements, 0, &mut visiting, &mut min_cycle);
     }
 
     fn elements_reach_open_end_at(
@@ -1019,7 +1019,7 @@ impl GrammarAnalysis {
         min_cycle: &mut i32,
     ) -> bool {
         for let mut i = start; i < elements.len(); i += 1 {
-            if self.element_reaches_open_end_at(&elements[i], visiting, min_cycle) {
+            if self.element_reaches_open_end_at(&elements[i], &mut visiting, &mut min_cycle) {
                 return true;
             }
             let mut nullable_visiting: List<String> = [];
@@ -1034,25 +1034,25 @@ impl GrammarAnalysis {
     /// repeat and a rule reference all pass through to what is behind them.
     pub fn element_reaches_open_end(&mut self, elem: &Element, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.element_reaches_open_end_at(elem, visiting, &mut min_cycle);
+        return self.element_reaches_open_end_at(&elem, &mut visiting, &mut min_cycle);
     }
 
     fn element_reaches_open_end_at(&mut self, elem: &Element, visiting: &mut List<String>, min_cycle: &mut i32) -> bool {
-        return match elem {
+        return match &elem {
             Wildcard(_) | Not(_) => true,
-            Label(lab) => self.element_reaches_open_end_at(&lab.element, visiting, min_cycle),
-            Repeat(rep) => self.element_reaches_open_end_at(&rep.element, visiting, min_cycle),
+            Label(lab) => self.element_reaches_open_end_at(&lab.element, &mut visiting, &mut min_cycle),
+            Repeat(rep) => self.element_reaches_open_end_at(&rep.element, &mut visiting, &mut min_cycle),
             Group(g) => {
                 let mut any = false;
                 for let alt of &g.alternatives {
-                    if self.alt_reaches_open_end_at(alt, visiting, min_cycle) {
+                    if self.alt_reaches_open_end_at(&alt, &mut visiting, &mut min_cycle) {
                         any = true;
                         break;
                     }
                 }
                 any;
             },
-            RuleRef(r) => self.rule_reaches_open_end_at(&r.name, visiting, min_cycle),
+            RuleRef(r) => self.rule_reaches_open_end_at(r.name, &mut visiting, &mut min_cycle),
             TokenRef(_) | Literal(_) => false,
         };
     }
@@ -1072,7 +1072,7 @@ impl GrammarAnalysis {
             }
         }
 
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return false;
         }
 
@@ -1084,16 +1084,16 @@ impl GrammarAnalysis {
         if rid >= 0 {
             let rule = self.parser_rules[rid];
             for let alt of &rule.value.alternatives {
-                if self.alt_reaches_open_end_at(alt, visiting, &mut local_min) {
+                if self.alt_reaches_open_end_at(&alt, &mut visiting, &mut local_min) {
                     result = true;
                     break;
                 }
             }
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
-        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+        if scc_closed(local_min, p, &mut min_cycle) && rid >= 0 {
             self.open_end_cache[rid] = Option::Some(result);
         }
 
@@ -1103,10 +1103,10 @@ impl GrammarAnalysis {
     /// True if the element always consumes exactly 1 input token on match.
     /// Used to keep `alt_position_first_sets` element-to-input-position aligned.
     pub fn element_is_single_token(&mut self, elem: &Element, visiting: &mut List<String>) -> bool {
-        return match elem {
+        return match &elem {
             TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => true,
-            RuleRef(r) => self.rule_is_single_token(&r.name, visiting),
-            Label(lab) => self.element_is_single_token(&lab.element, visiting),
+            RuleRef(r) => self.rule_is_single_token(r.name, &mut visiting),
+            Label(lab) => self.element_is_single_token(&lab.element, &mut visiting),
             Group(_) | Repeat(_) => false,
         };
     }
@@ -1131,11 +1131,11 @@ impl GrammarAnalysis {
     /// element — anything more complex risks the multi-element alt
     /// hazard.
     pub fn element_is_first_exact(&mut self, elem: &Element) -> bool {
-        return match elem {
+        return match &elem {
             TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => true,
             RuleRef(r) => {
                 let mut visiting: List<String> = [];
-                self.rule_is_single_token(&r.name, &mut visiting);
+                self.rule_is_single_token(r.name, &mut visiting);
             },
             Label(lab) => self.element_is_first_exact(&lab.element),
             Repeat(rep) => self.element_is_first_exact(&rep.element),
@@ -1188,11 +1188,11 @@ impl GrammarAnalysis {
     /// Only the first case is the whole answer; ask
     /// `call_site_follow_is_exact` which one this is.
     pub fn compute_call_site_follow(&mut self, elements: &List<Element>, i: i32) -> List<i32> {
-        let first = self.first_of_elements_from(elements, i + 1);
-        if !self.tail_is_nullable_deep(elements, i + 1) {
+        let first = self.first_of_elements_from(&elements, i + 1);
+        if !self.tail_is_nullable_deep(&elements, i + 1) {
             return first;
         }
-        if self.deep_suffix_is_first_exact(elements, i + 1) {
+        if self.deep_suffix_is_first_exact(&elements, i + 1) {
             return first;
         }
         return [] as List<i32>;
@@ -1203,12 +1203,12 @@ impl GrammarAnalysis {
     /// there is a prefix, and a decision reading it as the answer rejects
     /// every lookahead the caller could still supply.
     pub fn call_site_follow_is_exact(&mut self, elements: &List<Element>, i: i32) -> bool {
-        return !self.tail_is_nullable_deep(elements, i + 1);
+        return !self.tail_is_nullable_deep(&elements, i + 1);
     }
 
     pub fn rule_is_single_token<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.rule_is_single_token_at(name, visiting, &mut min_cycle);
+        return self.rule_is_single_token_at(name, &mut visiting, &mut min_cycle);
     }
 
     /// Single-token classification with SCC-aware memoization (see
@@ -1228,7 +1228,7 @@ impl GrammarAnalysis {
             }
         }
 
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return false;
         }
 
@@ -1245,7 +1245,7 @@ impl GrammarAnalysis {
                 let mut single_ok = false;
                 let mut has_nullable = false;
                 for let elem of &alt.elements {
-                    if is_nullable(elem) {
+                    if is_nullable(&elem) {
                         // A nullable element (Star/Optional Repeat) can consume
                         // additional tokens when its inner matches. e.g.
                         // `'-'? Integer` is 1 token without `-` but 2 with `-`.
@@ -1260,8 +1260,8 @@ impl GrammarAnalysis {
                     }
                     if let TokenRef(_) | Literal(_) = elem {
                         single_ok = true;
-                    } else if let RuleRef(r) = elem {
-                        single_ok = self.rule_is_single_token_at(&r.name, visiting, &mut local_min);
+                    } else if let RuleRef(r) = &elem {
+                        single_ok = self.rule_is_single_token_at(r.name, &mut visiting, &mut local_min);
                     }
                 }
                 if has_nullable || non_nullable_count != 1 || !single_ok {
@@ -1272,9 +1272,9 @@ impl GrammarAnalysis {
             result = all_alts_ok;
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
-        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+        if scc_closed(local_min, p, &mut min_cycle) && rid >= 0 {
             self.single_token_cache[rid] = Option::Some(result);
         }
 
@@ -1285,7 +1285,7 @@ impl GrammarAnalysis {
     /// left-recursive one is: its scan climbs precedence as its parse does.
     pub fn is_rule_scannable<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.is_rule_scannable_at(name, visiting, &mut min_cycle);
+        return self.is_rule_scannable_at(name, &mut visiting, &mut min_cycle);
     }
 
     /// Scannability with SCC-aware memoization. `min_cycle` is an out-parameter:
@@ -1309,7 +1309,7 @@ impl GrammarAnalysis {
 
         // A cycle back to an on-stack rule is assumed scannable: the analysis's
         // optimistic fixpoint.
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return true;
         }
 
@@ -1322,7 +1322,7 @@ impl GrammarAnalysis {
             let rule = self.parser_rules[rid];
             let mut all_ok = true;
             for let alt of &rule.value.alternatives {
-                if !self.is_alt_scannable_at(&alt.elements, visiting, &mut local_min) {
+                if !self.is_alt_scannable_at(&alt.elements, &mut visiting, &mut local_min) {
                     all_ok = false;
                     break;
                 }
@@ -1330,14 +1330,14 @@ impl GrammarAnalysis {
             result = all_ok;
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
         // Cache once the result no longer depends on an unresolved ancestor's
         // optimistic assumption: a `false` never does (cycles only make things
         // optimistically `true`), and a `true` is final once its whole SCC
         // closed at or below this frame (`local_min >= p`). Otherwise the value
         // is provisional — propagate the escaping cycle depth to the caller.
-        if (!result || scc_closed(local_min, p, min_cycle)) && rid >= 0 {
+        if (!result || scc_closed(local_min, p, &mut min_cycle)) && rid >= 0 {
             self.scannable_cache[rid] = Option::Some(result);
         }
 
@@ -1347,7 +1347,7 @@ impl GrammarAnalysis {
     /// Returns true if every element in the sequence is scannable.
     pub fn is_alt_scannable(&mut self, elements: &List<Element>, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.is_alt_scannable_at(elements, visiting, &mut min_cycle);
+        return self.is_alt_scannable_at(&elements, &mut visiting, &mut min_cycle);
     }
 
     fn is_alt_scannable_at(
@@ -1356,8 +1356,8 @@ impl GrammarAnalysis {
         visiting: &mut List<String>,
         min_cycle: &mut i32,
     ) -> bool {
-        for let elem of elements {
-            if !self.is_element_scannable_at(elem, visiting, min_cycle) {
+        for let elem of &elements {
+            if !self.is_element_scannable_at(&elem, &mut visiting, &mut min_cycle) {
                 return false;
             }
         }
@@ -1367,18 +1367,18 @@ impl GrammarAnalysis {
     /// Returns true if a single element is scannable.
     pub fn is_element_scannable(&mut self, elem: &Element, visiting: &mut List<String>) -> bool {
         let mut min_cycle = i32::MAX;
-        return self.is_element_scannable_at(elem, visiting, &mut min_cycle);
+        return self.is_element_scannable_at(&elem, &mut visiting, &mut min_cycle);
     }
 
     fn is_element_scannable_at(&mut self, elem: &Element, visiting: &mut List<String>, min_cycle: &mut i32) -> bool {
-        return match elem {
+        return match &elem {
             TokenRef(_) | Literal(_) => true,
-            RuleRef(r) => self.is_rule_scannable_at(&r.name, visiting, min_cycle),
-            Label(lab) => self.is_element_scannable_at(&lab.element, visiting, min_cycle),
-            Repeat(rep) => self.is_element_scannable_at(&rep.element, visiting, min_cycle),
+            RuleRef(r) => self.is_rule_scannable_at(r.name, &mut visiting, &mut min_cycle),
+            Label(lab) => self.is_element_scannable_at(&lab.element, &mut visiting, &mut min_cycle),
+            Repeat(rep) => self.is_element_scannable_at(&rep.element, &mut visiting, &mut min_cycle),
             Group(g) => {
                 for let alt of &g.alternatives {
-                    if !self.is_alt_scannable_at(&alt.elements, visiting, min_cycle) {
+                    if !self.is_alt_scannable_at(&alt.elements, &mut visiting, &mut min_cycle) {
                         return false;
                     }
                 }
@@ -1455,7 +1455,7 @@ impl GrammarAnalysis {
     /// expectations and no FOLLOW argument is needed.
     pub fn tail_greedy_first_of_rule<S: AsStrSlice>(&mut self, name: S, visiting: &mut List<String>) -> List<i32> {
         let mut min_cycle = i32::MAX;
-        return self.tail_greedy_first_of_rule_at(name, visiting, &mut min_cycle);
+        return self.tail_greedy_first_of_rule_at(name, &mut visiting, &mut min_cycle);
     }
 
     /// Tail-greedy FIRST with SCC-aware memoization (see `is_rule_scannable_at`):
@@ -1474,7 +1474,7 @@ impl GrammarAnalysis {
             }
         }
 
-        if closes_cycle(visiting, name, min_cycle) {
+        if closes_cycle(&visiting, name, &mut min_cycle) {
             return [];
         }
 
@@ -1486,14 +1486,14 @@ impl GrammarAnalysis {
         if rid >= 0 {
             let rule = self.parser_rules[rid];
             for let alt of &rule.value.alternatives {
-                let af = self.tail_greedy_first_of_elements(&alt.elements, visiting, &mut local_min);
+                let af = self.tail_greedy_first_of_elements(&alt.elements, &mut visiting, &mut local_min);
                 dedup_append_arr(&mut result, &af);
             }
         }
 
-        remove_from_visiting(visiting, name);
+        remove_from_visiting(&mut visiting, name);
 
-        if scc_closed(local_min, p, min_cycle) && rid >= 0 {
+        if scc_closed(local_min, p, &mut min_cycle) && rid >= 0 {
             self.tail_greedy_cache[rid] = Option::Some(result);
         }
 
@@ -1515,7 +1515,7 @@ impl GrammarAnalysis {
         let mut i = elements.len() - 1;
         while i >= 0 {
             let elem = elements[i];
-            let tg = self.tail_greedy_first_of_element(&elem, visiting, min_cycle);
+            let tg = self.tail_greedy_first_of_element(&elem, &mut visiting, &mut min_cycle);
             dedup_append_arr(&mut result, &tg);
             let mut nv: List<String> = [];
             if !self.element_is_nullable_deep(&elem, &mut nv) {
@@ -1532,7 +1532,7 @@ impl GrammarAnalysis {
         visiting: &mut List<String>,
         min_cycle: &mut i32,
     ) -> List<i32> {
-        return match elem {
+        return match &elem {
             Repeat(rep) => {
                 // Only count Repeats whose inner consumes EXACTLY one
                 // token per iteration. Multi-token bodies like
@@ -1559,13 +1559,13 @@ impl GrammarAnalysis {
             Group(g) => {
                 let mut acc: List<i32> = [];
                 for let alt of &g.alternatives {
-                    let inner = self.tail_greedy_first_of_elements(&alt.elements, visiting, min_cycle);
+                    let inner = self.tail_greedy_first_of_elements(&alt.elements, &mut visiting, &mut min_cycle);
                     dedup_append_arr(&mut acc, &inner);
                 }
                 acc;
             },
-            Label(lab) => self.tail_greedy_first_of_element(&lab.element, visiting, min_cycle),
-            RuleRef(r) => self.tail_greedy_first_of_rule_at(&r.name, visiting, min_cycle),
+            Label(lab) => self.tail_greedy_first_of_element(&lab.element, &mut visiting, &mut min_cycle),
+            RuleRef(r) => self.tail_greedy_first_of_rule_at(r.name, &mut visiting, &mut min_cycle),
             // Token / Literal / Wildcard / Not consume exactly one token
             // and never leak — they are the "stop" condition.
             TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => [],
@@ -1577,9 +1577,9 @@ impl GrammarAnalysis {
 /// This ensures parser gen uses the same type names as the type gen for shared groups.
 fn build_single_alt_owner_map(parser_rules: &List<ParserRule>) -> HashMap<String, String> {
     let mut map = HashMap::<String, String>::new();
-    for let rule of parser_rules {
+    for let rule of &parser_rules {
         for let alt of &rule.alternatives {
-            scan_elements_for_single_alt_groups(&alt.elements, &rule.name, &mut map);
+            scan_elements_for_single_alt_groups(&alt.elements, rule.name, &mut map);
         }
     }
     return map;
@@ -1590,13 +1590,13 @@ fn scan_elements_for_single_alt_groups<S: AsStrSlice>(
     rule_name: S,
     map: &mut HashMap<String, String>,
 ) {
-    for let elem of elements {
-        scan_element_for_single_alt_groups(elem, rule_name, map);
+    for let elem of &elements {
+        scan_element_for_single_alt_groups(&elem, rule_name, &mut map);
     }
 }
 
 fn scan_element_for_single_alt_groups<S: AsStrSlice>(elem: &Element, rule_name: S, map: &mut HashMap<String, String>) {
-    let alts = extract_group_alts_for_scan(elem);
+    let alts = extract_group_alts_for_scan(&elem);
     if let Some(group_alts) = alts {
         if is_single_alt_group(&group_alts) {
             let type_name = single_alt_group_type_name(&group_alts[0]);
@@ -1604,24 +1604,24 @@ fn scan_element_for_single_alt_groups<S: AsStrSlice>(elem: &Element, rule_name: 
                 map[type_name] = rule_name.to_string();
             }
             // Recurse into the single-alt group's elements
-            scan_elements_for_single_alt_groups(&group_alts[0].elements, rule_name, map);
+            scan_elements_for_single_alt_groups(&group_alts[0].elements, rule_name, &mut map);
         } else {
             // Recurse into multi-alt group alts
             for let alt of &group_alts {
-                scan_elements_for_single_alt_groups(&alt.elements, rule_name, map);
+                scan_elements_for_single_alt_groups(&alt.elements, rule_name, &mut map);
             }
         }
         return;
     }
-    match elem {
-        Repeat(rep) => scan_element_for_single_alt_groups(&rep.element, rule_name, map),
-        Label(lab) => scan_element_for_single_alt_groups(&lab.element, rule_name, map),
+    match &elem {
+        Repeat(rep) => scan_element_for_single_alt_groups(&rep.element, rule_name, &mut map),
+        Label(lab) => scan_element_for_single_alt_groups(&lab.element, rule_name, &mut map),
         Group(_) | TokenRef(_) | Literal(_) | RuleRef(_) | Wildcard(_) | Not(_) => (),
     }
 }
 
 fn extract_group_alts_for_scan(elem: &Element) -> Option<List<Alternative>> {
-    return match elem {
+    return match &elem {
         Group(g) => Option::Some(g.alternatives),
         Repeat(rep) => if let Group(g) = &rep.element {
             Option::Some(g.alternatives);
@@ -1645,7 +1645,7 @@ struct EntrySite {
 fn entry_ends_input(sites: &List<EntrySite>, sites_of_caller: &List<List<i32>>) -> List<bool> {
     let rule_count = sites_of_caller.len();
     let mut called = List::<bool>::filled(rule_count, false);
-    for let s of sites {
+    for let s of &sites {
         called[s.callee] = true;
     }
     let mut reached = List::<bool>::filled(rule_count, false);
@@ -1658,7 +1658,7 @@ fn entry_ends_input(sites: &List<EntrySite>, sites_of_caller: &List<List<i32>>) 
     }
     while let Some(caller) = pending.pop() {
         for let si of &sites_of_caller[caller] {
-            let callee = sites[*si].callee;
+            let callee = sites[si].callee;
             if !reached[callee] {
                 reached[callee] = true;
                 pending.push(callee);
@@ -1685,7 +1685,7 @@ internal fn elements_from(elements: &List<Element>, start: i32) -> List<Element>
 }
 
 internal fn is_nullable(elem: &Element) -> bool {
-    if let Repeat(rep) = elem {
+    if let Repeat(rep) = &elem {
         if let _::Star | _::Optional = rep.kind {
             return true;
         }
@@ -1701,11 +1701,11 @@ fn none_cache<T>(n: i32) -> List<Option<T>> {
 /// Whether `name` is on the `visiting` stack, lowering `min_cycle` to how
 /// shallow the cycle back to it reaches.
 fn closes_cycle<S: AsStrSlice>(visiting: &List<String>, name: S, min_cycle: &mut i32) -> bool {
-    let on_stack = index_of_str(visiting, name);
+    let on_stack = index_of_str(&visiting, name);
     if on_stack < 0 {
         return false;
     }
-    *min_cycle = i32::min(*min_cycle, on_stack);
+    min_cycle = i32::min(min_cycle, on_stack);
     return true;
 }
 
@@ -1716,7 +1716,7 @@ fn scc_closed(local_min: i32, frame: i32, min_cycle: &mut i32) -> bool {
     if local_min >= frame {
         return true;
     }
-    *min_cycle = i32::min(*min_cycle, local_min);
+    min_cycle = i32::min(min_cycle, local_min);
     return false;
 }
 
@@ -1746,10 +1746,10 @@ fn collect_late_failing_calls(elements: &List<Element>, in_repeat: bool, out: &m
             RuleRef(r) => if in_repeat && elements.into_iter().skip(i + 1).any(&|e| is_required(&e)) {
                 out.push(r.name);
             },
-            Repeat(rep) => collect_late_failing_calls(&[rep.element], true, out),
+            Repeat(rep) => collect_late_failing_calls(&[rep.element], true, &mut out),
             Group(g) => {
                 for let alt of &g.alternatives {
-                    collect_late_failing_calls(&alt.elements, in_repeat, out);
+                    collect_late_failing_calls(&alt.elements, in_repeat, &mut out);
                 }
             },
             TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => {
@@ -1762,26 +1762,26 @@ fn collect_late_failing_calls(elements: &List<Element>, in_repeat: bool, out: &m
 /// Whether an element must match something: anything but an optional or a
 /// star. A rule call counts, though its rule may be nullable.
 fn is_required(elem: &Element) -> bool {
-    return !peel_labels(elem) matches { Repeat(rep) && !rep.kind matches { _::Plus } };
+    return !peel_labels(&elem) matches { Repeat(rep) && !rep.kind matches { _::Plus } };
 }
 
 /// Collect the parser-rule names an element sequence references for
 /// scannability, mirroring the descent in `is_element_scannable_at`
 /// (RuleRef / Label / Repeat / Group descend; terminals and `Not` do not).
 fn collect_scannable_refs(elements: &List<Element>, out: &mut List<String>) {
-    for let e of elements {
-        collect_scannable_refs_element(e, out);
+    for let e of &elements {
+        collect_scannable_refs_element(&e, &mut out);
     }
 }
 
 fn collect_scannable_refs_element(elem: &Element, out: &mut List<String>) {
-    match elem {
+    match &elem {
         RuleRef(r) => out.push(r.name),
-        Label(lab) => collect_scannable_refs_element(&lab.element, out),
-        Repeat(rep) => collect_scannable_refs_element(&rep.element, out),
+        Label(lab) => collect_scannable_refs_element(&lab.element, &mut out),
+        Repeat(rep) => collect_scannable_refs_element(&rep.element, &mut out),
         Group(g) => {
             for let alt of &g.alternatives {
-                collect_scannable_refs(&alt.elements, out);
+                collect_scannable_refs(&alt.elements, &mut out);
             }
         },
         TokenRef(_) | Literal(_) | Wildcard(_) | Not(_) => {
@@ -1797,9 +1797,9 @@ fn remove_from_visiting<S: AsStrSlice>(visiting: &mut List<String>, name: S) {
     // dominated allocation and GC. Fall back to a scan if the invariant is ever
     // violated.
     let n = visiting.len();
-    if n > 0 && name.eq_str(&visiting[n - 1]) {
+    if n > 0 && name.eq_str(visiting[n - 1]) {
         visiting.pop();
         return;
     }
-    *visiting = visiting.iter_value().filter(|v: String| !name.eq_str(&v)).collect();
+    visiting = visiting.iter_value().filter(|v: String| !name.eq_str(v)).collect();
 }

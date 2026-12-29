@@ -23,7 +23,7 @@ fn sum_codes(bytes: &Array<u8>) -> i32 {
     let mut total = 0;
     let mut pos = 0;
     while pos < bytes.len() {
-        let [code, len] = decode_at(bytes, pos);
+        let [code, len] = decode_at(&bytes, pos);
         total += code;
         pos += len;
     }
@@ -32,12 +32,12 @@ fn sum_codes(bytes: &Array<u8>) -> i32 {
 
 #[inline(never)]
 fn first_code(bytes: &Array<u8>, pos: i32) -> i32 {
-    return decode_at(bytes, pos).0;
+    return decode_at(&bytes, pos).0;
 }
 
 #[inline(never)]
 fn probe(bytes: &Array<u8>, pos: i32) -> i32 {
-    return first_code(bytes, pos) + 1;
+    return first_code(&bytes, pos) + 1;
 }
 
 fn to_array(list: List<u8>) -> Array<u8> {

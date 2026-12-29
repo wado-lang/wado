@@ -25,6 +25,23 @@ impl ResourceId {
     }
 }
 
+/// What a WIT `borrow<R>` is inside a record, an option or a list, where no
+/// `&` goes: the handle of a resource, which owns nothing. A `borrow<R>` that is
+/// itself a parameter is a `&R`. The host traps on a `Borrow` whose resource is
+/// gone.
+#[compiler_item("borrow")]
+pub struct Borrow<affine R: AffineResource> {
+    internal handle: i32,
+}
+
+impl<affine R: AffineResource> Borrow<R> {
+    /// The handle of `r`. Traps where a guest value backs `r`, since the host
+    /// knows no handle of it.
+    pub fn of(r: &R) -> Borrow<R> {
+        return Borrow::<R> { handle: builtin::resource_handle(&r) };
+    }
+}
+
 /// Readable end of an async value (WASI Component Model future).
 /// Opaque i32 handle managed by the runtime.
 ///

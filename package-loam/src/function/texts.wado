@@ -39,7 +39,7 @@ internal fn moved_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
             return Result::Err(`${node.site()}: ${x} holds numbers, and the operator reads strings there`);
         }
         let rank = decomposed.extents_of(i)?.len();
-        inputs[i] = places(body, &x, rank, &start);
+        inputs[i] = places(&mut body, &x, rank, &start);
         start = body.binary(_::Add, &start, &body.count(&x, rank));
         held.push(x);
     }
@@ -68,8 +68,8 @@ fn moved_operands(node: &Node) -> List<i32> {
 /// Where each element of `x`, of `rank` axes, lies in it, the first at `start`,
 /// a list of one, in the shape of `x`.
 fn places(body: &mut FunctionBody, x: &String, rank: i32, start: &String) -> String {
-    let along = body.counted_to(0, &body.count(x, rank));
-    return body.shaped(&body.binary(_::Add, &along, start), [body.extents(x, 0, null)]);
+    let along = body.counted_to(0, &body.count(&x, rank));
+    return body.shaped(&body.binary(_::Add, &along, &start), [body.extents(&x, 0, null)]);
 }
 
 /// `Size` of strings.
@@ -111,7 +111,7 @@ internal fn unique_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -
         let rank = decomposed.extents_of(0)?.len();
         let taken = if node.attr("axis") matches { Some(_) } {
             let axis = decomposed.axis_attr("axis", rank)? as i64;
-            body.node(_::Gather, [places(body, &x, rank, &one), found[1]], [int_holder("axis", axis)]);
+            body.node(_::Gather, [places(&mut body, &x, rank, &one), found[1]], [int_holder("axis", axis)]);
         } else {
             body.binary(_::Add, &found[1], &one);
         };

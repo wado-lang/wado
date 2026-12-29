@@ -14,13 +14,13 @@ impl M {
     fn backend_mut(&mut self) -> &mut Bk { yield &mut self.on; }
 }
 
-fn show(x: &i32) -> i32 { return *x; }
+fn show(x: &i32) -> i32 { return x; }
 
 test {
     let mut m = M { on: Bk { held: null, items: [1, 2] } };
     let mut sum = 0;
     for let x of &m.backend_mut().items() {
-        sum += show(x);
+        sum += show(&x);
     }
     assert sum == 3;
 }

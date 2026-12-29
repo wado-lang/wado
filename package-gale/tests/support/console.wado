@@ -54,9 +54,9 @@ impl Console {
             return false;
         };
         if to_stderr {
-            self.err.extend(data);
+            self.err.extend(&data);
         } else {
-            self.out.extend(data);
+            self.out.extend(&data);
         }
         return true;
     }
@@ -82,7 +82,7 @@ impl Stream<u8> for Console {
 
 impl StreamWritable<u8> for Console {
     fn write_raw_all(&mut self, this: &StreamWritable<u8>, data: Slice<u8>) -> CopyResult with StreamWritable {
-        if self.capture(ResourceId::of(this), &data.to_list()) {
+        if self.capture(ResourceId::of(&this), &data.to_list()) {
             resume CopyResult::Completed;
         }
         resume this.write_raw_all(data);

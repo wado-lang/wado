@@ -121,7 +121,10 @@ pub(super) fn cm_shape(ty: &Type, registry: &CmInterfaceRegistry) -> CmShape {
                 payload_case(&g.args[1], payload_offset, registry),
             ])
         }
-        Type::Generic(_) if let Some(CompilerItem::Stream | CompilerItem::Future) = item => {
+        Type::Generic(_)
+            if let Some(CompilerItem::Stream | CompilerItem::Future | CompilerItem::Borrow) =
+                item =>
+        {
             CmShape::Scalar
         }
         Type::Reference(_) | Type::MutReference(_) => CmShape::Scalar,

@@ -39,7 +39,7 @@ pub fn report_all(
     if reviewed.findings.is_empty() {
         return Ok(());
     }
-    let placed = ask_json::<Answer>(credential, model, REPORT, request(change, reviewed), 16_000, spent)?.findings;
+    let placed = ask_json::<Answer>(&mut credential, model, REPORT, request(&change, &reviewed), 16_000, &mut spent)?.findings;
     if placed.len() != reviewed.findings.len() {
         return Err(`the reporter answered ${placed.len()} findings of ${reviewed.findings.len()}`);
     }

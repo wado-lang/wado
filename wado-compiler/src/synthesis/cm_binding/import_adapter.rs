@@ -31,9 +31,9 @@ use super::lower::{
     synthesize_lower_wasi_type_to_memory,
 };
 use super::types::{
-    CmStdlibNames, LiftContext, LowerContext, binary_add, cm_held_type_to_type_id, cm_layout_i32,
-    cm_param_store_plan, cm_type_to_type_id, cm_val_type_from_type_id, cm_val_type_to_type_id,
-    flat_load_op, flat_store_op, flatten_param_type, needs_flat_result_lifting,
+    CmStdlibNames, LiftContext, LowerContext, binary_add, cm_layout_i32, cm_param_store_plan,
+    cm_type_to_type_id, cm_val_type_from_type_id, cm_val_type_to_type_id, flat_load_op,
+    flat_store_op, flatten_param_type, needs_flat_result_lifting,
 };
 use crate::ast::Visibility;
 use crate::cm_abi::{CmValType, layout_tuple_with_registry};
@@ -852,10 +852,7 @@ impl<'a> AdapterBuilder<'a> {
     /// The Wado type of a parameter that is an affine resource, owned or
     /// borrowed: the adapter takes the resource's object, not its handle.
     fn affine_resource_param(&self, ty: &Type) -> Option<TypeId> {
-        let held = {
-            let mut tt = self.lower_ctx.type_table.borrow_mut();
-            cm_held_type_to_type_id(ty, &mut tt, self.lower_ctx.cm_interface_registry)
-        };
+        let held = self.cm_type_id(ty);
         is_affine_resource(&self.lower_ctx.type_table.borrow(), held).then_some(held)
     }
 
@@ -1166,7 +1163,7 @@ impl<'a> AdapterBuilder<'a> {
     fn list_view_type(&self, elem: &Type) -> TypeId {
         let mut tt = self.lower_ctx.type_table.borrow_mut();
         let registry = self.lower_ctx.cm_interface_registry;
-        let elem = cm_held_type_to_type_id(elem, &mut tt, registry);
+        let elem = cm_type_to_type_id(elem, &mut tt, registry);
         tt.make_list_view(elem)
     }
 
@@ -1214,7 +1211,7 @@ impl<'a> AdapterBuilder<'a> {
 
         let (elem_type_id, array_type_id) = {
             let mut tt = self.lower_ctx.type_table.borrow_mut();
-            let elem_tid = cm_held_type_to_type_id(elem_type, &mut tt, registry);
+            let elem_tid = cm_type_to_type_id(elem_type, &mut tt, registry);
             let list_tid = tt.make_list(elem_tid);
             (elem_tid, list_tid)
         };

@@ -32,5 +32,5 @@ fn grammar() -> Grammar<NodeKind> {
 pub fn rust_decls(path: &String, source: &String) -> Result<List<Decl>, String> {
     let result = parse_rust(source);
     let error = result.diagnostics.first().map(&|d| `${d.message}`);
-    return decls(path, source, error, &|o, c, t| result.walk(o, c, t), &grammar());
+    return decls(&path, &source, error, &|o, c, t| result.walk(&mut o, &mut c, &mut t), &grammar());
 }

@@ -66,18 +66,18 @@ internal fn named_activation(
     parameters: [Option<f32>, Option<f32>],
 ) -> Option<String> {
     let [alpha, beta] = parameters;
-    return Option::Some(match *name {
-        "Relu" => body.unary(_::Relu, x),
-        "Tanh" => body.unary(_::Tanh, x),
-        "Sigmoid" => body.unary(_::Sigmoid, x),
-        "LeakyRelu" => body.leaky_relu(x, given_or_default(alpha, _::LeakyRelu, "alpha")),
+    return Option::Some(match name {
+        "Relu" => body.unary(_::Relu, &x),
+        "Tanh" => body.unary(_::Tanh, &x),
+        "Sigmoid" => body.unary(_::Sigmoid, &x),
+        "LeakyRelu" => body.leaky_relu(&x, given_or_default(alpha, _::LeakyRelu, "alpha")),
         "HardSigmoid" => body.hard_sigmoid(
-            x,
+            &x,
             given_or_default(alpha, _::HardSigmoid, "alpha"),
             given_or_default(beta, _::HardSigmoid, "beta"),
         ),
         "Clip" => {
-            let raised = body.binary(_::Max, x, &body.constant(alpha.unwrap_or(f32::MIN)));
+            let raised = body.binary(_::Max, &x, &body.constant(alpha.unwrap_or(f32::MIN)));
             body.binary(_::Min, &raised, &body.constant(beta.unwrap_or(f32::MAX)));
         },
         _ => {
@@ -99,7 +99,7 @@ internal fn given_or_default(given: Option<f32>, op: OnnxOp, name: String) -> f3
 /// and an integer, which `PRelu` and `Sign` take, in i64, exactly.
 internal fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let x = body.widened(decomposed, 0);
+    let x = body.widened(&decomposed, 0);
     let y = match node.op {
         _::LeakyRelu => body.leaky_relu(&x, decomposed.float_attr("alpha")?),
         _::PRelu => body.below_zero(&x, &body.binary(_::Mul, &x, &body.cast(node.inputs[1]))),
@@ -192,7 +192,7 @@ internal fn modulo(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
             return Result::Err(`${node.site()}: fmod ${other} is neither 0 nor 1`);
         },
     };
-    let x = body.widened(decomposed, 0);
+    let x = body.widened(&decomposed, 0);
     let divisor = body.cast(node.inputs[1]);
     let mut y = body.node(_::Mod, [x, divisor], [int_holder("fmod", 1)]);
     if floored {
@@ -242,7 +242,7 @@ internal fn dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Res
         // A seed only draws the numbers training reads.
         decomposed.attr("seed");
     }
-    infers(decomposed, 2)?;
+    infers(&decomposed, 2)?;
     let wants_mask = node.has_output(1);
     if wants_mask && decomposed.since < 7 {
         return Result::Err(`${node.site()}: its mask is not filled in inference before opset 7`);
@@ -324,8 +324,8 @@ internal fn negation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 /// with all ones and wrapped to its width again.
 internal fn bitwise_not(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    integer_bits(decomposed)?;
-    let x = body.widened(decomposed, 0);
+    integer_bits(&decomposed)?;
+    let x = body.widened(&decomposed, 0);
     body.output(body.binary(_::CastLike, &body.binary(_::BitwiseXor, &x, &body.constant(-1.0)), &node.inputs[0]), &node);
     return Result::Ok(());
 }
@@ -340,8 +340,8 @@ internal fn bitwise_not(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
 internal fn bit_shift(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let direction = decomposed.string_attr("direction")?;
-    let bits = integer_bits(decomposed)?;
-    let x = body.widened(decomposed, 0);
+    let bits = integer_bits(&decomposed)?;
+    let x = body.widened(&decomposed, 0);
     let y = body.cast(node.inputs[1]);
     let outside = body.binary(_::Or, &body.binary(_::Less, &y, &body.constant(0.0)), &body.binary(
         _::GreaterOrEqual,
@@ -390,18 +390,18 @@ internal fn echoed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 
 /// `IsNaN`: "Returns which elements of the input are NaN".
 internal fn is_nan(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    body.output(nan_in(body, &decomposed.node.inputs[0]), &decomposed.node);
+    body.output(nan_in(&mut body, &decomposed.node.inputs[0]), &decomposed.node);
     return Result::Ok(());
 }
 
 /// Which elements of `x` are NaN, the one value not equal to itself.
 internal fn nan_in(body: &mut FunctionBody, x: &String) -> String {
-    return body.negated(&body.binary(_::Equal, x, x));
+    return body.negated(&body.binary(_::Equal, &x, &x));
 }
 
 /// Which elements of `x` are an infinity of either sign.
 fn infinite_in(body: &mut FunctionBody, x: &String) -> String {
-    return body.binary(_::Equal, &body.unary(_::Abs, x), &body.constant(f32::INFINITY));
+    return body.binary(_::Equal, &body.unary(_::Abs, &x), &body.constant(f32::INFINITY));
 }
 
 /// `IsAllFinite`: "Its value is true if all input tensors are finite", or, by its
@@ -420,10 +420,10 @@ internal fn is_all_finite(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         let x = body.cast(given);
         let mut found: List<String> = [];
         if !only_nans {
-            found.push(infinite_in(body, &x));
+            found.push(infinite_in(&mut body, &x));
         }
         if !only_infinities {
-            found.push(nan_in(body, &x));
+            found.push(nan_in(&mut body, &x));
         }
         let all: List<i64> = (0..<decomposed.extents_of(index)?.len() as i64).into_iter().collect();
         let counted = body.reduced_away(_::ReduceSum, &body.cast(body.folded(_::Or, found)), all);
@@ -442,7 +442,7 @@ internal fn is_inf(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let negative = decomposed.int_attr("detect_negative")? != 0;
     let positive = decomposed.int_attr("detect_positive")? != 0;
     let y = match [negative, positive] {
-        [true, true] => infinite_in(body, &x),
+        [true, true] => infinite_in(&mut body, &x),
         [false, true] => body.binary(_::Equal, &x, &body.constant(f32::INFINITY)),
         [true, false] => body.binary(_::Equal, &x, &body.constant(f32::NEG_INFINITY)),
         // Detecting neither sign holds no element: nothing is below -inf.

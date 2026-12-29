@@ -13,7 +13,7 @@ fn staged(graph: String) -> List<Stage> {
 }
 
 fn generated(model: &Model) -> Result<String, String> {
-    return generate_model(model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"g").map(&|g| g.entry);
+    return generate_model(&model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"g").map(&|g| g.entry);
 }
 
 /// What the body of `op` over a (3, 4) `X`, a (3) bool `C` and an int32 (3) `N`
@@ -24,7 +24,7 @@ fn refusal(call: String) -> String {
 
 /// What the program of stage `stage` takes, by name.
 fn taken(stage: &Stage) -> List<String> {
-    return program(stage).graph.inputs.into_iter().map(|vi| vi.name).collect();
+    return program(&stage).graph.inputs.into_iter().map(|vi| vi.name).collect();
 }
 
 fn program(stage: &Stage) -> Program {

@@ -3,7 +3,7 @@
 #![allow(stale_reference)]
 
 fn set(r: &mut i32, v: i32) {
-    *r = v;
+    r = v;
 }
 
 test "a closure reads a write made through an earlier reference" {
@@ -39,6 +39,6 @@ test "a closure reads a reference binding whose address was taken" {
     let x = builtin::black_box(1.5);
     let rx = &x;
     builtin::black_box(&rx);
-    let read = || *rx + 1.0;
+    let read = || rx + 1.0;
     assert read() == 2.5;
 }

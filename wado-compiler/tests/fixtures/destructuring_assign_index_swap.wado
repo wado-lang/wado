@@ -79,7 +79,7 @@ fn through_field() -> String {
 }
 
 fn through_deref(r: &mut List<List<i32>>) {
-    [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
+    [r[0], r[1]] = [r[1], r[0]];
 }
 
 fn toks() -> List<Tok> {
@@ -109,8 +109,8 @@ fn captured_container() -> i32 {
 // referenced.
 fn referenced_reference(r: &mut List<Tok>) -> i32 {
     let rr = &r;
-    [(*r)[0], (*r)[1]] = [(*r)[1], (*r)[0]];
-    return (*rr)[0].id * 10 + (*rr)[1].id;
+    [r[0], r[1]] = [r[1], r[0]];
+    return rr[0].id * 10 + rr[1].id;
 }
 
 // A closure's own local is no capture.

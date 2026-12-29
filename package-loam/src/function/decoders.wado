@@ -53,7 +53,7 @@ impl Decoders {
             scoring.push(encoder.graph);
         }
         for let graph of &scoring {
-            let scores = &graph.outputs[0];
+            let scores = graph.outputs[0];
             if let Some(count) = vocabulary
                 && let Some(dims) = dims_of(&scores.rank)
                 && !dims.is_empty()
@@ -82,7 +82,7 @@ impl Decoders {
         } else {
             decoder;
         };
-        for let graph of [&first, &decoder] {
+        for let graph of [first, decoder] {
             let [takes, gives] = [
                 graph.inputs.len(),
                 graph.outputs.len(),
@@ -101,7 +101,7 @@ impl Decoders {
         // "The id of the token that indicates decoding starts", which only a
         // decoder behind an encoder starts at.
         decomposed.attr("decoder_start_token_id");
-        return Decoders::of(decomposed, decoder, first, null);
+        return Decoders::of(&mut decomposed, decoder, first, null);
     }
 
     /// The decoder of `decomposed` and the encoder before it, which read a mask
@@ -143,14 +143,14 @@ impl Decoders {
         }
         // onnxruntime gives a decoder that declares any other length every token
         // so far, beside a past that holds them already.
-        let tokens = &decoder.inputs[0];
+        let tokens = decoder.inputs[0];
         let lengths = dims_of(&tokens.rank).unwrap_or([]);
         if lengths.len() != 2 || lengths[1].as_static() != Option::Some(1) {
             return Result::Err(
                 `${site}: its decoder declares ${tokens.name} of no single token for each row, and must read one at a time`,
             );
         }
-        return Decoders::of(decomposed, decoder, decoder, Option::Some(Encoder {
+        return Decoders::of(&mut decomposed, decoder, decoder, Option::Some(Encoder {
             graph: encoder,
             is_masked,
             shows_states: shown == 1,
@@ -174,7 +174,7 @@ impl Decoders {
         let mut last = body.node(_::Gather, [scores, body.whole(-1)], [int_holder("axis", 1)]);
         if let Some(count) = self.vocabulary {
             last = body.shaped(&last, [
-                body.extents(tokens, 0, Option::Some(1)),
+                body.extents(&tokens, 0, Option::Some(1)),
                 body.ints([count]),
             ]);
         }
@@ -224,19 +224,19 @@ impl TokenWalk {
         prompt: &String,
         given: Option<String>,
     ) -> Result<[TokenWalk, String], String> {
-        let real = real_tokens(body, prompt, padding);
+        let real = real_tokens(&mut body, &prompt, padding);
         let counted = body.binary(_::CumSum, &real, &body.whole(1));
         let positions = body.binary(_::Mul, &body.binary(_::Sub, &counted, &body.whole(1)), &real);
-        let first = &decoders.first;
+        let first = decoders.first;
         let mut past: List<String> = [];
         for let vi of first.inputs[LEADING..<first.inputs.len()].to_list() {
             // The keys and the values of a layer are one tensor.
-            past.push(no_past(body, &vi, [2], prompt)?);
+            past.push(no_past(&mut body, &vi, [2], &prompt)?);
         }
         let position = body.node(_::ReduceSum, [real, body.ints([1])], []);
         let mask = body.cast_to(given.unwrap_or(real), ElementKind::I64);
         let mut walk = TokenWalk { context: Context::Standing(Standing { position, mask }), past };
-        let scores = walk.scored(body, decoders, "init", first, prompt, [positions, mask]);
+        let scores = walk.scored(&mut body, &decoders, "init", &first, &prompt, [positions, mask]);
         return Result::Ok([walk, scores]);
     }
 
@@ -252,41 +252,41 @@ impl TokenWalk {
         starts: &String,
         beams: &String,
     ) -> Result<[TokenWalk, String], String> {
-        let Some(encoder) = &decoders.encoder else {
+        let Some(encoder) = decoders.encoder else {
             panic("the decoder is behind an encoder");
         };
         let mut read: List<String> = [x];
         let mut before: List<String> = [];
         if encoder.is_masked {
-            let mask = body.cast_to(given.unwrap_or(real_tokens(body, &x, padding)), ElementKind::I32);
+            let mask = body.cast_to(given.unwrap_or(real_tokens(&mut body, &x, padding)), ElementKind::I32);
             read.push(mask);
-            before.push(widened(body, &mask, beams));
+            before.push(widened(&mut body, &mask, &beams));
         }
         if encoder.starts {
-            read.push(body.cast_to(*starts, ElementKind::I32));
+            read.push(body.cast_to(starts, ElementKind::I32));
         }
         let gives = body.run("encoder", &encoder.graph, read);
-        let decoder = &decoders.decoder;
+        let decoder = decoders.decoder;
         let kept = decoder.outputs.len() - 1;
-        let across = widened_each(body, gives[gives.len() - kept..<gives.len()].to_list(), beams);
+        let across = widened_each(&mut body, gives[gives.len() - kept..<gives.len()].to_list(), &beams);
         if encoder.starts {
             if encoder.shows_states {
-                before.push(widened(body, &gives[1], beams));
+                before.push(widened(&mut body, &gives[1], &beams));
             }
-            let past = widened_each(body, gives[2..<2 + kept].to_list(), beams);
-            let scores = decoders.last_scores(body, gives[0], starts);
+            let past = widened_each(&mut body, gives[2..<2 + kept].to_list(), &beams);
+            let scores = decoders.last_scores(&mut body, gives[0], &starts);
             return Result::Ok([
                 TokenWalk { context: Context::Heard(Heard { before, across }), past },
-                widened(body, &scores, beams),
+                widened(&mut body, &scores, &beams),
             ]);
         }
-        let tokens = widened(body, starts, beams);
+        let tokens = widened(&mut body, &starts, &beams);
         let mut past: List<String> = [];
         for let vi of decoder.inputs[before.len() + 1..<before.len() + 1 + kept].to_list() {
-            past.push(no_past(body, &vi, [], &tokens)?);
+            past.push(no_past(&mut body, &vi, [], &tokens)?);
         }
         let mut walk = TokenWalk { context: Context::Heard(Heard { before, across }), past };
-        let scores = walk.scored(body, decoders, "decoder", decoder, &tokens, before);
+        let scores = walk.scored(&mut body, &decoders, "decoder", &decoder, &tokens, before);
         return Result::Ok([walk, scores]);
     }
 
@@ -318,7 +318,7 @@ impl TokenWalk {
         // along its first axis.
         let axis: i64 = if self.context matches { Standing(_) } { 1 } else { 0 };
         for let x of &mut self.past {
-            *x = body.node(_::Gather, [*x, *from], [int_holder("axis", axis)]);
+            x = body.node(_::Gather, [x, from], [int_holder("axis", axis)]);
         }
     }
 
@@ -333,7 +333,7 @@ impl TokenWalk {
         tokens: &String,
         leading: List<String>,
     ) -> String {
-        let mut operands: List<String> = [body.cast_to(*tokens, ElementKind::I32)];
+        let mut operands: List<String> = [body.cast_to(tokens, ElementKind::I32)];
         match &self.context {
             Standing(_) => {
                 for let x of leading {
@@ -347,15 +347,15 @@ impl TokenWalk {
                 operands.extend(&heard.across);
             },
         }
-        let given = body.run(name, graph, operands);
+        let given = body.run(name, &graph, operands);
         self.past = given[1..<given.len()].to_list();
-        return decoders.last_scores(body, given[0], tokens);
+        return decoders.last_scores(&mut body, given[0], &tokens);
     }
 
     /// The scores of the token after `written`, whose last token the decoder has
     /// not read.
     internal fn advanced(&mut self, body: &mut FunctionBody, decoders: &Decoders, written: &String) -> String {
-        let last = body.sliced(written, 1, -1, i64::MAX);
+        let last = body.sliced(&written, 1, -1, i64::MAX);
         let leading = match self.context {
             Standing(standing) => {
                 let one = body.whole(1);
@@ -369,36 +369,36 @@ impl TokenWalk {
             },
             Heard(heard) => heard.before,
         };
-        return self.scored(body, decoders, "decoder", &decoders.decoder, &last, leading);
+        return self.scored(&mut body, &decoders, "decoder", &decoders.decoder, &last, leading);
     }
 }
 
 /// `x`, a row for each prompt, as a row for each of its `beams`.
 internal fn widened(body: &mut FunctionBody, x: &String, beams: &String) -> String {
     let [rows, along] = [
-        body.extents(x, 0, Option::Some(1)),
-        body.extents(x, 1, null),
+        body.extents(&x, 0, Option::Some(1)),
+        body.extents(&x, 1, null),
     ];
     let each = body.binary(
         _::Expand,
-        &body.binary(_::Unsqueeze, x, &body.ints([1])),
-        &body.joined([rows, *beams, along]),
+        &body.binary(_::Unsqueeze, &x, &body.ints([1])),
+        &body.joined([rows, beams, along]),
     );
-    return body.shaped(&each, [body.binary(_::Mul, &rows, beams), along]);
+    return body.shaped(&each, [body.binary(_::Mul, &rows, &beams), along]);
 }
 
 /// Each of `xs`, `widened`.
 fn widened_each(body: &mut FunctionBody, xs: List<String>, beams: &String) -> List<String> {
     let mut wide: List<String> = [];
     for let x of xs {
-        wide.push(widened(body, &x, beams));
+        wide.push(widened(&mut body, &x, &beams));
     }
     return wide;
 }
 
 /// 1 for each of `tokens` other than `padding`, and 0 for it.
 fn real_tokens(body: &mut FunctionBody, tokens: &String, padding: i64) -> String {
-    let is_padding = body.binary(_::Equal, &body.cast_to(*tokens, ElementKind::I64), &body.whole(padding));
+    let is_padding = body.binary(_::Equal, &body.cast_to(tokens, ElementKind::I64), &body.whole(padding));
     return body.cast_to(body.negated(&is_padding), ElementKind::I64);
 }
 
@@ -421,7 +421,7 @@ fn no_past(body: &mut FunctionBody, vi: &ValueInfo, lead: List<i64>, tokens: &St
     };
     let shape = body.joined([
         body.ints(lead),
-        body.extents(tokens, 0, Option::Some(1)),
+        body.extents(&tokens, 0, Option::Some(1)),
         body.ints([heads as i64, 0, size as i64]),
     ]);
     return Result::Ok(body.binary(_::Expand, &body.cast_to(body.constant(0.0), element), &shape));

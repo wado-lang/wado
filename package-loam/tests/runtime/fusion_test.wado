@@ -14,7 +14,7 @@ use {
 } from "../../src/runtime/tensor.wado";
 
 fn plan_of(recorded: &Recorded) -> Plan {
-    return planned(recorded, &splats_of(&constants(&mut CpuBackend {}, recorded)));
+    return planned(&recorded, &splats_of(&constants(&mut CpuBackend {}, &recorded)));
 }
 
 /// The launches of `plan` as `node 3`, `kernel 7` and `kernel 9 from 8` say
@@ -46,7 +46,7 @@ fn last_axis_by_rows() -> DotDims {
 /// An RMS normalization of `x` along its last axis, scaled by `w`, as the
 /// generator records one from ONNX's `SimplifiedLayerNormalization`.
 fn rms_norm(r: &mut Recorder, x: &Value<f32, Untyped>, w: &Value<f32, Untyped>) -> Value<f32, Untyped> {
-    let squared = r.binary(Binary::Multiply, x, x);
+    let squared = r.binary(Binary::Multiply, &x, &x);
     let sum = r.reduce::<f32, Untyped, Untyped>(&squared, Fold::Sum, [2]);
     let two = r.upload(&Tensor::<f32, []> {
         data: [2.0],
@@ -62,8 +62,8 @@ fn rms_norm(r: &mut Recorder, x: &Value<f32, Untyped>, w: &Value<f32, Untyped>) 
     let eps = r.broadcast_in_dim::<f32, [], Untyped>(&small, [1, 4, 1], []);
     let root = r.unary(Unary::Sqrt, &r.binary(Binary::Add, &kept, &eps));
     let spread = r.broadcast_in_dim::<f32, Untyped, Untyped>(&root, [1, 4, 2], [0, 1, 2]);
-    let normal = r.binary(Binary::Divide, x, &spread);
-    let scale = r.broadcast_in_dim::<f32, Untyped, Untyped>(w, [1, 4, 2], [2]);
+    let normal = r.binary(Binary::Divide, &x, &spread);
+    let scale = r.broadcast_in_dim::<f32, Untyped, Untyped>(&w, [1, 4, 2], [2]);
     return r.binary(Binary::Multiply, &normal, &scale);
 }
 
@@ -78,9 +78,9 @@ fn centered(rows: i32, width: i32) -> Recorded {
 }
 
 fn replanned_from(was: &Recorded, now: &Recorded) -> Option<Plan> {
-    return replanned(was, &plan_of(was), &splats_of(&constants(&mut CpuBackend {}, was)), now, &splats_of(&constants(
+    return replanned(&was, &plan_of(&was), &splats_of(&constants(&mut CpuBackend {}, &was)), &now, &splats_of(&constants(
         &mut CpuBackend {},
-        now,
+        &now,
     )));
 }
 
@@ -178,12 +178,12 @@ fn gated<E: Float>(
 ) -> [Value<E, Untyped>, Value<E, Untyped>, Value<E, Untyped>] {
     let gate_w = r.parameter::<E, Untyped>([2, 8]);
     let up_w = r.parameter::<E, Untyped>([2, 8]);
-    let gate = r.dot_general::<E, Untyped, Untyped, Untyped>(x, &gate_w, &last_axis_by_rows());
-    let up = r.dot_general::<E, Untyped, Untyped, Untyped>(x, &up_w, &last_axis_by_rows());
+    let gate = r.dot_general::<E, Untyped, Untyped, Untyped>(&x, &gate_w, &last_axis_by_rows());
+    let up = r.dot_general::<E, Untyped, Untyped, Untyped>(&x, &up_w, &last_axis_by_rows());
     let silu = r.binary(Binary::Multiply, &gate, &r.unary(Unary::Logistic, &gate));
     let mut y = r.binary(Binary::Multiply, &silu, &up);
     if let Some(s) = &scale {
-        y = r.binary(Binary::Multiply, &y, s);
+        y = r.binary(Binary::Multiply, &y, &s);
     }
     return [gate, up, y];
 }
@@ -350,7 +350,7 @@ fn quantized_by(r: &mut Recorder, x: &Value<f32, Untyped>, columns: i32) -> Valu
     let packed = r.parameter::<u8, [Untyped, Untyped, Untyped]>([columns, 2, 16]);
     let scales = r.parameter::<f32, [Untyped, Untyped]>([columns, 2]);
     return r.quantized_product::<f32, Untyped, Untyped, Untyped, Untyped, Untyped, Untyped>(
-        x,
+        &x,
         &QuantizedWeight { packed: packed, scales: scales, zero_points: null },
         &Quantized { bits: 4, block: 32 },
     );
@@ -420,10 +420,10 @@ fn tanh_loop(r: &mut Recorder) -> Recorded {
     let x = r.parameter::<f32, Untyped>([4]);
     let count = r.parameter::<i64, []>([]);
     let last = r.repeated(&count, &[Any::F32(x)], &mut |_, state| {
-        let s = typed::<Recorder, f32, Untyped>(r, &state[0]);
+        let s = typed::<Recorder, f32, Untyped>(&r, &state[0]);
         return [Any::F32(r.unary(Unary::Tanh, &s))];
     });
-    return r.finished([typed::<Recorder, f32, Untyped>(r, &last[0]).id]);
+    return r.finished([typed::<Recorder, f32, Untyped>(&r, &last[0]).id]);
 }
 
 test "a loop's step and carried values are given to its body, not launched" {

@@ -15,7 +15,7 @@ use { Shape } from "./shape.wado";
 internal fn file_name_of(path: &String) -> String {
     return match path.rsplit_once("/") {
         Some([_, name]) => name.to_string(),
-        null => *path,
+        null => path,
     };
 }
 
@@ -44,7 +44,7 @@ pub fn check_checkpoint<N>(
 ) -> Result<(), LoadError> {
     for let vi of &graph.initializers {
         if vi.data matches { null } {
-            checkpoint.range(&expected(vi, &shapes.get(vi.name).unwrap()))?;
+            checkpoint.range(&expected(&vi, &shapes.get(vi.name).unwrap()))?;
         }
     }
     return Result::Ok(());
@@ -96,16 +96,16 @@ pub fn check_shards<N>(
             continue;
         }
         let shard = placed[vi.name];
-        let Some(header) = headers.get_str(&shard) else {
+        let Some(header) = headers.get_str(shard) else {
             return Result::Err(
                 ShardRefusal {
-                    path: *index_path,
+                    path: index_path,
                     reason: `${vi.name}: the index places it in ${shard}, which is not given`,
                 },
             );
         };
         header
-            .range(&expected(vi, &shapes.get(vi.name).unwrap()))
+            .range(&expected(&vi, &shapes.get(vi.name).unwrap()))
             .map_err(&|e| ShardRefusal { path: paths[shard], reason: `${e}` })?;
     }
     return Result::Ok(());
@@ -178,7 +178,7 @@ pub fn shard_tensors(tensors: List<StoredTensor>, max_bytes: i64) -> List<List<S
 
 /// The file name of shard `i`, counted from 0, of `count`, after `stem`.
 pub fn shard_name(stem: &String, i: i32, count: i32) -> String {
-    return `${*stem}-${i + 1:05}-of-${count:05}.safetensors`;
+    return `${stem}-${i + 1:05}-of-${count:05}.safetensors`;
 }
 
 /// The index Hugging Face writes beside a sharded checkpoint.
@@ -198,7 +198,7 @@ pub fn write_index(shards: &List<[String, List<StoredTensor>]>) -> String {
         metadata: IndexMetadata { total_size: 0 },
         weight_map: HashMap::new(),
     };
-    for let [name, tensors] of *shards {
+    for let [name, tensors] of shards {
         for let t of tensors {
             index.metadata.total_size += t.data.len() as i64;
             index.weight_map[t.name] = name;
@@ -246,7 +246,7 @@ pub fn split_weights<N>(graph: Graph<N>) -> [Graph<N>, List<StoredTensor>] {
 pub fn write_safetensors(tensors: &List<StoredTensor>) -> ByteList {
     let mut header = HashMap::<String, HeaderEntry>::new();
     let mut offset: i64 = 0;
-    for let t of *tensors {
+    for let t of tensors {
         let end = offset + t.data.len() as i64;
         header[t.name] = HeaderEntry {
             dtype: t.dtype,
@@ -264,7 +264,7 @@ pub fn write_safetensors(tensors: &List<StoredTensor>) -> ByteList {
     let mut out = ByteList::with_capacity(size as i32);
     out.push_le(text.len() as u64);
     out.extend_from_slice(text.as_bytes() as Slice<u8>);
-    for let t of *tensors {
+    for let t of tensors {
         out.extend(&t.data);
     }
     return out;

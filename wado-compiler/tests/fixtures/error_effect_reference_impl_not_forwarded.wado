@@ -8,7 +8,7 @@ fn advance<I: Iterator<Item = String>>(it: &mut I) -> Option<String> with _ {
 }
 
 fn passes_an_iterator_on<I: Iterator<Item = String>>(it: &mut I) -> Option<String> {
-    return advance(it);
+    return advance(&mut it);
 }
 
 affine trait Say with _ {
@@ -47,7 +47,7 @@ export fn run() {
     let mut names = (["a"] as List<String>).into_iter();
     passes_an_iterator_on(&mut names);
     say(Quiet {});
-    say(&Quiet {});
+    say(Quiet {});
     passes_a_parameter_on(Quiet {});
     lends_a_parameter(&Quiet {});
     turned(&mut Quiet {});

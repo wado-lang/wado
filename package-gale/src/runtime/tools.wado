@@ -26,7 +26,7 @@ impl SourceCursor {
 pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
     let mut cursor = SourceCursor { byte: 0, char: 0, line: 1, line_char: 0 };
     let mut out = String::with_capacity(tokens.output.len() + tokens.len() * 32);
-    out.push_str(&tokens.output);
+    out.push_str(tokens.output);
     let mut index = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
         let lo = tokens.trivia_lo_at(i);
@@ -35,7 +35,7 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
             if tokens.trivia_channel_at(t) != 0 {
                 emit_lexer_token(
                     &mut out,
-                    tokens,
+                    &tokens,
                     tokens.trivia_kind_at(t),
                     tokens.trivia_start_at(t),
                     tokens.trivia_end_at(t),
@@ -49,7 +49,7 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
         }
         emit_lexer_token(
             &mut out,
-            tokens,
+            &tokens,
             tokens.kinds[i],
             tokens.start_at(i),
             tokens.end_at(i),
@@ -83,7 +83,7 @@ fn emit_lexer_token(
     if is_eof {
         out.push_str("<EOF>");
     } else {
-        push_escaped(out, &tokens.src, start, end);
+        push_escaped(&mut out, &tokens.src, start, end);
     }
     out.push_str(`',<${type_id}>,`);
     if channel != 0 {

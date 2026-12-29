@@ -6,14 +6,14 @@ impl Tag for i32 { fn tag(&self) -> String { return "i"; } }
 impl Tag for String { fn tag(&self) -> String { return "s"; } }
 impl<T: Tag> Tag for Option<T> {
     fn tag(&self) -> String {
-        if let Some(x) = self { return `o${x.tag()}`; }
+        if let Some(x) = &self { return `o${x.tag()}`; }
         return "n";
     }
 }
 impl<..T: Tag> Tag for [..T] {
     fn tag(&self) -> String {
         let mut s = "(";
-        for let v of *self { s.push_str(v.tag()); }
+        for let v of self { s.push_str(v.tag()); }
         s.push_str(")");
         return s;
     }

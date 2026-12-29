@@ -47,7 +47,7 @@ impl Gen {
     fn nested<T>(&mut self, body: &fn(&mut Gen) -> T) -> T {
         let outer = self.size;
         self.size = outer / 2;
-        let value = body(self);
+        let value = body(&mut self);
         self.size = outer;
         return value;
     }
@@ -90,7 +90,7 @@ impl<T: Arbitrary> Arbitrary for Option<T> {
         if g.size() <= 0 || g.bool() {
             return null;
         }
-        return Option::Some(g.nested(&|inner: &mut Gen| T::arbitrary(inner)));
+        return Option::Some(g.nested(&|inner: &mut Gen| T::arbitrary(&mut inner)));
     }
 }
 
@@ -99,7 +99,7 @@ impl<T: Arbitrary> Arbitrary for List<T> {
         let n = g.below(g.size() + 1);
         let mut out = List::<T>::with_capacity(n);
         for let mut i = 0; i < n; i += 1 {
-            out.push(g.nested(&|inner: &mut Gen| T::arbitrary(inner)));
+            out.push(g.nested(&|inner: &mut Gen| T::arbitrary(&mut inner)));
         }
         return out;
     }
@@ -107,7 +107,7 @@ impl<T: Arbitrary> Arbitrary for List<T> {
 
 impl<..T: Arbitrary> Arbitrary for [..T] {
     fn arbitrary(g: &mut Gen) -> [..T] {
-        return [..T::arbitrary(g)];
+        return [..T::arbitrary(&mut g)];
     }
 }
 
@@ -123,7 +123,7 @@ impl Arbitrary for () {
 /// `from_fields` takes, so the pack map is the whole implementation.
 impl<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Arbitrary> Arbitrary for S {
     fn arbitrary(g: &mut Gen) -> S {
-        let fields = g.nested(&|inner: &mut Gen| [..F::arbitrary(inner)]);
+        let fields = g.nested(&|inner: &mut Gen| [..F::arbitrary(&mut inner)]);
         return ReflectStruct::<S>::from_fields(fields);
     }
 }
@@ -140,7 +140,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Arbitrary> Arbitrary for V {
                 if case.is_unit() {
                     built = Option::Some(case.make());
                 } else {
-                    let payload: P = g.nested(&|inner: &mut Gen| P::arbitrary(inner));
+                    let payload: P = g.nested(&|inner: &mut Gen| P::arbitrary(&mut inner));
                     built = Option::Some(case.construct(payload));
                 }
             }
@@ -180,7 +180,7 @@ trait Shrink with () {
 
 impl Shrink for bool {
     fn shrink(&self) -> List<bool> {
-        if *self {
+        if self {
             return [false];
         }
         return [];
@@ -189,13 +189,13 @@ impl Shrink for bool {
 
 impl Shrink for i32 {
     fn shrink(&self) -> List<i32> {
-        if *self == 0 {
+        if self == 0 {
             return [];
         }
-        if *self / 2 == 0 {
+        if self / 2 == 0 {
             return [0];
         }
-        return [0, *self / 2];
+        return [0, self / 2];
     }
 }
 
@@ -237,13 +237,13 @@ impl<T: Shrink> Shrink for List<T> {
     fn shrink(&self) -> List<List<T>> {
         let mut out = List::<List<T>>::with_capacity(self.len() * 2);
         for let mut i = 0; i < self.len(); i += 1 {
-            let mut without = *self;
+            let mut without = self;
             without.remove(i);
             out.push(without);
         }
         for let mut i = 0; i < self.len(); i += 1 {
             for let candidate of self[i].shrink() {
-                let mut replaced = *self;
+                let mut replaced = self;
                 replaced[i] = candidate;
                 out.push(replaced);
             }
@@ -263,7 +263,7 @@ impl<..T: Shrink> Shrink for [..T] {
         let mut out = List::<[..T]>::with_capacity(4);
         for let [i, element] of self.enumerate() {
             for let candidate of element.shrink() {
-                let mut replaced = *self;
+                let mut replaced = self;
                 replaced[i] = candidate;
                 out.push(replaced);
             }
@@ -279,8 +279,8 @@ impl<S: ReflectStruct<FieldTypes = [..F], FieldInputs = [..F]>, ..F: Shrink> Shr
         let members = ReflectStruct::<S>::members();
         let mut out = List::<S>::with_capacity(4);
         for let [i, field] of members.enumerate() {
-            for let candidate of field.get(self).shrink() {
-                let mut fields = [for let f of members { f.get(self) }];
+            for let candidate of field.get(&self).shrink() {
+                let mut fields = [for let f of members { f.get(&self) }];
                 fields[i] = candidate;
                 out.push(ReflectStruct::<S>::from_fields(fields));
             }
@@ -295,8 +295,8 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Shrink> Shrink for V {
     fn shrink(&self) -> List<V> {
         let mut out = List::<V>::with_capacity(4);
         for let case of ReflectVariant::<V>::members() {
-            if case.holds(self) && !case.is_unit() {
-                let payload: P = case.extract(self);
+            if case.holds(&self) && !case.is_unit() {
+                let payload: P = case.extract(&self);
                 for let candidate of payload.shrink() {
                     out.push(case.construct(candidate));
                 }
@@ -309,7 +309,7 @@ impl<V: ReflectVariant<CasePayloads = [..P]>, ..P: Shrink> Shrink for V {
 /// An enum shrinks toward the first declared case.
 impl<E: ReflectEnum<Members = [..M]>, ..M> Shrink for E {
     fn shrink(&self) -> List<E> {
-        let live = ReflectEnum::<E>::discriminant(self);
+        let live = ReflectEnum::<E>::discriminant(&self);
         let mut out = List::<E>::with_capacity(2);
         for let case of ReflectEnum::<E>::members() {
             if case.discriminant() < live {
@@ -323,10 +323,10 @@ impl<E: ReflectEnum<Members = [..M]>, ..M> Shrink for E {
 /// Flags shrink by clearing one set bit at a time.
 impl<L: ReflectFlags<Members = [..M]>, ..M> Shrink for L {
     fn shrink(&self) -> List<L> {
-        let live = ReflectFlags::<L>::bits(self);
+        let live = ReflectFlags::<L>::bits(&self);
         let mut out = List::<L>::with_capacity(2);
         for let bit of ReflectFlags::<L>::members() {
-            if bit.is_set(self) && let Some(cleared) = ReflectFlags::<L>::from_bits(live ^ bit.bit()) {
+            if bit.is_set(&self) && let Some(cleared) = ReflectFlags::<L>::from_bits(live ^ bit.bit()) {
                 out.push(cleared);
             }
         }
@@ -362,7 +362,7 @@ fn check<T: Arbitrary + Shrink + Inspect>(name: String, runs: i32, seed: u64, pr
         if !prop(&value) {
             println(`FAIL ${name}: falsified after ${attempt} run(s)`);
             println(`     counterexample: ${value:?}`);
-            println(`     minimized:      ${minimize(value, prop):?}`);
+            println(`     minimized:      ${minimize(value, &prop):?}`);
             return false;
         }
     }
@@ -425,17 +425,17 @@ export fn run() with Stdout {
     println("");
 
     check::<Event>("json round-trip", 200, 0x5EED, &|e: &Event| {
-        let Ok(text) = to_string(e) else {
+        let Ok(text) = to_string(&e) else {
             return false;
         };
         let Ok(back) = from_string::<Event>(text) else {
             return false;
         };
-        return back == *e;
+        return back == e;
     });
 
     check::<List<String>>("tag list round-trip", 200, 0x5EED, &|tags: &List<String>| {
-        return split_tags(&join_tags(tags)) == *tags;
+        return split_tags(&join_tags(&tags)) == tags;
     });
 }
 
@@ -463,7 +463,7 @@ test "json round-trips every generated event" {
 test "shrinking reduces a counterexample to the unescaped separator" {
     let failing: List<String> = ["ab,", "b", ""];
     let minimized = minimize(failing, &|tags: &List<String>| {
-        return split_tags(&join_tags(tags)) == *tags;
+        return split_tags(&join_tags(&tags)) == tags;
     });
     assert minimized == [","];
 }

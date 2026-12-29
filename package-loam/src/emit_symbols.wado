@@ -61,12 +61,12 @@ impl Display for NameCollision {
 
 impl Display for EmitError {
     fn fmt(&self, f: &mut Formatter) {
-        match self {
-            Dtype(e) => e.fmt(f),
-            Collision(e) => e.fmt(f),
+        match &self {
+            Dtype(e) => e.fmt(&mut f),
+            Collision(e) => e.fmt(&mut f),
             _::NoOutput => f.write_str("the graph declares no output for `compute` to return"),
             Unbound(symbol) => {
-                f.write_str(`${Poly::symbol(symbol)}: the run needs this length, and no input's axis gives it`);
+                f.write_str(`${Poly::symbol(&symbol)}: the run needs this length, and no input's axis gives it`);
             },
             Wide(p) => f.write_str(`${p}: the run computes this in i64, and some input carries it past`),
             HiddenCondition(node) => f.write_str(
@@ -119,9 +119,9 @@ impl Names {
     }
 
     internal fn get(&self, tensor: &String) -> String
-        contract self.idents.contains_key(*tensor), "a name the module spells is one `Names::of` was given"
+        contract self.idents.contains_key(tensor), "a name the module spells is one `Names::of` was given"
     {
-        return self.idents[*tensor];
+        return self.idents[tensor];
     }
 }
 
@@ -148,12 +148,12 @@ fn sanitize(name: &String) -> String {
 /// The key a symbol takes among the names `build` binds, apart from any
 /// tensor's, since both come out of the model file.
 internal fn symbol_key(symbol: &String) -> String {
-    return `dim ${*symbol}`;
+    return `dim ${symbol}`;
 }
 
 /// The key a padded symbol's capacity takes among the names `compute` binds.
 internal fn capacity_key(symbol: &String) -> String {
-    return `capacity ${*symbol}`;
+    return `capacity ${symbol}`;
 }
 
 /// A symbol `build` reads back from an input axis, as `solved` finds it.
@@ -168,7 +168,7 @@ internal struct Carrier {
 internal fn symbol_carriers(groups: &List<List<String>>, shapes: &HashMap<String, Shape>) -> List<Carrier> {
     let mut found: List<Carrier> = [];
     let mut read = HashSet::<String>::new();
-    for let group of *groups {
+    for let group of groups {
         let mut extents: List<Extent> = [];
         let mut sites: List<[String, i32]> = [];
         for let tensor of group {
@@ -216,13 +216,13 @@ internal struct Operands {
 
 impl Operands {
     internal fn reference(&self, tensor: &String) -> String {
-        let named = self.values.get(*tensor).unwrap();
-        return if self.borrowed.contains(*tensor) { named } else { `&${named}` };
+        let named = self.values.get(tensor).unwrap();
+        return if self.borrowed.contains(tensor) { named } else { `&${named}` };
     }
 
     internal fn value(&self, tensor: &String) -> String {
-        let named = self.values.get(*tensor).unwrap();
-        return if self.borrowed.contains(*tensor) { `*${named}` } else { named };
+        let named = self.values.get(tensor).unwrap();
+        return if self.borrowed.contains(tensor) { `*${named}` } else { named };
     }
 }
 
@@ -269,18 +269,18 @@ struct OwnRows {
 impl Symbols {
     /// The identifier `symbol` is bound to.
     internal fn ident(&self, symbol: &String) -> String {
-        return self.idents[*symbol];
+        return self.idents[symbol];
     }
 
     /// `symbol` spelled as `spelled` from here on, in place of its binding.
     internal fn spell_as(&mut self, symbol: &String, spelled: String) {
-        assert self.idents.contains_key(*symbol), "a symbol spelled anew is one the inputs bind";
-        self.idents[*symbol] = spelled;
+        assert self.idents.contains_key(symbol), "a symbol spelled anew is one the inputs bind";
+        self.idents[symbol] = spelled;
     }
 
     /// Whether something spelled `symbol`.
     internal fn uses(&self, symbol: &String) -> bool {
-        return self.used.contains(*symbol);
+        return self.used.contains(symbol);
     }
 
     /// Marks what `other` spelled as spelled here, so these bind it. `other`
@@ -304,12 +304,12 @@ impl Symbols {
     /// The field of `chosen` naming the branch `build` takes on `condition`,
     /// where the host holds it.
     internal fn chosen_branch(&self, condition: &String) -> Option<String> {
-        return self.params.chosen.get(*condition);
+        return self.params.chosen.get(condition);
     }
 
     /// Whether `p` is a padded symbol a past grows along.
     internal fn grows(&self, p: &Poly) -> bool {
-        return self.params.grown.into_iter().any(&|g| *p == Poly::symbol(&g));
+        return self.params.grown.into_iter().any(&|g| p == Poly::symbol(&g));
     }
 
     /// The axis the rows of a batch run along, where each row holds lengths of
@@ -350,7 +350,7 @@ impl Symbols {
             used: HashSet::<String>::new(),
             counts,
         };
-        for let c of *carriers {
+        for let c of carriers {
             let Solved { symbol, coefficient, rest, .. } = c.solved;
             let extent = `${extent(&names.get(&c.input), c.axis)} as i64`;
             let mut value = if rest == Poly::constant(0) {
@@ -376,8 +376,8 @@ impl Symbols {
         counts: List<Poly>,
         lengths: &HashMap<String, i64>,
     ) -> Symbols {
-        let mut symbols = Symbols::of(carriers, names, counts, |_, _| "1");
-        for let c of *carriers {
+        let mut symbols = Symbols::of(&carriers, &names, counts, |_, _| "1");
+        for let c of carriers {
             symbols.sources[c.solved.symbol] = `${lengths[c.solved.symbol]} as i64`;
             symbols.requires[c.solved.symbol] = [];
         }
@@ -387,16 +387,16 @@ impl Symbols {
     /// `symbol` bound to `value`, over the symbols the inputs carry, rather
     /// than to its own extent.
     fn derive(&mut self, symbol: &String, value: &Poly) {
-        self.sources[*symbol] = value.spelled(&self.idents);
-        self.requires[*symbol] = value.symbols();
-        self.order = self.order.into_iter().filter(|s| s != *symbol).collect();
-        self.order.push(*symbol);
+        self.sources[symbol] = value.spelled(&self.idents);
+        self.requires[symbol] = value.symbols();
+        self.order = self.order.into_iter().filter(|s| s != symbol).collect();
+        self.order.push(symbol);
     }
 
     /// Each grown symbol bound to the length the graph owes it, where `grown`
     /// gives one.
     internal fn derive_owed(&mut self, grown: &List<GrownLength>) {
-        for let g of *grown {
+        for let g of grown {
             if let Some(l) = g.owed {
                 self.derive(&g.grown.symbol, &l);
             }
@@ -416,32 +416,32 @@ impl Symbols {
         conditions: &List<String>,
         names: &Names,
     ) -> Symbols {
-        let mut symbols = *self;
-        for let c of *conditions {
+        let mut symbols = self;
+        for let c of conditions {
             symbols.params.chosen[c] = `chosen.${names.get(&c)}`;
         }
-        for let symbol of *padded {
+        for let symbol of padded {
             symbols.params.lengths[symbol] = `lengths.${self.idents[symbol]}`;
         }
-        for let g of *grown {
+        for let g of grown {
             symbols.params.grown.insert(g.grown.symbol);
         }
-        symbols.derive_owed(grown);
+        symbols.derive_owed(&grown);
         return symbols;
     }
 
     /// A symbolic integer as the value of `[]` the graph computes it as. Where
     /// it reads a padded symbol, that is its valid length, not the capacity.
     internal fn value(&mut self, p: &Poly) -> Result<String, EmitError> {
-        if !self.reads_lengths(p) {
-            return Result::Ok(value_of(self.spell(p)?));
+        if !self.reads_lengths(&p) {
+            return Result::Ok(value_of(self.spell(&p)?));
         }
-        self.computable(p)?;
+        self.computable(&p)?;
         assert !self.rows matches { Some(r) && p
             .symbols()
             .into_iter()
             .any(&|s| r.counting.contains(&s) && self.params.lengths.contains_key(s)) }, "each row's own value does not count the rows";
-        return Result::Ok(p.lowered(self));
+        return Result::Ok(p.lowered(&mut self));
     }
 
     /// Why the run cannot compute `p`, where it cannot: in `i64`, from the
@@ -449,7 +449,7 @@ impl Symbols {
     fn computable(&self, p: &Poly) -> Result<(), EmitError> {
         if !p.fits_i64(&self.counts) {
             builtin::cold_path();
-            return Result::Err(EmitError::Wide(*p));
+            return Result::Err(EmitError::Wide(p));
         }
         for let symbol of p.symbols() {
             if !self.idents.contains_key(symbol) {
@@ -473,28 +473,28 @@ impl Symbols {
     /// `p` as the value of `[Slots]` a length helper takes: each row's, or the
     /// one every row shares.
     internal fn row_lengths(&mut self, p: &Poly) -> Result<String, EmitError> {
-        if self.per_row() && self.reads_lengths(p) {
-            return self.value(p);
+        if self.per_row() && self.reads_lengths(&p) {
+            return self.value(&p);
         }
-        return Result::Ok(`shared::<${BACKEND_PARAM}>(backend, &${self.value(p)?})`);
+        return Result::Ok(`shared::<${BACKEND_PARAM}>(backend, &${self.value(&p)?})`);
     }
 
     /// The length and the rows a length helper takes for `p` over an operand
     /// of axes `shape`: where `p` is each row's own, the axis the rows run
     /// along.
     internal fn lengths_along(&mut self, p: &Poly, shape: &Shape) -> Result<String, EmitError> {
-        let rows = match self.rows_axis(shape, p) {
+        let rows = match self.rows_axis(&shape, &p) {
             Some(at) => `Option::Some(${at})`,
             null => "null",
         };
-        return Result::Ok(`&${self.row_lengths(p)?}, ${rows}`);
+        return Result::Ok(`&${self.row_lengths(&p)?}, ${rows}`);
     }
 
     /// `p` as a value of `[]`, where an operation takes one length for every
     /// row.
     internal fn scalar_value(&mut self, p: &Poly) -> Result<String, EmitError> {
-        assert !self.per_row() || !self.reads_lengths(p), "one length for every row reads no row's own";
-        return self.value(p);
+        assert !self.per_row() || !self.reads_lengths(&p), "one length for every row reads no row's own";
+        return self.value(&p);
     }
 
     /// Where `p` is each row's own, the axis of `shape` the rows run along.
@@ -502,7 +502,7 @@ impl Symbols {
         let Some(rows) = self.rows else {
             return null;
         };
-        if !self.reads_lengths(p) {
+        if !self.reads_lengths(&p) {
             return null;
         }
         let at = shape.axes.position(&|a| a.name == rows.axis);
@@ -514,16 +514,16 @@ impl Symbols {
     /// padded symbol, and `null` where the extent says it. The attention takes
     /// each row's along the first axis of its query, of axes `query`.
     internal fn length_operand(&mut self, p: &Poly, query: &Shape) -> Result<String, EmitError> {
-        if !self.reads_lengths(p) {
+        if !self.reads_lengths(&p) {
             return Result::Ok("null");
         }
-        assert !self.rows_axis(query, p) matches { Some(at) && at != 0 }, "an attention's query leads with its rows";
-        return Result::Ok(`Option::Some(${self.row_lengths(p)?})`);
+        assert !self.rows_axis(&query, &p) matches { Some(at) && at != 0 }, "an attention's query leads with its rows";
+        return Result::Ok(`Option::Some(${self.row_lengths(&p)?})`);
     }
 
     /// A symbolic integer as the `i64` expression the host computes it by.
     internal fn spell(&mut self, p: &Poly) -> Result<String, EmitError> {
-        self.computable(p)?;
+        self.computable(&p)?;
         for let symbol of p.symbols() {
             self.used.insert(symbol);
         }
@@ -536,7 +536,7 @@ impl Symbols {
             assert 0 <= c <= i32::MAX as i64;
             return Result::Ok(`${c}`);
         }
-        return Result::Ok(`to_extent(${self.spell(p)?})`);
+        return Result::Ok(`to_extent(${self.spell(&p)?})`);
     }
 
     /// A shape's extents as the list literal of `i32` an operation takes.
@@ -547,7 +547,7 @@ impl Symbols {
     /// Lengths or positions as the list literal of `i32` an operation takes.
     fn spell_polys(&mut self, polys: &List<Poly>) -> Result<String, EmitError> {
         let mut spelled: List<String> = [];
-        for let p of *polys {
+        for let p of polys {
             spelled.push(self.spell_extent(&p)?);
         }
         return Result::Ok(`[${spelled.join(", ")}]`);
@@ -582,13 +582,13 @@ impl Lowers for Symbols {
     }
 
     fn symbol(&mut self, name: &String) -> String {
-        if let Some(length) = self.params.lengths.get(*name) {
-            self.params.read.insert(*name);
+        if let Some(length) = self.params.lengths.get(name) {
+            self.params.read.insert(name);
             return length;
         }
         // `value` checked the polynomial binds every symbol it reads.
-        self.used.insert(*name);
-        return self.held(self.idents[*name]);
+        self.used.insert(name);
+        return self.held(self.idents[name]);
     }
 
     fn add(&mut self, a: String, b: String) -> String {
@@ -662,10 +662,10 @@ internal fn axis_list(shape: &Shape) -> String {
 internal fn number_literal(element: &ElementKind, value: f32) -> String {
     if !element.is_float() {
         assert f32::trunc(value) == value, "an integer element takes a whole number or an infinity";
-        return `${element.saturated(value)} as ${*element}`;
+        return `${element.saturated(value)} as ${element}`;
     }
     let spelled = f32_literal(value);
-    return if *element == ElementKind::F32 { spelled } else { `${*element}::from_f32(${spelled})` };
+    return if element == ElementKind::F32 { spelled } else { `${element}::from_f32(${spelled})` };
 }
 
 /// A constant as an expression the generated source spells. Wado has no

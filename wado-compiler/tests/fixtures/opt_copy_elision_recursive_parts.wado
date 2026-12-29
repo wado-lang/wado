@@ -5,7 +5,7 @@ struct Tree { label: i32, kids: List<Tree> }
 
 fn size(t: &Tree) -> i32 {
     let mut n = 1;
-    for let k of &t.kids { n += size(k); }
+    for let k of &t.kids { n += size(&k); }
     return n;
 }
 
@@ -16,7 +16,7 @@ fn suffix_size(src: &List<Tree>, from: i32) -> i32 {
         rest.push(src[j]);
     }
     let mut n = 0;
-    for let t of &rest { n += size(t); }
+    for let t of &rest { n += size(&t); }
     return n;
 }
 

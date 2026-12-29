@@ -42,10 +42,10 @@ pub fn bind_dims(graph: &mut Graph<Node>, dims: &HashMap<String, i32>) -> Result
     }
     let mut bound = HashSet::<String>::new();
     for let vi of &mut graph.inputs {
-        bind(vi, dims, &mut bound)?;
+        bind(&mut vi, &dims, &mut bound)?;
     }
     for let vi of &mut graph.outputs {
-        bind(vi, dims, &mut bound)?;
+        bind(&mut vi, &dims, &mut bound)?;
     }
     for let [name, _] of dims.entries() {
         if !bound.contains(name) {
@@ -68,7 +68,7 @@ fn bind(vi: &mut ValueInfo, dims: &HashMap<String, i32>, bound: &mut HashSet<Str
         if let Some(extent) = dims.get(name) {
             bound.insert(name);
             fixed.push(Dim::Bound([name, extent]));
-        } else if let Some(extent) = spelled_extent(&name, dims, bound)? {
+        } else if let Some(extent) = spelled_extent(&name, &dims, &mut bound)? {
             fixed.push(Dim::Bound([name, extent]));
         } else {
             fixed.push(d);
@@ -85,7 +85,7 @@ fn spelled_extent(
     dims: &HashMap<String, i32>,
     bound: &mut HashSet<String>,
 ) -> Result<Option<i32>, OptionConflict> {
-    let Some(free) = spelled_poly(name, &HashMap::<String, i32>::new()) else {
+    let Some(free) = spelled_poly(&name, &HashMap::<String, i32>::new()) else {
         return Result::Ok(null);
     };
     let read = free.symbols();
@@ -94,18 +94,18 @@ fn spelled_extent(
         return Result::Ok(null);
     }
     let by = fixing.join(", ");
-    let Some(value) = spelled_poly(name, dims) else {
-        return conflict("dims", `${by} makes the dimension ${*name:?} more than i64 holds`);
+    let Some(value) = spelled_poly(&name, &dims) else {
+        return conflict("dims", `${by} makes the dimension ${name:?} more than i64 holds`);
     };
     let Some(n) = value.as_constant() else {
         let open: List<String> = read.into_iter().filter(|s| !dims.contains_key(s)).collect();
-        return conflict("dims", `${by} fixes part of the dimension ${*name:?}, which also reads ${open.join(", ")}`);
+        return conflict("dims", `${by} fixes part of the dimension ${name:?}, which also reads ${open.join(", ")}`);
     };
     if n < 0 {
-        return conflict("dims", `${by} makes the dimension ${*name:?} ${n}, and an extent is not negative`);
+        return conflict("dims", `${by} makes the dimension ${name:?} ${n}, and an extent is not negative`);
     }
     if n > i32::MAX as i64 {
-        return conflict("dims", `${by} makes the dimension ${*name:?} ${n}, which no list holds`);
+        return conflict("dims", `${by} makes the dimension ${name:?} ${n}, which no list holds`);
     }
     for let s of fixing {
         bound.insert(s);
@@ -121,7 +121,7 @@ pub fn keep_outputs(graph: &mut Graph<Node>, names: &List<String>) -> Result<(),
     }
     let mut outputs: List<ValueInfo> = [];
     let mut needed = HashSet::<String>::new();
-    for let name of *names {
+    for let name of names {
         let Some(at) = graph.outputs.position(&|vi| vi.name == name) else {
             return conflict("outputs", `the graph declares no output ${name}`);
         };
@@ -162,10 +162,10 @@ pub fn keep_last(
     output: &String,
     axis: i32,
 ) -> Result<(), OptionConflict> {
-    let [at, rank] = output_with_axis("last", graph, checked, output, axis)?;
-    let whole = renamed_output("last", graph, output, "all of it", "whole")?;
-    cut_last(graph, checked, output, whole, axis - rank);
-    declare_unit_axis(graph, at, axis);
+    let [at, rank] = output_with_axis("last", &graph, &checked, &output, axis)?;
+    let whole = renamed_output("last", &graph, &output, "all of it", "whole")?;
+    cut_last(&mut graph, &checked, &output, whole, axis - rank);
+    declare_unit_axis(&mut graph, at, axis);
     return Result::Ok(());
 }
 
@@ -178,18 +178,18 @@ fn output_with_axis<N>(
     output: &String,
     axis: i32,
 ) -> Result<[i32, i32], OptionConflict> {
-    let Some(at) = graph.outputs.position(&|vi| vi.name == *output) else {
-        return conflict(option, `the graph declares no output ${*output}`);
+    let Some(at) = graph.outputs.position(&|vi| vi.name == output) else {
+        return conflict(option, `the graph declares no output ${output}`);
     };
-    let Some(shape) = checked.shapes.get(*output) else {
+    let Some(shape) = checked.shapes.get(output) else {
         return conflict(
             option,
-            `${*output} is ${graph.outputs[at].form.typed(graph.outputs[at].dtype)}, and has no axes`,
+            `${output} is ${graph.outputs[at].form.typed(graph.outputs[at].dtype)}, and has no axes`,
         );
     };
     let rank = shape.rank();
     if axis < 0 || axis >= rank {
-        return conflict(option, `${*output} has ${rank} axes, and no axis ${axis}`);
+        return conflict(option, `${output} has ${rank} axes, and no axis ${axis}`);
     }
     return Result::Ok([at, rank]);
 }
@@ -214,40 +214,40 @@ pub fn take_arg_max(
     output: &String,
     axis: i32,
 ) -> Result<(), OptionConflict> {
-    let [at, _] = output_with_axis("arg_max", graph, checked, output, axis)?;
-    let element = checked.elements[*output];
+    let [at, _] = output_with_axis("arg_max", &graph, &checked, &output, axis)?;
+    let element = checked.elements[output];
     if !element.is_float() {
-        return conflict("arg_max", `${*output} is ${element}, and ArgMax ranks a float`);
+        return conflict("arg_max", `${output} is ${element}, and ArgMax ranks a float`);
     }
-    let scores = renamed_output("arg_max", graph, output, "its elements", "scores")?;
-    rename_computed(graph, output, scores);
+    let scores = renamed_output("arg_max", &graph, &output, "its elements", "scores")?;
+    rename_computed(&mut graph, &output, scores);
     graph.nodes.push(CoreNode {
         op: RunOp::Computed(ComputedOp::ArgMax(Ranking { axis, keep: true })),
         operands: [scores],
-        results: [*output],
-        origin: Origin { name: *output, op: _::ArgMax },
+        results: [output],
+        origin: Origin { name: output, op: _::ArgMax },
     });
     graph.outputs[at].dtype = "int64";
-    declare_unit_axis(graph, at, axis);
+    declare_unit_axis(&mut graph, at, axis);
     return Result::Ok(());
 }
 
 /// Whether `graph` computes `tensor`: a node writes it, or stage 0 folded it
 /// into a constant the graph holds.
 fn computes(graph: &Graph<CoreNode>, tensor: &String) -> bool {
-    return graph.constants.contains_key(*tensor) || graph.nodes.into_iter().any(&|n| n.results.contains_str(tensor));
+    return graph.constants.contains_key(tensor) || graph.nodes.into_iter().any(&|n| n.results.contains_str(tensor));
 }
 
 /// Whether `tensor` names anything of `graph`: what it is given, or what it
 /// computes.
 fn is_taken(graph: &Graph<CoreNode>, tensor: &String) -> bool {
-    return graph.given().contains_str(tensor) || computes(graph, tensor);
+    return graph.given().contains_str(tensor) || computes(&graph, &tensor);
 }
 
 /// `base`, suffixed where needed to name nothing of `graph` nor of `minted`.
 fn fresh(graph: &Graph<CoreNode>, base: String, minted: &HashSet<String>) -> String {
     let mut name = base;
-    for let mut k = 1; is_taken(graph, &name) || minted.contains(name); k += 1 {
+    for let mut k = 1; is_taken(&graph, &name) || minted.contains(name); k += 1 {
         name = `${base}_${k}`;
     }
     return name;
@@ -262,31 +262,31 @@ fn renamed_output(
     needs: String,
     part: String,
 ) -> Result<String, OptionConflict> {
-    if !Uses::of(graph).readers(output).is_empty() {
-        return conflict(option, `${*output} is read inside the graph, which needs ${needs}`);
+    if !Uses::of(&graph).readers(&output).is_empty() {
+        return conflict(option, `${output} is read inside the graph, which needs ${needs}`);
     }
-    if !computes(graph, output) {
-        return conflict(option, `no node computes ${*output}, which the graph is given`);
+    if !computes(&graph, &output) {
+        return conflict(option, `no node computes ${output}, which the graph is given`);
     }
-    return Result::Ok(fresh(graph, `${*output}/${part}`, &HashSet::new()));
+    return Result::Ok(fresh(&graph, `${output}/${part}`, &HashSet::new()));
 }
 
 /// `tensor`, which `graph` computes, renamed `to` where it is computed.
 fn rename_computed(graph: &mut Graph<CoreNode>, tensor: &String, to: String) {
-    if let Some(k) = graph.constants.get(*tensor) {
-        graph.constants.remove(*tensor);
+    if let Some(k) = graph.constants.get(tensor) {
+        graph.constants.remove(tensor);
         graph.constants[to] = k;
         return;
     }
     let at = graph.nodes.position(&|n| n.results.contains_str(tensor)).unwrap();
-    let place = graph.nodes[at].results.position(&|o| o == *tensor).unwrap();
+    let place = graph.nodes[at].results.position(&|o| o == tensor).unwrap();
     graph.nodes[at].results[place] = to;
 }
 
 /// `output` cut to its last position along `axis`, counted from the end.
 fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, whole: String, axis: i32) {
     let shapes = checked.shapes;
-    let uses = Uses::of(graph);
+    let uses = Uses::of(&graph);
     // A node computes one position where every value it writes is read only at
     // that position by nodes that do, or is the output itself; another output
     // stays whole. Readers come later, so a walk from the end decides them
@@ -295,11 +295,11 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     let mut cut = HashMap::<i32, List<bool>>::new();
     for let mut i = graph.nodes.len() - 1; i >= 0; i -= 1 {
         let operation = graph.nodes[i];
-        let Some(positional) = positional_reads(&operation, checked, axis) else {
+        let Some(positional) = positional_reads(&operation, &checked, axis) else {
             continue;
         };
         let kept = operation.results.into_iter().all(&|o| {
-            if o == *output {
+            if o == output {
                 return true;
             }
             let read = uses.readers(&o);
@@ -331,7 +331,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
                     "the last position of an axis is a cut",
                 )),
             ),
-            operands: [*operand],
+            operands: [operand],
             results: [sliced],
             origin,
         };
@@ -340,15 +340,15 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
     // slice follows what writes its operand, so it precedes every reader.
     // Where the output's maker reads more than one position, or stage 0 folded
     // it, the output is cut where it is computed, its whole renamed `whole`.
-    let maker = uses.maker(output);
+    let maker = uses.maker(&output);
     let cut_after = !maker matches { Some(p) && cut.contains_key(p) };
     if cut_after {
-        rename_computed(graph, output, whole);
+        rename_computed(&mut graph, &output, whole);
     }
     // A length the run counts goes by the tensor it is counted of.
-    let mut whole_shape = shapes[*output];
+    let mut whole_shape = shapes[output];
     for let i of 0..<whole_shape.rank() {
-        if whole_shape.axes[i].extent == Extent::symbol(&counted_length(output, i)) {
+        if whole_shape.axes[i].extent == Extent::symbol(&counted_length(&output, i)) {
             whole_shape.axes[i].extent = Extent::symbol(&counted_length(&whole, i));
         }
     }
@@ -375,7 +375,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
                 if let Some(n) = made {
                     sliced_of[input] = n.results[0];
                 } else {
-                    let name = fresh(graph, `${input}/last${axis}`, &minted);
+                    let name = fresh(&graph, `${input}/last${axis}`, &minted);
                     minted.insert(name);
                     sliced_of[input] = name;
                     wanted.insert(input);
@@ -391,11 +391,11 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         }
     }
     if cut_after && maker matches { null } {
-        edits.insert_before(0, slice(&whole, &whole_shape, *output));
+        edits.insert_before(0, slice(&whole, &whole_shape, output));
     }
     for let [i, operation] of graph.nodes.into_iter().enumerate() {
         if cut_after && maker == Option::Some(i) {
-            edits.insert_after(i, slice(&whole, &whole_shape, *output));
+            edits.insert_after(i, slice(&whole, &whole_shape, output));
         }
         for let v of operation.results {
             if wanted.remove(v) {
@@ -404,7 +404,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, who
         }
     }
     assert wanted.is_empty();
-    edits.apply(graph);
+    edits.apply(&mut graph);
 }
 
 /// Where `node` computes each position along `axis`, counted from the end,
@@ -443,7 +443,7 @@ fn positional_reads(operation: &CoreNode, checked: &Checked, axis: i32) -> Optio
 /// position, as `positional` says.
 fn reads_only_at_position(operation: &CoreNode, positional: &List<bool>, value: &String) -> bool {
     for let [j, input] of operation.operands.into_iter().enumerate() {
-        if input == *value && !positional[j] {
+        if input == value && !positional[j] {
             return false;
         }
     }
@@ -467,7 +467,7 @@ fn produces_any(node: &Node, needed: &HashSet<String>) -> bool {
 
 fn read_of(declared: &List<ValueInfo>, needed: &HashSet<String>) -> List<ValueInfo> {
     let mut kept: List<ValueInfo> = [];
-    for let vi of *declared {
+    for let vi of declared {
         if needed.contains(vi.name) {
             kept.push(vi);
         }

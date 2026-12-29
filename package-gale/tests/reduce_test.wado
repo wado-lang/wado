@@ -24,38 +24,38 @@ fn skip_spaces(bytes: &List<u8>, from: i32) -> i32 {
 }
 
 fn list(bytes: &List<u8>, pos: &mut i32, tree: &mut ReduceTree<i32>) -> bool {
-    if *pos >= bytes.len() || bytes[*pos] != b'(' {
+    if pos >= bytes.len() || bytes[pos] != b'(' {
         return false;
     }
-    let start = *pos;
-    tree.open(LIST, start, close_of(bytes, start));
+    let start = pos;
+    tree.open(LIST, start, close_of(&bytes, start));
     tree.leaf(start, start + 1);
-    *pos = skip_spaces(bytes, start + 1);
-    while *pos < bytes.len() && bytes[*pos] != b')' {
-        if bytes[*pos] == b'(' {
-            if !list(bytes, pos, tree) {
+    pos = skip_spaces(&bytes, start + 1);
+    while pos < bytes.len() && bytes[pos] != b')' {
+        if bytes[pos] == b'(' {
+            if !list(&bytes, &mut pos, &mut tree) {
                 return false;
             }
         } else {
-            let from = *pos;
-            while *pos < bytes.len() && bytes[*pos] >= b'a' && bytes[*pos] <= b'z' {
-                *pos += 1;
+            let from = pos;
+            while pos < bytes.len() && bytes[pos] >= b'a' && bytes[pos] <= b'z' {
+                pos += 1;
             }
-            if *pos == from {
+            if pos == from {
                 return false;
             }
-            tree.open(ATOM, from, *pos);
-            tree.leaf(from, *pos);
+            tree.open(ATOM, from, pos);
+            tree.leaf(from, pos);
             tree.close();
         }
-        *pos = skip_spaces(bytes, *pos);
+        pos = skip_spaces(&bytes, pos);
     }
-    if *pos >= bytes.len() {
+    if pos >= bytes.len() {
         return false;
     }
-    tree.leaf(*pos, *pos + 1);
+    tree.leaf(pos, pos + 1);
     tree.close();
-    *pos += 1;
+    pos += 1;
     return true;
 }
 
@@ -76,16 +76,16 @@ fn close_of(bytes: &List<u8>, start: i32) -> i32 {
 }
 
 fn tree_of(text: &String) -> ReduceTree<i32> {
-    return sexpr(text).unwrap();
+    return sexpr(&text).unwrap();
 }
 
 /// Whether `text` parses and holds the atom `c` inside two lists.
 fn holds_nested_c(text: &String) -> bool {
-    return sexpr(text) matches { Some(_) } && text.contains("c") && text.split("(").count() >= 3;
+    return sexpr(&text) matches { Some(_) } && text.contains("c") && text.split("(").count() >= 3;
 }
 
 test "a node hoists into a descendant of its kind, and its children shrink" {
-    assert reduce("(a (b (x y) c) d)", tree_of, &mut |t| sexpr(t) matches { Some(_) } && t.contains("c")) == "( c)";
+    assert reduce("(a (b (x y) c) d)", tree_of, &mut |t| sexpr(&t) matches { Some(_) } && t.contains("c")) == "( c)";
 }
 
 test "what the test needs is kept" {
@@ -93,18 +93,18 @@ test "what the test needs is kept" {
 }
 
 test "the text between tokens shrinks to one space, and goes at either end" {
-    assert reduce("  (a   (c)    b)  ", tree_of, &mut |t| sexpr(t) matches { Some(_) } && t.contains("a")) == "(a )";
+    assert reduce("  (a   (c)    b)  ", tree_of, &mut |t| sexpr(&t) matches { Some(_) } && t.contains("a")) == "(a )";
 }
 
 test "a node the shrunk gaps free is cut too" {
-    let mut needs_a_while_wide = |t: &String| sexpr(t) matches { Some(_) }
+    let mut needs_a_while_wide = |t: &String| sexpr(&t) matches { Some(_) }
         && t.contains("c")
         && (!t.contains("  ") || t.contains("a"));
     assert reduce("(a  c)", tree_of, &mut needs_a_while_wide) == "( c)";
 }
 
 test "a text nothing shrinks comes back as it was" {
-    assert reduce("(c)", tree_of, &mut |t| *t == "(c)") == "(c)";
+    assert reduce("(c)", tree_of, &mut |t| t == "(c)") == "(c)";
 }
 
 #[expect_trap]
@@ -115,8 +115,8 @@ test "the text must be interesting to begin with" {
 test "each candidate is tested once" {
     let mut seen: List<String> = [];
     let _ = reduce("(a (b c) d)", tree_of, &mut |t| {
-        assert !seen.contains_str(t), *t;
-        seen.push(*t);
-        return sexpr(t) matches { Some(_) } && t.contains("c");
+        assert !seen.contains_str(t), t;
+        seen.push(t);
+        return sexpr(&t) matches { Some(_) } && t.contains("c");
     });
 }

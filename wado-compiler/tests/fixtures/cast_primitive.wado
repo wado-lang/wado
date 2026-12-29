@@ -157,32 +157,32 @@ test "char casts to an integer code point" {
 test "deref then cast" {
     let x: i32 = 42;
     let r = &x;
-    assert *r as i64 == 42 as i64;
+    assert r as i64 == 42 as i64;
 }
 
 test "deref then cast: negative value" {
     let x: i32 = -1;
     let r = &x;
-    assert *r as i64 == -1 as i64;
+    assert r as i64 == -1 as i64;
 }
 
 test "chained cast after deref" {
     let x: i32 = 100;
     let r = &x;
-    assert *r as i32 as i64 == 100 as i64;
+    assert r as i32 as i64 == 100 as i64;
 }
 
 test "deref cast in arithmetic" {
     let x: i32 = 10;
     let r = &x;
-    assert *r as i64 + 1 as i64 == 11 as i64;
+    assert r as i64 + 1 as i64 == 11 as i64;
 }
 
 test "double deref then cast" {
     let x: i32 = 7;
     let r = &x;
     let rr = &r;
-    assert **rr as i64 == 7 as i64;
+    assert rr as i64 == 7 as i64;
 }
 
 test "cast to a newtype of a generic base" {

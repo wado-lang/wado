@@ -23,7 +23,7 @@ fn accepts_ref_mut<T: RefMut>(x: &mut T) -> i32 {
 
 // `RefMut: Ref`, so a parameter bounded by `RefMut` alone answers `Ref`.
 fn ref_mut_answers_ref<T: RefMut>(x: &mut T) -> i32 {
-    return accepts_ref(x) + accepts_ref_mut(x);
+    return accepts_ref(&x) + accepts_ref_mut(&mut x);
 }
 
 test "RefMut implies Ref" {

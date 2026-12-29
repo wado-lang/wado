@@ -9,7 +9,7 @@ use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
 /// each element's position in the data flattened, gathered from it.
 internal fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let [coordinates, axis] = element_coordinates(decomposed, body)?;
+    let [coordinates, axis] = element_coordinates(&mut decomposed, &mut body)?;
     body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
     return Result::Ok(());
 }
@@ -123,8 +123,8 @@ internal fn torch_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody
 internal fn scatter_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let reduction = decomposed.reduction()?;
-    let [coordinates, axis] = element_coordinates(decomposed, body)?;
-    let y = body.scattered_at(decomposed, &node.inputs[0], coordinates, [axis], &node.inputs[2], reduction);
+    let [coordinates, axis] = element_coordinates(&mut decomposed, &mut body)?;
+    let y = body.scattered_at(&decomposed, &node.inputs[0], coordinates, [axis], &node.inputs[2], reduction);
     body.output(y, &node);
     return Result::Ok(());
 }
@@ -139,9 +139,9 @@ fn element_coordinates(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let mut coordinates: List<String> = [];
     for let a of 0..<rank {
         coordinates.push(if a == axis {
-            decomposed.indices(body)?;
+            decomposed.indices(&mut body)?;
         } else {
-            decomposed.own_positions(body, a, rank, _::AtMost)?;
+            decomposed.own_positions(&mut body, a, rank, _::AtMost)?;
         });
     }
     return Result::Ok([coordinates, axis]);
@@ -163,8 +163,8 @@ internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let first = batch as i32;
     let last = given.len() - 1;
     let count = decomposed.tuple_length(1, rank - first)?;
-    let mut coordinates = decomposed.leading_positions(body, first, last)?;
-    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
+    let mut coordinates = decomposed.leading_positions(&mut body, first, last)?;
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(&mut body)?, count, last));
     let signed: List<i32> = (first..<first + count).into_iter().collect();
     body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
     return Result::Ok(());
@@ -180,19 +180,19 @@ internal fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let reduction = decomposed.reduction()?;
     let count = decomposed.tuple_length(0, decomposed.extents_of(0)?.len())?;
     let last = decomposed.extents_of(1)?.len() - 1;
-    let indices = decomposed.indices(body)?;
+    let indices = decomposed.indices(&mut body)?;
     let y = match count {
         0 => {
             let whole = body.binary(_::Unsqueeze, &x, &body.ints([0]));
             let first = body.binary(_::Expand, &body.whole(0), &body.extents(&indices, 0, Option::Some(last as i64)));
-            let written = body.scattered_at(decomposed, &whole, [first], [], &updates, reduction);
+            let written = body.scattered_at(&decomposed, &whole, [first], [], &updates, reduction);
             body.shaped(&written, [body.unary(_::Shape, &x)]);
         },
-        1 => body.scattered(decomposed, &x, &indices, &updates, reduction),
+        1 => body.scattered(&decomposed, &x, &indices, &updates, reduction),
         _ => {
             let coordinates = body.tuple_coordinates(&indices, count, last);
             let signed: List<i32> = (0..<count).into_iter().collect();
-            body.scattered_at(decomposed, &x, coordinates, signed, &updates, reduction);
+            body.scattered_at(&decomposed, &x, coordinates, signed, &updates, reduction);
         },
     };
     body.output(y, &node);
@@ -221,8 +221,8 @@ internal fn tensor_scatter(decomposed: &mut Decomposed, body: &mut FunctionBody)
         },
     };
     let rank = axis + 1;
-    let mut coordinates = decomposed.leading_positions(body, axis, rank)?;
-    let mut along = decomposed.own_positions(body, axis, rank, _::AtMost)?;
+    let mut coordinates = decomposed.leading_positions(&mut body, axis, rank)?;
+    let mut along = decomposed.own_positions(&mut body, axis, rank, _::AtMost)?;
     if node.has_operand(2) {
         decomposed.ranked(2, 1)?;
         decomposed.fitted([2, 0], [0, 0], _::Equal)?;
@@ -232,7 +232,7 @@ internal fn tensor_scatter(decomposed: &mut Decomposed, body: &mut FunctionBody)
         }
     }
     coordinates.push(along);
-    body.output(body.scattered_at(decomposed, &past, coordinates, [], &update, "none"), &node);
+    body.output(body.scattered_at(&decomposed, &past, coordinates, [], &update, "none"), &node);
     return Result::Ok(());
 }
 

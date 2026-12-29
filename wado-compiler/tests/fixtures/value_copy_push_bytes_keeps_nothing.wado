@@ -10,10 +10,10 @@ variant Tag {
 
 #[inline(never)]
 fn emit(out: &mut String, tag: &Tag) {
-    match tag {
+    match &tag {
         Name(s) => {
-            let name = *s;
-            out.push_str(&name);
+            let name = s;
+            out.push_str(name);
         },
         Code(c) => out.push_str(`${c}`),
     }

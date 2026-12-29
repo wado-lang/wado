@@ -8,16 +8,16 @@ struct Pair {
 export fn run() {
     let f = |x: i32| x + 1;
     let rf = &f;
-    builtin::black_box(rf);
+    builtin::black_box(&rf);
     assert f(1) == 2;
 
     let bump = |w: &mut Pair| { w.a += 1000; };
     let rb = &bump;
-    builtin::black_box(rb);
+    builtin::black_box(&rb);
     let mut v = Pair { a: 1 };
     let mut bump_v = || {
         let rb2 = &bump;
-        builtin::black_box(rb2);
+        builtin::black_box(&rb2);
         v.a += 1000;
     };
     bump_v();

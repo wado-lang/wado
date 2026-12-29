@@ -50,38 +50,38 @@ internal struct Tensors {
 
 impl Tensors {
     fn shape(&self, tensor: &String) -> Shape {
-        return match self.lifted.shapes.get(*tensor) {
+        return match self.lifted.shapes.get(tensor) {
             Some(shape) => shape,
-            null => self.checked.shapes[*tensor],
+            null => self.checked.shapes[tensor],
         };
     }
 
     fn element(&self, tensor: &String) -> ElementKind {
-        return self.checked.elements[*tensor];
+        return self.checked.elements[tensor];
     }
 
     fn reference(&self, tensor: &String) -> String {
-        return match self.lifted.values.get(*tensor) {
+        return match self.lifted.values.get(tensor) {
             Some(value) => `&${value}`,
-            null => self.exprs.reference(tensor),
+            null => self.exprs.reference(&tensor),
         };
     }
 
     fn value(&self, tensor: &String) -> String {
-        return match self.lifted.values.get(*tensor) {
+        return match self.lifted.values.get(tensor) {
             Some(value) => value,
-            null => self.exprs.value(tensor),
+            null => self.exprs.value(&tensor),
         };
     }
 
     /// `tensor` as the `i64` indices a gather takes, converted from an `i32`.
     fn indices(&self, tensor: &String) -> String {
-        let reference = self.reference(tensor);
-        let element = self.element(tensor);
+        let reference = self.reference(&tensor);
+        let element = self.element(&tensor);
         if element == ElementKind::I64 {
             return reference;
         }
-        return `&backend.convert::<${element}, i64, [${axis_list(&self.shape(tensor))}]>(${reference})`;
+        return `&backend.convert::<${element}, i64, [${axis_list(&self.shape(&tensor))}]>(${reference})`;
     }
 
     /// `operation`'s operand `index` as an `Option` argument: `null` where it
@@ -111,11 +111,11 @@ internal fn typed_call(
     let mut stretched_all = || -> Result<String, EmitError> {
         let mut operands: List<String> = [];
         for let tensor of operation.operands {
-            operands.push(stretched(tensors, symbols, &tensor, &out, 0)?);
+            operands.push(stretched(&tensors, &mut symbols, &tensor, &out, 0)?);
         }
         return Result::Ok(operands.join(", "));
     };
-    return match *op {
+    return match op {
         Unary(_::Relu) => {
             let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
                 &out,
@@ -161,28 +161,28 @@ internal fn typed_call(
             let method = if op matches { BitCast(_) } { "bit_cast" } else { "convert" };
             Result::Ok(`backend.${method}::<${from}, ${element}, [${axes}]>(${operand(0)})`);
         },
-        Reduce(r) => built_reduction(operation, &r, tensors, symbols),
+        Reduce(r) => built_reduction(&operation, &r, &tensors, &mut symbols),
         ArgMax(r) => {
             let x = tensors.shape(&operation.operands[0]);
             let ranked_in = tensors.element(&operation.operands[0]);
-            let a = masked_along(operand(0), &ranked_in, &x, r.axis, f32::NEG_INFINITY, symbols)?;
+            let a = masked_along(operand(0), &ranked_in, &x, r.axis, f32::NEG_INFINITY, &mut symbols)?;
             // `arg_max` keeps the axis at extent 1 under the operand's axes.
-            reshape_call(&ElementKind::I64, &x, &out, &`&backend.arg_max(${a}, ${r.axis})`, symbols);
+            reshape_call(&ElementKind::I64, &x, &out, &`&backend.arg_max(${a}, ${r.axis})`, &mut symbols);
         },
         ArgSort(sorting) => {
             let x = tensors.shape(&operation.operands[0]);
             let sorted = tensors.element(&operation.operands[0]);
             // Padding equal to a valid element follows it, as it does along the axis.
             let last = if sorting.descending { f32::NEG_INFINITY } else { f32::INFINITY };
-            let a = masked_along(operand(0), &sorted, &x, sorting.axis, last, symbols)?;
+            let a = masked_along(operand(0), &sorted, &x, sorting.axis, last, &mut symbols)?;
             let call = `&backend.arg_sort(${a}, &Sorting { axis: ${sorting.axis}, descending: ${sorting.descending} })`;
-            reshape_call(&ElementKind::I64, &x, &out, &call, symbols);
+            reshape_call(&ElementKind::I64, &x, &out, &call, &mut symbols);
         },
         Softmax(lane) => {
             let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
             let mut x = operand(0);
             for let axis of lane.axes(out.rank()) {
-                x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, symbols)?;
+                x = masked_along(x, &element, &out, axis, f32::NEG_INFINITY, &mut symbols)?;
             }
             Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
         },
@@ -207,28 +207,28 @@ internal fn typed_call(
             &tensors.shape(&operation.operands[0]),
             &out,
             &operand(0),
-            symbols,
+            &mut symbols,
         ),
-        _::Expand => broadcast_call(&element, &tensors.shape(&operation.operands[0]), &out, &operand(0), 0, symbols),
-        Concat(axis) => built_concat(operation, axis, tensors, symbols),
-        Gather(axis) => built_gather(operation, axis, tensors, symbols),
-        Scatter(fold) => built_scatter(operation, fold, tensors, symbols),
+        _::Expand => broadcast_call(&element, &tensors.shape(&operation.operands[0]), &out, &operand(0), 0, &mut symbols),
+        Concat(axis) => built_concat(&operation, axis, &tensors, &mut symbols),
+        Gather(axis) => built_gather(&operation, axis, &tensors, &mut symbols),
+        Scatter(fold) => built_scatter(&operation, fold, &tensors, &mut symbols),
         Running(along) => {
             let mut x = operand(0);
             // One from the start folds a prefix, which holds no padding.
             if along.reverse {
-                x = masked_along(x, &element, &out, along.axis, along.fold.identity(), symbols)?;
+                x = masked_along(x, &element, &out, along.axis, along.fold.identity(), &mut symbols)?;
             }
             Result::Ok(
                 `backend.running::<${element}, [${axes}]>(${x}, &Accumulation { fold: RunningFold::${along.fold}, axis: ${along.axis}, exclusive: ${along.exclusive}, reverse: ${along.reverse} })`,
             );
         },
-        Slice(cuts) => built_slice(operation, &cuts, tensors, symbols),
-        Part(run) => built_part(operation, &run, tensors, symbols),
-        MatMul(right) => built_matmul(operation, right, tensors, symbols),
-        Gemm(g) => built_gemm(operation, &g, tensors, symbols),
-        Conv(c) => built_conv(operation, &c, tensors, symbols),
-        Pool(p) => built_pool(operation, &p, tensors, symbols),
+        Slice(cuts) => built_slice(&operation, &cuts, &tensors, &mut symbols),
+        Part(run) => built_part(&operation, &run, &tensors, &mut symbols),
+        MatMul(right) => built_matmul(&operation, right, &tensors, &mut symbols),
+        Gemm(g) => built_gemm(&operation, &g, &tensors, &mut symbols),
+        Conv(c) => built_conv(&operation, &c, &tensors, &mut symbols),
+        Pool(p) => built_pool(&operation, &p, &tensors, &mut symbols),
         Transpose(perm) => {
             if is_identity(&perm) {
                 return Result::Ok(tensors.value(&operation.operands[0]));
@@ -236,18 +236,18 @@ internal fn typed_call(
             let x = tensors.shape(&operation.operands[0]);
             Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
         },
-        PackedMatMul(p) => built_quantized(operation, &p.q, tensors, symbols),
-        PackedGather(q) => built_quantized(operation, &q, tensors, symbols),
-        Experts(m) => Result::Ok(built_experts(operation, &m, tensors)),
+        PackedMatMul(p) => built_quantized(&operation, &p.q, &tensors, &mut symbols),
+        PackedGather(q) => built_quantized(&operation, &q, &tensors, &mut symbols),
+        Experts(m) => Result::Ok(built_experts(&operation, &m, &tensors)),
     };
 }
 
 /// `call`, an i64 tensor of `axes`, as `element`: a range counts in i64.
 internal fn from_i64(call: String, element: &ElementKind, axes: &String) -> String {
-    if *element == ElementKind::I64 {
+    if element == ElementKind::I64 {
         return call;
     }
-    return `backend.convert::<i64, ${*element}, [${*axes}]>(&${call})`;
+    return `backend.convert::<i64, ${element}, [${axes}]>(&${call})`;
 }
 
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting
@@ -263,8 +263,8 @@ fn broadcast_call(
     let first = to.rank() - from.rank() - trailing;
     let dims: List<i32> = (first..<first + from.rank()).into_iter().collect();
     return Result::Ok(
-        `backend.broadcast_in_dim::<${*element}, [${axis_list(from)}], [${axis_list(to)}]>(${*operand}, ${symbols.spell_shape(
-            to,
+        `backend.broadcast_in_dim::<${element}, [${axis_list(&from)}], [${axis_list(&to)}]>(${operand}, ${symbols.spell_shape(
+            &to,
         )?}, ${dims})`,
     );
 }
@@ -277,8 +277,8 @@ fn stretched(
     out: &Shape,
     trailing: i32,
 ) -> Result<String, EmitError> {
-    let shape = tensors.shape(tensor);
-    return stretched_operand(&tensors.element(tensor), &shape, out, tensors.reference(tensor), trailing, symbols);
+    let shape = tensors.shape(&tensor);
+    return stretched_operand(&tensors.element(&tensor), &shape, &out, tensors.reference(&tensor), trailing, &mut symbols);
 }
 
 /// `operand`, of `element` and axes `shape`, read under `out`'s axes: as it is
@@ -293,10 +293,10 @@ fn stretched_operand(
     trailing: i32,
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
-    if same_axes(shape, out) {
+    if same_axes(&shape, &out) {
         return Result::Ok(operand);
     }
-    return Result::Ok(`&${broadcast_call(element, shape, out, &operand, trailing, symbols)?}`);
+    return Result::Ok(`&${broadcast_call(&element, &shape, &out, &operand, trailing, &mut symbols)?}`);
 }
 
 /// The element a node of `element` computes in: f32 for a half whose node
@@ -318,24 +318,24 @@ impl Computed {
 
     /// `operand`, of axes `shape`, in the element computed in.
     fn operand(&self, operand: String, shape: &Shape) -> String {
-        return if self.wide { `&${self.widened(&operand, shape)}` } else { operand };
+        return if self.wide { `&${self.widened(&operand, &shape)}` } else { operand };
     }
 
     fn widened(&self, operand: &String, shape: &Shape) -> String {
-        return `backend.convert::<${self.element}, f32, [${axis_list(shape)}]>(${*operand})`;
+        return `backend.convert::<${self.element}, f32, [${axis_list(&shape)}]>(${operand})`;
     }
 
     /// `tensor`, as `tensors` reads it, in the element computed in.
     fn read(&self, tensors: &Tensors, tensor: &String) -> String {
-        return self.operand(tensors.reference(tensor), &tensors.shape(tensor));
+        return self.operand(tensors.reference(&tensor), &tensors.shape(&tensor));
     }
 
     /// `read`, as a value rather than a reference to it.
     fn value(&self, tensors: &Tensors, tensor: &String) -> String {
         if !self.wide {
-            return tensors.value(tensor);
+            return tensors.value(&tensor);
         }
-        return self.widened(&tensors.reference(tensor), &tensors.shape(tensor));
+        return self.widened(&tensors.reference(&tensor), &tensors.shape(&tensor));
     }
 
     /// `call`, of axes `shape`, in the node's own element.
@@ -343,17 +343,17 @@ impl Computed {
         if !self.wide {
             return call;
         }
-        return `backend.convert::<f32, ${self.element}, [${axis_list(shape)}]>(&${call})`;
+        return `backend.convert::<f32, ${self.element}, [${axis_list(&shape)}]>(&${call})`;
     }
 }
 
 /// The f32s `operand` refers to, of axes `shape`, times `factor`.
 fn scaled(operand: &String, shape: &Shape, factor: f32, symbols: &mut Symbols) -> Result<String, EmitError> {
-    let axes = axis_list(shape);
+    let axes = axis_list(&shape);
     let by = `&full::<${BACKEND_PARAM}, f32, [${axes}]>(backend, ${f32_literal(factor)}, ${symbols.spell_shape(
-        shape,
+        &shape,
     )?})`;
-    return Result::Ok(`backend.binary::<f32, [${axes}]>(Binary::Multiply, ${*operand}, ${by})`);
+    return Result::Ok(`backend.binary::<f32, [${axes}]>(Binary::Multiply, ${operand}, ${by})`);
 }
 
 /// `dot_general` of `lhs`, of axes `left`, by `rhs`, of axes `right`, into
@@ -376,11 +376,11 @@ fn dot_call(
     let [l, r] = contracting;
     let dims = `&DotDims { lhs_batch: ${batch}, rhs_batch: ${batch}, lhs_contracting: [${l}], rhs_contracting: [${r}] }`;
     let [a, b] = [
-        masked_along(*lhs, element, left, l, 0.0, symbols)?,
-        masked_along(*rhs, element, right, r, 0.0, symbols)?,
+        masked_along(lhs, &element, &left, l, 0.0, &mut symbols)?,
+        masked_along(rhs, &element, &right, r, 0.0, &mut symbols)?,
     ];
     return Result::Ok(
-        `backend.dot_general::<${*element}, [${axis_list(left)}], [${axis_list(right)}], [${axis_list(out)}]>(${a}, ${b}, ${dims})`,
+        `backend.dot_general::<${element}, [${axis_list(&left)}], [${axis_list(&right)}], [${axis_list(&out)}]>(${a}, ${b}, ${dims})`,
     );
 }
 
@@ -411,7 +411,7 @@ fn built_matmul(
             &b,
             [],
             [last, right_matrix.contracted(right.rank())],
-            symbols,
+            &mut symbols,
         );
     }
     let batch = out.rank() - 2;
@@ -429,11 +429,11 @@ fn built_matmul(
         &lhs,
         &rhs,
         &out,
-        &stretched(tensors, symbols, &x, &lhs, 0)?,
-        &stretched(tensors, symbols, &y, &rhs, 0)?,
+        &stretched(&tensors, &mut symbols, &x, &lhs, 0)?,
+        &stretched(&tensors, &mut symbols, &y, &rhs, 0)?,
         (0..<batch).into_iter().collect(),
         [batch + 1, batch],
-        symbols,
+        &mut symbols,
     );
 }
 
@@ -459,7 +459,7 @@ fn built_gemm(
     let biased = operation.operands.len() == 3;
     let computed = Computed::new(tensors.element(&operation.results[0]), g.alpha != 1.0 || biased);
     let element = computed.element();
-    let operand = |index: i32| computed.read(tensors, &operation.operands[index]);
+    let operand = |index: i32| computed.read(&tensors, &operation.operands[index]);
     let mut call = dot_call(
         &element,
         &a,
@@ -472,21 +472,21 @@ fn built_gemm(
             g.contracted_a(),
             g.contracted_b(),
         ],
-        symbols,
+        &mut symbols,
     )?;
     if g.alpha != 1.0 {
-        call = scaled(&`&${call}`, &product, g.alpha, symbols)?;
+        call = scaled(&`&${call}`, &product, g.alpha, &mut symbols)?;
     }
     let mut out = product;
     if biased {
         out = tensors.shape(&operation.results[0]);
         if !same_axes(&product, &out) {
-            call = broadcast_call(&element, &product, &out, &`&${call}`, 0, symbols)?;
+            call = broadcast_call(&element, &product, &out, &`&${call}`, 0, &mut symbols)?;
         }
         // Widened at its own extents, before it is broadcast to the output's.
-        let mut bias = stretched_operand(&element, &tensors.shape(&operation.operands[2]), &out, operand(2), 0, symbols)?;
+        let mut bias = stretched_operand(&element, &tensors.shape(&operation.operands[2]), &out, operand(2), 0, &mut symbols)?;
         if g.beta != 1.0 {
-            bias = `&${scaled(&bias, &out, g.beta, symbols)?}`;
+            bias = `&${scaled(&bias, &out, g.beta, &mut symbols)?}`;
         }
         call = `backend.binary::<${element}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
@@ -518,14 +518,14 @@ fn built_conv(
     let biased = operation.operands.len() == 3;
     let computed = Computed::new(tensors.element(&operation.results[0]), biased);
     let element = computed.element();
-    let operand = |index: i32| computed.read(tensors, &operation.operands[index]);
+    let operand = |index: i32| computed.read(&tensors, &operation.operands[index]);
     let call = `backend.convolution::<${element}, [${axis_list(&x)}], [${axis_list(&w)}], [${axis_list(&y)}]>(${operand(
         0,
     )}, ${operand(1)}, ${conv})`;
     if !biased {
         return Result::Ok(call);
     }
-    let bias = broadcast_call(&element, &tensors.shape(&operation.operands[2]), &y, &operand(2), spatial, symbols)?;
+    let bias = broadcast_call(&element, &tensors.shape(&operation.operands[2]), &y, &operand(2), spatial, &mut symbols)?;
     let sum = `backend.binary::<${element}, [${axis_list(&y)}]>(Binary::Add, &${call}, &${bias})`;
     return Result::Ok(computed.result(sum, &y));
 }
@@ -579,7 +579,7 @@ fn built_pool(
     let fold: Fold = if averages { _::Sum } else { _::Max };
     let axes = axis_list(&y);
     let call = `backend.reduce_window::<${element}, [${axis_list(&x)}], [${axes}]>(${computed.read(
-        tensors,
+        &tensors,
         &operation.operands[0],
     )}, Fold::${fold}, ${reduce})`;
     if !averages {
@@ -607,7 +607,7 @@ fn built_gather(operation: &CoreNode, axis: i32, tensors: &Tensors, symbols: &mu
         sizes.push(if a == axis { "1" } else { symbols.spell_extent(&extent.poly())? });
     }
     let index_axes = axis_list(&indices);
-    let wrapped = wrapped_indices(&by, &data.axes[axis], tensors, symbols)?;
+    let wrapped = wrapped_indices(&by, &data.axes[axis], &tensors, &mut symbols)?;
     let dims = `&GatherDims { offset_dims: ${offset_dims}, collapsed_slice_dims: [${axis}], start_index_map: [${axis}], index_vector_dim: ${rank}, slice_sizes: [${sizes.join(
         ", ",
     )}] }`;
@@ -622,8 +622,8 @@ fn built_gather(operation: &CoreNode, axis: i32, tensors: &Tensors, symbols: &mu
 /// The indices `by`, each counted from the end of `axis` where negative.
 fn wrapped_indices(by: &String, axis: &Axis, tensors: &Tensors, symbols: &mut Symbols) -> Result<String, EmitError> {
     return Result::Ok(
-        `&from_end_indices::<${BACKEND_PARAM}, [${axis_list(&tensors.shape(by))}]>(backend, ${tensors.indices(
-            by,
+        `&from_end_indices::<${BACKEND_PARAM}, [${axis_list(&tensors.shape(&by))}]>(backend, ${tensors.indices(
+            &by,
         )}, &${symbols.scalar_value(&axis.extent.poly())?})`,
     );
 }
@@ -649,7 +649,7 @@ fn built_scatter(
         null => "null",
     };
     let types = `${tensors.element(&into)}, [${axis_list(&data)}], [${axis_list(&indices)}], [${axis_list(&updates)}]`;
-    let wrapped = wrapped_indices(&by, &data.axes[0], tensors, symbols)?;
+    let wrapped = wrapped_indices(&by, &data.axes[0], &tensors, &mut symbols)?;
     return Result::Ok(
         `backend.scatter::<${types}>(${tensors.reference(&into)}, ${wrapped}, ${tensors.reference(&from)}, ${folded}, ${dims})`,
     );
@@ -669,12 +669,12 @@ fn built_quantized(
     let gathers = operation.op matches { Computed(PackedGather(_)) };
     let w = if gathers { GATHERED_TABLE } else { PRODUCT_WEIGHT };
     let scales = shape_of(w.scales);
-    let zeros = zero_point_blocks(operation, &w, tensors);
+    let zeros = zero_point_blocks(&operation, &w, &tensors);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
     if gathers {
         let table = shape_of(w.packed);
         let indices = tensors.indices(&operation.operands[GATHERED_INDICES]);
-        let weight = quantized_weight(operation, &w, tensors.value(&operation.operands[w.scales]), tensors);
+        let weight = quantized_weight(&operation, &w, tensors.value(&operation.operands[w.scales]), &tensors);
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
                 &shape_of(GATHERED_INDICES),
@@ -684,13 +684,13 @@ fn built_quantized(
     let biased = operation.has_operand(PRODUCT_BIAS);
     let computed = Computed::new(element, biased);
     let wide = computed.element();
-    let read = |at: i32| computed.read(tensors, &operation.operands[at]);
-    let weight = quantized_weight(operation, &w, computed.value(tensors, &operation.operands[w.scales]), tensors);
+    let read = |at: i32| computed.read(&tensors, &operation.operands[at]);
+    let weight = quantized_weight(&operation, &w, computed.value(&tensors, &operation.operands[w.scales]), &tensors);
     let mut call = `backend.quantized_product::<${wide}, [${axis_list(&shape_of(0))}], ${axis_list(
         &shape_of(w.packed),
     )}, ${zeros}, [${axis_list(&out)}]>(${read(0)}, &${weight}, ${quantized})`;
     if biased {
-        let bias = stretched_operand(&wide, &shape_of(PRODUCT_BIAS), &out, read(PRODUCT_BIAS), 0, symbols)?;
+        let bias = stretched_operand(&wide, &shape_of(PRODUCT_BIAS), &out, read(PRODUCT_BIAS), 0, &mut symbols)?;
         call = `backend.binary::<${wide}, [${axis_list(&out)}]>(Binary::Add, &${call}, ${bias})`;
     }
     return Result::Ok(computed.result(call, &out));
@@ -700,7 +700,7 @@ fn built_quantized(
 /// `scales`.
 fn quantized_weight(operation: &CoreNode, w: &PackedWeight, scales: String, tensors: &Tensors) -> String {
     let packed = tensors.value(&operation.operands[w.packed]);
-    let zero_points = tensors.optional(operation, w.zero_points);
+    let zero_points = tensors.optional(&operation, w.zero_points);
     return `QuantizedWeight { packed: ${packed}, scales: ${scales}, zero_points: ${zero_points} }`;
 }
 
@@ -738,10 +738,10 @@ fn built_experts(operation: &CoreNode, m: &ExpertMixture, tensors: &Tensors) -> 
         let w = p.weight;
         let weight = shape_of(w.packed);
         let scales = shape_of(w.scales);
-        let zero_axis = zero_point_blocks(operation, &w, tensors);
+        let zero_axis = zero_point_blocks(&operation, &w, &tensors);
         turbofish.extend(&([weight.axes[1].name, weight.axes[2].name, scales.axes[2].name, zero_axis] as List<String>));
-        let pooled = quantized_weight(operation, &w, tensors.value(&operation.operands[w.scales]), tensors);
-        operands.push(`&ProjectionPools { weight: ${pooled}, bias: ${tensors.optional(operation, p.bias)} }`);
+        let pooled = quantized_weight(&operation, &w, tensors.value(&operation.operands[w.scales]), &tensors);
+        operands.push(`&ProjectionPools { weight: ${pooled}, bias: ${tensors.optional(&operation, p.bias)} }`);
     }
     operands.push(
         `&Experts { k: ${options.k}, normalized: ${options.normalized}, alpha: ${f32_literal(options.alpha)}, beta: ${f32_literal(
@@ -767,7 +767,7 @@ fn built_reduction(
     let fold = r.reducer.fold();
     let mut a = tensors.reference(&operation.operands[0]);
     for let d of r.axes {
-        a = masked_along(a, &element, &x, d, fold.identity(), symbols)?;
+        a = masked_along(a, &element, &x, d, fold.identity(), &mut symbols)?;
     }
     let call = match r.reducer {
         _::Mean => `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${r.axes}, &${symbols.scalar_value(
@@ -845,10 +845,10 @@ fn masked_along(
     if !symbols.reads_lengths(&extent) {
         return Result::Ok(operand);
     }
-    let typed = `${*element}, [${axis_list(shape)}]`;
+    let typed = `${element}, [${axis_list(&shape)}]`;
     return Result::Ok(
-        `&masked::<${BACKEND_PARAM}, ${typed}>(backend, ${operand}, ${axis}, ${symbols.lengths_along(&extent, shape)?}, ${number_literal(
-            element,
+        `&masked::<${BACKEND_PARAM}, ${typed}>(backend, ${operand}, ${axis}, ${symbols.lengths_along(&extent, &shape)?}, ${number_literal(
+            &element,
             fill,
         )})`,
     );
@@ -876,7 +876,7 @@ impl Bounds {
 
     /// `slice` over `operand`, of axes `x`, into `out`.
     fn sliced(&self, element: &ElementKind, x: &Shape, out: &Shape, operand: &String) -> String {
-        return `backend.slice::<${*element}, [${axis_list(x)}], [${axis_list(out)}]>(${*operand}, [${self.starts.join(
+        return `backend.slice::<${element}, [${axis_list(&x)}], [${axis_list(&out)}]>(${operand}, [${self.starts.join(
             ", ",
         )}], [${self.limits.join(", ")}], ${self.strides})`;
     }
@@ -902,11 +902,11 @@ fn built_slice(
     let element = tensors.element(&data);
     let mut cuts: List<Cut> = [];
     let mut gathered: Option<String> = null;
-    let operand_of = |so_far: &Option<String>| match so_far {
-        Some(call) => `&${*call}`,
+    let operand_of = |so_far: &Option<String>| match &so_far {
+        Some(call) => `&${call}`,
         null => tensors.reference(&data),
     };
-    for let cut of *all {
+    for let cut of all {
         let length = cut.extent.poly();
         if !symbols.reads_lengths(&cut.start) || length.as_constant() == Option::Some(0) {
             cuts.push(cut);
@@ -928,7 +928,7 @@ fn built_slice(
     if let Some(call) = gathered && cuts.is_empty() {
         return Result::Ok(call);
     }
-    let mut bounds = Bounds::whole(&x, symbols)?;
+    let mut bounds = Bounds::whole(&x, &mut symbols)?;
     let mut reversed: List<i32> = [];
     for let cut of cuts {
         let a = cut.axis;
@@ -971,7 +971,7 @@ fn built_part(
 ) -> Result<String, EmitError> {
     let data = operation.operands[0];
     let x = tensors.shape(&data);
-    let mut bounds = Bounds::whole(&x, symbols)?;
+    let mut bounds = Bounds::whole(&x, &mut symbols)?;
     // Stage 0 owed that the parts sum to the axis, so every running sum is within it.
     bounds.starts[run.axis] = symbols.spell_extent(&run.start)?;
     bounds.limits[run.axis] = symbols.spell_extent(&run.start.try_add(&run.length).unwrap())?;
@@ -992,8 +992,8 @@ fn reshape_call(
     symbols: &mut Symbols,
 ) -> Result<String, EmitError> {
     return Result::Ok(
-        `backend.reshape::<${*element}, [${axis_list(from)}], [${axis_list(to)}]>(${*operand}, ${symbols.spell_shape(
-            to,
+        `backend.reshape::<${element}, [${axis_list(&from)}], [${axis_list(&to)}]>(${operand}, ${symbols.spell_shape(
+            &to,
         )?})`,
     );
 }
@@ -1001,9 +1001,9 @@ fn reshape_call(
 /// The first of `elements`, each of `element`, as an expression the generated
 /// source spells.
 fn element_literal(element: &ElementKind, elements: &Elements) -> String {
-    return match elements {
+    return match &elements {
         Ints(v) => `${v[0]}`,
-        Floats(v) => number_literal(element, v[0]),
+        Floats(v) => number_literal(&element, v[0]),
         Bools(v) => `${v[0]}`,
         // A tensor attribute holds numbers.
         Symbolic(_) => unreachable(),

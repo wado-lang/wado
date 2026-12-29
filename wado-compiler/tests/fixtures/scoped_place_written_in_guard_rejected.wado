@@ -2,7 +2,7 @@
 // stored back while the next arm matches what the place held before.
 
 fn set(b: &mut i32, keep: bool) -> bool {
-    *b = 5;
+    b = 5;
     return keep;
 }
 
@@ -33,7 +33,7 @@ impl IndexMut<i32> for Cells {
 // The binding holds a part of a copy the scrutinee holds.
 fn held(c: &mut Cells) {
     match &mut c[0].n {
-        n && set(n, false) => {},
+        n && set(&mut n, false) => {},
         _ => {},
     }
 }
@@ -41,9 +41,9 @@ fn held(c: &mut Cells) {
 export fn run() {
     let mut o: Option<i32> = Option::Some(1);
     match &mut o {
-        Some(b) && set(b, false) => {},
+        Some(b) && set(&mut b, false) => {},
         Some(b) => {
-            *b += 1;
+            b += 1;
         },
         null => {},
     }
@@ -51,8 +51,8 @@ export fn run() {
 
 // A guard nested in a guard leaves the outer arm's bindings guarded.
 fn nested(o: &mut Option<i32>) {
-    match o {
-        Some(m) && (true matches { _ && true }) && set(m, false) => {},
+    match &mut o {
+        Some(m) && (true matches { _ && true }) && set(&mut m, false) => {},
         _ => {},
     }
 }

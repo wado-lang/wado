@@ -11,18 +11,18 @@ struct Outer {
 
 #[inline("never")]
 fn bump_by_match(slot: &mut Option<Inner>) {
-    let mut m = match *slot {
+    let mut m = match slot {
         Some(m) => m,
         null => Inner {},
     };
     m.x += 1;
-    *slot = Option::Some(m);
+    slot = Option::Some(m);
 }
 
 #[inline("never")]
 fn rewrap_by_if_let(slot: &mut Option<Inner>) {
-    if let Some(m) = *slot {
-        *slot = Option::Some(Inner { x: m.x * 10 });
+    if let Some(m) = slot {
+        slot = Option::Some(Inner { x: m.x * 10 });
     }
 }
 

@@ -65,7 +65,7 @@ fn held_by_callee(p: Pair, h: Holder) -> i32 {
 
 #[inline("never")]
 fn aliased_params(a: &mut Pair, b: &mut Pair) -> i32 {
-    return two(*a, then: { bump_a(b); *a });
+    return two(a, then: { bump_a(&mut b); a });
 }
 
 #[inline("never")]
@@ -90,7 +90,7 @@ export fn run() {
     let bump = |w: &mut Pair| { w.a += 1000; };
     let mut z = pair();
     let r = &mut z;
-    assert two(z, then: { bump(r); z }) == 1011;
+    assert two(z, then: { bump(&mut r); z }) == 1011;
     let mut v = pair();
     let mut bump_v = || { v.a += 1000; };
     assert two(v, then: { bump_v(); v }) == 1011;
@@ -106,14 +106,14 @@ export fn run() {
     assert held_by_callee(k, move kept) == 1;
     let mut l = pair();
     let rl = &mut l;
-    assert aliased_params(rl, rl) == 1011;
+    assert aliased_params(&mut rl, &mut rl) == 1011;
     assert two(G, then: { bump_global(); G }) == 1011;
     let mut g = pair();
     GH.w = &mut g;
     assert two(g, then: { bump_global_held(); g }) == 1011;
     let mut list: List<Pair> = [pair()];
     let e = &list[0];
-    assert two(*e, then: { list[0].a = 1001; *e }) == 1011;
+    assert two(e, then: { list[0].a = 1001; e }) == 1011;
     let mut m = pair();
     assert count(items(&m), then: { m.s.push(1); m.s.len() }) == 1;
     assert two(GD, then: { GD.a = 1001; GD }) == 1011;

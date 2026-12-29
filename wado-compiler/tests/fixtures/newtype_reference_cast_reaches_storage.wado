@@ -15,7 +15,7 @@ struct Outer {
 }
 
 fn bump(n: &mut i32) {
-    *n += 1;
+    n += 1;
 }
 
 fn bumph(h: &mut Holder) {
@@ -23,7 +23,7 @@ fn bumph(h: &mut Holder) {
 }
 
 fn bump_wide(n: &mut i64) {
-    *n += 1;
+    n += 1;
 }
 
 test "a scalar newtype lent through a reference cast" {
@@ -117,7 +117,7 @@ test "a numeric cast lends a temporary" {
 test "a matched reference to a numeric cast lends a temporary" {
     let mut n: i32 = 0;
     match &mut (n as i64) {
-        x => { *x = 5; }
+        x => { x = 5; }
     }
     assert n == 0;
 }
