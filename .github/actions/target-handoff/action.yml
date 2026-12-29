@@ -5,12 +5,19 @@ description: >-
   only once a source it read has changed. `resume` lays the last run on main
   over the shared Rust build cache before the job's build; `save` then takes
   what the job holds beyond that cache, not what every job restores alike.
-  `restore` lays it back over that cache in a later job of the run.
+  `restore` lays it back over that cache in a later job of the run. `carry`
+  saves for main what the merge queue compiled for the same commit.
 
 inputs:
   mode:
-    description: "`resume` before the job's build, `save` after it, or `restore` before a later job's build."
+    description: "`resume` before the job's build, `save` after it, `restore` before a later job's build, or `carry` in place of a build."
     required: true
+  run-id:
+    description: The merge queue's run that `carry` reads.
+    default: ""
+  github-token:
+    description: Token with which `carry` reads that run.
+    default: ""
 
 runs:
   using: composite
@@ -77,19 +84,24 @@ runs:
           | comm -z -23 - "$RUNNER_TEMP/handoff-shared.list" \
           | while IFS= read -r -d '' entry; do printf '%s\0' "${entry% *}"; done \
           | tar -cf target-handoff.tar.zst --zstd --null -T -
-        git ls-files -s -z > target-handoff.sources
         ls -lh target-handoff.tar.zst
         # A fresh build rewrites only the `.d` files beside the binaries, and
-        # an unchanged archive is not worth a second copy in the cache.
+        # an unchanged archive is not worth a second copy in the cache. Without
+        # these two files the artifact is not carried into it either.
         if [ -n "$(find target/debug/build -path '*/fingerprint/*' -newer "$RUNNER_TEMP/handoff-marker" -type f -print -quit)" ]; then
+          git ls-files -s -z > target-handoff.sources
+          echo "$HANDOFF_CACHE_PREFIX" > target-handoff.prefix
           echo "compiled=true" >> "$GITHUB_OUTPUT"
         fi
-    # An artifact belongs to its run, which is all a handoff lives for.
+    # An artifact belongs to its run, and main carries it over soon after.
     - if: inputs.mode == 'save'
       uses: actions/upload-artifact@v7
       with:
         name: target-handoff
-        path: target-handoff.tar.zst
+        path: |
+          target-handoff.tar.zst
+          target-handoff.sources
+          target-handoff.prefix
         compression-level: 0
         retention-days: 1
         if-no-files-found: error
@@ -116,5 +128,26 @@ runs:
       run: |
         set -euo pipefail
         tar -xf target-handoff.tar.zst --zstd
-        rm target-handoff.tar.zst
+        rm -f target-handoff.tar.zst target-handoff.sources target-handoff.prefix
         git ls-files -z | xargs -0 touch -c -d 2000-01-01T00:00:00Z
+
+    - if: inputs.mode == 'carry'
+      uses: actions/download-artifact@v8
+      with:
+        name: target-handoff
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+    - if: inputs.mode == 'carry'
+      id: carry
+      shell: bash
+      run: |
+        if [ -f target-handoff.prefix ]; then
+          echo "prefix=$(cat target-handoff.prefix)" >> "$GITHUB_OUTPUT"
+        fi
+    - if: inputs.mode == 'carry' && steps.carry.outputs.prefix
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          target-handoff.tar.zst
+          target-handoff.sources
+        key: ${{ steps.carry.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}

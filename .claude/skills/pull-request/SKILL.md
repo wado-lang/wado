@@ -130,6 +130,14 @@ delivers; skipping one is a decision you state.
 If the tool is unavailable, check the PR status and its review comments every
 10 minutes instead. Stop once the review has settled and CI passes.
 
+The user puts the PR into the merge queue, and a conflict takes it out. Once the
+conflict is resolved and pushed, by you or by `merge-main.yml`, put it back by
+turning auto-merge on:
+`gh api -X PUT repos/{owner}/{repo}/pulls/<N>/ccr/auto_merge -f merge_method=merge`.
+Do so only for a PR the user had queued and only where the conflict is why it
+left. One that left for a failed test, or that a person took out, stays out. If
+the resolution needed a design decision, ask the user first.
+
 Keep checking mergeability (`mergeable_state`). If conflicting, resolve it with
 the `git-upstream-sync` skill.
 

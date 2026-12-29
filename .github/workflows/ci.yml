@@ -39,10 +39,15 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      # Finds the merge queue's run.
+      actions: read
     env:
       # What a pull request or a merge group is compared with; a push has none.
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
     outputs:
+      # The merge queue's run that passed this very commit, on a push to main.
+      # `code` is then false, and the `carry` jobs take over what it made.
+      queue-run: ${{ steps.queue.outputs.run }}
       code: ${{ steps.filter.outputs.code }}
       exe: ${{ steps.filter.outputs.exe }}
       # The `exe` filter covers wado-host/, which holds the sandbox, and what
@@ -62,14 +67,52 @@ jobs:
         uses: actions/setup-node@v7.1.0
         with:
           node-version: 26
+      # The queue tests the commit main then moves to, so main tests only what
+      # came around the queue. A change to what the Rust caches are keyed by
+      # runs everything, since only main saves those.
+      - id: queue
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if ! git fetch --quiet --no-tags --depth=1 origin "$BEFORE_SHA"; then
+            echo "No usable base ref."
+            exit 0
+          fi
+          keyed="$(git diff --name-only "$BEFORE_SHA" HEAD | grep -E '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml)$' || true)"
+          if [ -n "$keyed" ]; then
+            echo "The Rust caches' keys change with:"
+            echo "$keyed"
+            exit 0
+          fi
+          runs="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id')"
+          for run in $runs; do
+            # The queue merges on this job, before its run is marked completed.
+            passed="$(gh api "repos/$REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq 'any(.jobs[]; .name == "Test" and .conclusion == "success")')"
+            if [ "$passed" = true ]; then
+              echo "The merge queue passed this commit in run $run."
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
       # Comparing two trees needs neither the history between them nor any
       # other commit, so the base is fetched alone. One that cannot be fetched
       # (a new branch, a force push) runs everything.
       - id: filter
         env:
           BEFORE_SHA: ${{ github.event.before }}
+          QUEUE_RUN: ${{ steps.queue.outputs.run }}
         run: |
           set -euo pipefail
+          if [ -n "$QUEUE_RUN" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "exe=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           base="${BASE_SHA:-$BEFORE_SHA}"
           if [ -z "$base" ] || ! git fetch --quiet --no-tags --depth=1 origin "$base"; then
             echo "No usable base ref; running full CI."
@@ -296,7 +339,15 @@ jobs:
           all="$(find target/tmp/e2e-passes -name '*.json' | wc -l)"
           echo "$((all - stored)) fixtures skipped, $stored passes stored"
           echo "stored=$stored" >> "$GITHUB_OUTPUT"
-      # No later run can restore what a merge group saves.
+      # No later run can restore what a merge group saves, so main's run for the
+      # same commit carries this artifact into the cache.
+      - if: ${{ !cancelled() && steps.e2e-passes.outputs.stored > 0 && github.event_name == 'merge_group' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-passes-${{ matrix.level }}-${{ steps.e2e-binary.outputs.digest }}
+          path: target/tmp/e2e-passes
+          retention-days: 1
+          if-no-files-found: error
       - if: ${{ !cancelled() && steps.e2e-passes.outputs.stored > 0 && github.event_name != 'merge_group' }}
         uses: actions/cache/save@v6
         with:
@@ -528,6 +579,102 @@ jobs:
           mode: save
           name: benchmark
 
+  # What a run on main leaves behind besides its verdict, taken from the queue's
+  # run for the same commit: the binaries eddy.yml runs, and the caches pull
+  # requests restore. A run that built nothing has none of it.
+  carry-build:
+    name: Carry (build)
+    needs: build-wado
+    if: needs.build-wado.outputs.queue-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      QUEUE_RUN: ${{ needs.build-wado.outputs.queue-run }}
+    outputs:
+      # Every artifact's name, as JSON.
+      artifacts: ${{ steps.artifacts.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          names="$(gh api "repos/$REPO/actions/runs/$QUEUE_RUN/artifacts?per_page=100" --jq '[.artifacts[].name]')"
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+      - if: contains(fromJSON(steps.artifacts.outputs.names), 'prebuilt-wado')
+        uses: actions/download-artifact@v8
+        with:
+          name: prebuilt-wado
+          run-id: ${{ env.QUEUE_RUN }}
+          github-token: ${{ github.token }}
+      - if: contains(fromJSON(steps.artifacts.outputs.names), 'prebuilt-wado')
+        uses: actions/upload-artifact@v7
+        with:
+          name: prebuilt-wado
+          path: prebuilt-wado.tar
+          if-no-files-found: error
+      - if: contains(fromJSON(steps.artifacts.outputs.names), 'target-handoff')
+        uses: ./.github/actions/target-handoff
+        with:
+          mode: carry
+          run-id: ${{ env.QUEUE_RUN }}
+          github-token: ${{ github.token }}
+
+  carry-tests:
+    name: Carry (${{ matrix.name }})
+    needs: [build-wado, carry-build]
+    if: contains(fromJSON(needs.carry-build.outputs.artifacts), 'prebuilt-wado')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The names the test jobs give `test-cache`.
+        name: [O0, O1, O2, O3, Os, packages, loam, loam-operators, gale, benchmark]
+    env:
+      QUEUE_RUN: ${{ needs.build-wado.outputs.queue-run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-cache
+        with:
+          mode: carry
+          name: ${{ matrix.name }}
+          run-id: ${{ env.QUEUE_RUN }}
+          github-token: ${{ github.token }}
+      # The artifact's name is the cache key without this run's part.
+      - id: e2e
+        env:
+          ARTIFACTS: ${{ needs.carry-build.outputs.artifacts }}
+          PREFIX: e2e-passes-${{ matrix.name }}-
+        run: |
+          set -euo pipefail
+          name="$(jq -r --arg prefix "$PREFIX" 'map(select(startswith($prefix)))[0] // ""' <<< "$ARTIFACTS")"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - if: steps.e2e.outputs.name
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ steps.e2e.outputs.name }}
+          path: target/tmp/e2e-passes
+          run-id: ${{ env.QUEUE_RUN }}
+          github-token: ${{ github.token }}
+      - if: steps.e2e.outputs.name
+        uses: actions/cache/save@v6
+        with:
+          path: target/tmp/e2e-passes
+          key: ${{ steps.e2e.outputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
   test:
     name: Test
     # Not `always()`, which keeps a superseded run waiting for a runner for this
@@ -551,11 +698,11 @@ jobs:
           SANDBOX: ${{ needs.build-wado.outputs.sandbox }}
         run: |
           set -euo pipefail
-          # Docs-only change or version bump: the test jobs were skipped on
-          # purpose, so report success and let the required "Test" check go
-          # green at once.
+          # Docs-only change, version bump, or a commit the queue has passed:
+          # the test jobs were skipped on purpose, so report success and let the
+          # required "Test" check go green at once.
           if [ "$BUILD_RESULT" = "success" ] && [ "$CODE" != "true" ]; then
-            echo "No test is affected: test jobs skipped, reporting success."
+            echo "Nothing is left to test: test jobs skipped, reporting success."
             exit 0
           fi
           failed="$(jq -r --arg sandbox "$SANDBOX" 'to_entries[]
