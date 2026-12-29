@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798578536932,
+  "lastUpdate": 1798582220120,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106317,6 +106317,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d3d07837a49de282d45884613ab4214d0bedd859"
         },
         "date": 1798578536273,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1f1d39c1f67a1f2209bf991e6c51060b78033311",
+          "message": "Merge pull request #3393 from wado-lang/gfx/funny-einstein-d5sohu\n\nperf(imager): decode JPEG and lossy WebP four to five times as fast",
+          "timestamp": "2026-12-29T20:59:52Z",
+          "tree_id": "5d27045f4e0afd3472b87816d73a62f47b5ec05d",
+          "url": "https://github.com/wado-lang/wado/commit/1f1d39c1f67a1f2209bf991e6c51060b78033311"
+        },
+        "date": 1798582219467,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
