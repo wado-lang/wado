@@ -46,14 +46,9 @@ impl Source {
         self.len.is_none() || self.is_todo || self.names_its_world || self.has_test
     }
 
-    /// Whether it may compile with others. What a generator writes for one file
-    /// is that file's alone, so there is little for others to share.
+    /// Whether it may compile with others.
     fn may_join(&self) -> bool {
-        self.len.is_some()
-            && self.has_test
-            && !self.is_todo
-            && !self.names_its_world
-            && !self.runs_generator
+        self.len.is_some() && self.has_test && !self.is_todo && !self.names_its_world
     }
 }
 
@@ -293,24 +288,39 @@ pub(crate) fn bundle(paths: &[String], jobs: usize, sources: &mut Sources) -> Ve
     tests.into_iter().chain(bundles).chain(others).collect()
 }
 
-/// The bytes `candidate` imports that another counted in `loaders` loads too,
-/// and the rest. Its own file is among the rest even where another imports it:
-/// nothing else exports its tests.
-fn weigh(
-    candidate: &Candidate,
-    loaders: &IndexMap<PathBuf, usize>,
-    sources: &Sources,
-) -> (usize, usize) {
+/// What compiling a file costs, by who else needs it.
+#[derive(Default)]
+struct Weight {
+    /// The bytes of the modules another candidate loads too.
+    shared: usize,
+    /// The bytes of the rest.
+    own: usize,
+    /// One of the rest imports what a generator writes, whose size only running
+    /// it would tell.
+    generates_own: bool,
+}
+
+impl Weight {
+    fn is_mostly_shared(&self) -> bool {
+        self.shared > self.own && !self.generates_own
+    }
+}
+
+/// Weigh what `candidate` loads against what the others counted in `loaders` do.
+/// Its own file is never shared, even where another imports it: nothing else
+/// exports its tests.
+fn weigh(candidate: &Candidate, loaders: &IndexMap<PathBuf, usize>, sources: &Sources) -> Weight {
     let file = absolute(Path::new(&candidate.path));
-    let (mut shared, mut own) = (0, 0);
+    let mut weight = Weight::default();
     for module in &candidate.loads {
         if loaders[module] > 1 && *module != file {
-            shared += sources.len(module);
+            weight.shared += sources.len(module);
         } else {
-            own += sources.len(module);
+            weight.own += sources.len(module);
+            weight.generates_own |= sources.read[module].runs_generator;
         }
     }
-    (shared, own)
+    weight
 }
 
 /// How many of `candidates` load each module.
@@ -333,8 +343,7 @@ fn split_sharing(
         let loaders = count_loaders(&candidates);
         let left_out: Vec<Candidate> = candidates
             .extract_if(.., |candidate| {
-                let (shared, own) = weigh(candidate, &loaders, sources);
-                shared <= own
+                !weigh(candidate, &loaders, sources).is_mostly_shared()
             })
             .collect();
         if left_out.is_empty() {
@@ -348,7 +357,7 @@ fn split_sharing(
 /// each to the bundle with the least source of its own so far.
 fn spread(mut candidates: Vec<Candidate>, jobs: usize, sources: &Sources) -> Vec<Bundle> {
     let loaders = count_loaders(&candidates);
-    let own = |candidate: &Candidate| weigh(candidate, &loaders, sources).1;
+    let own = |candidate: &Candidate| weigh(candidate, &loaders, sources).own;
     candidates.sort_by_key(|candidate| Reverse(own(candidate)));
     let count = jobs.min(candidates.len() / 2);
     let mut dealt: Vec<(usize, Vec<Candidate>)> = (0..count).map(|_| (0, Vec::new())).collect();
@@ -473,6 +482,30 @@ mod tests {
                 vec!["a_test.wado", "b_test.wado"],
                 vec!["generated_test.wado"],
                 vec!["todo_test.wado"]
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_whose_import_alone_runs_a_generator_stays_alone() {
+        let grammar = "pub use _ from \"./x.g4\" with { generator: { module: \"a:b\" } };";
+        let using = |module: &str| format!("{TEST}\nuse _ from \"./{module}.wado\";");
+        let [own, shared] = ["own", "shared"].map(using);
+        let long_lib = LIB.repeat(9);
+        let files = [
+            ("lib.wado", long_lib.as_str()),
+            ("own.wado", grammar),
+            ("shared.wado", grammar),
+            ("a_test.wado", TEST),
+            ("b_test.wado", shared.as_str()),
+            ("c_test.wado", shared.as_str()),
+            ("own_test.wado", own.as_str()),
+        ];
+        assert_eq!(
+            split(&files, 1),
+            [
+                vec!["a_test.wado", "b_test.wado", "c_test.wado"],
+                vec!["own_test.wado"]
             ]
         );
     }
