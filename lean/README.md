@@ -216,6 +216,13 @@ toolchain that the libraries the task builds import, those included.
   `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
   same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
   it of each loop given at least as much fuel, which a longer input gives.
+- `Resume.inflateRun_rest`: a raw stream's run is `rest` from its first bit.
+  `rest_head`, `codesRest_symbol`, `body_stored`, `body_dynamic` and
+  `copy_resume`: where a step of that run succeeds on an input, the run on that
+  input followed by any more goes on from where the step ended. A step ends at
+  a block boundary (`rest`), a symbol boundary in a compressed block
+  (`codesRest`), or a byte in a stored block (`copy`). A loop that does not run
+  out of fuel returns the same with more (`blocks_fuel`, `codes_fuel`).
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
