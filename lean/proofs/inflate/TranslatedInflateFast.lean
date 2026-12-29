@@ -93,8 +93,8 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
 /-! ## The spec's run -/
 
 /-- The spec's `codes`, run from `pos` and `out` with more fuel than there are
-bits left, ends in `R`; and its run from `s0` on the input followed by any more
-passes `pos` and `out`. -/
+bits left, ends in `R`; and on the input followed by any more, `codesRest` from
+`pos` and `out` ends as it does from `s0`. -/
 def Rel (lt dt : Tab) (data : ByteArray) (w : Nat) (R : Zlib.Result Unit) (s0 : Zlib.State) (pos : Nat)
     (out : ByteArray) : Prop :=
   (∃ f, data.size * 8 - pos < f ∧ codes lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩ = R) ∧

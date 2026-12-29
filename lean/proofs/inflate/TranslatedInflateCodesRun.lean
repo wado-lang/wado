@@ -16,8 +16,8 @@ namespace TranslatedInflateCodesRun
 
 /-- `inflate_codes`' result for the spec's result `R`, run from `s0`: the
 state and output where the spec ends, within `max`; or an error `ErrOk` allows,
-short input at the start of a symbol the spec passes from `s0` on the input
-followed by any more. -/
+short input at the start of a symbol, from which `codesRest` on the input
+followed by any more ends as it does from `s0`. -/
 def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (s0 : Zlib.State) : Unit' × TranslatedInflateBits.State × Output → Mem → Prop
@@ -30,7 +30,7 @@ def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o
         st' = seekIn st data a pos b ∧ Rel lt dt data w R s0 pos out)
 
 /-- The loop's state: the buffer at `pos`, `out` written, the spec's run from
-`s0` passing it on its way to `R`. -/
+there ending in `R` and, on more input, as it does from `s0`. -/
 def Inv (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (s0 : Zlib.State) (n : Nat) (x : TranslatedInflateBits.State × Output × Unit') (mem : Mem) : Prop :=
@@ -76,7 +76,7 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
     obtain ⟨e', hx, he, hk, hO'⟩ := hq
     simp only at hx
     subst hx
-    -- The pass rewinds to the symbol's start, which the spec passes on more input.
+    -- The pass rewinds to the symbol's start, where `Rel` holds.
     have hk1 : st' = _ := hk.1
     exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, ⟨by rw [hk1], hk.2⟩,
       ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩, fun _ => ⟨pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩

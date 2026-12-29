@@ -152,8 +152,8 @@ def outAt (o : Output) (n : Nat) : Output := { o with len := Int32.ofNat n }
 
 @[simp] theorem outAt_len (o : Output) (n : Nat) : (outAt o n).len = Int32.ofNat n := rfl
 
-/-- What an error leaves: the state as it was but for its bit buffer, and the
-output `o` as it was. -/
+/-- What an error leaves: the state as it was but for its input position and
+bit buffer, and the output `o` as it was. -/
 def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
   x.1 = { st with next := x.1.next, hold := x.1.hold, bits := x.1.bits } ∧ x.2 = o
 
