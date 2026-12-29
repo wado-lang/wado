@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798527567064,
+  "lastUpdate": 1798532342802,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105525,6 +105525,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2d312467a70c95ce6deb7c996c5dcf479a62140f"
         },
         "date": 1798527566022,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a2ddc2feb9de88021fa3e85b0b87e751a73fd25",
+          "message": "Merge pull request #3380 from wado-lang/loam-moe-forms\n\nfeat(loam): build mixture-of-experts models of every integer width, activation and routing",
+          "timestamp": "2026-12-29T06:48:57Z",
+          "tree_id": "0792f106f7b948e425e805a2e83361f198f1a99f",
+          "url": "https://github.com/wado-lang/wado/commit/1a2ddc2feb9de88021fa3e85b0b87e751a73fd25"
+        },
+        "date": 1798532341685,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
