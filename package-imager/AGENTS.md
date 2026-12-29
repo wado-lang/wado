@@ -30,7 +30,7 @@ formats apart and calls one. They share the image itself, the numbers a file
 stores, and the planes a chroma is widened from.
 
 A reader answers `Option` where the file can only be damaged, and `Result` where
-it can also be of a kind that is not supported.
+it can also be too large, or of a kind that is not supported.
 
 `tests/damage_test.wado` decodes files damaged at random. After a change to a
 decoder, run it longer, as its comment says.

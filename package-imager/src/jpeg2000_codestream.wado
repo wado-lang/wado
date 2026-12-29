@@ -1,7 +1,7 @@
 //! The codestream of a JPEG 2000: the marker segments of Annex A of ITU-T T.800,
 //! and the samples of its tiles.
 
-use { FREE_SAMPLES, ImageError, malformed, unsupported } from "./image.wado";
+use { ImageError, check_beside, malformed, unsupported } from "./image.wado";
 use { BlockDecoder } from "./jpeg2000_block.wado";
 use { Coded, CodingStyle, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
 use { Coefficient, LevelAxis, rebuild } from "./jpeg2000_wavelet.wado";
@@ -53,9 +53,7 @@ internal fn decode_codestream(bytes: &ByteSlice, most: i64) -> Result<Codestream
     // The header of each tile has a place for each component. It takes some 20
     // bytes while the samples are in memory too, so it counts as 32 of them.
     let places = (grid.across * grid.down) as i64 * image.components.len() as i64;
-    if places * 32 > i64::max(most, FREE_SAMPLES) {
-        return Result::Err(ImageError::TooLarge);
-    }
+    check_beside(places * 32, most)?;
     let mut main = Header::of(image.components.len());
     let mut marker = reader.number(2)?;
     while marker != TILE_PART {
@@ -529,9 +527,7 @@ impl Tile {
             let steps = components[i].steps;
             let within = rect.over(steps.0, steps.1);
             parts += coding.weight(&within).ok_or(ImageError::Malformed)?;
-            if parts > i64::max(most, FREE_SAMPLES) {
-                return Result::Err(ImageError::TooLarge);
-            }
+            check_beside(parts, most)?;
             coded.push(Coded {
                 tile: TileComponent::of(within, &coding).ok_or(ImageError::Malformed)?,
                 block_style: coding.block_style,

@@ -73,10 +73,14 @@ impl Sample for u16 {
     }
 }
 
-/// What a decoder makes beside the image counts against the limit too, but only
-/// past this many samples: a limit that an ordinary image just fits is not to
-/// refuse it for its tiles.
-internal global FREE_SAMPLES: i64 = 1 << 24;
+/// Whether a decoder may make what counts as `samples` beside the image, where it
+/// may make `most` for the image. `FREE_SAMPLES` are always allowed: a limit that an ordinary
+/// image just fits is not to refuse it for its tiles.
+internal fn check_beside(samples: i64, most: i64) -> Result<(), ImageError> {
+    return if samples > i64::max(most, FREE_SAMPLES) { Result::Err(ImageError::TooLarge) } else { Result::Ok(()) };
+}
+
+global FREE_SAMPLES: i64 = 1 << 24;
 
 /// How many bytes an image stores a sample in.
 internal fn sample_bytes<S: Sample>() -> i32 {

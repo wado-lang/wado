@@ -75,7 +75,6 @@ function instead.
 - `Malformed`: the file breaks its format, or ends early.
 - `Unsupported`: the file is of a kind that Imager does not decode, which the
   error names.
-
 - `TooLarge`: the image takes more bytes than the caller allows, or has more than
   268 million pixels.
 

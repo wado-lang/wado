@@ -5,7 +5,7 @@
 //! opacity is kept.
 
 use { Format, decode } from "core:deflate";
-use { Color, FREE_SAMPLES, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
+use { Color, Image, ImageError, Sample, check_beside, malformed, to_sample, unsupported } from "./image.wado";
 use { Area, ByteOrder, packed_number } from "./numbers.wado";
 
 global IMAGE_WIDTH: i32 = 256;
@@ -62,9 +62,7 @@ internal fn read_tiff<S: Sample>(file: &ByteSlice, order: ByteOrder, limit: i64)
     // A tile may be larger than the image, and a pixel have samples that the
     // image leaves out.
     let pixels = if layout.is_tiled { covering as i64 * layout.size.pixels() as i64 } else { area.pixels() as i64 };
-    if pixels * (planes.len() * layout.interleaved()) as i64 > i64::max(limit, FREE_SAMPLES) {
-        return Result::Err(ImageError::TooLarge);
-    }
+    check_beside(pixels * (planes.len() * layout.interleaved()) as i64, limit)?;
     for let plane of planes {
         for let place of 0..<covering {
             let count = layout.row_bytes() * layout.rows_of(place, area) as i64;
