@@ -166,7 +166,7 @@ theorem decode_body_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) 
     hR) ?_
   rintro ⟨r, z'⟩ mem hD
   rcases r with _ | e
-  · obtain ⟨st', pos', b', out', bytes', hRo, hs', hB', hf', hlo', hb', rfl, hO⟩ := hD
+  · obtain ⟨st', pos', b', out', bytes', hRo, hs', hB', hf', hlo', hb', rfl, hO, -⟩ := hD
     obtain ⟨P, B, cap, hp, -, -, -, -, -, -, -, hH⟩ := id hO
     have hlen : Int32.ofNat (s + out'.size) - Int32.ofNat s = Int32.ofNat out'.size := by
       rw [i32_sub _ _ (by omega), Nat.add_sub_cancel_left]
@@ -184,7 +184,7 @@ theorem decode_body_runs (L : Loop input data a Pi mi Q o base s mx Lc w F pre) 
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
     exact ⟨_, _, rfl, he, st', _, blk, lb, bytes', out', _, _, rfl, hc', hm', rfl,
-      OutG.recells (fun _ _ h => h) hO c, fun h => (hS h).recells c⟩
+      OutG.recells (fun _ _ h => h) hO c, fun h => (hS h).1.recells c⟩
 
 end
 
