@@ -30,6 +30,24 @@ theorem get_returns (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^
     Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
   exact Returns.pure _ _ _
 
+/-- The slice of a whole list of `u16`, as `as_slice` returns it. -/
+def sliceOf (r : Array UInt16) : «core:prelude/slice.wado/Slice<u16>» :=
+  { repr := r, start := 0, «end» := Int32.ofNat r.size }
+
+theorem slice_get_returns (r : Array UInt16) (hr : r.size < 2 ^ 31) (i F : Nat) (hi : i < r.size) (H : Mem → Prop) :
+    Returns F
+      («core:prelude/slice.wado/core:prelude/slice.wado/Slice<u16>^core:prelude/traits.wado/Index<i32>::index»
+        (sliceOf r) (Int32.ofNat i))
+      r[i]! H := by
+  simp (disch := omega) only [
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u16>^core:prelude/traits.wado/Index<i32>::index»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u16>^core:prelude/traits.wado/Index<i32>::index$unchecked»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u16>::len», sliceOf, i32_lit, i32_sub _ 0 (Nat.zero_le _),
+    i32_add, Nat.sub_zero, Nat.zero_add, i32_lt, i32_le, Nat.zero_le, hi, decide_true, Bool.and_true, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte, pure_bind, Builtin.array_get_value, Int32.toInt_ofNat_of_lt, Int.toNat_natCast,
+    Nat.not_lt_zero, getElem?_pos r i (by omega), getElem!_pos r i (by omega)]
+  exact Returns.pure _ _ _
+
 theorem set_returns (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 31) (i F : Nat)
     (hi : i < n) (v : UInt16) (H : Mem → Prop) :
     Returns F
@@ -561,9 +579,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     (hnxt : s.cnt' s.len = 0 → s.len ≠ p.M → s.sym + 1 < nw ∧ off + wa[s.sym + 1]!.toNat < nl ∧
       p.l (s.sym + 1) = la[off + wa[s.sym + 1]!.toNat]!.toNat ∧ s.sym + 1 < 2 ^ 31) :
     Runs F (passBody { repr := la, used := Int32.ofNat nl } (Int32.ofNat off) (Int32.ofNat ts)
-        { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
-        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
-        (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E) (enc t s))
+        { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M) (Int32.ofNat mv)
+        (sliceOf ba) (sliceOf ea) (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E) (enc t s))
       (.next (enc t (step p s))) (Tbl P N s.tab Fr) (Tbl P N (step p s).tab Fr) := by
   unfold passBody «core:deflate/inflate_table$loop_7» «core:deflate/inflate_table$loop_8» «core:deflate/inflate_table$loop_9»
     «core:deflate/inflate_table$loop_10» enc
@@ -790,8 +807,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     · simp only [h1, h2, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at key ⊢
       obtain ⟨e1, e2⟩ := heb h2
       rw [i32_sub w.toNat mv h2]
-      refine Runs.bind ((get_returns ea _ rfl hea' _ F e1 _).runs (fun _ h => h)) ?_
-      refine Runs.bind ((get_returns ba _ rfl hba' _ F e2 _).runs (fun _ h => h)) ?_
+      refine Runs.bind ((slice_get_returns ea hea' _ F e1 _).runs (fun _ h => h)) ?_
+      refine Runs.bind ((slice_get_returns ba hba' _ F e2 _).runs (fun _ h => h)) ?_
       exact key
     · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte] at key ⊢
       simp only [jp0, op96, op0]

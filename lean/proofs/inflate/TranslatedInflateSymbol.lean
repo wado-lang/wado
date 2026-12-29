@@ -1,69 +1,20 @@
 import TranslatedInflateOutput
+import Zlib.Resume
 
 /-!
 # One symbol of the spec's `codes`
 
-`codes` reads symbols until the end of the block. `symbol` reads one: a
-literal, the end of the block, or a match; `codes_symbol` unfolds `codes` by
-it. The translation reads a symbol two ways, `inflate_fast` and one pass of
-`inflate_codes`, and both are proved against `symbol`.
+`codes` reads symbols until the end of the block. `Zlib.Resume.symbol` reads
+one: a literal, the end of the block, or a match; `codes_symbol` unfolds
+`codes` by it. The translation reads a symbol two ways, `inflate_fast` and one
+pass of `inflate_codes`, and both are proved against `symbol`.
 -/
 
 open Wado Translated Zlib TranslatedInflateBits
 
 namespace TranslatedInflateSymbol
 
-/-- One symbol of `codes`: true where it ends the block. -/
-def symbol (lit dist : Huffman) : Dec Bool := do
-  let value ← lit.decode
-  if value < 256 then
-    emit value.toUInt8
-    return false
-  else if value == 256 then
-    return true
-  else if h : value - 257 < lengthRows.length then
-    let length ← lengthRows[value - 257].value
-    let d ← dist.decode
-    if h : d < distanceRows.length then
-      copyBack (← distanceRows[d].value) length
-      return false
-    else throw .invalidDistanceSymbol
-  else throw .invalidLengthSymbol
-
-theorem codes_symbol (lit dist : Huffman) (fuel : Nat) (env : Env) (s : Zlib.State) :
-    codes lit dist (fuel + 1) env s =
-      match symbol lit dist env s with
-      | .ok true s' => .ok () s'
-      | .ok false s' => codes lit dist fuel env s'
-      | .error e s' => .error e s' := by
-  simp only [codes, symbol, Dec.bind_run]
-  generalize lengthRows = lrows
-  generalize distanceRows = drows
-  rcases lit.decode env s with ⟨v, s1⟩ | ⟨e, s1⟩
-  · dsimp only
-    by_cases h1 : v < 256
-    · simp only [h1, ↓reduceIte, Dec.bind_run]
-      rcases emit v.toUInt8 env s1 with ⟨_, s2⟩ | ⟨e, s2⟩ <;> rfl
-    by_cases h2 : v = 256
-    · subst h2; rfl
-    simp only [h1, h2, ↓reduceIte, beq_iff_eq]
-    by_cases h3 : v - 257 < lrows.length
-    · simp only [h3, ↓reduceDIte, Dec.bind_run]
-      rcases lrows[v - 257].value env s1 with ⟨len, s2⟩ | ⟨e, s2⟩
-      · dsimp only
-        rcases dist.decode env s2 with ⟨d, s3⟩ | ⟨e, s3⟩
-        · dsimp only
-          by_cases h4 : d < drows.length
-          · simp only [h4, ↓reduceDIte, Dec.bind_run]
-            rcases drows[d].value env s3 with ⟨dv, s4⟩ | ⟨e, s4⟩
-            · dsimp only
-              rcases copyBack dv len env s4 with ⟨_, s5⟩ | ⟨e, s5⟩ <;> rfl
-            · rfl
-          · simp only [h4, ↓reduceDIte]; rfl
-        · rfl
-      · rfl
-    · simp only [h3, ↓reduceDIte]; rfl
-  · rfl
+export Zlib.Resume (symbol codes_symbol)
 
 /-! ## The rows the translation's tables hold -/
 

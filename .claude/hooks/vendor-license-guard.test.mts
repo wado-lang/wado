@@ -57,6 +57,14 @@ const DENIED: [string, string?][] = [
   ["cat ${REPO:-.}/vendor/onnx/onnx/helper.py"],
   ["cat $(git rev-parse --show-toplevel)/vendor/onnx/onnx/helper.py"],
   ["cat `pwd`/vendor/onnx/onnx/helper.py"],
+  ["sed -n 1,20p vendor/onnx/onnx/helper.py"],
+  [`python3 -c "print(open('vendor/onnx/onnx/helper.py').read())"`],
+  ["python3.11 - <<'EOF'\nprint(open(\"vendor/onnx/onnx/helper.py\").read())\nEOF"],
+  ["python3 - <<EOF | head\nopen('/home/user/wado/vendor/onnx/onnx/helper.py')\nEOF"],
+  ["<<EOF python3\nopen('vendor/onnx/onnx/helper.py')\nEOF"],
+  [`python3 <<< "open('vendor/onnx/onnx/helper.py')"`],
+  [`perl -e 'open F, "vendor/antlr4/tool/src/org/antlr/v4/Tool.java"'`],
+  [`node -e "fs.readFileSync('vendor/onnx/onnx/helper.py')"`],
 ];
 
 const ALLOWED: [string, string?][] = [
@@ -91,6 +99,10 @@ const ALLOWED: [string, string?][] = [
   ["rg -n tpu --glob '!vendor' ."],
   ["echo hello"],
   ["cat helper.py", "package-loam"],
+  [`python3 -c "print(open('vendor/onnx/docs/Operators.md').read())"`],
+  ["python3 - <<'EOF'\nif p.startswith('vendor/'): pass\nEOF"],
+  ["cat <<'EOF' > note.md\nvendor/onnx/onnx/helper.py\nEOF"],
+  ["git commit -m 'stop reading vendor/onnx/onnx/helper.py'"],
 ];
 
 test("names forbidden source", () => {

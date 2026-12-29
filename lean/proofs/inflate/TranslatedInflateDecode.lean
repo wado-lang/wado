@@ -239,8 +239,7 @@ theorem Complete.used_le {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : A
   have hpos := h.hpos
   obtain ⟨n', hn'⟩ : ∃ n', offOf (cntOf la lo n) 16 = n' + 1 := ⟨offOf (cntOf la lo n) 16 - 1, by omega⟩
   have hcodes := blk_codes (cntOf la lo n) (n' + 1) hn'.symm (by omega) hc16 h.hok h.hzero
-    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
-      (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1)
+    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct).2.1 (selOf ct).2.2 (selOf ct).1)
     (rootOf R0 (cntOf la lo n)) ts
   have hfull : seqCode (blk (cntOf la lo n)) n' + 1 = 2 ^ down (cntOf la lo n) 15 := by simpa using hcodes.2
   have hR0' : blk (cntOf la lo n) 0 ≤ rootOf R0 (cntOf la lo n) := by simp only [rootOf]; omega

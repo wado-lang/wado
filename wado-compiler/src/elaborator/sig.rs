@@ -55,10 +55,6 @@ pub(crate) struct Signatures {
     /// Dispatch goes index → signature, never AST.
     pub(crate) method_sigs: IndexMap<DefId, MethodSig>,
 
-    /// The name-keyed index over [`Self::method_sigs`] for `interface` /
-    /// `resource` operations, which callers reach by name, not by node.
-    pub(crate) resource_method_ids: IndexMap<(DefId, String), DefId>,
-
     /// Per-`impl`-block facts shared by the block's methods, keyed by the
     /// block's [`DefId`].
     pub(crate) impl_sigs: IndexMap<DefId, ImplSig>,
@@ -98,13 +94,6 @@ impl Signatures {
     pub(crate) fn declared_template(&self, def: DefId) -> TemplateId {
         let block = self.method_sig(def).and_then(|sig| sig.declaring_impl);
         TemplateId::Declared { def, block }
-    }
-
-    /// Canonical signature of the operation `name` on the `interface` /
-    /// `resource` declaration `decl`.
-    pub(crate) fn resource_method_sig(&self, decl: DefId, name: &str) -> Option<&MethodSig> {
-        let method = self.resource_method_ids.get(&(decl, name.to_string()))?;
-        self.method_sig(*method)
     }
 
     /// Declaration facts of the `impl` block `def`, which the decl pass records

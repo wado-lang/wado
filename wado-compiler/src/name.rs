@@ -212,8 +212,7 @@ pub fn effect_default_impl_name(interface: &str, op: &str) -> String {
 const EFFECT_DEFAULT_PREFIX: &str = "$effect_default$";
 
 /// Whether `name` is an [`effect_default_impl_name`].
-#[must_use]
-pub fn is_effect_default(name: &str) -> bool {
+fn is_effect_default(name: &str) -> bool {
     name.starts_with(EFFECT_DEFAULT_PREFIX)
 }
 
