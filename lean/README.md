@@ -372,10 +372,10 @@ toolchain that the libraries the task builds import, those included.
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
   Where the spec runs out of input, it fails with `TruncatedDeflateData` or
-  `OutputExceedsMax`, never as if the data were invalid. It fails with
-  `TruncatedDeflateData` only at the start of a symbol, with the output up to
-  it. On that input followed by any more, the spec's `codesRest` from there
-  ends as it does from where the call started (`Rel`). It fails with the state
+  `OutputExceedsMax`, never as if the data were invalid. Where it fails with
+  `TruncatedDeflateData`, its bit position and output are a point from which
+  the spec's `codesRest`, on that input followed by any more, ends as it does
+  from where the call started (`Rel`). It fails with the state
   as it was but for its input position and bit buffer, and with an output in a
   block of the heap as it was (`Kept`). It needs the spec's fuel past the bits
   left, which `blocks` gives `codes`. Each symbol's `reserve` may move

@@ -16,8 +16,8 @@ namespace TranslatedInflateCodesRun
 
 /-- `inflate_codes`' result for the spec's result `R`, run from `s0`: the
 state and output where the spec ends, within `max`; or an error `ErrOk` allows,
-short input at the start of a symbol, from which `codesRest` on the input
-followed by any more ends as it does from `s0`. -/
+short input at a point from which `codesRest` on the input followed by any
+more ends as it does from `s0`. -/
 def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
     (s0 : Zlib.State) : Unit' × TranslatedInflateBits.State × Output → Mem → Prop
