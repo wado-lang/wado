@@ -189,14 +189,11 @@ impl<S: Sample> Image<S> {
     }
 }
 
-impl Image<u8> {
-    /// The image a decoder of 8-bit samples made, in the samples the caller
-    /// asked for.
-    internal fn given<S: Sample>(self) -> Image<S> {
-        return Image::<S> { width: self.width, height: self.height, color: self.color, samples: S::of_bytes(
-            self.samples,
-        ) };
-    }
+/// The image a decoder of 8-bit samples made, in the samples the caller asked
+/// for.
+internal fn given<S: Sample>(image: Image<u8>) -> Image<S> {
+    let Image { width, height, color, samples } = move image;
+    return Image::<S> { width, height, color, samples: S::of_bytes(move samples) };
 }
 
 /// Why a file gives no image.

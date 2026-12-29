@@ -8,7 +8,7 @@
 //! `max_bytes` bounds the memory and the time a file may take.
 
 use { read_bmp } from "./bmp.wado";
-use { Image, ImageError, Sample, sample_bytes } from "./image.wado";
+use { Image, ImageError, Sample, given, sample_bytes } from "./image.wado";
 use { read_jpeg } from "./jpeg.wado";
 use { read_j2k, read_jp2 } from "./jpeg2000.wado";
 use { read_netpbm } from "./netpbm.wado";
@@ -107,7 +107,7 @@ pub fn decode_bmp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES
 
 pub fn decode_jpeg<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::Jpeg)?;
-    return Result::Ok(read_jpeg(&file.as_byte_slice(), samples_in::<S>(max_bytes))?.given::<S>());
+    return Result::Ok(given::<S>(read_jpeg(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
 }
 
 pub fn decode_jpeg2000<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
@@ -137,5 +137,5 @@ pub fn decode_tiff<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTE
 
 pub fn decode_webp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(file, Format::WebP)?;
-    return Result::Ok(read_webp(&file.as_byte_slice(), samples_in::<S>(max_bytes))?.given::<S>());
+    return Result::Ok(given::<S>(read_webp(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
 }
