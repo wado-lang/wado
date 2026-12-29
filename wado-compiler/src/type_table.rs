@@ -4720,12 +4720,7 @@ impl TypeTable {
         ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
     ) -> Option<(DefId, TypeId)> {
         let (trait_, answer) = self.as_written(|table| table.written_answer(question, ask))?;
-        let answer = if self.erased {
-            self.erase_type(answer)
-        } else {
-            answer
-        };
-        Some((trait_, answer))
+        Some((trait_, self.as_it_stands(answer)))
     }
 
     /// Run `read` with every type it answers left as written: what an instance
@@ -4949,11 +4944,12 @@ impl TypeTable {
         let read = self.substitute_type_params(type_id, &positional_substitution(owner, args));
         // An argument may stand as written ([`Self::erase_arguments`]); what
         // is read at it does not.
-        if self.erased {
-            self.erase_type(read)
-        } else {
-            read
-        }
+        self.as_it_stands(read)
+    }
+
+    /// `ty` as a reader now sees it: erased once erasure has run.
+    fn as_it_stands(&mut self, ty: TypeId) -> TypeId {
+        if self.erased { self.erase_type(ty) } else { ty }
     }
 
     /// Substitute `TypeParam`s and `TypePack`s in `type_id`, descending
