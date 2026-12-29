@@ -7,8 +7,9 @@
 // `cd -`, `pushd` and `popd` included, so `..` and a relative name reach the file
 // they mean. What the guard cannot evaluate, an expansion or a directory it lost
 // track of, is judged from the word's `vendor` on: the guard catches a command
-// aimed at the source, not one written to evade it. So is a path inside a program
-// given to an interpreter inline; a script file it runs is not read. A directory is
+// aimed at the source, not one written to evade it. An inline program given to an
+// interpreter is judged by the vendored paths it spells, and a script file it runs
+// is not read. A directory is
 // a search root: naming one that holds forbidden source is denied unless the
 // command only lists it. Whether a path is a directory is read from its name
 // (no extension), since CI checks out no submodule. A search from above
