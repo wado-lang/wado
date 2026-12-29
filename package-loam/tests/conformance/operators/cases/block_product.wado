@@ -1203,6 +1203,164 @@ impl OperatorCase for LatentAttentionPastPaddedPresentCase {
     }
 }
 
+use LatentAttentionSharedGraph from "../LatentAttentionShared.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedCase {
+}
+
+impl OperatorCase for LatentAttentionSharedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionShared.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedGraph::Model::new(LatentAttentionSharedGraph::Params::embedded(backend));
+        return Computed::floats(LatentAttentionSharedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPresentGraph from "../LatentAttentionSharedPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPresentCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPresentGraph::Model::new(
+            LatentAttentionSharedPresentGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionSharedPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPaddedGraph from "../LatentAttentionSharedPadded.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPaddedCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPaddedCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPadded.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPaddedGraph::Model::new(LatentAttentionSharedPaddedGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(LatentAttentionSharedPaddedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPaddedGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPaddedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use LatentAttentionSharedPaddedPresentGraph from "../LatentAttentionSharedPaddedPresent.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct LatentAttentionSharedPaddedPresentCase {
+}
+
+impl OperatorCase for LatentAttentionSharedPaddedPresentCase {
+    fn oracle() -> String {
+        return #include_str("../LatentAttentionSharedPaddedPresent.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = LatentAttentionSharedPaddedPresentGraph::Model::new(
+            LatentAttentionSharedPaddedPresentGraph::Params::embedded(backend),
+        );
+        return Computed::floats(LatentAttentionSharedPaddedPresentGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = LatentAttentionSharedPaddedPresentGraph::Params::embedded(cpu);
+        let output = LatentAttentionSharedPaddedPresentGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use Fp4WeightGraph from "../Fp4Weight.onnx"
     with {
         type: "onnx",

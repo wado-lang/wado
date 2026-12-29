@@ -4,9 +4,9 @@
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { CacheRows, CacheScales, CodeForm } from "./cache.wado";
 use { Heads, rows_of, split, split_beside } from "./heads.wado";
 use { Packed, Requests } from "./packed.wado";
-use { quantized } from "./quantization.wado";
 use { marked, placed, replaced } from "./selection.wado";
 use {
     Reading,
@@ -274,56 +274,45 @@ fn sinks(
     return Result::Ok(body.binary(_::Unsqueeze, &given, &body.ints([1, 2])));
 }
 
-/// How a cache holds its elements.
+/// A cache and how it holds its elements.
 struct Stored {
-    /// Which operand it is, and which one its scales are.
     index: i32,
-    scales: i32,
-    /// Whether its elements are int8, each a multiple of its scale, and whether
-    /// each channel has a scale of its own.
-    is_whole: bool,
-    by_channel: bool,
+    scales: Option<CacheScales>,
 }
 
 impl Stored {
-    /// Cache operand `index`, of which the attributes that start with `name`
-    /// tell. A quantization is "non-'NONE' exactly when" the cache "has a
-    /// quantized element type, and then" its scale "is required".
+    /// Cache operand `index`, of which operand `scales` and the attributes that
+    /// start with `name` tell.
     fn of(decomposed: &mut Decomposed, index: i32, scales: i32, name: String) -> Result<Stored, String> {
         let site = decomposed.node.site();
-        let granularity = decomposed.string_attr(`${name}_quant_type`)?;
         let logical = if decomposed.node.op == _::ComMicrosoftPagedAttention {
             decomposed.string_attr(`${name}_cache_dtype`)?;
         } else {
             "";
         };
-        let mut is_whole = false;
         if decomposed.node.has_operand(index) {
             let element = decomposed.element_of(index)?;
             let own = match element {
                 _::F16 => "float16",
                 _::BF16 => "bfloat16",
                 _::I8 => "int8",
+                _::U8 && logical == "int4" => "int4",
                 _ => {
-                    return Result::Err(`${site}: a cache of ${element} is not compiled`);
+                    return Result::Err(
+                        `${site}: a cache of ${element} with the ${name}_cache_dtype "${logical}" is not compiled`,
+                    );
                 },
             };
             if logical != "" && logical != own {
                 return Result::Err(`${site}: ${name}_cache_dtype is ${logical}, and the cache holds ${own}`);
             }
-            is_whole = element == ElementKind::I8;
         }
-        let quantizes = match granularity {
-            "NONE" => false,
-            "PER_TENSOR" | "PER_CHANNEL" => true,
-            other => {
-                return Result::Err(`${site}: ${name}_quant_type ${other} is not NONE, PER_TENSOR or PER_CHANNEL`);
-            },
-        };
-        if is_whole != quantizes || is_whole != decomposed.node.has_operand(scales) {
-            return Result::Err(`${site}: an int8 cache, its ${name}_quant_type and its ${name}_scale go together`);
+        let form = if logical == "int4" { CodeForm::Nibble } else { CodeForm::Byte };
+        let scales = CacheScales::asked(decomposed, name, scales, form)?;
+        if scales matches { Some(_) } {
+            decomposed.required(index)?;
         }
-        return Result::Ok(Stored { index, scales, is_whole, by_channel: granularity == "PER_CHANNEL" });
+        return Result::Ok(Stored { index, scales });
     }
 }
 
@@ -451,35 +440,19 @@ impl Paged {
         heads: &Heads,
     ) -> Result<Kept, String> {
         let cache = decomposed.required(at.index)?;
+        let new = CacheRows::of(decomposed, body, at.index, heads, &at.scales)?;
+        let { tensor: rows, width, .. } = new.heads;
         decomposed.extent_is([at.index, 2], &Poly::constant(heads.count))?;
-        decomposed.extent_is([at.index, 3], &Poly::constant(heads.width))?;
-        let mut rows = heads.tensor;
-        let mut step = "";
-        if at.is_whole {
-            step = decomposed.required(at.scales)?;
-            if at.by_channel {
-                decomposed.ranked(at.scales, 3)?;
-                decomposed.extent_is([at.scales, 0], &Poly::constant(heads.count))?;
-                decomposed.extent_is([at.scales, 1], &Poly::constant(1))?;
-                decomposed.extent_is([at.scales, 2], &Poly::constant(heads.width))?;
-            } else {
-                decomposed.lists(at.scales, 1)?;
-            }
-            rows = quantized(body, &body.binary(_::Div, &body.cast(rows), &step), null, ElementKind::I8);
-        }
+        decomposed.extent_is([at.index, 3], &Poly::constant(width))?;
         let by_token = body.permuted(&body.binary(_::Squeeze, &rows, &body.ints([0])), [1, 0, 2]);
-        let row = body.ints([heads.count, heads.width]);
+        let row = body.ints([heads.count, width]);
         let flat = body.shaped(&cache, [self.length, row]);
         let filled = replaced(decomposed, body, &flat, &by_token, &self.own);
         let present = body.shaped(&filled, [body.unary(_::Shape, &cache)]);
         let by_head = body.binary(_::Unsqueeze, &body.permuted(&filled, [1, 0, 2]), &body.ints([0]));
-        let mut tensor = body.cast(by_head);
-        if at.is_whole {
-            tensor = body.binary(_::Mul, &tensor, &step);
-        }
         return Result::Ok(Kept {
             present,
-            heads: Heads { ..*heads, tensor },
+            heads: Heads { ..*heads, tensor: new.reals(body, &by_head) },
         });
     }
 

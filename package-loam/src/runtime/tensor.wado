@@ -457,7 +457,8 @@ pub struct Window {
     pub output: List<i32>,
 }
 
-/// What `group_query_attention` computes beyond its operands.
+/// What `group_query_attention` computes beyond its operands. A position reads
+/// only the positions up to itself.
 pub struct Attention {
     pub heads: i32,
     pub kv_heads: i32,
@@ -471,8 +472,6 @@ pub struct Attention {
     /// Where above 0, a position reads only the `window` positions ending at
     /// itself; -1 for no window.
     pub window: i32,
-    /// Whether a position reads only the positions up to itself.
-    pub causal: bool,
     /// The score of a position the mask hides, which the bias then adds to.
     /// Where none, such a position scores negative infinity after the bias.
     pub hidden: Option<f32> = null,

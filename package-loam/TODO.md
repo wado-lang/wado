@@ -65,8 +65,8 @@ beside the roadmap and holds no item up.
      `-1` and the `0` of a `Reshape`, the negative count of a `Pad`, and the `1`
      by which an `Expand` keeps a longer axis. A `CenterCropPad` that only the
      run finds to pad needs an element to pad beside.
-   - Indexing and layout: `Pack` and `Unpack` along an axis whose length only
-     the run knows. Loam refuses both.
+   - Indexing and layout: an `Unpack` whose `count` only the run knows does not
+     stop at more words than those codes fill, nor at a negative one.
    - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
      hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
      or that states its height after its first scan, over a TIFF in another
@@ -119,9 +119,8 @@ beside the roadmap and holds no item up.
      `RegexFullMatch` whose pattern Re cannot match, and a `TfIdfVectorizer`
      whose pool holds an n-gram twice, gives two of them one place in the
      output, or holds so many items that an int64 cannot number their n-grams.
-     An operator that moves strings, as a `Gather` does, moves their places on
-     the device and ends the program to read them, though the host could move
-     the strings themselves.
+     An operator that moves strings, as a `Gather` does, ends the device's
+     program, so that the host can read the places it moved.
    - Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
      `Bernoulli` and `Multinomial`. How a run draws them is undecided.
    - Signal processing: a `DFT` whose length only the run knows, or is a
@@ -141,12 +140,12 @@ beside the roadmap and holds no item up.
 6. The operators onnxruntime defines beyond ONNX. The tests in
    `tests/conformance/operators/` hold the ones Loam lowers. These it lowers in
    part:
-   - `GroupQueryAttention`, without a quantized or windowed cache. A
-     `seqlens_k` computed at run time, as from a mask's values, bounds each
-     row's keys, which matches onnxruntime for a mask padded on the right; a
-     mask with a zero before a one is held to nothing. Without causality, the
-     new rows go after the whole past in every entry, so a batch of unequal
-     lengths that goes on from a cache computes wrong values.
+   - `GroupQueryAttention`, without a cache of a float 8, one of int4 codes
+     whose heads have an odd number of elements, or the scores
+     (`output_qk`) beside a windowed cache, whose columns the documentation does
+     not place. A `seqlens_k` computed at run time, as from a mask's values,
+     bounds each row's keys, which matches onnxruntime for a mask padded on the
+     right; a mask with a zero before a one is held to nothing.
    - `MatMulNBits`, without `g_idx` or a prepacked weight.
    - `MatMulNBitsMlp`, `MatMulNBitsQkv` and their forms with adapters, only
      through `silu`, and without a flattened list of scales. The
@@ -155,9 +154,7 @@ beside the roadmap and holds no item up.
      normalizes gives it. Nor does it for the `block_size` and the
      `lora_block_size` of the forms with adapters, `MatMulNBitsQLoRA` among
      them, which a node gives too.
-   - `MultiHeadLatentAttention`, without a buffer the past and the present
-     share, a `scale` of 0, or lengths the build knows that part from the
-     total.
+   - `MultiHeadLatentAttention`, without a `scale` of 0.
    - `MoEGroupRouter`, only with every attribute of its routing given, whose
      defaults the documentation does not state.
    - `MoE`, without a sparse mixer. It runs every expert on every token, so a
@@ -165,13 +162,15 @@ beside the roadmap and holds no item up.
    - `PackedSparseAttentionIndexerMerge` compares every two indices of a row to
      find a repeat, and with `append_indices` every one of a query with every
      one of its base, so its memory grows with the product of the two widths.
-   - `DynamicSparseAttention`, only where the build can tell a cache the sequence
-     follows from a buffer that holds it, by a `total_sequence_length` it knows,
-     symbolic or not, and without the validation of `committed_length` and
+   - `DynamicSparseAttention`, `GroupQueryAttention` and
+     `MultiHeadLatentAttention`, over a buffer the past and the present share
+     only where a `total_sequence_length` that the build knows, symbolic or not,
+     tells it from a cache that grows. The run stops at any other buffer.
+   - `DynamicSparseAttention`, without the validation of `committed_length` and
      `validation_status`. The documentation states no default for
      `qk_norm_epsilon`, `attention_mode` or `selected_kv_source`, so a node that
      reads one gives it.
-   - `PagedAttention`, without a cache of int4 or of a 4- or 8-bit float, and
+   - `PagedAttention`, without a cache of a 4- or 8-bit float, and
      without relative positions beside a rotation, a softcap, the norm of the
      queries and the keys or a `LATENT` cache, whose order the documentation
      does not state. `SparsePagedAttention`, only of the two modes
@@ -191,8 +190,6 @@ beside the roadmap and holds no item up.
      what an absent `dtype` means nor which of the two forms that is.
    - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
      quantized along its columns.
-   - `SkipLayerNormalization` and `SkipSimplifiedLayerNormalization`, without
-     the mean and the inverse deviation training reads.
    - `FusedConv`, `NhwcFusedConv`, `FusedGemm` and `FusedMatMulActivation`, only
      through `Relu`, `Tanh`, `Sigmoid`, `LeakyRelu`, `HardSigmoid` or `Clip`.
    - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
