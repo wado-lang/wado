@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798522882074,
+  "lastUpdate": 1798525280910,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -105393,6 +105393,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c96c08f85c91e802e8eb78bae1b3ee7439231e10"
         },
         "date": 1798522880876,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340834,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b829a751bc1eae8e1ea99c22c867b5981998f7c4",
+          "message": "Merge pull request #3376 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove core:deflate and the spec fail a distance code for the same reason",
+          "timestamp": "2026-12-29T14:36:30+09:00",
+          "tree_id": "539bb9c55e7fb4651cf2d2a8a13f71883e15f819",
+          "url": "https://github.com/wado-lang/wado/commit/b829a751bc1eae8e1ea99c22c867b5981998f7c4"
+        },
+        "date": 1798525279858,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
