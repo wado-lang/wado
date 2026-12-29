@@ -144,7 +144,9 @@ def maxBits : Nat := 15
 `len` bits start a code of `len` bits or more: the codes of length `len`, then
 those that start a longer code. By the rules of section 3.2.2, each length's
 codes follow those of the length before, so these strings are consecutive from
-the first code of length `len`. -/
+the first code of length `len`. For counts that ask for more codes than there
+are, it is a count of no strings, and can pass `2 ^ len`; `Huffman.check`
+refuses such counts. -/
 def reachOf (count : Array Nat) (len : Nat) : Nat :=
   if len ≤ maxBits then count[len]! + (reachOf count (len + 1) + 1) / 2 else 0
 termination_by maxBits + 1 - len

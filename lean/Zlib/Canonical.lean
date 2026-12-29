@@ -112,9 +112,8 @@ def Hits (h : Huffman) (input : ByteArray) (pos0 l : Nat) : Prop :=
 def symbolAt (h : Huffman) (input : ByteArray) (pos0 L : Nat) : Nat :=
   h.symbol[indexOf (h.count[·]!) L + (readMsb input pos0 L - firstCode (h.count[·]!) L)]!
 
-/-- Every code of length `len + d` starts with one of the strings of `len`
-bits that `reachOf` counts from the first code of length `len`, so a string past
-them starts no code. -/
+/-- No code of length `len + d` starts with a string of `len` bits at or past
+the first code of length `len` plus its `reachOf`. -/
 theorem reach_covers (c : Array Nat) :
     ∀ d len, len + d ≤ maxBits →
       firstCode (c[·]!) (len + d) + c[len + d]! ≤ (firstCode (c[·]!) len + reachOf c len) * 2 ^ d := by
@@ -410,6 +409,136 @@ theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out 
   simp only [code, hxL, hrj, nextCode]
   have : firstCode (blCount lengths) L = firstCode (h.count[·]!) L := hfirst.symm
   omega
+
+/-! ## Where decoding fails
+
+A code that leaves no bit string unused fails only where the input ends. One
+that leaves some unused fails on the last bit of an unused string, whatever
+follows it. -/
+
+theorem lft_congr (c c' : Nat → Nat) : ∀ K, (∀ k, 1 ≤ k → k ≤ K → c k = c' k) → lft c K = lft c' K
+  | 0, _ => rfl
+  | K + 1, h => by
+    simp only [lft, lft_congr c c' K (fun k a b => h k a (by omega)), h (K + 1) (by omega) (Nat.le_refl _)]
+
+/-- What is left after length `k`, in closed form for counts with none of
+length 0. -/
+theorem lft_first (c : Array Nat) (h0 : c[0]! = 0) :
+    ∀ k, lft (c[·]!) k = 2 ^ k - ((firstCode (c[·]!) k + c[k]! : Nat) : Int) :=
+  lft_eq_sub (c[·]!) (fun k => firstCode (c[·]!) k + c[k]!) (by simp [firstCode, h0])
+    (fun k => by simp only [firstCode]; omega)
+
+/-- With no bit string left unused, the strings of `len` bits that start a code
+run from the first code of length `len` to the last string. -/
+theorem reach_full (c : Array Nat) (h0 : c[0]! = 0) (hz : lft (c[·]!) maxBits = 0) :
+    ∀ d, d ≤ maxBits → firstCode (c[·]!) (maxBits - d) + reachOf c (maxBits - d) = 2 ^ (maxBits - d) := by
+  have hl := lft_first c h0
+  intro d
+  induction d with
+  | zero =>
+    intro _
+    have h15 := hl maxBits
+    rw [hz] at h15
+    have hp : ((2 ^ maxBits : Nat) : Int) = 2 ^ maxBits := by norm_cast
+    rw [Nat.sub_zero, reachOf, reachOf]
+    simp only [Nat.le_refl, ↓reduceIte, show ¬ maxBits + 1 ≤ maxBits by omega]
+    omega
+  | succ d ih =>
+    intro hd
+    have h := ih (by omega)
+    obtain ⟨l, hl'⟩ : ∃ l, maxBits - d = l + 1 := ⟨maxBits - d - 1, by omega⟩
+    rw [show maxBits - (d + 1) = l by omega]
+    rw [hl'] at h
+    rw [reachOf]
+    simp only [show l ≤ maxBits by omega, ↓reduceIte]
+    simp only [firstCode, Nat.pow_succ] at h
+    omega
+
+/-- `reachOf` past the longest code is 0. -/
+theorem reach_zero (c : Array Nat) :
+    ∀ l, (∀ l', l ≤ l' → l' ≤ maxBits → c[l']! = 0) → reachOf c l = 0 := by
+  intro l
+  induction hk : maxBits + 1 - l generalizing l with
+  | zero =>
+    intro _
+    rw [reachOf]; simp only [show ¬ l ≤ maxBits by omega, ↓reduceIte]
+  | succ k ih =>
+    intro hz
+    rw [reachOf]
+    simp only [show l ≤ maxBits by omega, ↓reduceIte, hz l (Nat.le_refl _) (by omega),
+      ih (l + 1) (by omega) (fun l' a b => hz l' (by omega) b)]
+
+/-- `go` over a code that leaves no bit string unused, from a string at or past
+the first code of its length: it fails only where the input ends. -/
+theorem go_complete (h : Huffman) (input : ByteArray) (h0 : h.count[0]! = 0)
+    (hz : lft (h.count[·]!) maxBits = 0) (hreach : ∀ l, l ≤ maxBits → h.reach[l]! = reachOf h.count l) :
+    ∀ len code index s e st, 1 ≤ len → len ≤ maxBits + 1 → firstCode (h.count[·]!) len ≤ code →
+      code + 1 < 2 ^ len →
+      Huffman.decode.go h len code (firstCode (h.count[·]!) len) index ⟨input, w⟩ s = .error e st →
+      e = .truncated := by
+  intro len
+  induction hk : maxBits + 1 - len generalizing len with
+  | zero =>
+    intro code index s e st _ hl hf hc _
+    obtain rfl : len = maxBits + 1 := by omega
+    have h15 := lft_first h.count h0 maxBits
+    rw [hz] at h15
+    have hp : ((2 ^ maxBits : Nat) : Int) = 2 ^ maxBits := by norm_cast
+    simp only [firstCode, Nat.pow_succ] at hf hc
+    omega
+  | succ k ih =>
+    intro code index s e st h1 hl hf hc herr
+    have hlen : len ≤ maxBits := by omega
+    by_cases hb : s.pos / 8 < input.size
+    · rw [go_step h _ _ _ _ input _ hlen hb] at herr
+      have hbit : bitAt input s.pos < 2 := Nat.mod_lt _ (by decide)
+      have full := reach_full h.count h0 hz (maxBits - len) (by omega)
+      rw [show maxBits - (maxBits - len) = len by omega, ← hreach len hlen] at full
+      dsimp only at herr
+      split at herr
+      · cases herr
+      · next miss =>
+        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and, Nat.not_lt] at miss
+        simp only [show ¬ firstCode (h.count[·]!) len + h.reach[len]! ≤ code + bitAt input s.pos by omega,
+          ↓reduceIte] at herr
+        exact ih (len + 1) (by omega) ((code + bitAt input s.pos) * 2) (index + h.count[len]!) _ _ _
+          (by omega) (by omega) (by simp only [firstCode]; have := miss (by omega); omega)
+          (by rw [Nat.pow_succ]; omega) (by simpa [firstCode] using herr)
+    · rw [go_trunc h _ _ _ _ input _ hlen hb] at herr
+      cases herr
+      rfl
+
+/-- `Huffman.decode` over a code that leaves no bit string unused fails only
+where the input ends. -/
+theorem decode_fails (lengths : Array Nat) (hz : lft (blCount lengths) maxBits = 0) (input : ByteArray)
+    (s : State) (e : Error) (st : State)
+    (herr : (Huffman.ofLengths lengths).decode ⟨input, w⟩ s = .error e st) : e = .truncated := by
+  let h := Huffman.ofLengths lengths
+  have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
+  have h0 : h.count[0]! = 0 := by rw [hc 0 (by decide)]; rfl
+  have hz' : lft (h.count[·]!) maxBits = 0 := by
+    rw [← hz]; exact lft_congr _ _ maxBits (fun k _ hk => hc k hk)
+  have hgo : Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ s = .error e st := herr
+  exact go_complete h input h0 hz' (reach_ofLengths lengths) 1 0 0 s e st (Nat.le_refl _) (by decide)
+    (by simp [firstCode, h0]) (by decide) (by simpa [firstCode, h0] using hgo)
+
+/-- `Huffman.decode` over a code with no codes longer than one bit, on a first
+bit at or past its one-bit codes: that bit is an unused code, and decoding
+fails on it. -/
+theorem decode_dead (lengths : Array Nat) (hz : ∀ l, 2 ≤ l → l ≤ maxBits → blCount lengths l = 0)
+    (input : ByteArray) (pos : Nat) (out : ByteArray) (hb : blCount lengths 1 ≤ bitAt input pos)
+    (hin : pos / 8 < input.size) :
+    (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .error .invalidCode ⟨pos + 1, out⟩ := by
+  let h := Huffman.ofLengths lengths
+  have hc : ∀ l, l ≤ maxBits → h.count[l]! = blCount lengths l := count_ofLengths lengths
+  have hr1 : h.reach[1]! = blCount lengths 1 := by
+    rw [reach_ofLengths lengths 1 (by decide), reachOf, reach_zero h.count 2 (fun l a b => by rw [hc l b]; exact hz l a b)]
+    simp only [show 1 ≤ maxBits by decide, ↓reduceIte, count_ofLengths lengths 1 (by decide), Nat.zero_add,
+      Nat.reduceDiv, Nat.add_zero]
+  show Huffman.decode.go h 1 0 0 0 ⟨input, w⟩ ⟨pos, out⟩ = _
+  rw [go_step h _ _ _ _ input _ (by decide) hin]
+  simp only [Nat.zero_add, Nat.zero_le, decide_true, Bool.true_and, hc 1 (by decide), hr1, hb,
+    decide_eq_true_eq, Nat.not_lt.mpr hb, ↓reduceIte]
 
 /-! ## The RFC's own examples
 
