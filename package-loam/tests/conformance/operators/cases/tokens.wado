@@ -25,7 +25,9 @@ impl OperatorCase for NGramRepeatBlockCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = NGramRepeatBlockGraph::Model::new(NGramRepeatBlockGraph::Params::embedded(backend));
-        return Computed::floats(NGramRepeatBlockGraph::compute(backend, &inputs.ints(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            NGramRepeatBlockGraph::compute(backend, &inputs.ints(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -65,7 +67,7 @@ impl OperatorCase for NGramRepeatBlockThreeCase {
             &inputs.ints(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -105,7 +107,7 @@ impl OperatorCase for NGramRepeatBlockOneCase {
             &inputs.ints(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -145,7 +147,7 @@ impl OperatorCase for NGramRepeatBlockLongerCase {
             &inputs.ints(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -183,7 +185,7 @@ impl OperatorCase for NGramHashMappingCase {
             &inputs.ints(1),
             &inputs.ints(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -221,7 +223,7 @@ impl OperatorCase for NGramHashMappingI32Case {
         let mut model = NGramHashMappingI32Graph::Model::new(NGramHashMappingI32Graph::Params::embedded(backend));
         return Computed::ints(NGramHashMappingI32Graph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
             2,
-        ), &mut model));
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -266,7 +268,7 @@ impl OperatorCase for NGramHashMappingWrappedCase {
             &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -311,7 +313,7 @@ impl OperatorCase for NGramHashMappingNegativeCase {
             &inputs.ints(1),
             &inputs.ints(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -351,7 +353,7 @@ impl OperatorCase for NGramHashMappingPastCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -391,7 +393,7 @@ impl OperatorCase for NGramHashMappingEndCase {
         let mut model = NGramHashMappingEndGraph::Model::new(NGramHashMappingEndGraph::Params::embedded(backend));
         return Computed::ints(NGramHashMappingEndGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
             2,
-        ), &inputs.ints(3), &mut model));
+        ), &inputs.ints(3), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -436,7 +438,7 @@ impl OperatorCase for NGramHashMappingResetCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -483,7 +485,7 @@ impl OperatorCase for NGramHashMappingResetWithoutEndCase {
             &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -525,7 +527,7 @@ impl OperatorCase for NGramHashMappingSegmentsCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -559,7 +561,7 @@ impl OperatorCase for NGramHashMappingAllCase {
         let mut model = NGramHashMappingAllGraph::Model::new(NGramHashMappingAllGraph::Params::embedded(backend));
         return Computed::ints(NGramHashMappingAllGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
             2,
-        ), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &inputs.ints(6), &mut model));
+        ), &inputs.ints(3), &inputs.ints(4), &inputs.ints(5), &inputs.ints(6), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -608,7 +610,7 @@ impl OperatorCase for NGramHashMappingPresentCase {
             &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -652,7 +654,7 @@ impl OperatorCase for VarlenNGramHashMappingCase {
             &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -700,7 +702,7 @@ impl OperatorCase for VarlenNGramHashMappingPastCase {
             &inputs.ints(4),
             &inputs.ints(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -744,7 +746,7 @@ impl OperatorCase for VarlenNGramHashMappingResetCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -787,7 +789,7 @@ impl OperatorCase for VarlenNGramHashMappingSegmentsCase {
             &inputs.ints(4),
             &inputs.ints(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -835,7 +837,7 @@ impl OperatorCase for VarlenNGramHashMappingAllCase {
             &inputs.ints(7),
             &inputs.ints(8),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -878,7 +880,7 @@ impl OperatorCase for VarlenNGramHashMappingPresentCase {
             &inputs.ints(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -920,7 +922,7 @@ impl OperatorCase for VarlenNGramHashMappingPresentPastCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -966,7 +968,7 @@ impl OperatorCase for VarlenNGramHashMappingPresentSegmentsCase {
             &inputs.ints(7),
             &inputs.ints(8),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1015,7 +1017,7 @@ impl OperatorCase for VarlenNGramHashMappingCaptureCase {
             &inputs.ints(8),
             &inputs.ints(9),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1063,7 +1065,7 @@ impl OperatorCase for VarlenNGramHashMappingCaptureEndCase {
             &inputs.ints(5),
             &inputs.ints(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1097,7 +1099,7 @@ impl OperatorCase for MurmurHash3Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3Graph::Model::new(MurmurHash3Graph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3Graph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::ints(MurmurHash3Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1127,7 +1129,7 @@ impl OperatorCase for MurmurHash3SeededCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3SeededGraph::Model::new(MurmurHash3SeededGraph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3SeededGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::ints(MurmurHash3SeededGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1157,7 +1159,7 @@ impl OperatorCase for MurmurHash3Int64Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3Int64Graph::Model::new(MurmurHash3Int64Graph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3Int64Graph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::ints(MurmurHash3Int64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1187,7 +1189,7 @@ impl OperatorCase for MurmurHash3UnsignedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3UnsignedGraph::Model::new(MurmurHash3UnsignedGraph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3UnsignedGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::ints(MurmurHash3UnsignedGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1217,7 +1219,7 @@ impl OperatorCase for MurmurHash3Uint32Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3Uint32Graph::Model::new(MurmurHash3Uint32Graph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3Uint32Graph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::ints(MurmurHash3Uint32Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1247,7 +1249,7 @@ impl OperatorCase for MurmurHash3FloatCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MurmurHash3FloatGraph::Model::new(MurmurHash3FloatGraph::Params::embedded(backend));
-        return Computed::ints(MurmurHash3FloatGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::ints(MurmurHash3FloatGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1277,7 +1279,7 @@ impl OperatorCase for RestorePaddingCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = RestorePaddingGraph::Model::new(RestorePaddingGraph::Params::embedded(backend));
-        return Computed::floats(RestorePaddingGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(RestorePaddingGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1307,7 +1309,7 @@ impl OperatorCase for RestorePaddingHalfCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = RestorePaddingHalfGraph::Model::new(RestorePaddingHalfGraph::Params::embedded(backend));
-        return Computed::floats(RestorePaddingHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(RestorePaddingHalfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1337,7 +1339,7 @@ impl OperatorCase for QEmbedLayerNormCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = QEmbedLayerNormGraph::Model::new(QEmbedLayerNormGraph::Params::embedded(backend));
-        return Computed::floats(QEmbedLayerNormGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(QEmbedLayerNormGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1367,7 +1369,7 @@ impl OperatorCase for QEmbedLayerNormAllCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = QEmbedLayerNormAllGraph::Model::new(QEmbedLayerNormAllGraph::Params::embedded(backend));
-        return Computed::floats(QEmbedLayerNormAllGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(QEmbedLayerNormAllGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1397,7 +1399,7 @@ impl OperatorCase for QEmbedLayerNormMaskCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = QEmbedLayerNormMaskGraph::Model::new(QEmbedLayerNormMaskGraph::Params::embedded(backend));
-        return Computed::floats(QEmbedLayerNormMaskGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(QEmbedLayerNormMaskGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1427,7 +1429,7 @@ impl OperatorCase for QEmbedLayerNormNoMaskCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = QEmbedLayerNormNoMaskGraph::Model::new(QEmbedLayerNormNoMaskGraph::Params::embedded(backend));
-        return Computed::floats(QEmbedLayerNormNoMaskGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(QEmbedLayerNormNoMaskGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1459,7 +1461,9 @@ impl OperatorCase for QEmbedLayerNormDefaultEpsilonCase {
         let mut model = QEmbedLayerNormDefaultEpsilonGraph::Model::new(
             QEmbedLayerNormDefaultEpsilonGraph::Params::embedded(backend),
         );
-        return Computed::floats(QEmbedLayerNormDefaultEpsilonGraph::compute(backend, &inputs.ints(0), &mut model));
+        return Computed::floats(
+            QEmbedLayerNormDefaultEpsilonGraph::compute(backend, &inputs.ints(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1497,7 +1501,7 @@ impl OperatorCase for MergedRangeCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1543,7 +1547,7 @@ impl OperatorCase for MergedRangeCountsCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1589,7 +1593,7 @@ impl OperatorCase for MergedRangeStatusCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1635,7 +1639,7 @@ impl OperatorCase for MergedIndicesCase {
             &inputs.ints(3),
             &inputs.ints(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1675,7 +1679,7 @@ impl OperatorCase for MergedIndicesCountsCase {
         let mut model = MergedIndicesCountsGraph::Model::new(MergedIndicesCountsGraph::Params::embedded(backend));
         return Computed::ints(MergedIndicesCountsGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
             2,
-        ), &inputs.ints(3), &inputs.ints(4), &mut model));
+        ), &inputs.ints(3), &inputs.ints(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1715,7 +1719,7 @@ impl OperatorCase for MergedIndicesStatusCase {
         let mut model = MergedIndicesStatusGraph::Model::new(MergedIndicesStatusGraph::Params::embedded(backend));
         return Computed::ints(MergedIndicesStatusGraph::compute(backend, &inputs.ints(0), &inputs.ints(1), &inputs.ints(
             2,
-        ), &inputs.ints(3), &inputs.ints(4), &mut model));
+        ), &inputs.ints(3), &inputs.ints(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

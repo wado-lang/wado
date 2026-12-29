@@ -89,7 +89,7 @@ fn alone(
         &decoding::Cache::empty(cpu, 1),
         0,
         model,
-    );
+    ).unwrap();
     let mut tokens = sampling.first_tokens(&first.logits, prompt.len() as i64);
     let next = decoding::decode(
         cpu,
@@ -100,7 +100,7 @@ fn alone(
         STEPS,
         sampling,
         model,
-    );
+    ).unwrap();
     tokens.extend(&next.tokens.data);
     return tokens;
 }
@@ -122,19 +122,21 @@ test "requests in slots of a branching decoder each pick the tokens they pick al
         for let [slot, prompt] of prompts.into_iter().enumerate() {
             tokens.push(
                 [
-                    requests.place(
-                        &mut cpu,
-                        slot,
-                        &ids(prompt),
-                        &mask(prompt.len()),
-                        &branch(false),
-                        &sampling,
-                        &mut model,
-                    ),
+                    requests
+                        .place(
+                            &mut cpu,
+                            slot,
+                            &ids(prompt),
+                            &mask(prompt.len()),
+                            &branch(false),
+                            &sampling,
+                            &mut model,
+                        )
+                        .unwrap(),
                 ],
             );
         }
-        let next = requests.decode(&mut cpu, &branch(true), STEPS, &sampling, &mut model);
+        let next = requests.decode(&mut cpu, &branch(true), STEPS, &sampling, &mut model).unwrap();
         for let [slot, prompt] of prompts.into_iter().enumerate() {
             tokens[slot].extend(&next.data[slot * STEPS..<(slot + 1) * STEPS].to_list());
             assert tokens[slot] == alone(&mut cpu, &mut model, prompt, &sampling);
@@ -167,7 +169,7 @@ fn reproduces(input_ids: ByteList, attention_mask: ByteList, logits: ByteList) {
         &Tensor::<i64, [sharded::BatchSize, sharded::SequenceLength]> { data: tokens, extents: tokens_extents },
         &Tensor::<i64, [sharded::BatchSize, sharded::SequenceLength]> { data: kept, extents: kept_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);

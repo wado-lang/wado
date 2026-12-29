@@ -47,13 +47,17 @@ instance holds.
 
 - The rule covers the generated module and the part of `src/runtime/` it calls.
 - Where the specification says what an operator gives for input it cannot
-  compute, the model gives that. Elsewhere the caller gets an error.
+  compute, the model gives that. Elsewhere the caller gets a `RunError`.
+- The shape of an input is the caller's to keep: its rank, its fixed extents,
+  its data count, and its agreement with the other inputs. A mismatch traps. A
+  length past a limit of the model is not one of these, and gives an error.
 - A flaw in the logic does trap. An assertion or a contract states only what
   Loam's own code owes, so input is checked before it reaches one.
 - The generator may trap. It runs at build time, over a model its user chose.
 
-[TODO.md](./TODO.md#traps-over-an-input) says where a generated model still traps
-over its input.
+[design.md](./docs/design.md#what-a-run-returns) says what each input gives, and
+[TODO.md](./TODO.md#traps-over-an-input) where a generated model still traps over
+its input.
 
 ## Backends
 

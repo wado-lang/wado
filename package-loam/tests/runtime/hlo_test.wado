@@ -411,6 +411,16 @@ test "integer division rounds toward zero" {
     assert q.value().data == [-3, 3] as List<i64>;
 }
 
+test "an integer divided by 0, or past its greatest, does not trap" {
+    let mut g = CpuBackend {};
+    let [a, b] = [
+        t::<i64>([7, i64::MIN, -7], [3]),
+        t::<i64>([0, -1, 2], [3]),
+    ];
+    assert g.binary(Binary::Divide, &a, &b).value().data == [7, i64::MIN, -3] as List<i64>;
+    assert g.binary(Binary::Remainder, &a, &b).value().data == [0, 0, -1] as List<i64>;
+}
+
 test "a float comparison is IEEE's, a NaN equal to nothing" {
     let mut g = CpuBackend {};
     let a = t::<f32>([f32::NAN, -0.0, 1.0], [3]);

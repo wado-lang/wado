@@ -25,7 +25,7 @@ impl OperatorCase for ScaledSiLUCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScaledSiLUGraph::Model::new(ScaledSiLUGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(ScaledSiLUGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -55,7 +55,7 @@ impl OperatorCase for ScaledSiLUDefaultAlphaCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScaledSiLUDefaultAlphaGraph::Model::new(ScaledSiLUDefaultAlphaGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUDefaultAlphaGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(ScaledSiLUDefaultAlphaGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -86,7 +86,7 @@ impl OperatorCase for ScaledSiLUGivenCase {
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScaledSiLUGivenGraph::Model::new(ScaledSiLUGivenGraph::Params::embedded(backend));
         return Computed::floats(
-            ScaledSiLUGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+            ScaledSiLUGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
     }
 
@@ -122,7 +122,9 @@ impl OperatorCase for ScaledSiLUHalfCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ScaledSiLUHalfGraph::Model::new(ScaledSiLUHalfGraph::Params::embedded(backend));
-        return Computed::floats(ScaledSiLUHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            ScaledSiLUHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -163,7 +165,7 @@ impl OperatorCase for GatedAddCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -205,7 +207,7 @@ impl OperatorCase for GatedAddHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -248,7 +250,7 @@ impl OperatorCase for GatedAddProjectedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -291,7 +293,7 @@ impl OperatorCase for LinearAttentionGateCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -336,7 +338,7 @@ impl OperatorCase for LinearAttentionGateBetaCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -376,7 +378,7 @@ impl OperatorCase for LinearAttentionGateHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -410,7 +412,7 @@ impl OperatorCase for BranchwiseRMSNormDefaultCase {
         let mut model = BranchwiseRMSNormDefaultGraph::Model::new(BranchwiseRMSNormDefaultGraph::Params::embedded(
             backend,
         ));
-        return Computed::floats(BranchwiseRMSNormDefaultGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BranchwiseRMSNormDefaultGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -445,7 +447,7 @@ impl OperatorCase for BranchwiseRMSNormCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -487,7 +489,7 @@ impl OperatorCase for BranchwiseRMSNormByBranchCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -523,7 +525,7 @@ impl OperatorCase for BranchwiseRMSNormFlatByBranchCase {
         );
         return Computed::floats(BranchwiseRMSNormFlatByBranchGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &mut model));
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -562,7 +564,7 @@ impl OperatorCase for BranchwiseRMSNormByElementCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -598,7 +600,7 @@ impl OperatorCase for BranchwiseRMSNormFlatByElementCase {
         );
         return Computed::floats(BranchwiseRMSNormFlatByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &mut model));
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -635,7 +637,7 @@ impl OperatorCase for BranchwiseRMSNormFlatCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -672,7 +674,7 @@ impl OperatorCase for BranchwiseRMSNormHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -710,7 +712,7 @@ impl OperatorCase for GatedRMSNorm_siluCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -752,7 +754,7 @@ impl OperatorCase for GatedRMSNorm_swishCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -794,7 +796,7 @@ impl OperatorCase for GatedRMSNorm_sigmoidCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -832,7 +834,7 @@ impl OperatorCase for GatedRMSNormDefaultsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -870,7 +872,7 @@ impl OperatorCase for GatedRMSNormHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -908,7 +910,7 @@ impl OperatorCase for EngramGateCase {
         let mut model = EngramGateGraph::Model::new(EngramGateGraph::Params::embedded(backend));
         return Computed::floats(EngramGateGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
             2,
-        ), &inputs.floats(3), &inputs.floats(4), &mut model));
+        ), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -955,7 +957,7 @@ impl OperatorCase for EngramGateNormedCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1004,7 +1006,7 @@ impl OperatorCase for EngramGateDefaultEpsilonCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1045,7 +1047,7 @@ impl OperatorCase for EngramGateHalfCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1084,7 +1086,9 @@ impl OperatorCase for PreMixDefaultsCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PreMixDefaultsGraph::Model::new(PreMixDefaultsGraph::Params::embedded(backend));
-        return Computed::floats(PreMixDefaultsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            PreMixDefaultsGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1119,7 +1123,9 @@ impl OperatorCase for PreMixColumnCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PreMixColumnGraph::Model::new(PreMixColumnGraph::Params::embedded(backend));
-        return Computed::floats(PreMixColumnGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            PreMixColumnGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1155,7 +1161,7 @@ impl OperatorCase for PreMixByElementCase {
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PreMixByElementGraph::Model::new(PreMixByElementGraph::Params::embedded(backend));
         return Computed::floats(
-            PreMixByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+            PreMixByElementGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
     }
 
@@ -1191,7 +1197,9 @@ impl OperatorCase for PreMixFlatCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PreMixFlatGraph::Model::new(PreMixFlatGraph::Params::embedded(backend));
-        return Computed::floats(PreMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            PreMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1231,7 +1239,7 @@ impl OperatorCase for PreMixFlatByElementCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1271,7 +1279,7 @@ impl OperatorCase for PreMixFlatGroupedCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1306,7 +1314,9 @@ impl OperatorCase for PreMixHalfCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PreMixHalfGraph::Model::new(PreMixHalfGraph::Params::embedded(backend));
-        return Computed::floats(PreMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            PreMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1347,7 +1357,7 @@ impl OperatorCase for PostMixCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1390,7 +1400,7 @@ impl OperatorCase for PostMixColumnCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1429,7 +1439,7 @@ impl OperatorCase for PostMixFlatCase {
         let mut model = PostMixFlatGraph::Model::new(PostMixFlatGraph::Params::embedded(backend));
         return Computed::floats(PostMixFlatGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
             2,
-        ), &inputs.floats(3), &mut model));
+        ), &inputs.floats(3), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1468,7 +1478,7 @@ impl OperatorCase for PostMixHalfCase {
         let mut model = PostMixHalfGraph::Model::new(PostMixHalfGraph::Params::embedded(backend));
         return Computed::floats(PostMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
             2,
-        ), &inputs.floats(3), &mut model));
+        ), &inputs.floats(3), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1512,7 +1522,7 @@ impl OperatorCase for AttentionResidualCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1556,7 +1566,7 @@ impl OperatorCase for AttentionResidualRawCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1595,7 +1605,7 @@ impl OperatorCase for AttentionResidualFixedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1637,7 +1647,7 @@ impl OperatorCase for AttentionResidualNormedCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1679,7 +1689,7 @@ impl OperatorCase for AttentionResidualNormedOnceCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1721,7 +1731,7 @@ impl OperatorCase for AttentionResidualNormedEachCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1764,7 +1774,7 @@ impl OperatorCase for GatedRelativePositionBiasCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1802,7 +1812,7 @@ impl OperatorCase for GatedRelativePositionBiasHalfCase {
         );
         return Computed::floats(GatedRelativePositionBiasHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1842,7 +1852,7 @@ impl OperatorCase for BiasAddCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1880,7 +1890,7 @@ impl OperatorCase for BiasAddHalfCase {
         let mut model = BiasAddHalfGraph::Model::new(BiasAddHalfGraph::Params::embedded(backend));
         return Computed::floats(BiasAddHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
             2,
-        ), &mut model));
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1916,7 +1926,9 @@ impl OperatorCase for BiasSplitGeluCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BiasSplitGeluGraph::Model::new(BiasSplitGeluGraph::Params::embedded(backend));
-        return Computed::floats(BiasSplitGeluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            BiasSplitGeluGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1956,7 +1968,7 @@ impl OperatorCase for BiasSplitGeluHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1997,7 +2009,7 @@ impl OperatorCase for GemmFastGeluCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2039,7 +2051,7 @@ impl OperatorCase for GemmFastGeluHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2077,7 +2089,7 @@ impl OperatorCase for BiasDropoutCase {
         let mut model = BiasDropoutGraph::Model::new(BiasDropoutGraph::Params::embedded(backend));
         return Computed::floats(BiasDropoutGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
             2,
-        ), &mut model));
+        ), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2119,7 +2131,7 @@ impl OperatorCase for BiasDropoutMaskCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2160,7 +2172,7 @@ impl OperatorCase for BitmaskBiasDropoutCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2195,7 +2207,7 @@ impl OperatorCase for BitmaskDropoutCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BitmaskDropoutGraph::Model::new(BitmaskDropoutGraph::Params::embedded(backend));
-        return Computed::floats(BitmaskDropoutGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BitmaskDropoutGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2225,7 +2237,9 @@ impl OperatorCase for BiasSoftmaxCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BiasSoftmaxGraph::Model::new(BiasSoftmaxGraph::Params::embedded(backend));
-        return Computed::floats(BiasSoftmaxGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            BiasSoftmaxGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2261,7 +2275,7 @@ impl OperatorCase for BiasSoftmaxHalfCase {
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BiasSoftmaxHalfGraph::Model::new(BiasSoftmaxHalfGraph::Params::embedded(backend));
         return Computed::floats(
-            BiasSoftmaxHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+            BiasSoftmaxHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
     }
 
@@ -2302,7 +2316,7 @@ impl OperatorCase for BiasSoftmaxInnerCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2342,7 +2356,7 @@ impl OperatorCase for BiasSoftmaxInnerHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2375,7 +2389,7 @@ impl OperatorCase for BiasSoftmaxWideCase {
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BiasSoftmaxWideGraph::Model::new(BiasSoftmaxWideGraph::Params::embedded(backend));
         return Computed::floats(
-            BiasSoftmaxWideGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
+            BiasSoftmaxWideGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
     }
 
@@ -2416,7 +2430,7 @@ impl OperatorCase for BiasSoftmaxWideHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2451,7 +2465,9 @@ impl OperatorCase for ContribSwiGLUCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribSwiGLUGraph::Model::new(ContribSwiGLUGraph::Params::embedded(backend));
-        return Computed::floats(ContribSwiGLUGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        return Computed::floats(
+            ContribSwiGLUGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2491,7 +2507,7 @@ impl OperatorCase for ContribSwiGLUHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2526,7 +2542,7 @@ impl OperatorCase for ContribSwiGLUHalvesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribSwiGLUHalvesGraph::Model::new(ContribSwiGLUHalvesGraph::Params::embedded(backend));
-        return Computed::floats(ContribSwiGLUHalvesGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(ContribSwiGLUHalvesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2558,7 +2574,7 @@ impl OperatorCase for ContribSwiGLUHalvesHalfCase {
         let mut model = ContribSwiGLUHalvesHalfGraph::Model::new(
             ContribSwiGLUHalvesHalfGraph::Params::embedded(backend),
         );
-        return Computed::floats(ContribSwiGLUHalvesHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(ContribSwiGLUHalvesHalfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2593,7 +2609,7 @@ impl OperatorCase for ContribSwiGLURoundedCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2630,7 +2646,7 @@ impl OperatorCase for ContribSwiGLUDefaultsCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2667,7 +2683,7 @@ impl OperatorCase for RouterGateUpProjRouterCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2704,7 +2720,7 @@ impl OperatorCase for RouterGateUpProjCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2746,7 +2762,7 @@ impl OperatorCase for RouterGateUpProjRouterHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2783,7 +2799,7 @@ impl OperatorCase for RouterGateUpProjHalfCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2821,7 +2837,7 @@ impl OperatorCase for GroupNormCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2863,7 +2879,7 @@ impl OperatorCase for GroupNormHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2905,7 +2921,7 @@ impl OperatorCase for GroupNormFirstCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2947,7 +2963,7 @@ impl OperatorCase for GroupNormFirstHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2991,7 +3007,7 @@ impl OperatorCase for SkipGroupNormCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3037,7 +3053,7 @@ impl OperatorCase for SkipGroupNormSpreadCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3083,7 +3099,7 @@ impl OperatorCase for SkipGroupNormEachCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3129,7 +3145,7 @@ impl OperatorCase for SkipGroupNormFirstCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3175,7 +3191,7 @@ impl OperatorCase for SkipGroupNormSumCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3220,7 +3236,7 @@ impl OperatorCase for GatedLowRankUpdateCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3267,7 +3283,7 @@ impl OperatorCase for GatedLowRankUpdateNormedCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3311,7 +3327,7 @@ impl OperatorCase for HyperConnectionLowRankMixCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3347,9 +3363,19 @@ impl OperatorCase for HyperConnectionLowRankMixHalfCase {
         let mut model = HyperConnectionLowRankMixHalfGraph::Model::new(
             HyperConnectionLowRankMixHalfGraph::Params::embedded(backend),
         );
-        return Computed::floats(HyperConnectionLowRankMixHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &inputs.floats(5), &inputs.floats(6), &mut model));
+        return Computed::floats(
+            HyperConnectionLowRankMixHalfGraph::compute(
+                backend,
+                &inputs.floats(0),
+                &inputs.floats(1),
+                &inputs.floats(2),
+                &inputs.floats(3),
+                &inputs.floats(4),
+                &inputs.floats(5),
+                &inputs.floats(6),
+                &mut model,
+            ).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3387,7 +3413,7 @@ impl OperatorCase for HyperConnectionLowRankMixPlainCase {
         );
         return Computed::floats(HyperConnectionLowRankMixPlainGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3423,7 +3449,7 @@ impl OperatorCase for HyperConnectionLowRankMixGateCase {
         );
         return Computed::floats(HyperConnectionLowRankMixGateGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3467,7 +3493,7 @@ impl OperatorCase for HyperConnectionLowRankMixGateHalfCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3513,7 +3539,7 @@ impl OperatorCase for HyperConnectionLowRankMixStreamsCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3557,7 +3583,7 @@ impl OperatorCase for HyperConnectionLowRankMixStreamsPlainCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3596,7 +3622,7 @@ impl OperatorCase for RMSNormRotaryCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3640,7 +3666,7 @@ impl OperatorCase for RMSNormRotaryFp32Case {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3684,7 +3710,7 @@ impl OperatorCase for RMSNormRotaryPrefillCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3726,7 +3752,7 @@ impl OperatorCase for RMSNormRotaryPrefillFedCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3766,7 +3792,7 @@ impl OperatorCase for RMSNormRotaryDecodeFedCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3805,7 +3831,7 @@ impl OperatorCase for RMSNormRotaryHalfCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3851,7 +3877,7 @@ impl OperatorCase for RMSNormRotaryHalfOutputCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3890,7 +3916,7 @@ impl OperatorCase for RMSNormRotaryTablesCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3934,7 +3960,7 @@ impl OperatorCase for RMSNormRotaryBasedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3980,7 +4006,7 @@ impl OperatorCase for RMSNormRotaryNormalizedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4016,7 +4042,7 @@ impl OperatorCase for RMSNormRotaryNormalizedPrefillCase {
         );
         return Computed::floats(RMSNormRotaryNormalizedPrefillGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4057,7 +4083,7 @@ impl OperatorCase for RMSNormRotaryNormalizedWideCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

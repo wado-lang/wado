@@ -1,0 +1,26 @@
+//! What a step of the host says where it cannot go on.
+
+use { Each, Tensor, at_host_node, integers_read, places_among, tensor_at } from "../../src/lib.wado";
+
+fn texts(data: List<String>) -> Tensor<String, [Each]> {
+    let count = data.len();
+    return Tensor {
+        data,
+        extents: [count],
+    };
+}
+
+test "an error names the node whose step it is" {
+    at_host_node("A = Cast");
+    let numbers: Tensor<i64, [Each]> = integers_read(&texts(["1"])).unwrap();
+    assert numbers.data == [1];
+    at_host_node("Y = ai.onnx.ml.OneHotEncoder");
+    let refused = places_among::<String, [Each], [Each]>(&texts(["cat", "ox"]), ["cat"]).unwrap_err();
+    assert `${refused}` == "Y = ai.onnx.ml.OneHotEncoder: \"ox\" is none of the categories the model lists";
+}
+
+test "an error names the node of a step that calls another" {
+    at_host_node("Y = SequenceAt");
+    let refused = tensor_at::<String, [Each], [Each]>(&[texts(["a"])], 3).unwrap_err();
+    assert `${refused}` == "Y = SequenceAt: position 3 is past the ends of 1";
+}

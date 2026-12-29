@@ -24,13 +24,12 @@ it runs.
 
 A generated model traps over some inputs, which
 [`AGENTS.md`](./AGENTS.md#traps) forbids. Finished when each gives the caller an
-error instead, and tests feed the operators damaged input. ONNX leaves how an
-error reaches the caller to the implementation.
+error instead, and tests feed the operators damaged input.
 
-- Every call of `stopped` in `src/runtime/` that an input can reach. Among them
-  are a `Cast` of a string that is no number, a `OneHotEncoder` whose `zeros` is
-  0 over a category the model does not list, and a `SequenceAt` past the ends of
-  its sequence.
+- A length the run counts from an element, as a `Range`'s, may reach `i32::MAX`.
+  Allocating that many elements exhausts the memory, which no code can catch.
+- An integer divided by 0 on a device. Only the CPU's values are tested, and
+  PJRT's are the plugin's to choose.
 - A contract or an assertion of a kernel that states something of the input. No
   one has listed these yet. Nor has anyone tested what the operators after an
   `ImageDecoder` do with its empty image.

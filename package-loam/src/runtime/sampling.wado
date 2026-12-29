@@ -19,6 +19,7 @@ use {
     strided_gather,
     written_at,
 } from "./hlo.wado";
+use { RunError, expect_lengths } from "./host_node.wado";
 use { CpuBackend, Float, Holds, Tensor, refuse, to_extent, unmet } from "./tensor.wado";
 use { Any, Recorder, Untyped } from "./recorded.wado";
 
@@ -493,11 +494,19 @@ impl RequestSlots {
         yield &self.pasts;
     }
 
-    /// A request in `slot`, its prompt `past` positions long, `token` picked
-    /// after it.
-    pub fn placed(&mut self, slot: i32, past: i64, token: i64) {
+    /// Refused where a prompt of `past` positions leaves its slot none for its
+    /// steps.
+    pub fn expect_room(&self, past: i64) -> Result<(), RunError> {
+        let room = self.capacity as i64 - past;
+        return expect_lengths(unmet(room - 1, "a prompt must leave its slot a position for its steps"));
+    }
+
+    /// A request in `slot`, its prompt `past` positions long, which leave the
+    /// slot room, `token` picked after it.
+    pub fn placed(&mut self, slot: i32, past: i64, token: i64)
+        contract past < self.capacity as i64
+    {
         assert !self.active[slot], "a request is placed in an empty slot";
-        assert past < self.capacity as i64, "a prompt leaves its slot a position for its steps";
         self.pasts[slot] = past;
         self.tokens[slot] = token;
         self.active[slot] = true;
@@ -545,18 +554,18 @@ impl RequestSlots {
     }
 }
 
-/// Each of the `rows` pasts, which with `steps` must fit the mask's `total`
-/// positions, then an empty past for each row up to `held`, the rows a
-/// capacity adds.
-pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> List<i64> {
+/// Each of the `rows` pasts, then an empty past for each row up to `held`, the
+/// rows a capacity adds. Refused where one and `steps` do not fit the mask's
+/// `total` positions.
+pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> Result<List<i64>, RunError> {
     assert pasts.len() == rows, "decode_rows takes a past for each row";
     for let past of pasts {
         refuse(unmet(*past, "a row's past must not be negative"));
-        refuse(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"));
+        expect_lengths(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"))?;
     }
     let mut all = *pasts;
     while all.len() < held {
         all.push(0);
     }
-    return all;
+    return Result::Ok(all);
 }

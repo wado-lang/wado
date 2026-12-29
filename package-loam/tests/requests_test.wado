@@ -33,14 +33,14 @@ test "a request is placed in an empty slot" {
     slots.placed(0, 1, 7);
 }
 
-#[expect_trap]
 test "a prompt leaves its slot a position for its steps" {
-    let mut slots = RequestSlots::new(2, 4);
-    slots.placed(0, 4, 7);
+    let slots = RequestSlots::new(2, 4);
+    assert slots.expect_room(3) matches { Ok(_) };
+    assert slots.expect_room(4) matches { Err(Length(_)) };
 }
 
 test "each row's past, then an empty one for each row a capacity adds" {
-    assert held_pasts(&[1, 2], 2, 8, 3, 4) == [1, 2, 0, 0];
+    assert held_pasts(&[1, 2], 2, 8, 3, 4).unwrap() == [1, 2, 0, 0];
 }
 
 test "a row a capacity adds has ended" {
@@ -50,7 +50,6 @@ test "a row a capacity adds has ended" {
     assert sampling.ended_held(&[3, 5], 4) == [true, false, true, true];
 }
 
-#[expect_trap]
 test "a past must leave room for the steps in the mask" {
-    held_pasts(&[6], 1, 8, 3, 1);
+    assert held_pasts(&[6], 1, 8, 3, 1) matches { Err(Length(_)) };
 }

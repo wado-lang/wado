@@ -65,7 +65,7 @@ fn decode(
         },
         cache,
         model,
-    );
+    ).unwrap();
     return [o.logits, o.cache];
 }
 
@@ -97,7 +97,7 @@ fn prefill(
             extents,
         },
         &mut prompt::Model::new(weights),
-    );
+    ).unwrap();
     // A prompt's module has no past, so its presents are outputs like any.
     let cache: step::Cache<CpuBackend> = step::Cache {
         past_key_values_0_key: relabel(cpu, &o.present_0_key),
@@ -227,7 +227,7 @@ fn merged_step(
         },
         cache,
         model,
-    );
+    ).unwrap();
     return [o.logits, o.cache];
 }
 

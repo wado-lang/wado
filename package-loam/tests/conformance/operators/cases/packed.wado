@@ -25,7 +25,7 @@ impl OperatorCase for PackedAttentionCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -55,7 +55,7 @@ impl OperatorCase for PackedAttentionScaleCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -85,7 +85,7 @@ impl OperatorCase for PackedAttentionAddedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -123,7 +123,7 @@ impl OperatorCase for PackedMultiHeadAttentionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -163,7 +163,7 @@ impl OperatorCase for PackedMultiHeadAttentionBiasCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -203,7 +203,7 @@ impl OperatorCase for PackedMultiHeadAttentionFillCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -237,7 +237,9 @@ impl OperatorCase for PackedMultiHeadAttentionPackedCase {
         let mut model = PackedMultiHeadAttentionPackedGraph::Model::new(
             PackedMultiHeadAttentionPackedGraph::Params::embedded(backend),
         );
-        return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -272,7 +274,7 @@ impl OperatorCase for VarlenCausalConvCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -313,7 +315,7 @@ impl OperatorCase for VarlenCausalConvAllCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -354,7 +356,7 @@ impl OperatorCase for VarlenCausalConvStateCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -393,7 +395,7 @@ impl OperatorCase for VarlenCausalConvStateDilatedCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -432,7 +434,7 @@ impl OperatorCase for VarlenCausalConvCaptureCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -472,7 +474,7 @@ impl OperatorCase for VarlenCausalConvSharedStateCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -508,7 +510,7 @@ impl OperatorCase for VarlenCausalConvSharedCaptureCase {
         );
         return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -548,7 +550,7 @@ impl OperatorCase for VarlenCausalConvSharedOutputCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -587,7 +589,7 @@ impl OperatorCase for VarlenCausalConvMovingCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -628,7 +630,7 @@ impl OperatorCase for VarlenCausalConvMovingSharedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -669,7 +671,7 @@ impl OperatorCase for VarlenCausalConvMovingHalfCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -710,7 +712,7 @@ impl OperatorCase for VarlenCausalConvMovingTurnedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -752,7 +754,7 @@ impl OperatorCase for VarlenCausalConvMovingScaledCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

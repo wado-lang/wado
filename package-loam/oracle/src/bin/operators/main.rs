@@ -4249,7 +4249,7 @@ impl OperatorCase for {name}Case {{
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {{
         let mut model = {model};
-        return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model));
+        return Computed::{output}({name}Graph::compute(backend, {inputs}&mut model).unwrap());
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{

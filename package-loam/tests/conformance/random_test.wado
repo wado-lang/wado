@@ -153,8 +153,8 @@ test "a run given no seed draws by the program's own, which stays" {
         data: [0],
         extents: [],
     };
-    let once = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model);
-    let twice = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model);
+    let once = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model).unwrap();
+    let twice = random::compute(&mut cpu, &chances(), &scores, &runs, &mut model).unwrap();
     assert once.Normal.data == twice.Normal.data;
     assert once.Runs.extents == [0, 8];
 }
@@ -166,8 +166,8 @@ test "a graph of one stage draws, a scalar too" {
         data: [0.0, 0.0, 0.0],
         extents: [3],
     };
-    let once = drawn::compute(&mut cpu, &x, &mut model, 1);
-    let other = drawn::compute(&mut cpu, &x, &mut model, 2);
+    let once = drawn::compute(&mut cpu, &x, &mut model, 1).unwrap();
+    let other = drawn::compute(&mut cpu, &x, &mut model, 2).unwrap();
     assert once.Alike.extents == [3];
     assert once.Alike.data != other.Alike.data;
     assert once.Lone.data.len() == 1 && once.Lone.data != other.Lone.data;

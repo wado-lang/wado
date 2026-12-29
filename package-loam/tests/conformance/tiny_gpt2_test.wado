@@ -62,7 +62,7 @@ fn reproduces(input_ids: ByteList, attention_mask: ByteList, logits: ByteList) {
     let mask = Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> { data: mask, extents: mask_extents };
     let mut cpu = CpuBackend {};
     let mut model = gpt2::Model::new(gpt2::Params::load(&mut cpu, &checkpoint()).unwrap());
-    let built = gpt2::compute(&mut cpu, &ids, &mask, &mut model);
+    let built = gpt2::compute(&mut cpu, &ids, &mask, &mut model).unwrap();
     assert built.extents == want_extents;
     assert_close(&built.data, &want);
 }
@@ -83,27 +83,27 @@ test "the same module reproduces them for seven" {
     );
 }
 
-// The causal mask covers 512 positions. That the owed check traps before any
-// operation runs is `emit_test`'s to show; a trap is all this one can see.
+// The causal mask covers 512 positions.
 
-#[expect_trap]
-test "a sequence longer than the mask stops compute" {
+test "a sequence longer than the mask is refused, and the model runs the next" {
     let ids = List::<i64>::filled(513, 0);
     let mask = List::<i64>::filled(513, 1);
     let mut cpu = CpuBackend {};
     let weights = gpt2::Params::load(&mut cpu, &checkpoint()).unwrap();
-    gpt2::compute(
-        &mut cpu,
-        &Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> {
-            data: ids,
-            extents: [1, 513],
-        },
-        &Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> {
-            data: mask,
-            extents: [1, 513],
-        },
-        &mut gpt2::Model::new(weights),
-    );
+    let mut model = gpt2::Model::new(weights);
+    let refused = gpt2::compute(&mut cpu, &Tensor {
+        data: ids,
+        extents: [1, 513],
+    }, &Tensor {
+        data: mask,
+        extents: [1, 513],
+    }, &mut model).unwrap_err();
+    assert refused matches { Length(_) }, `${refused}`;
+    let short = Tensor::<i64, [gpt2::BatchSize, gpt2::SequenceLength]> {
+        data: [1, 1],
+        extents: [1, 2],
+    };
+    assert gpt2::compute(&mut cpu, &short, &short, &mut model) matches { Ok(_) };
 }
 
 test "a checkpoint of another model names the axis it disagrees on" {
@@ -138,7 +138,7 @@ fn reproduces_external(input_ids: ByteList, attention_mask: ByteList, logits: By
         &Tensor::<i64, [external::BatchSize, external::SequenceLength]> { data: ids, extents: ids_extents },
         &Tensor::<i64, [external::BatchSize, external::SequenceLength]> { data: mask, extents: mask_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -187,7 +187,7 @@ fn reproduces_in_place(input_ids: ByteList, attention_mask: ByteList, logits: By
         &Tensor::<i64, [in_place::BatchSize, in_place::SequenceLength]> { data: ids, extents: ids_extents },
         &Tensor::<i64, [in_place::BatchSize, in_place::SequenceLength]> { data: mask, extents: mask_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -238,7 +238,7 @@ test "a step whose batch the graph leaves open starts from an empty cache of the
         },
         &cache,
         &mut model,
-    );
+    ).unwrap();
     assert o.logits.extents[0..<2].to_list() == [2, 1] as List<i32>;
     assert cpu.extents_of(&o.cache.past_key_values_4_value) == [2, 4, 1, 8] as List<i32>;
 }
@@ -279,7 +279,7 @@ fn batched_run(
         },
         cache,
         model,
-    );
+    ).unwrap();
     return [o.logits, o.cache];
 }
 
