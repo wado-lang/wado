@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798560385467,
+  "lastUpdate": 1798567770117,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106053,6 +106053,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5fe81bc7a815c75dc700bfb2bf1e25afdec2ae9a"
         },
         "date": 1798560385152,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "21d93f65a95c1fbdc9baf9add18176d1cfc1690d",
+          "message": "Merge pull request #3390 from wado-lang/gfx/hopeful-tesla-rsmfod\n\nperf(ci): stop testing on main what the merge queue has passed, saving 150+ runner minutes a merge",
+          "timestamp": "2026-12-29T13:37:23Z",
+          "tree_id": "d2a8626e3614b9c7cab78241944bb5137e7e079f",
+          "url": "https://github.com/wado-lang/wado/commit/21d93f65a95c1fbdc9baf9add18176d1cfc1690d"
+        },
+        "date": 1798567768874,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
