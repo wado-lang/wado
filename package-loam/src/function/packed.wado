@@ -257,7 +257,8 @@ fn unpadded(
         scores = body.node(_::Where, [is_real, scores, body.constant(f32::NEG_INFINITY)], []);
     }
     if node.has_operand(at + 2) {
-        added_to_scores(decomposed, at + 2, [at, 0], count, &sequence)?;
+        added_to_scores(decomposed, at + 2, [at, 0], count)?;
+        decomposed.extent_is([at + 2, 3], &sequence)?;
         scores = body.binary(_::Add, &scores, &body.cast(node.inputs[at + 2]));
     }
     let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);

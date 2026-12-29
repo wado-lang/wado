@@ -172,6 +172,31 @@ internal fn extended(body: &mut FunctionBody, past: &String, heads: &Heads) -> H
     return Heads { ..*heads, tensor: body.node(_::Concat, [*past, heads.tensor], [int_holder("axis", 2)]) };
 }
 
+/// `cache`, `[batch, heads, length, head_size]`, with the rows of `heads` written
+/// from `first` on, a position for each batch entry or one for all, `[batch, 1]`.
+/// They take the element of the cache.
+internal fn written(body: &mut FunctionBody, cache: &String, heads: &Heads, first: &String) -> String {
+    let rows = body.binary(_::CastLike, &heads.tensor, cache);
+    let extent = body.extent(&rows, 2);
+    let places = body.counted_to(0, &body.extents(cache, 2, Option::Some(3)));
+    let place = body.binary(_::Sub, &places, first);
+    let is_new = body.binary(
+        _::And,
+        &body.binary(_::LessOrEqual, &body.whole(0), &place),
+        &body.binary(_::Less, &place, &extent),
+    );
+    let read = body.gathered_at(
+        &rows,
+        [
+            body.positions_along(&rows, 0, 3),
+            body.positions_along(&rows, 1, 3),
+            body.binary(_::Unsqueeze, &body.held_within(&place, &extent), &body.ints([1])),
+        ],
+        [],
+    );
+    return body.node(_::Where, [body.binary(_::Unsqueeze, &is_new, &body.ints([1, 3])), read, *cache], []);
+}
+
 /// How well each query of `q` fits each key of `k`, in the float the body
 /// computes in: "Default value is `1/sqrt(head_size)`" of the `scale` asked for.
 internal fn scored(body: &mut FunctionBody, q: &Heads, k: &Heads, scale: Option<f32>) -> String {
@@ -182,11 +207,11 @@ internal fn scored(body: &mut FunctionBody, q: &Heads, k: &Heads, scale: Option<
 }
 
 /// Where each query of `q` stands among the keys, broadcast against its scores:
-/// after the `past`, the keys of a cache.
-internal fn query_positions(body: &mut FunctionBody, q: &Heads, past: &Option<String>) -> String {
+/// after the positions `before` counts, those of a cache.
+internal fn query_positions(body: &mut FunctionBody, q: &Heads, before: &Option<String>) -> String {
     let own = body.positions_along(&q.tensor, 2, 4);
-    return match past {
-        Some(cached) => body.binary(_::Add, &own, &body.extent(cached, 2)),
+    return match before {
+        Some(count) => body.binary(_::Add, &own, count),
         null => own,
     };
 }

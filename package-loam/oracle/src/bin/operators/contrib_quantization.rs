@@ -175,6 +175,35 @@ fn products(add: &mut impl FnMut(&str, Spec)) {
             ("D", bias()),
         ]),
     );
+    // onnxruntime takes a scale for each column of `A` to be of an operand its
+    // `DequantizeLinear` reads.
+    let mut each = real(&[
+        ("B", small(&[4, 3])),
+        ("SA", floats(&[4], &[0.0066, 0.002, 0.011, 0.0043])),
+        ("SB", columns()),
+        ("ZA", integers(UINT8, &[4], &[53, 0, 7, 120])),
+        ("ZB", zeros()),
+        ("D", bias()),
+    ]);
+    let reals = |x: &str, scale: &str, zero: &str, y: &str, axis: i64| {
+        node(
+            "DequantizeLinear",
+            &[x, scale, zero],
+            &[y],
+            &[("axis", i(axis))],
+        )
+    };
+    each.oracle = Some(Oracle {
+        nodes: Some(vec![
+            each.nodes[0].clone(),
+            reals("CA", "SA", "ZA", "RA", 2),
+            reals("B", "SB", "ZB", "RB", 1),
+            node("MatMul", &["RA", "RB"], &["P"], &[]),
+            node("Add", &["P", "D"], &["Y"], &[]),
+        ]),
+        ..Oracle::default()
+    });
+    add("MatMulIntegerToFloatEachColumn", each);
 
     let dynamic = |inits: &[(&str, T)]| {
         // Neither the zero point nor an element lies between two bytes, where a
