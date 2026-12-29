@@ -98,7 +98,8 @@ pub trait TirMutVisitor {
             | FunctionKind::UncheckedTwin { of: _ }
             | FunctionKind::DefaultHolder { of: _, index: _ }
             | FunctionKind::TraitDefault { of: _ }
-            | FunctionKind::ContractReport => {}
+            | FunctionKind::ContractReport
+            | FunctionKind::Dispatcher { slot: _ } => {}
         }
         match return_abi {
             ReturnAbi::MultiValue {

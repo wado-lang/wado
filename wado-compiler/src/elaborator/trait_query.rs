@@ -738,7 +738,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let effect_name = self.tysys.resolutions.defs().name(handled).to_string();
         let block = self.tysys.def_at(impl_block.id);
         for method in (self.tysys).answering_methods(block, &impl_block.methods) {
-            let Some(op) = signatures.resource_method_sig(handled, &method.name) else {
+            let Some(op) = self.tysys.answered_operation_sig(handled, method.id) else {
                 continue;
             };
             let Some(written) = signatures.method_sig(self.tysys.def_at(method.id)) else {

@@ -42,8 +42,9 @@ const BREAKS_WORD = " \t\n\r;&|()<>";
 type Word = { value: string; subs: string[]; end: number };
 /** An argument word: the text it resolves to, and the source that spells it. */
 export type Arg = { value: string; raw: string };
-/** `redirects`: the files the command's redirections name, which are no argument. */
-export type Command = { name: string; args: Arg[]; redirects: Arg[] };
+/** `redirects`: the files the command's redirections name, which are no argument.
+ * `bodies`: the text its heredocs feed it. */
+export type Command = { name: string; args: Arg[]; redirects: Arg[]; bodies: string[] };
 type Heredoc = { delimiter: string; stripsTabs: boolean; expands: boolean; script: boolean };
 
 /** Text between `open` and its matching `close`, skipping quoted spans. Inside
@@ -225,10 +226,12 @@ export function commandNames(src: string): string[] {
 export function commands(src: string): Command[] {
   const found: Command[] = [];
   const nested: string[] = [];
-  const heredocs: Heredoc[] = [];
+  // `feeds`: the `bodies` of the command each one feeds.
+  const heredocs: { heredoc: Heredoc; feeds: string[] }[] = [];
   let current: Command | null = null;
   // A redirection may come before the command word it feeds.
   let redirects: Arg[] = [];
+  let bodies: string[] = [];
   let atCommand = true;
   let runner = "";
   let skipValue = false;
@@ -239,6 +242,7 @@ export function commands(src: string): Command[] {
   const startCommand = () => {
     current = null;
     redirects = [];
+    bodies = [];
     atCommand = true;
     runner = "";
     skipValue = false;
@@ -252,8 +256,9 @@ export function commands(src: string): Command[] {
     } else if (c === "\n" || c === "\r") {
       i++;
       while (heredocs.length > 0) {
-        const heredoc = heredocs.shift()!;
+        const { heredoc, feeds } = heredocs.shift()!;
         const [body, end] = readHeredoc(src, i, heredoc);
+        feeds.push(body);
         if (heredoc.script) nested.push(body);
         else if (heredoc.expands) nested.push(...expansions(body));
         i = end;
@@ -301,7 +306,7 @@ export function commands(src: string): Command[] {
     }
     if (opensHeredoc(src, at)) {
       const [heredoc, end] = heredocHeader(src, at, SHELLS.has(previous));
-      heredocs.push(heredoc);
+      heredocs.push({ heredoc, feeds: bodies });
       return end;
     }
     let i = at + (src.startsWith("<<<", at) ? 3 : 1);
@@ -342,7 +347,7 @@ export function commands(src: string): Command[] {
         runner = "";
         return;
       }
-      current = { name, args: [], redirects };
+      current = { name, args: [], redirects, bodies };
       found.push(current);
       previous = name;
       runner = RUNNERS.has(name) ? name : "";
