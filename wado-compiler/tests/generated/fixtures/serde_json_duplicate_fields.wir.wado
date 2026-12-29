@@ -194,9 +194,9 @@ type "functype//./serde_json_duplicate_fields.wado/$cm_export__run" = fn();  // 
 
 type "functype//./serde_json_duplicate_fields.wado/$field_ref$./serde_json_duplicate_fields.wado/Point$f64" = fn(f64, f64, i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(38)
 
-type "functype//./serde_json_duplicate_fields.wado/$value_copy$core:serde/DeserializeError" = fn(ref "core:serde//DeserializeError") -> ref "core:serde//DeserializeError";  // TypeId(39)
+type "functype//./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(39)
 
-type "functype//./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(40)
+type "functype//./serde_json_duplicate_fields.wado/$value_copy$core:serde/DeserializeError" = fn(ref "core:serde//DeserializeError") -> ref "core:serde//DeserializeError";  // TypeId(40)
 
 type "functype//./serde_json_duplicate_fields.wado/run$cold0" = fn(ref "core:prelude/option.wado//Result<./serde_json_duplicate_fields.wado/Point,core:serde/DeserializeError>");  // TypeId(41)
 
@@ -765,16 +765,16 @@ fn "./serde_json_duplicate_fields.wado/$field_ref$./serde_json_duplicate_fields.
     });
 }
 
-fn "./serde_json_duplicate_fields.wado/$value_copy$core:serde/DeserializeError"(v) {
-    return struct.new "core:serde//DeserializeError" { kind: v.kind, message: "./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String"(v.message), offset: v.offset, path: "./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String"(v.path) };
-}
-
 fn "./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String"(v) {
     let $load_1: i32;
     let $array_clone_src_1: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
     $load_1 = v.used;
     return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
+}
+
+fn "./serde_json_duplicate_fields.wado/$value_copy$core:serde/DeserializeError"(v) {
+    return struct.new "core:serde//DeserializeError" { kind: v.kind, message: "./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String"(v.message), offset: v.offset, path: "./serde_json_duplicate_fields.wado/$value_copy$core:prelude/string.wado/String"(v.path) };
 }
 
 fn "./serde_json_duplicate_fields.wado/run$cold0"(ok) {

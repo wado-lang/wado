@@ -115,9 +115,9 @@ type "functype//./kv_spread.wado/run" = fn();  // TypeId(26)
 
 type "functype//./kv_spread.wado/$cm_export__run" = fn();  // TypeId(27)
 
-type "functype//./kv_spread.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,i32>" = fn(ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>") -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>";  // TypeId(28)
+type "functype//./kv_spread.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(28)
 
-type "functype//./kv_spread.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(29)
+type "functype//./kv_spread.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,i32>" = fn(ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>") -> ref "core:collections/treemap.wado//TreeMap<core:prelude/string.wado/String,i32>";  // TypeId(29)
 
 type "functype//./kv_spread.wado/run$cold0" = fn(i32);  // TypeId(30)
 
@@ -426,6 +426,14 @@ fn "./kv_spread.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
+fn "./kv_spread.wado/$value_copy$core:prelude/string.wado/String"(v) {
+    let $load_1: i32;
+    let $array_clone_src_1: ref Array<u8>;
+    let $array_clone_dst_2: ref Array<u8>;
+    $load_1 = v.used;
+    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
+}
+
 fn "./kv_spread.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prelude/string.wado/String,i32>"(v) {
     let $array_clone_len_3: i32;
     let $array_clone_i_4: i32;
@@ -460,14 +468,6 @@ fn "./kv_spread.wado/$value_copy$core:collections/treemap.wado/TreeMap<core:prel
             continue l26;
         };
     }; $array_clone_dst_2, kids: builtin::array_copy<i32>(local.tee $array_clone_dst_7(builtin::array_new<i32>(local.tee $array_clone_len_3(builtin::array_len(local.tee $array_clone_src_6(v.kids))))), 0, $array_clone_src_6, 0, $array_clone_len_3); $array_clone_dst_7, lens: builtin::array_copy<i32>(local.tee $array_clone_dst_7(builtin::array_new<i32>(local.tee $array_clone_len_3(builtin::array_len(local.tee $array_clone_src_6(v.lens))))), 0, $array_clone_src_6, 0, $array_clone_len_3); $array_clone_dst_7, nodes: v.nodes, root: v.root, height: v.height };
-}
-
-fn "./kv_spread.wado/$value_copy$core:prelude/string.wado/String"(v) {
-    let $load_1: i32;
-    let $array_clone_src_1: ref Array<u8>;
-    let $array_clone_dst_2: ref Array<u8>;
-    $load_1 = v.used;
-    return struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1); $array_clone_dst_2, used: $load_1 };
 }
 
 fn "./kv_spread.wado/run$cold0"($v_26) with Stdout {

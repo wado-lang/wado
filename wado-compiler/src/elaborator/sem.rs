@@ -16,6 +16,7 @@ pub(crate) use decls::ModuleDecls;
 pub(crate) use imports::ModuleImports;
 pub(crate) use types::TypeAnnotations;
 
+use super::item_reads::ReadCache;
 use crate::ast::{AstId, GlobalDecl, Item, ItemBodies, Module, TestDecl};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::Symbol;
@@ -42,6 +43,7 @@ pub(crate) struct ModuleSemantics {
     /// whose facts are partial. A fault outside every body keeps the whole
     /// module from reify.
     pub(crate) faulted_bodies: IndexSet<BodyKey>,
+    pub(crate) reads: ReadCache,
 }
 
 /// A body reify emits a function from: a function, method, operation default,
@@ -99,6 +101,7 @@ impl BodyKey {
 pub(crate) struct DefaultMethodFacts {
     pub(crate) bindings: ModuleBindings,
     pub(crate) types: TypeAnnotations,
+    pub(crate) reads: ReadCache,
 }
 
 /// A fact kind [`crate::semantics::Semantics`] answers by `AstId`, by where it

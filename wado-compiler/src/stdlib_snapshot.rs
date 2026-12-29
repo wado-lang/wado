@@ -30,11 +30,12 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::{ModuleLoader, cached_stdlib_module, stdlib_cache_key};
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
+use crate::name::global_init_function;
 use crate::pgo::{Applied, Profile, Reading};
 use crate::resolve::Resolutions;
 use crate::semantics::{Semantics, semantics_with_logger};
 use crate::stdlib;
-use crate::tir::{FunctionKind, TirFunction, TirModule};
+use crate::tir::{FunctionKind, TirFunction, TirGlobal, TirModule};
 use crate::type_table::TypeTable;
 
 thread_local! {
@@ -309,7 +310,19 @@ pub(crate) fn rehydrate_tir_module(
         .filter(|rc| kept_by(Some(live), &rc.borrow()))
         .map(|rc| clone_fn_rc(rc, fn_remap))
         .collect();
+    prune_globals(&mut new_module, Some(live));
     new_module
+}
+
+/// Drop from `module` the globals liveness did not reach, each with the
+/// function initializing it. `live` is as [`kept_by`] takes it.
+pub(crate) fn prune_globals(module: &mut TirModule, live: Option<&IndexSet<DefId>>) {
+    let Some(live) = live else { return };
+    let is_live = |global: &TirGlobal| global.def_id.is_none_or(|def| live.contains(&def));
+    let dead: IndexSet<String> = (module.globals.extract_if(.., |global| !is_live(global)))
+        .map(|global| global_init_function(&global.name))
+        .collect();
+    (module.functions).retain(|function| !dead.contains(&function.borrow().name));
 }
 
 /// Whether the program keeps `f`, given the declarations liveness reached, or
