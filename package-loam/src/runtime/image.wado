@@ -2,9 +2,10 @@
 
 use { decode_bmp } from "./image/bmp.wado";
 use { decode_jpeg } from "./image/jpeg.wado";
+use { decode_j2k, decode_jp2 } from "./image/jpeg2000.wado";
 use { decode_netpbm } from "./image/netpbm.wado";
 use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
-use { ByteOrder, Raster, undecoded } from "./image/raster.wado";
+use { ByteOrder, Raster } from "./image/raster.wado";
 use { decode_tiff } from "./image/tiff.wado";
 use { decode_webp } from "./image/webp.wado";
 use { Tensor } from "./tensor.wado";
@@ -63,9 +64,11 @@ fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if is_marked(file, 0, &b"MM\x00*") {
         return decode_tiff(file, ByteOrder::MostFirst);
     }
-    // A JP2 file, and the codestream alone.
-    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") || is_marked(file, 0, &b"\xff\x4f\xff\x51") {
-        undecoded("a JPEG 2000");
+    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
+        return decode_jp2(file);
+    }
+    if is_marked(file, 0, &b"\xff\x4f\xff\x51") {
+        return decode_j2k(file);
     }
     return null;
 }

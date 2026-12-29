@@ -67,6 +67,15 @@ internal fn to_sample(value: i64, most: i64) -> u8
     return ((value * 510 + most) / (most * 2)) as u8;
 }
 
+/// "The inverse relationship for computing full scale 8-bit per colour channel
+/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871.
+internal fn rgb_of_ycbcr(y: f64, cb: f64, cr: f64) -> [u8, u8, u8] {
+    let blue = 1.772 * (cb - 128.0);
+    let red = 1.402 * (cr - 128.0);
+    // To add a half and truncate rounds to the nearest, and the cast clamps.
+    return [(y + red + 0.5) as u8, (y - (0.114 * blue + 0.299 * red) / 0.587 + 0.5) as u8, (y + blue + 0.5) as u8];
+}
+
 /// The number at place `index` of a row at `row`, whose numbers of `depth` bits,
 /// at most 8, fill each byte from its highest bit.
 internal fn packed_number(bytes: &ByteSlice, row: i32, index: i32, depth: i32) -> i32 {

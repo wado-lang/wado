@@ -57,3 +57,23 @@ they were drawn from:
 - `planar` has each color and an opacity in a plane of its own, as differences in
   LZW.
 - `palette` has 4-bit samples, in tiles and Deflate.
+
+## JPEG 2000
+
+`fading-<kind>.jp2` are files `opj_compress` of OpenJPEG 2.5.4 wrote from one
+drawn image of 40 by 30 pixels, and `fading-<kind>.rgb` what `opj_decompress`
+reads from each. `fading.rgb` is the image itself, which `tiles` and `styles`
+keep.
+
+- `tiles` has tiles, precincts, three layers and markers around each packet, from
+  an offset on the reference grid.
+- `styles` has every style of the coding passes at once: the arithmetic coder
+  bypassed, its contexts reset, each pass terminated, contexts that look no
+  further down, and segmentation symbols.
+- `progressions` changes the order of its packets halfway, and leaves some out.
+- `irreversible` has the irreversible transformations, in two layers.
+- `region` has its first component shifted as a region of interest, and the colors
+  sYCC.
+- `subsampled` has half as many samples of the chroma along each axis, and the
+  colors sYCC.
+- `deep` has gray samples of 12 bits.

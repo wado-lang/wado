@@ -4,7 +4,7 @@
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
 use { PlaneAxis } from "./plane.wado";
-use { Area, ByteOrder, Raster, undecoded } from "./raster.wado";
+use { Area, ByteOrder, Raster, rgb_of_ycbcr, undecoded } from "./raster.wado";
 
 /// The second bytes of the markers the decoder reads.
 global SOF0: i32 = 0xC0;
@@ -385,7 +385,7 @@ impl Frame {
         let mut raster = Raster::black(self.area, 3);
         for let i of 0..<self.area.pixels() {
             let given = [planes[0][i], planes[1][i], planes[2][i]];
-            let color = if is_rgb { given } else { rgb_of(given.0 as f64, given.1 as f64, given.2 as f64) };
+            let color = if is_rgb { given } else { rgb_of_ycbcr(given.0 as f64, given.1 as f64, given.2 as f64) };
             raster.samples[i * 3] = color.0;
             raster.samples[i * 3 + 1] = color.1;
             raster.samples[i * 3 + 2] = color.2;
@@ -402,15 +402,6 @@ struct ScanPart {
     codes: [HuffmanTable, HuffmanTable],
     /// How many blocks an MCU has of it, across and down.
     unit: [i32, i32],
-}
-
-/// "The inverse relationship for computing full scale 8-bit per colour channel
-/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871.
-fn rgb_of(y: f64, cb: f64, cr: f64) -> [u8, u8, u8] {
-    let blue = 1.772 * (cb - 128.0);
-    let red = 1.402 * (cr - 128.0);
-    // To add a half and truncate rounds to the nearest, and the cast clamps.
-    return [(y + red + 0.5) as u8, (y - (0.114 * blue + 0.299 * red) / 0.587 + 0.5) as u8, (y + blue + 0.5) as u8];
 }
 
 /// The high four bits of `byte`, then the low four.
