@@ -11,6 +11,7 @@
 use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::name::minted_what;
 use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
@@ -20,7 +21,7 @@ use crate::nir_arena::{
 use crate::nir_package::NirPackage;
 use crate::nir_visitor::NirRefVisitor;
 use crate::optimize::alias::bound_value;
-use crate::optimize::arena_query::{is_local, stmt_diverges};
+use crate::optimize::arena_query::{EmptiableLocals, is_local, stmt_diverges};
 use crate::optimize::gate::FunctionGate;
 use crate::optimize::heap_effect::{Effect, FrameParam, HeapEffects, HeapEffectsCache, HeapFrame};
 use crate::tir::{ResolvedType, TypeId};
@@ -62,9 +63,11 @@ pub fn scalarize_hot_fields(
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
+    let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
     let functions = &project.functions;
     let changed = gate.exec().indices_where(functions.len(), |i| {
-        scalarize_function(&mut functions[i].borrow_mut(), type_table, &cache, &effects)
+        let func = &mut functions[i].borrow_mut();
+        scalarize_function(func, type_table, &cache, &effects, is_moved)
     });
     for &i in &changed {
         gate.mark_changed(FuncId::new(i));
@@ -273,6 +276,7 @@ fn scalarize_function(
     type_table: &TypeTable,
     cache: &FieldUsageCache,
     effects: &HeapEffects,
+    is_moved: Option<FuncId>,
 ) -> bool {
     if func.body.is_none() {
         return false;
@@ -297,6 +301,7 @@ fn scalarize_function(
         effects,
         frame: &frame,
         loop_sites,
+        emptiable: EmptiableLocals::of(body, is_moved),
     };
     let body = func.body.as_mut().unwrap();
     let root = body.root();
@@ -313,6 +318,7 @@ struct HfsAnalysis<'a> {
     /// Every node of each loop body, as it stood before any loop was
     /// rewritten: the sites [`HeapFrame`] recorded its accesses at.
     loop_sites: IndexMap<BlockId, IndexSet<NodeRef>>,
+    emptiable: EmptiableLocals,
 }
 
 impl HfsAnalysis<'_> {
@@ -505,6 +511,9 @@ fn scalarize_loop(
     // Step 2: Select candidates - fields accessed frequently enough, of an
     // object the loop neither replaces nor reaches by another name
     let mut candidates: Vec<ScalarizeCandidate> = Vec::new();
+    let maybe_moved = analysis
+        .emptiable
+        .asked_in(body, loop_body, &IndexSet::default());
 
     for (&(local_idx, field_idx), info) in &accesses.fields {
         let total = info.read_count + info.write_count;
@@ -535,7 +544,7 @@ fn scalarize_loop(
             continue;
         }
         // The local must hold one object from the loop's pre-header on.
-        if loop_bound_locals.contains(&local_idx) {
+        if loop_bound_locals.contains(&local_idx) || maybe_moved.contains(&local_idx) {
             continue;
         }
         // The type must be a GC struct (not a primitive)
