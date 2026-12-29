@@ -32,8 +32,11 @@ use std::path::Path;
 use wado_compiler::kiln::metadata::{
     FileHash, METADATA_VERSION, Metadata, OutputEntry, metadata_filename,
 };
-use wado_compiler::kiln::{ClausePackage, collect_inline_invocations, content_hash, hex_digest};
+use wado_compiler::kiln::{
+    ClauseFiles, ClausePackage, collect_inline_invocations, content_hash, hex_digest,
+};
 use wado_lsp::{Engine, FilesystemCompilerHost, Severity};
+use wado_manifest::DevDependencies;
 
 const SCHEMA_BODY: &str = "// dummy calc grammar — body content is irrelevant\n";
 const GENERATED_BODY: &str = "#![generated(by = \"fake:gen@0.1\", sources = [\"grammars/calc.g4\"])]\n\
@@ -238,7 +241,14 @@ fn another_packages_clause_reads_the_consumers_build() {
         std::fs::create_dir_all(dep.join("grammars")).unwrap();
         std::fs::write(
             dep.join("wado.toml"),
-            "[package]\nnamespace = \"acme\"\nname = \"dep\"\nversion = \"0.0.0\"\n",
+            "[package]\nnamespace = \"acme\"\nname = \"dep\"\nversion = \"0.0.0\"\n\
+             lib = \"lib.wado\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            fixture.root.path().join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"kiln-lsp-test\"\nversion = \"0.0.0\"\n\n\
+             [dependencies]\n\"lib:dep\" = { path = \"dep\" }\n",
         )
         .unwrap();
         std::fs::write(dep.join("grammars/calc.g4"), SCHEMA_BODY).unwrap();
@@ -246,7 +256,10 @@ fn another_packages_clause_reads_the_consumers_build() {
         let lib = wado_compiler::parse(&format!("pub {CLAUSE}")).ast;
         let (invocations, _) = collect_inline_invocations(
             [("dep/lib.wado", &lib)],
-            &|_, _, _| unreachable!("the clause names a local file"),
+            ClauseFiles {
+                exported: &|_, _, _| unreachable!("the clause names a local file"),
+                own: &|_, _| Ok(()),
+            },
             "",
             "/r",
             &ClausePackage::new("dep".to_string(), Some("acme:dep@0.0.0".to_string())),
@@ -258,8 +271,7 @@ fn another_packages_clause_reads_the_consumers_build() {
             &format!("{out_dir}/calc.wado"),
         );
 
-        let entry_text =
-            "use { parse } from \"./dep/lib.wado\";\nfn run() {\n    let _x = parse();\n}\n";
+        let entry_text = "use { parse } from \"lib:dep\";\nfn run() {\n    let _x = parse();\n}\n";
         let entry_uri = format!("file://{}", fixture.root.path().join("main.wado").display());
         let host = FilesystemCompilerHost::new(fixture.root.path().to_path_buf());
         let mut engine = Engine::new();
@@ -277,32 +289,26 @@ fn another_packages_clause_reads_the_consumers_build() {
 fn a_path_and_a_reference_to_one_file_must_agree() {
     futures::executor::block_on(async {
         let tmp = tempfile::tempdir().unwrap();
-        let schemas = tmp.path().join("schemas");
-        std::fs::create_dir_all(schemas.join("grammars")).unwrap();
-        std::fs::write(
-            schemas.join("wado.toml"),
-            "[package]\nnamespace = \"acme\"\nname = \"schemas\"\nversion = \"0.2.0\"\n\
-             lib = \"lib.wado\"\nexports = [\"grammars/calc.g4\"]\n",
-        )
-        .unwrap();
-        std::fs::write(schemas.join("lib.wado"), "").unwrap();
-        std::fs::write(schemas.join("grammars/calc.g4"), SCHEMA_BODY).unwrap();
         let app = tmp.path().join("app");
-        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(app.join("grammars")).unwrap();
+        std::fs::write(app.join("lib.wado"), "").unwrap();
+        std::fs::write(app.join("grammars/calc.g4"), SCHEMA_BODY).unwrap();
         std::fs::write(
             app.join("wado.toml"),
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [dependencies]\n\"lib:schemas\" = { path = \"../schemas\" }\n",
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\
+             lib = \"lib.wado\"\nexports = [\"grammars/calc.g4\"]\n\n\
+             [dev-dependencies]\n\"lib:app\" = { path = \".\" }\n",
         )
         .unwrap();
-        let entry_text = "use { parse } from \"../schemas/grammars/calc.g4\" with {\n    \
+        let entry_text = "use { parse } from \"./grammars/calc.g4\" with {\n    \
              generator: { module: \"fake:one@0.1\" },\n};\n\
-             use { parse as again } from \"lib:schemas/grammars/calc.g4\" with {\n    \
+             use { parse as again } from \"lib:app/grammars/calc.g4\" with {\n    \
              generator: { module: \"fake:two@0.1\" },\n};\n";
         let entry = app.join("main.wado");
         std::fs::write(&entry, entry_text).unwrap();
         let entry_uri = format!("file://{}", entry.display());
-        let host = FilesystemCompilerHost::new(app);
+        let host =
+            FilesystemCompilerHost::new(app).with_dev_dependencies(DevDependencies::Imported);
         let mut engine = Engine::new();
         engine.open_document(&entry_uri, entry_text.to_string());
 

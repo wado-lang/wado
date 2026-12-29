@@ -497,16 +497,16 @@ fn unexporting_a_dependency_file_misses_the_cache() {
         .success();
 }
 
-/// A dependency's file reached by a path is that dependency's, so its imports
-/// resolve against the dependency's `[dependencies]`, which the caller's lack.
+/// A program is its caller's package's, so a path in it may not leave that
+/// package either.
 #[test]
-fn a_dependency_file_reached_by_a_path_resolves_against_its_own_manifest() {
+fn a_program_naming_a_dependency_file_by_a_path_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
     write_exporting_packages(
         tmp.path(),
         "",
         "use { part } from \"../greet/src/part.wado\";",
-        "assert out matches { Ok(o) && o.stdout == \"leaf\\n\" }, `${out:?}`;",
+        "assert `${out:?}`.contains(\"lies outside this package\"), `${out:?}`;",
     );
     wado_in(&tmp.path().join("app"))
         .args(["test", "app_test.wado"])

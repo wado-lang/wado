@@ -450,6 +450,27 @@ impl ModuleSourceInterner {
         self.dir_of(path, host).package.map(|package| package.root)
     }
 
+    /// Hold `written`, a relative path `from` names `file` by, to the package
+    /// of `from`.
+    ///
+    /// # Errors
+    /// [`LoadError::OutsidePackage`], where `file` lies in another package or
+    /// in none.
+    pub fn check_in_package(
+        &mut self,
+        from: &ModuleSource,
+        written: &str,
+        file: &str,
+        host: &impl PackageHost,
+    ) -> Result<(), LoadError> {
+        if leaves_package(from, file, |path| self.root_of(path, host)) {
+            return Err(LoadError::OutsidePackage {
+                path: written.to_string(),
+            });
+        }
+        Ok(())
+    }
+
     /// The name of the module whose file is `path`: the package's coordinate
     /// and the file's path inside the package, or, for a file in a package
     /// with no `[package]` or in none, its path from [`Self::build_root`].
@@ -838,6 +859,26 @@ impl ModuleSourceInterner {
             name,
             package: self.root_package.clone(),
         }
+    }
+}
+
+/// Whether the local `file`, which `from` names by a relative path, lies
+/// outside the package of `from`, `root_of` answering the root of the package a
+/// file lies in. A module in no package has none to leave, unless it is a
+/// dependency: a single file is a package with no manifest, which another
+/// package's file is outside of. A generated module names its own output by a
+/// path, held to that apart.
+pub(crate) fn leaves_package(
+    from: &ModuleSource,
+    file: &str,
+    mut root_of: impl FnMut(&str) -> Option<String>,
+) -> bool {
+    if matches!(from, ModuleSource::Redirected { .. }) || is_remote(file) {
+        return false;
+    }
+    match from.file().and_then(|own| root_of(&own)) {
+        Some(root) => root_of(file) != Some(root),
+        None => matches!(from, ModuleSource::Dependency { .. }) && root_of(file).is_some(),
     }
 }
 

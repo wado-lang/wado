@@ -3,7 +3,15 @@ name = "gale"
 description = "A Wado-native parser generator compatible with ANTLR4 .g4 grammars"
 repository-directory = "package-gale"
 lib = "src/lib.wado"
-exports = ["src/generate.wado", "src/reduce_grammar.wado"]
+# The grammars are what the benchmarks parse with.
+exports = [
+    "src/generate.wado",
+    "src/reduce_grammar.wado",
+    "tests/grammars/SQLite.g4",
+    "tests/grammars/SQLite.highlights.scm",
+    "tests/grammars/css3Lexer.g4",
+    "tests/grammars/css3Parser.g4",
+]
 # version / repository / namespace / license / authors inherited from [workspace.package]
 
 [world]
@@ -16,6 +24,10 @@ exports = ["src/generate.wado", "src/reduce_grammar.wado"]
 [dev-dependencies]
 # The README's examples import the package by its name, as a user does.
 "wado-lang:gale" = { path = "." }
+# What the tests and the benchmarks read of the packages built with Gale.
+"wado-lang:benchmark-sqlite-parse" = { path = "../benchmark/sqlite_parse" }
+"wado-lang:gale-rust" = { path = "../package-gale-rust" }
+"wado-lang:gale-typescript" = { path = "../package-gale-typescript" }
 
 [format]
 # The descriptor corpus is written by `tools/extract_antlr4_descriptors.wado`,
