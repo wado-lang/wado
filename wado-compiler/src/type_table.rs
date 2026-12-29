@@ -637,11 +637,9 @@ impl TypeTable {
         };
         let [a, b] = [a, b].map(|args| positional_substitution(def, args));
         members.into_iter().all(|member| {
-            // A member is compared as written: erasing it may ask for the very
-            // instance being erased.
-            let erased = std::mem::replace(&mut self.erased, false);
-            let [a, b] = [&a, &b].map(|args| self.substitute_type_params(member, args));
-            self.erased = erased;
+            // Erasing a member may ask for the very instance being erased.
+            let [a, b] = [&a, &b]
+                .map(|args| self.as_written(|table| table.substitute_type_params(member, args)));
             self.same_data(a, b, compared)
         })
     }
@@ -2083,7 +2081,8 @@ impl TypeTable {
         // cannot intern ([`Self::answered_projection`]).
         let mut answered: IndexMap<TypeId, Vec<TypeId>> = IndexMap::default();
         for (question, &(_, answer)) in &self.member_answers {
-            answered.entry(question.base).or_default().push(answer);
+            let kept = answered.entry(question.base).or_default();
+            kept.extend([answer, self.erased_type(answer)]);
         }
         let mut effective_keep: IndexSet<TypeId> = keep.clone();
         let mut queue: Vec<TypeId> = keep.iter().copied().collect();
@@ -4714,13 +4713,38 @@ impl TypeTable {
         })
     }
 
+    /// [`Self::written_answer`], erased once erasure has run.
+    fn answer(
+        &mut self,
+        question: MemberQuestion,
+        ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
+    ) -> Option<(DefId, TypeId)> {
+        let (trait_, answer) = self.as_written(|table| table.written_answer(question, ask))?;
+        let answer = if self.erased {
+            self.erase_type(answer)
+        } else {
+            answer
+        };
+        Some((trait_, answer))
+    }
+
+    /// Run `read` with every type it answers left as written: what an instance
+    /// holds is compared before any of it is erased, and an answer erased where
+    /// it is kept would read a newtype as its base from then on.
+    fn as_written<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let erased = std::mem::replace(&mut self.erased, false);
+        let answer = read(self);
+        self.erased = erased;
+        answer
+    }
+
     /// `ask`'s answer to `question`, from [`Self::member_answers`] where it was
     /// found before. Only an answer nothing later can change is kept: one
     /// found, about types naming no parameter and nothing undecided. A
     /// parameter's answer reads the frame it is declared in, and a miss may be
     /// a newtype whose base is not resolved yet, or a body-local type the
     /// solver learns later. Nothing answers before a solver stands.
-    fn answer(
+    fn written_answer(
         &mut self,
         question: MemberQuestion,
         ask: impl FnOnce(&mut Self, &SolverBridge) -> Option<(DefId, TypeId)>,
@@ -4764,7 +4788,7 @@ impl TypeTable {
         };
         self.member_answers
             .get(&question)
-            .map(|&(_, answer)| answer)
+            .map(|&(_, answer)| self.erased_type(answer))
     }
 
     /// Record that synthesis derived `decl`'s reflection kind.
@@ -5759,13 +5783,6 @@ impl TypeTable {
             let types = types.iter().map(|&ty| self.erase_type(ty)).collect();
             self.variant_payload_index.insert((def, args), types);
         }
-        let mut answers = std::mem::take(&mut self.member_answers);
-        for (_, answer) in answers.values_mut() {
-            *answer = self.erase_type(*answer);
-        }
-        // Erasing an answer may have asked for others.
-        answers.extend(std::mem::take(&mut self.member_answers));
-        self.member_answers = answers;
         // A shape keeps its id, so its struct keeps its declaration; two that
         // erase alike stay two structs, as two declarations would.
         let mut shapes = std::mem::take(&mut self.anon_structs);

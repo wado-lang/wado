@@ -2,7 +2,8 @@
 // an instance holding that answer holds other data at one than at the other,
 // though the two arguments are represented alike. `Nested` holds it through
 // another declaration, `Both` beside the argument itself, and `Kept` and `Seen`
-// through a newtype. `Tree` holds an answer of an answer, back to itself.
+// through a newtype. `Tree` holds an answer of an answer, back to itself, and
+// `Deep` holds only an answer of an answer.
 
 use { println, Stdout } from "core:cli";
 
@@ -50,6 +51,8 @@ impl Grammar for Alternate {
 }
 
 struct Tree<G: Grammar> { leaf: G::Leaf, left: Option<Tree<G::Left>> }
+struct Leafed<G: Grammar> { leaf: G::Leaf }
+struct Deep<G: Grammar> { left: Leafed<G::Left> }
 
 fn log<G: Measured>(g: G) -> Log<G> {
     return Log::<G> { last: g.read() };
@@ -85,9 +88,12 @@ export fn run() with Stdout {
     if let All(all) = measured { println(`${all[0]}`); }
     let tree = Tree::<i32> { leaf: "root", left: Some(Tree::<Alternate> { leaf: true, left: null }) };
     println(`${tree.leaf} ${tree.left.unwrap().leaf}`);
+    let deep = Deep::<i32> { left: Leafed::<Alternate> { leaf: false } };
+    let deeper = Deep::<Alternate> { left: Leafed::<i32> { leaf: "end" } };
+    println(`${deep.left.leaf} ${deeper.left.leaf}`);
 }
 
 __DATA__
 {
-    "stdout": "f64 1.5 2\nf64 1.5 2\nf64 1.5\n2\n1.5 f64 1.5\n2.5 2\nBoth::Pair([2.5 as Meters, 2])\nKept { log: [\"x\"] as Readings, n: 1 } Kept { log: [7] as Readings, n: 2 }\ny\n8\nroot true\n"
+    "stdout": "f64 1.5 2\nf64 1.5 2\nf64 1.5\n2\n1.5 f64 1.5\n2.5 2\nBoth::Pair([2.5 as Meters, 2])\nKept { log: [\"x\"] as Readings, n: 1 } Kept { log: [7] as Readings, n: 2 }\ny\n8\nroot true\nfalse end\n"
 }
