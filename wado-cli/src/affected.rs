@@ -2,7 +2,8 @@
 //! file, and each one depending on such a package, directly or through others.
 //!
 //! A path in a package's source stays in the package, so its manifest and the
-//! inline sources its modules write name every other package it reads.
+//! inline sources its modules write name every other package it reads. A test
+//! opens files under its package's root, where another package may be nested.
 
 use std::path::{Path, PathBuf};
 
@@ -35,9 +36,13 @@ struct Changes {
     /// Whether any file changed.
     any: bool,
     packages: IndexSet<PathBuf>,
-    /// The workspaces whose manifest or lock changed, which every package
-    /// under them reads.
-    workspaces: IndexSet<PathBuf>,
+    /// The directories in which every package is touched: a workspace whose
+    /// manifest or lock changed, and a submodule or another nested repository,
+    /// which git reports as its directory.
+    trees: IndexSet<PathBuf>,
+    /// The packages with a change anywhere under their root, a nested package
+    /// included. Their own tests may open it, and what depends on them does not.
+    around: IndexSet<PathBuf>,
 }
 
 /// What a package names as its sources.
@@ -88,16 +93,25 @@ impl Affected {
         Ok(affected)
     }
 
-    fn record(&mut self, file: &Path) {
-        let dir = file.parent().expect("a file has a directory");
-        let is = |name: &str| file.file_name().is_some_and(|n| n == name);
+    /// Record a path git reports as changed.
+    fn record(&mut self, path: &Path) {
+        let dir = path.parent().expect("a file has a directory");
+        let is = |name: &str| path.file_name().is_some_and(|n| n == name);
         self.changes.any = true;
         let owner = self.owner(dir);
         self.changes.packages.extend(owner);
+        for around in dir.ancestors() {
+            if Disk.find(&around.join(MANIFEST_FILENAME)).is_some() {
+                self.changes.around.insert(around.to_path_buf());
+            }
+        }
+        if path.is_dir() {
+            self.changes.trees.insert(path.to_path_buf());
+        }
         if is(WORKSPACE_FILENAME)
             || is(LOCK_FILENAME) && Disk.find(&dir.join(WORKSPACE_FILENAME)).is_some()
         {
-            self.changes.workspaces.insert(dir.to_path_buf());
+            self.changes.trees.insert(dir.to_path_buf());
         }
         // A manifest that appears or goes moves files between its package and
         // the one around it.
@@ -126,13 +140,17 @@ impl Affected {
         if !self.changes.any {
             return Ok(false);
         }
-        let mut seen = IndexSet::<PathBuf>::from_iter([absolute(root)]);
+        let root = absolute(root);
+        if self.changes.around.contains(&root) {
+            return Ok(true);
+        }
+        let mut seen = IndexSet::<PathBuf>::from_iter([root]);
         let mut next = 0;
         while let Some(package) = seen.get_index(next).cloned() {
             next += 1;
             let changes = &self.changes;
             if changes.packages.contains(&package)
-                || changes.workspaces.iter().any(|w| package.starts_with(w))
+                || changes.trees.iter().any(|tree| package.starts_with(tree))
             {
                 return Ok(true);
             }

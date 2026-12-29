@@ -297,7 +297,7 @@ impl Opt {
                 value: Some("<revision>"),
                 desc: "Keep only files of the workspace's packages that a change since the\n\
                        branch parted from the git <revision> reaches, through path\n\
-                       dependencies too; what a test opens as it runs is not followed",
+                       dependencies too; a change to wado itself is not followed",
             },
             Self::Parallel => args::OptSpec {
                 long: Some("parallel"),

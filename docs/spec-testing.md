@@ -309,7 +309,11 @@ untracked files git does not ignore.
 
 A change reaches a package under the workspace, a member or not, when:
 
-- A file of the package changed.
+- A file of the package changed. A submodule changes as a whole, with every
+  package in it.
+- A file of a package nested in its directory changed, since a test may
+  [open it](#the-directory-a-test-reads). This does not reach what depends on
+  the outer package.
 - The package depends on one the change reaches, by a path source in any of its
   dependency tables or by an [inline source](./spec-packages.md#inline-sources).
 - The `wado-workspace.toml` or the `wado.lock` of a workspace above the package
@@ -321,9 +325,13 @@ A path [stays in its package](./spec-modules.md#paths-stay-in-their-package), so
 these cover everything the package's sources name. A file in no package may name
 any file, so any change reaches it.
 
-Two things that decide a test are not followed. One is a file outside the
-package that the test opens as it runs. The other is the `wado` binary, with the
-standard library it carries. After a change to either, run without `--since`.
+Three things that decide a test are not followed. After a change to one of them,
+run without `--since`:
+
+- A file outside the package that `--dir` or a program the test runs lets it
+  read.
+- A file reached through a symbolic link that leaves the package.
+- The `wado` binary, with the standard library it carries.
 
 `wado workspace affected --since <revision>` prints the packages the change
 reaches, one per line, each as its path from the workspace's directory.

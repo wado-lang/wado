@@ -175,6 +175,59 @@ fn a_new_package_reaches_the_one_it_is_cut_from() {
     assert_affected(root, &["alone", "alone/inner"]);
 }
 
+/// A test reads anything under its package's root, a package nested there
+/// included. What depends on the outer package does not read it.
+#[test]
+fn a_change_reaches_the_packages_around_it_but_not_their_dependents() {
+    let tmp = workspace();
+    let root = tmp.path();
+    package(&root.join("base/tests"), "data", "");
+    commit(root);
+    git(root, &["branch", "-f", "main"]);
+    append(&root.join("base/tests/data/src/lib.wado"));
+    assert_affected(root, &["base", "base/tests/data"]);
+}
+
+/// Git reports a submodule as its directory, whatever changed in it.
+#[test]
+fn a_moved_submodule_reaches_the_packages_in_it() {
+    let tmp = workspace();
+    let root = tmp.path();
+    package(root, "sub", "");
+    package(&root.join("repo"), "inner", "");
+    for repo in ["sub", "repo"] {
+        git(&root.join(repo), &["init", "-q"]);
+        commit(&root.join(repo));
+    }
+    package(
+        root,
+        "user",
+        "[dependencies]\n\"acme:sub\" = { path = \"../sub\" }\n",
+    );
+    package(
+        root,
+        "deep",
+        "[dependencies]\n\"acme:inner\" = { path = \"../repo/inner\" }\n",
+    );
+    commit(root);
+    git(root, &["branch", "-f", "main"]);
+    let reached = |name: &str| predicate::str::is_match(format!("(?m)^{name}$")).unwrap();
+    let affected = || {
+        let mut wado = wado_in(root);
+        wado.args(["workspace", "affected", "--since", "main"]);
+        wado.assert().success()
+    };
+    affected().stdout("");
+
+    append(&root.join("sub/src/lib.wado"));
+    commit(&root.join("sub"));
+    affected().stdout(reached("user").and(reached("deep").not()));
+
+    append(&root.join("repo/inner/src/lib.wado"));
+    commit(&root.join("repo"));
+    affected().stdout(reached("user").and(reached("deep")));
+}
+
 #[test]
 fn a_change_reaches_through_an_inline_path_source() {
     let tmp = workspace();

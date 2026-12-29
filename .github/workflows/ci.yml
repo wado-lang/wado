@@ -159,12 +159,12 @@ jobs:
       - if: steps.filter.outputs.code == 'true'
         run: |
           node tools/prebuilt.ts build wado
-          tar -cf prebuilt-wado.tar -C target/debug wado wado-dev-tools
+          tar -cf "$RUNNER_TEMP/prebuilt-wado.tar" -C target/debug wado wado-dev-tools
       - if: steps.filter.outputs.code == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: prebuilt-wado
-          path: prebuilt-wado.tar
+          path: ${{ runner.temp }}/prebuilt-wado.tar
           if-no-files-found: error
       - id: select
         if: steps.filter.outputs.code == 'true'
@@ -173,6 +173,13 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }}
         run: |
           set -euo pipefail
+          # A file an earlier step left here would count as part of the change.
+          left="$(git status --porcelain)"
+          if [ -n "$left" ]; then
+            echo "::error::An earlier step changed the checkout:"
+            echo "$left"
+            exit 1
+          fi
           selected="$(mise run test-targets "$BASE")"
           echo "$selected" | tee -a "$GITHUB_OUTPUT"
           targets="$(sed -n 's/^targets=//p' <<< "$selected")"
