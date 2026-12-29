@@ -520,7 +520,14 @@ impl<'a> Graph<'a> {
 
     /// What the bodies `owner` holds read in their own module's walk.
     fn reads(&self, owner: AstId, held: &Held<'_>) -> Rc<ItemReads> {
-        self.state.module_semantics[held.source].item_reads(self.defs(), owner, &held.bodies)
+        let sem = &self.state.module_semantics[held.source];
+        (sem.reads).item(self.defs(), owner, &held.bodies, &sem.bindings, &sem.types)
+    }
+
+    /// What a trait's default `method` reads in the walk `facts` holds.
+    fn inherited_reads(&self, method: AstId, facts: &DefaultMethodFacts) -> Rc<ItemReads> {
+        let bodies = &self.held[&method].bodies;
+        (facts.reads).item(self.defs(), method, bodies, &facts.bindings, &facts.types)
     }
 
     /// Run each reachability closure and classify each report candidate.
@@ -567,7 +574,7 @@ impl<'a> Graph<'a> {
             if let Some(held) = self.held.get(&key).filter(|held| held.user_authored) {
                 work.extend(&self.reads(key, held).names);
                 for (_, facts) in self.inherited.get(&key).into_iter().flatten() {
-                    work.extend(&facts.item_reads(self.defs(), key, &held.bodies).names);
+                    work.extend(&self.inherited_reads(key, facts).names);
                 }
             }
         }
@@ -598,8 +605,7 @@ impl<'a> Graph<'a> {
                     }
                     (_, Picked::Item(id)) => work.push(id),
                     (_, Picked::Inherited(method, facts)) => {
-                        let reads =
-                            facts.item_reads(self.defs(), method, &self.held[&method].bodies);
+                        let reads = self.inherited_reads(method, facts);
                         work.extend(&reads.names);
                         held_types.hold(&reads.types);
                     }

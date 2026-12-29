@@ -9,7 +9,7 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use super::sem::types::BodyFacts;
-use super::sem::{DefaultMethodFacts, ModuleBindings, ModuleSemantics, TypeAnnotations};
+use super::sem::{ModuleBindings, TypeAnnotations};
 use crate::ast::{self, AstId, Block, Expr, IdCollector};
 use crate::defs::DefTable;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -47,33 +47,10 @@ impl Clone for ReadCache {
     }
 }
 
-impl ModuleSemantics {
-    /// What `item`, declared in this module and holding `bodies`, reads.
-    pub(super) fn item_reads(
-        &self,
-        defs: &DefTable,
-        item: AstId,
-        bodies: &[Body<'_>],
-    ) -> Rc<ItemReads> {
-        (self.reads).item(defs, item, bodies, &self.bindings, &self.types)
-    }
-}
-
-impl DefaultMethodFacts {
-    /// What the default `method` holding `bodies` reads in the impl this walk
-    /// was for.
-    pub(super) fn item_reads(
-        &self,
-        defs: &DefTable,
-        method: AstId,
-        bodies: &[Body<'_>],
-    ) -> Rc<ItemReads> {
-        (self.reads).item(defs, method, bodies, &self.bindings, &self.types)
-    }
-}
-
 impl ReadCache {
-    fn item(
+    /// What `item`, holding `bodies`, reads by the facts this cache sits
+    /// beside.
+    pub(super) fn item(
         &self,
         defs: &DefTable,
         item: AstId,

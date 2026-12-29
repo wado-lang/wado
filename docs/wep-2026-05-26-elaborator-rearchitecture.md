@@ -783,9 +783,10 @@ A trait method reached through a generic type parameter
 like `S::MapSerializer`): `annotate` records the edge to the trait method, and
 the concrete impl is selected during monomorphization, which the source graph
 does not run. So reaching a trait method reaches the corresponding method on
-every impl of that trait. It is also what carries the faces a derive expands into: the synthesised body is TIR this
-graph never sees, but the impls it calls are reached through the bound like any
-other, from a `T: Serialize` entry point down through `Serializer::begin_seq`.
+every impl of that trait. It is also what carries the faces a derive expands
+into: the synthesised body is TIR this graph never sees, but the impls it calls
+are reached through the bound like any other, from a `T: Serialize` entry point
+down through `Serializer::begin_seq`.
 
 A generic impl block standing beside one written for a single instantiation of
 the same head (`impl<T> Tag for Box<T>` and `impl Tag for Box<i32>`):

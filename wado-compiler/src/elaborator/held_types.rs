@@ -4,7 +4,8 @@
 //!
 //! A type is held where a reached signature or body records it, and so is every
 //! type it is built over: its arguments, its fields and payloads, a newtype's
-//! base, and what its impls bind their associated types to.
+//! base, and what its impls bind an associated type to once a held type projects
+//! that one.
 
 use super::orchestration::AnnotateState;
 use super::trait_env::ImplTargetKey;

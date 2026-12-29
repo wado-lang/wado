@@ -1820,15 +1820,20 @@ impl CompilerItem {
     /// The primitive whose casts this function lowers, which only a program
     /// holding a value of that type calls. `None` for any other item.
     pub fn casts_primitive(self) -> Option<PrimitiveType> {
-        match self {
-            Self::F16Widen | Self::F16FromF64 => Some(PrimitiveType::F16),
-            Self::Bf16Widen
-            | Self::Bf16FromF64
-            | Self::Bf16FromI64
-            | Self::Bf16FromU64
-            | Self::Bf16FromI128
-            | Self::Bf16FromU128 => Some(PrimitiveType::Bf16),
-            _ => None,
+        let to_bf16 = matches!(
+            self,
+            Self::Bf16FromF64
+                | Self::Bf16FromI64
+                | Self::Bf16FromU64
+                | Self::Bf16FromI128
+                | Self::Bf16FromU128
+        );
+        if to_bf16 || self == Self::Bf16Widen {
+            Some(PrimitiveType::Bf16)
+        } else if matches!(self, Self::F16Widen | Self::F16FromF64) {
+            Some(PrimitiveType::F16)
+        } else {
+            None
         }
     }
 
