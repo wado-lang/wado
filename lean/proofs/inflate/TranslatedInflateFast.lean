@@ -1,5 +1,5 @@
 import TranslatedInflateGrow
-import Zlib.Resume
+import Zlib.Window
 
 /-!
 # `inflate_fast` reads the spec's symbols
@@ -94,12 +94,13 @@ theorem fast_decode {ct : Nat} {t : Tab} (h : Complete ct t.R0 t.la t.lo t.n t.w
 
 /-- The spec's `codes`, run from `pos` and `out` with more fuel than there are
 bits left, ends in `R`; and on the input followed by any more, `codesRest` from
-`pos` and `out` ends as it does from `s0`. -/
+`pos` and `out` ends as it does from `s0`; and `out` is `s0`'s output and more. -/
 def Rel (lt dt : Tab) (data : ByteArray) (w : Nat) (R : Zlib.Result Unit) (s0 : Zlib.State) (pos : Nat)
     (out : ByteArray) : Prop :=
   (∃ f, data.size * 8 - pos < f ∧ codes lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩ = R) ∧
-    ∀ more, Resume.codesRest lt.huff dt.huff ⟨data ++ more, w⟩ s0 =
-      Resume.codesRest lt.huff dt.huff ⟨data ++ more, w⟩ ⟨pos, out⟩
+    (∀ more, Resume.codesRest lt.huff dt.huff ⟨data ++ more, w⟩ s0 =
+      Resume.codesRest lt.huff dt.huff ⟨data ++ more, w⟩ ⟨pos, out⟩) ∧
+    ∃ x, out = s0.out ++ x
 
 /-- A bound `Lc` on the output the spec's run `R` passes through: what it
 holds where it stops, failing or not. -/
@@ -141,7 +142,7 @@ variable {lt dt : Tab} {data : ByteArray} {w : Nat} {R : Zlib.Result Unit} {s0 :
 /-- Where the spec's run starts, it is on its way to `R`. -/
 theorem Rel.start {f : Nat} (hf : data.size * 8 - pos < f) :
     Rel lt dt data w (codes lt.huff dt.huff f ⟨data, w⟩ ⟨pos, out⟩) ⟨pos, out⟩ pos out :=
-  ⟨⟨f, hf, rfl⟩, fun _ => rfl⟩
+  ⟨⟨f, hf, rfl⟩, fun _ => rfl, .empty, ByteArray.append_empty.symm⟩
 
 /-- `codes`, given more fuel than there are bits left, ends with more fuel
 than it has bits left. -/
@@ -157,10 +158,15 @@ theorem Rel.next (h : Rel lt dt data w R s0 pos out) {st : Zlib.State}
   obtain ⟨f, hlt, hf⟩ := h.succ
   have := symbol_moves lt.lens dt.lens data w pos out false st hs
   rw [codes_symbol, hs] at hf
-  refine ⟨⟨f, by omega, hf⟩, fun more => (h.2 more).trans ?_⟩
-  have hr := Resume.codesRest_symbol (k := pure) (more := more) hs
-  simp only [bind_pure, Bool.false_eq_true, ↓reduceIte] at hr
-  exact hr
+  obtain ⟨x, hx⟩ := h.2.2
+  obtain ⟨y, hy⟩ := Window.grows.symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩
+  rw [hs] at hy
+  refine ⟨⟨f, by omega, hf⟩, fun more => (h.2.1 more).trans ?_, x ++ y, ?_⟩
+  · have hr := Resume.codesRest_symbol (k := pure) (more := more) hs
+    simp only [bind_pure, Bool.false_eq_true, ↓reduceIte] at hr
+    exact hr
+  · simp only [Zlib.Result.state] at hy
+    rw [hy, hx, ByteArray.append_assoc]
 
 theorem Rel.stop (h : Rel lt dt data w R s0 pos out) {st : Zlib.State}
     (hs : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ = .ok true st) : R = .ok () st := by

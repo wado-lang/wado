@@ -146,6 +146,9 @@ theorem blocks : ∀ n, P (blocks n)
 
 theorem rest : P Zlib.Resume.rest := h.bind h.bitsLeft fun _ => h.blocks _
 
+theorem symbol (lit dist : Huffman) : P (Zlib.Resume.symbol lit dist) := by
+  unfold Zlib.Resume.symbol; steps h
+
 theorem codesRest (lit dist : Huffman) : P (Zlib.Resume.codesRest lit dist) :=
   h.bind h.bitsLeft fun _ => h.codes _ _ _
 
