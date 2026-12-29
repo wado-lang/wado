@@ -267,9 +267,7 @@ theorem unchecked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>»
     (hF : len / 16 + 2049 ≤ F) :
     Returns F («core:deflate/adler32$unchecked» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
-      (Viewed P data q (q + len) buf.released) := by
-  have live : ∀ mem, Viewed P data q (q + len) buf.released mem → mem.cells[buf.released.id]? = some 0 :=
-    fun _ h => h.2
+      (Holds P data q (q + len)) := by
   simp only [«core:deflate/adler32$unchecked», «core:deflate/adler32$unchecked$loop_1».eq_unfold,
     «core:deflate/adler32$unchecked$loop_2».eq_unfold, «core:deflate/adler32$unchecked$loop_3».eq_unfold, weights_low, weights_high, pure_bind]
   simp (disch := omega) only [low_half, high_half, cast_u32_u64, i32_add, i32_lit, splat32_zero, pure_bind]
@@ -299,11 +297,9 @@ theorem unchecked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>»
       have hW1 := fun i => W_le data p (j + 1) i
       simp only [S, W] at hS1 hW1
       simp (disch := omega) only [Rin, next_some, pure_bind,
-        «core:linear/core:linear/ListView<u8>::load_at$unchecked<v128>», hp, bind_assoc]
-      refine Returns.bind (shared_get_false _ live) ?_
-      simp only [Bool.not_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      refine Returns.bind ((load_returns P (p + 16 * j) data q (q + len) F (by omega)
-        (by show p + 16 * j + 16 ≤ q + len; omega) (by decide)).mono fun _ h => h.1) ?_
+        «core:linear/core:linear/ListView<u8>::load_at$unchecked<v128>», hp]
+      refine Returns.bind (load_returns P (p + 16 * j) data q (q + len) F (by omega)
+        (by show p + 16 * j + 16 ≤ q + len; omega) (by decide)) ?_
       simp only [bytes_lanes]
       rw [i32x4_add_lanes (Pre data p j) (S data p j) (fun i => by have := hl i; omega)
           (fun i => by have := hl i; omega),
@@ -397,18 +393,18 @@ theorem checked_returns (data : ByteArray) (buf : «core:linear/ListView<u8>») 
     (hqn : q + len ≤ N) (ha : a < 65521) (hb : b < 65521) (hF : len / 16 + 2049 ≤ F) :
     Returns F («core:deflate/adler32» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
-      (Viewed P data q (q + len) buf.released) := by
+      (Holds P data q (q + len)) := by
   simp (disch := omega) only [«core:deflate/adler32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact unchecked_returns data buf P a b q len F hp ha hb (by omega) hF
 
 /-- The translated `adler32` over every byte array a `ListView<u8>` can hold,
-from any memory that holds it at the view's address and in which the view is
-live, is `Zlib.adler32`'s, and leaves memory as it found it. -/
+from any memory that holds it at the view's address, is `Zlib.adler32`'s, and
+leaves memory as it found it. -/
 theorem adler32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hF : data.size / 16 + 2049 ≤ F) (mem : Mem)
-    (hm : Viewed P data 0 data.size buf.released mem) :
+    (hm : Holds P data 0 data.size mem) :
     «core:deflate/adler32» 1 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.adler32 data, mem) := by
   rw [spec_eq_G]
   exact checked_returns data buf P 1 0 0 data.size data.size F hp hl hs (by omega) (by decide)

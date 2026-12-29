@@ -105,26 +105,18 @@ theorem at_returns (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : N
 
 /-! ## Viewing an array -/
 
-/-- `lowered` views the array through a new live cell. -/
-theorem lowered_eq (a : Lin) (mem : Mem) (F : Nat) :
-    «core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered» a mem F =
-      .ok ({ ptr := a.block.ptr, len := a.len, owned_bytes := 0, released := ⟨mem.cells.size⟩, owner := .Some a },
-        { mem with cells := mem.cells.push 0 }) := by
-  simp only [«core:linear/&core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered»,
-    «core:linear/core:linear/view_of<u8>»,
-    «core:prelude/shared.wado/core:prelude/shared.wado/Shared<bool>::new», shared_new, bind, StateT.bind,
-    ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
-  rfl
+/-- The view of `a`, which borrows its block. -/
+def viewOf (a : Lin) : «core:linear/ListView<u8>» := { ptr := a.block.ptr, len := a.len, owned_bytes := 0 }
 
-/-- Dropping a view that owns no bytes releases its cell. -/
-theorem drop_view_eq (v : «core:linear/ListView<u8>») (mem : Mem) (F : Nat) (hv : v.owned_bytes = 0)
-    (hc : v.released.id < mem.cells.size) :
-    «$drop$core:linear/ListView<u8>» v mem F = .ok ((), { mem with cells := mem.cells.set! v.released.id 1 }) := by
-  simp only [«$drop$core:linear/ListView<u8>», «core:linear/core:linear/ListView<u8>^core:prelude/traits.wado/Drop::drop»,
-    shared_set, hv, show decide ((0 : Int32) > 0) = false from rfl, Bool.false_eq_true, ↓reduceIte, hc, bind,
-    StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, set, MonadStateOf.set,
-    StateT.set, pure, StateT.pure, ReaderT.pure, Except.pure]
-  rfl
+/-- `lowered` lends the array's view, and leaves memory alone. -/
+theorem lowered_eq (a : Lin) (mem : Mem) (F : Nat) :
+    «core:linear/core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered» a mem F =
+      .ok (⟨viewOf a, viewOf a⟩, mem) := rfl
+
+/-- What `lowered` leaves for the end of the lend frees nothing. -/
+theorem finish_eq (a : Lin) (mem : Mem) (F : Nat) :
+    «core:linear/core:linear/LinearArray<u8>^core:linear/ListArg<u8>::lowered$finish» ⟨viewOf a, viewOf a⟩ mem F =
+      .ok ((), mem) := rfl
 
 /-! ## `LinearArray<i32>::filled`
 
