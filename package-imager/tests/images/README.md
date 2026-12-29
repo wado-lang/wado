@@ -24,7 +24,7 @@ progressive file whose scans add bits to the coefficients of earlier ones. The
 Rust crate `jpeg-encoder` 0.6.1 wrote the others:
 
 - `422`, `440`, `420` and `411` are named for the chroma they subsample.
-- `restart` has a marker after every two MCUs.
+- `restart` has a marker between its two MCUs, each of all three components.
 - `progressive` is progressive, with a marker after every three MCUs.
 - `gray` has one component.
 
