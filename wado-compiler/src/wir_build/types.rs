@@ -79,9 +79,12 @@ pub fn register_types(ctx: &mut WirContext<'_>) {
 }
 
 /// Each concrete Wado type a value can have, with the WIR name it lowers to
-/// and what its WIR type is built from.
+/// and what its WIR type is built from. The structural types and the variant
+/// instances, which only the type table lists, are in name order: a `TypeId`
+/// depends on which modules a snapshot served.
 fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
     let mut found: IndexMap<TypeId, (String, Shape<'_>)> = IndexMap::default();
+    let mut unlisted: Vec<(TypeId, String, Shape<'_>)> = Vec::new();
     let mut variants: Vec<(TypeId, String, DefId, Vec<TypeId>)> = Vec::new();
     {
         let tt = &*package.type_table.borrow();
@@ -111,14 +114,12 @@ fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
                         .iter()
                         .map(|&e| tt.mangle_type_arg_solved(e))
                         .collect();
-                    found.insert(
-                        type_id,
-                        (wir_tuple_type_key(&names), Shape::Tuple(elems.clone())),
-                    );
+                    let shape = Shape::Tuple(elems.clone());
+                    unlisted.push((type_id, wir_tuple_type_key(&names), shape));
                 }
                 ResolvedType::BuiltinArray(elem) => {
                     let fq = mangle_builtin_array_type(&tt.mangle_type_arg_solved(*elem));
-                    found.insert(type_id, (fq, Shape::Array(*elem)));
+                    unlisted.push((type_id, fq, Shape::Array(*elem)));
                 }
                 ResolvedType::Variant { def, type_args }
                     if is_variant_instance(package, *def, type_args) =>
@@ -139,17 +140,18 @@ fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
             .expect("declared")
             .module_source
             .clone();
-        found.insert(
-            type_id,
-            (
-                fq,
-                Shape::Variant {
-                    module_source,
-                    cases,
-                },
-            ),
-        );
+        let shape = Shape::Variant {
+            module_source,
+            cases,
+        };
+        unlisted.push((type_id, fq, shape));
     }
+    unlisted.sort_by(|(_, a, _), (_, b, _)| a.cmp(b));
+    found.extend(
+        unlisted
+            .into_iter()
+            .map(|(type_id, fq, shape)| (type_id, (fq, shape))),
+    );
     drop_unbuildable(&mut found, &package.type_table.borrow());
     found
         .into_iter()
@@ -227,6 +229,7 @@ fn cell_payloads(
                 .or_insert(payload);
         }
     }
+    cells.sort_unstable_keys();
     cells
 }
 
@@ -546,8 +549,14 @@ fn register_backed_handle(ctx: &mut WirContext<'_>) -> WirTypeId {
 /// - A canonical func type: `(ref struct, P1, P2, ...) -> R`
 /// - A canonical closure struct: `{ env: ref struct, func: ref $func_type }`
 fn register_canonical_closure_types(ctx: &mut WirContext<'_>, type_table: &TypeTable) {
+    // In name order, as `wado_types` says.
+    let mut functions: Vec<TypeId> = type_table
+        .iter_type_ids()
+        .filter(|&id| matches!(type_table.get(id), ResolvedType::Function { .. }))
+        .collect();
+    functions.sort_by_cached_key(|&id| type_table.mangle_type_arg_solved(id));
     let mut visited = IndexSet::default();
-    for type_id in type_table.iter_type_ids() {
+    for type_id in functions {
         register_fn_closure(ctx, type_table, &mut visited, type_id);
     }
 }
