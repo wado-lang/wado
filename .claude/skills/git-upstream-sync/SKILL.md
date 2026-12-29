@@ -82,7 +82,8 @@ CI applies clippy and format, so a quick sanity check is sufficient.
 
 A merge takes the other side's copy of a file `.gitattributes` merges as
 `regenerated`, and CI's `tidy` job writes it again for the merged code. Leave it
-to that job.
+to that job, except the format goldens: `mise run test` compares against them, so
+run `mise run update-golden-format-fixtures` first if the merge touched one.
 
 A profile under `benchmark/` is not committed. Resolve a conflict in one with
 `git rm`: `.gitignore` does not hold back a file the merge put in the index.

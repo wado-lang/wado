@@ -49,6 +49,15 @@ test('a conflict in regenerated files alone takes the copy of main', () => {
   assert.deepEqual(['golden', 'source', 'other'].map(text), ['main', 'main', 'head']);
 });
 
+test('a regenerated file main deleted stays deleted', () => {
+  git('checkout', '--quiet', '-b', 'deleted', main);
+  git('rm', '--quiet', 'golden');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '-m', 'delete');
+  const outcome = outcomeOf(branch('changed', base, { golden: 'head\n' }), 'deleted');
+  assert(outcome.kind === 'merge');
+  assert.equal(git('ls-tree', '--name-only', outcome.tree), '.gitattributes\nother\nsource');
+});
+
 test('a conflict in a source is left to a person', () => {
   const head = branch('source', base, { golden: 'head\n', source: 'head\n' });
   assert.deepEqual(outcomeOf(head, main), { kind: 'conflict' });

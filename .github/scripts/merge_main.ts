@@ -3,18 +3,22 @@
 // files CI's tidy job writes again. GitHub runs no custom merge driver, so it
 // refuses such a conflict, though nobody has a decision to make in it.
 //
-// `.gitattributes` names those files: they merge as `regenerated`, which takes
-// main's copy. The push starts tidy, which writes them for the merged sources.
+// `.gitattributes` names those files: they merge as `regenerated`. The merge
+// takes what main has, and the push starts tidy, which writes them for the
+// merged sources.
 //
 //   merge_main.ts          print what it would merge
 //   merge_main.ts --push   push each merge to its pull request's branch
 import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const MAIN = 'origin/main';
 
-// What GitHub does, and what `mise run setup-git` configures.
-const AS_TEXT = 'git merge-file %A %O %B';
-const TAKE_MAIN = 'cp %B %A';
+// Merges a regenerated file as text, as GitHub does, whatever driver the clone
+// configures.
+const AS_TEXT = 'merge.regenerated.driver=git merge-file %A %O %B';
 
 export type Outcome = { kind: 'clean' | 'conflict' } | { kind: 'merge'; tree: string };
 
@@ -22,23 +26,51 @@ function git(...args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8' }).trim();
 }
 
-/** The tree of `main` merged into `head`, or null where they conflict. */
-function mergeTree(head: string, main: string, regenerated: string): string | null {
-  const args = ['-c', `merge.regenerated.driver=${regenerated}`, 'merge-tree', '--write-tree', '--no-messages'];
-  const { status, stdout, stderr } = spawnSync('git', [...args, head, main], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (status === 0) return stdout.trim();
-  if (status === 1) return null;
-  throw new Error(`git merge-tree ${head} ${main}: ${stderr}`);
+/** The fields `git` prints ended by NUL. */
+function fields(args: string[], input = '', env = process.env): string[] {
+  return execFileSync('git', args, { encoding: 'utf8', input, env, maxBuffer: 256 * 1024 * 1024 })
+    .split('\0').slice(0, -1);
+}
+
+/** `main` merged into `head`: the tree, the paths left in conflict, and whether
+ * it is clean, since a directory rename can conflict in no one path. */
+function mergeTree(head: string, main: string): { clean: boolean; tree: string; conflicts: string[] } {
+  const args = ['-c', AS_TEXT, 'merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', head, main];
+  const { status, stdout, stderr } = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (status !== 0 && status !== 1) throw new Error(`git merge-tree ${head} ${main}: ${stderr}`);
+  const [tree, ...conflicts] = stdout.split('\0').filter(Boolean);
+  return { clean: status === 0, tree, conflicts };
+}
+
+function areRegenerated(paths: string[]): boolean {
+  const attributes = fields(['check-attr', '-z', '--stdin', 'merge'], paths.map((path) => `${path}\0`).join(''));
+  // Each path prints as itself, the attribute's name and its value.
+  return attributes.every((value, i) => i % 3 !== 2 || value === 'regenerated');
+}
+
+/** `tree` with each of `paths` as `main` has it, absent where main has none. */
+function takeMain(tree: string, main: string, paths: string[]): string {
+  const taken = new Set(paths);
+  const removed = paths.map((path) => `0 ${'0'.repeat(40)}\t${path}`);
+  const kept = fields(['ls-tree', '-r', '-z', main]).filter((entry) => taken.has(entry.slice(entry.indexOf('\t') + 1)));
+  const dir = mkdtempSync(join(tmpdir(), 'merge-main-index-'));
+  try {
+    const env = { ...process.env, GIT_INDEX_FILE: join(dir, 'index') };
+    fields(['read-tree', tree], '', env);
+    fields(['update-index', '-z', '--index-info'], [...removed, ...kept].map((entry) => `${entry}\0`).join(''), env);
+    // A blobless clone lacks most blobs, and would fetch them one by one.
+    return execFileSync('git', ['write-tree', '--missing-ok'], { encoding: 'utf8', env }).trim();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 }
 
 /** What `head` needs from `main`: nothing, the merge given, or a person. */
 export function outcomeOf(head: string, main: string): Outcome {
-  if (mergeTree(head, main, AS_TEXT) !== null) return { kind: 'clean' };
-  const tree = mergeTree(head, main, TAKE_MAIN);
-  return tree === null ? { kind: 'conflict' } : { kind: 'merge', tree };
+  const { clean, tree, conflicts } = mergeTree(head, main);
+  if (clean) return { kind: 'clean' };
+  if (conflicts.length === 0 || !areRegenerated(conflicts)) return { kind: 'conflict' };
+  return { kind: 'merge', tree: takeMain(tree, main, conflicts) };
 }
 
 type Pull = { number: number; head: { ref: string; sha: string; repo: { full_name: string } | null } };
