@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798573395595,
+  "lastUpdate": 1798574852191,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106185,6 +106185,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/30a7172dd55dd0ad7a8a968a8caee1b23cee17c0"
         },
         "date": 1798573394693,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6774d12f74f2fc9388457f3e24a374b60481b3e4",
+          "message": "Merge pull request #3395 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the spec decodes the same with output past its window dropped",
+          "timestamp": "2026-12-30T04:28:37+09:00",
+          "tree_id": "dd1cd5da79b1e999d2744700dda5a8b6b3bb2083",
+          "url": "https://github.com/wado-lang/wado/commit/6774d12f74f2fc9388457f3e24a374b60481b3e4"
+        },
+        "date": 1798574851336,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
