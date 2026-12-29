@@ -1268,13 +1268,13 @@ impl OperatorCase for SparseToDenseCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseToDenseGraph::Model::new(SparseToDenseGraph::Params::embedded(backend));
-        return Computed::floats(SparseToDenseGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SparseToDenseGraph::Model::new(SparseToDenseGraph::Params::embedded(&mut backend));
+        return Computed::floats(SparseToDenseGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SparseToDenseGraph::Params::embedded(cpu);
-        let output = SparseToDenseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SparseToDenseGraph::Params::embedded(&mut cpu);
+        let output = SparseToDenseGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1298,15 +1298,15 @@ impl OperatorCase for SparseToDenseTransposedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseToDenseTransposedGraph::Model::new(
-            SparseToDenseTransposedGraph::Params::embedded(backend),
-        );
-        return Computed::floats(SparseToDenseTransposedGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = SparseToDenseTransposedGraph::Model::new(SparseToDenseTransposedGraph::Params::embedded(
+            &mut backend,
+        ));
+        return Computed::floats(SparseToDenseTransposedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SparseToDenseTransposedGraph::Params::embedded(cpu);
-        let output = SparseToDenseTransposedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = SparseToDenseTransposedGraph::Params::embedded(&mut cpu);
+        let output = SparseToDenseTransposedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1330,13 +1330,13 @@ impl OperatorCase for SparseToDenseInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SparseToDenseInt64Graph::Model::new(SparseToDenseInt64Graph::Params::embedded(backend));
-        return Computed::ints(SparseToDenseInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = SparseToDenseInt64Graph::Model::new(SparseToDenseInt64Graph::Params::embedded(&mut backend));
+        return Computed::ints(SparseToDenseInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = SparseToDenseInt64Graph::Params::embedded(cpu);
-        let output = SparseToDenseInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        let params = SparseToDenseInt64Graph::Params::embedded(&mut cpu);
+        let output = SparseToDenseInt64Graph::build(&mut cpu, &cpu.upload(&inputs.ints(0)), &params);
         return Computed::ints(cpu.download(&output));
     }
 }

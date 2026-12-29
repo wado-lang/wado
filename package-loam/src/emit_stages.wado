@@ -88,29 +88,13 @@ fn file_stem(stem: &String, name: &String) -> String {
 /// The modules of `model`, which the host computes part of. The entry is to be
 /// the file `stem` and `.wado`, which names the others.
 pub fn emit_stages(model: &Model, runtime: &String, stem: &String) -> Result<Generated, EmitError> {
-<<<<<<< HEAD
-    return emit_model(&model, &runtime, &stem).map(&|m| m.0);
-||||||| 5fe81bc7a81
-    return emit_model(model, runtime, stem).map(&|m| m.0);
-=======
-    return emit_model(model, runtime, stem, _::Program).map(&|m| m.0);
->>>>>>> origin/main
+    return emit_model(&model, &runtime, &stem, _::Program).map(&|m| m.0);
 }
 
-<<<<<<< HEAD
-/// The modules of `model`, and the identifiers the entry gives its tensors.
-fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generated, Names], EmitError> {
-    let { graph, checked, stages, .. } = model;
-||||||| 5fe81bc7a81
-/// The modules of `model`, and the identifiers the entry gives its tensors.
-fn emit_model(model: &Model, runtime: &String, stem: &String) -> Result<[Generated, Names], EmitError> {
-    let { graph, checked, stages, .. } = *model;
-=======
 /// The modules of `model`, whose `compute` `caller` calls, and the identifiers
 /// the entry gives its tensors.
 fn emit_model(model: &Model, runtime: &String, stem: &String, caller: Caller) -> Result<[Generated, Names], EmitError> {
-    let { graph, checked, stages, .. } = *model;
->>>>>>> origin/main
+    let { graph, checked, stages, .. } = model;
     if stages.is_empty() {
         let [entry, names] = emit_stage(&graph, &checked, &runtime)?;
         return Result::Ok([
@@ -124,13 +108,7 @@ fn emit_model(model: &Model, runtime: &String, stem: &String, caller: Caller) ->
         for let [i, operation] of stage.host.into_iter().enumerate() {
             if let Some(body) = model.bodies.get(operation.results[0]) {
                 let module = body_name(at, i);
-<<<<<<< HEAD
-                let [generated, names] = emit_model(&body, &runtime, &file_stem(&stem, &module))?;
-||||||| 5fe81bc7a81
-                let [generated, names] = emit_model(&body, runtime, &file_stem(stem, &module))?;
-=======
-                let [generated, names] = emit_model(&body, runtime, &file_stem(stem, &module), _::Entry)?;
->>>>>>> origin/main
+                let [generated, names] = emit_model(&body, &runtime, &file_stem(&stem, &module), _::Entry)?;
                 let part = Part { module, names, returns: body.graph.outputs.len(), checked: body.checked };
                 parts.add(part, &stem, &generated);
             }
@@ -349,20 +327,14 @@ fn emit_run(
     let mut held = HashMap::<String, String>::new();
     for let vi of &graph.inputs {
         let ident = names.get(&vi.name);
-<<<<<<< HEAD
-        compute.add_param({ name: ident, type: `&${host_type(&checked, &vi.name)}` });
-||||||| 5fe81bc7a81
-        compute.add_param({ name: ident, type: `&${host_type(checked, &vi.name)}` });
-=======
         if !caller.gives_seed(&vi.name) {
-            compute.add_param({ name: ident, type: `&${host_type(checked, &vi.name)}` });
+            compute.add_param({ name: ident, type: `&${host_type(&checked, &vi.name)}` });
         }
->>>>>>> origin/main
         held[vi.name] = ident;
     }
     compute.add_param({ name: "model", type: `&mut ${MODEL}<${BACKEND_PARAM}>` });
     let mut opening: List<String> = [];
-    if let Some(line) = add_seed(&mut compute, &caller, &graph.inputs, names) {
+    if let Some(line) = add_seed(&mut compute, &caller, &graph.inputs, &names) {
         opening.push(line);
     }
 
@@ -370,14 +342,8 @@ fn emit_run(
     let carriers = length_carriers(&graph, &checked, &stages);
     let checks = input_checks(&graph, &checked.shapes, &names, &HashSet::new(), extent_of);
     let mut pending: List<Check> = checks.spelled.into_iter().map(|axis| Check::Spelled(axis)).collect();
-<<<<<<< HEAD
     pending.extend(&owed_between(&checked, &stages).into_iter().map(|c| Check::Owed(c)).collect());
-||||||| 5fe81bc7a81
-    pending.extend(&owed_between(checked, stages).into_iter().map(|c| Check::Owed(c)).collect());
-=======
-    pending.extend(&owed_between(checked, stages).into_iter().map(|c| Check::Owed(c)).collect());
     opening.extend(&checks.host);
->>>>>>> origin/main
     let mut body = Body {
         lines: opening,
         carriers,

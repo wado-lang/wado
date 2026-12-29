@@ -254,13 +254,7 @@ fn decoded(
     source: String = DECODER,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-<<<<<<< HEAD
-    let mut c = infer(read(source).unwrap()).unwrap();
-||||||| 5fe81bc7a81
-    let mut c = infer(read(&source).unwrap()).unwrap();
-=======
-    let mut c = infer(seeded(&read(&source).unwrap()).unwrap()).unwrap();
->>>>>>> origin/main
+    let mut c = infer(seeded(&read(source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
         keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
         c = reinfer(c.graph).unwrap();

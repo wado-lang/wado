@@ -41,10 +41,10 @@ pub global FLOAT8_DTYPE: String = "float8e4m3fn";
 
 /// The element whose bytes the payload of a tensor of `dtype` is.
 pub fn payload_kind(dtype: &String) -> Option<ElementKind> {
-    if *dtype == FLOAT8_DTYPE {
+    if dtype == FLOAT8_DTYPE {
         return Option::Some(ElementKind::U8);
     }
-    return kind_of_dtype(dtype);
+    return kind_of_dtype(&dtype);
 }
 
 /// The element ONNX's type name `dtype` names, where a kernel holds one.

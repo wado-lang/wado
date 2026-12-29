@@ -784,16 +784,10 @@ fn arithmetic<Op>(
         let site = operation.site();
         let mut out: List<Poly> = [];
         for let i of 0..<l.len() {
-<<<<<<< HEAD
-            out.push(poly_op(op, &l[i], &r[i], &site, &counts)?);
-||||||| 5fe81bc7a81
-            out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
-=======
             if is_for_run(op, &l[i], &r[i]) {
                 return Result::Ok(null);
             }
-            out.push(poly_op(op, &l[i], &r[i], &site, counts)?);
->>>>>>> origin/main
+            out.push(poly_op(op, &l[i], &r[i], &site, &counts)?);
         }
         Elements::integers(out);
     };
@@ -807,13 +801,13 @@ fn arithmetic<Op>(
 fn is_for_run(op: Binary, l: &Poly, r: &Poly) -> bool {
     let are_numbers = l.as_constant() matches { Some(_) } && r.as_constant() matches { Some(_) };
     let exact = match op {
-        _::Add => l.try_add(r),
-        _::Subtract => l.try_sub(r),
-        _::Multiply => l.try_mul(r),
+        _::Add => l.try_add(&r),
+        _::Subtract => l.try_sub(&r),
+        _::Multiply => l.try_mul(&r),
         _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => {
             return !are_numbers;
         },
-        _::Divide | _::Remainder | _::Power | _::Maximum | _::Minimum => Option::Some(*l),
+        _::Divide | _::Remainder | _::Power | _::Maximum | _::Minimum => Option::Some(l),
     };
     return are_numbers && exact matches { null };
 }
@@ -855,45 +849,13 @@ fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String, counts: &List<Poly>) -
         _::Multiply => in_int64(l.try_mul(&r), &counts, overflow),
         _::Divide | _::Remainder => division(op, &l, &r, &site, &counts, overflow),
         _::Power => Result::Err(`${op} of integers is not evaluated`),
-<<<<<<< HEAD
-        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => bitwise(op, &l, &r),
-||||||| 5fe81bc7a81
-        _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => bitwise(op, l, r),
-=======
         _::And | _::Or | _::Xor | _::ShiftLeft | _::ShiftRightArithmetic => Result::Ok(
             Poly::constant(binary_i64(op, l.as_constant().unwrap(), r.as_constant().unwrap())),
         ),
->>>>>>> origin/main
         _::Maximum | _::Minimum => unreachable(),
     };
 }
 
-<<<<<<< HEAD
-/// `op` of two numbers. A symbol's bits are not known.
-fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
-    let [Some(a), Some(b)] = [
-        l.as_constant(),
-        r.as_constant(),
-    ] else {
-        return Result::Err(`${op} of ${l} and ${r} is not evaluated where a symbol stands for either`);
-    };
-    return Result::Ok(Poly::constant(binary_i64(op, a, b)));
-}
-
-||||||| 5fe81bc7a81
-/// `op` of two numbers. A symbol's bits are not known.
-fn bitwise(op: Binary, l: &Poly, r: &Poly) -> Result<Poly, String> {
-    let [Some(a), Some(b)] = [
-        l.as_constant(),
-        r.as_constant(),
-    ] else {
-        return Result::Err(`${op} of ${*l} and ${*r} is not evaluated where a symbol stands for either`);
-    };
-    return Result::Ok(Poly::constant(binary_i64(op, a, b)));
-}
-
-=======
->>>>>>> origin/main
 /// The quotient `l / r`, or for `Remainder` what is left of `l` past it, `l - r
 /// (l / r)`.
 fn division(

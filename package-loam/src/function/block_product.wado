@@ -330,21 +330,13 @@ internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         single(&mut decomposed, &mut body, 4)?;
     }
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let mut whole = |x: &String| body.cast_to(x, ElementKind::I64);
-    let bytes = body.binary(_::Unsqueeze, &whole(&node.inputs[1]), &body.ints([-1]));
-||||||| 5fe81bc7a81
-    let mut whole = |x: &String| body.cast_to(*x, ElementKind::I64);
-    let bytes = body.binary(_::Unsqueeze, &whole(&node.inputs[1]), &body.ints([-1]));
-=======
     let scales = scales_by_block(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         columns,
         &body.binary(_::Gather, &body.floats(e4m3()), &body.cast_to(node.inputs[2], ElementKind::I64)),
     )?;
     let bytes = body.binary(_::Unsqueeze, &body.cast_to(node.inputs[1], ElementKind::I64), &body.ints([-1]));
->>>>>>> origin/main
     let codes = body.shaped(&body.digits(&bytes, &body.powers_of(16, 2), 16), [
         body.extents(&bytes, 0, Option::Some(1)),
         body.ints([columns]),
@@ -355,7 +347,7 @@ internal fn mat_mul_fp4(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         &single(&mut decomposed, &mut body, 3)?,
     );
     let weight = body.binary(_::CastLike, &body.binary(_::Mul, &given, &scales), &node.inputs[0]);
-    return by_rows(decomposed, body, &body.cast(node.inputs[0]), &body.cast(weight), 5);
+    return by_rows(&mut decomposed, &mut body, &body.cast(node.inputs[0]), &body.cast(weight), 5);
 }
 
 /// `MatMulBlockQuantizedFp8Weight`: the product by a weight of rows of E4M3
@@ -365,21 +357,21 @@ internal fn mat_mul_fp8(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
     decomposed.ranked(1, 2)?;
     let columns = decomposed.known_extent(1, 1)?;
     body.computes_in(ElementKind::F32);
-    let scales = scales_by_block(decomposed, body, columns, &node.inputs[2])?;
+    let scales = scales_by_block(&mut decomposed, &mut body, columns, &node.inputs[2])?;
     let given = body.binary(_::Gather, &body.floats(e4m3()), &body.cast_to(node.inputs[1], ElementKind::I64));
     let mut x = body.cast(node.inputs[0]);
     if node.has_operand(3) {
         // "A_scaled = fp8_e4m3(A / a_scale) * a_scale".
-        let scale = single(decomposed, body, 3)?;
-        x = body.binary(_::Mul, &rounded_to_e4m3(body, &body.binary(_::Div, &x, &scale)), &scale);
+        let scale = single(&mut decomposed, &mut body, 3)?;
+        x = body.binary(_::Mul, &rounded_to_e4m3(&mut body, &body.binary(_::Div, &x, &scale)), &scale);
     }
-    return by_rows(decomposed, body, &x, &body.binary(_::Mul, &given, &scales), 4);
+    return by_rows(&mut decomposed, &mut body, &x, &body.binary(_::Mul, &given, &scales), 4);
 }
 
 /// `x`, in f32, as the nearest floats of E4M3, a tie to the even one and what
 /// lies past the greatest, 448, to it.
 fn rounded_to_e4m3(body: &mut FunctionBody, x: &String) -> String {
-    let size = body.binary(_::Min, &body.unary(_::Abs, x), &body.constant(448.0));
+    let size = body.binary(_::Min, &body.unary(_::Abs, &x), &body.constant(448.0));
     // Floats of one exponent lie 2^(exponent - 3) apart, and those below 2^-6 as
     // those just above do.
     let least = body.constant(f32::pow(2.0, -6.0));
@@ -388,7 +380,7 @@ fn rounded_to_e4m3(body: &mut FunctionBody, x: &String) -> String {
     let apart = body.binary(_::Mul, &body.binary(_::Sub, &exponent, &body.whole(3)), &body.whole(1 << 23));
     let step = body.bit_cast(&body.cast_to(apart, ElementKind::I32), ElementKind::F32);
     let rounded = body.binary(_::Mul, &body.unary(_::Round, &body.binary(_::Div, &size, &step)), &step);
-    let is_negative = body.binary(_::Less, x, &body.constant(0.0));
+    let is_negative = body.binary(_::Less, &x, &body.constant(0.0));
     return body.node(_::Where, [is_negative, body.unary(_::Neg, &rounded), rounded], []);
 }
 
@@ -406,7 +398,7 @@ fn scales_by_block(
     decomposed.fitted([2, 0], [1, 0], _::Equal)?;
     decomposed.extent_is([2, 1], &Poly::constant(columns.div_ceil(block)))?;
     let of_block = body.binary(_::Div, &body.counted_to(0, &body.ints([columns])), &body.whole(block));
-    return Result::Ok(body.node(_::Gather, [*scales, of_block], [int_holder("axis", 1)]));
+    return Result::Ok(body.node(_::Gather, [scales, of_block], [int_holder("axis", 1)]));
 }
 
 /// The node's output: `x` by each row of `weight`, and the bias, its last
@@ -419,7 +411,7 @@ fn by_rows(
     bias: i32,
 ) -> Result<(), String> {
     let node = decomposed.node;
-    let mut y = body.binary(_::MatMul, x, &body.permuted(weight, [1, 0]));
+    let mut y = body.binary(_::MatMul, &x, &body.permuted(&weight, [1, 0]));
     if node.has_operand(bias) {
         decomposed.ranked(bias, 1)?;
         decomposed.fitted([bias, 0], [1, 0], _::Equal)?;

@@ -1507,13 +1507,13 @@ impl OperatorCase for Fp8WeightCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp8WeightGraph::Model::new(Fp8WeightGraph::Params::embedded(backend));
-        return Computed::floats(Fp8WeightGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = Fp8WeightGraph::Model::new(Fp8WeightGraph::Params::embedded(&mut backend));
+        return Computed::floats(Fp8WeightGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = Fp8WeightGraph::Params::embedded(cpu);
-        let output = Fp8WeightGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = Fp8WeightGraph::Params::embedded(&mut cpu);
+        let output = Fp8WeightGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1537,14 +1537,19 @@ impl OperatorCase for Fp8WeightBiasCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp8WeightBiasGraph::Model::new(Fp8WeightBiasGraph::Params::embedded(backend));
-        return Computed::floats(Fp8WeightBiasGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
+        let mut model = Fp8WeightBiasGraph::Model::new(Fp8WeightBiasGraph::Params::embedded(&mut backend));
+        return Computed::floats(Fp8WeightBiasGraph::compute(
+            &mut backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = Fp8WeightBiasGraph::Params::embedded(cpu);
+        let params = Fp8WeightBiasGraph::Params::embedded(&mut cpu);
         let output = Fp8WeightBiasGraph::build(
-            cpu,
+            &mut cpu,
             &cpu.upload(&inputs.floats(0)),
             &cpu.upload(&inputs.floats(1)),
             &params,
@@ -1572,13 +1577,13 @@ impl OperatorCase for Fp8WeightRoundedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp8WeightRoundedGraph::Model::new(Fp8WeightRoundedGraph::Params::embedded(backend));
-        return Computed::floats(Fp8WeightRoundedGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = Fp8WeightRoundedGraph::Model::new(Fp8WeightRoundedGraph::Params::embedded(&mut backend));
+        return Computed::floats(Fp8WeightRoundedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = Fp8WeightRoundedGraph::Params::embedded(cpu);
-        let output = Fp8WeightRoundedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = Fp8WeightRoundedGraph::Params::embedded(&mut cpu);
+        let output = Fp8WeightRoundedGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1602,9 +1607,11 @@ impl OperatorCase for Fp8WeightRoundedSmallCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp8WeightRoundedSmallGraph::Model::new(Fp8WeightRoundedSmallGraph::Params::embedded(backend));
+        let mut model = Fp8WeightRoundedSmallGraph::Model::new(Fp8WeightRoundedSmallGraph::Params::embedded(
+            &mut backend,
+        ));
         return Computed::floats(Fp8WeightRoundedSmallGraph::compute(
-            backend,
+            &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
@@ -1612,10 +1619,10 @@ impl OperatorCase for Fp8WeightRoundedSmallCase {
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = Fp8WeightRoundedSmallGraph::Params::embedded(cpu);
-        let output = Fp8WeightRoundedSmallGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
-            1,
-        )), &params);
+        let params = Fp8WeightRoundedSmallGraph::Params::embedded(&mut cpu);
+        let output = Fp8WeightRoundedSmallGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
         return Computed::floats(cpu.download(&output));
     }
 }
@@ -1639,13 +1646,15 @@ impl OperatorCase for Fp8WeightDefaultBlockCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = Fp8WeightDefaultBlockGraph::Model::new(Fp8WeightDefaultBlockGraph::Params::embedded(backend));
-        return Computed::floats(Fp8WeightDefaultBlockGraph::compute(backend, &inputs.floats(0), &mut model));
+        let mut model = Fp8WeightDefaultBlockGraph::Model::new(Fp8WeightDefaultBlockGraph::Params::embedded(
+            &mut backend,
+        ));
+        return Computed::floats(Fp8WeightDefaultBlockGraph::compute(&mut backend, &inputs.floats(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        let params = Fp8WeightDefaultBlockGraph::Params::embedded(cpu);
-        let output = Fp8WeightDefaultBlockGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        let params = Fp8WeightDefaultBlockGraph::Params::embedded(&mut cpu);
+        let output = Fp8WeightDefaultBlockGraph::build(&mut cpu, &cpu.upload(&inputs.floats(0)), &params);
         return Computed::floats(cpu.download(&output));
     }
 }

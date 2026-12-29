@@ -105,21 +105,11 @@ pub struct Model {
 
 /// The graph at `path`, specialized by `options` and checked.
 pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Options) -> Result<Model, String> {
-<<<<<<< HEAD
     let mut read = read_graph(&path, spelling, bytes)?;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(&path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(&path, &e))?;
-||||||| 5fe81bc7a81
-    let mut read = read_graph(path, spelling, bytes)?;
-    bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
-    keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
-=======
-    let mut read = read_graph(path, spelling, bytes)?;
-    bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
-    keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
-    read = float8_as_bits(read).map_err(&|e| at(path, &e))?;
-    read = seeded(&read).map_err(&|e| at(path, &e))?;
->>>>>>> origin/main
+    read = float8_as_bits(read).map_err(&|e| at(&path, &e))?;
+    read = seeded(&read).map_err(&|e| at(&path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.

@@ -20,14 +20,14 @@ fn over_seed(seed: u64) -> random::Outputs {
 
 fn mean(data: &List<f64>) -> f64 {
     let mut sum = 0.0;
-    for let x of data {
-        sum += *x;
+    for let x of &data {
+        sum += x;
     }
     return sum / data.len() as f64;
 }
 
 fn variance(data: &List<f64>) -> f64 {
-    let about = mean(data);
+    let about = mean(&data);
     return mean(&data.into_iter().map(|x| (x - about) * (x - about)).collect());
 }
 
@@ -37,8 +37,8 @@ fn widened(data: &List<f32>) -> List<f64> {
 
 /// SplitMix64, written apart from the graph's: the next word of `state`.
 fn next_word(state: &mut u64) -> u64 {
-    *state += 0x9E37_79B9_7F4A_7C15;
-    let mut z = *state;
+    state += 0x9E37_79B9_7F4A_7C15;
+    let mut z = state;
     z = (z ^ z >> 30) * 0xBF58_476D_1CE4_E5B9;
     z = (z ^ z >> 27) * 0x94D0_49BB_1331_11EB;
     return z ^ z >> 31;

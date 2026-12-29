@@ -193,7 +193,7 @@ fn greatest(body: &mut FunctionBody, scores: String) -> String {
 /// `GreedySearch`: the token of the greatest score, each time.
 internal fn greedy_search(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     body.computes_in(ElementKind::F32);
-    return generated(decomposed, body, &|body, scores, _written| greatest(body, scores));
+    return generated(&mut decomposed, &mut body, &|body, scores, _written| greatest(&mut body, scores));
 }
 
 /// How `Sampling` cuts the tokens it draws among.
@@ -244,7 +244,7 @@ impl Cut {
             left = body.node(_::Where, [barred, never, body.constant(value)], []);
         }
         let cut = body.node(_::Where, [kept, sorted, left], []);
-        return body.scattered_at(decomposed, &scores, at, [], &cut, "none");
+        return body.scattered_at(&decomposed, &scores, at, [], &cut, "none");
     }
 }
 
@@ -263,7 +263,7 @@ internal fn sampling(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
         return Result::Err(`${site}: temperature is ${temperature}, and must not be negative`);
     }
     body.computes_in(ElementKind::F32);
-    let cut = Cut::of(decomposed)?;
+    let cut = Cut::of(&mut decomposed)?;
     let penalty = decomposed.float_attr("presence_penalty")?;
     let presence = if node.has_operand(7) && penalty != 0.0 {
         Option::Some(body.binary(_::Mul, &body.cast(node.inputs[7]), &body.constant(penalty)));
@@ -271,25 +271,25 @@ internal fn sampling(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
         Option::<String>::None;
     };
     let draw = if drawn_after(&node) matches { Some(_) } {
-        Option::Some(Draw::of(decomposed, body)?);
+        Option::Some(Draw::of(&mut decomposed, &mut body)?);
     } else {
         Option::<Draw>::None;
     };
-    let shown = *decomposed;
-    return generated(decomposed, body, &|body, scores, written| {
+    let shown = decomposed;
+    return generated(&mut decomposed, &mut body, &|body, scores, written| {
         let Some(draws) = draw else {
-            return greatest(body, scores);
+            return greatest(&mut body, scores);
         };
         let mut warm = body.binary(_::Div, &scores, &body.constant(temperature));
         if let Some(less) = presence {
             warm = body.binary(_::Sub, &warm, &less);
         }
-        let left = cut.applied(&shown, body, warm);
+        let left = cut.applied(&shown, &mut body, warm);
         let [rows, classes] = [
             body.extents(&left, 0, Option::Some(1)),
             body.extents(&left, 1, null),
         ];
-        let picked = draws.at(body, &body.extent(written, 1)).picked(body, &left, [rows], classes);
+        let picked = draws.at(&mut body, &body.extent(&written, 1)).picked(&mut body, &left, [rows], classes);
         return body.binary(_::Unsqueeze, &picked, &body.ints([1]));
     });
 }
@@ -319,32 +319,14 @@ fn generated(
     let [walk, scores] = TokenWalk::alone(&mut body, &decoders, search.pad, &prompt, mask).map_err(&|e| `${site}: ${e}`)?;
 
     let picked = |body: &mut FunctionBody, scores: String, written: &String, ended: Option<String>| -> List<String> {
-<<<<<<< HEAD
         let scores = search.admitted(&shown, &mut body, scores, &written, ended matches { null });
-        let best = body.node(_::ArgMax, [scores], [int_holder("axis", 1)]);
-        let mut done = body.binary(_::Equal, &best, &body.whole(search.end));
-||||||| 5fe81bc7a81
-        let scores = search.admitted(&shown, body, scores, written, ended matches { null });
-        let best = body.node(_::ArgMax, [scores], [int_holder("axis", 1)]);
-        let mut done = body.binary(_::Equal, &best, &body.whole(search.end));
-=======
-        let scores = search.admitted(&shown, body, scores, written, ended matches { null });
-        let next = chosen(body, scores, written);
+        let next = chosen(&mut body, scores, &written);
         let mut done = body.binary(_::Equal, &next, &body.whole(search.end));
->>>>>>> origin/main
         if let Some(before) = ended {
             done = body.binary(_::Or, &before, &done);
         }
-<<<<<<< HEAD
-        let token = body.node(_::Where, [done, body.whole(search.pad), best], []);
-        return [body.node(_::Concat, [written, token], [int_holder("axis", 1)]), done];
-||||||| 5fe81bc7a81
-        let token = body.node(_::Where, [done, body.whole(search.pad), best], []);
-        return [body.node(_::Concat, [*written, token], [int_holder("axis", 1)]), done];
-=======
         let token = body.node(_::Where, [done, body.whole(search.pad), next], []);
-        return [body.node(_::Concat, [*written, token], [int_holder("axis", 1)]), done];
->>>>>>> origin/main
+        return [body.node(_::Concat, [written, token], [int_holder("axis", 1)]), done];
     };
 
     let mut initial = picked(&mut body, scores, &prompt, null);

@@ -116,7 +116,7 @@ impl Caller {
     /// Whether `compute` takes `input`, one of the graph's, as the number its
     /// random numbers are drawn from rather than as a tensor.
     internal fn gives_seed(&self, input: &String) -> bool {
-        return *self == Caller::Program && *input == SEED;
+        return self == Caller::Program && input == SEED;
     }
 }
 
@@ -124,24 +124,24 @@ impl Caller {
 /// gives the line that holds it as a tensor: the body's first, as the checks of
 /// the inputs read it.
 internal fn add_seed(spec: &mut FnSpec, caller: &Caller, inputs: &List<ValueInfo>, names: &Names) -> Option<String> {
-    if !(*inputs).into_iter().any(&|vi| caller.gives_seed(&vi.name)) {
+    if !inputs.into_iter().any(&|vi| caller.gives_seed(&vi.name)) {
         return null;
     }
     spec.add_param({ name: SEED_PARAM, type: "u64", default: Option::Some("DEFAULT_SEED") });
-    return Option::Some(`let ${names.get(&SEED)} = &scalar_of(${SEED_PARAM} as i64);`);
+    return Option::Some(`let ${names.get(&SEED)} = scalar_of(${SEED_PARAM} as i64);`);
 }
 
 /// The names the module of a graph of `inputs` binds before it names a tensor.
 internal fn names_bound(inputs: &List<ValueInfo>) -> NameRegistry {
     let mut minted = module_names();
-    if reads_seed(inputs) {
+    if reads_seed(&inputs) {
         minted.bind(SEED_PARAM);
     }
     return minted;
 }
 
 internal fn reads_seed(inputs: &List<ValueInfo>) -> bool {
-    return (*inputs).into_iter().any(&|vi| vi.name == SEED);
+    return inputs.into_iter().any(&|vi| vi.name == SEED);
 }
 
 /// The generated module's source, importing the runtime from the package spec
@@ -158,13 +158,7 @@ pub fn emit(
     decode: Option<Decode> = null,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-<<<<<<< HEAD
-    return emit_naming(&graph, &checked, &runtime, placement, decode, cache).map(&|module| module.0);
-||||||| 5fe81bc7a81
-    return emit_naming(graph, checked, runtime, placement, decode, cache).map(&|module| module.0);
-=======
-    return emit_naming(graph, checked, runtime, _::Program, placement, decode, cache).map(&|module| module.0);
->>>>>>> origin/main
+    return emit_naming(&graph, &checked, &runtime, _::Program, placement, decode, cache).map(&|module| module.0);
 }
 
 /// The module of one stage of a pass, which pairs no output with an input as a
@@ -174,21 +168,15 @@ internal fn emit_stage(
     checked: &Checked,
     runtime: &String,
 ) -> Result<[String, Names], EmitError> {
-<<<<<<< HEAD
-    return emit_naming(&graph, &checked, &runtime, _::Unplaced, null, Option::Some({} as HashMap<String, String>));
-||||||| 5fe81bc7a81
-    return emit_naming(graph, checked, runtime, _::Unplaced, null, Option::Some({} as HashMap<String, String>));
-=======
     return emit_naming(
-        graph,
-        checked,
-        runtime,
+        &graph,
+        &checked,
+        &runtime,
         _::Entry,
         _::Unplaced,
         null,
         Option::Some({} as HashMap<String, String>),
     );
->>>>>>> origin/main
 }
 
 /// `emit`, and the identifiers the module gives the graph's tensors.
@@ -209,16 +197,8 @@ fn emit_naming(
         Ok(rows) => rows,
         Err(_) => null,
     };
-<<<<<<< HEAD
     let built = prepared.built(&graph, &checked, rows)?;
-    let source = prepared.written(&graph, &checked, &runtime, &placement, decode, &built)?;
-||||||| 5fe81bc7a81
-    let built = prepared.built(graph, checked, rows)?;
-    let source = prepared.written(graph, checked, runtime, &placement, decode, &built)?;
-=======
-    let built = prepared.built(graph, checked, rows)?;
-    let source = prepared.written(graph, checked, runtime, caller, &placement, decode, &built)?;
->>>>>>> origin/main
+    let source = prepared.written(&graph, &checked, &runtime, caller, &placement, decode, &built)?;
     return Result::Ok([source, prepared.names]);
 }
 
@@ -395,13 +375,7 @@ impl Prepared {
                 decoding_axes(&d, &graph, &checked, &self)?,
             );
         }
-<<<<<<< HEAD
-        let context = EntryContext { graph: graph, checked: checked, prepared: self, built: built };
-||||||| 5fe81bc7a81
-        let context = EntryContext { graph: *graph, checked: *checked, prepared: *self, built: *built };
-=======
-        let context = EntryContext { graph: *graph, checked: *checked, prepared: *self, built: *built, caller };
->>>>>>> origin/main
+        let context = EntryContext { graph, checked, prepared: self, built, caller };
         emit_compute(&mut w, &context, host_symbols, &decoding)?;
         if let Some(decoded) = &decoding {
             emit_decode(&mut w, &context, host_symbols, &decoded, null)?;
@@ -1162,13 +1136,7 @@ fn emit_compute(
     given: Symbols,
     decoding: &Option<DecodingAxes>,
 ) -> Result<(), EmitError> {
-<<<<<<< HEAD
-    let EntryContext { graph, checked, prepared, built } = context;
-||||||| 5fe81bc7a81
-    let EntryContext { graph, checked, prepared, built } = *context;
-=======
-    let EntryContext { graph, checked, prepared, built, caller } = *context;
->>>>>>> origin/main
+    let EntryContext { graph, checked, prepared, built, caller } = context;
     let Prepared { names, carriers, padded, kept, experts, crossing, grown, .. } = prepared;
     let shapes = checked.shapes;
     let returned = crossing.returned;
@@ -1232,14 +1200,8 @@ fn emit_compute(
         .add_effect(
             "_",
         );
-<<<<<<< HEAD
-    emit_model(&mut w);
-||||||| 5fe81bc7a81
-    emit_model(w);
-=======
     let seed = add_seed(&mut compute, &caller, &graph.inputs, &names);
-    emit_model(w);
->>>>>>> origin/main
+    emit_model(&mut w);
     let room_note = if room { "\nThe cache holds `room` positions past these, for the steps to come." } else { "" };
     compute.set_doc(
         `[\`build\`] over inputs on the host, each length padded to a capacity, its
@@ -1251,16 +1213,8 @@ compiled for the capacities.${room_note}`,
         if room {
             w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
         }
-<<<<<<< HEAD
-        for let line of entry_lines(&context, &symbols, &lines) {
+        for let line of entry_lines(&context, &symbols, &seed, &lines) {
             w.line(line);
-||||||| 5fe81bc7a81
-        for let line of entry_lines(context, &symbols, &lines) {
-            w.line(&line);
-=======
-        for let line of entry_lines(context, &symbols, &seed, &lines) {
-            w.line(&line);
->>>>>>> origin/main
         }
     });
     emit_recorded(&mut w, &names, &arguments, &returned, &crossing, !chosen.is_empty(), false);
@@ -1323,13 +1277,7 @@ fn prepared_entry(
     mut symbols: Symbols,
     lengths: &EntryLengths,
 ) -> Result<Entry, EmitError> {
-<<<<<<< HEAD
-    let EntryContext { graph, checked, prepared, built } = context;
-||||||| 5fe81bc7a81
-    let EntryContext { graph, checked, prepared, built } = *context;
-=======
-    let EntryContext { graph, checked, prepared, built, caller } = *context;
->>>>>>> origin/main
+    let EntryContext { graph, checked, prepared, built, caller } = context;
     let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
     let shapes = checked.shapes;
     let has_cache = crossing.has_cache();
@@ -1488,7 +1436,7 @@ fn entry_lines(context: &EntryContext, symbols: &Symbols, seed: &Option<String>,
     let Prepared { names, crossing, .. } = context.prepared;
     let mut all: List<String> = [];
     if let Some(line) = seed {
-        all.push(*line);
+        all.push(line);
     }
     all.extend(&input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached, held_extent).host);
     all.extend(&symbols.bindings());
@@ -1680,19 +1628,9 @@ token's among them, and the cache the ones before it.";
         body.push(`let pasts = held_pasts(&pasts, rows, ${total}, steps, ended.len());`);
     }
     body.extend(&lines);
-<<<<<<< HEAD
     decode.emit(&mut w, &mut |w| {
-        for let line of entry_lines(&context, &symbols, &body) {
+        for let line of entry_lines(&context, &symbols, &null, &body) {
             w.line(line);
-||||||| 5fe81bc7a81
-    decode.emit(w, &mut |w| {
-        for let line of entry_lines(context, &symbols, &body) {
-            w.line(&line);
-=======
-    decode.emit(w, &mut |w| {
-        for let line of entry_lines(context, &symbols, &null, &body) {
-            w.line(&line);
->>>>>>> origin/main
         }
     });
     // Both entries run one program, which `decode` emits.

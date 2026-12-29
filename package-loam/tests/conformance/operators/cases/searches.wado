@@ -368,12 +368,12 @@ impl OperatorCase for SamplingCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SamplingGraph::Model::new(SamplingGraph::Params::embedded(backend));
-        return Computed::ints(SamplingGraph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = SamplingGraph::Model::new(SamplingGraph::Params::embedded(&mut backend));
+        return Computed::ints(SamplingGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingCase::computed(cpu, inputs);
+        return SamplingCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -396,12 +396,12 @@ impl OperatorCase for SamplingCustomCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SamplingCustomGraph::Model::new(SamplingCustomGraph::Params::embedded(backend));
-        return Computed::ints(SamplingCustomGraph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = SamplingCustomGraph::Model::new(SamplingCustomGraph::Params::embedded(&mut backend));
+        return Computed::ints(SamplingCustomGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingCustomCase::computed(cpu, inputs);
+        return SamplingCustomCase::computed(&mut cpu, &inputs);
     }
 }
 
@@ -424,12 +424,12 @@ impl OperatorCase for SamplingWeighedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-        let mut model = SamplingWeighedGraph::Model::new(SamplingWeighedGraph::Params::embedded(backend));
-        return Computed::ints(SamplingWeighedGraph::compute(backend, &inputs.ints(0), &mut model));
+        let mut model = SamplingWeighedGraph::Model::new(SamplingWeighedGraph::Params::embedded(&mut backend));
+        return Computed::ints(SamplingWeighedGraph::compute(&mut backend, &inputs.ints(0), &mut model));
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
-        return SamplingWeighedCase::computed(cpu, inputs);
+        return SamplingWeighedCase::computed(&mut cpu, &inputs);
     }
 }
 

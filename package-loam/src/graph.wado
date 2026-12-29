@@ -101,15 +101,9 @@ impl Form {
     /// why Loam reads none. A map has keys of the type `key`.
     pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
         let of = self.typed("tensor");
-<<<<<<< HEAD
         return match [holder, self] {
-||||||| 5fe81bc7a81
-        return match [*holder, *self] {
-=======
-        return match [*holder, *self] {
             // The dense tensor it stands for, 0 wherever it lists no element.
             ["sparse_tensor", _::Tensor] => Result::Ok(Form::Tensor),
->>>>>>> origin/main
             ["seq", _::Tensor] => Result::Ok(Form::Sequence),
             ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
             ["optional", _::Tensor] => Result::Ok(Form::Optional),

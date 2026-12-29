@@ -17,20 +17,9 @@ use { spatial_axes } from "./window.wado";
 /// held as the dense one it stands for.
 internal fn fused_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-<<<<<<< HEAD
-    body.computes_in(ElementKind::F32);
+    body.computes_widened(&decomposed, 0);
     let left = rearranged(&mut decomposed, &mut body, 0, "A")?;
     let right = rearranged(&mut decomposed, &mut body, 1, "B")?;
-    let mut y = body.binary(_::MatMul, &left, &right);
-||||||| 5fe81bc7a81
-    body.computes_in(ElementKind::F32);
-    let left = rearranged(decomposed, body, 0, "A")?;
-    let right = rearranged(decomposed, body, 1, "B")?;
-    let mut y = body.binary(_::MatMul, &left, &right);
-=======
-    body.computes_widened(decomposed, 0);
-    let left = rearranged(decomposed, body, 0, "A")?;
-    let right = rearranged(decomposed, body, 1, "B")?;
     let mut y = if body.computes_integers() {
         // Of `SparseToDenseMatMul` alone, whose first operand is a matrix.
         decomposed.ranked(0, 2)?;
@@ -38,14 +27,13 @@ internal fn fused_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         let summed = if decomposed.int_attr("transA")? != 0 { 0 } else { 1 };
         let along = if decomposed.int_attr("transB")? != 0 { rank - 1 } else { i32::max(rank - 2, 0) };
         decomposed.fitted([1, along], [0, summed], _::Equal)?;
-        summed_products(body, &left, &right, [2, rank]);
+        summed_products(&mut body, &left, &right, [2, rank]);
     } else {
         body.binary(_::MatMul, &left, &right);
     };
->>>>>>> origin/main
     let alpha = decomposed.float_attr("alpha")?;
     if alpha != 1.0 {
-        y = scaled(decomposed, body, y, ["alpha", alpha])?;
+        y = scaled(&decomposed, &mut body, y, ["alpha", alpha])?;
     }
     if node.op == OnnxOp::ComMicrosoftFusedMatMulActivation {
         let parameters = named_parameters(&mut decomposed)?;
