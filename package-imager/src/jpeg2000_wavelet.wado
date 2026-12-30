@@ -85,28 +85,12 @@ impl Coefficient for Irreversible {
     fn synthesize(line: &mut Line, first: i32, last: i32) {
         let low = first / 2 * 2;
         let high = last / 2 * 2;
-<<<<<<< HEAD
-        scale(&mut line, low - 2, high + 2, K);
-        scale(&mut line, low - 3, high + 3, 1.0 / K);
-        lift(&mut line, low - 2, high + 2, DELTA);
-        lift(&mut line, low - 1, high + 1, GAMMA);
-        lift(&mut line, low, high, BETA);
-        lift(&mut line, low + 1, high - 1, ALPHA);
-||||||| 76708611fe6
-        scale(line, low - 2, high + 2, K);
-        scale(line, low - 3, high + 3, 1.0 / K);
-        lift(line, low - 2, high + 2, DELTA);
-        lift(line, low - 1, high + 1, GAMMA);
-        lift(line, low, high, BETA);
-        lift(line, low + 1, high - 1, ALPHA);
-=======
         line.scale(low - 2, high + 2, K);
         line.scale(low - 3, high + 3, 1.0 / K);
         line.lift_by(low - 2, high + 2, DELTA);
         line.lift_by(low - 1, high + 1, GAMMA);
         line.lift_by(low, high, BETA);
         line.lift_by(low + 1, high - 1, ALPHA);
->>>>>>> origin/main
     }
 }
 
@@ -189,13 +173,17 @@ impl Table {
         if step == 1 && count == 4 {
             return self.four(at);
         }
-        let one = |i: i32| i32x4::splat(if i < count { self.bytes.load_at::<i32>((at + i * step) * 4) } else { 0 });
         return turned([
-            one(0),
-            one(1),
-            one(2),
-            one(3),
+            self.all_of(at, count > 0),
+            self.all_of(at + step, count > 1),
+            self.all_of(at + 2 * step, count > 2),
+            self.all_of(at + 3 * step, count > 3),
         ]).0;
+    }
+
+    /// The one at `at` in every lane, or zeroes where it is not there.
+    fn all_of(&self, at: i32, is_there: bool) -> i32x4 {
+        return i32x4::splat(if is_there { self.bytes.load_at::<i32>(at * 4) } else { 0 });
     }
 
     /// Set the `count` from `at`, at most 4, `step` apart.
@@ -219,17 +207,6 @@ pub struct LevelAxis {
 
 /// Rebuild a resolution level in place, the "2D_SR procedure": the rows of
 /// `values` are `stride` apart, and those of its sub-bands LL and HL are above
-<<<<<<< HEAD
-/// those of LH and HH, left and right.
-internal fn rebuild<N: Coefficient>(values: &mut List<N>, stride: i32, across: LevelAxis, down: LevelAxis) {
-    rebuild_along(&mut values, 1, across, stride, down.length);
-    rebuild_along(&mut values, stride, down, 1, across.length);
-||||||| 76708611fe6
-/// those of LH and HH, left and right.
-internal fn rebuild<N: Coefficient>(values: &mut List<N>, stride: i32, across: LevelAxis, down: LevelAxis) {
-    rebuild_along(values, 1, across, stride, down.length);
-    rebuild_along(values, stride, down, 1, across.length);
-=======
 /// those of LH and HH, left and right. The image has `most` samples at most.
 internal fn rebuild<N: Coefficient>(
     values: &mut Table,
@@ -238,9 +215,8 @@ internal fn rebuild<N: Coefficient>(
     down: LevelAxis,
     most: i64,
 ) -> Result<(), ImageError> {
-    rebuild_along::<N>(values, 1, across, stride, down.length, most)?;
-    return rebuild_along::<N>(values, stride, down, 1, across.length, most);
->>>>>>> origin/main
+    rebuild_along::<N>(&mut values, 1, across, stride, down.length, most)?;
+    return rebuild_along::<N>(&mut values, stride, down, 1, across.length, most);
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients
@@ -268,14 +244,14 @@ fn rebuild_along<N: Coefficient>(
     let lows = (length + 1 - is_odd as i32) / 2;
     for let mut top = 0; top < count; top += LANES {
         let signals = Signals { from: top * apart, step, apart, count: i32::min(LANES, count - top) };
-        signals.gather(values, &mut line, 0, lows, first + is_odd as i32);
-        signals.gather(values, &mut line, lows, length - lows, first + 1 - is_odd as i32);
+        signals.gather(&values, &mut line, 0, lows, first + is_odd as i32);
+        signals.gather(&values, &mut line, lows, length - lows, first + 1 - is_odd as i32);
         for let n of 1..=MARGIN {
             line.copy_place(first + mirrored(-n, length), first - n);
             line.copy_place(first + mirrored(length - 1 + n, length), last - 1 + n);
         }
         N::synthesize(&mut line, first, last);
-        signals.scatter(&line, values, length, first);
+        signals.scatter(&line, &mut values, length, first);
     }
     return Result::Ok(());
 }
@@ -300,12 +276,11 @@ impl Signals {
             let mut k = 0;
             if held == 4 && self.apart != 1 {
                 while k + 4 <= length {
-                    let row = |i: i32| values.four(from + k + i * self.apart);
                     let columns = turned([
-                        row(0),
-                        row(1),
-                        row(2),
-                        row(3),
+                        values.four(from + k),
+                        values.four(from + k + self.apart),
+                        values.four(from + k + 2 * self.apart),
+                        values.four(from + k + 3 * self.apart),
                     ]);
                     line.vectors[to + k * 2 * VECTORS] = columns.0;
                     line.vectors[to + (k + 1) * 2 * VECTORS] = columns.1;
@@ -331,12 +306,9 @@ impl Signals {
             let mut k = 0;
             if held == 4 && self.apart != 1 {
                 while k + 4 <= length {
-                    let column = |i: i32| line.vectors[from + (k + i) * VECTORS];
                     let rows = turned([
-                        column(0),
-                        column(1),
-                        column(2),
-                        column(3),
+                        line.vectors[from + k * VECTORS], line.vectors[from + (k + 1) * VECTORS],
+                        line.vectors[from + (k + 2) * VECTORS], line.vectors[from + (k + 3) * VECTORS],
                     ]);
                     values.set_four(to + k, rows.0);
                     values.set_four(to + k + self.apart, rows.1);

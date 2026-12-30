@@ -93,23 +93,6 @@ pub fn old_ranges(diff: &String, min_lines: i32) -> List<[i32, i32]>
 
 /// The name a `--- ` or `+++ ` header gives after its marker. Git quotes a name
 /// C-style when it holds a byte it would otherwise have to escape, which
-<<<<<<< HEAD
-/// `core.quotePath` widens to every byte past ASCII.
-fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
-    let Some(rest) = line.as_str_slice().strip_prefix(marker) else {
-        return null;
-    };
-    let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
-    return named.strip_prefix(side).map(&|p| p.to_string());
-||||||| 76708611fe6
-/// `core.quotePath` widens to every byte past ASCII.
-fn header_path<S: AsStrSlice>(line: S, marker: String, side: String) -> Option<String> {
-    let Some(rest) = line.as_str_slice().strip_prefix(&marker) else {
-        return null;
-    };
-    let named = if rest.starts_with("\"") { unquoted(rest.to_string()) } else { rest.to_string() };
-    return named.strip_prefix(&side).map(&|p| p.to_string());
-=======
 /// `core.quotePath` widens to every byte past ASCII. A tab is such a byte, so
 /// one in the header ends the name: git writes it after a name that holds a
 /// space, and `diff` before a time.
@@ -120,8 +103,7 @@ fn header_name(rest: StrSlice) -> String {
 
 /// The path `name` gives on `side`, `a/` or `b/`.
 fn side_path(name: &String, side: String) -> Option<String> {
-    return name.strip_prefix(&side).map(&|p| p.to_string());
->>>>>>> origin/main
+    return name.strip_prefix(side).map(&|p| p.to_string());
 }
 
 /// A C-style quoted string's text: its escapes are single characters or three

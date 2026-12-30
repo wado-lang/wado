@@ -16,10 +16,10 @@ use { Answer, inputs, START, State, step } from "../tests/spec/connection.wado";
 /// Bytes as text where they read as it, and otherwise in hexadecimal.
 fn shown(bytes: &ByteList) -> String {
     let mut hex = "";
-    for let b of *bytes {
+    for let b of &bytes {
         hex.push_str(`${b:02X} `);
     }
-    return match String::try_from_utf8(*bytes) {
+    return match String::try_from_utf8(bytes) {
         Ok(text) && text.chars().all(&|c| ' ' <= c <= '~') => `"${text}"`,
         _ && bytes.len() > 8 => `${bytes.len()} bytes`,
         _ => `[${hex.trim()}]`,

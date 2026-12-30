@@ -79,10 +79,10 @@ global PING: u8 = 0x9;
 global PONG: u8 = 0xA;
 
 pub fn step(state: &State, input: &Input) -> [State, Answer] {
-    return match *input {
-        Receive(frame) => receive(state, &frame),
+    return match &input {
+        Receive(frame) => receive(&state, &frame),
         _::End => match state.stage {
-            _::Closed => ignored(state),
+            _::Closed => ignored(&state),
             _ => [
                 closed(),
                 Answer {
@@ -91,10 +91,10 @@ pub fn step(state: &State, input: &Input) -> [State, Answer] {
                 },
             ],
         },
-        SendText(text) => send(state, TEXT, text.bytes().collect(), state.stage),
-        SendBinary(data) => send(state, BINARY, data, state.stage),
-        SendPing(data) => send(state, PING, data, state.stage),
-        SendClose([code, reason]) => send(state, CLOSE, close_body(code, &reason), Stage::Closing),
+        SendText(text) => send(&state, TEXT, text.bytes().collect(), state.stage),
+        SendBinary(data) => send(&state, BINARY, data, state.stage),
+        SendPing(data) => send(&state, PING, data, state.stage),
+        SendClose([code, reason]) => send(&state, CLOSE, close_body(code, &reason), Stage::Closing),
     };
 }
 
@@ -107,12 +107,12 @@ fn send(state: &State, opcode: u8, payload: ByteList, next: Stage) -> [State, An
             "§5.5.1: a Close frame was sent or received";
         };
         return [
-            *state,
+            state,
             Answer { refused: true, why },
         ];
     }
     return [
-        State { ..*state, stage: next },
+        State { ..state, stage: next },
         Answer {
             sent: [
                 [opcode, payload],
@@ -123,25 +123,25 @@ fn send(state: &State, opcode: u8, payload: ByteList, next: Stage) -> [State, An
 
 fn receive(state: &State, frame: &ClientFrame) -> [State, Answer] {
     if state.stage == Stage::Closed {
-        return ignored(state);
+        return ignored(&state);
     }
     let control = frame.opcode >= 0x8;
     if !frame.masked {
-        return fail(state, 1002, "§5.1: a client's frame is masked");
+        return fail(&state, 1002, "§5.1: a client's frame is masked");
     }
     if frame.reserved != 0 {
-        return fail(state, 1002, "§5.2: no extension defines the reserved bits");
+        return fail(&state, 1002, "§5.2: no extension defines the reserved bits");
     }
     if frame.opcode matches { 0x3..=0x7 | 0xB..=0xF } {
-        return fail(state, 1002, "§5.2: the opcode is reserved");
+        return fail(&state, 1002, "§5.2: the opcode is reserved");
     }
     if control && (!frame.fin || frame.payload.len() > 125) {
-        return fail(state, 1002, "§5.5: a control frame is one fragment of at most 125 bytes");
+        return fail(&state, 1002, "§5.5: a control frame is one fragment of at most 125 bytes");
     }
     return match frame.opcode {
-        == CLOSE => receive_close(state, &frame.payload),
+        == CLOSE => receive_close(&state, &frame.payload),
         == PING => [
-            *state,
+            state,
             Answer {
                 sent: [
                     [PONG, frame.payload],
@@ -149,10 +149,10 @@ fn receive(state: &State, frame: &ClientFrame) -> [State, Answer] {
             },
         ],
         == PONG => [
-            *state,
+            state,
             Answer { event: Option::Some(Event::Pong(frame.payload)) },
         ],
-        _ => receive_data(state, frame),
+        _ => receive_data(&state, &frame),
     };
 }
 
@@ -160,22 +160,22 @@ fn receive_data(state: &State, frame: &ClientFrame) -> [State, Answer] {
     let mut message = Unfinished { text: frame.opcode == TEXT, data: [] };
     if let Some(open) = state.message {
         if frame.opcode != CONTINUATION {
-            return fail(state, 1002, "§5.4: a message starts inside another");
+            return fail(&state, 1002, "§5.4: a message starts inside another");
         }
         message = open;
     } else if frame.opcode == CONTINUATION {
-        return fail(state, 1002, "§5.4: no message to continue");
+        return fail(&state, 1002, "§5.4: no message to continue");
     }
     message.data.extend(&frame.payload);
     if message.data.len() > MAX_MESSAGE {
-        return fail(state, 1009, "§10.4: the message is too long");
+        return fail(&state, 1009, "§10.4: the message is too long");
     }
     if message.text && !if frame.fin { is_text(&message.data) } else { may_become_text(&message.data) } {
-        return fail(state, 1007, "§8.1: a text message is UTF-8");
+        return fail(&state, 1007, "§8.1: a text message is UTF-8");
     }
     if !frame.fin {
         return [
-            State { ..*state, message: Option::Some(message) },
+            State { ..state, message: Option::Some(message) },
             Answer {},
         ];
     }
@@ -185,7 +185,7 @@ fn receive_data(state: &State, frame: &ClientFrame) -> [State, Answer] {
         Message::Binary(message.data);
     };
     return [
-        State { ..*state, message: null },
+        State { ..state, message: null },
         Answer { event: Option::Some(Event::Message(whole)) },
     ];
 }
@@ -193,17 +193,17 @@ fn receive_data(state: &State, frame: &ClientFrame) -> [State, Answer] {
 /// §5.5.1. The echo carries the code the client sent, and no reason.
 fn receive_close(state: &State, body: &ByteList) -> [State, Answer] {
     if body.len() == 1 {
-        return fail(state, 1002, "§5.5.1: a Close's body starts with a 2-byte code");
+        return fail(&state, 1002, "§5.5.1: a Close's body starts with a 2-byte code");
     }
     let [mut code, mut reason, mut echo] = [1005 as u16, "", [] as ByteList];
     if !body.is_empty() {
         code = body[0] as u16 << 8 | body[1] as u16;
         let rest: ByteList = body.slice(2, body.len()).to_list() as ByteList;
         if !may_carry(code) {
-            return fail(state, 1002, "§7.4: a Close frame does not carry this code");
+            return fail(&state, 1002, "§7.4: a Close frame does not carry this code");
         }
         if !is_text(&rest) {
-            return fail(state, 1007, "§5.5.1: a Close's reason is UTF-8");
+            return fail(&state, 1007, "§5.5.1: a Close's reason is UTF-8");
         }
         reason = String::from_utf8_lossy(rest);
         if code != 1010 {
@@ -244,7 +244,7 @@ fn fail(state: &State, code: u16, why: String) -> [State, Answer] {
 /// §7.1.7 and §5.5.1: nothing is read once the connection is closed.
 fn ignored(state: &State) -> [State, Answer] {
     return [
-        *state,
+        state,
         Answer { why: "§7.1.7: the connection is closed" },
     ];
 }
@@ -273,7 +273,7 @@ fn close_body(code: u16, reason: &String) -> ByteList {
 }
 
 fn is_text(data: &ByteList) -> bool {
-    return String::try_from_utf8(*data).is_ok();
+    return String::try_from_utf8(data).is_ok();
 }
 
 /// Whether some bytes after `data` would make it UTF-8. These are enough: each
@@ -281,7 +281,7 @@ fn is_text(data: &ByteList) -> bool {
 fn may_become_text(data: &ByteList) -> bool {
     let endings: List<ByteList> = [b"", b"\x80", b"\x80\x80", b"\x80\x80\x80", b"\xA0\x80", b"\x90\x80\x80"];
     return endings.into_iter().any(&|ending| {
-        let mut whole = *data;
+        let mut whole = data;
         whole.extend(&ending);
         return is_text(&whole);
     });
