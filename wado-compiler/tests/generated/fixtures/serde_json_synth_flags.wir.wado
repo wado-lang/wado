@@ -102,14 +102,14 @@ enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 
 
 array Array<u8> (mut u8);  // TypeId(16)
 
-variant core:prelude/option.wado//Result<u32,core:serde/DeserializeError> {  // TypeId(17)
-    Ok(u32),
-    Err(ref "core:serde//DeserializeError"),
-}
-
-variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(18)
+variant core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError> {  // TypeId(17)
     Ok(ref "core:prelude/string.wado//String"),
     Err(ref "core:serde//SerializeError"),
+}
+
+variant core:prelude/option.wado//Result<u32,core:serde/DeserializeError> {  // TypeId(18)
+    Ok(u32),
+    Err(ref "core:serde//DeserializeError"),
 }
 
 struct core:prelude//$Cell<u32> {  // TypeId(19)
@@ -144,24 +144,24 @@ struct core:prelude//$Cell<core:prelude/option.wado/Result<u32,core:serde/Deseri
     value: ref "core:prelude/option.wado//Result<u32,core:serde/DeserializeError>",
 }
 
-struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Ok {  // TypeId(27)
-    discriminant: i32,
-    payload_0: u32,
-}
-
-struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err {  // TypeId(28)
-    discriminant: i32,
-    payload_0: ref "core:serde//DeserializeError",
-}
-
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(29)
+struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Ok {  // TypeId(27)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err {  // TypeId(30)
+struct core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err {  // TypeId(28)
     discriminant: i32,
     payload_0: ref "core:serde//SerializeError",
+}
+
+struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Ok {  // TypeId(29)
+    discriminant: i32,
+    payload_0: u32,
+}
+
+struct core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err {  // TypeId(30)
+    discriminant: i32,
+    payload_0: ref "core:serde//DeserializeError",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(31)
@@ -320,11 +320,11 @@ type "functype//core:serde/$field_ref$core:serde/DeserializeError$core:prelude/s
 
 type "functype//core:serde/$template_segment$core:serde/$tmpl$fb51c04d54491732" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(108)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,core:serde/DeserializeError>$core:serde/DeserializeError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<u32,core:serde/DeserializeError>>", i32) -> ref "core:serde//DeserializeError";  // TypeId(109)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(109)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(110)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:serde/SerializeError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>", i32) -> ref "core:serde//SerializeError";  // TypeId(110)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:serde/SerializeError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>>", i32) -> ref "core:serde//SerializeError";  // TypeId(111)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,core:serde/DeserializeError>$core:serde/DeserializeError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<u32,core:serde/DeserializeError>>", i32) -> ref "core:serde//DeserializeError";  // TypeId(111)
 
 type "functype//core:json/is_json_ws$contract_report0" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(112)
 
@@ -2325,17 +2325,6 @@ fn "core:serde/$template_segment$core:serde/$tmpl$fb51c04d54491732"($mv$v$s0, $m
     });
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,core:serde/DeserializeError>$core:serde/DeserializeError"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:serde//DeserializeError" {
-        ref.cast "core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/string.wado/String,core:serde/SerializeError>$core:prelude/string.wado/String"(v, index) {
     if @unlikely(v.value.discriminant != index) {
         unreachable;
@@ -2353,6 +2342,17 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prel
     }
     return (if @likely(index == 1) -> ref "core:serde//SerializeError" {
         ref.cast "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:serde/SerializeError>::Err"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,core:serde/DeserializeError>$core:serde/DeserializeError"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:serde//DeserializeError" {
+        ref.cast "core:prelude/option.wado//Result<u32,core:serde/DeserializeError>::Err"(v.value).payload_0;
     } else {
         unreachable;
     });
