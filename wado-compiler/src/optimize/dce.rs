@@ -20,7 +20,7 @@ use crate::hashmap::IndexMap;
 use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::copies_array_elements;
 use crate::module_source::ModuleSource;
-use crate::name::{MODULE_INIT_FUNCTION, retired_name};
+use crate::name::{is_module_init_function, retired_name};
 use crate::nir::{
     FuncId, FunctionRef, NirFunction, NirImport, NirStruct, StructInstance, struct_instance,
 };
@@ -1912,7 +1912,7 @@ pub(super) fn remove_unreachable_globals(
     exec.for_each_index(functions.len(), |i| {
         let mut func = functions[i].borrow_mut();
         let calls = summaries.of_body(i);
-        let is_module_init = func.name == MODULE_INIT_FUNCTION;
+        let is_module_init = is_module_init_function(&func.name);
         if let Some(body) = func.body.as_mut() {
             if is_module_init && initializers == Initializers::DropUnread {
                 drop_dead_initializers(body, used_globals);

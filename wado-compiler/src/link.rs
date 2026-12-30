@@ -14,7 +14,6 @@ use crate::package::Package;
 use crate::tir::{BuiltinDeclaration, BuiltinDeclarations, DeclarationShape, TirFunction};
 use crate::type_table::TypeTable;
 use crate::wir_build::component_plan;
-use crate::world_registry::TEST_WORLD;
 
 /// Snapshot what a body-less declaration states about a call, before
 /// monomorphization drops the generic declarations the plan phase would read.
@@ -86,13 +85,9 @@ pub fn link(package: Package) -> FlatPackage {
         .clone();
 
     // Build the component plan before consuming tir_modules.
-    let is_test_world = package.target_world == TEST_WORLD;
-    let entry_tests = &package.entry_module().tests;
     let component_plan = component_plan::build_component_plan(
-        is_test_world,
         &package.component_exports(),
-        entry_tests,
-        &package.test_selection,
+        &package.exported_tests(),
         &package.export_binding_names,
         &package.post_return_binding_names,
         &package.cm_interface_registry,
