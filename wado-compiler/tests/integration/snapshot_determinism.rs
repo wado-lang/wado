@@ -30,6 +30,36 @@ export fn run() {
 }
 "#;
 
+/// Instances of a generic variant that a snapshot met in another order.
+const VARIANTS: &str = r#"
+use { from_string, to_string } from "core:json";
+use { TreeMap } from "core:collections";
+struct Row {
+    a: Option<char>,
+    b: Option<String>,
+    c: Option<i32>,
+    d: Option<bool>,
+    e: Option<f64>,
+    f: Result<String, i32>,
+    g: Result<i32, String>,
+    h: Option<List<String>>,
+}
+fn row(n: i32) -> Row {
+    return Row {
+        a: Some('a'), b: null, c: Some(n), d: Some(true), e: null,
+        f: Err(n), g: Ok(n), h: Some(["h"]),
+    };
+}
+export fn run() {
+    assert row(1) < row(2);
+    assert `${row(1):?}` != `${row(2):?}`;
+    assert from_string::<Option<i32>>("3").unwrap() == Some(3);
+    assert to_string(&Option::Some(true)).unwrap() == "true";
+    let m: TreeMap<String, Option<bool>> = { a: Some(true) };
+    assert m["a"] == Some(true);
+}
+"#;
+
 /// Compile `source` three times in a row: with no snapshot of the stdlib
 /// modules it imports, with the one the second compile builds, and with that
 /// one reused.
@@ -67,4 +97,14 @@ fn json_at_o0() {
 #[test]
 fn json_at_o2() {
     assert_unmoved_by_snapshots(JSON, OptLevel::O2);
+}
+
+#[test]
+fn variants_at_o0() {
+    assert_unmoved_by_snapshots(VARIANTS, OptLevel::O0);
+}
+
+#[test]
+fn variants_at_o2() {
+    assert_unmoved_by_snapshots(VARIANTS, OptLevel::O2);
 }

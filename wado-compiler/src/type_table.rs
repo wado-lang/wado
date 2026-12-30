@@ -841,11 +841,21 @@ impl TypeTable {
     }
 
     /// Every type the IR may hold: from erasure on, only the ids that are their
-    /// own erasure, since the IR holds no other.
+    /// own erasure, since the IR holds no other. The order depends on which
+    /// modules a snapshot served, so no output follows it:
+    /// [`Self::type_ids_by_name`] answers for one that does.
     pub fn iter_type_ids(&self) -> impl Iterator<Item = TypeId> + '_ {
         self.types
             .ids()
             .filter(|&id| !self.erased || self.erasures.get(id) == Some(&id))
+    }
+
+    /// The types of [`Self::iter_type_ids`] that `keep` holds of, by mangled
+    /// name: the order an output lists them in.
+    pub fn type_ids_by_name(&self, keep: impl Fn(TypeId) -> bool) -> Vec<TypeId> {
+        let mut ids: Vec<TypeId> = self.iter_type_ids().filter(|&id| keep(id)).collect();
+        ids.sort_by_cached_key(|&id| self.mangle_type_arg_solved(id));
+        ids
     }
 
     pub fn mark_unrestricted_resource(&mut self, def: DefId, classes: Option<HandleClasses>) {
