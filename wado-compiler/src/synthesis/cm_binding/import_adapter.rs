@@ -5,8 +5,10 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::ast::Type;
-use crate::component_model::{CmFunctionInfo, CmInterfaceRegistry, EMPTY_TUPLE_AT_BOUNDARY};
+use crate::ast::{NamedType, Type};
+use crate::component_model::{
+    CmFunctionInfo, CmInterfaceRegistry, CmVariantCase, EMPTY_TUPLE_AT_BOUNDARY,
+};
 use crate::hashmap::IndexSet;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{minted_name, minted_what};
@@ -462,12 +464,12 @@ fn lift_flat_struct_return(
     resolved: &Type,
     flat: CmValType,
     raw_call: TirExpr,
-    raw_call_type: TypeId,
     next_local: &mut u32,
     body_stmts: &mut Vec<TirStmt>,
     locals: &mut Vec<TirLocal>,
     lift_ctx: &LiftContext<'_>,
 ) -> TirExpr {
+    let raw_call_type = raw_call.type_id;
     let store_op = flat_store_op(flat);
     let byte_width = match flat {
         CmValType::I32 | CmValType::F32 => 4,
@@ -577,17 +579,17 @@ pub(super) fn synthesize_adapter(
         builder.alloc_sync_outptr()
     };
 
-    // A web import answers an extern handle, or an `Option` of one, as the one
-    // `externref` it is in the guest: there is nothing to lift.
-    let extern_ref_return = func_info
+    let flat_result = func_info
         .return_type
         .as_ref()
-        .filter(|ty| !func_info.is_async && cm_interface_registry.extern_ref(ty).is_some())
-        .map(|ty| builder.cm_type_id(ty));
+        .filter(|_| !func_info.is_async && sync_outptr.is_none())
+        .map(|ty| classify_flat_result(ty, cm_interface_registry));
     let raw_call_return_type = if answers_promise {
         type_table.borrow_mut().make_extern_object()
+    } else if let Some(FlatResult::Value(ty)) = &flat_result {
+        builder.cm_type_id(ty)
     } else {
-        extern_ref_return.unwrap_or_else(|| wasi_return_type_id(func_info, cm_interface_registry))
+        wasi_return_type_id(func_info, cm_interface_registry)
     };
     let mut raw_call = cm_raw_call(
         func_info,
@@ -607,11 +609,8 @@ pub(super) fn synthesize_adapter(
         builder.emit_async_result(raw_call, outptr, no_args, Pending::Promise)
     } else if let Some(outptr) = sync_outptr {
         builder.emit_outptr_result(raw_call, outptr)
-    } else if let Some(handle_type) = extern_ref_return {
-        builder.body_stmts.push(return_stmt(Some(raw_call)));
-        handle_type
-    } else if let Some(return_type) = &func_info.return_type {
-        builder.emit_flat_result(raw_call, raw_call_return_type, return_type)
+    } else if let Some(result) = flat_result {
+        builder.emit_flat_result(raw_call, result)
     } else {
         builder.body_stmts.push(expr_stmt(raw_call));
         TypeTable::UNIT
@@ -632,6 +631,53 @@ pub(super) fn synthesize_adapter(
     }
 }
 
+/// How the one core value a sync import returns becomes its Wado value. Each
+/// type is as [`CmInterfaceRegistry::value_type`] resolves it.
+enum FlatResult {
+    /// It is the value: a scalar, an enum, flags, a handle, or the `externref`
+    /// a web import answers a handle or an `Option` of one as.
+    Value(Type),
+    /// The discriminant of a variant no case of which carries a payload.
+    Variant {
+        name: NamedType,
+        cases: Vec<CmVariantCase>,
+    },
+    /// The discriminant of a `Result<(), ()>`.
+    UnitResult(Type),
+    /// The one core value a record flattens to.
+    Struct { ty: Type, flat: CmValType },
+}
+
+fn classify_flat_result(return_type: &Type, registry: &CmInterfaceRegistry) -> FlatResult {
+    let ty = registry.value_type(return_type);
+    if registry.extern_ref(&ty).is_some() {
+        return FlatResult::Value(ty);
+    }
+    if needs_flat_result_lifting(&ty, registry) {
+        return FlatResult::UnitResult(ty);
+    }
+    if let Type::Named(named) = &ty
+        && let Some(source) = registry.source_interface(named)
+    {
+        if let Some(cases) = registry.get_variant_cases_by_source(&source, &named.name)
+            && cases.iter().all(|case| case.payload.is_none())
+        {
+            return FlatResult::Variant {
+                name: named.clone(),
+                cases: cases.to_vec(),
+            };
+        }
+        if registry
+            .get_struct_fields_by_source(&source, &named.name)
+            .is_some()
+            && let [flat] = registry.cm_flatten(&ty)[..]
+        {
+            return FlatResult::Struct { ty, flat };
+        }
+    }
+    FlatResult::Value(ty)
+}
+
 /// How one WASI parameter reaches the flat CM ABI call. Classified once per
 /// parameter by [`classify_param`]; both the adapter's parameter list and the
 /// lowering code derive from the resulting [`ParamPlan`].
@@ -639,10 +685,10 @@ pub(super) fn synthesize_adapter(
 enum ParamLowering<'a> {
     /// Flattens to no slots: no adapter param, nothing to lower.
     Unit,
-    /// String / List<u8>: a single placeholder param; the stdlib `helper`
+    /// String / List<u8>: a single GC-ref param; the stdlib `helper`
     /// packs (ptr, len) into an i64 that is split into two flat args.
     PackedPtrLen { helper: CompilerItem },
-    /// General List<T>: single placeholder param; elements are lowered into a
+    /// General List<T>: a single GC-ref param; elements are lowered into a
     /// realloc'd linear-memory buffer passed as (ptr, len).
     ListBuffer { elem: &'a Type },
     /// A `&ListView<T>` (see [`CmFunctionInfo::list_args`]), passed as the
@@ -855,10 +901,10 @@ impl<'a> AdapterBuilder<'a> {
         self.next_local += 1;
     }
 
-    /// Classify every WASI parameter once and allocate its adapter params.
-    /// String/List params get a single i32 placeholder (the body lowers them
-    /// to flat CM args); records/variants/options/results/tuples get a single
-    /// GC-ref param; everything else gets flat params matching the CM ABI.
+    /// Classify every WASI parameter once and allocate its adapter params: one
+    /// GC-ref param for a string, list, map, record, variant, option, result or
+    /// tuple, which the body lowers, and flat params matching the CM ABI for
+    /// everything else.
     fn plan_params(&mut self) -> Vec<ParamPlan<'a>> {
         let func_info = self.func_info;
         let mut plans = Vec::with_capacity(func_info.params.len());
@@ -876,15 +922,14 @@ impl<'a> AdapterBuilder<'a> {
             let first_param = self.params.len();
             match lowering {
                 ParamLowering::Unit => {}
-                ParamLowering::PackedPtrLen { .. } | ParamLowering::ListBuffer { .. } => {
-                    self.push_param(param_name.clone(), TypeTable::I32);
-                }
                 ParamLowering::ListView { elem } => {
                     let view = self.list_view_type(elem);
                     let view_ref = self.lower_ctx.type_table.borrow_mut().make_ref(view);
                     self.push_param(param_name.clone(), view_ref);
                 }
-                ParamLowering::Aggregate => {
+                ParamLowering::PackedPtrLen { .. }
+                | ParamLowering::ListBuffer { .. }
+                | ParamLowering::Aggregate => {
                     let type_id = self.cm_type_id(param_type);
                     self.push_param(param_name.clone(), type_id);
                 }
@@ -942,8 +987,7 @@ impl<'a> AdapterBuilder<'a> {
                 }
                 ParamLowering::ListView { elem } => self.emit_list_view(plan, elem),
                 ParamLowering::ListBuffer { elem } => {
-                    let param_local = self.params[plan.first_param].local_index;
-                    self.emit_list_buffer(plan.name, param_local, elem);
+                    self.emit_list_buffer(plan, elem);
                 }
                 ParamLowering::Aggregate => {
                     let param_ref = self.param_ref(plan);
@@ -1219,15 +1263,15 @@ impl<'a> AdapterBuilder<'a> {
 
     /// General List<T>: lower each element into a realloc'd linear-memory
     /// buffer and pass (base, len) as flat args.
-    fn emit_list_buffer(&mut self, param_name: &str, param_local: u32, elem_type: &Type) {
+    fn emit_list_buffer(&mut self, plan: &ParamPlan<'a>, elem_type: &Type) {
+        let param_name = plan.name;
+        let list = self.param_ref(plan);
         let registry = self.lower_ctx.cm_interface_registry;
         let (elem_size, elem_align) = cm_layout_i32(elem_type, registry);
 
-        let (elem_type_id, array_type_id) = {
+        let elem_type_id = {
             let mut tt = self.lower_ctx.type_table.borrow_mut();
-            let elem_tid = cm_held_type_to_type_id(elem_type, &mut tt, registry);
-            let list_tid = tt.make_list(elem_tid);
-            (elem_tid, list_tid)
+            cm_held_type_to_type_id(elem_type, &mut tt, registry)
         };
 
         let len_name = minted_name(param_name, "len");
@@ -1237,10 +1281,7 @@ impl<'a> AdapterBuilder<'a> {
         let elem_name = minted_name(param_name, "elem");
 
         let len_local = alloc_local(&mut self.next_local, &mut self.locals, TypeTable::I32);
-        let len_expr = list_len(
-            local_ref(param_local, param_name, array_type_id),
-            &self.lower_ctx,
-        );
+        let len_expr = list_len(list.clone(), &self.lower_ctx);
         self.body_stmts
             .push(let_stmt(&len_name, len_local, TypeTable::I32, len_expr));
 
@@ -1298,7 +1339,7 @@ impl<'a> AdapterBuilder<'a> {
             elem_local,
             elem_type_id,
             list_element(
-                local_ref(param_local, param_name, array_type_id),
+                list,
                 local_ref(i_local, &i_name, TypeTable::I32),
                 elem_type_id,
                 &self.lower_ctx,
@@ -1654,101 +1695,55 @@ impl<'a> AdapterBuilder<'a> {
 
         let lifted_type_id = lifted.type_id;
         self.body_stmts.push(return_stmt(Some(lifted)));
-        lifted_type_id // real type, fixed up at call site if needed
+        lifted_type_id
     }
 
-    /// Rebuild a payload-less variant from the bare discriminant it returns as.
-    /// An enum passes through as the scalar it already is.
-    fn emit_flat_payload_less_variant(
-        &mut self,
-        raw_call: &TirExpr,
-        resolved: &Type,
-    ) -> Option<TirExpr> {
-        let Type::Named(named) = resolved else {
-            return None;
-        };
-        let registry = self.registry();
-        let source = registry.source_interface(named)?;
-        let cases = registry.get_variant_cases_by_source(&source, &named.name)?;
-        if cases.iter().any(|case| case.payload.is_some()) {
-            return None;
-        }
-        let cases = cases.to_vec();
+    /// Flat result strategy: the raw call returns one core value, which
+    /// `result` says how to read.
+    fn emit_flat_result(&mut self, raw_call: TirExpr, result: FlatResult) -> TypeId {
         let lift_ctx = self.lift_ctx();
-        let variant_type = {
-            let def = lift_ctx.cm_decl(named);
-            lift_ctx.type_table.borrow_mut().make_variant(def)
-        };
-        Some(lift_variant_from_disc(
-            variant_type,
-            &cases,
-            raw_call.clone(),
-            None,
-            &mut self.next_local,
-            &mut self.body_stmts,
-            &mut self.locals,
-            &lift_ctx,
-        ))
-    }
-
-    /// Flat result strategy: the raw call returns the value on the stack, and a
-    /// discriminant or a one-value record is rebuilt into its GC form.
-    fn emit_flat_result(
-        &mut self,
-        raw_call: TirExpr,
-        raw_call_type: TypeId,
-        return_type: &Type,
-    ) -> TypeId {
-        let registry = self.registry();
-        let resolved = registry.value_type(return_type);
-        let return_flat = registry.cm_flatten(&resolved);
-        // Enums/newtypes flatten to a scalar and pass through; only a struct
-        // that flattens to one core value must be rebuilt into its GC form.
-        let is_flat_struct = return_flat.len() == 1
-            && matches!(&resolved, Type::Named(n)
-            if registry
-                .source_interface(n)
-                .is_some_and(|s| {
-                    registry.get_struct_fields_by_source(&s, &n.name).is_some()
-                }));
-        if let Some(lifted) = self.emit_flat_payload_less_variant(&raw_call, &resolved) {
-            let lifted_type_id = lifted.type_id;
-            self.body_stmts.push(return_stmt(Some(lifted)));
-            return lifted_type_id;
-        }
-        if needs_flat_result_lifting(&resolved, self.lower_ctx.cm_interface_registry) {
-            let disc_local = alloc_local(&mut self.next_local, &mut self.locals, TypeTable::I32);
-            self.body_stmts
-                .push(let_stmt("$disc", disc_local, TypeTable::I32, raw_call));
-            let result_type_id = self.cm_type_id(&resolved);
-            let lift_ctx = self.lift_ctx();
-            let lifted = synthesize_lift_flat_result(
-                &resolved,
-                local_ref(disc_local, "$disc", TypeTable::I32),
-                result_type_id,
-                &lift_ctx,
-            );
-            let lifted_type_id = lifted.type_id;
-            self.body_stmts.push(return_stmt(Some(lifted)));
-            lifted_type_id
-        } else if is_flat_struct {
-            let lift_ctx = self.lift_ctx();
-            let lifted = lift_flat_struct_return(
-                &resolved,
-                return_flat[0],
+        let value = match result {
+            FlatResult::Value(_) => raw_call,
+            FlatResult::Variant { name, cases } => {
+                let variant_type = {
+                    let def = lift_ctx.cm_decl(&name);
+                    lift_ctx.type_table.borrow_mut().make_variant(def)
+                };
+                lift_variant_from_disc(
+                    variant_type,
+                    &cases,
+                    raw_call,
+                    None,
+                    &mut self.next_local,
+                    &mut self.body_stmts,
+                    &mut self.locals,
+                    &lift_ctx,
+                )
+            }
+            FlatResult::UnitResult(ty) => {
+                let disc_local =
+                    alloc_local(&mut self.next_local, &mut self.locals, TypeTable::I32);
+                self.body_stmts
+                    .push(let_stmt("$disc", disc_local, TypeTable::I32, raw_call));
+                synthesize_lift_flat_result(
+                    &ty,
+                    local_ref(disc_local, "$disc", TypeTable::I32),
+                    self.cm_type_id(&ty),
+                    &lift_ctx,
+                )
+            }
+            FlatResult::Struct { ty, flat } => lift_flat_struct_return(
+                &ty,
+                flat,
                 raw_call,
-                raw_call_type,
                 &mut self.next_local,
                 &mut self.body_stmts,
                 &mut self.locals,
                 &lift_ctx,
-            );
-            let lifted_type_id = lifted.type_id;
-            self.body_stmts.push(return_stmt(Some(lifted)));
-            lifted_type_id
-        } else {
-            self.body_stmts.push(return_stmt(Some(raw_call)));
-            raw_call_type
-        }
+            ),
+        };
+        let type_id = value.type_id;
+        self.body_stmts.push(return_stmt(Some(value)));
+        type_id
     }
 }
