@@ -120,12 +120,12 @@ impl HostCalls {
             let record = table.make_struct(def);
             let wait = table.make_mut_ref(record);
             let chain = table.make_option(wait);
-            let fields = [
+            let fields = vec![
                 (CONTEXT.to_string(), host_calls.held),
                 (OUTER.to_string(), chain),
             ];
-            flat.structs
-                .push(synthetic_record(def, WAIT_STRUCT, module.clone(), fields));
+            let declared = synthetic_record(def, WAIT_STRUCT, module.clone(), fields, &mut table);
+            flat.structs.push(declared);
             globals.push((WAITS_GLOBAL, chain));
             let waits = Waits {
                 record,
@@ -198,10 +198,7 @@ impl HostCalls {
         let made = struct_literal(
             waits.record,
             WAIT_STRUCT,
-            [
-                (CONTEXT, held),
-                (OUTER, self.get(WAITS_GLOBAL, waits.chain)),
-            ],
+            [held, self.get(WAITS_GLOBAL, waits.chain)],
         );
         let made = mut_ref_expr(made, waits.wait, synth_span());
         let latest = option_some(wait(), waits.chain, table.compiler_items());
@@ -332,7 +329,7 @@ impl HostCalls {
     }
 
     fn context_of(&self, wait: TirExpr, table: &TypeTable) -> TirExpr {
-        field_access(wait, 0, CONTEXT, self.held, synth_span(), table)
+        field_access(wait, 0, self.held, synth_span(), table)
     }
 
     fn get(&self, global: &str, ty: TypeId) -> TirExpr {
@@ -356,7 +353,7 @@ impl HostCalls {
 /// `at = at.outer;`
 fn step_out(waits: &Waits, at: &impl Fn() -> TirExpr, table: &TypeTable) -> TirStmt {
     let wait = some_payload(at(), table);
-    let outer = field_access(wait, 1, OUTER, waits.chain, synth_span(), table);
+    let outer = field_access(wait, 1, waits.chain, synth_span(), table);
     expr_stmt(assign(at(), outer))
 }
 

@@ -308,9 +308,8 @@ impl DispatchPlan {
 struct OpDispatch {
     /// The dispatch wrapper function (`$effect_dispatch__<E>__<op>`).
     wrapper_name: String,
-    /// The field of `$Dispatch_<E>` holding the handler (`op_<op>`).
-    field_name: String,
-    /// The field's type, `fn(<op_params>) -> <op_ret>`.
+    /// The type of the field of `$Dispatch_<E>` holding the handler,
+    /// `fn(<op_params>) -> <op_ret>`.
     field_type: TypeId,
     /// The field's index: `outer` sits at 0, and the operations start at 1.
     field_index: u32,
@@ -452,15 +451,13 @@ fn synthesize_dispatch_struct(
     let mut dispatches: IndexMap<DefId, OpDispatch> = IndexMap::default();
 
     for (i, op) in meta.operations.iter().enumerate() {
-        let field_name = dispatch_field_name(&op.name);
         let field_type = op_field_types[i];
         let field_index = (i + 1) as u32;
-        fields.push((field_name.clone(), field_type));
+        fields.push((dispatch_field_name(&op.name), field_type));
         dispatches.insert(
             op.def,
             OpDispatch {
                 wrapper_name: dispatch_wrapper_name(&label, &op.name),
-                field_name,
                 field_type,
                 field_index,
             },
@@ -472,6 +469,7 @@ fn synthesize_dispatch_struct(
         &struct_name,
         entry_source.clone(),
         fields,
+        &mut tt_rc.borrow_mut(),
     ));
 
     DispatchPlan {
@@ -676,22 +674,17 @@ fn build_dispatch_wrapper_function(
     };
 
     // return ctx { E: d.outer } do { (d.op_<op>)(args) };
-    let d_field = |index, name, field_type| {
+    let d_field = |index, field_type| {
         field_access(
             d_local_expr(),
             index,
-            name,
             field_type,
             span,
             &type_table.borrow(),
         )
     };
-    let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
-    let closure_field_access = d_field(
-        dispatch.field_index,
-        dispatch.field_name.clone(),
-        dispatch.field_type,
-    );
+    let outer_field_access = d_field(0, nullable_ref_type_id);
+    let closure_field_access = d_field(dispatch.field_index, dispatch.field_type);
     let indirect_call = TirExpr::new(
         TirExprKind::IndirectCall {
             callee: Box::new(closure_field_access),
@@ -1544,7 +1537,6 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         // 2. E: Some(&$Dispatch_<E> { outer: ctx.E, op_n: ..., ... })
         let mut struct_fields: Vec<TirStructField> = Vec::new();
         struct_fields.push(TirStructField {
-            name: "outer".to_string(),
             value: context_slot(plan, span),
             field_index: 0,
         });
@@ -1576,11 +1568,9 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
             } else {
                 build_trap_closure(op, &env.type_table)
             };
-            let dispatch = plan.dispatch_of(op);
             struct_fields.push(TirStructField {
-                name: dispatch.field_name.clone(),
                 value: closure_expr,
-                field_index: dispatch.field_index,
+                field_index: plan.dispatch_of(op).field_index,
             });
         }
         let struct_lit = TirExpr::new(

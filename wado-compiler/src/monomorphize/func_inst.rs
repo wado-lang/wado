@@ -246,7 +246,6 @@ impl TirMutVisitor for EnumerateSubscriptRewriter<'_> {
         let element = field_access(
             (**base).clone(),
             self.element,
-            self.element.to_string(),
             expr.type_id,
             expr.span,
             self.type_table,
@@ -1859,7 +1858,6 @@ impl Monomorphizer {
                                     elements.push(field_access(
                                         (**expr).clone(),
                                         i as u32,
-                                        i.to_string(),
                                         elem_type,
                                         elem.span,
                                         type_table,
@@ -2972,14 +2970,7 @@ impl Monomorphizer {
                 iterable_type,
                 span,
             );
-            let field = field_access(
-                tuple_ref,
-                i as u32,
-                i.to_string(),
-                elem_type,
-                span,
-                type_table,
-            );
+            let field = field_access(tuple_ref, i as u32, elem_type, span, type_table);
             let field = if moves { field.moved() } else { field };
             // By reference (`for v of &[..T]`), the binding is `&T_k`: a
             // reference to a fresh copy of the field. Otherwise it is `T_k`.

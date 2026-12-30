@@ -1,6 +1,6 @@
 //! What writing an aggregate back as a literal needs and a [`Value`] does not
-//! carry: a struct's field names and types, and a variant case's index and
-//! payload type. Reading a literal into a value drops both.
+//! carry: a struct's field types, and a variant case's index and payload type.
+//! Reading a literal into a value drops both.
 //!
 //! [`Value`]: crate::const_eval::Value
 
@@ -10,12 +10,6 @@ use crate::nir::{StructDecls, StructInstance, struct_instance};
 use crate::nir_package::NirPackage;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
-
-/// A struct field as a literal spells it.
-pub struct FieldShape {
-    pub name: String,
-    pub type_id: TypeId,
-}
 
 /// A variant case as a `VariantConstruct` spells it.
 pub struct CaseShape {
@@ -37,8 +31,8 @@ fn variant_instance(type_id: TypeId, type_table: &TypeTable) -> Option<VariantIn
 /// fold that would have written that type, never correctness.
 #[derive(Default)]
 pub struct AggregateShapes {
-    /// Fields in `field_index` order.
-    structs: IndexMap<StructInstance, Vec<FieldShape>>,
+    /// Field types in `field_index` order.
+    structs: IndexMap<StructInstance, Vec<TypeId>>,
     /// Cases in declaration order, payloads at the instance's arguments.
     cases: IndexMap<VariantInstance, Vec<(String, CaseShape)>>,
 }
@@ -53,14 +47,8 @@ impl AggregateShapes {
         let structs = StructDecls::new(&project.structs)
             .fields()
             .map(|(instance, fields)| {
-                let shapes = fields
-                    .iter()
-                    .map(|f| FieldShape {
-                        name: f.name.clone(),
-                        type_id: f.type_id,
-                    })
-                    .collect();
-                (instance.clone(), shapes)
+                let types = fields.iter().map(|f| f.type_id).collect();
+                (instance.clone(), types)
             })
             .collect();
         let instances: Vec<VariantInstance> = type_table
@@ -99,7 +87,7 @@ impl AggregateShapes {
 
     /// `type_id`'s fields in `field_index` order.
     #[must_use]
-    pub fn fields(&self, type_id: TypeId, type_table: &TypeTable) -> Option<&[FieldShape]> {
+    pub fn fields(&self, type_id: TypeId, type_table: &TypeTable) -> Option<&[TypeId]> {
         self.structs
             .get(&struct_instance(type_id, type_table)?)
             .map(Vec::as_slice)

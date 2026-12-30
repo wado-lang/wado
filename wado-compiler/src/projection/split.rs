@@ -622,8 +622,9 @@ fn frame_fields(
         } else {
             carried.held
         };
-        fields.push((carried.field_name(), held));
+        fields.push((minted_name("carried", carried.local), held));
     }
+    table.name_synthetic_fields(framed.def, fields.iter().map(|(name, _)| name.clone()));
     fields
         .into_iter()
         .zip(0..)
@@ -631,12 +632,6 @@ fn frame_fields(
             TirField::plain(name, Visibility::Private, type_id, index, function.span)
         })
         .collect()
-}
-
-impl Carried {
-    fn field_name(&self) -> String {
-        minted_name("carried", self.local)
-    }
 }
 
 /// Makes each `return`, which a `yield` was, return the frame.
@@ -671,10 +666,10 @@ impl TirMutVisitor for Frames<'_> {
 
 impl Frames<'_> {
     fn frame(&self, lent: TirExpr) -> TirExpr {
-        let mut fields = vec![(LENT_FIELD.to_string(), lent)];
+        let mut fields = vec![lent];
         if self.stops.len() > 1 {
             let at = i32::try_from(self.at).unwrap();
-            fields.push((AT_FIELD.to_string(), i32_const(at)));
+            fields.push(i32_const(at));
         }
         let mut table = self.table.borrow_mut();
         for carried in self.carried {
@@ -697,7 +692,7 @@ impl Frames<'_> {
             } else {
                 value.expect("a local some `yield` leaves unset is optional")
             };
-            fields.push((carried.field_name(), value));
+            fields.push(value);
         }
         struct_literal(
             self.framed.frame,
@@ -722,12 +717,10 @@ fn finish(
     let mut locals = vec![param_local(FRAME, frame_ref, false)];
     let mut address_taken = IndexSet::default();
     let frame_field = |index: u32| {
-        let field = &fields[index as usize];
         field_access(
             local_ref(0, FRAME, frame_ref),
             index,
-            field.name.clone(),
-            field.type_id,
+            fields[index as usize].type_id,
             synth_span(),
             &table.borrow(),
         )

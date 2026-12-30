@@ -613,13 +613,12 @@ mod tests {
                 .alloc_unshared(ValueKind::Int(v as u64, ty()), ty()),
         )
     }
-    fn field(body: &mut Body, receiver: ExprId, name: &str) -> ExprId {
+    fn field(body: &mut Body, receiver: ExprId) -> ExprId {
         push(
             body,
             ExprKind::FieldAccess {
                 expr: receiver.into(),
                 field_index: 0,
-                field_name: name.to_string(),
             },
         )
     }
@@ -667,7 +666,7 @@ mod tests {
     fn walker_finds_left_field_access() {
         let build = |b: &mut Body| {
             let l = local(b, 7);
-            let f = field(b, l, "v");
+            let f = field(b, l);
             let i = int(b, 0);
             binary(b, NirBinaryOp::Add, f, i)
         };
@@ -689,7 +688,7 @@ mod tests {
             let a2 = local(b, 2);
             let idx = index(b, a1, a2);
             let l = local(b, 7);
-            let f = field(b, l, "v");
+            let f = field(b, l);
             binary(b, NirBinaryOp::Add, idx, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
@@ -702,9 +701,9 @@ mod tests {
     fn walker_blocks_when_non_target_field_precedes_field() {
         let build = |b: &mut Body| {
             let l2 = local(b, 2);
-            let other = field(b, l2, "other");
+            let other = field(b, l2);
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             binary(b, NirBinaryOp::Add, other, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
@@ -718,7 +717,7 @@ mod tests {
             let l2 = local(b, 2);
             let c = cast(b, l2, ty());
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             binary(b, NirBinaryOp::Add, c, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
@@ -731,7 +730,7 @@ mod tests {
             let l2 = local(b, 2);
             let d = unary(b, NirUnaryOp::Deref, l2);
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             binary(b, NirBinaryOp::Add, d, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
@@ -746,7 +745,7 @@ mod tests {
             let l2 = local(b, 2);
             let div = binary(b, NirBinaryOp::Div, l1, l2);
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             binary(b, NirBinaryOp::Add, div, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);
@@ -760,7 +759,7 @@ mod tests {
     fn walker_allows_observable_after_field() {
         let build = |b: &mut Body| {
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             let a1 = local(b, 1);
             let a2 = local(b, 2);
             let idx = index(b, a1, a2);
@@ -776,7 +775,7 @@ mod tests {
     fn walker_finds_when_field_is_inside_observable() {
         let build = |b: &mut Body| {
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             unary(b, NirUnaryOp::Deref, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Found);
@@ -790,7 +789,7 @@ mod tests {
         let build = |b: &mut Body| {
             let l2 = local(b, 2);
             let l7 = local(b, 7);
-            let f = field(b, l7, "v");
+            let f = field(b, l7);
             binary(b, NirBinaryOp::And, l2, f)
         };
         assert_matches!(leftmost(build, 7), LeftmostWalk::Blocked);

@@ -491,8 +491,9 @@ fn evaluate_literal(
         }
         (TirExprKind::StructLiteral { fields, .. }, OptionsType::Struct { descriptor, .. }) => {
             let mut out = Vec::with_capacity(descriptor.fields.len());
-            for desc_field in &descriptor.fields {
-                let matching_field = fields.iter().find(|f| f.name == desc_field.name);
+            // A nested descriptor holds every field, in declaration order.
+            for (index, desc_field) in (0..).zip(&descriptor.fields) {
+                let matching_field = fields.iter().find(|f| f.field_index == index);
                 let value = match matching_field {
                     Some(f) => evaluate_literal(
                         &f.value,

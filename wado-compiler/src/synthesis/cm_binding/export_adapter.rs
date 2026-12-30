@@ -620,7 +620,6 @@ fn lower_to_flat_inner(
                     let field_value = field_access(
                         local_ref(struct_local, "$struct_val", type_id),
                         field.index,
-                        &field.name,
                         field.type_id,
                         synth_span(),
                         &ctx.type_table.borrow(),
@@ -1187,7 +1186,7 @@ fn lift_struct_from_flat_params(
             lift_ctx,
         );
         assert_eq!(field.index as usize, fields.len());
-        fields.push((field.name.as_str(), lifted));
+        fields.push(lifted);
         offset += consumed;
     }
     let struct_expr = struct_literal(struct_type_id, struct_decl.name.as_str(), fields);

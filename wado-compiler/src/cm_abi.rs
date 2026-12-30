@@ -153,6 +153,20 @@ pub fn layout_fields_with_registry<'a>(
     layout_fields_by(fields, |ty| cm_layout_with_registry(ty, registry))
 }
 
+/// The type each of a record's registered `fields` has in the guest, and the
+/// offset it lies at in linear memory.
+pub fn record_value_layout(
+    fields: &[(String, Type)],
+    registry: &CmInterfaceRegistry,
+) -> (Vec<Type>, Vec<u32>) {
+    let types: Vec<Type> = fields
+        .iter()
+        .map(|(_, ty)| registry.value_type(ty))
+        .collect();
+    let offsets = layout_fields_with_registry(types.iter(), registry).offsets;
+    (types, offsets)
+}
+
 /// CM Canonical ABI byte size for a flags type given its label count.
 /// Per the CM spec: ≤8 labels → 1 byte, ≤16 → 2 bytes, >16 → ceil(n/32)*4 bytes.
 pub fn cm_flags_byte_size(count: usize) -> u32 {

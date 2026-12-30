@@ -4862,6 +4862,11 @@ impl<'a> TirUnparser<'a> {
         }
     }
 
+    fn push_field_name(&mut self, object: TypeId, index: u32) {
+        let name = self.type_table.field_name(object, index);
+        self.output.push_str(&name);
+    }
+
     fn unparse_tir_with_clause(&mut self, effects: &[EffectRef]) {
         let items: Vec<String> = effects.iter().map(|e| e.name().to_string()).collect();
         unparse_with_row_into(&items, &mut self.output);
@@ -5074,11 +5079,16 @@ impl<'a> TirUnparser<'a> {
                 self.output
                     .push_str(&case_pattern_head(case_name, false, false));
             }
-            TirPattern::Struct { fields, .. } => {
+            TirPattern::Struct {
+                struct_type,
+                fields,
+                ..
+            } => {
                 self.braced(fields, |s, field| {
-                    s.output.push_str(&field.field_name);
+                    let field_name = s.type_table.field_name(*struct_type, field.field_index);
+                    s.output.push_str(&field_name);
                     if !matches!(&field.pattern, TirPattern::Binding { name, local_index, .. }
-                        if name == &field.field_name && !s.binds_mut(*local_index))
+                        if *name == field_name && !s.binds_mut(*local_index))
                     {
                         s.output.push_str(": ");
                         s.unparse_tir_pattern(&field.pattern);
@@ -5312,12 +5322,11 @@ impl<'a> TirUnparser<'a> {
             }
             TirExprKind::FieldAccess {
                 expr: inner,
-                field_name,
-                ..
+                field_index,
             } => {
                 self.unparse_expr(inner);
                 self.output.push('.');
-                self.output.push_str(field_name);
+                self.push_field_name(inner.type_id, *field_index);
             }
             TirExprKind::Index { expr: array, index } => {
                 self.unparse_expr(array);
@@ -5376,9 +5385,9 @@ impl<'a> TirUnparser<'a> {
                 });
             }
             TirExprKind::StructLiteral {
+                struct_type,
                 struct_name,
                 fields,
-                ..
             } => {
                 // Functor structs are rendered as `&Name { ... }` to mirror the
                 // reference type that the elaborator attached.
@@ -5388,7 +5397,7 @@ impl<'a> TirUnparser<'a> {
                 self.output.push_str(struct_name);
                 self.output.push(' ');
                 self.braced(fields, |s, field| {
-                    s.output.push_str(&field.name);
+                    s.push_field_name(*struct_type, field.field_index);
                     s.output.push_str(": ");
                     s.unparse_expr(&field.value);
                 });

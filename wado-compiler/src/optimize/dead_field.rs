@@ -639,7 +639,6 @@ impl Rewrite<'_> {
         };
         let renumbered = |f: &ArenaStructField| {
             map[f.field_index as usize].map(|field_index| ArenaStructField {
-                name: f.name.clone(),
                 value: f.value,
                 field_index,
             })

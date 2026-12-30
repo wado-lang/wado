@@ -423,18 +423,8 @@ fn try_lift_wasi_struct(
     let fields = ctx
         .cm_interface_registry
         .get_struct_fields_by_source(source, &named.name)?;
-    let fields = fields.to_vec();
 
-    // Resolve field types through newtypes and compute the record layout
-    let resolved_fields: Vec<(String, Type)> = fields
-        .iter()
-        .map(|(fname, fty)| (fname.clone(), ctx.cm_interface_registry.value_type(fty)))
-        .collect();
-    let offsets = cm_abi::layout_fields_with_registry(
-        resolved_fields.iter().map(|(_, ty)| ty),
-        ctx.cm_interface_registry,
-    )
-    .offsets;
+    let (resolved_fields, offsets) = cm_abi::record_value_layout(fields, ctx.cm_interface_registry);
 
     // Create the struct type in the type table using the exact source
     // interface — no scan across packages. Covers both `wasi:*` and
@@ -448,17 +438,8 @@ fn try_lift_wasi_struct(
             .make_struct(StructDef::Decl(def))
     };
 
-    // Lift each field — Wado field names come directly from this interface's
-    // registration, which must exist since we just proved the struct does.
-    let wado_fields: Vec<String> = ctx
-        .cm_interface_registry
-        .get_struct_fields_with_wado_names_by_source(source, &named.name)
-        .expect("struct fields_with_wado_names present when fields are")
-        .iter()
-        .map(|(wn, _, _)| wn.clone())
-        .collect();
     let mut tir_fields = Vec::with_capacity(resolved_fields.len());
-    for (i, (_, field_ty)) in resolved_fields.iter().enumerate() {
+    for (i, field_ty) in resolved_fields.iter().enumerate() {
         let field_addr = if offsets[i] == 0 {
             addr.clone()
         } else {
@@ -467,7 +448,7 @@ fn try_lift_wasi_struct(
         let lifted_field =
             synthesize_lift_inner(field_ty, field_addr, next_local, stmts, locals, ctx);
         let lifted_field = materialize_if_needed(lifted_field, next_local, stmts, locals);
-        tir_fields.push((wado_fields[i].as_str(), lifted_field));
+        tir_fields.push(lifted_field);
     }
 
     let struct_expr = struct_literal(struct_type_id, named.name.as_str(), tir_fields);

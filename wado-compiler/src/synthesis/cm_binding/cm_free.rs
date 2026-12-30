@@ -140,11 +140,10 @@ fn named_shape(named: &NamedType, registry: &CmInterfaceRegistry) -> CmShape {
     let Some(source) = registry.source_interface(named) else {
         return CmShape::Scalar;
     };
-    if let Some(fields) = registry.get_struct_fields_with_wado_names_by_source(&source, &named.name)
-    {
+    if let Some(fields) = registry.get_struct_fields_by_source(&source, &named.name) {
         let field_types: Vec<Type> = fields
             .iter()
-            .map(|(_, _, ty)| registry.value_type(ty))
+            .map(|(_, ty)| registry.value_type(ty))
             .collect();
         return CmShape::Record(field_list(&field_types, registry));
     }

@@ -1248,7 +1248,6 @@ fn bound_read(engine: &mut Engine, var: u32, bound: BoundKey, span: Span) -> Ope
                 ExprKind::FieldAccess {
                     expr: base,
                     field_index: SeqField::Len.index(),
-                    field_name: SeqField::Len.field_name().to_string(),
                 },
                 TypeTable::I32,
                 span,

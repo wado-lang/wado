@@ -4419,7 +4419,6 @@ fn splice_pat(caller: &mut Body, callee: &Body, pid: PatId, ctx: &InlineCtx) -> 
                 fields: fs
                     .into_iter()
                     .map(|f| ArenaStructPatternField {
-                        field_name: f.field_name,
                         field_index: f.field_index,
                         pattern: splice_pat(caller, callee, f.pattern, ctx),
                     })
@@ -4605,16 +4604,11 @@ fn splice_expr(caller: &mut Body, callee: &Body, id: ExprId, ctx: &InlineCtx) ->
                     .collect(),
             }
         }
-        ExprKind::FieldAccess {
-            expr,
-            field_index,
-            field_name,
-        } => {
-            let (e, fi, fname) = (*expr, *field_index, field_name.clone());
+        ExprKind::FieldAccess { expr, field_index } => {
+            let (e, fi) = (*expr, *field_index);
             ExprKind::FieldAccess {
                 expr: splice_operand(caller, callee, e, ctx),
                 field_index: fi,
-                field_name: fname,
             }
         }
         ExprKind::Index { expr, index } => {
@@ -4657,16 +4651,13 @@ fn splice_expr(caller: &mut Body, callee: &Body, id: ExprId, ctx: &InlineCtx) ->
             fields,
         } => {
             let struct_type = *struct_type;
-            let field_data: Vec<(String, Operand, u32)> = fields
-                .iter()
-                .map(|f| (f.name.clone(), f.value, f.field_index))
-                .collect();
+            let field_data: Vec<(Operand, u32)> =
+                fields.iter().map(|f| (f.value, f.field_index)).collect();
             ExprKind::StructLiteral {
                 struct_type,
                 fields: field_data
                     .into_iter()
-                    .map(|(name, value, field_index)| ArenaStructField {
-                        name,
+                    .map(|(value, field_index)| ArenaStructField {
                         value: splice_operand(caller, callee, value, ctx),
                         field_index,
                     })

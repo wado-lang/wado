@@ -328,22 +328,15 @@ impl Interpreter<'_> {
         let slot = |index: SeqField| slot_at(&previous, index.index() as usize);
         let backing = self.write_value(sink, slot(SeqField::Backing), &cut, backing_type, span)?;
         let len = self.write_value(sink, slot(SeqField::Len), length, TypeTable::I32, span)?;
-        let fields = [(SeqField::Backing, backing), (SeqField::Len, len)];
-        assert!(
-            fields
-                .iter()
-                .enumerate()
-                .all(|(k, (field, _))| field.index() as usize == k)
-        );
         self.struct_literal(
             sink,
             existing,
             previous,
             type_id,
-            fields
-                .into_iter()
-                .map(|(field, op)| (field.field_name().to_string(), op))
-                .collect(),
+            vec![
+                (SeqField::Backing.index(), backing),
+                (SeqField::Len.index(), len),
+            ],
             span,
         )
     }
@@ -364,21 +357,11 @@ impl Interpreter<'_> {
             return None;
         }
         let tuple = self.type_table.as_tuple(type_id);
-        let names: Vec<(String, TypeId)> = match &tuple {
-            Some(elements) => elements
-                .iter()
-                .enumerate()
-                .map(|(i, t)| (i.to_string(), *t))
-                .collect(),
-            None => self
-                .facts
-                .shapes?
-                .fields(type_id, self.type_table)?
-                .iter()
-                .map(|f| (f.name.clone(), f.type_id))
-                .collect(),
+        let field_types: &[TypeId] = match &tuple {
+            Some(elements) => elements,
+            None => self.facts.shapes?.fields(type_id, self.type_table)?,
         };
-        if fields.len() != names.len() {
+        if fields.len() != field_types.len() {
             return None;
         }
         let previous = if tuple.is_some() {
@@ -386,8 +369,8 @@ impl Interpreter<'_> {
         } else {
             existing_fields(sink.body(), existing, type_id)
         };
-        let mut written = Vec::with_capacity(names.len());
-        for (index, (name, field_type)) in names.into_iter().enumerate() {
+        let mut written = Vec::with_capacity(field_types.len());
+        for (index, &field_type) in field_types.iter().enumerate() {
             let (recorded, field) = &fields[index];
             // The literal lowers positionally, so a value whose fields do not
             // cover `0..N` in order has no literal to be written as.
@@ -395,7 +378,8 @@ impl Interpreter<'_> {
                 return None;
             }
             let slot = slot_at(&previous, index);
-            written.push((name, self.write_value(sink, slot, field, field_type, span)?));
+            let value = self.write_value(sink, slot, field, field_type, span)?;
+            written.push((*recorded, value));
         }
         if tuple.is_some() {
             let elements: Vec<Operand> = written.into_iter().map(|(_, op)| op).collect();
@@ -504,15 +488,15 @@ impl Interpreter<'_> {
         )))
     }
 
-    /// `fields` as a `StructLiteral`, reusing `existing` when `previous` already
-    /// holds exactly these operands.
+    /// `fields`, by index and in order, as a `StructLiteral`, reusing `existing`
+    /// when `previous` already holds exactly these operands.
     fn struct_literal<S: EditSink>(
         &self,
         sink: &mut S,
         existing: Option<Operand>,
         previous: Option<Vec<Option<Operand>>>,
         type_id: TypeId,
-        fields: Vec<(String, Operand)>,
+        fields: Vec<(u32, Operand)>,
         span: Span,
     ) -> Option<Operand> {
         if already_holds(&previous, fields.iter().map(|(_, op)| *op)) {
@@ -524,12 +508,7 @@ impl Interpreter<'_> {
                     struct_type: type_id,
                     fields: fields
                         .into_iter()
-                        .enumerate()
-                        .map(|(index, (name, value))| ArenaStructField {
-                            name,
-                            value,
-                            field_index: index as u32,
-                        })
+                        .map(|(field_index, value)| ArenaStructField { value, field_index })
                         .collect(),
                 },
                 type_id,

@@ -260,13 +260,13 @@ fn node<T>(node: &T) -> usize {
 }
 
 /// A place a body reads: a binding or a global, and the field path into it.
-struct Place<'t> {
+struct Place {
     root: Root,
     /// Where the root is read.
     root_span: Span,
     fields: Vec<u32>,
-    /// How a message names each of `fields`.
-    field_names: Vec<&'t str>,
+    /// The type each of `fields` is read off.
+    holders: Vec<TypeId>,
     /// Whether the path passes through a reference, past which the root does
     /// not own what it reads.
     through_reference: bool,
@@ -701,12 +701,12 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// The place `expr` names, if it names one. A binding reify made for an
     /// operand it only reads is that operand's place.
-    fn place_of(&self, expr: &'t TirExpr) -> Option<Place<'t>> {
+    fn place_of(&self, expr: &TirExpr) -> Option<Place> {
         let whole = |root| Place {
             root,
             root_span: expr.span,
             fields: Vec::new(),
-            field_names: Vec::new(),
+            holders: Vec::new(),
             through_reference: false,
         };
         match &expr.kind {
@@ -731,7 +731,6 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::FieldAccess {
                 expr: base,
                 field_index,
-                field_name,
             } => {
                 let (base, through) = match step(base) {
                     Some((Step::Deref, reference)) if !base.marks().capture_box => {
@@ -741,7 +740,7 @@ impl<'t, 's> Walker<'t, 's> {
                 };
                 let mut place = self.place_of(base)?;
                 place.fields.push(*field_index);
-                place.field_names.push(field_name);
+                place.holders.push(base.type_id);
                 place.through_reference |= through;
                 Some(place)
             }
@@ -796,7 +795,7 @@ impl<'t, 's> Walker<'t, 's> {
         Event { span, serial }
     }
 
-    fn read(&mut self, place: &Place<'_>) {
+    fn read(&mut self, place: &Place) {
         let Root::Var(var) = place.root else {
             return;
         };
@@ -806,7 +805,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Refuse a use of `place` under `var` after a move of a place overlapping
     /// it, answering whether there was one.
-    fn refuse_moved(&mut self, var: Var, place: &Place<'_>) -> bool {
+    fn refuse_moved(&mut self, var: Var, place: &Place) -> bool {
         let Some(moved_at) = self.moved_overlap(var, &place.fields) else {
             return false;
         };
@@ -837,7 +836,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Note `var`, the root of `place`, as a capture where it is one, and
     /// check what it holds at `place` is live.
-    fn local_use(&mut self, var: Var, place: &Place<'_>) {
+    fn local_use(&mut self, var: Var, place: &Place) {
         self.note_capture(var);
         self.refuse_dangling(var, place);
     }
@@ -851,7 +850,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Refuse a read of `holder` at `place` once a local it refers into there
     /// moved or dropped.
-    fn refuse_dangling(&mut self, holder: Var, place: &Place<'_>) {
+    fn refuse_dangling(&mut self, holder: Var, place: &Place) {
         // A binding the compiler minted hands on the value it holds, which was
         // judged where it formed.
         if is_compiler_minted(&self.local(holder).name) {
@@ -999,7 +998,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// A move of the place `moved` names. `unwritten`: the source wrote no
     /// `move`.
-    fn consume(&mut self, moved: &'t TirExpr, place: &Place<'t>, unwritten: bool) {
+    fn consume(&mut self, moved: &'t TirExpr, place: &Place, unwritten: bool) {
         let var = match &place.root {
             Root::Global(name) => {
                 let name = name.clone();
@@ -1046,9 +1045,9 @@ impl<'t, 's> Walker<'t, 's> {
         // that binding took it.
         if unwritten && !is_compiler_minted(&name) {
             let mut place_text = name;
-            for field in &place.field_names {
+            for (&holder, &field) in place.holders.iter().zip(&place.fields) {
                 place_text.push('.');
-                place_text.push_str(field);
+                place_text.push_str(&self.types().field_name(holder, field));
             }
             self.report(MoveError::UnwrittenMove { place: place_text }, moved.span);
         }
@@ -1175,7 +1174,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// an object the local no longer holds: one into a refilled place at or
     /// below where it moved, or one below `place`. One above a move names an
     /// object the assignment writes in place.
-    fn assign_place(&mut self, place: &Place<'_>, at: Span) {
+    fn assign_place(&mut self, place: &Place, at: Span) {
         let Root::Var(var) = place.root else {
             return;
         };
@@ -1772,7 +1771,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
     /// `var` was bound to as it was built, and nothing has stored into since,
     /// holds only what that element referred into there.
-    fn element_held(&self, var: Var, place: &Place<'_>, held: &Owners) -> Owners {
+    fn element_held(&self, var: Var, place: &Place, held: &Owners) -> Owners {
         let refers = self
             .shared
             .built_tuples

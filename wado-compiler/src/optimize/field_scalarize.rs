@@ -13,7 +13,7 @@ use cranelift_entity::EntityRef;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::name::minted_what;
-use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
+use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     ArmData, BlockId, BlockNode, Body, ExprId, ExprKind, ExprNode, NodeRef, Operand, PatKind,
     StmtId, StmtKind, StmtNode,
@@ -63,11 +63,12 @@ pub fn scalarize_hot_fields(
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
+    let structs = StructDecls::new(&project.structs);
     let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
     let functions = &project.functions;
     let changed = gate.exec().indices_where(functions.len(), |i| {
         let func = &mut functions[i].borrow_mut();
-        scalarize_function(func, type_table, &cache, &effects, is_moved)
+        scalarize_function(func, type_table, &structs, &cache, &effects, is_moved)
     });
     for &i in &changed {
         gate.mark_changed(FuncId::new(i));
@@ -274,6 +275,7 @@ fn local_place(body: &Body, e: ExprId) -> Option<(ExprId, u32)> {
 fn scalarize_function(
     func: &mut NirFunction,
     type_table: &TypeTable,
+    structs: &StructDecls,
     cache: &FieldUsageCache,
     effects: &HeapEffects,
     is_moved: Option<FuncId>,
@@ -297,6 +299,7 @@ fn scalarize_function(
     let aliases = collect_function_aliases(body, type_table);
     let frame = HeapFrame::new(effects, body, &FrameParam::of(&func.params));
     let analysis = HfsAnalysis {
+        structs,
         aliases: &aliases,
         effects,
         frame: &frame,
@@ -312,6 +315,7 @@ fn scalarize_function(
 /// invocation in the same function. Computed once in `scalarize_function`
 /// to keep the per-loop work linear in the loop body's size.
 struct HfsAnalysis<'a> {
+    structs: &'a StructDecls<'a>,
     aliases: &'a FnAliases,
     effects: &'a HeapEffects<'a>,
     frame: &'a HeapFrame,
@@ -490,7 +494,6 @@ struct ScalarizeCandidate {
     local_name: String,
     local_type_id: TypeId,
     field_index: u32,
-    field_name: String,
     type_id: TypeId,
     new_local_index: u32,
     new_local_name: String,
@@ -556,9 +559,12 @@ fn scalarize_loop(
             continue;
         }
 
+        let field_name = analysis
+            .structs
+            .field_name(info.local_type_id, field_idx, type_table);
         let new_local_index = NirLocal::push_minted(
             locals,
-            &minted_what(SCALAR, &info.field_name),
+            &minted_what(SCALAR, &field_name),
             info.field_type_id,
             /* is_mut */ true,
         );
@@ -569,7 +575,6 @@ fn scalarize_loop(
             // `&mut` local is typed `&`, and the write-back must not be.
             local_type_id: locals[local_idx as usize].type_id,
             field_index: field_idx,
-            field_name: info.field_name.clone(),
             type_id: info.field_type_id,
             new_local_index,
             new_local_name: locals[new_local_index as usize].name.clone(),
@@ -665,7 +670,6 @@ fn field_access_expr(body: &mut Body, c: &ScalarizeCandidate, span: Span) -> Exp
         ExprKind::FieldAccess {
             expr: base.into(),
             field_index: c.field_index,
-            field_name: c.field_name.clone(),
         },
         c.type_id,
         span,
@@ -711,7 +715,6 @@ fn make_re_read_stmt(body: &mut Body, c: &ScalarizeCandidate, span: Span) -> Stm
 #[derive(Debug, Clone)]
 struct FieldAccessInfo {
     local_name: String,
-    field_name: String,
     local_type_id: TypeId,
     field_type_id: TypeId,
     read_count: usize,
@@ -1040,12 +1043,10 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                 ExprKind::FieldAccess {
                     expr: inner,
                     field_index,
-                    field_name,
                 } => {
                     // Match both `local.field` and `(&mut local).field`
                     // (`&mut local.field` lowers to FieldAccess over Unary{MutRef}).
-                    let (inner, field_index, field_name) =
-                        (*inner, *field_index, field_name.clone());
+                    let (inner, field_index) = (*inner, *field_index);
                     let local_info = match inner.as_expr() {
                         Some(inner_e) => match &body.exprs[inner_e].kind {
                             ExprKind::Local { index, name } => {
@@ -1077,7 +1078,6 @@ impl NirRefVisitor for FieldAccessScan<'_> {
                             .entry(key)
                             .or_insert_with(|| FieldAccessInfo {
                                 local_name: name,
-                                field_name,
                                 local_type_id,
                                 field_type_id,
                                 read_count: 0,

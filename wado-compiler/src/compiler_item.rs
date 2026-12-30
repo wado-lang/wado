@@ -20,7 +20,7 @@ use crate::tir::TemplateId;
 /// count of valid elements (`used`, the value `len()` returns).
 ///
 /// A field is identified by [`SeqField::index`], which [`CompilerItem::layout`]
-/// ties to the marked declaration. Its name is only what a dump prints.
+/// ties to the marked declaration.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SeqField {
     /// `repr` — the owned backing `array<T>`. Field index 0.
@@ -30,16 +30,6 @@ pub enum SeqField {
 }
 
 impl SeqField {
-    /// The Wado-side field name. The single source of truth for the `List` /
-    /// `String` container field names across the compiler.
-    #[must_use]
-    pub const fn field_name(self) -> &'static str {
-        match self {
-            Self::Backing => "repr",
-            Self::Len => "used",
-        }
-    }
-
     /// The field's positional index within the container struct.
     #[must_use]
     pub const fn index(self) -> u32 {
@@ -94,22 +84,6 @@ impl FormatterField {
     /// `Inspect` applies its own cap.
     pub const PRECISION_DEFAULT: i32 = -2;
 
-    /// The Wado-side field name.
-    #[must_use]
-    pub const fn field_name(self) -> &'static str {
-        match self {
-            Self::Fill => "fill",
-            Self::Align => "align",
-            Self::SignPlus => "sign_plus",
-            Self::Alternate => "alternate",
-            Self::ZeroPad => "zero_pad",
-            Self::Width => "width",
-            Self::Precision => "precision",
-            Self::Indent => "indent",
-            Self::Buf => "buf",
-        }
-    }
-
     /// The field's positional index within the struct.
     #[must_use]
     pub const fn index(self) -> u32 {
@@ -126,6 +100,7 @@ pub enum ListViewField {
 }
 
 impl ListViewField {
+<<<<<<< HEAD
     /// The Wado-side field name.
     #[must_use]
     pub const fn field_name(self) -> &'static str {
@@ -135,6 +110,19 @@ impl ListViewField {
         }
     }
 
+||||||| 345fa0d408f
+    /// The Wado-side field name.
+    #[must_use]
+    pub const fn field_name(self) -> &'static str {
+        match self {
+            Self::Ptr => "ptr",
+            Self::Len => "len",
+            Self::Released => "released",
+        }
+    }
+
+=======
+>>>>>>> origin/main
     /// The field's positional index within the struct.
     #[must_use]
     pub const fn index(self) -> u32 {

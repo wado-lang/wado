@@ -276,11 +276,7 @@ impl WritePlace {
 #[derive(Clone)]
 pub(crate) enum PathStep {
     /// A struct's field or a tuple's element.
-    Field {
-        index: u32,
-        name: String,
-        type_id: TypeId,
-    },
+    Field { index: u32, type_id: TypeId },
     /// The payload of one case of a `variant`.
     Case {
         variant_type: TypeId,
@@ -3065,22 +3061,16 @@ impl<'a> Reify<'a> {
                 }
             },
             ast::Expr::FieldAccess(field_access) => {
-                // The `field_index` and `field_name` on `FieldAccess`
-                // TIR are positional; the elaborator looks them up from
-                // the receiver's struct decl. Reify reads the same
-                // info from `tysys.data.struct_fields` keyed by the
-                // receiver's resolved struct name.
                 let inner = self.reify_expr(&field_access.expr, ctx, None);
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
                 let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
-                let (field_index, field_name, field_type) =
+                let (field_index, field_type) =
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);
                 let read = tir::field_access(
                     inner,
                     field_index,
-                    field_name,
                     field_type,
                     span,
                     &self.tysys.type_table.borrow(),
@@ -4104,7 +4094,6 @@ impl<'a> Reify<'a> {
                 let field_access = tir::field_access(
                     temp_ref,
                     i as u32,
-                    i.to_string(),
                     elem_type,
                     span,
                     &this.tysys.type_table.borrow(),
@@ -4397,7 +4386,6 @@ impl<'a> Reify<'a> {
             let field_access = tir::field_access(
                 binding,
                 i as u32,
-                i.to_string(),
                 elem_type,
                 span,
                 &self.tysys.type_table.borrow(),
@@ -5192,7 +5180,6 @@ impl<'a> Reify<'a> {
                 );
             }
             let mut field = TirStructField {
-                name: TemplateShape::field_name(k),
                 value,
                 field_index: k as u32,
             };
@@ -5211,15 +5198,13 @@ impl<'a> Reify<'a> {
             .make_compiler_struct(CompilerItem::String);
         for key in shape.segment_keys() {
             let (k, raw) = TemplateShape::segment_of(key);
-            let (name, field_index) = shape.segment_field(key);
             fields.push(TirStructField {
-                name,
                 value: TirExpr::new(
                     TirExprKind::StringLiteral(segments[k][usize::from(raw)].clone()),
                     string_type,
                     span,
                 ),
-                field_index,
+                field_index: shape.segment_field(key),
             });
         }
 
@@ -5312,12 +5297,10 @@ impl<'a> Reify<'a> {
 
         let fields = vec![
             TirStructField {
-                name: "start".to_string(),
                 value: start,
                 field_index: 0,
             },
             TirStructField {
-                name: "end".to_string(),
                 value: end,
                 field_index: 1,
             },
@@ -5478,11 +5461,7 @@ impl<'a> Reify<'a> {
                     .unwrap_or((0, TypeTable::UNKNOWN));
                 let expected_field_ty = substitute(self, raw_ty);
                 let value = self.reify_expr(&f.value, ctx, Some(expected_field_ty));
-                TirStructField {
-                    name: f.name.clone(),
-                    value,
-                    field_index,
-                }
+                TirStructField { value, field_index }
             })
             .collect();
 
@@ -5549,14 +5528,12 @@ impl<'a> Reify<'a> {
                 let forwarded = handed_on(tir::field_access(
                     base_ref.clone(),
                     *field_index,
-                    name.clone(),
                     field_ty,
                     struct_lit.span,
                     &self.tysys.type_table.borrow(),
                 ));
                 forwarded.mark(|marks| marks.forwarded = true);
                 fields.push(TirStructField {
-                    name: name.clone(),
                     value: forwarded,
                     field_index: *field_index,
                 });
@@ -5567,14 +5544,10 @@ impl<'a> Reify<'a> {
             let site = (self.ann_default_site(struct_lit.id))
                 .expect("annotate records every literal that leaves a default out");
             for &(default, expected) in &site.defaults {
-                let (name, field_index, field_default) = (decl_fields.iter())
-                    .find_map(|(name, field_index, .., field_default)| {
+                let (field_index, field_default) = (decl_fields.iter())
+                    .find_map(|(_, field_index, .., field_default)| {
                         let field_default = field_default.as_ref()?;
-                        (field_default.id() == default).then_some((
-                            name,
-                            field_index,
-                            field_default,
-                        ))
+                        (field_default.id() == default).then_some((field_index, field_default))
                     })
                     .expect("a literal leaves out only a field its struct declares");
                 let holder = self.default_holder(&site.home, default);
@@ -5587,7 +5560,6 @@ impl<'a> Reify<'a> {
                     ctx,
                 );
                 fields.push(TirStructField {
-                    name: name.clone(),
                     value,
                     field_index: *field_index,
                 });
@@ -6385,7 +6357,6 @@ impl<'a> Reify<'a> {
             return tir::field_access(
                 receiver,
                 idx as u32,
-                idx.to_string(),
                 elem,
                 index.span,
                 &self.tysys.type_table.borrow(),
@@ -6765,7 +6736,6 @@ impl<'a> Reify<'a> {
                         elements.push(handed_on(tir::field_access(
                             spread_ref.clone(),
                             i as u32,
-                            i.to_string(),
                             et,
                             elem.span(),
                             &self.tysys.type_table.borrow(),
@@ -7181,7 +7151,6 @@ impl<'a> Reify<'a> {
                 .iter()
                 .enumerate()
                 .map(|(index, field)| TirStructField {
-                    name: field.name.clone(),
                     value: self.reify_expr(&field.value, ctx, None),
                     field_index: index as u32,
                 })
@@ -7245,7 +7214,6 @@ impl<'a> Reify<'a> {
                             .clone()
                             .expect("every spread base is reified above"),
                         field_index,
-                        uf.name.clone(),
                         uf.type_id,
                         struct_lit.span,
                         &self.tysys.type_table.borrow(),
@@ -7253,7 +7221,6 @@ impl<'a> Reify<'a> {
                 };
                 let value = handed_on(value);
                 TirStructField {
-                    name: uf.name.clone(),
                     value,
                     field_index: i as u32,
                 }
@@ -8453,11 +8420,7 @@ impl<'a> Reify<'a> {
     /// access's `TirExpr::type_id` — unlike `expression_types[field.id]`, which
     /// collides across template sub-parsers. Annotate has refused every read
     /// of a field the receiver's type does not declare.
-    fn lookup_struct_field_index(
-        &self,
-        receiver_type: TypeId,
-        field_name: &str,
-    ) -> (u32, String, TypeId) {
+    fn lookup_struct_field_index(&self, receiver_type: TypeId, field_name: &str) -> (u32, TypeId) {
         let resolved = self.tysys.type_table.borrow().get(receiver_type).clone();
         // The receiver's own head answers: same-named structs in different
         // modules reach their own fields, and an anonymous shape — which no
@@ -8475,7 +8438,7 @@ impl<'a> Reify<'a> {
                     .unwrap_or_else(|| {
                         unreachable!("annotate refuses tuple element `{field_name}`")
                     });
-                return (elem.0 as u32, field_name.to_string(), elem.1);
+                return (elem.0 as u32, elem.1);
             }
             // Peel references and newtypes and recurse, mirroring the
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
@@ -8496,11 +8459,9 @@ impl<'a> Reify<'a> {
             .and_then(|info| {
                 (info.fields.iter().enumerate())
                     .find(|(_, (n, _, _))| n == field_name)
-                    .map(|(idx, (n, ty, _))| {
-                        (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
-                    })
+                    .map(|(idx, (_, ty, _))| (idx as u32, *ty, info.type_param_type_ids.clone()))
             });
-        let (idx, canonical, raw_field_type, params) = found
+        let (idx, raw_field_type, params) = found
             .unwrap_or_else(|| unreachable!("annotate refuses an undeclared field `{field_name}`"));
 
         let field_type = if type_args.is_empty() {
@@ -8516,7 +8477,7 @@ impl<'a> Reify<'a> {
                 .borrow_mut()
                 .substitute_type_params(raw_field_type, &substitution)
         };
-        (idx, canonical, field_type)
+        (idx, field_type)
     }
 
     /// Run `body` to copy `module`'s text (a default, an associated constant's
@@ -9615,7 +9576,6 @@ impl<'a> Reify<'a> {
                             self.tysys.apply_scrutinee_ref_kind(scrutinee_type, elem_ty);
                         let step = PathStep::Field {
                             index: u32::try_from(i).unwrap(),
-                            name: i.to_string(),
                             type_id: elem_ty,
                         };
                         self.reify_sub_pattern(p, step, scrutinee_type, binding_ty, site, ctx)
@@ -9974,13 +9934,11 @@ impl<'a> Reify<'a> {
                     .apply_scrutinee_ref_kind(scrutinee_type, field_ty);
                 let step = PathStep::Field {
                     index: field_index,
-                    name: f.field_name.clone(),
                     type_id: field_ty,
                 };
                 let pattern =
                     self.reify_sub_pattern(&f.pattern, step, scrutinee_type, binding_ty, site, ctx);
                 TirStructPatternField {
-                    field_name: f.field_name.clone(),
                     field_index,
                     pattern,
                 }
@@ -10270,18 +10228,10 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let (variant_type, case_index, case_name, payload_type, rest) = match path.split_first() {
             None => return assign(place, value),
-            Some((
-                PathStep::Field {
-                    index,
-                    name,
-                    type_id,
-                },
-                rest,
-            )) => {
+            Some((PathStep::Field { index, type_id }, rest)) => {
                 let field = tir::field_access(
                     place,
                     *index,
-                    name.clone(),
                     *type_id,
                     span,
                     &self.tysys.type_table.borrow(),
@@ -11405,7 +11355,6 @@ fn alternatives_holding(
                         .iter()
                         .zip(patterns)
                         .map(|(f, pattern)| TirStructPatternField {
-                            field_name: f.field_name.clone(),
                             field_index: f.field_index,
                             pattern,
                         })
