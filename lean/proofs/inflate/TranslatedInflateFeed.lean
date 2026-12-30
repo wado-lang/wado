@@ -37,7 +37,7 @@ in, past the input `D` and the output `O` it dropped. Its frontier is past `fb`.
 def Fed (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y : ByteArray) (z : IS) (mem : Mem) : Prop :=
   ∃ data c o mx D O run X t kept, P = D ++ data ∧ Y = O ++ kept ∧ kept.size ≤ 2 * w ∧ Outq o .empty 0 mx w ∧
     (∀ more, inflateRun (P ++ more) 0 w = Result.unshift D (Result.prepend O (run more))) ∧
-    Paused data c Q o fb 0 mx w .empty E run X t kept z mem
+    Paused .Raw data c Q o fb 0 mx w .empty E run X t kept z mem
 
 /-- `InflateStream::new` opens a raw stream fed nothing. -/
 theorem new_fed (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
@@ -130,25 +130,25 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
       8 * (min (allowed kept.size more) (specOut w (P ++ input) - O.size) + 273) + 1024 +
       wide (3 * w + 273) ≤ nextFb fb w more P input :=
     frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
-  obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore (by omega)
+  obtain ⟨res, mem', e, hco⟩ := update_ok (.inl rfl) r a0 hd hb0 hr hn0 hT' (.inl hPa) oq hw15 hmore (by omega)
     (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
   refine ⟨res, mem', e, ?_⟩
   obtain ⟨rr | er, z'⟩ := res
-  · rcases hco with ⟨c', y, run1, hout, hcons, hr1, hP1⟩ | ⟨j, pos, y, hj, hrj, hout, hpart⟩
-    · have hc' : c' ≤ (data ++ input).size := hP1.choose_spec.choose_spec.2.1
-      obtain ⟨d, run2, hdc, hr2, hP2⟩ := Paused.shift hP1
+  · rcases hco with ⟨c', y, run1, hout, hcons, hr1, hP1⟩ | ⟨j, pos, y, hj, hrj, hout, hdone⟩
+    · have hc' : c' ≤ (data ++ input).size := hP1.raw.choose_spec.choose_spec.2.1
+      obtain ⟨d, run2, hdc, hr2, hP2⟩ := Live.shift hP1
       have hkk := TranslatedInflateWindow.keptOf_le w (kept ++ y).size
       refine .inl ⟨y, hout, hcons, _, _, _, _, D ++ (data ++ input).extract 0 d,
         O ++ (kept ++ y).extract 0 ((kept ++ y).size - TranslatedInflateWindow.keptOf w (kept ++ y).size), run2, _, _,
-        _, ?_, ?_, ?_, Outq.allow oq kept.size more (by omega), fun more' => ?_, Paused.base_le hP2 hle⟩
+        _, ?_, ?_, ?_, Outq.allow oq kept.size more (by omega), fun more' => ?_, (Live.base_le hP2 hle).raw⟩
       · rw [hPD, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (by omega)]
       · rw [hYO, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (Nat.sub_le _ _)]
       · simp only [ByteArray.size_extract]; omega
       · rw [ByteArray.append_assoc, hrun, hr1, hr2, prepend_prepend, ← unshift_prepend, unshift_unshift]
-    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrun, hrj]; rfl, ?_, hout, hpart⟩
+    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrun, hrj]; rfl, ?_, hout, hdone.1⟩
       rw [hYO, ByteArray.append_assoc]
   · obtain ⟨j, hj, hE, hf⟩ := hco
-    have hE' := fails_shift D O hE
+    have hE' := fails_shift D O hE.raw
     rw [← hrun] at hE'
     refine ⟨j, hj, ?_, hf⟩
     have hbound : Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more := by

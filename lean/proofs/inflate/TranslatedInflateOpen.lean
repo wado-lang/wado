@@ -47,7 +47,7 @@ theorem new_raw_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} 
     ∃ mem' Q fr', fr' ≤ fr + wide 5800 ∧
       «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
         .ok (newStream .Raw Q (winOut wb), mem') ∧
-      Paused .empty 0 Q (winOut wb) fr' 0 0 (2 ^ wb) .empty E
+      Paused .Raw .empty 0 Q (winOut wb) fr' 0 0 (2 ^ wb) .empty E
         (fun more => Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩) .empty 0 .empty (newStream .Raw Q (winOut wb)) mem' := by
   obtain ⟨mem', Q, bs', bins', fr', hn, r1, r2, r3, -, -, -, -, -, -⟩ :=
     new_ok mem F (Int32.ofNat 0) (Int32.ofNat 0) h hF hF2 hroom
