@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798629469864,
+  "lastUpdate": 1798630604063,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107021,6 +107021,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/bedad7f11c152b615c8e20f2f321b3a73a795a1a"
         },
         "date": 1798629469300,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "019ab0a88b56e5c72fd9ecd6415d6722ea5b3a6e",
+          "message": "Merge pull request #3414 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove keep_window keeps the window the decoder still needs",
+          "timestamp": "2026-12-30T09:46:27Z",
+          "tree_id": "02eee98fec26543a82f5aa21529648150e3f8539",
+          "url": "https://github.com/wado-lang/wado/commit/019ab0a88b56e5c72fd9ecd6415d6722ea5b3a6e"
+        },
+        "date": 1798630603415,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
