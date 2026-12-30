@@ -54,7 +54,7 @@ internal fn held_texts(op: ConstantOp, decomposed: &mut Decomposed, body: &mut F
 /// strings: it moves their places instead, and the host reads what lies there.
 /// An operator that fills fills with place 0, an "empty string".
 internal fn moved_texts(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.handed_on();
+    let node = decomposed.node;
     if node.attr("reduction") matches { Some(_) } && decomposed.string_attr("reduction")? != "none" {
         return Result::Err(`${node.site()}: a reduction computes over numbers, and its data are strings`);
     }
@@ -209,7 +209,7 @@ internal fn cast_texts(op: CastOp, decomposed: &mut Decomposed, body: &mut Funct
         to,
         output,
     } = op;
-    let number = decomposed.noted("to", to.int())?;
+    let number = decomposed.at_site(to.int())?;
     let element = if dtype_name(number as i32) == Option::Some(TEXT_DTYPE) {
         null;
     } else {

@@ -1,7 +1,7 @@
 //! The functions that slide a window over the spatial axes, or undo one that
 //! slid over them.
 
-use { Attr, at_node } from "../graph.wado";
+use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { integers } from "../window.wado";
@@ -1320,6 +1320,6 @@ fn listed(
     count: i32,
     least: i32,
 ) -> Result<List<i64>, String> {
-    let read = integers(name, given, count, least).map_err(&|e| at_node(&decomposed.node, e))?;
+    let read = decomposed.at_site(integers(name, given, count, least))?;
     return Result::Ok(read.into_iter().map(|n| n as i64).collect());
 }

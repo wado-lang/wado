@@ -809,7 +809,6 @@ internal fn function_body(
         Some(f) => body_written(&mut decomposed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
     };
-    decomposed.unread_checked()?;
     return Result::Ok(Option::Some(WrittenBody { steps, owed: decomposed.owed }));
 }
 
@@ -907,7 +906,7 @@ fn body_written(
 /// turn, the query's heads first: its heads split apart, and the attention
 /// given each part as an operand of its own.
 fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<BodyStep>, String> {
-    let node = decomposed.handed_on();
+    let node = decomposed.node;
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
     }

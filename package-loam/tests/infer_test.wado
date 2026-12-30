@@ -847,7 +847,7 @@ test "a Gemm operand that is not a matrix stops the build before opset 29" {
     let source = `<ir_version: 9, opset_import: ["" : 13]> agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
     }`;
-    assert refused(source) == "Y = Gemm: operand 0 has rank 1 and the operator reads rank 2";
+    assert refused(source) == "Y = Gemm: A has rank 1 and the operator reads rank 2";
 }
 
 test "Transpose reorders the axes its perm names" {
@@ -1014,7 +1014,7 @@ test "a skip or a bias broadcasts to the input, and not the input to it" {
     ] as List<[String, String, i32]> {
         assert refused(source(`${op}(${operands})`)) == `Y = com.microsoft.${op}: operand ${widening} would widen what it is broadcast to, which takes its shape`;
     }
-    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: S has rank 2 and the operator reads rank 1";
 }
 
 test "a fused activation Loam does not compute, or a parameter none reads, names itself" {
@@ -1186,7 +1186,7 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         ["Pad(X, Three)", "3 pads are given for 2 axes"],
         ["Pad <mode = \"mirror\"> (X, Four)", "mode mirror is none of constant, reflect, edge and wrap"],
         ["Tile(X, Three)", "3 repeats are given for rank 2"],
-        ["GatherElements(X, I)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["GatherElements(X, I)", "I has rank 1 and the operator reads rank 2"],
         ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
         ["GatherND(X, J)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
@@ -1286,16 +1286,16 @@ test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the
         ["ScatterND(X, U, U)", "a tuple indexes 3 axes"],
         ["ScatterND(X, V, U)", "a tuple indexes 4 axes"],
         ["ScatterND <reduction = \"sum\"> (X, I, U)", "is sum, which is not supported"],
-        ["ScatterElements(X, V, V)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["ScatterElements(X, V, V)", "V has rank 1 and the operator reads rank 2"],
         ["ScatterElements(X, I, V)", "operand 2 has rank 1 and the operator reads rank 2"],
-        ["TensorScatter(X, V)", "operand 1 has rank 1 and the operator reads rank 2"],
-        ["TensorScatter <axis = 1> (X, X, I)", "operand 2 has rank 2 and the operator reads rank 1"],
+        ["TensorScatter(X, V)", "V has rank 1 and the operator reads rank 2"],
+        ["TensorScatter <axis = 1> (X, X, X)", "X has rank 2 and the operator reads rank 1"],
         ["TensorScatter <axis = 1> (X, U)", "axis 0 of U must be axis 0 of X, and it is not"],
         ["TensorScatter <axis = 0> (X, X)", "axis 0 is the batch, which no sequence runs along"],
         ["TensorScatter <axis = 1, mode = \"ring\"> (X, X)", "mode ring is neither linear nor circular"],
         ["TensorScatter <axis = 1> (X, X, Lens)", "axis 0 of Lens must be axis 0 of X, and it is not"],
         ["ReverseSequence(X, Lens)", "axis 0 of Lens must be axis 1 of X, and it is not"],
-        ["ReverseSequence(X, Z)", "operand 1 has rank 2 and the operator reads rank 1"],
+        ["ReverseSequence(X, Z)", "Z has rank 2 and the operator reads rank 1"],
         ["ReverseSequence(V, Lens)", "V has no axis 1"],
         ["ReverseSequence <batch_axis = 1, time_axis = 1> (X, Lens)", "batch_axis 1 and time_axis 1 are not 0 and 1"],
         ["CumSum(X, A)", "operand A is computed at run time, and the build reads it"],
@@ -1335,7 +1335,7 @@ test "an operator filling by position stops the build over operands it does not 
         ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
         ["OneHot(I, Four, V)", "axis 0 of V must be 2, and it is not"],
         ["Trilu(V)", "V has rank 1, which holds no matrix"],
-        ["EyeLike(Z)", "operand 0 has rank 3 and the operator reads rank 2"],
+        ["EyeLike(Z)", "Z has rank 3 and the operator reads rank 2"],
         ["EyeLike <dtype = 8> (X)", "dtype 8 is not an element type Loam holds"],
         ["LRN <size = 0> (X)", "size 0 is not positive"],
     ] as List<[String, String]> {
@@ -2049,7 +2049,7 @@ test "a MaxUnpool refuses a window it was not given and indices of another shape
     );
     assert refused("strides = [2, 2]", "1, 2, 2, 3") == "Y = MaxUnpool: attribute kernel_shape is absent and the operator reads it";
     assert refused("kernel_shape = [2, 2]", "1, 2, 3, 2") == "Y = MaxUnpool: axis 2 of I must be axis 2 of X, and it is not";
-    assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: operand 1 has rank 3 and the operator reads rank 4";
+    assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: I has rank 3 and the operator reads rank 4";
 }
 
 /// `node` over an image `X` that the run sizes, with `S` a float initializer of
@@ -2114,7 +2114,7 @@ test "a GridSample refuses a grid of another batch or rank" {
     );
     assert refused("1, 4, 4, 2") == "Y = GridSample: axis 0 of G must be axis 0 of X, and it is not";
     assert refused("2, 4, 4, 3") == "Y = GridSample: axis 3 of G must be 2, and it is not";
-    assert refused("2, 4, 2") == "Y = GridSample: operand 1 has rank 3 and the operator reads rank 4";
+    assert refused("2, 4, 2") == "Y = GridSample: G has rank 3 and the operator reads rank 4";
 }
 
 test "a RoiAlign refuses regions the build cannot lay out" {
@@ -2597,7 +2597,7 @@ test "an AttnLSTM's memory is refused at another rank" {
     let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, float[1, 8, 6] W, float[1, 8, 2] R, float[1, 2, 4] QW, float[1, 3, 4] MW, float[1, 4] V, float[B, 3] M) => (float[?, ?, ?, ?] Y) {
         Y = com.microsoft.AttnLSTM(X, W, R, "", "", "", "", "", QW, MW, V, M)
     }`;
-    assert refused(source) == "Y = com.microsoft.AttnLSTM: operand 11 has rank 2 and the operator reads rank 3";
+    assert refused(source) == "Y = com.microsoft.AttnLSTM: M has rank 2 and the operator reads rank 3";
 }
 
 test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
@@ -2762,7 +2762,7 @@ test "a loss refuses labels its scores do not fit" {
     let refused = |labels: String, attrs: String| refused(
         `<ir_version: 9, opset_import: ["" : 13]> g (float[2, 3, 5] X, int64[${labels}] L) => (float Y) { Y = NegativeLogLikelihoodLoss ${attrs} (X, L) }`,
     );
-    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: operand 1 has rank 1 and the operator reads rank 2";
+    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: L has rank 1 and the operator reads rank 2";
     assert refused("2, 4", "") == "Y = NegativeLogLikelihoodLoss: axis 1 of L must be axis 2 of X, and it is not";
     assert refused("2, 5", "<reduction = \"max\">") == "Y = NegativeLogLikelihoodLoss: reduction max is none of none, sum and mean";
 }
@@ -2842,11 +2842,11 @@ test "an Attention and a RotaryEmbedding refuse operands of another shape" {
     );
     assert attended("Q, Q, V") == "Y = Attention: 4 key heads read 1 value heads";
     assert attended("Q, E, E") == "Y = Attention: reads E by 0 heads";
-    assert attended("Q, Q, Q, \"\", P, P") == "Y = Attention: operand 4 has rank 2 and the operator reads rank 4";
+    assert attended("Q, Q, Q, \"\", P, P") == "Y = Attention: P has rank 2 and the operator reads rank 4";
     let turned = |table: String| refused(
         `<ir_version: 11, opset_import: ["" : 23]> g (float[4, 4, 4, 8] X, float[${table}] C) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C) }`,
     );
-    assert turned("4, 4") == "Y = RotaryEmbedding: operand 1 has rank 2 and the operator reads rank 3";
+    assert turned("4, 4") == "Y = RotaryEmbedding: C has rank 2 and the operator reads rank 3";
     assert turned("4, 4, 1") == "Y = RotaryEmbedding: axis 2 of C must be 4, and it is not";
 }
 
@@ -2854,7 +2854,7 @@ test "a GroupedMatMul refuses a bias not given per group" {
     let refused = |bias: String| refused(
         `<ir_version: 11, opset_import: ["" : 29]> g (float[1, 5] X, float[4, 5, 2] W, int64[1, 3] I, float[${bias}] B) => (float[?, ?, ?] Y) { Y = GroupedMatMul (X, W, I, B) }`,
     );
-    assert refused("2") == "Y = GroupedMatMul: operand 3 has rank 1 and the operator reads rank 2";
+    assert refused("2") == "Y = GroupedMatMul: B has rank 1 and the operator reads rank 2";
     assert refused("1, 2") == "Y = GroupedMatMul: axis 0 of B must be axis 0 of W, and it is not";
 }
 
@@ -2863,7 +2863,7 @@ test "a QuantizeLinear refuses a scale that does not fit its operand" {
         `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 5] X, float[${scale}] S) => (uint8[?, ?] Y) { Y = QuantizeLinear ${attrs} (X, S) }`,
     );
     assert refused("4", "") == "Y = QuantizeLinear: axis 0 of S must be axis 1 of X, and it is not";
-    assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused("2, 5", "") == "Y = QuantizeLinear: S has rank 2 and the operator reads rank 1";
     assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
     assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
     assert refused("5", "<output_dtype = 21>") == "Y = QuantizeLinear: output_dtype 21 is not an element type Loam holds";
@@ -3859,12 +3859,18 @@ test "a product of bytes refuses a bias that would widen it" {
     }
     let rows = gemm("2, 3");
     assert rows matches { Err("Y = com.microsoft.QGemm: axis 0 of C must be axis 0 of A, and it is not") }, `${rows:?}`;
+    let half = refused(
+        `g (uint8[1, 4] A, float S, uint8 Z, uint8[4, 3] B) => (float[?, ?] Y) {
+            Y = com.microsoft.QGemm (A, S, Z, B, S, Z, "", S)
+        }`,
+    );
+    assert half == "Y = com.microsoft.QGemm: y_scale without y_zero_point is not compiled", half;
     let real = refused(
         `g (uint8[1, 4] A, uint8[4, 3] B, float S, float[2, 3] C) => (float[?, ?] Y) {
             Y = com.microsoft.MatMulIntegerToFloat (A, B, S, S, "", "", C)
         }`,
     );
-    assert real == "Y = com.microsoft.MatMulIntegerToFloat: operand 6 has rank 2 and the operator reads rank 1", real;
+    assert real == "Y = com.microsoft.MatMulIntegerToFloat: C has rank 2 and the operator reads rank 1", real;
 }
 
 test "a ConvStateReplay takes allocations and metadata the run holds" {

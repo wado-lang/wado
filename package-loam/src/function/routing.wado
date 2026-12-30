@@ -157,7 +157,7 @@ internal fn quantized_moe(
     } else {
         null;
     };
-    let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
+    let widths = decomposed.at_site(expert_widths(&decomposed.node))?;
     for let bits of widths {
         if !bits matches { 2 | 3 | 4 | 8 } {
             return Result::Err(`${site}: codes of ${bits} bits are not of 2, 3, 4 or 8`);

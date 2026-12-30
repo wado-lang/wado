@@ -51,10 +51,8 @@ The task also regenerates `assets/codebooks/`, the tables the IQ formats of
 
 The reader stops at an operator `OnnxOp` lacks. It checks each node of an
 operator Loam lowers against its form at the model's opset, and stops at an
-attribute, an operand or an output the form does not take. A node read as a
-decomposition also stops the read where it carries an attribute the
-decomposition does not read. A body names every field of its node's struct,
-which `tests/schema_test.wado` holds it to.
+attribute, an operand or an output the form does not take. A body names every
+field of its node's struct, which `tests/schema_test.wado` holds it to.
 
 ## Testing
 

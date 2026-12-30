@@ -40,7 +40,7 @@ internal enum Fit {
 internal trait Operator with () {
     fn op() -> OnnxOp;
     /// Refused where the node leaves out what every version of it requires.
-    fn read(node: &mut Decomposed) -> Result<Self, String>;
+    fn read(node: &Decomposed) -> Result<Self, String>;
 }
 
 /// An operand of a node, named by its index or by its tensor. Two operands that
@@ -64,8 +64,7 @@ impl Operand for String {
     }
 }
 
-/// A node as its decomposition reads it, keeping which attributes it read: one
-/// it carries and leaves unread would change what the node computes unseen.
+/// A node as its decomposition reads it.
 internal struct Decomposed {
     internal node: Node,
     /// The opset version the form of the node's operator in effect dates from,
@@ -81,7 +80,6 @@ internal struct Decomposed {
     internal extents: List<Option<List<Extent>>> = [],
     /// What the body relies on its operands for, where no node of it checks it.
     internal owed: List<Condition> = [],
-    read: List<String> = [],
 }
 
 impl Decomposed {
@@ -227,7 +225,7 @@ impl Decomposed {
         let index = operand.index_in(&self.node);
         let rank = self.extents_of(index)?.len();
         if rank != needed {
-            return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
+            return Result::Err(`${self.node.site()}: ${rank_apart(self.node.inputs[index], rank, needed)}`);
         }
         return Result::Ok(());
     }
@@ -414,7 +412,7 @@ impl Decomposed {
     /// The `p` of a pool's norm, a float before opset 2.
     internal fn norm_order(&self, given: &Attr) -> Result<f32, String> {
         let read = if self.since < 2 { given.float() } else { given.int().map(&|p| p as f32) };
-        let p = read.map_err(&|e| at_node(&self.node, e))?;
+        let p = self.at_site(read)?;
         if !(p > 0.0) {
             return Result::Err(`${self.node.site()}: p ${p} is not positive`);
         }
@@ -480,86 +478,80 @@ impl Decomposed {
         };
     }
 
-    internal fn attr(&mut self, name: String) -> Option<Attr> {
-        self.read.push(name);
-        return self.node.attr(name);
-    }
-
-    internal fn int_attr(&mut self, name: String) -> Result<i64, String> {
-        return self.noted(name, self.node.int_attr(name));
+    internal fn int_attr(&self, name: String) -> Result<i64, String> {
+        return self.at_site(self.node.int_attr(name));
     }
 
     /// The attribute `name`, whatever its kind.
-    internal fn held_attr(&mut self, name: String) -> Result<Attr, String> {
-        let held = self.held_given(name);
-        return self.needed(name, held);
+    internal fn held_attr(&self, name: String) -> Result<Attr, String> {
+        return self.needed(name, self.held_given(name));
     }
 
-    internal fn graph_attr(&mut self, name: String) -> Result<Graph<Node>, String> {
-        return self.noted(name, self.node.graph_attr(name));
+    internal fn graph_attr(&self, name: String) -> Result<Graph<Node>, String> {
+        return self.at_site(self.node.graph_attr(name));
     }
 
     /// The attribute `name` as the node gives it, or as the version of its
     /// operator defaults it, or `None` where neither does.
-    internal fn held_given(&mut self, name: String) -> Option<Attr> {
-        let given = self.attr(name);
+    internal fn held_given(&self, name: String) -> Option<Attr> {
+        let given = self.node.attr(name);
         return if given matches { null } { default_attr(self.node.op, &name, Option::Some(self.since)) } else { given };
     }
 
     /// `held_given`, read as `read` reads it.
-    fn read_given<T>(&mut self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
+    fn read_given<T>(&self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
         let Some(held) = self.held_given(name) else {
             return Result::Ok(null);
         };
-        return Result::Ok(Option::Some(self.noted(name, read(&held))?));
+        return Result::Ok(Option::Some(self.at_site(read(&held))?));
     }
 
-    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
+    internal fn int_given(&self, name: String) -> Result<Option<i64>, String> {
         return self.read_given(name, &|a| a.int());
     }
 
-    internal fn ints_given(&mut self, name: String) -> Result<Option<List<i64>>, String> {
+    internal fn ints_given(&self, name: String) -> Result<Option<List<i64>>, String> {
         return self.read_given(name, &|a| a.ints());
     }
 
-    internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
+    internal fn float_given(&self, name: String) -> Result<Option<f32>, String> {
         return self.read_given(name, &|a| a.float());
     }
 
-    internal fn floats_given(&mut self, name: String) -> Result<Option<List<f32>>, String> {
+    internal fn floats_given(&self, name: String) -> Result<Option<List<f32>>, String> {
         return self.read_given(name, &|a| a.floats());
     }
 
-    internal fn string_given(&mut self, name: String) -> Result<Option<String>, String> {
+    internal fn string_given(&self, name: String) -> Result<Option<String>, String> {
         return self.read_given(name, &|a| a.string());
     }
 
-    internal fn strings_given(&mut self, name: String) -> Result<Option<List<String>>, String> {
+    internal fn strings_given(&self, name: String) -> Result<Option<List<String>>, String> {
         return self.read_given(name, &|a| a.strings());
     }
 
-    internal fn graph_given(&mut self, name: String) -> Result<Option<Graph<Node>>, String> {
+    internal fn graph_given(&self, name: String) -> Result<Option<Graph<Node>>, String> {
         return self.read_given(name, &|a| a.subgraph());
     }
 
-    internal fn float_attr(&mut self, name: String) -> Result<f32, String> {
-        return self.noted(name, self.node.float_attr(name));
+    internal fn float_attr(&self, name: String) -> Result<f32, String> {
+        return self.at_site(self.node.float_attr(name));
     }
 
-    internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
-        return self.noted(name, self.node.ints_attr(name));
+    internal fn ints_attr(&self, name: String) -> Result<List<i64>, String> {
+        return self.at_site(self.node.ints_attr(name));
     }
 
-    internal fn floats_attr(&mut self, name: String) -> Result<List<f32>, String> {
-        return self.noted(name, self.node.floats_attr(name));
+    internal fn floats_attr(&self, name: String) -> Result<List<f32>, String> {
+        return self.at_site(self.node.floats_attr(name));
     }
 
-    internal fn string_attr(&mut self, name: String) -> Result<String, String> {
-        return self.noted(name, self.node.string_attr(name));
+    internal fn string_attr(&self, name: String) -> Result<String, String> {
+        return self.at_site(self.node.string_attr(name));
     }
 
-    internal fn strings_attr(&mut self, name: String) -> Result<List<String>, String> {
-        return self.noted(name, self.node.strings_attr(name));
+    internal fn strings_attr(&self, name: String) -> Result<List<String>, String> {
+        return self.at_site(self.node.strings_attr(name));
     }
 
     /// The element `number`, the attribute `name`, is of.
@@ -569,34 +561,9 @@ impl Decomposed {
         );
     }
 
-    /// `value`, attribute `name` as read, noted as read and said at the node.
-    internal fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
-        self.read.push(name);
+    /// `value`, an attribute as read, its failure said at the node.
+    internal fn at_site<T>(&self, value: Result<T, AttrError>) -> Result<T, String> {
         return value.map_err(&|e| at_node(&self.node, e));
-    }
-
-    /// The node, its attributes handed on to the nodes the body writes.
-    internal fn handed_on(&mut self) -> Node {
-        for let a of &self.node.attrs {
-            self.read.push(a.name);
-        }
-        return self.node;
-    }
-
-    /// Refused where the node carries an attribute the decomposition did not
-    /// read, so a body reads them all before it leaves out an output the node
-    /// does not name. `consumed_inputs`, a hint before opset 6, changes nothing
-    /// computed.
-    internal fn unread_checked(&self) -> Result<(), String> {
-        for let a of &self.node.attrs {
-            if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
-                return Result::Err(at_node(&self.node, AttrError {
-                    attr: a.name,
-                    reason: "is not read by its decomposition",
-                }));
-            }
-        }
-        return Result::Ok(());
     }
 }
 

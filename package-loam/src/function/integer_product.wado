@@ -298,6 +298,9 @@ internal fn q_gemm(op: ComMicrosoftQGemmOp, decomposed: &mut Decomposed, body: &
         let scale = decomposed.given("y_scale", y_scale)?;
         rescaled(decomposed, body, &sums, scales, &Scaling { scale, zero_point: y_zero_point }, target)?;
     } else {
+        decomposed.refused([
+            ["y_scale without y_zero_point", y_scale],
+        ])?;
         in_units(body, &sums, scales);
     };
     body.output_as(product, &y);
