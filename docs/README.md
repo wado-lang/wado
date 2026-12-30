@@ -249,6 +249,7 @@
 - [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md)
 - [`#[must_use]` Types](./wep-2026-12-26-must-use-types.md)
 - [A Type's Methods — `pub impl` Gives Them, Imports Do Not](./wep-2026-12-26-type-methods.md)
+- [Specifications That Run](./wep-2026-12-30-specifications-that-run.md)
 
 ## Standard Library
 
