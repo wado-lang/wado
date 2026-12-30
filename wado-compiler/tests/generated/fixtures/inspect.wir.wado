@@ -74,69 +74,69 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(16)
 
-array Array<u8> (mut u8);  // TypeId(17)
+array Array<./inspect.wado/InspPoint> (mut ref "./inspect.wado//InspPoint");  // TypeId(17)
 
-array Array<i32> (mut i32);  // TypeId(18)
+array Array<./inspect.wado/PrettyPoint> (mut ref "./inspect.wado//PrettyPoint");  // TypeId(18)
 
-array Array<u64> (mut u64);  // TypeId(19)
+array Array<[i32,core:prelude/string.wado/String]> (mut ref "tuple//[i32, core:prelude/string.wado/String]");  // TypeId(19)
 
-struct tuple//[f64, f64] {  // TypeId(20)
+array Array<core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>> (mut ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>");  // TypeId(20)
+
+array Array<core:prelude/list.wado/List<core:prelude/string.wado/String>> (mut ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(21)
+
+array Array<core:prelude/list.wado/List<i32>> (mut ref "core:prelude/list.wado//List<i32>");  // TypeId(22)
+
+array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(23)
+
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(24)
+
+array Array<i32> (mut i32);  // TypeId(25)
+
+array Array<u64> (mut u64);  // TypeId(26)
+
+array Array<u8> (mut u8);  // TypeId(27)
+
+struct tuple//[f64, f64] {  // TypeId(28)
     0: f64,
     1: f64,
 }
 
-array Array<./inspect.wado/InspPoint> (mut ref "./inspect.wado//InspPoint");  // TypeId(21)
-
-array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(22)
-
-array Array<core:prelude/list.wado/List<i32>> (mut ref "core:prelude/list.wado//List<i32>");  // TypeId(23)
-
-array Array<core:prelude/list.wado/List<core:prelude/list.wado/List<i32>>> (mut ref "core:prelude/list.wado//List<core:prelude/list.wado/List<i32>>");  // TypeId(24)
-
-array Array<core:prelude/list.wado/List<core:prelude/string.wado/String>> (mut ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(25)
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(26)
-
-struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(27)
+struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(29)
     0: i32,
     1: ref "core:prelude/string.wado//String",
 }
 
-array Array<[i32,core:prelude/string.wado/String]> (mut ref "tuple//[i32, core:prelude/string.wado/String]");  // TypeId(28)
-
-array Array<./inspect.wado/PrettyPoint> (mut ref "./inspect.wado//PrettyPoint");  // TypeId(29)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(30)
-    None,
-    Some(i32),
-}
-
-variant core:prelude/option.wado//Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(31)
+variant core:prelude/option.wado//Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(30)
     None,
     Some(ref null "core:prelude/string.wado//String"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(32)
-    value: ref null "core:prelude/string.wado//String",
+variant core:prelude/option.wado//Option<i32> {  // TypeId(31)
+    None,
+    Some(i32),
 }
 
-struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(33)
-    value: ref "canonical//CanonicalClosure_0",
-}
-
-struct core:prelude//$Cell<fn(i32,i32)->i32> {  // TypeId(34)
-    value: ref "canonical//CanonicalClosure_1",
-}
-
-struct core:prelude//$Cell<fn()->i32> {  // TypeId(35)
-    value: ref "canonical//CanonicalClosure_2",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>>> {  // TypeId(36)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>>> {  // TypeId(32)
     value: ref "core:prelude/option.wado//Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>>",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(37)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(33)
+    value: ref null "core:prelude/string.wado//String",
+}
+
+struct core:prelude//$Cell<fn()->i32> {  // TypeId(34)
+    value: ref "canonical//CanonicalClosure_0",
+}
+
+struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(35)
+    value: ref "canonical//CanonicalClosure_1",
+}
+
+struct core:prelude//$Cell<fn(i32,i32)->i32> {  // TypeId(36)
+    value: ref "canonical//CanonicalClosure_2",
+}
+
+type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> i32;  // TypeId(37)
 
 type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(38)
 
@@ -151,7 +151,7 @@ struct canonical//CanonicalClosure_0 {  // TypeId(40)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32, i32) -> i32;  // TypeId(41)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> i32;  // TypeId(41)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(42)
     env: ref null struct,
@@ -159,7 +159,7 @@ struct canonical//CanonicalClosure_1 {  // TypeId(42)
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct) -> i32;  // TypeId(43)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32, i32) -> i32;  // TypeId(43)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(44)
     env: ref null struct,
@@ -167,14 +167,14 @@ struct canonical//CanonicalClosure_2 {  // TypeId(44)
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(45)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct core:prelude/option.wado//Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>>::Some {  // TypeId(46)
+struct core:prelude/option.wado//Option<core:prelude/option.wado/Option<core:prelude/string.wado/String>>::Some {  // TypeId(45)
     discriminant: i32,
     payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(46)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(47)
@@ -581,13 +581,13 @@ global global:core:prelude/traits.wado::$const_obj_267: ref Array<u8> = array.ne
 global global:core:prelude/traits.wado::$const_obj_294: ref Array<u8> = array.new_fixed<u8>(114, 111, 119, 115);
 global global:core:prelude/traits.wado::$const_obj_295: ref Array<u8> = array.new_fixed<u8>(100, 97, 116, 97);
 global global:core:prelude/traits.wado::$const_obj_297: ref Array<u8> = array.new_fixed<u8>(73, 110, 115, 112, 77, 97, 116, 114, 105, 120);
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./inspect.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./inspect.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_1") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_2$2: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./inspect.wado//$Closure_2" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_2"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_2") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./inspect.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$1: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./inspect.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$2: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./inspect.wado//$Closure_2" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_2"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_2") };
 global global:core:builtin::$shared$./inspect.wado//PrettyPoint$3: ref "./inspect.wado//PrettyPoint" = struct.new "./inspect.wado//PrettyPoint" { x: 10, y: 20 };
 global global:core:builtin::$shared$./inspect.wado//PrettyPoint$4: ref "./inspect.wado//PrettyPoint" = struct.new "./inspect.wado//PrettyPoint" { x: 1, y: 2 };
 global global:core:builtin::$shared$./inspect.wado//PrettyPoint$5: ref "./inspect.wado//PrettyPoint" = struct.new "./inspect.wado//PrettyPoint" { x: 3, y: 4 };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$6: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./inspect.wado//$Closure_3" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_3"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_3") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$6: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./inspect.wado//$Closure_3" {}, inspect: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_inspect_wrapper_3"), func: ref.as_non_null(ref.func "closure/./inspect.wado/$closure_wrapper_3") };
 global global:core:builtin::$shared$tuple//[f64, f64]$7: ref "tuple//[f64, f64]" = struct.new "tuple//[f64, f64]" { 0: 3, 1: 4 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$8: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$9: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
@@ -1346,10 +1346,10 @@ fn "./inspect.wado/$test_10_closure"() {
     let $licm_repr_551: ref Array<u8>;
     let $array_clone_dst_5: ref Array<u8>;
     let f_670: ref "core:prelude/format.wado//Formatter";
-    let add_one: ref "canonical//CanonicalClosure_0";
-    let add: ref "canonical//CanonicalClosure_1";
-    let always42: ref "canonical//CanonicalClosure_2";
-    add_one = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
+    let add_one: ref "canonical//CanonicalClosure_1";
+    let add: ref "canonical//CanonicalClosure_2";
+    let always42: ref "canonical//CanonicalClosure_0";
+    add_one = global:core:builtin::$shared$canonical//CanonicalClosure_1$0;
     out_668 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format___inspect_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format___inspect_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20;
@@ -1403,7 +1403,7 @@ condition: `${add_one:?}` == \"|i32| -> i32\"
 `${add_one:?}`: "), used: 119 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(out_668), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, out_668.used);
         unreachable;
     }
-    add = global:core:builtin::$shared$canonical//CanonicalClosure_1$1;
+    add = global:core:builtin::$shared$canonical//CanonicalClosure_2$1;
     out_668 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_23: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_23;
@@ -1457,7 +1457,7 @@ condition: `${add:?}` == \"|i32, i32| -> i32\"
 `${add:?}`: "), used: 116 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(out_668), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, out_668.used);
         unreachable;
     }
-    always42 = global:core:builtin::$shared$canonical//CanonicalClosure_2$2;
+    always42 = global:core:builtin::$shared$canonical//CanonicalClosure_0$2;
     out_668 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__internal_push_view_64: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_64;
@@ -1978,7 +1978,7 @@ fn "./inspect.wado/$test_29_no_display"() {
     let $licm_repr_121: ref Array<u8>;
     let f_501: ref "core:prelude/format.wado//Formatter";
     let payload: ref "./inspect.wado//PrettyPoint";
-    let f_24: ref "canonical//CanonicalClosure_0";
+    let f_24: ref "canonical//CanonicalClosure_1";
     let self_711: ref null "./inspect.wado//PrettyPoint";
     let $sroa_arr_repr_1048: ref "Array<./inspect.wado/PrettyPoint>";
     out_131 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
@@ -2197,7 +2197,7 @@ condition: `${arr:?}` == \"[PrettyPoint { x: 1, y: 2 }, PrettyPoint { x: 3, y: 4
 `${arr:?}`: "), used: 158 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(out_131), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, out_131.used);
         unreachable;
     }
-    f_24 = global:core:builtin::$shared$canonical//CanonicalClosure_0$6;
+    f_24 = global:core:builtin::$shared$canonical//CanonicalClosure_1$6;
     out_131 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
     $inline_core_prelude_string_wado_String__format___inspect_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format___inspect_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_20;

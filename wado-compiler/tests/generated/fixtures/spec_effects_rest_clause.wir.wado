@@ -11,14 +11,14 @@ struct ./spec_effects_rest_clause.wado//MinimalTcp {}  // TypeId(1)
 
 struct ./spec_effects_rest_clause.wado//$Dispatch_./spec_effects_rest_clause.wado/Log {  // TypeId(2)
     outer: ref null "./spec_effects_rest_clause.wado//$Dispatch_./spec_effects_rest_clause.wado/Log",
-    op_enabled: ref "canonical//CanonicalClosure_1",
-    op_emit: ref "canonical//CanonicalClosure_0",
+    op_enabled: ref "canonical//CanonicalClosure_2",
+    op_emit: ref "canonical//CanonicalClosure_1",
 }
 
 struct ./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket {  // TypeId(3)
     outer: ref null "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket",
-    op_create: ref "canonical//CanonicalClosure_2",
-    op_get_is_listening: ref "canonical//CanonicalClosure_3",
+    op_create: ref "canonical//CanonicalClosure_3",
+    op_get_is_listening: ref "canonical//CanonicalClosure_0",
     op_drop: ref "canonical//CanonicalClosure_4",
 }
 
@@ -88,11 +88,16 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum wasi:sockets/types.wado//enum:IpAddressFamily { Ipv4 = 0, Ipv6 = 1 };  // TypeId(16)
 
-array Array<u8> (mut u8);  // TypeId(17)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(17)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(18)
+array Array<u8> (mut u8);  // TypeId(18)
 
-variant wasi:sockets/types.wado//ErrorCode {  // TypeId(19)
+variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(19)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "wasi:sockets/types.wado//ErrorCode"),
+}
+
+variant wasi:sockets/types.wado//ErrorCode {  // TypeId(20)
     AccessDenied,
     NotSupported,
     InvalidArgument,
@@ -110,37 +115,32 @@ variant wasi:sockets/types.wado//ErrorCode {  // TypeId(19)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(20)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "wasi:sockets/types.wado//ErrorCode"),
-}
-
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(21)
     value: ref null "core:prelude/string.wado//String",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude/string.wado//String", ref "./spec_effects_rest_clause.wado//$Context");  // TypeId(22)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref null "core:prelude//$Resource", ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(22)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(23)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32, ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(24)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude/string.wado//String", ref "./spec_effects_rest_clause.wado//$Context");  // TypeId(24)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(25)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, "wasi:sockets/types.wado//enum:IpAddressFamily", ref "./spec_effects_rest_clause.wado//$Context") -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";  // TypeId(26)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32, ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(26)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(27)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-type "functype/$canonical_closure_fn_3" = fn(ref null struct, ref null "core:prelude//$Resource", ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(28)
+type "functype/$canonical_closure_fn_3" = fn(ref null struct, "wasi:sockets/types.wado//enum:IpAddressFamily", ref "./spec_effects_rest_clause.wado//$Context") -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";  // TypeId(28)
 
 struct canonical//CanonicalClosure_3 {  // TypeId(29)
     env: ref null struct,
@@ -154,19 +154,19 @@ struct canonical//CanonicalClosure_4 {  // TypeId(31)
     func: ref "functype/$canonical_closure_fn_4",
 }
 
-struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(32)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(33)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(32)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(34)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(33)
     discriminant: i32,
     payload_0: ref "wasi:sockets/types.wado//ErrorCode",
+}
+
+struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(34)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(35)
@@ -442,7 +442,7 @@ fn "./spec_effects_rest_clause.wado/$test_0"($mv$$context$./spec_effects_rest_cl
     let $context_126: ref "./spec_effects_rest_clause.wado//$Context";
     let $array_clone_elem_5: ref null "core:prelude/string.wado//String";
     let $sroa_write_back_172: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    let $indirect_call_9: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_9: ref null "canonical//CanonicalClosure_3";
     let $indirect_call_15: ref null "canonical//CanonicalClosure_4";
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_172(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 }));
     builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $sroa_$sroa_base_lines_169_repr_170($sroa_write_back_172.repr), 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("forwarded"), used: 9 });
@@ -528,7 +528,7 @@ base.lines: "), used: 117 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wad
     if @unlikely(ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(local.tee $temp_15(struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"($inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: block -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>" {
         if ref.is_null($mv$$context$wasi:sockets/types.wado/TcpSocket) == 0 {
             $context_126 = struct.new "./spec_effects_rest_clause.wado//$Context" { ./spec_effects_rest_clause.wado/Log: $mv$$context$./spec_effects_rest_clause.wado/Log, wasi:sockets/types.wado/TcpSocket: local.tee $local_1_125(ref.as_non_null($mv$$context$wasi:sockets/types.wado/TcpSocket)).outer };
-            break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_2"($indirect_call_9.func, local.tee $indirect_call_9($local_1_125.op_create).env, 0, $context_126);
+            break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_3"($indirect_call_9.func, local.tee $indirect_call_9($local_1_125.op_create).env, 0, $context_126);
         } else {
             break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: "./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0);
         }
@@ -630,7 +630,7 @@ fn "./spec_effects_rest_clause.wado/$cm_export__$test_0"() {
 fn "./spec_effects_rest_clause.wado/$cm_export__$test_trap_1____trap__traps_on_an_operation_the_mock_leaves_out"() {
     let $sroa_$context_wasi:sockets/types.wado/TcpSocket_59: ref null "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket";
     let $h_wasi:sockets/types.wado/TcpSocket: ref "./spec_effects_rest_clause.wado//MinimalTcp";
-    $sroa_$context_wasi:sockets/types.wado/TcpSocket_59 = struct.new "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket" { outer: ref.null none, op_create: struct.new "canonical//CanonicalClosure_2" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_32" { $capture_0: local.tee $h_wasi:sockets/types.wado/TcpSocket(global:core:builtin::$shared$./spec_effects_rest_clause.wado//MinimalTcp$14) }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_0" }, op_get_is_listening: struct.new "canonical//CanonicalClosure_3" { env: global:core:builtin::$shared$./spec_effects_rest_clause.wado//$Closure_40$15, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_1" }, op_drop: struct.new "canonical//CanonicalClosure_4" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_57" { $capture_0: $h_wasi:sockets/types.wado/TcpSocket }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_2" } };
+    $sroa_$context_wasi:sockets/types.wado/TcpSocket_59 = struct.new "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket" { outer: ref.null none, op_create: struct.new "canonical//CanonicalClosure_3" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_32" { $capture_0: local.tee $h_wasi:sockets/types.wado/TcpSocket(global:core:builtin::$shared$./spec_effects_rest_clause.wado//MinimalTcp$14) }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_0" }, op_get_is_listening: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./spec_effects_rest_clause.wado//$Closure_40$15, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_1" }, op_drop: struct.new "canonical//CanonicalClosure_4" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_57" { $capture_0: $h_wasi:sockets/types.wado/TcpSocket }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_2" } };
     drop("core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"(struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"("./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0), ref.null none, ref.null none) }, ref.null none, $sroa_$context_wasi:sockets/types.wado/TcpSocket_59));
     drop(ref.as_non_null($sroa_$context_wasi:sockets/types.wado/TcpSocket_59));
     drop(unreachable);
@@ -1903,11 +1903,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "./spec_effects_rest_clause.wado/./spec_effects_rest_clause.wado/$Closure_32::$call$dae[self,address_family]"($mv$$context$./spec_effects_rest_clause.wado/Log, $mv$$context$wasi:sockets/types.wado/TcpSocket) {
     let $local_1: ref "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket";
     let $context_8: ref "./spec_effects_rest_clause.wado//$Context";
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_3";
     return struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"($inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: block -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>" {
         if ref.is_null($mv$$context$wasi:sockets/types.wado/TcpSocket) == 0 {
             $context_8 = struct.new "./spec_effects_rest_clause.wado//$Context" { ./spec_effects_rest_clause.wado/Log: $mv$$context$./spec_effects_rest_clause.wado/Log, wasi:sockets/types.wado/TcpSocket: local.tee $local_1(ref.as_non_null($mv$$context$wasi:sockets/types.wado/TcpSocket)).outer };
-            break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_create).env, 0, $context_8);
+            break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_3"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_create).env, 0, $context_8);
         } else {
             break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: "./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0);
         }

@@ -125,11 +125,8 @@ impl LockScope {
                 emit_manifest_warnings(&project);
                 unchecked_lock_dir(&project.root, &Disk)
             }
-            None => absolute(&cwd)
-                .ancestors()
-                .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
-                .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?
-                .to_path_buf(),
+            None => enclosing_workspace(&cwd)
+                .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?,
         })
     }
 
@@ -284,6 +281,14 @@ pub(crate) fn package_root(start_dir: &Path, files: &dyn PackageFiles) -> Option
         }
         dir = parent_dir(&dir)?;
     }
+}
+
+/// The nearest directory at or above `dir` holding a `wado-workspace.toml`.
+pub(crate) fn enclosing_workspace(dir: &Path) -> Option<PathBuf> {
+    absolute(dir)
+        .ancestors()
+        .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
+        .map(Path::to_path_buf)
 }
 
 /// The `wado-workspace.toml` in `dir` itself, parsed: `None` when `dir` has none.

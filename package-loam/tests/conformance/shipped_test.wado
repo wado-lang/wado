@@ -91,7 +91,7 @@ test "the generated graph reproduces the output ONNX ships" {
         &Tensor::<f32, [basic::Axis00]> { data: a, extents: a_extents },
         &Tensor::<f32, [basic::Axis00]> { data: b, extents: b_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -115,7 +115,7 @@ test "a graph with an initializer reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [params::Axis00, params::Axis01]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -142,7 +142,7 @@ test "Pow reproduces the output ONNX ships" {
         &Tensor::<f32, [pow::Axis00, pow::Axis01, pow::Axis02, pow::Axis03]> { data: x, extents: x_extents },
         &Tensor::<f32, [pow::Axis00, pow::Axis01, pow::Axis02, pow::Axis03]> { data: y, extents: y_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -165,7 +165,7 @@ test "Exp reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [exp::Axis00, exp::Axis01]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -185,7 +185,7 @@ test "Sqrt reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [sqrt::Axis00, sqrt::Axis01]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -216,7 +216,7 @@ test "Gemm reproduces the output ONNX ships" {
         &Tensor::<f32, [addmm::Axis01, addmm::Axis11]> { data: b, extents: b_extents },
         &Tensor::<f32, [addmm::Axis11]> { data: c, extents: c_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -243,7 +243,7 @@ test "a scalar Constant folds into the Gemm bias" {
         &Tensor::<f32, [mm::Axis00, mm::Axis01]> { data: a, extents: a_extents },
         &Tensor::<f32, [mm::Axis01, mm::Axis11]> { data: b, extents: b_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -267,7 +267,7 @@ test "MatMul reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [linear::Axis00, linear::Axis01]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -293,7 +293,7 @@ test "Flatten reproduces the output ONNX ships" {
             extents: x_extents,
         },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -316,7 +316,7 @@ test "MaxPool over two padded axes reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [pool2d::Axis00, pool2d::Axis01, pool2d::Axis02, pool2d::Axis03]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -336,7 +336,7 @@ test "MaxPool over one axis reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [pool1d::Axis00, pool1d::Axis01, pool1d::Axis02]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -356,7 +356,7 @@ test "Conv with a bias reproduces the output ONNX ships" {
         &mut cpu,
         &Tensor::<f32, [conv2d::Axis00, conv2d::Axis01, conv2d::Axis02, conv2d::Axis03]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);
@@ -377,7 +377,7 @@ test "MNIST-12 reproduces the logits the Model Zoo ships" {
         &mut cpu,
         &Tensor::<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist::Input33]> { data: x, extents: x_extents },
         &mut model,
-    );
+    ).unwrap();
 
     assert got.extents == want_extents;
     assert_close(&got.data, &want);

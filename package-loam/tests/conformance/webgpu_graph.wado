@@ -685,7 +685,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             gpu.bind_groups(),
             gpu.kept_bytes(),
         ];
-        let on_device = gated::compute(&mut gpu, &input, &mut on_gpu);
+        let on_device = gated::compute(&mut gpu, &input, &mut on_gpu).unwrap();
         assert gpu.kept_bytes() == held, "a launch run once in a pass keeps nothing";
         // The gate's and the value's products of the normalization, as one by
         // their weights interleaved, computing the normalization row by row as
@@ -695,7 +695,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         assert gpu.dispatches() - before == launched, "one dispatch for each launch the plan forms";
         assert gpu.replays() - replayed == replays;
         assert gpu.bind_groups() - grouped <= groups;
-        let reference = gated::compute(&mut cpu, &input, &mut on_cpu);
+        let reference = gated::compute(&mut cpu, &input, &mut on_cpu).unwrap();
         assert on_gpu.programs.len() == programs, "one program per shape class";
         println(`compiled gated ${positions} ${deviation(&on_device.data, &reference.data)}`);
     }
@@ -707,7 +707,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     idle(&mut gpu);
     let idle_bytes = gpu.kept_bytes();
     assert idle_bytes < busy, "an idle launch frees what it owns";
-    gated::compute(&mut gpu, &rows_of::<[gated::N, gated::S, gated::X2]>(1, 3), &mut on_gpu);
+    gated::compute(&mut gpu, &rows_of::<[gated::N, gated::S, gated::X2]>(1, 3), &mut on_gpu).unwrap();
     idle(&mut gpu);
     assert gpu.kept_bytes() == idle_bytes, "a call leaves nothing once its launches idle";
 
@@ -733,9 +733,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             data: (0..<positions).into_iter().map(|i| (i * 3 % 4) as i64).collect(),
             extents: [1, positions],
         };
-        let on_device = gated_f16::compute(&mut gpu, &tokens, &mut f16_gpu).converted::<f32>().data;
-        let in_words = gated_f16::compute(&mut plain, &tokens, &mut f16_plain).converted::<f32>().data;
-        let reference = gated_f16::compute(&mut cpu, &tokens, &mut f16_cpu).converted::<f32>().data;
+        let on_device = gated_f16::compute(&mut gpu, &tokens, &mut f16_gpu).unwrap().converted::<f32>().data;
+        let in_words = gated_f16::compute(&mut plain, &tokens, &mut f16_plain).unwrap().converted::<f32>().data;
+        let reference = gated_f16::compute(&mut cpu, &tokens, &mut f16_cpu).unwrap().converted::<f32>().data;
         println(`compiled gated f16 ${positions} ${deviation(&on_device, &reference)}`);
         println(`compiled gated f16 in f32 words ${positions} ${deviation(&in_words, &reference)}`);
     }
@@ -747,7 +747,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     for let positions of [1, 3, 9] as List<i32> {
         let input = rows_of::<[projected::N, projected::S, projected::X2]>(1, positions);
         let before = gpu.dispatches();
-        let on_device = projected::compute(&mut gpu, &input, &mut projected_gpu);
+        let on_device = projected::compute(&mut gpu, &input, &mut projected_gpu).unwrap();
         // The products, computing the normalization as they read it, the
         // softmax and the mean, and over more than one row a copy of `K`, a
         // slice of the products' columns, to return it. Over more rows than
@@ -755,7 +755,7 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         let copied = if positions > 1 { 1 } else { 0 };
         let normalized = if positions > 8 { 1 } else { 0 };
         assert gpu.dispatches() - before == 3 + copied + normalized, "products of one input are one dispatch";
-        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu);
+        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu).unwrap();
         println(`compiled projected ${positions} Y ${deviation(&on_device.Y.data, &reference.Y.data)}`);
         println(`compiled projected ${positions} K ${deviation(&on_device.K.data, &reference.K.data)}`);
         println(`compiled projected ${positions} Z ${deviation(&on_device.Z.data, &reference.Z.data)}`);
@@ -766,9 +766,9 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     let mut shared_cpu = shared::Model::new(shared::Params::embedded(&mut cpu));
     let input = rows_of::<[shared::N, shared::S, shared::X2]>(1, 1);
     let before = gpu.dispatches();
-    let on_device = shared::compute(&mut gpu, &input, &mut shared_gpu);
+    let on_device = shared::compute(&mut gpu, &input, &mut shared_gpu).unwrap();
     assert gpu.dispatches() - before == 4, "products whose weights lie apart launch apart";
-    let reference = shared::compute(&mut cpu, &input, &mut shared_cpu);
+    let reference = shared::compute(&mut cpu, &input, &mut shared_cpu).unwrap();
     println(`compiled shared P ${deviation(&on_device.P.data, &reference.P.data)}`);
     println(`compiled shared Q ${deviation(&on_device.Q.data, &reference.Q.data)}`);
     println(`compiled shared R ${deviation(&on_device.R.data, &reference.R.data)}`);
@@ -812,14 +812,14 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             gpu.replays(),
             gpu.dispatches(),
         ];
-        let stepped = attended::compute(&mut gpu, &fresh, &mask, &cache_gpu, &mut attended_gpu);
+        let stepped = attended::compute(&mut gpu, &fresh, &mask, &cache_gpu, &mut attended_gpu).unwrap();
         assert gpu.replays() - replayed_before == replays;
         let dispatched = gpu.dispatches() - dispatched_before;
         if total > positions {
             assert step_dispatches.unwrap_or(dispatched) == dispatched;
             step_dispatches = Option::Some(dispatched);
         }
-        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
+        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu).unwrap();
         println(`compiled attended ${total} ${deviation(&stepped.Y.data, &wanted.Y.data)}`);
         cache_gpu = stepped.cache;
         cache_cpu = wanted.cache;
@@ -849,8 +849,8 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
             data: [length > 0],
             extents: [1],
         };
-        let stepped = merged::compute(&mut gpu, &fresh, &mask, &branch, &past_gpu, &mut merged_gpu);
-        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
+        let stepped = merged::compute(&mut gpu, &fresh, &mask, &branch, &past_gpu, &mut merged_gpu).unwrap();
+        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu).unwrap();
         length += tokens.len();
         println(`compiled merged ${length} ${deviation(&stepped.logits.data, &wanted.logits.data)}`);
         past_gpu = stepped.cache;

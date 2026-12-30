@@ -1568,13 +1568,22 @@ pub(crate) fn cached_stdlib_module(import_path: &str) -> Option<&'static Module>
     )
 }
 
-/// [`stdlib_slots`] for a *bundled* wasm asset's synthesized bindings: its bytes
-/// are fixed at build time, so it is parsed once per process too — an `AstId`
+/// What a core wasm module exports, and the Wado module declaring it.
+#[derive(Clone)]
+struct WasmBindings {
+    exports: Vec<WasmExportSig>,
+    module: Module,
+}
+
+/// [`stdlib_slots`] for a *bundled* core wasm module's bindings: its bytes are
+/// fixed at build time, so they are read once per process too — an `AstId`
 /// must mean the same node in every compile (WEP 2026-08-12 §1).
-fn wasm_binding_slots() -> &'static hashmap::IndexMap<&'static str, std::sync::OnceLock<Module>> {
+fn wasm_binding_slots()
+-> &'static hashmap::IndexMap<&'static str, std::sync::OnceLock<WasmBindings>> {
     use std::sync::OnceLock;
 
-    static SLOTS: OnceLock<hashmap::IndexMap<&'static str, OnceLock<Module>>> = OnceLock::new();
+    static SLOTS: OnceLock<hashmap::IndexMap<&'static str, OnceLock<WasmBindings>>> =
+        OnceLock::new();
     SLOTS.get_or_init(|| {
         stdlib::ALL_CORE_WASM_ASSETS
             .iter()
@@ -1583,11 +1592,27 @@ fn wasm_binding_slots() -> &'static hashmap::IndexMap<&'static str, std::sync::O
     })
 }
 
-/// The cached bindings AST for a bundled wasm asset; `None` for a host-loaded
-/// one, whose bytes can change between compiles.
-fn cached_wasm_binding_module(import_path: &str, source: &str) -> Option<&'static Module> {
-    let (key, slot) = wasm_binding_slots().get_key_value(import_path)?;
-    Some(slot.get_or_init(|| parse_bind_stdlib(key, source)))
+/// Whether `path` names a wasm asset the compiler bundles rather than one a
+/// host loads, whose bytes can change between compiles.
+pub(crate) fn is_bundled_wasm_asset(path: &str) -> bool {
+    wasm_binding_slots().contains_key(path)
+}
+
+/// The cached bindings of the bundled core wasm module `source`, whose binary
+/// is `bytes`; `None` for one a host loads.
+fn cached_wasm_bindings(
+    source: &ModuleSource,
+    path: &str,
+    namespace: &str,
+    bytes: &[u8],
+) -> Option<&'static WasmBindings> {
+    let (key, slot) = wasm_binding_slots().get_key_value(path)?;
+    Some(slot.get_or_init(|| {
+        let exports = parse_wasm_module_exports(source, bytes)
+            .unwrap_or_else(|error| panic!("the bundled {key} loads: {error}"));
+        let module = parse_bind_stdlib(key, &synthesize_wasm_bindings_source(namespace, &exports));
+        WasmBindings { exports, module }
+    }))
 }
 
 /// Compute the cache key string used by [`cached_stdlib_module`] for a
@@ -2182,8 +2207,6 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             return self.handle_component_import(&source, &namespace, core_wasm_bytes);
         }
 
-        let function_exports = parse_wasm_module_exports(&source, &core_wasm_bytes)?;
-
         // Synthesize a Wado AST module from the asset's exports and run
         // it through the regular parse/bind pipeline so that
         // named imports (`use { libm_sin } from "./libm.wat" ...`)
@@ -2191,24 +2214,18 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         // module. The synthesized declarations carry
         // `#[canonical("wasm:<path>", "<export>")]` so the existing
         // builtin/import lowering machinery can pick them up.
-        let synthesized_source = synthesize_wasm_bindings_source(&namespace, &function_exports);
         let span = format!("synthesize {namespace}");
         self.logger.span_start(&span);
-        let ast = if let Some(cached) = cached_wasm_binding_module(&path, &synthesized_source) {
-            cached.clone()
-        } else {
-            let ast = self
-                .parse_source(&synthesized_source, &source)
-                .inspect_err(|_e| {
-                    self.logger.span_end(&span);
-                })?;
-            self.bind_module(&ast, &source).inspect_err(|_e| {
-                self.logger.span_end(&span);
-            })?;
-            ast
+        let bindings = match cached_wasm_bindings(&source, &path, &namespace, &core_wasm_bytes) {
+            Some(cached) => Ok(cached.clone()),
+            None => self.wasm_bindings(&source, &namespace, &core_wasm_bytes),
         };
         self.logger.span_end(&span);
-        self.loaded.insert(source.clone(), ast);
+        let WasmBindings {
+            exports: function_exports,
+            module,
+        } = bindings?;
+        self.loaded.insert(source.clone(), module);
 
         self.loaded_wasm_namespaces.insert(namespace.clone());
         self.wasm_assets.insert(
@@ -2221,6 +2238,22 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             },
         );
         Ok(())
+    }
+
+    /// The bindings of the core wasm module `source`, one a host loaded.
+    fn wasm_bindings(
+        &self,
+        source: &ModuleSource,
+        namespace: &str,
+        bytes: &[u8],
+    ) -> Result<WasmBindings, LoadError> {
+        let exports = parse_wasm_module_exports(source, bytes)?;
+        let module = self.parse_source(
+            &synthesize_wasm_bindings_source(namespace, &exports),
+            source,
+        )?;
+        self.bind_module(&module, source)?;
+        Ok(WasmBindings { exports, module })
     }
 
     /// Decode the component's WIT into a `#[cm(...)]` binding module and record

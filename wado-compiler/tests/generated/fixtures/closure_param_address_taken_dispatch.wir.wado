@@ -21,22 +21,22 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(7)
 
-struct core:prelude//$Cell<fn(i32)->bool> {  // TypeId(8)
+struct core:prelude//$Cell<fn()->()> {  // TypeId(8)
     value: ref "canonical//CanonicalClosure_0",
 }
 
-struct core:prelude//$Cell<fn()->()> {  // TypeId(9)
+struct core:prelude//$Cell<fn(i32)->bool> {  // TypeId(9)
     value: ref "canonical//CanonicalClosure_1",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> bool;  // TypeId(10)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct);  // TypeId(10)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(11)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct);  // TypeId(12)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> bool;  // TypeId(12)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(13)
     env: ref null struct,
@@ -132,12 +132,12 @@ fn "./closure_param_address_taken_dispatch.wado/$cm_export__run"() {
     let f_8: ref "./closure_param_address_taken_dispatch.wado//$Closure_3";
     let f_10: ref "./closure_param_address_taken_dispatch.wado//$Closure_4";
     let f_14: ref "./closure_param_address_taken_dispatch.wado//$Closure_5";
-    $boxed_param_0_3 = struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_1$0, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_0" } };
+    $boxed_param_0_3 = struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_1$0, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_0" } };
     if black_box(0) {
         drop(black_box($boxed_param_0_3));
     }
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./closure_param_address_taken_dispatch.wado::$const_obj_3).repr, $mv_arg_1.used);
-    $boxed_param_0_3 = struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_2$1, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_1" } };
+    $boxed_param_0_3 = struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_2$1, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_1" } };
     if black_box(0) {
         drop(black_box($boxed_param_0_3));
         $inline___closure_param_address_taken_dispatch_wado__Closure_6___call_3: block {
@@ -154,16 +154,16 @@ fn "./closure_param_address_taken_dispatch.wado/$cm_export__run"() {
     "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_28_81);
     f_8 = global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_3$2;
     if black_box(0) {
-        drop(black_box(struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_1" { env: f_8, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_2" } }));
+        drop(black_box(struct.new "core:prelude//$Cell<fn()->()>" { value: struct.new "canonical//CanonicalClosure_0" { env: f_8, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_2" } }));
     }
     "core:cli/println$specialized0"(local.tee $mv_arg_1(global:./closure_param_address_taken_dispatch.wado::$const_obj_1).repr, $mv_arg_1.used);
     f_10 = global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_4$3;
     if black_box(0) {
-        drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->bool>" { value: struct.new "canonical//CanonicalClosure_0" { env: f_10, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_3" } }));
+        drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->bool>" { value: struct.new "canonical//CanonicalClosure_1" { env: f_10, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_3" } }));
     }
     f_14 = global:core:builtin::$shared$./closure_param_address_taken_dispatch.wado//$Closure_5$4;
     if black_box(0) {
-        drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->bool>" { value: struct.new "canonical//CanonicalClosure_0" { env: f_14, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_4" } }));
+        drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->bool>" { value: struct.new "canonical//CanonicalClosure_1" { env: f_14, func: ref.func "closure/./closure_param_address_taken_dispatch.wado/$closure_wrapper_4" } }));
     }
     $sroa_$pattern_temp_0_0_28_81 = builtin::i32_wrap_i64(local.tee $cm_pair_7_60("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_29_82 = builtin::i32_wrap_i64($cm_pair_7_60 >> 32_i64);

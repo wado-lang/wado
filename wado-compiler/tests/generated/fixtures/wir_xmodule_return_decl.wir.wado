@@ -139,35 +139,7 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(23)
 
-array Array<u8> (mut u8);  // TypeId(24)
-
-array Array<i32> (mut i32);  // TypeId(25)
-
-struct tuple//[i32, i32] {  // TypeId(26)
-    0: i32,
-    1: i32,
-}
-
-array Array<char> (mut char);  // TypeId(27)
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(28)
-
-array Array<./sub/wir_xmodule_return_parser.wado/RelatedInfo> (mut ref "./sub/wir_xmodule_return_parser.wado//RelatedInfo");  // TypeId(29)
-
-array Array<./sub/wir_xmodule_return_parser.wado/CstChild> (mut ref "./sub/wir_xmodule_return_parser.wado//CstChild");  // TypeId(30)
-
-array Array<./sub/wir_xmodule_return_parser.wado/BuildEvent> (mut ref "./sub/wir_xmodule_return_parser.wado//BuildEvent");  // TypeId(31)
-
-array Array<./sub/wir_xmodule_return_parser.wado/Diagnostic> (mut ref "./sub/wir_xmodule_return_parser.wado//Diagnostic");  // TypeId(32)
-
-variant ./sub/wir_xmodule_return_parser.wado//CstChild {  // TypeId(33)
-    Token(i32),
-    Missing(i32),
-    Skipped(i32),
-    Node(ref "./sub/wir_xmodule_return_parser.wado//CstNode"),
-}
-
-variant ./sub/wir_xmodule_return_parser.wado//BuildEvent {  // TypeId(34)
+variant ./sub/wir_xmodule_return_parser.wado//BuildEvent {  // TypeId(24)
     Open(ref "tuple//[i32, i32]"),
     Close(i32),
     Tok(i32),
@@ -176,58 +148,86 @@ variant ./sub/wir_xmodule_return_parser.wado//BuildEvent {  // TypeId(34)
     SetAlt(i32),
 }
 
+variant ./sub/wir_xmodule_return_parser.wado//CstChild {  // TypeId(25)
+    Token(i32),
+    Missing(i32),
+    Skipped(i32),
+    Node(ref "./sub/wir_xmodule_return_parser.wado//CstNode"),
+}
+
+array Array<./sub/wir_xmodule_return_parser.wado/BuildEvent> (mut ref "./sub/wir_xmodule_return_parser.wado//BuildEvent");  // TypeId(26)
+
+array Array<./sub/wir_xmodule_return_parser.wado/CstChild> (mut ref "./sub/wir_xmodule_return_parser.wado//CstChild");  // TypeId(27)
+
+array Array<./sub/wir_xmodule_return_parser.wado/Diagnostic> (mut ref "./sub/wir_xmodule_return_parser.wado//Diagnostic");  // TypeId(28)
+
+array Array<./sub/wir_xmodule_return_parser.wado/RelatedInfo> (mut ref "./sub/wir_xmodule_return_parser.wado//RelatedInfo");  // TypeId(29)
+
+array Array<char> (mut char);  // TypeId(30)
+
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(31)
+
+array Array<i32> (mut i32);  // TypeId(32)
+
+array Array<u8> (mut u8);  // TypeId(33)
+
+struct tuple//[i32, i32] {  // TypeId(34)
+    0: i32,
+    1: i32,
+}
+
 struct core:prelude//$Cell<i32> {  // TypeId(35)
     mut value: i32,
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//CstChild::Token {  // TypeId(36)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./sub/wir_xmodule_return_parser.wado//CstChild::Missing {  // TypeId(37)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./sub/wir_xmodule_return_parser.wado//CstChild::Skipped {  // TypeId(38)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./sub/wir_xmodule_return_parser.wado//CstChild::Node {  // TypeId(39)
-    discriminant: i32,
-    payload_0: ref "./sub/wir_xmodule_return_parser.wado//CstNode",
-}
-
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Open {  // TypeId(40)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Open {  // TypeId(36)
     discriminant: i32,
     payload_0: ref "tuple//[i32, i32]",
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Close {  // TypeId(41)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Close {  // TypeId(37)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Tok {  // TypeId(42)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Tok {  // TypeId(38)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Miss {  // TypeId(43)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Miss {  // TypeId(39)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Skip {  // TypeId(44)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::Skip {  // TypeId(40)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt {  // TypeId(45)
+struct ./sub/wir_xmodule_return_parser.wado//BuildEvent::SetAlt {  // TypeId(41)
     discriminant: i32,
     payload_0: i32,
+}
+
+struct ./sub/wir_xmodule_return_parser.wado//CstChild::Token {  // TypeId(42)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct ./sub/wir_xmodule_return_parser.wado//CstChild::Missing {  // TypeId(43)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct ./sub/wir_xmodule_return_parser.wado//CstChild::Skipped {  // TypeId(44)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct ./sub/wir_xmodule_return_parser.wado//CstChild::Node {  // TypeId(45)
+    discriminant: i32,
+    payload_0: ref "./sub/wir_xmodule_return_parser.wado//CstNode",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(46)

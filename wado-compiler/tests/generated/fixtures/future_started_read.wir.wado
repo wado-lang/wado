@@ -116,26 +116,26 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(23)
 
-array Array<u8> (mut u8);  // TypeId(24)
+array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(24)
 
-array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(25)
+array Array<core:prelude/async.wado/FutureReadCopy<f64>> (mut ref null "core:prelude/async.wado//FutureReadCopy<f64>");  // TypeId(25)
 
-array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(26)
+array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(26)
 
-array Array<u64> (mut u64);  // TypeId(27)
+array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(27)
 
-struct tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer] {  // TypeId(28)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude/async.wado//CopyBuffer",
-}
+array Array<u64> (mut u64);  // TypeId(28)
 
-array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/FutureReadCopy<f64>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/FutureReadCopy<f64>>");  // TypeId(29)
+array Array<u8> (mut u8);  // TypeId(29)
 
-array Array<core:prelude/async.wado/FutureReadCopy<f64>> (mut ref null "core:prelude/async.wado//FutureReadCopy<f64>");  // TypeId(30)
-
-struct tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Future<f64>] {  // TypeId(31)
+struct tuple//[core:prelude/async.wado/CopyBuffer, core:prelude/async.wado/Future<f64>] {  // TypeId(30)
     0: ref null "core:prelude/async.wado//CopyBuffer",
     1: ref null "core:prelude//$Resource",
+}
+
+struct tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer] {  // TypeId(31)
+    mut 0: ref null "core:prelude//$Resource",
+    mut 1: ref null "core:prelude/async.wado//CopyBuffer",
 }
 
 struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/ResourceId>, core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>] {  // TypeId(32)
@@ -144,58 +144,58 @@ struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Reso
     2: ref null "core:prelude/async.wado//ReadyEvent",
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(33)
-    None,
-    Some(ref null "core:prelude//$Resource"),
-}
-
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(34)
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(33)
     Unreported,
     Call("core:prelude/async.wado//enum:CallState"),
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant core:prelude/option.wado//Option<f64> {  // TypeId(35)
-    None,
-    Some(f64),
-}
-
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]> {  // TypeId(36)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]> {  // TypeId(34)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(37)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(35)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>> {  // TypeId(38)
+variant core:prelude/option.wado//Option<f64> {  // TypeId(36)
+    None,
+    Some(f64),
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>> {  // TypeId(37)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(39)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(38)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(40)
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(39)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CallState",
 }
 
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(41)
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(40)
     discriminant: i32,
     payload_0: "core:prelude/async.wado//enum:CopyResult",
 }
 
-struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(42)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some {  // TypeId(43)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Future<f64>,core:prelude/async.wado/CopyBuffer]>::Some {  // TypeId(41)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/Future<f64>, core:prelude/async.wado/CopyBuffer]",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(42)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(43)
+    discriminant: i32,
+    payload_0: f64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(44)

@@ -18,47 +18,47 @@ struct core:prelude/list.wado//List<core:prelude/string.wado/String> {  // TypeI
 
 enum core:eval/eval_host.wado//enum:TrapKind { Unreachable = 0, StackOverflow = 1, MemoryOutOfBounds = 2, TableOutOfBounds = 3, IndirectCallToNull = 4, BadSignature = 5, IntegerOverflow = 6, IntegerDivisionByZero = 7, BadConversionToInteger = 8, NullReference = 9, ArrayOutOfBounds = 10, AllocationTooLarge = 11, CastFailure = 12, Other = 13 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(5)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(6)
+array Array<u8> (mut u8);  // TypeId(6)
 
-variant core:eval/eval_host.wado//Status {  // TypeId(7)
-    Exited(i32),
-    Trapped("core:eval/eval_host.wado//enum:TrapKind"),
-    OutOfFuel,
-    OutOfMemory,
-}
-
-variant core:eval/eval_host.wado//Outcome {  // TypeId(8)
+variant core:eval/eval_host.wado//Outcome {  // TypeId(7)
     Ran(ref "core:eval/eval_host.wado//Ran"),
     CompileFailed(ref "core:eval/eval_host.wado//CompileFailure"),
     CompileTimedOut,
     Unavailable(ref "core:prelude/string.wado//String"),
 }
 
-struct core:eval/eval_host.wado//Status::Exited {  // TypeId(9)
-    discriminant: i32,
-    payload_0: i32,
+variant core:eval/eval_host.wado//Status {  // TypeId(8)
+    Exited(i32),
+    Trapped("core:eval/eval_host.wado//enum:TrapKind"),
+    OutOfFuel,
+    OutOfMemory,
 }
 
-struct core:eval/eval_host.wado//Status::Trapped {  // TypeId(10)
-    discriminant: i32,
-    payload_0: "core:eval/eval_host.wado//enum:TrapKind",
-}
-
-struct core:eval/eval_host.wado//Outcome::Ran {  // TypeId(11)
+struct core:eval/eval_host.wado//Outcome::Ran {  // TypeId(9)
     discriminant: i32,
     payload_0: ref "core:eval/eval_host.wado//Ran",
 }
 
-struct core:eval/eval_host.wado//Outcome::CompileFailed {  // TypeId(12)
+struct core:eval/eval_host.wado//Outcome::CompileFailed {  // TypeId(10)
     discriminant: i32,
     payload_0: ref "core:eval/eval_host.wado//CompileFailure",
 }
 
-struct core:eval/eval_host.wado//Outcome::Unavailable {  // TypeId(13)
+struct core:eval/eval_host.wado//Outcome::Unavailable {  // TypeId(11)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
+}
+
+struct core:eval/eval_host.wado//Status::Exited {  // TypeId(12)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct core:eval/eval_host.wado//Status::Trapped {  // TypeId(13)
+    discriminant: i32,
+    payload_0: "core:eval/eval_host.wado//enum:TrapKind",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(14)

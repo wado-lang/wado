@@ -42,14 +42,14 @@ fn ones_input() -> Tensor<f16, [Batch, In]> {
 export fn run() with Stdout {
     let mut cpu = CpuBackend {};
     let mut model = Model::new(weights().params(&mut cpu));
-    let y = compute(&mut cpu, &ones_input(), &mut model);
+    let y = compute(&mut cpu, &ones_input(), &mut model).unwrap();
     println(`logits ${y.extents[1]}, first ${y.data[0]}`);
 }
 
 test "a float16 boundary runs through the f32 graph and comes back half" {
     let mut cpu = CpuBackend {};
     let mut model = Model::new(weights().params(&mut cpu));
-    let y = compute(&mut cpu, &ones_input(), &mut model);
+    let y = compute(&mut cpu, &ones_input(), &mut model).unwrap();
 
     assert y.extents == [1, 2] as List<i32>;
     // Four ones at 0.5 each, plus the bias. Every value here is exact in f16.

@@ -30,18 +30,18 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
-
-array Array<u64> (mut u64);  // TypeId(7)
-
-variant ./match_variant.wado//Align {  // TypeId(8)
+variant ./match_variant.wado//Align {  // TypeId(6)
     Left,
     Center,
     Right,
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(9)
-    value: i32,
+array Array<u64> (mut u64);  // TypeId(7)
+
+array Array<u8> (mut u8);  // TypeId(8)
+
+struct core:prelude//$Cell<./match_variant.wado/Align> {  // TypeId(9)
+    value: ref "./match_variant.wado//Align",
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(10)
@@ -52,8 +52,8 @@ struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.w
     value: ref null "core:prelude/string.wado//String",
 }
 
-struct core:prelude//$Cell<./match_variant.wado/Align> {  // TypeId(12)
-    value: ref "./match_variant.wado//Align",
+struct core:prelude//$Cell<i32> {  // TypeId(12)
+    value: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(13)

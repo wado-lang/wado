@@ -36,28 +36,28 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 array Array<u8> (mut u8);  // TypeId(7)
 
 struct core:prelude//$Cell<fn()->i32> {  // TypeId(8)
-    value: ref "canonical//CanonicalClosure_1",
+    value: ref "canonical//CanonicalClosure_0",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(9)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> i32;  // TypeId(9)
 
-struct canonical//CanonicalClosure_0 {  // TypeId(10)
+type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(10)
+
+struct canonical//CanonicalInspectableBase {  // TypeId(11)
     env: ref null struct,
+    inspect: ref "functype/$canonical_callback_fn",
+}
+
+struct canonical//CanonicalClosure_0 {  // TypeId(12)
+    env: ref null struct,
+    inspect: ref "functype/$canonical_callback_fn",
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct) -> i32;  // TypeId(11)
-
-type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(12)
-
-struct canonical//CanonicalInspectableBase {  // TypeId(13)
-    env: ref null struct,
-    inspect: ref "functype/$canonical_callback_fn",
-}
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> i32;  // TypeId(13)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(14)
     env: ref null struct,
-    inspect: ref "functype/$canonical_callback_fn",
     func: ref "functype/$canonical_closure_fn_1",
 }
 
@@ -115,7 +115,7 @@ type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // Ty
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(41)
 
-type "functype//core:rt/core:rt/inspect_slot_value<fn()->i32>" = fn(ref "canonical//CanonicalClosure_1") -> ref "core:prelude/string.wado//String";  // TypeId(42)
+type "functype//core:rt/core:rt/inspect_slot_value<fn()->i32>" = fn(ref "canonical//CanonicalClosure_0") -> ref "core:prelude/string.wado//String";  // TypeId(42)
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(43)
 
@@ -182,10 +182,10 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:./closure_captured_fn_callee.wado::DOUBLE: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_captured_fn_callee.wado//$Closure_10" {}, func: ref.func "closure/./closure_captured_fn_callee.wado/$closure_wrapper_1" };
+global global:./closure_captured_fn_callee.wado::DOUBLE: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_captured_fn_callee.wado//$Closure_10" {}, func: ref.func "closure/./closure_captured_fn_callee.wado/$closure_wrapper_1" };
 global global:./closure_captured_fn_callee.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(124, 124, 32, 45, 62, 32, 105, 51, 50);
 global global:./closure_captured_fn_callee.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(124, 124, 32, 68, 79, 85, 66, 76, 69, 40, 50, 49, 41);
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_captured_fn_callee.wado//$Closure_7" {}, inspect: ref.as_non_null(ref.func "closure/./closure_captured_fn_callee.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./closure_captured_fn_callee.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_captured_fn_callee.wado//$Closure_7" {}, inspect: ref.as_non_null(ref.func "closure/./closure_captured_fn_callee.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./closure_captured_fn_callee.wado/$closure_wrapper_0") };
 
 fn "./closure_captured_fn_callee.wado/$cm_export__$test_0_a_closure_calls_a_captured_fn_parameter"() {
     "wasi/task-return"(0);
@@ -200,12 +200,12 @@ fn "./closure_captured_fn_callee.wado/$cm_export__$test_2_a_closure_calls_a_capt
 }
 
 fn "./closure_captured_fn_callee.wado/$cm_export__$test_3_a_captured_fn_typed_global_is_callable"() {
-    let $v_0: ref "canonical//CanonicalClosure_1";
+    let $v_0: ref "canonical//CanonicalClosure_0";
     let $v_1: i32;
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     let $mv_arg_2: ref "core:prelude/string.wado//String";
-    $v_0 = global:core:builtin::$shared$canonical//CanonicalClosure_1$0;
-    if @unlikely(local.tee $v_1(call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(global:./closure_captured_fn_callee.wado::DOUBLE).env, 21)) != 42) {
+    $v_0 = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
+    if @unlikely(local.tee $v_1(call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(global:./closure_captured_fn_callee.wado::DOUBLE).env, 21)) != 42) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_2("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_captured_fn_typed_global_is_callable at ./closure_captured_fn_callee.wado:30
 condition: apply(|| DOUBLE(21)) == 42
@@ -646,8 +646,8 @@ fn "core:rt/fn()->i32^core:prelude/traits.wado/Inspect::inspect"(self, f) {
 }
 
 fn "./closure_captured_fn_callee.wado/./closure_captured_fn_callee.wado/$Closure_7::$call$dae[self]"() {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
-    return call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(global:./closure_captured_fn_callee.wado::DOUBLE).env, 21);
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
+    return call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(global:./closure_captured_fn_callee.wado::DOUBLE).env, 21);
 }
 
 fn "./closure_captured_fn_callee.wado/./closure_captured_fn_callee.wado/$Closure_7^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {

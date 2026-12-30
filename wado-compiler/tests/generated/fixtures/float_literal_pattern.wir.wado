@@ -51,18 +51,18 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(9)
 
-array Array<u8> (mut u8);  // TypeId(10)
+array Array<u64> (mut u64);  // TypeId(10)
 
-array Array<u64> (mut u64);  // TypeId(11)
+array Array<u8> (mut u8);  // TypeId(11)
 
-variant core:prelude/option.wado//Option<f64> {  // TypeId(12)
-    None,
-    Some(f64),
-}
-
-variant core:prelude/option.wado//Option<f32> {  // TypeId(13)
+variant core:prelude/option.wado//Option<f32> {  // TypeId(12)
     None,
     Some(f32),
+}
+
+variant core:prelude/option.wado//Option<f64> {  // TypeId(13)
+    None,
+    Some(f64),
 }
 
 struct core:prelude//$Cell<f32> {  // TypeId(14)
@@ -73,14 +73,14 @@ struct core:prelude//$Cell<f64> {  // TypeId(15)
     value: f64,
 }
 
-struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(16)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct core:prelude/option.wado//Option<f32>::Some {  // TypeId(17)
+struct core:prelude/option.wado//Option<f32>::Some {  // TypeId(16)
     discriminant: i32,
     payload_0: f32,
+}
+
+struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(17)
+    discriminant: i32,
+    payload_0: f64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(18)
@@ -301,9 +301,9 @@ type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:p
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(126)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f32>", i32) -> ref "core:prelude//$Cell<f32>";  // TypeId(127)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f64>", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(127)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f64>", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(128)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f32>", i32) -> ref "core:prelude//$Cell<f32>";  // TypeId(128)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<f32>$sroa[payload.value]" = fn(f32, ref "core:prelude/format.wado//Formatter");  // TypeId(129)
 
@@ -3844,23 +3844,23 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<f32>" {
-        struct.new "core:prelude//$Cell<f32>" { value: ref.cast "core:prelude/option.wado//Option<f32>::Some"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<f64>" {
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "core:prelude/option.wado//Option<f64>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<f32>" {
+        struct.new "core:prelude//$Cell<f32>" { value: ref.cast "core:prelude/option.wado//Option<f32>::Some"(v).payload_0 };
     } else {
         unreachable;
     });

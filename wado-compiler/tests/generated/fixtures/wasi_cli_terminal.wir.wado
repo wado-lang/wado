@@ -35,12 +35,12 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 array Array<u8> (mut u8);  // TypeId(6)
 
-variant core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput> {  // TypeId(7)
+variant core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput> {  // TypeId(7)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput> {  // TypeId(8)
+variant core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput> {  // TypeId(8)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
@@ -53,12 +53,12 @@ struct core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_out
     value: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>",
 }
 
-struct core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some {  // TypeId(11)
+struct core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some {  // TypeId(11)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some {  // TypeId(12)
+struct core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some {  // TypeId(12)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -125,9 +125,9 @@ type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_varian
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wasi:cli/terminal_input.wado/TerminalInput>" = fn(ref null "core:prelude//$Resource", ref "core:prelude/format.wado//Formatter");  // TypeId(43)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>$wasi:cli/terminal_output.wado/TerminalOutput" = fn(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>", i32) -> ref null "core:prelude//$Resource";  // TypeId(44)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>$wasi:cli/terminal_input.wado/TerminalInput" = fn(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>>", i32) -> ref null "core:prelude//$Resource";  // TypeId(44)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>$wasi:cli/terminal_input.wado/TerminalInput" = fn(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>>", i32) -> ref null "core:prelude//$Resource";  // TypeId(45)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>$wasi:cli/terminal_output.wado/TerminalOutput" = fn(ref null "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>", i32) -> ref null "core:prelude//$Resource";  // TypeId(45)
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(46)
 
@@ -536,18 +536,6 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<wa
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>$wasi:cli/terminal_output.wado/TerminalOutput"(v, index) {
-    let $load_2: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
-    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref null "core:prelude//$Resource" {
-        ref.as_non_null(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"($load_2).payload_0);
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>$wasi:cli/terminal_input.wado/TerminalInput"(v, index) {
     let $load_2: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>";
     if @unlikely(local.tee $load_2(v.value).discriminant != index) {
@@ -555,6 +543,18 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/
     }
     return (if @likely(index == 1) -> ref null "core:prelude//$Resource" {
         ref.as_non_null(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some"($load_2).payload_0);
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>$wasi:cli/terminal_output.wado/TerminalOutput"(v, index) {
+    let $load_2: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
+    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref null "core:prelude//$Resource" {
+        ref.as_non_null(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"($load_2).payload_0);
     } else {
         unreachable;
     });

@@ -33,7 +33,7 @@ impl OperatorCase for SparseAttentionCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -79,7 +79,7 @@ impl OperatorCase for SparseAttentionCachedCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -121,7 +121,7 @@ impl OperatorCase for SparseAttentionPresentKeyCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -163,7 +163,7 @@ impl OperatorCase for SparseAttentionPresentValueCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -203,7 +203,7 @@ impl OperatorCase for SparseAttentionRotaryCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -241,7 +241,7 @@ impl OperatorCase for SparseAttentionPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -281,7 +281,7 @@ impl OperatorCase for SparseAttentionLengthsCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -323,7 +323,7 @@ impl OperatorCase for SparseAttentionLengthsNextCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -365,7 +365,7 @@ impl OperatorCase for SparseAttentionLengthsPresentKeyCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -405,7 +405,7 @@ impl OperatorCase for DynamicSparseAttentionCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -447,7 +447,7 @@ impl OperatorCase for DynamicSparseAttentionPresentKeyCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -489,7 +489,7 @@ impl OperatorCase for DynamicSparseAttentionHalfCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -531,7 +531,7 @@ impl OperatorCase for DynamicSparseAttentionOutputBf16Case {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -574,7 +574,7 @@ impl OperatorCase for DynamicSparseAttentionBufferCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -619,7 +619,7 @@ impl OperatorCase for DynamicSparseAttentionBufferValueCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -655,7 +655,9 @@ impl OperatorCase for DynamicSparseAttentionPackedCase {
         let mut model = DynamicSparseAttentionPackedGraph::Model::new(
             DynamicSparseAttentionPackedGraph::Params::embedded(backend),
         );
-        return Computed::floats(DynamicSparseAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            DynamicSparseAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -696,7 +698,7 @@ impl OperatorCase for DynamicSparseAttentionLocalCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -742,7 +744,7 @@ impl OperatorCase for DynamicSparseAttentionLocalValueCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -790,7 +792,7 @@ impl OperatorCase for DynamicSparseAttentionTurnedCase {
             &inputs.floats(7),
             &inputs.floats(8),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -838,7 +840,7 @@ impl OperatorCase for DynamicSparseAttentionTurnedKeyCase {
             &inputs.floats(7),
             &inputs.floats(8),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -886,7 +888,7 @@ impl OperatorCase for DynamicSparseAttentionPlacedCase {
             &inputs.floats(7),
             &inputs.floats(8),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -930,7 +932,7 @@ impl OperatorCase for DynamicSparseAttentionInt8Case {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -966,7 +968,7 @@ impl OperatorCase for DynamicSparseAttentionInt8KeyCase {
         );
         return Computed::floats(DynamicSparseAttentionInt8KeyGraph::compute(backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model));
+        ), &inputs.floats(2), &inputs.floats(3), &inputs.floats(4), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1008,7 +1010,7 @@ impl OperatorCase for DynamicSparseAttentionInt8ValueCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1050,7 +1052,7 @@ impl OperatorCase for SparseAttentionIndexerCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1096,7 +1098,7 @@ impl OperatorCase for SparseAttentionIndexerKeyCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1142,7 +1144,7 @@ impl OperatorCase for SparseAttentionIndexerFewBlocksCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1188,7 +1190,7 @@ impl OperatorCase for SparseAttentionIndexerTokensCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1234,7 +1236,7 @@ impl OperatorCase for SparseAttentionIndexerMaskCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1280,7 +1282,7 @@ impl OperatorCase for SparseAttentionIndexerBufferCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1326,7 +1328,7 @@ impl OperatorCase for SparseAttentionIndexerBufferKeyCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1371,7 +1373,7 @@ impl OperatorCase for SparseAttentionIndexerPackedHalfKeyCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1416,7 +1418,7 @@ impl OperatorCase for SparseAttentionIndexerPackedCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

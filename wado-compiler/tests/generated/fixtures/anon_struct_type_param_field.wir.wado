@@ -180,32 +180,32 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(26)
 
-array Array<u8> (mut u8);  // TypeId(27)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(27)
 
-struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(28)
+array Array<i32> (mut i32);  // TypeId(28)
+
+array Array<u8> (mut u8);  // TypeId(29)
+
+struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(30)
     0: bool,
     1: ref "core:prelude/string.wado//StrSlice",
 }
-
-array Array<i32> (mut i32);  // TypeId(29)
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(30)
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(31)
     None,
     Some(i32),
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(32)
-    value: i64,
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(32)
+    value: "core:serde//enum:DeserializeErrorKind",
 }
 
 struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(33)
     value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(34)
-    value: "core:serde//enum:DeserializeErrorKind",
+struct core:prelude//$Cell<i64> {  // TypeId(34)
+    value: i64,
 }
 
 struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(35)

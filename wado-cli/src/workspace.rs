@@ -1,5 +1,6 @@
 //! `wado workspace init | new | add`: the commands that edit
 //! `wado-workspace.toml` itself, and the `members` entry `wado init` adds.
+//! `wado workspace affected` prints the packages a change reaches.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -10,21 +11,26 @@ use lexopt::Arg::Value;
 use serde::Deserialize;
 use toml::Spanned;
 
-use wado_lsp::host::discovery::{Disk, PackageFiles, nearest_workspace};
+use wado_lsp::host::discovery::{Disk, PackageFiles, nearest_workspace, slash_separated};
 use wado_manifest::workspace::{member_dir as member_dir_of, workspace_governs};
 use wado_manifest::{
     MANIFEST_FILENAME, WORKSPACE_FILENAME, WorkspaceManifest, read_workspace_members,
     resolve_member,
 };
 
+use crate::affected::Affected;
 use crate::args::{self, CliExit};
+use crate::discover::discover_tree;
 use crate::init::{self, ABSOLUTE_IS_UTF8, Scaffold, toml_string, write_scaffold};
+use crate::test::test_filters;
 
 #[derive(Debug)]
 pub enum WorkspaceCommand {
     Init(WorkspaceInitOptions),
     New(PathBuf, WorkspaceInitOptions),
     Add(PathBuf),
+    /// Print the packages a change since the given git revision reaches.
+    Affected(String),
 }
 
 #[derive(Debug)]
@@ -55,11 +61,37 @@ impl Opt {
     }
 }
 
+#[derive(Clone, Copy)]
+enum AffectedOpt {
+    Since,
+    Help,
+}
+
+impl AffectedOpt {
+    const ALL: &[Self] = &[Self::Since, Self::Help];
+
+    const fn spec(self) -> args::OptSpec {
+        match self {
+            Self::Since => args::OptSpec {
+                long: Some("since"),
+                short: None,
+                value: Some("<revision>"),
+                desc: "The git revision the change starts from: where the branch parted from it",
+            },
+            Self::Help => args::HELP_SPEC,
+        }
+    }
+}
+
 fn format_usage() -> String {
     let mut buf = String::new();
     writeln!(buf, "Usage: wado workspace <command> [options]").unwrap();
     writeln!(buf).unwrap();
-    writeln!(buf, "Edit wado-workspace.toml.").unwrap();
+    writeln!(
+        buf,
+        "Edit wado-workspace.toml, or ask what a change to the workspace reaches."
+    )
+    .unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Commands:").unwrap();
     writeln!(
@@ -75,6 +107,11 @@ fn format_usage() -> String {
     writeln!(
         buf,
         "  add <dir>             Add the package in <dir> to `members`"
+    )
+    .unwrap();
+    writeln!(
+        buf,
+        "  affected [options]    Print the packages a change reaches"
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -116,6 +153,27 @@ fn format_add_usage() -> String {
     buf
 }
 
+fn format_affected_usage() -> String {
+    let mut buf = String::new();
+    writeln!(buf, "Usage: wado workspace affected --since <revision>").unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "Print the directory of each package under the workspace that holds a changed\n\
+         file, or that depends by path on one that does, directly or through others."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(buf, "Options:").unwrap();
+    write!(
+        buf,
+        "{}",
+        args::format_opts_help(AffectedOpt::ALL, |o| o.spec())
+    )
+    .unwrap();
+    buf
+}
+
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<WorkspaceCommand, CliExit> {
     let usage = format_usage();
     let Some(arg) = args::next_arg(&mut parser)? else {
@@ -147,6 +205,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<WorkspaceCommand, CliExi
             Ok(WorkspaceCommand::New(dir, opts))
         }
         "add" => parse_add_args(parser).map(WorkspaceCommand::Add),
+        "affected" => parse_affected_args(parser).map(WorkspaceCommand::Affected),
         other => Err(CliExit::error_with_usage(
             format!("unknown command '{other}'"),
             &usage,
@@ -185,6 +244,19 @@ fn parse_add_args(mut parser: lexopt::Parser) -> Result<PathBuf, CliExit> {
     dir.ok_or_else(|| CliExit::error_with_usage("missing <dir>", &usage))
 }
 
+fn parse_affected_args(mut parser: lexopt::Parser) -> Result<String, CliExit> {
+    let usage = format_affected_usage();
+    let mut since = None;
+    while let Some(arg) = args::next_arg(&mut parser)? {
+        match args::match_opt(&arg, AffectedOpt::ALL, |o| o.spec()) {
+            Some(AffectedOpt::Since) => since = Some(args::require_string(&mut parser)?),
+            Some(AffectedOpt::Help) => return Err(CliExit::help(usage)),
+            None => return Err(args::unexpected_arg(arg, &usage)),
+        }
+    }
+    since.ok_or_else(|| CliExit::error_with_usage("missing --since", &usage))
+}
+
 pub fn run(command: WorkspaceCommand) -> Result<(), CliExit> {
     let cwd = init::current_dir()?;
     match command {
@@ -193,7 +265,30 @@ pub fn run(command: WorkspaceCommand) -> Result<(), CliExit> {
             init::in_new_dir(&cwd.join(dir), |dir| init_workspace(dir, &opts))
         }
         WorkspaceCommand::Add(dir) => add(&cwd.join(dir)),
+        WorkspaceCommand::Affected(revision) => print_affected(&revision),
     }
+}
+
+/// The packages are those `wado test` runs from the workspace's directory,
+/// members or not.
+fn print_affected(revision: &str) -> Result<(), CliExit> {
+    let mut affected = Affected::since(revision)?;
+    let workspace = affected.workspace.clone();
+    let mut reached = Vec::new();
+    for package in discover_tree(&workspace, &test_filters)? {
+        // The walk starts at the workspace, which is no package.
+        if package.root != workspace && affected.reaches(&package.root)? {
+            let below = package.root.strip_prefix(&workspace);
+            reached.push(slash_separated(
+                below.expect("the walk stays under its root"),
+            ));
+        }
+    }
+    reached.sort();
+    for package in reached {
+        println!("{package}");
+    }
+    Ok(())
 }
 
 fn init_workspace(dir: &Path, opts: &WorkspaceInitOptions) -> Result<(), CliExit> {

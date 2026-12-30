@@ -7,7 +7,6 @@ use crate::ast::{
     SelfKind, TraitBound, Type, Visibility,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::reach::{Reach, Reaches};
 use crate::resolve::Resolutions;
@@ -48,8 +47,8 @@ impl From<SignatureReachViolation> for Diagnostic {
 
 /// Every signature in `modules` that names a declaration reaching less far than
 /// the item itself.
-pub fn violations(
-    modules: &IndexMap<ModuleSource, Module>,
+pub fn violations<'m>(
+    modules: impl Iterator<Item = (&'m ModuleSource, &'m Module)>,
     resolutions: &Resolutions,
 ) -> Vec<(ModuleSource, SignatureReachViolation)> {
     let mut out = Vec::new();

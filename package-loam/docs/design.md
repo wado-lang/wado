@@ -127,8 +127,40 @@ decomposition does not read is an error in the decomposition.
 ### Where a Failure Is Reported
 
 A core operation keeps the ONNX node it came from. Every refusal names that
-node and its operator, never the core operation alone. So does a run that stops
-in a step of the host, such as one given a category the model does not list.
+node and its operator, never the core operation alone. So does a `RunError` from
+a step of the host, such as one given a category the model does not list.
+
+### What a Run Returns
+
+Every generated function that runs the graph returns a `Result` whose error is
+`RunError`, in a model that cannot fail too. A `Result` costs little beside an
+inference, one signature for every model keeps callers alike, and the generator
+has no second form to write.
+
+Who chooses what is wrong with an input decides how the run ends:
+
+| Input                                                             | Outcome              |
+| ----------------------------------------------------------------- | -------------------- |
+| A tensor of another shape than the graph declares                 | A trap: the caller's |
+| A length an operation does not take, such as one past the context | `RunError::Length`   |
+| An element a node cannot compute from                             | `RunError::Operator` |
+
+The declared shape is a tensor's rank, its fixed extents and the lengths it
+shares by name with other inputs. A cache that holds fewer positions than the
+mask says breaks it too. The code that calls the model can keep all of these. A
+user of a server chooses the last two: an image of odd height, say, that a graph
+halves, doubles and adds to itself. A `room` below 0, or `steps` below 1, is such
+a length, since a server may take either from its user.
+Where the specification says what an operator gives, as for an image that does
+not decode, the model gives that instead of an error.
+
+An integer divided by 0 gives the dividend, and its remainder is 0. ONNX leaves
+both open, and StableHLO calls the quotient "an implementation-defined value".
+The two are the values WGSL defines. `WebGpuBackend` divides integers on the
+host, so it gives them too. Under `PjrtBackend` the plugin chooses.
+
+A call that returns an error leaves the decoder's cache as it was, so the model
+takes the next request.
 
 ## The Probe
 
