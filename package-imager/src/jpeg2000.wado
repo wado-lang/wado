@@ -2,7 +2,7 @@
 //! JP2 file, which says what its components are. An ICC profile is left out.
 
 use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
-use { Codestream, StreamComponent, decode_codestream } from "./jpeg2000_codestream.wado";
+use { Codestream, decode_codestream } from "./jpeg2000_codestream.wado";
 use { Area, ByteOrder, rgb_of_ycbcr } from "./numbers.wado";
 
 /// The image of `file`, which is a JP2 file. "a conforming reader shall ignore
@@ -141,20 +141,31 @@ fn drawn<S: Sample>(
             return malformed();
         }
         let component = &codestream.components[component];
-        let samples = channels.samples(component, column).ok_or(ImageError::Malformed)?;
+        let values = channels.values(component.depth, column).ok_or(ImageError::Malformed)?;
         let width = component.rect.width();
-        if samples.is_empty() {
+        if component.len() == 0 {
             return malformed();
         }
-        // The sample at or before a pixel on the grid, or else the first.
-        let columns: List<i32> = (0..<area.width())
-            .into_iter()
-            .map(|x| nearest(rect.left + x as i64, unit, component.steps.0, component.rect.left))
-            .collect();
+        // How many pixels a sample is wide and high.
+        let [across, down] = [component.steps.0 / unit, component.steps.1 / unit];
+        let first = nearest(rect.left, across, component.rect.left);
         for let y of 0..<area.height() {
-            let row = nearest(rect.top + y as i64, unit, component.steps.1, component.rect.top) * width;
-            for let x of 0..<area.width() {
-                image.samples[(y * area.width() + x) * sources.len() + channel] = samples[row + columns[x]];
+            let mut from = nearest(rect.top + y as i64, down, component.rect.top) * width + first;
+            // Where the next sample of the row starts.
+            let mut next = (component.rect.left + first as i64 + 1) * across;
+            let mut at = y * area.width() * sources.len() + channel;
+            for let place of rect.left..<rect.right {
+                if place == next {
+                    from += 1;
+                    next += across;
+                }
+                let value = component.sample(from);
+                if value >= values.len() {
+                    builtin::cold_path();
+                    return malformed();
+                }
+                image.samples[at] = values[value];
+                at += sources.len();
             }
         }
     }
@@ -162,10 +173,10 @@ fn drawn<S: Sample>(
 }
 
 /// Which sample of a component whose first is at `start` has the pixel at
-/// `place`, where pixels are `unit` apart on the reference grid and the samples
-/// `step`.
-fn nearest(place: i64, unit: i64, step: i64, start: i64) -> i32 {
-    return i64::max(place * unit / step - start, 0) as i32;
+/// `place`, where a sample is over `size` pixels: the one at or before it, or
+/// else the first.
+fn nearest(place: i64, size: i64, start: i64) -> i32 {
+    return i64::max(place / size - start, 0) as i32;
 }
 
 fn common_divisor(a: i64, b: i64) -> i64 {
@@ -298,22 +309,14 @@ impl<S: Sample> Channels<S> {
             .find(&|d| d.color == 0 && (d.kind == OPACITY || d.kind == MULTIPLIED_OPACITY));
     }
 
-    /// The samples of `component`, or what column `column` of the palette has for
-    /// them.
-    fn samples(&self, component: &StreamComponent, column: Option<i32>) -> Option<List<S>> {
-        let mut samples = List::<S>::with_capacity(component.samples.len());
-        let Some(column) = column else {
-            let most = (1 as i64 << component.depth as i64) - 1;
-            for let sample of &component.samples {
-                samples.push(to_sample::<S>(*sample as i64, most));
-            }
-            return Option::Some(samples);
-        };
-        let values = self.palette?.get(column)?;
-        for let sample of &component.samples {
-            samples.push(values.get(*sample as i32)?);
+    /// What each value of a component of `depth` bits stands for: itself, or what
+    /// column `column` of the palette has for it.
+    fn values(&self, depth: i32, column: Option<i32>) -> Option<List<S>> {
+        if let Some(column) = column {
+            return self.palette?.get(column);
         }
-        return Option::Some(samples);
+        let most = (1 as i64 << depth as i64) - 1;
+        return Option::Some((0..=most).into_iter().map(|value| to_sample::<S>(value, most)).collect());
     }
 }
 
