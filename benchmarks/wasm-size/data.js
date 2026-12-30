@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798658316361,
+  "lastUpdate": 1798667479671,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107505,6 +107505,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b8abace43095f6aaba1f585a20822225497bf738"
         },
         "date": 1798658315518,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "539c1f4800a375fc8afccf5dc37db22d530ab043",
+          "message": "Merge pull request #3427 from wado-lang/loam-emit-split\n\nrefactor(loam): one file per part of the module the emitter writes, not 3,700 lines in one",
+          "timestamp": "2026-12-30T20:35:10Z",
+          "tree_id": "0f14e53e4f9edcc4ad77767c09336f618d546ad3",
+          "url": "https://github.com/wado-lang/wado/commit/539c1f4800a375fc8afccf5dc37db22d530ab043"
+        },
+        "date": 1798667478678,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
