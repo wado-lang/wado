@@ -1209,20 +1209,18 @@ impl SolverBridge {
         let mut program =
             beneath.map_or_else(Program::default, |beneath| Program::over(&beneath.program));
         let table = tysys.type_table.borrow();
-        match beneath {
-            Some(beneath) => beneath.assert_states_builtin_traits(tysys),
-            None => {
-                lowering.tuple = table.compiler_item_def(CompilerItem::Tuple);
-                program.tuple = lowering.tuple.map(|def| lowering.type_decl(def));
-                lowering.anonymous_struct();
-                lowering.template_shape();
-                lowering.hole_by_ref();
-                program.copyable =
-                    Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
-                program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
-                program.held_by_ref = Some(lowering.hole_by_ref_head());
-                program.literal_types = Self::literal_types(&table, &mut lowering);
-            }
+        if let Some(beneath) = beneath {
+            beneath.assert_states_builtin_traits(tysys);
+        } else {
+            lowering.tuple = table.compiler_item_def(CompilerItem::Tuple);
+            program.tuple = lowering.tuple.map(|def| lowering.type_decl(def));
+            lowering.anonymous_struct();
+            lowering.template_shape();
+            lowering.hole_by_ref();
+            program.copyable = Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
+            program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
+            program.held_by_ref = Some(lowering.hole_by_ref_head());
+            program.literal_types = Self::literal_types(&table, &mut lowering);
         }
         let own_defs: Vec<DefId> = tysys.resolutions.defs().own().collect();
         let own = tysys.data.restricted_to(&own_defs);

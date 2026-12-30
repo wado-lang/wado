@@ -337,21 +337,20 @@ impl Scopes {
         symbols: &SymbolTable,
         defs: &DefTable,
     ) -> Self {
-        let mut out = match seed {
-            Some(beneath) => Self {
+        let mut out = if let Some(beneath) = seed {
+            Self {
                 imports: LayeredMap::over(&beneath.imports),
                 own: LayeredMap::over(&beneath.own),
                 cases: LayeredMap::over(&beneath.cases),
                 prelude: Arc::clone(&beneath.prelude),
                 prelude_cases: Arc::clone(&beneath.prelude_cases),
-            },
-            None => {
-                let prelude = Self::prelude_surface(symbols, defs);
-                Self {
-                    prelude_cases: Arc::new(Self::collect_cases(defs, &prelude)),
-                    prelude: Arc::new(prelude),
-                    ..Self::default()
-                }
+            }
+        } else {
+            let prelude = Self::prelude_surface(symbols, defs);
+            Self {
+                prelude_cases: Arc::new(Self::collect_cases(defs, &prelude)),
+                prelude: Arc::new(prelude),
+                ..Self::default()
             }
         };
         for (module, _) in judged_modules(modules, served) {

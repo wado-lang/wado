@@ -2026,6 +2026,7 @@ fn import_function_interface(
     let supported_functions: Vec<_> = interface_info
         .functions
         .iter()
+        .copied()
         .filter(|func| project.emits_cm_function(func))
         .collect();
 
@@ -2324,6 +2325,7 @@ fn import_resource_defining_interface(
     };
     let plain_funcs: Vec<&CmFunctionInfo> = all_funcs
         .iter()
+        .copied()
         .filter(|f| !of_resource(f) && project.emits_cm_function(f))
         .collect();
 
@@ -2384,6 +2386,7 @@ fn import_resource_defining_interface(
     {
         let used_funcs: Vec<(String, String)> = all_funcs
             .iter()
+            .copied()
             .filter(|f| {
                 of_resource(f)
                     && parse_resource_func(&f.wasi_func_name).is_some()
@@ -2586,7 +2589,7 @@ fn collect_component_asset(asset: &WasmAsset, project: &NirPackage) -> Vec<u8> {
             Some((exported.export.clone(), interface))
         })
         .flat_map(|(export, interface)| {
-            interface.functions.iter().filter_map(move |func| {
+            interface.functions.into_iter().filter_map(move |func| {
                 let used = project.used_wasi_functions.contains(&func.cm_identifier());
                 (!used).then(|| cm_function_path(&export, &func.wasi_func_name))
             })

@@ -12,6 +12,7 @@ use super::trait_env::ImplTargetKey;
 use crate::ast::AstId;
 use crate::defs::DefId;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::layered::LayeredMap;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, StructDef, TypeId};
 
@@ -45,17 +46,19 @@ impl Head {
 }
 
 /// An impl block of a trait.
-struct TraitImpl {
-    block: DefId,
-    trait_: DefId,
+pub(super) struct TraitImpl {
+    pub(super) block: DefId,
+    pub(super) trait_: DefId,
 }
+
+/// The trait impls written for each head, `None` holding the blocks any type
+/// may take.
+pub(super) type ImplsByHead = LayeredMap<Option<Head>, Vec<TraitImpl>>;
 
 /// The types held so far.
 pub(crate) struct HeldTypes<'a> {
     state: &'a AnnotateState,
-    /// The trait impls written for each head, `None` holding the blocks any type
-    /// may take.
-    impls: IndexMap<Option<Head>, Vec<TraitImpl>>,
+    impls: &'a ImplsByHead,
     /// The associated types a held type projects, by the trait declaring each.
     projected: IndexMap<DefId, IndexSet<String>>,
     seen: IndexSet<TypeId>,
@@ -65,14 +68,7 @@ pub(crate) struct HeldTypes<'a> {
 }
 
 impl<'a> HeldTypes<'a> {
-    pub(super) fn new(state: &'a AnnotateState) -> Self {
-        let mut impls: IndexMap<Option<Head>, Vec<TraitImpl>> = IndexMap::default();
-        for (&block, header) in state.tysys.trait_env.impl_headers.iter() {
-            if let Some(trait_) = header.trait_def() {
-                let head = Head::of_target(&header.target);
-                (impls.entry(head).or_default()).push(TraitImpl { block, trait_ });
-            }
-        }
+    pub(super) fn new(state: &'a AnnotateState, impls: &'a ImplsByHead) -> Self {
         Self {
             state,
             impls,
@@ -102,7 +98,7 @@ impl<'a> HeldTypes<'a> {
 
     /// What the impls for `head` bind the associated types projected so far to.
     fn bound_for(&self, head: Head) -> Vec<TypeId> {
-        let blocks = self.impls.get(&Some(head)).into_iter().flatten();
+        let blocks = self.impls.gathered(&Some(head));
         blocks
             .flat_map(|of| {
                 let names = self.projected.get(&of.trait_).into_iter().flatten();

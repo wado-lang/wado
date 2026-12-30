@@ -22,9 +22,8 @@ pub const MAX_LAYERS: usize = 3;
 /// Why a write finds its layer unshared.
 const STILL_BUILDING: &str = "a layer is written before another is put over it";
 
-/// A map whose entries are spread over the layers. A clone shares every layer,
-/// so it is taken only once the map is built.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A map whose entries are spread over the layers.
+#[derive(Debug, PartialEq, Eq)]
 pub struct LayeredMap<K: Hash + Eq, V> {
     /// From the bottom.
     beneath: Vec<Arc<IndexMap<K, V>>>,
@@ -36,6 +35,17 @@ impl<K: Hash + Eq, V> Default for LayeredMap<K, V> {
         Self {
             beneath: Vec::new(),
             own: Arc::default(),
+        }
+    }
+}
+
+/// A copy of the top layer over the same ones beneath, which takes writes of
+/// its own.
+impl<K: Hash + Eq + Clone, V: Clone> Clone for LayeredMap<K, V> {
+    fn clone(&self) -> Self {
+        Self {
+            beneath: self.beneath.clone(),
+            own: Arc::new(self.own.as_ref().clone()),
         }
     }
 }
@@ -67,6 +77,15 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
         K: Borrow<Q>,
     {
         self.layers().rev().find_map(|layer| layer.get(key))
+    }
+
+    pub fn get_key_value<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+    where
+        K: Borrow<Q>,
+    {
+        self.layers()
+            .rev()
+            .find_map(|layer| layer.get_key_value(key))
     }
 
     pub fn contains_key<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> bool

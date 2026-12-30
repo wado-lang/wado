@@ -127,6 +127,7 @@ pub fn resolve_import_plan(
         let used: Vec<_> = interface_info
             .functions
             .iter()
+            .copied()
             .filter(|func| project.emits_cm_function(func))
             .collect();
         if used.is_empty() {
@@ -165,8 +166,7 @@ pub fn resolve_import_plan(
         }
         push(&mut entries, source.clone(), ImportKind::TypeSource);
         for info in registry.interfaces().filter(|i| i.path == source) {
-            let funcs: Vec<_> = info.functions.iter().collect();
-            let more = registry.resources_in_signatures(&funcs);
+            let more = registry.resources_in_signatures(&info.functions);
             worklist.extend(more.into_iter().map(|(next, _)| next));
         }
     }
@@ -382,6 +382,7 @@ fn instance_types(project: &NirPackage, entry: &ImportEntry) -> Vec<Type> {
                 interface
                     .functions
                     .iter()
+                    .copied()
                     .filter(|func| project.emits_cm_function(func))
                     .collect(),
             )

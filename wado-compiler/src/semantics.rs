@@ -35,6 +35,7 @@ use crate::elaborator::sem::{Fact, ModuleSemantics};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
 use crate::kiln::request_adapter::inject_kiln_request_adapter;
+use crate::layered::LayeredMap;
 use crate::loader::resolve_use_decl_source;
 use crate::logger::Logger;
 use crate::marker::write_out_markers;
@@ -500,7 +501,8 @@ impl Semantics {
     fn fact_home<V>(&self, fact: Fact<V>, id: AstId) -> Option<(u32, &ModuleSemantics)> {
         let module_semantics = &self.state.as_ref()?.module_semantics;
         let parser = parsed_by(module_semantics, &self.space_modules, id.space());
-        self.fact_homes.latest_first(id, parser).find_map(|home| {
+        let mut homes = (self.fact_homes).latest_first(id, parser, module_semantics);
+        homes.find_map(|home| {
             let (_source, sem) = module_semantics.get_index(home as usize)?;
             fact.all(sem, id).next().is_some().then_some((home, &**sem))
         })
@@ -1804,12 +1806,11 @@ fn semantics_of_erased(
 }
 
 /// Which modules' walks recorded a fact at a node besides the module that
-/// parsed it, as positions in [`AnnotateState::module_semantics`]. Nearly
-/// every fact is at a node of the module that recorded it, so only the rest
-/// are listed.
+/// parsed it. Nearly every fact is at a node of the module that recorded it, so
+/// only the rest are listed.
 #[derive(Debug, Default)]
 pub(crate) struct FactHomes {
-    also: IndexMap<AstId, Vec<u32>>,
+    also: LayeredMap<AstId, Vec<ModuleSource>>,
 }
 
 /// The position of the module that parsed `space`, among those with facts.
@@ -1823,51 +1824,53 @@ fn parsed_by(
 }
 
 impl FactHomes {
+    /// Those of the modules in `module_semantics` that are not `served`, over
+    /// `beneath`, which holds the rest.
     fn build(
+        beneath: Option<&Self>,
         module_semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
         parses: &ParseModules,
+        served: &IndexSet<ModuleSource>,
     ) -> Self {
-        let mut homes = Self::default();
-        for (home, sem) in module_semantics.values().enumerate() {
-            let home = position(home);
-            let mut last: Option<(AstIdSpace, Option<u32>)> = None;
+        let mut also =
+            beneath.map_or_else(LayeredMap::default, |homes| LayeredMap::over(&homes.also));
+        for (home, sem) in module_semantics {
+            if served.contains(home) {
+                continue;
+            }
+            let mut last: Option<(AstIdSpace, bool)> = None;
             for id in sem.fact_sites() {
-                let parser = match last {
-                    Some((space, parser)) if space == id.space() => parser,
-                    _ => parsed_by(module_semantics, parses, id.space()),
+                let parsed_here = match last {
+                    Some((space, here)) if space == id.space() => here,
+                    _ => parses.module_of_space(id.space()) == Some(home),
                 };
-                last = Some((id.space(), parser));
-                if parser == Some(home) {
-                    continue;
-                }
-                let also = homes.also.entry(id).or_default();
-                if also.last() != Some(&home) {
-                    also.push(home);
+                last = Some((id.space(), parsed_here));
+                if !parsed_here && also.own().get(&id).and_then(|homes| homes.last()) != Some(home)
+                {
+                    also.gather(id, home.clone());
                 }
             }
         }
-        debug_assert!(
-            homes.also.iter().all(|(id, also)| {
-                let parser = parsed_by(module_semantics, parses, id.space());
-                also.is_sorted() && parser.is_none_or(|by| !also.contains(&by))
-            }),
-            "a node's other homes are ascending and leave out its parser"
-        );
-        homes
+        Self { also }
     }
 
-    /// Every module that may hold a fact at `id`, the latest first, given the
-    /// one that parsed it.
-    fn latest_first(&self, id: AstId, parsed_by: Option<u32>) -> impl Iterator<Item = u32> + '_ {
-        let also = self.also.get(&id).map_or(&[][..], Vec::as_slice);
-        let (earlier, later) =
-            also.split_at(also.partition_point(|&home| parsed_by.is_some_and(|by| home < by)));
-        later
-            .iter()
-            .rev()
-            .copied()
-            .chain(parsed_by)
-            .chain(earlier.iter().rev().copied())
+    /// The position of every module that may hold a fact at `id`, the latest
+    /// first, given the one that parsed it.
+    fn latest_first(
+        &self,
+        id: AstId,
+        parsed_by: Option<u32>,
+        module_semantics: &IndexMap<ModuleSource, Rc<ModuleSemantics>>,
+    ) -> impl Iterator<Item = u32> {
+        let also = self.also.gathered(&id).map(|home| {
+            let at = module_semantics.get_index_of(home);
+            position(at.expect("a module whose walk recorded a fact is loaded"))
+        });
+        let mut later: Vec<u32> = also.collect();
+        later.sort_unstable_by(|a, b| b.cmp(a));
+        let split = later.partition_point(|home| parsed_by.is_some_and(|by| *home > by));
+        let earlier = later.split_off(split);
+        later.into_iter().chain(parsed_by).chain(earlier)
     }
 }
 
@@ -2047,7 +2050,12 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // `state.tysys.type_table`.
     let types = state.tysys.type_table.borrow().clone();
 
-    let fact_homes = FactHomes::build(&state.module_semantics, &space_modules);
+    let fact_homes = FactHomes::build(
+        snapshot.as_deref().map(|snap| &snap.fact_homes),
+        &state.module_semantics,
+        &space_modules,
+        &snapshot_modules,
+    );
 
     // A recovered syntax error anywhere in the loaded set means the parse was
     // partial (covers block-internal errors that leave no `Item::Error` node),
@@ -2061,7 +2069,8 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     let coverage = state.coverage.take();
     let marks = state.marks.take();
 
-    let cm_bound = lower_ok && register_user_cm_bindings(&mut state, &load_result.modules, logger);
+    let cm_bound = lower_ok
+        && register_user_cm_bindings(&mut state, &load_result.modules, &snapshot_modules, logger);
 
     if lower_ok && let LivenessScope::Package(package) = liveness_scope {
         check_member_worlds(
@@ -2227,14 +2236,15 @@ fn check_member_worlds<H: CompilerHost>(
 }
 
 /// Register the CM bindings the program's own modules and its dependencies
-/// declare into the analysis' registry. False once one is refused.
+/// declare into the analysis' registry, but for the `served` ones the layer
+/// beneath holds. False once one is refused.
 fn register_user_cm_bindings<H: CompilerHost>(
     state: &mut AnnotateState,
     modules: &IndexMap<ModuleSource, Module>,
+    served: &IndexSet<ModuleSource>,
     logger: &Logger<'_, H>,
 ) -> bool {
-    let bindings: Vec<(&ModuleSource, &Module)> = modules
-        .iter()
+    let bindings: Vec<(&ModuleSource, &Module)> = judged_modules(modules, served)
         .filter(|(source, module)| {
             !source.is_core()
                 && !source.is_binding()

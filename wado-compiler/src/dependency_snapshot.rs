@@ -217,10 +217,12 @@ fn key_of(load: &LoadResult) -> Key {
 
 /// Whether a snapshot can serve `source`: a module whose parse a later compile
 /// takes again, declaring no resource a program could extend, since `extends`
-/// validation reads the parent's methods from a pass a served module skips.
+/// validation reads the parent's methods from a pass a served module skips. A
+/// module of the entry's own package is the compile's to judge for dead code.
 fn servable(load: &LoadResult, source: &ModuleSource) -> bool {
     let module = &load.modules[source];
     is_snapshot_kind(source)
+        && !source.is_entry_package()
         && !module
             .items
             .iter()
