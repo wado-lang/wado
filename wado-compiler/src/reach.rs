@@ -125,8 +125,7 @@ impl Reaches {
         };
         let mut diagnostics = Vec::new();
         for &(source, module) in modules {
-            // A snapshot's entry is empty, and a program's compares equal to it.
-            if source.is_entry_point() && module.items.is_empty() {
+            if source.is_blank_entry(module) {
                 continue;
             }
             if let Some(path) = interner.package_path(source) {

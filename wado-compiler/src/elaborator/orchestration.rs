@@ -2219,13 +2219,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
         let beneath = (snapshot.and_then(|snap| snap.state.as_ref()))
             .map(|state| state.tysys.type_table.borrow().solver());
-        // Every program's entry has one source, so an empty one, a snapshot's
-        // own, is left out of its layer.
         let own: Vec<ModuleSource> = sources
             .into_iter()
             .filter(|source| {
-                let empty_entry = source.is_entry_point() && modules[source].items.is_empty();
-                !is_snapshot_hit(snapshot, source) && !empty_entry
+                !is_snapshot_hit(snapshot, source) && !source.is_blank_entry(&modules[source])
             })
             .collect();
         let solver = SolverBridge::build(beneath.as_deref(), &round.tysys, &own);

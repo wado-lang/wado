@@ -1935,10 +1935,8 @@ pub(super) fn impl_coherence_violations(
     env: &TraitEnv,
     solver: &SolverBridge,
 ) -> Vec<(ModuleSource, TypeError)> {
-    let header_of = |id: ImplId| -> &ImplHeader {
-        let block = solver.impl_def_of(id);
-        &env.impl_headers[&block.expect("coherence judges the impls a header states")]
-    };
+    let stated = |id: ImplId| Some(&env.impl_headers[&solver.impl_def_of(id)?]);
+    let header_of = |id| stated(id).expect("coherence rejects only an impl a header states");
     let trait_name = |header: &ImplHeader| {
         header
             .trait_head_name()
@@ -1949,7 +1947,12 @@ pub(super) fn impl_coherence_violations(
     for error in solver.coherence_errors() {
         let (reported, error) = match *error {
             CoherenceError::DuplicateImpl { first, second } => {
-                let (first, second) = (header_of(first), header_of(second));
+                // Only the stdlib may write an impl the compiler supplies, so
+                // the orphan rule reports the program's.
+                let Some(first) = stated(first) else {
+                    continue;
+                };
+                let second = header_of(second);
                 // The program's own copy is the one it can fix, whichever
                 // loaded first.
                 let (kept, reported) =
@@ -2159,7 +2162,8 @@ fn assert_impls_state_their_layer(
     for header in impl_headers.values() {
         let states_its_layer = match &header.trait_ {
             Some(trait_) => {
-                trait_.def.is_some_and(|def| layer.declares(def))
+                // One that names no trait is reported where it is resolved.
+                trait_.def.is_none_or(|def| layer.declares(def))
                     || layer.named_in(&header.ty)
                     || written_arg_nodes(&trait_.ty)
                         .iter()
