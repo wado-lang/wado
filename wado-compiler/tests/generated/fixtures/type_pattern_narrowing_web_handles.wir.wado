@@ -46,32 +46,32 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(8)
 
-array Array<u8> (mut u8);  // TypeId(9)
-
-array Array<i32> (mut i32);  // TypeId(10)
-
-array Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>> (mut ref null extern);  // TypeId(11)
-
-variant ../../../package-web/src/dom.wado//StringOrElementCreationOptions {  // TypeId(12)
+variant ../../../package-web/src/dom.wado//StringOrElementCreationOptions {  // TypeId(9)
     AsString(ref "core:prelude/string.wado//String"),
     AsElementCreationOptions(ref "../../../package-web/src/dom.wado//ElementCreationOptions"),
 }
 
-type "functype/$canonical_closure_fn_4" = fn(ref null struct, ref extern);  // TypeId(13)
+array Array<core:prelude/option.wado/Option<core:prelude/async.wado/ExternObject>> (mut ref null extern);  // TypeId(10)
 
-struct canonical//CanonicalClosure_4 {  // TypeId(14)
+array Array<i32> (mut i32);  // TypeId(11)
+
+array Array<u8> (mut u8);  // TypeId(12)
+
+type "functype/$canonical_closure_fn_3" = fn(ref null struct);  // TypeId(13)
+
+struct canonical//CanonicalClosure_3 {  // TypeId(14)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_4",
+    func: ref "functype/$canonical_closure_fn_3",
 }
 
-type "functype/$canonical_closure_fn_5" = fn(ref null struct, ref extern) -> u16;  // TypeId(15)
+type "functype/$canonical_closure_fn_5" = fn(ref null struct, ref extern);  // TypeId(15)
 
 struct canonical//CanonicalClosure_5 {  // TypeId(16)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_5",
 }
 
-type "functype/$canonical_closure_fn_6" = fn(ref null struct);  // TypeId(17)
+type "functype/$canonical_closure_fn_6" = fn(ref null struct, ref extern) -> u16;  // TypeId(17)
 
 struct canonical//CanonicalClosure_6 {  // TypeId(18)
     env: ref null struct,
@@ -279,13 +279,13 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_binding__wado-lang:web/html-in
 }
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call"(closure) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_6";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_3";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./type_pattern_narrowing_web_handles.wado::$modules_initialized);
         cold_path;
         "./type_pattern_narrowing_web_handles.wado/$initialize_modules$cold0"();
     };
-    call_ref "functype/$canonical_closure_fn_6"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_6"(extern.internalize(closure))).env);
+    call_ref "functype/$canonical_closure_fn_3"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_3"(extern.internalize(closure))).env);
 }
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64"(closure, a0) {
@@ -299,23 +299,23 @@ fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-f64"(closure, a
 }
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle"(closure, a0) {
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_4";
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_narrowing_web_handles.wado::$modules_initialized);
-        cold_path;
-        "./type_pattern_narrowing_web_handles.wado/$initialize_modules$cold0"();
-    };
-    call_ref "functype/$canonical_closure_fn_4"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_4"(extern.internalize(closure))).env, a0);
-}
-
-fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
     let $indirect_call_1: ref null "canonical//CanonicalClosure_5";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./type_pattern_narrowing_web_handles.wado::$modules_initialized);
         cold_path;
         "./type_pattern_narrowing_web_handles.wado/$initialize_modules$cold0"();
     };
-    return call_ref "functype/$canonical_closure_fn_5"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_5"(extern.internalize(closure))).env, a0);
+    call_ref "functype/$canonical_closure_fn_5"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_5"(extern.internalize(closure))).env, a0);
+}
+
+fn "./type_pattern_narrowing_web_handles.wado/$cm_callback__call-handle-to-u16"(closure, a0) {
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_6";
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:./type_pattern_narrowing_web_handles.wado::$modules_initialized);
+        cold_path;
+        "./type_pattern_narrowing_web_handles.wado/$initialize_modules$cold0"();
+    };
+    return call_ref "functype/$canonical_closure_fn_6"($indirect_call_1.func, local.tee $indirect_call_1(ref.cast "canonical//CanonicalClosure_6"(extern.internalize(closure))).env, a0);
 }
 
 fn "./type_pattern_narrowing_web_handles.wado/$cm_extern_slot_put"(a0) {
@@ -1003,17 +1003,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_5: i32;
+    let $load_4: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
-    if @unlikely((local.tee $load_5(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_4(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_5 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_4 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_4(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_4, c);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {

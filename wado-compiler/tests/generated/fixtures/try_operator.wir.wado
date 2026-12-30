@@ -30,12 +30,12 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
-
-variant ./try_operator.wado//AppError {  // TypeId(7)
+variant ./try_operator.wado//AppError {  // TypeId(6)
     Io(ref "./try_operator.wado//IoError"),
     Parse(ref "./try_operator.wado//ParseError"),
 }
+
+array Array<u8> (mut u8);  // TypeId(7)
 
 struct ./try_operator.wado//AppError::Io {  // TypeId(8)
     discriminant: i32,
@@ -1145,8 +1145,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee new_used(self.used) + "core:prelude/string.wado/encode_char"(self.repr, new_used, c);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {

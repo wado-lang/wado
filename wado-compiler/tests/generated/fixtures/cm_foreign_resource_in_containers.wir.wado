@@ -11,8 +11,9 @@ struct ./cm_foreign_resource_in_containers.wado//Slot {  // TypeId(1)
     device: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/async.wado//Borrow<./cm_foreign_resource_in_containers.wado/Device> {  // TypeId(2)
-    handle: i32,
+variant core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device> {  // TypeId(2)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
 variant core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device> {  // TypeId(3)
@@ -25,46 +26,51 @@ variant core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wad
     Err(u32),
 }
 
-struct core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device>::Some {  // TypeId(5)
+struct core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>::Some {  // TypeId(5)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>::Ok {  // TypeId(6)
+struct core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device>::Some {  // TypeId(6)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>::Err {  // TypeId(7)
+struct core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>::Ok {  // TypeId(7)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
+}
+
+struct core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>::Err {  // TypeId(8)
     discriminant: i32,
     payload_0: u32,
 }
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(8)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(9)
 
-type "functype//wasi/$wasi:demo/types@0.1.0#get-device" = fn() -> i32;  // TypeId(9)
+type "functype//wasi/$wasi:demo/types@0.1.0#get-device" = fn() -> i32;  // TypeId(10)
 
-type "functype//wasi/$wasi:demo/user@0.1.0#take" = fn(i32, i32) -> i32;  // TypeId(10)
+type "functype//wasi/$wasi:demo/user@0.1.0#take" = fn(i32, i32) -> i32;  // TypeId(11)
 
-type "functype//wasi/$wasi:demo/user@0.1.0#peek" = fn(i32, i32) -> i32;  // TypeId(11)
+type "functype//wasi/$wasi:demo/user@0.1.0#peek" = fn(i32, i32) -> i32;  // TypeId(12)
 
-type "functype//wasi/$wasi:demo/user@0.1.0#settle" = fn(i32, i32) -> i32;  // TypeId(12)
+type "functype//wasi/$wasi:demo/user@0.1.0#settle" = fn(i32, i32) -> i32;  // TypeId(13)
 
-type "functype//wasi/$wasi:demo/user@0.1.0#fill" = fn(i32) -> i32;  // TypeId(13)
+type "functype//wasi/$wasi:demo/user@0.1.0#fill" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(14)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device" = fn() -> ref null "core:prelude//$Resource";  // TypeId(15)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek" = fn(ref null "core:prelude/async.wado//Borrow<./cm_foreign_resource_in_containers.wado/Device>") -> u32;  // TypeId(15)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek" = fn(ref "core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>") -> u32;  // TypeId(16)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#take" = fn(ref null "core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device>") -> u32;  // TypeId(16)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#take" = fn(ref null "core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device>") -> u32;  // TypeId(17)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#settle" = fn(ref null "core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>") -> u32;  // TypeId(17)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#settle" = fn(ref null "core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>") -> u32;  // TypeId(18)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#fill" = fn(ref null "./cm_foreign_resource_in_containers.wado//Slot") -> u32;  // TypeId(18)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#fill" = fn(ref null "./cm_foreign_resource_in_containers.wado//Slot") -> u32;  // TypeId(19)
 
-type "functype//./cm_foreign_resource_in_containers.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//./cm_foreign_resource_in_containers.wado/$cm_export__run" = fn();  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/types@0.1.0#get-device from "wasi/$wasi:demo/types@0.1.0#get-device";
@@ -82,10 +88,14 @@ fn "./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#
 fn "./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek"(d) with User {
     let $d_inner_0: i32;
     let $d_disc: i32;
-    $d_disc = ref.is_null(d) == 0;
+    let $local_4: ref null "core:prelude//$Resource";
+    $d_disc = ref.test "core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>::Some"(d);
     $d_inner_0 = 0;
-    if ref.is_null(d) == 0 {
-        $d_inner_0 = d.handle;
+    if ref.test "core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>::Some"(d) {
+        if @unlikely(ref.is_null(local.tee $local_4(ref.cast "core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>::Some"(d).payload_0).backing) == 0) {
+            unreachable;
+        }
+        $d_inner_0 = $local_4.value;
     } else {
     }
     return "wasi/$wasi:demo/user@0.1.0#peek"($d_disc, $d_inner_0);
@@ -132,9 +142,7 @@ fn "./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#f
 
 fn "./cm_foreign_resource_in_containers.wado/$cm_export__run"() {
     let d: ref null "core:prelude//$Resource";
-    drop("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek"(struct.new "core:prelude/async.wado//Borrow<./cm_foreign_resource_in_containers.wado/Device>" { handle: if @unlikely(ref.is_null(local.tee d("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device"()).backing) == 0) {
-        unreachable;
-    }; d.value }));
+    drop("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#peek"(struct.new "core:prelude/option.wado//Option<&./cm_foreign_resource_in_containers.wado/Device>::Some" { discriminant: 1, payload_0: local.tee d("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device"()) }));
     drop("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#take"(struct.new "core:prelude/option.wado//Option<./cm_foreign_resource_in_containers.wado/Device>::Some" { discriminant: 1, payload_0: d }));
     drop("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<./cm_foreign_resource_in_containers.wado/Device,u32>::Ok" { discriminant: 0, payload_0: "./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device"() }));
     drop("./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/user@0.1.0#fill"(struct.new "./cm_foreign_resource_in_containers.wado//Slot" { device: "./cm_foreign_resource_in_containers.wado/$cm_binding__wasi:demo/types@0.1.0#get-device"() }));

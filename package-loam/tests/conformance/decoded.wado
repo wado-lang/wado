@@ -1,7 +1,7 @@
 //! A small decoder driven through `decode` and `Requests` and, for what that
 //! must equal, a pass at a time through `compute`, on any backend.
 
-use { Backend, CpuBackend, Sampling, Tensor } from "wado-lang:loam";
+use { Backend, CpuBackend, RunError, Sampling, Tensor } from "wado-lang:loam";
 use { B, Cache, Model, Params, Requests, S, T, compute, decode } from "wado-lang:loam/tests/decoder.onnxtext"
     with {
         type: "onnxtext",
@@ -43,13 +43,27 @@ pub fn stepped_tokens<affine Bk: Backend>(
 ) -> List<i64> with _ {
     let mut model = Model::new(Params::embedded(&mut g));
     let mut seen = prompt.len();
+<<<<<<< HEAD
     let first = compute(&mut g, &ids(prompt), &mask(seen), &Cache::empty(&mut g, 1), count - 1, &mut model);
+||||||| 8a04eaaa691
+    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count - 1, &mut model);
+=======
+    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count - 1, &mut model).unwrap();
+>>>>>>> origin/main
     let mut tokens = sampling.first_tokens(&first.logits, seen as i64);
     let mut cache = first.cache;
     for let _ of 1..<count {
         seen += 1;
+<<<<<<< HEAD
         let next = compute(&mut g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, 0, &mut model);
         tokens.push(returned(&sampling, &tokens, sampling.first_tokens(&next.logits, seen as i64)[0]));
+||||||| 8a04eaaa691
+        let next = compute(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, 0, &mut model);
+        tokens.push(returned(sampling, &tokens, sampling.first_tokens(&next.logits, seen as i64)[0]));
+=======
+        let next = compute(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, 0, &mut model).unwrap();
+        tokens.push(returned(sampling, &tokens, sampling.first_tokens(&next.logits, seen as i64)[0]));
+>>>>>>> origin/main
         cache = next.cache;
     }
     return tokens;
@@ -66,12 +80,24 @@ pub fn decoded_tokens<affine Bk: Backend>(
     let mut model = Model::new(Params::embedded(&mut g));
     let mut seen = prompt.len();
     let count = calls.into_iter().fold(0, &|sum, steps| sum + steps);
+<<<<<<< HEAD
     let first = compute(&mut g, &ids(prompt), &mask(seen), &Cache::empty(&mut g, 1), count, &mut model);
+||||||| 8a04eaaa691
+    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count, &mut model);
+=======
+    let first = compute(g, &ids(prompt), &mask(seen), &Cache::empty(g, 1), count, &mut model).unwrap();
+>>>>>>> origin/main
     let mut tokens = sampling.first_tokens(&first.logits, seen as i64);
     let mut cache = first.cache;
     for let steps of calls {
         seen += 1;
+<<<<<<< HEAD
         let next = decode(&mut g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, steps, &sampling, &mut model);
+||||||| 8a04eaaa691
+        let next = decode(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, steps, sampling, &mut model);
+=======
+        let next = decode(g, &ids([tokens[tokens.len() - 1]]), &mask(seen), &cache, steps, sampling, &mut model).unwrap();
+>>>>>>> origin/main
         tokens.extend(&next.tokens.data);
         cache = next.cache;
         seen += steps - 1;
@@ -101,13 +127,25 @@ pub fn requested_tokens<affine Bk: Backend>(
         for let slot of 0..<slots {
             if held[slot] < 0 && placed < prompts.len() {
                 let prompt = prompts[placed];
+<<<<<<< HEAD
                 let first = requests.place(&mut g, slot, &ids(prompt), &mask(prompt.len()), &sampling, &mut model);
+||||||| 8a04eaaa691
+                let first = requests.place(g, slot, &ids(prompt), &mask(prompt.len()), sampling, &mut model);
+=======
+                let first = requests.place(g, slot, &ids(prompt), &mask(prompt.len()), sampling, &mut model).unwrap();
+>>>>>>> origin/main
                 tokens.push([first]);
                 held[slot] = placed;
                 placed += 1;
             }
         }
+<<<<<<< HEAD
         let next = requests.decode(&mut g, steps, &sampling, &mut model);
+||||||| 8a04eaaa691
+        let next = requests.decode(g, steps, sampling, &mut model);
+=======
+        let next = requests.decode(g, steps, sampling, &mut model).unwrap();
+>>>>>>> origin/main
         for let slot of 0..<slots {
             let request = held[slot];
             if request < 0 {
@@ -150,10 +188,23 @@ pub fn requests_apart<affine Bk: Backend>(g: &mut Bk, slots: i32, sampling: &Sam
 
 /// How many steps `decode` took from a three token past, where the prompt left
 /// its cache no room.
+<<<<<<< HEAD
 pub fn steps_taken<affine Bk: Backend>(g: &mut Bk, steps: i32) -> i32 with _ {
     let mut model = Model::new(Params::embedded(&mut g));
     let first = compute(&mut g, &ids([1, 2]), &mask(2), &Cache::empty(&mut g, 1), 0, &mut model);
     return decode(&mut g, &ids([3]), &mask(3), &first.cache, steps, &Sampling {}, &mut model).tokens.extents[1];
+||||||| 8a04eaaa691
+pub fn steps_taken<affine Bk: Backend>(g: &mut Bk, steps: i32) -> i32 with _ {
+    let mut model = Model::new(Params::embedded(g));
+    let first = compute(g, &ids([1, 2]), &mask(2), &Cache::empty(g, 1), 0, &mut model);
+    return decode(g, &ids([3]), &mask(3), &first.cache, steps, &Sampling {}, &mut model).tokens.extents[1];
+=======
+pub fn steps_taken<affine Bk: Backend>(g: &mut Bk, steps: i32) -> Result<i32, RunError> with _ {
+    let mut model = Model::new(Params::embedded(g));
+    let first = compute(g, &ids([1, 2]), &mask(2), &Cache::empty(g, 1), 0, &mut model)?;
+    let next = decode(g, &ids([3]), &mask(3), &first.cache, steps, &Sampling {}, &mut model)?;
+    return Result::Ok(next.tokens.extents[1]);
+>>>>>>> origin/main
 }
 
 /// A sampler of each kind a program tells apart.

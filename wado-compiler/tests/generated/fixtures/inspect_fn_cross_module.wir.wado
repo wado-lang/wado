@@ -29,15 +29,15 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 array Array<u8> (mut u8);  // TypeId(6)
 
-struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(7)
+struct core:prelude//$Cell<fn(i32)->bool> {  // TypeId(7)
     value: ref "canonical//CanonicalClosure_0",
 }
 
-struct core:prelude//$Cell<fn(i32)->bool> {  // TypeId(8)
+struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(8)
     value: ref "canonical//CanonicalClosure_1",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(9)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> bool;  // TypeId(9)
 
 type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(10)
 
@@ -52,7 +52,7 @@ struct canonical//CanonicalClosure_0 {  // TypeId(12)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> bool;  // TypeId(13)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> i32;  // TypeId(13)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(14)
     env: ref null struct,
@@ -131,8 +131,8 @@ global global:./inspect_fn_cross_module.wado::$const_obj_2: ref Array<u8> = arra
 global global:./inspect_fn_cross_module.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(124, 121, 58, 32, 105, 51, 50, 124, 32, 40, 121, 32, 42, 32, 50, 41);
 global global:./inspect_fn_cross_module.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(124, 105, 51, 50, 124, 32, 45, 62, 32, 98, 111, 111, 108);
 global global:./inspect_fn_cross_module.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(124, 120, 58, 32, 105, 51, 50, 124, 32, 40, 120, 32, 62, 32, 48, 41);
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./inspect_fn_cross_module.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_wrapper_1") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./inspect_fn_cross_module.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./inspect_fn_cross_module.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./inspect_fn_cross_module.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./inspect_fn_cross_module.wado/$closure_wrapper_0") };
 
 fn "./inspect_fn_cross_module.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
@@ -141,24 +141,24 @@ fn "./inspect_fn_cross_module.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-
 fn "./inspect_fn_cross_module.wado/$cm_export__run"() {
     let out_5: ref "core:prelude/string.wado//String";
     let f_7: ref "core:prelude/format.wado//Formatter";
-    let g: ref "canonical//CanonicalClosure_0";
-    let pred: ref "canonical//CanonicalClosure_1";
-    pred = global:core:builtin::$shared$canonical//CanonicalClosure_1$0;
+    let g: ref "canonical//CanonicalClosure_1";
+    let pred: ref "canonical//CanonicalClosure_0";
+    pred = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
     local.tee out_5(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(29), used: 0 }).used = 13;
     builtin::array_copy<u8>(out_5.repr, 0, global:./inspect_fn_cross_module.wado::$const_obj_1, 0, 13);
     "./sub/inspect_fn_cross_module_helper.wado/fn(i32)->bool^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn(i32)->bool>" { value: pred }, local.tee f_7(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_5 }));
     out_5 = f_7.buf;
-    $inline_core_prelude_string_wado_String__format___sub_inspect_fn_cross_module_helper_wado__tmpl_5a6cd3bc77fd25a9__fn_i32___bool___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_32: block {
-        break $inline_core_prelude_string_wado_String__format___sub_inspect_fn_cross_module_helper_wado__tmpl_5a6cd3bc77fd25a9__fn_i32___bool___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_32;
+    $inline_core_prelude_string_wado_String__format___sub_inspect_fn_cross_module_helper_wado__tmpl_5a6cd3bc77fd25a9__fn_i32___bool___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_34: block {
+        break $inline_core_prelude_string_wado_String__format___sub_inspect_fn_cross_module_helper_wado__tmpl_5a6cd3bc77fd25a9__fn_i32___bool___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_34;
     };
     "core:cli/println"(out_5.repr, out_5.used);
-    g = global:core:builtin::$shared$canonical//CanonicalClosure_0$1;
+    g = global:core:builtin::$shared$canonical//CanonicalClosure_1$1;
     local.tee out_5(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(27), used: 0 }).used = 11;
     builtin::array_copy<u8>(out_5.repr, 0, global:./inspect_fn_cross_module.wado::$const_obj_0, 0, 11);
     "./inspect_fn_cross_module.wado/fn(i32)->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: g }, local.tee f_7(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: out_5 }));
     out_5 = f_7.buf;
-    $inline_core_prelude_string_wado_String__format___inspect_fn_cross_module_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_32: block {
-        break $inline_core_prelude_string_wado_String__format___inspect_fn_cross_module_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_32;
+    $inline_core_prelude_string_wado_String__format___inspect_fn_cross_module_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_34: block {
+        break $inline_core_prelude_string_wado_String__format___inspect_fn_cross_module_wado__tmpl_69962e23b355dc19__fn_i32___i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_34;
     };
     "core:cli/println"(out_5.repr, out_5.used);
     "wasi/task-return"(0);

@@ -94,7 +94,7 @@ impl<affine Bk: Backend> Model<Bk> {
             &use_cache_branch,
             &self.cache,
             &mut self.model,
-        );
+        ).unwrap();
         self.cache = passed.cache;
         self.seen = ids;
         return passed.logits.data[0] as i32;

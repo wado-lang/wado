@@ -31,27 +31,29 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
+array Array<./affine_ref_binding_address_taken.wado/Tok> (mut ref null "./affine_ref_binding_address_taken.wado//Tok");  // TypeId(6)
 
-array Array<./affine_ref_binding_address_taken.wado/Tok> (mut ref null "./affine_ref_binding_address_taken.wado//Tok");  // TypeId(7)
+array Array<u8> (mut u8);  // TypeId(7)
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(8)
+struct core:prelude//$Cell<./affine_ref_binding_address_taken.wado/Tok> {  // TypeId(8)
+    value: ref "./affine_ref_binding_address_taken.wado//Tok",
+}
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(9)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(9)
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(10)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(10)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(11)
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
-type "functype//./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements" = fn();  // TypeId(13)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//./affine_ref_binding_address_taken.wado/$cm_export__$test_0_a_for_of_over_borrowed_affine_elements" = fn();  // TypeId(14)
+type "functype//./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements" = fn();  // TypeId(14)
 
-type "functype//./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements$cold0" = fn();  // TypeId(15)
+type "functype//./affine_ref_binding_address_taken.wado/$cm_export__$test_0_a_for_of_over_borrowed_affine_elements" = fn();  // TypeId(15)
 
-type "functype//./affine_ref_binding_address_taken.wado/seen$sroa[t.n]" = fn(i32);  // TypeId(16)
+type "functype//./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements$cold0" = fn();  // TypeId(16)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(17)
 
@@ -148,16 +150,15 @@ global global:core:builtin::$shared$./affine_ref_binding_address_taken.wado//Tok
 
 fn "./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements"() {
     let $index_2_2: i32;
-    let $load_23: i32;
+    let t: ref null "./affine_ref_binding_address_taken.wado//Tok";
     let $moved_2: ref null "Array<./affine_ref_binding_address_taken.wado/Tok>";
-    let $slot_4: ref null "./affine_ref_binding_address_taken.wado//Tok";
     $moved_2 = array.new_fixed<ref null "./affine_ref_binding_address_taken.wado//Tok">(global:core:builtin::$shared$./affine_ref_binding_address_taken.wado//Tok$0, global:core:builtin::$shared$./affine_ref_binding_address_taken.wado//Tok$1);
     $index_2_2 = 0;
     b0: block {
         l1: loop {
             break_if b0 $index_2_2 >= 2;
-            "./affine_ref_binding_address_taken.wado/seen$sroa[t.n]"(local.tee $load_23(builtin::array_get_value<ref null "./affine_ref_binding_address_taken.wado//Tok">($moved_2, $index_2_2).n));
-            global:./affine_ref_binding_address_taken.wado::SEEN = global:./affine_ref_binding_address_taken.wado::SEEN + $load_23;
+            drop(black_box(struct.new "core:prelude//$Cell<./affine_ref_binding_address_taken.wado/Tok>" { value: ref.as_non_null(local.tee t(builtin::array_get_value<ref null "./affine_ref_binding_address_taken.wado//Tok">($moved_2, $index_2_2))) }));
+            global:./affine_ref_binding_address_taken.wado::SEEN = global:./affine_ref_binding_address_taken.wado::SEEN + t.n;
             $index_2_2 = $index_2_2 + 1;
             continue l1;
         };
@@ -171,8 +172,8 @@ fn "./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affin
     b3: block {
         l4: loop {
             break_if b3 $index_2_2 >= 2;
-            if ref.is_null(local.tee $slot_4(builtin::array_get_value<ref null "./affine_ref_binding_address_taken.wado//Tok">($moved_2, $index_2_2))) == 0 {
-                drop(black_box($slot_4.n));
+            if ref.is_null(local.tee t(builtin::array_get_value<ref null "./affine_ref_binding_address_taken.wado//Tok">($moved_2, $index_2_2))) == 0 {
+                drop(black_box(t.n));
             }
             $index_2_2 = $index_2_2 + 1;
             continue l4;
@@ -187,14 +188,10 @@ fn "./affine_ref_binding_address_taken.wado/$cm_export__$test_0_a_for_of_over_bo
 
 fn "./affine_ref_binding_address_taken.wado/$test_0_a_for_of_over_borrowed_affine_elements$cold0"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_for_of_over_borrowed_affine_elements at ./affine_ref_binding_address_taken.wado:27
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_for_of_over_borrowed_affine_elements at ./affine_ref_binding_address_taken.wado:22
 condition: SEEN == 3
 SEEN: "), used: 140 }, "core:rt/core:rt/inspect_slot_value<i32>"(global:./affine_ref_binding_address_taken.wado::SEEN), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
-}
-
-fn "./affine_ref_binding_address_taken.wado/seen$sroa[t.n]"(t) {
-    drop(black_box(t));
 }
 
 fn "core:prelude/array.wado/grown_capacity"(capacity, needed) {
@@ -479,7 +476,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -530,17 +527,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {

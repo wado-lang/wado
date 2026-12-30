@@ -48,18 +48,18 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(8)
 
-array Array<u8> (mut u8);  // TypeId(9)
-
-array Array<i32> (mut i32);  // TypeId(10)
-
-array Array<./replace_variant_field.wado/Holder> (mut ref "./replace_variant_field.wado//Holder");  // TypeId(11)
-
-array Array<./replace_variant_field.wado/Owner> (mut ref null "./replace_variant_field.wado//Owner");  // TypeId(12)
-
-variant ./replace_variant_field.wado//Phase {  // TypeId(13)
+variant ./replace_variant_field.wado//Phase {  // TypeId(9)
     A(i32),
     B,
 }
+
+array Array<./replace_variant_field.wado/Holder> (mut ref "./replace_variant_field.wado//Holder");  // TypeId(10)
+
+array Array<./replace_variant_field.wado/Owner> (mut ref null "./replace_variant_field.wado//Owner");  // TypeId(11)
+
+array Array<i32> (mut i32);  // TypeId(12)
+
+array Array<u8> (mut u8);  // TypeId(13)
 
 struct core:prelude//$Cell<i32> {  // TypeId(14)
     value: i32,
@@ -86,7 +86,7 @@ type "functype//./replace_variant_field.wado/$cm_export__$test_1_a_field_reached
 
 type "functype//./replace_variant_field.wado/$cm_export__$test_2_the_place_is_evaluated_once" = fn();  // TypeId(23)
 
-type "functype//./replace_variant_field.wado/$cm_export__$test_3_a_cell_rebound_in_a_block_still_names_the_place" = fn();  // TypeId(24)
+type "functype//./replace_variant_field.wado/$cm_export__$test_3_a_reference_base_rebound_by_the_value_still_names_the_place" = fn();  // TypeId(24)
 
 type "functype//./replace_variant_field.wado/$cm_export__$test_4_a_cell_rebound_by_the_value_still_names_the_place" = fn();  // TypeId(25)
 
@@ -108,7 +108,7 @@ type "functype//./replace_variant_field.wado/$test_2_the_place_is_evaluated_once
 
 type "functype//./replace_variant_field.wado/$test_2_the_place_is_evaluated_once$cold1" = fn(ref "./replace_variant_field.wado//Phase");  // TypeId(34)
 
-type "functype//./replace_variant_field.wado/$test_3_a_cell_rebound_in_a_block_still_names_the_place$cold1" = fn(ref "./replace_variant_field.wado//Phase");  // TypeId(35)
+type "functype//./replace_variant_field.wado/$test_3_a_reference_base_rebound_by_the_value_still_names_the_place$cold1" = fn(ref "./replace_variant_field.wado//Phase");  // TypeId(35)
 
 type "functype//./replace_variant_field.wado/$test_4_a_cell_rebound_by_the_value_still_names_the_place$cold1" = fn(ref "./replace_variant_field.wado//Phase");  // TypeId(36)
 
@@ -357,15 +357,15 @@ fn "./replace_variant_field.wado/$cm_export__$test_2_the_place_is_evaluated_once
     "wasi/task-return"(0);
 }
 
-fn "./replace_variant_field.wado/$cm_export__$test_3_a_cell_rebound_in_a_block_still_names_the_place"() {
-    let $sroa_$held_1_phase_19: ref "./replace_variant_field.wado//Phase";
-    if @unlikely((if ref.test "./replace_variant_field.wado//Phase::A"(local.tee $sroa_$held_1_phase_19(global:core:builtin::$shared$./replace_variant_field.wado//Phase::A$3)) -> i32 {
-        ref.cast "./replace_variant_field.wado//Phase::A"($sroa_$held_1_phase_19).payload_0 == 1;
+fn "./replace_variant_field.wado/$cm_export__$test_3_a_reference_base_rebound_by_the_value_still_names_the_place"() {
+    let $sroa_a_phase_15: ref "./replace_variant_field.wado//Phase";
+    if @unlikely((if ref.test "./replace_variant_field.wado//Phase::A"(local.tee $sroa_a_phase_15(global:core:builtin::$shared$./replace_variant_field.wado//Phase::A$3)) -> i32 {
+        ref.cast "./replace_variant_field.wado//Phase::A"($sroa_a_phase_15).payload_0 == 1;
     } else {
         0;
     }) == 0) {
         cold_path;
-        "./replace_variant_field.wado/$test_3_a_cell_rebound_in_a_block_still_names_the_place$cold1"($sroa_$held_1_phase_19);
+        "./replace_variant_field.wado/$test_3_a_reference_base_rebound_by_the_value_still_names_the_place$cold1"($sroa_a_phase_15);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -427,7 +427,7 @@ fn "./replace_variant_field.wado/$cm_export__$test_6_a_field_not_replaced_on_ass
     let i: i32;
     let $sroa_$sroa_buffer_bytes_34_repr_38: ref Array<i32>;
     let $sroa_write_back_42: ref "core:prelude/list.wado//List<i32>";
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
+    let $mv_arg_5: ref "core:prelude/string.wado//String";
     if @unlikely(1 >= builtin::array_len(local.tee $sroa_$sroa_buffer_bytes_34_repr_38(array.new_fixed<i32>(1)))) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_42(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_$sroa_buffer_bytes_34_repr_38, used: 1 }));
@@ -468,10 +468,10 @@ fn "./replace_variant_field.wado/$cm_export__$test_6_a_field_not_replaced_on_ass
         break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_9: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_3("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_6_a_field_not_replaced_on_assignment_is_read_through_the_reference at ./replace_variant_field.wado:107
+        "core:rt/panic"(local.tee $mv_arg_5("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_6_a_field_not_replaced_on_assignment_is_read_through_the_reference at ./replace_variant_field.wado:108
 condition: old == [1, 2] as List<i32>
 old: "), used: 172 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($sroa_$sroa_buffer_bytes_34_repr_38, 2), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-[1, 2] as List<i32>: "), used: 22 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("[1, 2]"), used: 6 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_3.used);
+[1, 2] as List<i32>: "), used: 22 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"(array.new_fixed<i32>(1, 2), 2), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_5.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -584,17 +584,17 @@ old: "), used: 128 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_fiel
     unreachable;
 }
 
-fn "./replace_variant_field.wado/$test_3_a_cell_rebound_in_a_block_still_names_the_place$cold1"(old) {
+fn "./replace_variant_field.wado/$test_3_a_reference_base_rebound_by_the_value_still_names_the_place$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_cell_rebound_in_a_block_still_names_the_place at ./replace_variant_field.wado:64
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_reference_base_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:64
 condition: old matches { A(1) }
-old: "), used: 148 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+old: "), used: 160 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
 fn "./replace_variant_field.wado/$test_4_a_cell_rebound_by_the_value_still_names_the_place$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_cell_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:78
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_cell_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:79
 condition: old matches { A(1) }
 old: "), used: 150 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -607,7 +607,7 @@ fn "./replace_variant_field.wado/$test_5_an_index_rebound_by_the_value_still_nam
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("<not evaluated>"), used: 15 };
     });
-    "core:rt/panic"(local.tee $v_3_text("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_an_index_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:90
+    "core:rt/panic"(local.tee $v_3_text("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_an_index_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:91
 condition: holders[0].phase matches { _::B } && holders[1].phase matches { A(1) }
 holders[0].phase matches { _::B }: "), used: 232 }, "core:rt/core:rt/inspect_slot_value<bool>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 holders[1].phase matches { A(1) }: "), used: 36 }), $v_3_text, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $v_3_text.used);
@@ -616,14 +616,14 @@ holders[1].phase matches { A(1) }: "), used: 36 }), $v_3_text, struct.new "core:
 
 fn "./replace_variant_field.wado/$test_5_an_index_rebound_by_the_value_still_names_the_place$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_an_index_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:89
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_5_an_index_rebound_by_the_value_still_names_the_place at ./replace_variant_field.wado:90
 condition: old matches { A(0) }
 old: "), used: 152 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
 fn "./replace_variant_field.wado/$test_7_a_field_of_a_list_element$cold0"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_7_a_field_of_a_list_element at ./replace_variant_field.wado:115
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_7_a_field_of_a_list_element at ./replace_variant_field.wado:116
 condition: owners[0].phase matches { _::B }
 "), 134);
     unreachable;
@@ -631,7 +631,7 @@ condition: owners[0].phase matches { _::B }
 
 fn "./replace_variant_field.wado/$test_7_a_field_of_a_list_element$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_a_field_of_a_list_element at ./replace_variant_field.wado:114
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_7_a_field_of_a_list_element at ./replace_variant_field.wado:115
 condition: old matches { A(3) }
 old: "), used: 127 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -639,14 +639,14 @@ old: "), used: 127 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_fiel
 
 fn "./replace_variant_field.wado/$test_8_a_list_element_the_value_removes_takes_the_store_with_it$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_8_a_list_element_the_value_removes_takes_the_store_with_it at ./replace_variant_field.wado:134
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_8_a_list_element_the_value_removes_takes_the_store_with_it at ./replace_variant_field.wado:135
 condition: old matches { A(1) }
 old: "), used: 158 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
 fn "./replace_variant_field.wado/$test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten$cold0"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten at ./replace_variant_field.wado:142
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten at ./replace_variant_field.wado:143
 condition: holders[0].phase matches { A(9) }
 "), 172);
     unreachable;
@@ -654,7 +654,7 @@ condition: holders[0].phase matches { A(9) }
 
 fn "./replace_variant_field.wado/$test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten$cold1"(old) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten at ./replace_variant_field.wado:141
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_9_a_list_element_the_value_replaces_leaves_the_new_one_unwritten at ./replace_variant_field.wado:142
 condition: old matches { A(1) }
 old: "), used: 164 }, "core:rt/core:rt/inspect_slot_value<./replace_variant_field.wado/Phase>"(old), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -1207,7 +1207,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     self.byte_index = self.byte_index + $mv$$pattern_temp_0$1;
     return 1, if @unlikely("core:prelude/primitive.wado/char::is_scalar_value"($load_7) == 0) {
         cold_path;
-        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:327"), used: 28 });
+        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:325"), used: 28 });
         unreachable;
     }; $load_7;
 }
@@ -1239,7 +1239,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -1290,17 +1290,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$start, index) {
@@ -1327,7 +1326,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1801"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1791"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }
@@ -1525,27 +1524,27 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
 }
 
 fn "core:prelude/traits.wado/./replace_variant_field.wado/Phase^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(65), used: 1 };
-    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(66), used: 1 };
+    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(65), used: 1 };
+    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(66), used: 1 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Phase"), used: 5 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]"("./replace_variant_field.wado/$case_ref$./replace_variant_field.wado/Phase$i32$sroa[v.value]"(self, 0).value, f);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Phase"), used: 5 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
     }
 }
 
 export fn "./replace_variant_field.wado/$cm_export__$test_0_a_local_s_field" as "$test_0_a_local_s_field"
 export fn "./replace_variant_field.wado/$cm_export__$test_1_a_field_reached_through_a_reference" as "$test_1_a_field_reached_through_a_reference"
 export fn "./replace_variant_field.wado/$cm_export__$test_2_the_place_is_evaluated_once" as "$test_2_the_place_is_evaluated_once"
-export fn "./replace_variant_field.wado/$cm_export__$test_3_a_cell_rebound_in_a_block_still_names_the_place" as "$test_3_a_cell_rebound_in_a_block_still_names_the_place"
+export fn "./replace_variant_field.wado/$cm_export__$test_3_a_reference_base_rebound_by_the_value_still_names_the_place" as "$test_3_a_reference_base_rebound_by_the_value_still_names_the_place"
 export fn "./replace_variant_field.wado/$cm_export__$test_4_a_cell_rebound_by_the_value_still_names_the_place" as "$test_4_a_cell_rebound_by_the_value_still_names_the_place"
 export fn "./replace_variant_field.wado/$cm_export__$test_5_an_index_rebound_by_the_value_still_names_the_place" as "$test_5_an_index_rebound_by_the_value_still_names_the_place"
 export fn "./replace_variant_field.wado/$cm_export__$test_6_a_field_not_replaced_on_assignment_is_read_through_the_reference" as "$test_6_a_field_not_replaced_on_assignment_is_read_through_the_reference"

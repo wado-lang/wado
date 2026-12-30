@@ -1,5 +1,5 @@
-//! The ONNX node whose step the host runs, so that a step which cannot go on
-//! names it whatever helper it stopped in.
+//! The error a run gives for input it cannot compute over. It names the ONNX node
+//! whose step the host was running, whatever helper found the fault.
 
 global mut running: String = "a step of the host";
 
@@ -8,7 +8,37 @@ pub fn at_host_node(site: String) {
     running = site;
 }
 
-/// Ends the run, since what the node was given breaks what `reason` states.
-pub fn stopped(reason: String) -> ! {
-    panic(`${running}: ${reason}`);
+/// Why a model gives no output for the input it was given.
+pub variant RunError {
+    /// The graph does not take a length: the input's, or one the run counted
+    /// from its elements.
+    Length(String),
+    /// A node cannot compute over the values it was given.
+    Operator(String),
+}
+
+impl Display for RunError {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Length(reason) | Operator(reason) => f.write_str(reason),
+        }
+    }
+}
+
+impl Error for RunError {
+}
+
+/// That the node the host runs cannot go on, since what it was given breaks what
+/// `reason` states.
+pub fn failed(reason: String) -> RunError {
+    return RunError::Operator(`${running}: ${reason}`);
+}
+
+/// Refused where the lengths of a pass break what the graph takes, as
+/// `mismatch` says.
+pub fn expect_lengths(mismatch: Option<String>) -> Result<(), RunError> {
+    return match mismatch {
+        Some(reason) => Result::Err(RunError::Length(reason)),
+        null => Result::Ok(()),
+    };
 }

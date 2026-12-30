@@ -21,55 +21,55 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/traits.wado//enum:Ordering { Less = 0, Equal = 1, Greater = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
-
-struct tuple//[i32, i32] {  // TypeId(6)
-    0: i32,
-    1: i32,
-}
-
-array Array<./variant_ord_derived.wado/Shape> (mut ref "./variant_ord_derived.wado//Shape");  // TypeId(7)
-
-array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(8)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(9)
-    None,
-    Some(i32),
-}
-
-variant ./variant_ord_derived.wado//Shape {  // TypeId(10)
+variant ./variant_ord_derived.wado//Shape {  // TypeId(5)
     Dot,
     Line(i32),
     Label(ref "core:prelude/string.wado//String"),
     Box(ref "tuple//[i32, i32]"),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(11)
-    value: i32,
+array Array<./variant_ord_derived.wado/Shape> (mut ref "./variant_ord_derived.wado//Shape");  // TypeId(6)
+
+array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(7)
+
+array Array<u8> (mut u8);  // TypeId(8)
+
+struct tuple//[i32, i32] {  // TypeId(9)
+    0: i32,
+    1: i32,
 }
 
-struct core:prelude//$Cell<./variant_ord_derived.wado/Shape> {  // TypeId(12)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(10)
+    None,
+    Some(i32),
+}
+
+struct core:prelude//$Cell<./variant_ord_derived.wado/Shape> {  // TypeId(11)
     value: ref "./variant_ord_derived.wado//Shape",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(13)
+struct core:prelude//$Cell<i32> {  // TypeId(12)
+    value: i32,
+}
+
+struct ./variant_ord_derived.wado//Shape::Line {  // TypeId(13)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./variant_ord_derived.wado//Shape::Line {  // TypeId(14)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./variant_ord_derived.wado//Shape::Label {  // TypeId(15)
+struct ./variant_ord_derived.wado//Shape::Label {  // TypeId(14)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
 }
 
-struct ./variant_ord_derived.wado//Shape::Box {  // TypeId(16)
+struct ./variant_ord_derived.wado//Shape::Box {  // TypeId(15)
     discriminant: i32,
     payload_0: ref "tuple//[i32, i32]",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(16)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(17)
@@ -180,15 +180,15 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$specialized0$sroa[&mut(self.buf)]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(70)
 
-type "functype//./variant_ord_derived.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]" = fn(ref "Array<core:prelude/option.wado/Option<i32>>");  // TypeId(71)
+type "functype//./variant_ord_derived.wado/core:prelude/list.wado/List<./variant_ord_derived.wado/Shape>::sort_bywith()$$Closure_1$dae[cmp]$specialized0$sroa[self.repr]" = fn(ref "Array<./variant_ord_derived.wado/Shape>");  // TypeId(71)
 
 type "functype//core:prelude/tuple.wado/[i32,i32]^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(72)
 
 type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(73)
 
-type "functype//core:prelude/traits.wado/./variant_ord_derived.wado/Shape^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]" = fn(ref "core:prelude//$Cell<./variant_ord_derived.wado/Shape>", ref "core:prelude/string.wado//String");  // TypeId(74)
+type "functype//./variant_ord_derived.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]" = fn(ref "Array<core:prelude/option.wado/Option<i32>>");  // TypeId(74)
 
-type "functype//./variant_ord_derived.wado/core:prelude/list.wado/List<./variant_ord_derived.wado/Shape>::sort_bywith()$$Closure_1$dae[cmp]$specialized0$sroa[self.repr]" = fn(ref "Array<./variant_ord_derived.wado/Shape>");  // TypeId(75)
+type "functype//core:prelude/traits.wado/./variant_ord_derived.wado/Shape^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]" = fn(ref "core:prelude//$Cell<./variant_ord_derived.wado/Shape>", ref "core:prelude/string.wado//String");  // TypeId(75)
 
 type "functype//core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[self.value,&mut(f.buf)]" = fn(ref "core:prelude/option.wado//Option<i32>", ref "core:prelude/string.wado//String");  // TypeId(76)
 
@@ -352,7 +352,7 @@ fn "./variant_ord_derived.wado/$cm_export__$test_2_a_bound_and_sort_reach_it"() 
         "core:rt/panic"(local.tee $eq_self_Label_4("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_bound_and_sort_reach_it at ./variant_ord_derived.wado:41
 condition: shapes == [ Shape::Dot, Shape::Line(1), Shape::Line(2), Shape::Label(\"a\"), ]
 shapes: "), used: 183 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<./variant_ord_derived.wado/Shape>>$specialized0"(struct.new "core:prelude/list.wado//List<./variant_ord_derived.wado/Shape>" { repr: elements_6, used: 4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-Shape::Dot: "), used: 13 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape::Dot"), used: 10 }, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+Shape::Dot: "), used: 13 }), "core:rt/core:rt/inspect_slot_value<./variant_ord_derived.wado/Shape>"(global:core:builtin::$shared$./variant_ord_derived.wado//Shape$1), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Shape::Line(1): "), used: 17 }), "core:rt/core:rt/inspect_slot_value<./variant_ord_derived.wado/Shape>"($v_3), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Shape::Line(2): "), used: 17 }), "core:rt/core:rt/inspect_slot_value<./variant_ord_derived.wado/Shape>"($v_4), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Shape::Label(\"a\"): "), used: 20 }), "core:rt/core:rt/inspect_slot_value<./variant_ord_derived.wado/Shape>"($v_5), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $eq_self_Label_4.used);
@@ -973,7 +973,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -1021,23 +1021,22 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:2009"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1999"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);
@@ -1060,88 +1059,194 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec
     }
 }
 
-fn "./variant_ord_derived.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]"(self) {
+fn "./variant_ord_derived.wado/core:prelude/list.wado/List<./variant_ord_derived.wado/Shape>::sort_bywith()$$Closure_1$dae[cmp]$specialized0$sroa[self.repr]"(self) {
+    let i_74: i32;
+    let a_25: i32;
+    let $local_3: i32;
+    let x: u8;
+    let y: u8;
     let width: i32;
     let start: i32;
-    let i: i32;
+    let i_7: i32;
     let j: i32;
     let k: i32;
-    let b_12: i32;
-    let a_18: i32;
+    let b_14: i32;
+    let min_len: i32;
     let mid: i32;
-    let $local_3: i32;
-    let $sroa_a_value_25: ref "core:prelude/option.wado//Option<i32>";
-    let $sroa_b_value_26: ref "core:prelude/option.wado//Option<i32>";
-    let buf: ref "Array<core:prelude/option.wado/Option<i32>>";
-    buf = builtin::array_new<ref "core:prelude/option.wado//Option<i32>">(3);
+    let $sroa_a_value_19: ref "./variant_ord_derived.wado//Shape";
+    let $sroa_b_value_20: ref "./variant_ord_derived.wado//Shape";
+    let $licm_repr_57: ref Array<u8>;
+    let $licm_repr_58: ref Array<u8>;
+    let buf: ref "Array<./variant_ord_derived.wado/Shape>";
+    let $eq_self_Label_6: ref "core:prelude/string.wado//String";
+    let $eq_other_Label_7: ref "core:prelude/string.wado//String";
+    let $eq_self_Box_8: ref "tuple//[i32, i32]";
+    let $eq_other_Box_9: ref "tuple//[i32, i32]";
+    buf = builtin::array_new<ref "./variant_ord_derived.wado//Shape">(4);
     width = 1;
     b121: block {
         l122: loop {
             start = 0;
             b123: block {
                 l124: loop {
-                    break_if b123 width >= (3 - start);
-                    b_12 = local.tee mid(start + width) + select i32(width < b_12, width, local.tee b_12(3 - mid));
-                    i = start;
+                    break_if b123 width >= (4 - start);
+                    b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(4 - mid));
+                    i_7 = start;
                     j = mid;
                     k = start;
                     b125: block {
                         l126: loop {
-                            break_if b125 k >= b_12;
-                            if i < mid {
-                                if j < b_12 {
-                                    $sroa_a_value_25 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(self, i);
-                                    $sroa_b_value_26 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(self, j);
-                                    a_18 = $sroa_a_value_25.discriminant;
-                                    if $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_18 < local.tee $local_3($sroa_b_value_26.discriminant) {
-                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                            break_if b125 k >= b_14;
+                            if i_7 < mid {
+                                if j < b_14 {
+                                    $sroa_a_value_19 = builtin::array_get_value<ref "./variant_ord_derived.wado//Shape">(self, i_7);
+                                    $sroa_b_value_20 = builtin::array_get_value<ref "./variant_ord_derived.wado//Shape">(self, j);
+                                    a_25 = $sroa_a_value_19.discriminant;
+                                    if $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                        if a_25 < local.tee $local_3($sroa_b_value_20.discriminant) {
+                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
                                         }
-                                        if a_18 > $local_3 {
-                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                        if a_25 > $local_3 {
+                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
                                         }
-                                        if $sroa_a_value_25.discriminant == 0 {
-                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                        if $sroa_a_value_19.discriminant == 0 {
+                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
+                                        } else if ref.test "./variant_ord_derived.wado//Shape::Line"($sroa_a_value_19) {
+                                            a_25 = ref.cast "./variant_ord_derived.wado//Shape::Line"($sroa_a_value_19).payload_0;
+                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Line"($sroa_b_value_20)) {
+                                                if a_25 < local.tee $local_3(ref.cast "./variant_ord_derived.wado//Shape::Line"($sroa_b_value_20).payload_0) {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                }
+                                                if a_25 > $local_3 {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                }
+                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
+                                            } else {
+                                                unreachable;
+                                            }
+                                        } else if ref.test "./variant_ord_derived.wado//Shape::Label"($sroa_a_value_19) {
+                                            $eq_self_Label_6 = ref.cast "./variant_ord_derived.wado//Shape::Label"($sroa_a_value_19).payload_0;
+                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Label"($sroa_b_value_20)) {
+                                                $eq_other_Label_7 = ref.cast "./variant_ord_derived.wado//Shape::Label"($sroa_b_value_20).payload_0;
+                                                min_len = select i32(a_25 < $local_3, local.tee a_25($eq_self_Label_6.used), local.tee $local_3($eq_other_Label_7.used));
+                                                i_74 = 0;
+                                                $licm_repr_57 = $eq_self_Label_6.repr;
+                                                $licm_repr_58 = $eq_other_Label_7.repr;
+                                                b139: block {
+                                                    l140: loop {
+                                                        break_if b139 (builtin::i64_extend_i32_s(i_74) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
+                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, i_74)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_74)) {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                        }
+                                                        if x >u y {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                        }
+                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_74(i_74 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_74)) {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                        }
+                                                        if x >u y {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                        }
+                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_74(i_74 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_74)) {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                        }
+                                                        if x >u y {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                        }
+                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_74(i_74 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_74)) {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                        }
+                                                        if x >u y {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                        }
+                                                        i_74 = i_74 + 1;
+                                                        continue l140;
+                                                    };
+                                                };
+                                                b149: block {
+                                                    l150: loop {
+                                                        break_if b149 i_74 >= min_len;
+                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, i_74)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_74)) {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                        }
+                                                        if x >u y {
+                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                        }
+                                                        i_74 = i_74 + 1;
+                                                        continue l150;
+                                                    };
+                                                };
+                                                if a_25 < $local_3 {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                                                }
+                                                if a_25 > $local_3 {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                                }
+                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
+                                            } else {
+                                                unreachable;
+                                            }
                                         } else {
-                                            a_18 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_a_value_25).payload_0;
-                                            if @likely(ref.test "core:prelude/option.wado//Option<i32>::Some"($sroa_b_value_26)) {
-                                                if a_18 < local.tee $local_3(ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_b_value_26).payload_0) {
-                                                    break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
+                                            $eq_self_Box_8 = ref.cast "./variant_ord_derived.wado//Shape::Box"($sroa_a_value_19).payload_0;
+                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Box"($sroa_b_value_20)) {
+                                                $eq_other_Box_9 = ref.cast "./variant_ord_derived.wado//Shape::Box"($sroa_b_value_20).payload_0;
+                                                a_25 = $eq_self_Box_8.0;
+                                                $local_3 = $eq_other_Box_9.0;
+                                                min_len = $eq_self_Box_8.1;
+                                                i_74 = $eq_other_Box_9.1;
+                                                if local.tee a_25($inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                                    if a_25 < $local_3 {
+                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 0;
+                                                    }
+                                                    if a_25 > $local_3 {
+                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 2;
+                                                    }
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 1;
+                                                }) != 1 {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: a_25;
                                                 }
-                                                if a_18 > $local_3 {
-                                                    break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
+                                                if local.tee a_25($inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                                    if min_len < i_74 {
+                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 0;
+                                                    }
+                                                    if min_len > i_74 {
+                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 2;
+                                                    }
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 1;
+                                                }) != 1 {
+                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: a_25;
                                                 }
-                                                break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
+                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
                                             } else {
                                                 unreachable;
                                             }
                                         }
                                         unreachable;
                                     } == 2 {
-                                        builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, j, 1);
+                                        builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, j, 1);
                                         j = j + 1;
                                     } else {
-                                        builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, i, 1);
-                                        i = i + 1;
+                                        builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, i_7, 1);
+                                        i_7 = i_7 + 1;
                                     }
                                 } else {
-                                    builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, i, 1);
-                                    i = i + 1;
+                                    builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, i_7, 1);
+                                    i_7 = i_7 + 1;
                                 }
                             } else {
-                                builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, j, 1);
+                                builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, j, 1);
                                 j = j + 1;
                             }
                             k = k + 1;
                             continue l126;
                         };
                     };
-                    builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(self, start, buf, start, b_12 - start);
-                    start = b_12;
+                    builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(self, start, buf, start, b_14 - start);
+                    start = b_14;
                     continue l124;
                 };
             };
-            break_if b121 width >= (3 - width);
+            break_if b121 width >= (4 - width);
             width = width * 2;
             continue l122;
         };
@@ -1166,249 +1271,143 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sro
     "core:prelude/numeric.wado/write_decimal_digits"(f.repr, is_negative_2, x, self);
 }
 
-fn "core:prelude/traits.wado/./variant_ord_derived.wado/Shape^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_108_case_name_113: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_109_case_name_116: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_110_case_name_119: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_3_111_case_name_122: ref "core:prelude/string.wado//String";
-    let $mv_arg_1: ref "tuple//[i32, i32]";
-    $sroa_$sroa_$tuple_0_0_108_case_name_113 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(68, 111, 116), used: 3 };
-    $sroa_$sroa_$tuple_0_1_109_case_name_116 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(76, 105, 110, 101), used: 4 };
-    $sroa_$sroa_$tuple_0_2_110_case_name_119 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Label"), used: 5 };
-    $sroa_$sroa_$tuple_0_3_111_case_name_122 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(66, 111, 120), used: 3 };
-    if self.value.discriminant == 0 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_108_case_name_113);
-    }
-    if self.value.discriminant == 1 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_109_case_name_116);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]$specialized0$sroa[&mut(f.buf)]"("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$i32$sroa[v.value]"(self.value, 1).value, f);
-    }
-    if self.value.discriminant == 2 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_110_case_name_119);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>$specialized0$sroa[&mut(f.buf)]"("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$core:prelude/string.wado/String"(self, 2), f);
-    }
-    if self.value.discriminant == 3 {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_3_111_case_name_122);
-        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i32,i32]>$specialized0$sroa[&mut(f.buf)]"(local.tee $mv_arg_1("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$[i32,i32]"(self, 3)).0, $mv_arg_1.1, f);
-    }
-}
-
-fn "./variant_ord_derived.wado/core:prelude/list.wado/List<./variant_ord_derived.wado/Shape>::sort_bywith()$$Closure_1$dae[cmp]$specialized0$sroa[self.repr]"(self) {
-    let i_72: i32;
-    let a_23: i32;
-    let $local_3: i32;
-    let x: u8;
-    let y: u8;
+fn "./variant_ord_derived.wado/core:prelude/list.wado/List<core:prelude/option.wado/Option<i32>>::sort_bywith()$$Closure_0$dae[cmp]$specialized0$sroa[self.repr]"(self) {
     let width: i32;
     let start: i32;
-    let i_7: i32;
+    let i: i32;
     let j: i32;
     let k: i32;
-    let b_12: i32;
-    let min_len: i32;
+    let b_14: i32;
+    let a_20: i32;
     let mid: i32;
-    let $sroa_a_value_17: ref "./variant_ord_derived.wado//Shape";
-    let $sroa_b_value_18: ref "./variant_ord_derived.wado//Shape";
-    let $licm_repr_57: ref Array<u8>;
-    let $licm_repr_58: ref Array<u8>;
-    let buf: ref "Array<./variant_ord_derived.wado/Shape>";
-    let $eq_self_Label_6: ref "core:prelude/string.wado//String";
-    let $eq_other_Label_7: ref "core:prelude/string.wado//String";
-    let $eq_self_Box_8: ref "tuple//[i32, i32]";
-    let $eq_other_Box_9: ref "tuple//[i32, i32]";
-    buf = builtin::array_new<ref "./variant_ord_derived.wado//Shape">(4);
+    let $local_3: i32;
+    let $sroa_a_value_27: ref "core:prelude/option.wado//Option<i32>";
+    let $sroa_b_value_28: ref "core:prelude/option.wado//Option<i32>";
+    let buf: ref "Array<core:prelude/option.wado/Option<i32>>";
+    buf = builtin::array_new<ref "core:prelude/option.wado//Option<i32>">(3);
     width = 1;
-    b140: block {
-        l141: loop {
+    b162: block {
+        l163: loop {
             start = 0;
-            b142: block {
-                l143: loop {
-                    break_if b142 width >= (4 - start);
-                    b_12 = local.tee mid(start + width) + select i32(width < b_12, width, local.tee b_12(4 - mid));
-                    i_7 = start;
+            b164: block {
+                l165: loop {
+                    break_if b164 width >= (3 - start);
+                    b_14 = local.tee mid(start + width) + select i32(width < b_14, width, local.tee b_14(3 - mid));
+                    i = start;
                     j = mid;
                     k = start;
-                    b144: block {
-                        l145: loop {
-                            break_if b144 k >= b_12;
-                            if i_7 < mid {
-                                if j < b_12 {
-                                    $sroa_a_value_17 = builtin::array_get_value<ref "./variant_ord_derived.wado//Shape">(self, i_7);
-                                    $sroa_b_value_18 = builtin::array_get_value<ref "./variant_ord_derived.wado//Shape">(self, j);
-                                    a_23 = $sroa_a_value_17.discriminant;
-                                    if $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if a_23 < local.tee $local_3($sroa_b_value_18.discriminant) {
-                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
+                    b166: block {
+                        l167: loop {
+                            break_if b166 k >= b_14;
+                            if i < mid {
+                                if j < b_14 {
+                                    $sroa_a_value_27 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(self, i);
+                                    $sroa_b_value_28 = builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(self, j);
+                                    a_20 = $sroa_a_value_27.discriminant;
+                                    if $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: block -> "core:prelude/traits.wado//enum:Ordering" {
+                                        if a_20 < local.tee $local_3($sroa_b_value_28.discriminant) {
+                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
                                         }
-                                        if a_23 > $local_3 {
-                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
+                                        if a_20 > $local_3 {
+                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
                                         }
-                                        if $sroa_a_value_17.discriminant == 0 {
-                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
-                                        } else if ref.test "./variant_ord_derived.wado//Shape::Line"($sroa_a_value_17) {
-                                            a_23 = ref.cast "./variant_ord_derived.wado//Shape::Line"($sroa_a_value_17).payload_0;
-                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Line"($sroa_b_value_18)) {
-                                                if a_23 < local.tee $local_3(ref.cast "./variant_ord_derived.wado//Shape::Line"($sroa_b_value_18).payload_0) {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                }
-                                                if a_23 > $local_3 {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                }
-                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
-                                            } else {
-                                                unreachable;
-                                            }
-                                        } else if ref.test "./variant_ord_derived.wado//Shape::Label"($sroa_a_value_17) {
-                                            $eq_self_Label_6 = ref.cast "./variant_ord_derived.wado//Shape::Label"($sroa_a_value_17).payload_0;
-                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Label"($sroa_b_value_18)) {
-                                                $eq_other_Label_7 = ref.cast "./variant_ord_derived.wado//Shape::Label"($sroa_b_value_18).payload_0;
-                                                min_len = select i32(a_23 < $local_3, local.tee a_23($eq_self_Label_6.used), local.tee $local_3($eq_other_Label_7.used));
-                                                i_72 = 0;
-                                                $licm_repr_57 = $eq_self_Label_6.repr;
-                                                $licm_repr_58 = $eq_other_Label_7.repr;
-                                                b158: block {
-                                                    l159: loop {
-                                                        break_if b158 (builtin::i64_extend_i32_s(i_72) + 3_i64) >= builtin::i64_extend_i32_s(min_len);
-                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, i_72)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_72)) {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                        }
-                                                        if x >u y {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                        }
-                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_72(i_72 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_72)) {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                        }
-                                                        if x >u y {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                        }
-                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_72(i_72 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_72)) {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                        }
-                                                        if x >u y {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                        }
-                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, local.tee i_72(i_72 + 1))) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_72)) {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                        }
-                                                        if x >u y {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                        }
-                                                        i_72 = i_72 + 1;
-                                                        continue l159;
-                                                    };
-                                                };
-                                                b168: block {
-                                                    l169: loop {
-                                                        break_if b168 i_72 >= min_len;
-                                                        if local.tee x(builtin::array_get_value<u8>($licm_repr_57, i_72)) <u local.tee y(builtin::array_get_value<u8>($licm_repr_58, i_72)) {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                        }
-                                                        if x >u y {
-                                                            break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                        }
-                                                        i_72 = i_72 + 1;
-                                                        continue l169;
-                                                    };
-                                                };
-                                                if a_23 < $local_3 {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 0;
-                                                }
-                                                if a_23 > $local_3 {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 2;
-                                                }
-                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
-                                            } else {
-                                                unreachable;
-                                            }
+                                        if $sroa_a_value_27.discriminant == 0 {
+                                            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
                                         } else {
-                                            $eq_self_Box_8 = ref.cast "./variant_ord_derived.wado//Shape::Box"($sroa_a_value_17).payload_0;
-                                            if @likely(ref.test "./variant_ord_derived.wado//Shape::Box"($sroa_b_value_18)) {
-                                                $eq_other_Box_9 = ref.cast "./variant_ord_derived.wado//Shape::Box"($sroa_b_value_18).payload_0;
-                                                a_23 = $eq_self_Box_8.0;
-                                                $local_3 = $eq_other_Box_9.0;
-                                                min_len = $eq_self_Box_8.1;
-                                                i_72 = $eq_other_Box_9.1;
-                                                if local.tee a_23($inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                                    if a_23 < $local_3 {
-                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 0;
-                                                    }
-                                                    if a_23 > $local_3 {
-                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 2;
-                                                    }
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__3: 1;
-                                                }) != 1 {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: a_23;
+                                            a_20 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_a_value_27).payload_0;
+                                            if @likely(ref.test "core:prelude/option.wado//Option<i32>::Some"($sroa_b_value_28)) {
+                                                if a_20 < local.tee $local_3(ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_b_value_28).payload_0) {
+                                                    break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 0;
                                                 }
-                                                if local.tee a_23($inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                                    if min_len < i_72 {
-                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 0;
-                                                    }
-                                                    if min_len > i_72 {
-                                                        break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 2;
-                                                    }
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0__$inline_i32_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__4: 1;
-                                                }) != 1 {
-                                                    break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: a_23;
+                                                if a_20 > $local_3 {
+                                                    break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 2;
                                                 }
-                                                break $inline___variant_ord_derived_wado_Shape_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__0: 1;
+                                                break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__2: 1;
                                             } else {
                                                 unreachable;
                                             }
                                         }
                                         unreachable;
                                     } == 2 {
-                                        builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, j, 1);
+                                        builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, j, 1);
                                         j = j + 1;
                                     } else {
-                                        builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, i_7, 1);
-                                        i_7 = i_7 + 1;
+                                        builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, i, 1);
+                                        i = i + 1;
                                     }
                                 } else {
-                                    builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, i_7, 1);
-                                    i_7 = i_7 + 1;
+                                    builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, i, 1);
+                                    i = i + 1;
                                 }
                             } else {
-                                builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(buf, k, self, j, 1);
+                                builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(buf, k, self, j, 1);
                                 j = j + 1;
                             }
                             k = k + 1;
-                            continue l145;
+                            continue l167;
                         };
                     };
-                    builtin::array_copy<ref "./variant_ord_derived.wado//Shape">(self, start, buf, start, b_12 - start);
-                    start = b_12;
-                    continue l143;
+                    builtin::array_copy<ref "core:prelude/option.wado//Option<i32>">(self, start, buf, start, b_14 - start);
+                    start = b_14;
+                    continue l165;
                 };
             };
-            break_if b140 width >= (4 - width);
+            break_if b162 width >= (3 - width);
             width = width * 2;
-            continue l141;
+            continue l163;
         };
     };
 }
 
+fn "core:prelude/traits.wado/./variant_ord_derived.wado/Shape^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]"(self, f) {
+    let $sroa_$sroa_$tuple_0_0_124_case_name_129: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_125_case_name_132: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_126_case_name_135: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_3_127_case_name_138: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "tuple//[i32, i32]";
+    $sroa_$sroa_$tuple_0_0_124_case_name_129 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(68, 111, 116), used: 3 };
+    $sroa_$sroa_$tuple_0_1_125_case_name_132 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(76, 105, 110, 101), used: 4 };
+    $sroa_$sroa_$tuple_0_2_126_case_name_135 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Label"), used: 5 };
+    $sroa_$sroa_$tuple_0_3_127_case_name_138 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(66, 111, 120), used: 3 };
+    if self.value.discriminant == 0 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_124_case_name_129);
+    }
+    if self.value.discriminant == 1 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_125_case_name_132);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]$specialized0$sroa[&mut(f.buf)]"("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$i32$sroa[v.value]"(self.value, 1).value, f);
+    }
+    if self.value.discriminant == 2 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_126_case_name_135);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>$specialized0$sroa[&mut(f.buf)]"("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$core:prelude/string.wado/String"(self, 2), f);
+    }
+    if self.value.discriminant == 3 {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Shape"), used: 5 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_3_127_case_name_138);
+        "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<[i32,i32]>$specialized0$sroa[&mut(f.buf)]"(local.tee $mv_arg_1("./variant_ord_derived.wado/$case_ref$./variant_ord_derived.wado/Shape$[i32,i32]"(self, 3)).0, $mv_arg_1.1, f);
+    }
+}
+
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<i32>^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[self.value,&mut(f.buf)]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
+    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
+    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_56_case_name_59);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_64_case_name_67);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_57_case_name_62);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_65_case_name_70);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]$specialized0$sroa[&mut(f.buf)]"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(self, 1).value, f);
     }
 }

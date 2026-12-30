@@ -25,7 +25,7 @@ fn length_operand(op: OnnxOp) -> Option<i32> {
 
 /// `node`, and ahead of it the operations that count the lengths it reads, where
 /// the build does not know them. A number that is none, as a `-1` of a
-/// `Reshape` is, stops the run.
+/// `Reshape` is, the run refuses.
 internal fn with_lengths(node: &Node, scope: &mut Checked) -> Result<[Node, List<CoreNode<CoreOp>>], InferError> {
     let mut core: List<CoreNode<CoreOp>> = [];
     let Some(index) = length_operand(node.op) else {

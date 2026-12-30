@@ -3,7 +3,7 @@
 use { HashMap } from "core:collections";
 use { Locale } from "core:icu";
 use { Match, Regex } from "wado-lang:re";
-use { stopped } from "./host_node.wado";
+use { RunError, failed } from "./host_node.wado";
 use { Tensor, advance, element_count } from "./tensor.wado";
 
 /// A bool under the axes of `t` that `Out` names: how a program takes the
@@ -132,43 +132,57 @@ fn float_written(v: f32) -> String {
 }
 
 /// The integer each text writes.
+<<<<<<< HEAD
 pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Tensor<i64, Out> {
     return read_by(&x, &|t| i64::from_str(t));
+||||||| 8a04eaaa691
+pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Tensor<i64, Out> {
+    return read_by(x, &|t| i64::from_str(t));
+=======
+pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<i64, Out>, RunError> {
+    return read_by(x, &|t| i64::from_str(t));
+>>>>>>> origin/main
 }
 
 /// The float each text writes, "INF" and "NaN" among them in any case.
+<<<<<<< HEAD
 pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Tensor<f32, Out> {
     return read_by(&x, &|t| f32::from_str(t));
+||||||| 8a04eaaa691
+pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Tensor<f32, Out> {
+    return read_by(x, &|t| f32::from_str(t));
+=======
+pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<f32, Out>, RunError> {
+    return read_by(x, &|t| f32::from_str(t));
+>>>>>>> origin/main
 }
 
 /// What `read` makes of each text of `x`, each of which must write a number.
 fn read_by<E, Failure: Error, In, Out>(
     x: &Tensor<String, In>,
     read: &fn(&String) -> Result<E, Failure>,
-) -> Tensor<E, Out> {
+) -> Result<Tensor<E, Out>, RunError> {
     let mut data = List::<E>::with_capacity(x.data.len());
     for let text of x.data {
-        data.push(match read(&text) {
-            Ok(v) => v,
-            Err(e) => stopped(`"${text}": ${e}`),
-        });
+        data.push(read(&text).map_err(&|e| failed(`"${text}": ${e}`))?);
     }
-    return Tensor { data, extents: x.extents };
+    return Result::Ok(Tensor { data, extents: x.extents });
 }
 
 /// Where each element of `x` stands in `keys`, which must hold it.
-pub fn places_among<K: Hash + Eq, In, Out>(x: &Tensor<K, In>, keys: List<K>) -> Tensor<i64, Out> {
+pub fn places_among<K: Hash + Eq, In, Out>(x: &Tensor<K, In>, keys: List<K>) -> Result<Tensor<i64, Out>, RunError> {
     let mut table = HashMap::<K, i64>::with_capacity(keys.len());
     for let [i, key] of keys.into_iter().enumerate() {
         table[key] = i as i64;
     }
-    let place = |e: K| {
+    let mut data = List::<i64>::with_capacity(x.data.len());
+    for let e of x.data {
         let Some(at) = table.get(e) else {
-            stopped(`${e:?} is none of the categories the model lists`);
+            return Result::Err(failed(`${e:?} is none of the categories the model lists`));
         };
-        return at;
-    };
-    return Tensor { data: x.data.into_iter().map(|e| place(e)).collect(), extents: x.extents };
+        data.push(at);
+    }
+    return Result::Ok(Tensor { data, extents: x.extents });
 }
 
 /// The one of `values` beside each element of `x` in `keys`, or `other` where

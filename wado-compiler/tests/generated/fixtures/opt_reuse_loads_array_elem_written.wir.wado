@@ -34,9 +34,9 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
+array Array<i32> (mut i32);  // TypeId(6)
 
-array Array<i32> (mut i32);  // TypeId(7)
+array Array<u8> (mut u8);  // TypeId(7)
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(8)
 
@@ -102,7 +102,7 @@ type "functype//core:rt/cm_stream_write_once" = fn(i32, i32, i32) -> i32;  // Ty
 
 type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(39)
 
-type "functype//core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i32>>" = fn(ref Array<i32>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(40)
+type "functype//core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>" = fn(ref Array<i32>, i32) -> ref "core:prelude/string.wado//String";  // TypeId(40)
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(41)
 
@@ -314,15 +314,15 @@ fn "./opt_reuse_loads_array_elem_written.wado/$cm_export__$test_1_a_call_between
 }
 
 fn "./opt_reuse_loads_array_elem_written.wado/$cm_export__$test_2_another_reference_to_the_list"() {
-    let value: ref "core:prelude/list.wado//List<i32>";
+    let xs: ref "core:prelude/list.wado//List<i32>";
     let $v_1: i32;
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee $v_1("./opt_reuse_loads_array_elem_written.wado/read_write_read"(local.tee value(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 })), value.repr, value.used)) != 8) {
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
+    if @unlikely(local.tee $v_1("./opt_reuse_loads_array_elem_written.wado/read_write_read"(local.tee xs(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 })), xs.repr, xs.used)) != 8) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_3("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_another_reference_to_the_list at ./opt_reuse_loads_array_elem_written.wado:35
-condition: read_write_read(&mut xs.value, &xs.value) == 8
-&xs.value: "), used: 175 }, "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i32>>"(value.repr, value.used), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-read_write_read(&mut xs.value, &xs.value): "), used: 44 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_3.used);
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_another_reference_to_the_list at ./opt_reuse_loads_array_elem_written.wado:35
+condition: read_write_read(&mut xs, &xs) == 8
+xs: "), used: 156 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"(xs.repr, xs.used), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+read_write_read(&mut xs, &xs): "), used: 32 }), "core:rt/core:rt/inspect_slot_value<i32>"($v_1), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -615,7 +615,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     };
 }
 
-fn "core:rt/core:rt/inspect_slot_value<&core:prelude/list.wado/List<i32>>"($mv$value$repr, $mv$value$used) {
+fn "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($mv$value$repr, $mv$value$used) {
     let f: ref "core:prelude/format.wado//Formatter";
     "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect"($mv$value$repr, $mv$value$used, local.tee f(struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } }));
     return f.buf;
@@ -773,7 +773,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -824,17 +824,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Inspect::inspect"($mv$self$repr, $mv$self$used, f) {

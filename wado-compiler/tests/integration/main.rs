@@ -51,6 +51,7 @@ mod purity_sem;
 mod receiver_resolution_scales;
 mod semantics;
 mod serde_positional;
+mod snapshot_determinism;
 mod stdlib_module_as_entry;
 mod test_name_filter;
 mod trait_query;

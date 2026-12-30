@@ -1819,6 +1819,7 @@ wado test file.wado                  # run a specific file
 wado test --filter '**/*pattern*'    # keep files whose path matches the pattern
 wado test --test-name 'addition'     # run only test blocks whose name contains "addition"
 wado test file.wado --test-name add  # narrow both: this file, those test names
+wado test --since origin/main        # only what the branch's change reaches, in a workspace
 wado compile --world test file.wado  # compile a single file with the test world
 wado test --coverage                 # also report the lines, branches and functions run
 wado test --pgo                      # run the #[workload] tests into pgo/default.pgo

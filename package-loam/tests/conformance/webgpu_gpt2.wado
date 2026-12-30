@@ -52,12 +52,12 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
             data: List::<i64>::filled(length, 1),
             extents,
         };
-        let want = gpt2::compute(&mut cpu, &input, &mask, &mut on_cpu);
+        let want = gpt2::compute(&mut cpu, &input, &mask, &mut on_cpu).unwrap();
         let [read, dispatched] = [
             gpu.read_backs(),
             gpu.dispatches(),
         ];
-        let got = gpt2::compute(&mut gpu, &input, &mask, &mut on_gpu);
+        let got = gpt2::compute(&mut gpu, &input, &mask, &mut on_gpu).unwrap();
         println(
             `logits ${got.extents:?} ${deviation(&got.data, &want.data)} dispatches ${gpu.dispatches() - dispatched} read backs ${gpu.read_backs() - read}`,
         );

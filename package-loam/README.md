@@ -28,14 +28,14 @@ fixes what the graph leaves open, such as a batch size:
 <!-- {"source": "./example/readme.wado"} -->
 
 ```wado
-use { CpuBackend, Tensor } from "wado-lang:loam";
+use { CpuBackend, RunError, Tensor } from "wado-lang:loam";
 use { Model, N as Batch, X1 as In, Y1 as Out, Weights, compute } from "./mlp.onnxtext"
     with {
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
 
-fn infer(weights: Weights, x: &Tensor<f32, [Batch, In]>) -> Tensor<f32, [Batch, Out]> {
+fn infer(weights: Weights, x: &Tensor<f32, [Batch, In]>) -> Result<Tensor<f32, [Batch, Out]>, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = Model::new(weights.params(&mut cpu));
     return compute(&mut cpu, &x, &mut model);
@@ -48,6 +48,16 @@ compile error.
 
 `hf-tokenizer` imports a Hugging Face `tokenizer.json` as a `Tokenizer`, so a
 program reads text in and writes text out without a tokenizer of its own.
+
+### Input a Model Cannot Compute
+
+`compute` always returns a `Result`, so a server answers a bad request and goes
+on to the next with the same model. The `RunError` says why there is no output:
+the input is longer than the model takes, or a node cannot compute over a value,
+as a `Cast` of a string that is no number.
+
+The shapes the graph declares are the caller's to keep. An input of another
+shape is a bug, and traps.
 
 ### Random Numbers
 

@@ -11,14 +11,14 @@ struct ./spec_effects_rest_clause.wado//MinimalTcp {}  // TypeId(1)
 
 struct ./spec_effects_rest_clause.wado//$Dispatch_./spec_effects_rest_clause.wado/Log {  // TypeId(2)
     outer: ref null "./spec_effects_rest_clause.wado//$Dispatch_./spec_effects_rest_clause.wado/Log",
-    op_enabled: ref "canonical//CanonicalClosure_1",
-    op_emit: ref "canonical//CanonicalClosure_0",
+    op_enabled: ref "canonical//CanonicalClosure_2",
+    op_emit: ref "canonical//CanonicalClosure_1",
 }
 
 struct ./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket {  // TypeId(3)
     outer: ref null "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket",
-    op_create: ref "canonical//CanonicalClosure_2",
-    op_get_is_listening: ref "canonical//CanonicalClosure_3",
+    op_create: ref "canonical//CanonicalClosure_3",
+    op_get_is_listening: ref "canonical//CanonicalClosure_0",
     op_drop: ref "canonical//CanonicalClosure_4",
 }
 
@@ -88,11 +88,16 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum wasi:sockets/types.wado//enum:IpAddressFamily { Ipv4 = 0, Ipv6 = 1 };  // TypeId(16)
 
-array Array<u8> (mut u8);  // TypeId(17)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(17)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(18)
+array Array<u8> (mut u8);  // TypeId(18)
 
-variant wasi:sockets/types.wado//ErrorCode {  // TypeId(19)
+variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(19)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "wasi:sockets/types.wado//ErrorCode"),
+}
+
+variant wasi:sockets/types.wado//ErrorCode {  // TypeId(20)
     AccessDenied,
     NotSupported,
     InvalidArgument,
@@ -110,37 +115,32 @@ variant wasi:sockets/types.wado//ErrorCode {  // TypeId(19)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(20)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "wasi:sockets/types.wado//ErrorCode"),
-}
-
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(21)
     value: ref null "core:prelude/string.wado//String",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude/string.wado//String", ref "./spec_effects_rest_clause.wado//$Context");  // TypeId(22)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref null "core:prelude//$Resource", ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(22)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(23)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32, ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(24)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude/string.wado//String", ref "./spec_effects_rest_clause.wado//$Context");  // TypeId(24)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(25)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, "wasi:sockets/types.wado//enum:IpAddressFamily", ref "./spec_effects_rest_clause.wado//$Context") -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";  // TypeId(26)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32, ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(26)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(27)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-type "functype/$canonical_closure_fn_3" = fn(ref null struct, ref null "core:prelude//$Resource", ref "./spec_effects_rest_clause.wado//$Context") -> bool;  // TypeId(28)
+type "functype/$canonical_closure_fn_3" = fn(ref null struct, "wasi:sockets/types.wado//enum:IpAddressFamily", ref "./spec_effects_rest_clause.wado//$Context") -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>";  // TypeId(28)
 
 struct canonical//CanonicalClosure_3 {  // TypeId(29)
     env: ref null struct,
@@ -154,19 +154,19 @@ struct canonical//CanonicalClosure_4 {  // TypeId(31)
     func: ref "functype/$canonical_closure_fn_4",
 }
 
-struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(32)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(33)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(32)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(34)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(33)
     discriminant: i32,
     payload_0: ref "wasi:sockets/types.wado//ErrorCode",
+}
+
+struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(34)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(35)
@@ -369,9 +369,9 @@ type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]" = f
 
 type "functype//core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]" = fn(u32, ref "core:prelude/format.wado//Formatter");  // TypeId(134)
 
-type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,core:prelude/string.wado/String>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(135)
+type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(135)
 
-type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref "core:prelude/format.wado//Formatter");  // TypeId(136)
+type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,core:prelude/string.wado/String>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(136)
 
 type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,wasi:sockets/types.wado/ErrorCode>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(137)
 
@@ -442,7 +442,7 @@ fn "./spec_effects_rest_clause.wado/$test_0"($mv$$context$./spec_effects_rest_cl
     let $context_126: ref "./spec_effects_rest_clause.wado//$Context";
     let $array_clone_elem_5: ref null "core:prelude/string.wado//String";
     let $sroa_write_back_172: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    let $indirect_call_9: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_9: ref null "canonical//CanonicalClosure_3";
     let $indirect_call_15: ref null "canonical//CanonicalClosure_4";
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_172(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 }));
     builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $sroa_$sroa_base_lines_169_repr_170($sroa_write_back_172.repr), 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("forwarded"), used: 9 });
@@ -528,7 +528,7 @@ base.lines: "), used: 117 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wad
     if @unlikely(ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(local.tee $temp_15(struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"($inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: block -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>" {
         if ref.is_null($mv$$context$wasi:sockets/types.wado/TcpSocket) == 0 {
             $context_126 = struct.new "./spec_effects_rest_clause.wado//$Context" { ./spec_effects_rest_clause.wado/Log: $mv$$context$./spec_effects_rest_clause.wado/Log, wasi:sockets/types.wado/TcpSocket: local.tee $local_1_125(ref.as_non_null($mv$$context$wasi:sockets/types.wado/TcpSocket)).outer };
-            break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_2"($indirect_call_9.func, local.tee $indirect_call_9($local_1_125.op_create).env, 0, $context_126);
+            break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_3"($indirect_call_9.func, local.tee $indirect_call_9($local_1_125.op_create).env, 0, $context_126);
         } else {
             break $inline_mock_socket_5__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: "./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0);
         }
@@ -630,7 +630,7 @@ fn "./spec_effects_rest_clause.wado/$cm_export__$test_0"() {
 fn "./spec_effects_rest_clause.wado/$cm_export__$test_trap_1____trap__traps_on_an_operation_the_mock_leaves_out"() {
     let $sroa_$context_wasi:sockets/types.wado/TcpSocket_59: ref null "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket";
     let $h_wasi:sockets/types.wado/TcpSocket: ref "./spec_effects_rest_clause.wado//MinimalTcp";
-    $sroa_$context_wasi:sockets/types.wado/TcpSocket_59 = struct.new "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket" { outer: ref.null none, op_create: struct.new "canonical//CanonicalClosure_2" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_32" { $capture_0: local.tee $h_wasi:sockets/types.wado/TcpSocket(global:core:builtin::$shared$./spec_effects_rest_clause.wado//MinimalTcp$14) }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_0" }, op_get_is_listening: struct.new "canonical//CanonicalClosure_3" { env: global:core:builtin::$shared$./spec_effects_rest_clause.wado//$Closure_40$15, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_1" }, op_drop: struct.new "canonical//CanonicalClosure_4" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_57" { $capture_0: $h_wasi:sockets/types.wado/TcpSocket }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_2" } };
+    $sroa_$context_wasi:sockets/types.wado/TcpSocket_59 = struct.new "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket" { outer: ref.null none, op_create: struct.new "canonical//CanonicalClosure_3" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_32" { $capture_0: local.tee $h_wasi:sockets/types.wado/TcpSocket(global:core:builtin::$shared$./spec_effects_rest_clause.wado//MinimalTcp$14) }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_0" }, op_get_is_listening: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./spec_effects_rest_clause.wado//$Closure_40$15, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_1" }, op_drop: struct.new "canonical//CanonicalClosure_4" { env: struct.new "./spec_effects_rest_clause.wado//$Closure_57" { $capture_0: $h_wasi:sockets/types.wado/TcpSocket }, func: ref.func "closure/./spec_effects_rest_clause.wado/$closure_wrapper_2" } };
     drop("core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"(struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"("./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0), ref.null none, ref.null none) }, ref.null none, $sroa_$context_wasi:sockets/types.wado/TcpSocket_59));
     drop(ref.as_non_null($sroa_$context_wasi:sockets/types.wado/TcpSocket_59));
     drop(unreachable);
@@ -1471,7 +1471,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrCharIter^core:prelude/i
     self.byte_index = self.byte_index + $mv$$pattern_temp_0$1;
     return 1, if @unlikely("core:prelude/primitive.wado/char::is_scalar_value"($load_7) == 0) {
         cold_path;
-        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:327"), used: 28 });
+        "core:prelude/primitive.wado/char::from_u32$contract_report0"($load_7, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:325"), used: 28 });
         unreachable;
     }; $load_7;
 }
@@ -1503,7 +1503,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -1560,17 +1560,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$start, index) {
@@ -1592,7 +1591,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::chars"($mv$self$
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/string.wado/AsStrSlice::byte_at$unchecked"($mv$self$repr, $mv$self$used, index) {
     if @unlikely(index >=u $mv$self$used) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:2009"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $mv$self$used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1999"), used: 29 });
         unreachable;
     }
     return builtin::array_get_value<u8>($mv$self$repr, index);
@@ -1606,7 +1605,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/stri
     let $v_1: i32;
     return if @unlikely(index >= local.tee $v_1(self.end - self.start)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1801"), used: 29 });
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$contract_report0"(index, $v_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1791"), used: 29 });
         unreachable;
     }, "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked"(self.repr, self.start, index);
 }
@@ -1754,19 +1753,19 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
 }
 
 fn "core:prelude/traits.wado/core:prelude/option.wado/Option<core:prelude/string.wado/String>^core:prelude/traits.wado/Inspect::inspect"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_56_case_name_59: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_57_case_name_62: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_56_case_name_59 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-    $sroa_$sroa_$tuple_0_1_57_case_name_62 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
+    let $sroa_$sroa_$tuple_0_0_64_case_name_67: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_65_case_name_70: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_64_case_name_67 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
+    $sroa_$sroa_$tuple_0_1_65_case_name_70 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
     if ref.is_null(self.value) {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_56_case_name_59);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_64_case_name_67);
     }
     if ref.is_null(self.value) == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Option"), used: 6 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_57_case_name_62);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_65_case_name_70);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/string.wado/String>"("core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/string.wado/String>$core:prelude/string.wado/String"(self, 1), f);
     }
 }
@@ -1904,11 +1903,11 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
 fn "./spec_effects_rest_clause.wado/./spec_effects_rest_clause.wado/$Closure_32::$call$dae[self,address_family]"($mv$$context$./spec_effects_rest_clause.wado/Log, $mv$$context$wasi:sockets/types.wado/TcpSocket) {
     let $local_1: ref "./spec_effects_rest_clause.wado//$Dispatch_wasi:sockets/types.wado/TcpSocket";
     let $context_8: ref "./spec_effects_rest_clause.wado//$Context";
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_2";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_3";
     return struct.new "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: "core:prelude/option.wado/core:prelude/option.wado/Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::unwrap"($inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: block -> ref null "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>" {
         if ref.is_null($mv$$context$wasi:sockets/types.wado/TcpSocket) == 0 {
             $context_8 = struct.new "./spec_effects_rest_clause.wado//$Context" { ./spec_effects_rest_clause.wado/Log: $mv$$context$./spec_effects_rest_clause.wado/Log, wasi:sockets/types.wado/TcpSocket: local.tee $local_1(ref.as_non_null($mv$$context$wasi:sockets/types.wado/TcpSocket)).outer };
-            break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_2"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_create).env, 0, $context_8);
+            break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: call_ref "functype/$canonical_closure_fn_3"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_create).env, 0, $context_8);
         } else {
             break $inline_mock_socket_0__$inline__effect_dispatch__wasi_sockets_types_wado_TcpSocket__create_0: "./spec_effects_rest_clause.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0);
         }
@@ -1979,10 +1978,6 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
-fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,core:prelude/string.wado/String>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
-    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$a195a26a6cb97145"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
-}
-
 fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, (if self -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 114, 117, 101), used: 4 };
@@ -1991,115 +1986,119 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     }));
 }
 
+fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,core:prelude/string.wado/String>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
+    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$a195a26a6cb97145"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
+}
+
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/option.wado/$tmpl$a195a26a6cb97145,wasi:sockets/types.wado/ErrorCode>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2) {
     return "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv$t$s0("core:prelude/option.wado/$template_segment$core:prelude/option.wado/$tmpl$a195a26a6cb97145"($mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1, $mv$t$s2, $mv$t$r2, 2 * self)).repr, $mv$t$s0.used);
 }
 
 fn "core:prelude/traits.wado/wasi:sockets/types.wado/ErrorCode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_394_case_name_410: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_395_case_name_413: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_396_case_name_416: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_3_397_case_name_419: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_4_398_case_name_422: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_5_399_case_name_425: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_6_400_case_name_428: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_7_401_case_name_431: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_8_402_case_name_434: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_9_403_case_name_437: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_10_404_case_name_440: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_11_405_case_name_443: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_12_406_case_name_446: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_13_407_case_name_449: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_14_408_case_name_452: ref "core:prelude/string.wado//String";
-    $sroa_$sroa_$tuple_0_0_394_case_name_410 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AccessDenied"), used: 12 };
-    $sroa_$sroa_$tuple_0_1_395_case_name_413 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NotSupported"), used: 12 };
-    $sroa_$sroa_$tuple_0_2_396_case_name_416 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("InvalidArgument"), used: 15 };
-    $sroa_$sroa_$tuple_0_3_397_case_name_419 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("OutOfMemory"), used: 11 };
-    $sroa_$sroa_$tuple_0_4_398_case_name_422 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Timeout"), used: 7 };
-    $sroa_$sroa_$tuple_0_5_399_case_name_425 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("InvalidState"), used: 12 };
-    $sroa_$sroa_$tuple_0_6_400_case_name_428 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AddressNotBindable"), used: 18 };
-    $sroa_$sroa_$tuple_0_7_401_case_name_431 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AddressInUse"), used: 12 };
-    $sroa_$sroa_$tuple_0_8_402_case_name_434 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("RemoteUnreachable"), used: 17 };
-    $sroa_$sroa_$tuple_0_9_403_case_name_437 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionRefused"), used: 17 };
-    $sroa_$sroa_$tuple_0_10_404_case_name_440 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionBroken"), used: 16 };
-    $sroa_$sroa_$tuple_0_11_405_case_name_443 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionReset"), used: 15 };
-    $sroa_$sroa_$tuple_0_12_406_case_name_446 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionAborted"), used: 17 };
-    $sroa_$sroa_$tuple_0_13_407_case_name_449 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("DatagramTooLarge"), used: 16 };
-    $sroa_$sroa_$tuple_0_14_408_case_name_452 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
+    let $sroa_$sroa_$tuple_0_0_454_case_name_470: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_455_case_name_473: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_456_case_name_476: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_3_457_case_name_479: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_4_458_case_name_482: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_5_459_case_name_485: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_6_460_case_name_488: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_7_461_case_name_491: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_8_462_case_name_494: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_9_463_case_name_497: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_10_464_case_name_500: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_11_465_case_name_503: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_12_466_case_name_506: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_13_467_case_name_509: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_14_468_case_name_512: ref "core:prelude/string.wado//String";
+    $sroa_$sroa_$tuple_0_0_454_case_name_470 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AccessDenied"), used: 12 };
+    $sroa_$sroa_$tuple_0_1_455_case_name_473 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NotSupported"), used: 12 };
+    $sroa_$sroa_$tuple_0_2_456_case_name_476 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("InvalidArgument"), used: 15 };
+    $sroa_$sroa_$tuple_0_3_457_case_name_479 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("OutOfMemory"), used: 11 };
+    $sroa_$sroa_$tuple_0_4_458_case_name_482 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Timeout"), used: 7 };
+    $sroa_$sroa_$tuple_0_5_459_case_name_485 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("InvalidState"), used: 12 };
+    $sroa_$sroa_$tuple_0_6_460_case_name_488 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AddressNotBindable"), used: 18 };
+    $sroa_$sroa_$tuple_0_7_461_case_name_491 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("AddressInUse"), used: 12 };
+    $sroa_$sroa_$tuple_0_8_462_case_name_494 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("RemoteUnreachable"), used: 17 };
+    $sroa_$sroa_$tuple_0_9_463_case_name_497 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionRefused"), used: 17 };
+    $sroa_$sroa_$tuple_0_10_464_case_name_500 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionBroken"), used: 16 };
+    $sroa_$sroa_$tuple_0_11_465_case_name_503 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionReset"), used: 15 };
+    $sroa_$sroa_$tuple_0_12_466_case_name_506 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ConnectionAborted"), used: 17 };
+    $sroa_$sroa_$tuple_0_13_467_case_name_509 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("DatagramTooLarge"), used: 16 };
+    $sroa_$sroa_$tuple_0_14_468_case_name_512 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Other"), used: 5 };
     if self.discriminant == 0 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_394_case_name_410);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_0_454_case_name_470);
     }
     if self.discriminant == 1 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_395_case_name_413);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_1_455_case_name_473);
     }
     if self.discriminant == 2 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_396_case_name_416);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_2_456_case_name_476);
     }
     if self.discriminant == 3 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_3_397_case_name_419);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_3_457_case_name_479);
     }
     if self.discriminant == 4 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_4_398_case_name_422);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_4_458_case_name_482);
     }
     if self.discriminant == 5 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_5_399_case_name_425);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_5_459_case_name_485);
     }
     if self.discriminant == 6 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_6_400_case_name_428);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_6_460_case_name_488);
     }
     if self.discriminant == 7 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_7_401_case_name_431);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_7_461_case_name_491);
     }
     if self.discriminant == 8 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_8_402_case_name_434);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_8_462_case_name_494);
     }
     if self.discriminant == 9 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_9_403_case_name_437);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_9_463_case_name_497);
     }
     if self.discriminant == 10 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_10_404_case_name_440);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_10_464_case_name_500);
     }
     if self.discriminant == 11 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_11_405_case_name_443);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_11_465_case_name_503);
     }
     if self.discriminant == 12 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_12_406_case_name_446);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_12_466_case_name_506);
     }
     if self.discriminant == 13 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_13_407_case_name_449);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_13_467_case_name_509);
     }
     if self.discriminant == 14 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("ErrorCode"), used: 9 });
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 });
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_14_408_case_name_452);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, $sroa_$sroa_$tuple_0_14_468_case_name_512);
         "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<core:prelude/option.wado/Option<core:prelude/string.wado/String>>"(struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>>" { value: "wasi:sockets/types.wado/$case_ref$wasi:sockets/types.wado/ErrorCode$core:prelude/option.wado/Option<core:prelude/string.wado/String>$sroa[v.value]$lend"(self, 14).value }, f);
     }
 }

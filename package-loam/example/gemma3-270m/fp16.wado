@@ -50,7 +50,7 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
             &gemma::Cache::empty(&mut on),
             steps - 1,
             &mut model,
-        );
+        ).unwrap();
         let first = greedy.first_tokens(&passed.logits, g.ids.len() as i64)[0];
         let decoded = gemma::decode(
             &mut on,
@@ -60,7 +60,7 @@ pub fn checked<affine Bk: Backend>(backend: Bk) with (_, Stdout, Stderr, Preopen
             steps - 1,
             &greedy,
             &mut model,
-        );
+        ).unwrap();
         let mut generated: List<i32> = [first as i32];
         generated.extend(&decoded.tokens.data.into_iter().map(|id| id as i32).collect());
         reported(&g, &generated, deviation(&passed.logits.data, &expected, p));

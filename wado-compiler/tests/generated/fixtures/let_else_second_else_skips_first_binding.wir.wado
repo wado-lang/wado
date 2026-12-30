@@ -84,31 +84,31 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(13)
 
-array Array<u8> (mut u8);  // TypeId(14)
-
-struct tuple//[u64, u64] {  // TypeId(15)
-    0: u64,
-    1: u64,
+variant ./let_else_second_else_skips_first_binding.wado//V {  // TypeId(14)
+    Int(i64),
+    Obj(ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>"),
 }
 
-array Array<i32> (mut i32);  // TypeId(16)
+array Array<./let_else_second_else_skips_first_binding.wado/V> (mut ref "./let_else_second_else_skips_first_binding.wado//V");  // TypeId(15)
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(17)
+array Array<[core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V]> (mut ref "tuple//[core:prelude/string.wado/String, ./let_else_second_else_skips_first_binding.wado/V]");  // TypeId(16)
 
-array Array<bool> (mut bool);  // TypeId(18)
+array Array<bool> (mut bool);  // TypeId(17)
 
-array Array<./let_else_second_else_skips_first_binding.wado/V> (mut ref "./let_else_second_else_skips_first_binding.wado//V");  // TypeId(19)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(18)
 
-struct tuple//[core:prelude/string.wado/String, ./let_else_second_else_skips_first_binding.wado/V] {  // TypeId(20)
+array Array<i32> (mut i32);  // TypeId(19)
+
+array Array<u8> (mut u8);  // TypeId(20)
+
+struct tuple//[core:prelude/string.wado/String, ./let_else_second_else_skips_first_binding.wado/V] {  // TypeId(21)
     0: ref "core:prelude/string.wado//String",
     1: ref "./let_else_second_else_skips_first_binding.wado//V",
 }
 
-array Array<[core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V]> (mut ref "tuple//[core:prelude/string.wado/String, ./let_else_second_else_skips_first_binding.wado/V]");  // TypeId(21)
-
-variant ./let_else_second_else_skips_first_binding.wado//V {  // TypeId(22)
-    Int(i64),
-    Obj(ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>"),
+struct tuple//[u64, u64] {  // TypeId(22)
+    0: u64,
+    1: u64,
 }
 
 struct ./let_else_second_else_skips_first_binding.wado//V::Int {  // TypeId(23)
@@ -298,7 +298,7 @@ fn "./let_else_second_else_skips_first_binding.wado/merge$sroa[return]"(base, ov
         unreachable;
     })).log.keys), start: 0, end: builtin::array_len(self_16) }, values: struct.new "core:prelude/slice.wado//Slice<./let_else_second_else_skips_first_binding.wado/V>" { repr: local.tee self_20(layer_4.log.values), start: 0, end: builtin::array_len(self_20) }, live: struct.new "core:collections/entries.wado//LiveEntries" { alive: end_27 = layer_4.log.count; if @unlikely(0 > local.tee end_43(builtin::array_len(local.tee self_40(layer_4.log.alive)))) {
         cold_path;
-        "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, end_43, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:113"), used: 27 });
+        "core:prelude/numeric.wado/i32::clamp$contract_report0"(0, end_43, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/slice.wado:112"), used: 27 });
         unreachable;
     }; struct.new "core:prelude/slice.wado//Slice<bool>" { repr: self_40, start: local.tee s(select i32(0 < end_43, 0, end_43)), end: select i32(end_27 < end_43, local.tee end_27(select i32(end_27 > s, end_27, s)), end_43) }, index: 0 } };
     b5: block {
@@ -730,7 +730,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -781,17 +781,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,./let_else_second_else_skips_first_binding.wado/V]>>::from"(entries) {

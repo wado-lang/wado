@@ -30,11 +30,11 @@ struct core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition> {
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
+array Array<./bug_nested_for_of_break.wado/State> (mut ref "./bug_nested_for_of_break.wado//State");  // TypeId(6)
 
-array Array<./bug_nested_for_of_break.wado/State> (mut ref "./bug_nested_for_of_break.wado//State");  // TypeId(7)
+array Array<./bug_nested_for_of_break.wado/Transition> (mut ref "./bug_nested_for_of_break.wado//Transition");  // TypeId(7)
 
-array Array<./bug_nested_for_of_break.wado/Transition> (mut ref "./bug_nested_for_of_break.wado//Transition");  // TypeId(8)
+array Array<u8> (mut u8);  // TypeId(8)
 
 struct core:prelude//$Cell<i32> {  // TypeId(9)
     value: i32,
@@ -96,9 +96,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::set_by
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(37)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/State>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(38)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/Transition>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(38)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/Transition>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(39)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/State>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(39)
 
 type "functype//core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>$specialized0" = fn(ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/State>") -> ref "core:prelude/string.wado//String";  // TypeId(40)
 
@@ -162,41 +162,41 @@ global global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$1
 global global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$2: ref "./bug_nested_for_of_break.wado//Transition" = struct.new "./bug_nested_for_of_break.wado//Transition" { kind: 5 };
 
 fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_selects_the_precedence_loop_entry"() {
-    let i: i32;
-    let $index_3: i32;
-    let has_prec: bool;
-    let $load_31: i32;
-    let $licm_used_32: i32;
-    let st: ref "./bug_nested_for_of_break.wado//State";
-    let $licm_repr_34: ref "Array<./bug_nested_for_of_break.wado/Transition>";
-    let $load_37: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
+    let i_14: i32;
+    let $index_3_18: i32;
+    let has_prec_16: bool;
+    let $load_31_43: i32;
+    let $licm_used_32_44: i32;
+    let st_15: ref "./bug_nested_for_of_break.wado//State";
+    let $licm_repr_34_46: ref "Array<./bug_nested_for_of_break.wado/Transition>";
+    let $load_37_50: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(local.tee i($inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: block -> i32 {
-        i = 0;
+    if @unlikely(local.tee i_14($inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: block -> i32 {
+        i_14 = 0;
         b1: block {
             l2: loop {
-                break_if b1 i >= 2;
-                if ((local.tee st(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_0, i)).kind == 9) & (st.rule == 0)) & (local.tee $load_31(st.decision) >= 0) {
-                    has_prec = 0;
-                    $index_3 = 0;
-                    $licm_used_32 = local.tee $load_37(st.transitions).used;
-                    $licm_repr_34 = $load_37.repr;
+                break_if b1 i_14 >= 2;
+                if ((local.tee st_15(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_0, i_14)).kind == 9) & (st_15.rule == 0)) & (local.tee $load_31_43(st_15.decision) >= 0) {
+                    has_prec_16 = 0;
+                    $index_3_18 = 0;
+                    $licm_used_32_44 = local.tee $load_37_50(st_15.transitions).used;
+                    $licm_repr_34_46 = $load_37_50.repr;
                     b4: block {
                         l5: loop {
-                            break_if b4 $index_3 >= $licm_used_32;
-                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34, $index_3).kind == 5 {
-                                has_prec = 1;
+                            break_if b4 $index_3_18 >= $licm_used_32_44;
+                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_46, $index_3_18).kind == 5 {
+                                has_prec_16 = 1;
                                 break b4;
                             }
-                            $index_3 = $index_3 + 1;
+                            $index_3_18 = $index_3_18 + 1;
                             continue l5;
                         };
                     };
-                    if has_prec {
-                        break $inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: $load_31;
+                    if has_prec_16 {
+                        break $inline_loop_entry_decision_specialized0_sroa_states_repr__dae_rule__0: $load_31_43;
                     }
                 }
-                i = i + 1;
+                i_14 = i_14 + 1;
                 continue l2;
             };
         };
@@ -206,7 +206,45 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_0_nested_for_of_with_break_
         "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_nested_for_of_with_break_selects_the_precedence_loop_entry at ./bug_nested_for_of_break.wado:67
 condition: loop_entry_decision(&states, 0) == 1
 states: "), used: 180 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>$specialized0"(struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/State>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//State">(struct.new "./bug_nested_for_of_break.wado//State" { kind: 9, rule: 0, decision: 0, transitions: struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//Transition">(global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$0, global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$1), used: 2 } }, struct.new "./bug_nested_for_of_break.wado//State" { kind: 9, rule: 0, decision: 1, transitions: struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//Transition">(global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$0, global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$2), used: 2 } }), used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-loop_entry_decision(&states, 0): "), used: 34 }), "core:rt/core:rt/inspect_slot_value<i32>"(i), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+loop_entry_decision(&states, 0): "), used: 34 }), "core:rt/core:rt/inspect_slot_value<i32>"(i_14), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+        unreachable;
+    }
+    if @unlikely(local.tee i_14($inline_loop_entry_decision_specialized1_sroa_states_repr__dae_rule__1: block -> i32 {
+        i_14 = 0;
+        b9: block {
+            l10: loop {
+                break_if b9 i_14 >= 2;
+                if ((local.tee st_15(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_0, i_14)).kind == 9) & (st_15.rule == 7)) & (local.tee $load_31_43(st_15.decision) >= 0) {
+                    has_prec_16 = 0;
+                    $index_3_18 = 0;
+                    $licm_used_32_44 = local.tee $load_37_50(st_15.transitions).used;
+                    $licm_repr_34_46 = $load_37_50.repr;
+                    b12: block {
+                        l13: loop {
+                            break_if b12 $index_3_18 >= $licm_used_32_44;
+                            if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34_46, $index_3_18).kind == 5 {
+                                has_prec_16 = 1;
+                                break b12;
+                            }
+                            $index_3_18 = $index_3_18 + 1;
+                            continue l13;
+                        };
+                    };
+                    if has_prec_16 {
+                        break $inline_loop_entry_decision_specialized1_sroa_states_repr__dae_rule__1: $load_31_43;
+                    }
+                }
+                i_14 = i_14 + 1;
+                continue l10;
+            };
+        };
+        break $inline_loop_entry_decision_specialized1_sroa_states_repr__dae_rule__1: -1;
+    }) != -1) {
+        cold_path;
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_nested_for_of_with_break_selects_the_precedence_loop_entry at ./bug_nested_for_of_break.wado:69
+condition: loop_entry_decision(&states, 7) == -1
+states: "), used: 181 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<./bug_nested_for_of_break.wado/State>>$specialized0"(struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/State>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//State">(struct.new "./bug_nested_for_of_break.wado//State" { kind: 9, rule: 0, decision: 0, transitions: struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//Transition">(global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$0, global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$1), used: 2 } }, struct.new "./bug_nested_for_of_break.wado//State" { kind: 9, rule: 0, decision: 1, transitions: struct.new "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>" { repr: array.new_fixed<ref "./bug_nested_for_of_break.wado//Transition">(global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$0, global:core:builtin::$shared$./bug_nested_for_of_break.wado//Transition$2), used: 2 } }), used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+loop_entry_decision(&states, 7): "), used: 34 }), "core:rt/core:rt/inspect_slot_value<i32>"(i_14), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -224,23 +262,23 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if @unlikely(local.tee i($inline_loop_entry_decision_specialized2_sroa_states_repr__dae_rule__0: block -> i32 {
         i = 0;
-        b9: block {
-            l10: loop {
-                break_if b9 i >= 1;
+        b17: block {
+            l18: loop {
+                break_if b17 i >= 1;
                 if ((local.tee st(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(global:./bug_nested_for_of_break.wado::$const_obj_1, i)).kind == 9) & (st.rule == 3)) & (local.tee $load_31(st.decision) >= 0) {
                     has_prec = 0;
                     $index_3 = 0;
                     $licm_used_32 = local.tee $load_37(st.transitions).used;
                     $licm_repr_34 = $load_37.repr;
-                    b12: block {
-                        l13: loop {
-                            break_if b12 $index_3 >= $licm_used_32;
+                    b20: block {
+                        l21: loop {
+                            break_if b20 $index_3 >= $licm_used_32;
                             if builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">($licm_repr_34, $index_3).kind == 5 {
                                 has_prec = 1;
-                                break b12;
+                                break b20;
                             }
                             $index_3 = $index_3 + 1;
-                            continue l13;
+                            continue l21;
                         };
                     };
                     if has_prec {
@@ -248,7 +286,7 @@ fn "./bug_nested_for_of_break.wado/$cm_export__$test_1_inner_break_stops_at_the_
                     }
                 }
                 i = i + 1;
-                continue l10;
+                continue l18;
             };
         };
         break $inline_loop_entry_decision_specialized2_sroa_states_repr__dae_rule__0: -1;
@@ -323,15 +361,15 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let q: u64;
     digit_count = offset + digit_count;
-    b25: block {
-        l26: loop {
-            break_if b25 (digit_count - offset) < 2;
+    b33: block {
+        l34: loop {
+            break_if b33 (digit_count - offset) < 2;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (local.tee q(val /u 100_i64) * 100_i64))) / 10;
             builtin::array_set<u8>(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set<u8>(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l26;
+            continue l34;
         };
     };
     if digit_count > offset {
@@ -406,35 +444,35 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b47: block {
-        l48: loop {
-            break_if b47 i > $licm_arith_9;
+    b55: block {
+        l56: loop {
+            break_if b55 i > $licm_arith_9;
             builtin::store_v128(ptr + i, i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value<u8>(arr, local.tee at_5(src_start + i))), builtin::array_get_value<u8>(arr, at_5 + 1)), builtin::array_get_value<u8>(arr, at_5 + 2)), builtin::array_get_value<u8>(arr, at_5 + 3)), builtin::array_get_value<u8>(arr, at_5 + 4)), builtin::array_get_value<u8>(arr, at_5 + 5)), builtin::array_get_value<u8>(arr, at_5 + 6)), builtin::array_get_value<u8>(arr, at_5 + 7)), builtin::array_get_value<u8>(arr, at_5 + 8)), builtin::array_get_value<u8>(arr, at_5 + 9)), builtin::array_get_value<u8>(arr, at_5 + 10)), builtin::array_get_value<u8>(arr, at_5 + 11)), builtin::array_get_value<u8>(arr, at_5 + 12)), builtin::array_get_value<u8>(arr, at_5 + 13)), builtin::array_get_value<u8>(arr, at_5 + 14)), builtin::array_get_value<u8>(arr, at_5 + 15)));
             i = i + 16;
-            continue l48;
+            continue l56;
         };
     };
     if i <= (len - 8) {
         builtin::store_i64(ptr + i, ((((((builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, local.tee $licm_arith_9(src_start + i))) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 1)) << 8_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 2)) << 16_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 3)) << 24_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 4)) << 32_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 5)) << 40_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 6)) << 48_i64)) | (builtin::i64_extend_i32_u(builtin::array_get_value<u8>(arr, $licm_arith_9 + 7)) << 56_i64));
         i = i + 8;
     }
-    b50: block {
-        l51: loop {
-            break_if b50 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b58: block {
+        l59: loop {
+            break_if b58 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             builtin::store_u8(ptr + local.tee i(i + 1), builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l51;
+            continue l59;
         };
     };
-    b52: block {
-        l53: loop {
-            break_if b52 i >= len;
+    b60: block {
+        l61: loop {
+            break_if b60 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value<u8>(arr, src_start + i));
             i = i + 1;
-            continue l53;
+            continue l61;
         };
     };
 }
@@ -504,13 +542,13 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) wit
     }
     ptr = builtin::i32_wrap_i64("core:rt/cm_lower_list_u8"($mv$data$repr, 0, $mv$data$end));
     taken = 0;
-    l56: loop {
+    l64: loop {
         delivered_6 = local.tee written("core:rt/cm_stream_write_once"(handle, ptr + taken, $mv$data$end - taken)) >>u 4;
         if ((local.tee written("core:prelude/async.wado/copy_result"(written)) != 0) | (delivered_6 <= 0)) | (local.tee taken(taken + delivered_6) >= $mv$data$end) {
             drop("mem/realloc"(ptr, $mv$data$end, 1, 0));
             return written;
         }
-        continue l56;
+        continue l64;
     };
 }
 
@@ -533,13 +571,13 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/State>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("State"), used: 5 });
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/Transition>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Transition"), used: 10 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
-fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/Transition>$sroa[&mut(f.buf)]"(f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Transition"), used: 10 });
+fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/State>$sroa[&mut(f.buf)]"(f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("State"), used: 5 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
@@ -565,12 +603,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<./bug_nest
     truncated = 0;
     i = 0;
     $licm_arith_32 = limit >= 0;
-    b58: block {
-        l59: loop {
-            break_if b58 i >= end;
+    b66: block {
+        l67: loop {
+            break_if b66 i >= end;
             if select i32($licm_arith_32, shown >= limit, 0) {
                 truncated = 1;
-                break b58;
+                break b66;
             }
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
@@ -578,7 +616,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<./bug_nest
             "core:prelude/traits.wado/./bug_nested_for_of_break.wado/Transition^core:prelude/traits.wado/Inspect::inspect$sroa[self.kind]$specialized0$sroa[&mut(f.buf)]"(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//Transition">(repr, i).kind, f);
             shown = shown + 1;
             i = i + 1;
-            continue l59;
+            continue l67;
         };
     };
     if truncated {
@@ -601,12 +639,12 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<./bug_nest
     truncated = 0;
     i = 0;
     $licm_arith_32 = limit >= 0;
-    b64: block {
-        l65: loop {
-            break_if b64 i >= end;
+    b72: block {
+        l73: loop {
+            break_if b72 i >= end;
             if select i32($licm_arith_32, shown >= limit, 0) {
                 truncated = 1;
-                break b64;
+                break b72;
             }
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
@@ -614,7 +652,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<./bug_nest
             "core:prelude/traits.wado/./bug_nested_for_of_break.wado/State^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]"(builtin::array_get_value<ref "./bug_nested_for_of_break.wado//State">(repr, i), f);
             shown = shown + 1;
             i = i + 1;
-            continue l65;
+            continue l73;
         };
     };
     if truncated {
@@ -631,7 +669,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -683,11 +721,11 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
 }
 
 fn "core:prelude/traits.wado/./bug_nested_for_of_break.wado/Transition^core:prelude/traits.wado/Inspect::inspect$sroa[self.kind]$specialized0$sroa[&mut(f.buf)]"(self, f) {
-    let $sroa_field_field_name_64: ref "core:prelude/string.wado//String";
+    let $sroa_field_field_name_66: ref "core:prelude/string.wado//String";
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/Transition>$sroa[&mut(f.buf)]"(f);
-    $sroa_field_field_name_64 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 105, 110, 100), used: 4 };
+    $sroa_field_field_name_66 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 105, 110, 100), used: 4 };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_field_field_name_64);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_field_field_name_66);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"("./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/Transition$i32$sroa[v.kind]"(self, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });
@@ -715,30 +753,30 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sro
 }
 
 fn "core:prelude/traits.wado/./bug_nested_for_of_break.wado/State^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]"(self, f) {
-    let $sroa_$sroa_$tuple_0_0_158_field_name_163: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_1_159_field_name_166: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_2_160_field_name_169: ref "core:prelude/string.wado//String";
-    let $sroa_$sroa_$tuple_0_3_161_field_name_172: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_0_166_field_name_171: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_1_167_field_name_174: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_2_168_field_name_177: ref "core:prelude/string.wado//String";
+    let $sroa_$sroa_$tuple_0_3_169_field_name_180: ref "core:prelude/string.wado//String";
     let $mv_arg_1: ref "core:prelude/list.wado//List<./bug_nested_for_of_break.wado/Transition>";
     "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./bug_nested_for_of_break.wado/State>$sroa[&mut(f.buf)]"(f);
-    $sroa_$sroa_$tuple_0_0_158_field_name_163 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 105, 110, 100), used: 4 };
-    $sroa_$sroa_$tuple_0_1_159_field_name_166 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 117, 108, 101), used: 4 };
-    $sroa_$sroa_$tuple_0_2_160_field_name_169 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("decision"), used: 8 };
-    $sroa_$sroa_$tuple_0_3_161_field_name_172 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("transitions"), used: 11 };
+    $sroa_$sroa_$tuple_0_0_166_field_name_171 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(107, 105, 110, 100), used: 4 };
+    $sroa_$sroa_$tuple_0_1_167_field_name_174 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(114, 117, 108, 101), used: 4 };
+    $sroa_$sroa_$tuple_0_2_168_field_name_177 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("decision"), used: 8 };
+    $sroa_$sroa_$tuple_0_3_169_field_name_180 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("transitions"), used: 11 };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(123, 32), used: 2 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_158_field_name_163);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_0_166_field_name_171);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"("./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32"(self.kind, self.rule, self.decision, 0).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_159_field_name_166);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_1_167_field_name_174);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"("./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32"(self.kind, self.rule, self.decision, 1).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_160_field_name_169);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_2_168_field_name_177);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[&mut(f.buf)]"("./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$i32"(self.kind, self.rule, self.decision, 2).value, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_3_161_field_name_172);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, $sroa_$sroa_$tuple_0_3_169_field_name_180);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 32), used: 2 });
     "core:prelude/list.wado/core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>^core:prelude/traits.wado/Inspect::inspect$specialized0$sroa[&mut(f.buf)]"(local.tee $mv_arg_1("./bug_nested_for_of_break.wado/$field_ref$./bug_nested_for_of_break.wado/State$core:prelude/list.wado/List<./bug_nested_for_of_break.wado/Transition>"(self, 3)).repr, $mv_arg_1.used, f);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 125), used: 2 });

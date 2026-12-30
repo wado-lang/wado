@@ -92,7 +92,7 @@ test "an output declared of a length the run counts is checked where it is made"
     assert entry.contains("must be 3, as the graph declares"), entry;
     // The program after the cut makes `Y`, and checks it.
     let model = checked("g (float[2, 3] X) => (int64[2, 4] Y) { Y = NonZero(X) }").unwrap();
-    assert !generated(&model).unwrap().contains("refuse(unmet(");
+    assert !generated(&model).unwrap().contains("(unmet(");
     assert program(&model.stages[1]).checked.owed
         .into_iter()
         .any(&|c| c.reason.contains("must be 4, as the graph declares"));
@@ -112,7 +112,7 @@ test "a length is read off the first tensor at hand, before any that a later sta
 test "what an operation of the host relies on is checked before it" {
     let model = checked("g (string[N] S, string[M] T) => (string[?] Y) { Y = StringConcat(S, T) }").unwrap();
     let entry = generated(&model).unwrap();
-    assert entry.find("refuse(unmet(").unwrap() < entry.find("texts_joined(").unwrap(), entry;
+    assert entry.find("(unmet(").unwrap() < entry.find("texts_joined(").unwrap(), entry;
 }
 
 test "the host names the node whose step it runs, for the step to stop at" {

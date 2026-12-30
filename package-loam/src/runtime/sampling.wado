@@ -12,6 +12,7 @@ use {
     Slots,
     Unary,
     capacity_of,
+    capacity_within,
     full,
     scalar,
     shared,
@@ -19,6 +20,7 @@ use {
     strided_gather,
     written_at,
 } from "./hlo.wado";
+use { RunError, expect_lengths } from "./host_node.wado";
 use { CpuBackend, Float, Holds, Tensor, refuse, to_extent, unmet } from "./tensor.wado";
 use { Any, Recorder, Untyped } from "./recorded.wado";
 
@@ -504,11 +506,17 @@ impl RequestSlots {
         yield &self.pasts;
     }
 
-    /// A request in `slot`, its prompt `past` positions long, `token` picked
-    /// after it.
-    pub fn placed(&mut self, slot: i32, past: i64, token: i64) {
+    /// Refused where a prompt of `past` positions leaves its slot none to step.
+    pub fn expect_room(&self, past: i64) -> Result<(), RunError> {
+        return expect_fit(past, 1, self.capacity as i64);
+    }
+
+    /// A request in `slot`, its prompt `past` positions long, which leave the
+    /// slot room, `token` picked after it.
+    pub fn placed(&mut self, slot: i32, past: i64, token: i64)
+        contract past < self.capacity as i64
+    {
         assert !self.active[slot], "a request is placed in an empty slot";
-        assert past < self.capacity as i64, "a prompt leaves its slot a position for its steps";
         self.pasts[slot] = past;
         self.tokens[slot] = token;
         self.active[slot] = true;
@@ -530,18 +538,20 @@ impl RequestSlots {
     }
 
     /// Each slot's mask: its past and its last token open, the rest of its
-    /// capacity closed.
-    pub fn open_positions<Axes>(&self) -> Tensor<i64, Axes> {
+    /// capacity closed. Refused where a slot has no room for `steps` more.
+    pub fn open_positions<Axes>(&self, steps: i32) -> Result<Tensor<i64, Axes>, RunError> {
+        expect_steps(steps)?;
         let mut open: List<i64> = [];
         for let past of self.pasts {
             let reach = to_extent(past + 1);
             open.extend(&List::<i64>::filled(reach, 1));
+            expect_fit(past, steps, self.capacity as i64)?;
             open.extend(&List::<i64>::filled(self.capacity - reach, 0));
         }
-        return Tensor {
+        return Result::Ok(Tensor {
             data: open,
             extents: [self.pasts.len(), self.capacity],
-        };
+        });
     }
 
     /// Each active slot moved past the `steps` tokens it picked, its last one
@@ -556,18 +566,42 @@ impl RequestSlots {
     }
 }
 
-/// Each of the `rows` pasts, which with `steps` must fit the mask's `total`
-/// positions, then an empty past for each row up to `held`, the rows a
-/// capacity adds.
-pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> List<i64> {
+// Each of the `rows` pasts, then an empty past for each row up to `held`, the
+// rows a capacity adds. Refused where one and `steps` do not fit the mask's
+
+/// Refused where one call of `decode` cannot take `steps`.
+pub fn expect_steps(steps: i32) -> Result<(), RunError> {
+    expect_lengths(unmet(steps as i64 - 1, "decode takes at least one step"))?;
+    capacity_within(steps as i64)?;
+    return Result::Ok(());
+}
+
+/// Refused where a row holding `past` positions cannot take `steps` more of the
+/// `total` it has.
+fn expect_fit(past: i64, steps: i32, total: i64) -> Result<(), RunError> {
+    return expect_lengths(unmet(total - past - steps as i64, "a row's past and its steps must fit its positions"));
+}
+
+/// `total` positions.
+pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> Result<List<i64>, RunError> {
     assert pasts.len() == rows, "decode_rows takes a past for each row";
+<<<<<<< HEAD
     for let past of &pasts {
         refuse(unmet(past, "a row's past must not be negative"));
         refuse(unmet(total - past - steps as i64, "a row's past and its steps must fit the mask"));
+||||||| 8a04eaaa691
+    for let past of pasts {
+        refuse(unmet(*past, "a row's past must not be negative"));
+        refuse(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"));
+=======
+    for let past of pasts {
+        refuse(unmet(*past, "a row's past must not be negative"));
+        expect_fit(*past, steps, total)?;
+>>>>>>> origin/main
     }
     let mut all = pasts;
     while all.len() < held {
         all.push(0);
     }
-    return all;
+    return Result::Ok(all);
 }

@@ -153,7 +153,7 @@ impl<affine Bk: Backend> Model<Bk> {
             &cache,
             ids.len() - end + after,
             &mut self.model,
-        );
+        ).unwrap();
     }
 
     /// The `steps` tokens greedy decoding picks after `ids` from an empty
@@ -181,7 +181,7 @@ impl<affine Bk: Backend> Model<Bk> {
             steps - 1,
             &greedy,
             &mut self.model,
-        );
+        ).unwrap();
         let mut generated: List<i32> = [first as i32];
         generated.extend(&decoded.tokens.data.into_iter().map(|id| id as i32).collect());
         return [generated, passed.logits.data];
@@ -193,7 +193,14 @@ impl<affine Bk: Backend> Model<Bk> {
     pub fn stepped_once(&mut self, ids: &List<i32>) with (_, Preopens, MonotonicClock) {
         let passed = self.prompted(&ids, 1);
         let first = Sampling {}.first_tokens(&passed.logits, ids.len() as i64)[0];
-        gptoss::compute(&mut self.on, &token_ids([first]), &mask_of(ids.len() + 1), &passed.cache, 0, &mut self.model);
+        gptoss::compute(
+            &mut self.on,
+            &token_ids([first]),
+            &mask_of(ids.len() + 1),
+            &passed.cache,
+            0,
+            &mut self.model,
+        ).unwrap();
     }
 }
 

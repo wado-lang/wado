@@ -1,9 +1,10 @@
-//! Per-thread snapshot of a compile's dependency packages, seeded from the
-//! stdlib snapshot ([`crate::stdlib_snapshot`]) and served the same way: a
-//! compile whose dependency modules are the ones a snapshot was built over,
-//! parsed alike, skips elaborating them.
+//! Per-thread snapshots of a compile's dependency packages and of the stdlib
+//! modules it imports beyond the prelude's closure, seeded from the stdlib
+//! snapshot ([`crate::stdlib_snapshot`]) and served the same way: a compile
+//! whose such modules are the ones a snapshot was built over, parsed alike,
+//! skips elaborating them.
 //!
-//! A compile reports nothing in a dependency's code but errors, and a snapshot
+//! A compile reports nothing in that code but errors, and a snapshot
 //! is built only from code that has none, so serving one hides nothing. A build
 //! that fails is not used, and the compile reports what it finds.
 
@@ -30,25 +31,32 @@ use crate::module_source::ModuleSource;
 use crate::name::synthesized_module_path;
 use crate::remote::Integrity;
 use crate::semantics::{Semantics, semantics_with_logger};
-use crate::stdlib_snapshot::reparsed_snapshot_module;
+use crate::stdlib_snapshot::{
+    get_or_init_snapshot, is_snapshot_kind, reparsed_snapshot_module, snapshot_sources,
+};
 
-/// The dependency modules a snapshot serves, each with the parse it was built
-/// over and what its imports resolved to, in a fixed order.
+/// The modules a snapshot serves, each with the parse it was built over and
+/// what its imports resolved to, in a fixed order.
 type Key = Vec<(ModuleSource, AstIdSpace, Vec<ModuleSource>)>;
 
-/// What this thread knows of the dependency modules it last compiled over.
+/// What this thread knows of one set of modules it compiled over.
 enum Slot {
     /// One compile over them, which builds nothing: a snapshot pays only when a
     /// second compile reuses it, and a one-shot `wado compile` never does.
-    Seen(Key),
+    Seen,
     /// The snapshot of them, or `None` where none can serve them, so the same
     /// parses do not build again.
-    Built(Key, Option<Rc<Semantics>>),
+    Built(Option<Rc<Semantics>>),
 }
 
+/// How many sets of modules a thread remembers. One package's programs import
+/// a few sets of stdlib modules between them, and each snapshot held costs
+/// memory on every compiling thread.
+const REMEMBERED: usize = 4;
+
 thread_local! {
-    /// One key at a time: a thread compiles one package's programs in turn.
-    static SNAPSHOT: RefCell<Option<Slot>> = const { RefCell::new(None) };
+    /// The sets last compiled over, the latest last.
+    static SNAPSHOTS: RefCell<Vec<(Key, Slot)>> = const { RefCell::new(Vec::new()) };
     /// Set while [`build`] runs.
     static BUILDING: Cell<bool> = const { Cell::new(false) };
 }
@@ -60,9 +68,9 @@ pub(crate) fn is_building() -> bool {
     BUILDING.with(Cell::get)
 }
 
-/// The snapshot of `load`'s dependency modules, built on the second compile of
-/// them in a row on this thread. `None` where `load` has none, or where no
-/// snapshot can serve them.
+/// The snapshot of the modules [`key_of`] names in `load`, built on the second
+/// compile of them this thread remembers. `None` where `load` has none, or
+/// where no snapshot can serve them.
 pub(crate) async fn dependency_snapshot(
     load: &LoadResult,
     host: &ErasedHost<'_>,
@@ -75,11 +83,13 @@ pub(crate) async fn dependency_snapshot(
         compiler_trace!("dependency_snapshot", "cannot serve {unservable}");
         return None;
     }
-    let (slot, snapshot) = match SNAPSHOT.take() {
-        Some(Slot::Built(built, snapshot)) if built == key => {
-            (Slot::Built(built, snapshot.clone()), snapshot)
-        }
-        Some(Slot::Seen(seen)) if seen == key => {
+    let remembered = SNAPSHOTS.with_borrow_mut(|sets| {
+        let at = sets.iter().position(|(set, _)| *set == key)?;
+        Some(sets.remove(at).1)
+    });
+    let (slot, snapshot) = match remembered {
+        Some(Slot::Built(snapshot)) => (Slot::Built(snapshot.clone()), snapshot),
+        Some(Slot::Seen) => {
             // Built where the compile reads them, it serves the compile unless
             // a module came back as another parse, as one decoded per compile does.
             let snapshot = build(load, host, &key)
@@ -96,31 +106,39 @@ pub(crate) async fn dependency_snapshot(
                 },
                 key.len()
             );
-            (Slot::Built(key, snapshot.clone()), snapshot)
+            (Slot::Built(snapshot.clone()), snapshot)
         }
-        Some(Slot::Built(..) | Slot::Seen(_)) | None => (Slot::Seen(key), None),
+        None => (Slot::Seen, None),
     };
-    SNAPSHOT.set(Some(slot));
+    SNAPSHOTS.with_borrow_mut(|sets| {
+        if sets.len() == REMEMBERED {
+            sets.remove(0);
+        }
+        sets.push((key, slot));
+    });
     snapshot
 }
 
-/// The modules `load`'s dependency modules reach outside `core:` and `wasi:`,
-/// those included, ordered by name.
+/// The modules of `load` a program neither wrote nor could change, and what
+/// they reach, ordered by name: its dependencies' modules, and the stdlib's
+/// that the stdlib snapshot leaves out.
 fn key_of(load: &LoadResult) -> Key {
+    let stdlib = get_or_init_snapshot(None, None)
+        .expect("no compile picks a dependency snapshot while the stdlib's builds");
+    let served = snapshot_sources(&stdlib);
     let mut reached: IndexSet<&ModuleSource> = load
         .modules
         .keys()
-        .filter(|source| matches!(source, ModuleSource::Dependency { .. }))
+        .filter(|source| {
+            matches!(source, ModuleSource::Dependency { .. })
+                || ((source.is_core() || source.is_binding()) && !served.contains(*source))
+        })
         .collect();
     let mut next = 0;
     while let Some(source) = reached.get_index(next) {
         next += 1;
         let imported = load.imports.get(*source).map_or(&[][..], Vec::as_slice);
-        reached.extend(
-            imported
-                .iter()
-                .filter(|target| !target.is_core() && !target.is_binding()),
-        );
+        reached.extend(imported.iter().filter(|target| !served.contains(*target)));
     }
     let mut key: Key = reached
         .into_iter()
@@ -139,7 +157,7 @@ fn key_of(load: &LoadResult) -> Key {
 /// pass a served module skips.
 fn servable(load: &LoadResult, source: &ModuleSource) -> bool {
     let module = &load.modules[source];
-    source.keeps_parse()
+    is_snapshot_kind(source)
         && module.include_paths().is_empty()
         && !module
             .items

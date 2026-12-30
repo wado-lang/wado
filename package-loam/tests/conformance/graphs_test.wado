@@ -3,7 +3,7 @@
 //! again.
 
 use { HashMap } from "core:collections";
-use { CpuBackend, Each, Holds, Sampling, Tensor, element_count } from "wado-lang:loam";
+use { CpuBackend, Each, Holds, RunError, Sampling, Tensor, element_count } from "wado-lang:loam";
 use { assert_close } from "./oracle.wado";
 use { decoded_tokens, requested_tokens, requests_apart, samplers, stepped_tokens, steps_taken } from "./decoded.wado";
 use folded from "./folded.onnxtext"
@@ -91,6 +91,11 @@ use state from "./state.onnxtext"
         type: "onnxtext",
         generator: { module: "wado-lang:loam" },
     };
+use halved from "./halved.onnxtext"
+    with {
+        type: "onnxtext",
+        generator: { module: "wado-lang:loam" },
+    };
 use last from "./last.onnxtext"
     with {
         type: "onnxtext",
@@ -125,7 +130,7 @@ test "folded scalar outputs holding one value each come back as a rank-0 tensor"
             extents: [2],
         },
         &mut model,
-    );
+    ).unwrap();
     for let got of [out.C, out.D] {
         assert got.extents == [];
         assert got.data == [0.5];
@@ -142,7 +147,7 @@ test "a division by a folded zero and by a folded negative zero each take their 
             extents: [2],
         },
         &mut model,
-    );
+    ).unwrap();
     assert out.Y.data == [f32::INFINITY, f32::INFINITY];
     assert out.Z.data == [f32::NEG_INFINITY, f32::NEG_INFINITY];
 }
@@ -160,7 +165,7 @@ test "each token's row adds its position's row, and -1 names the last token" {
             extents: [1, 3],
         },
         &mut model,
-    );
+    ).unwrap();
     assert got.extents == [1, 3, 2];
     assert got.data == [13.0, 23.5, 30.0, 40.5, 53.0, 63.5];
 }
@@ -179,7 +184,7 @@ test "int32 indices gather rows, and an int32 the run computes adds one the buil
             extents: [2, 2, 1],
         },
         &mut model,
-    );
+    ).unwrap();
     assert o.T.data == [3.0, 3.5, 0.0, 0.5, 3.0, 3.5];
     assert o.K.data == [1.0, 1.5];
     assert o.P.data == [4, 1, 0];
@@ -202,7 +207,7 @@ test "a masked key becomes -f32::MAX and a kept one 0" {
             extents: [1, 3],
         },
         &mut model,
-    );
+    ).unwrap();
     assert got.extents == [1, 1, 1, 3];
     assert got.data == [0.0, 0.0, -f32::MAX];
 }
@@ -228,7 +233,7 @@ test "a folded scalar and a Gemm bias, folded or not, each name the axis of 1 th
             extents: [3, 2],
         },
         &mut model,
-    );
+    ).unwrap();
 
     assert out.Y.data == [3.0] as List<f32>;
     assert out.G.data == [4.5, 5.25] as List<f32>;
@@ -258,7 +263,7 @@ fn spelled_model(cpu: &mut CpuBackend) -> spelled::Model<CpuBackend> {
 test "a name read back out of the length it spells binds" {
     let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
-    let o = spelled::compute(&mut cpu, &spelled_seq([-1.0, 2.0]), &spelled_odd([1.0, 2.0, 3.0]), &mut m);
+    let o = spelled::compute(&mut cpu, &spelled_seq([-1.0, 2.0]), &spelled_odd([1.0, 2.0, 3.0]), &mut m).unwrap();
     assert o.Y.data == [0.0, 2.0];
     assert o.Z.data == [-1.0, -2.0, -3.0];
 }
@@ -267,14 +272,14 @@ test "a name read back out of the length it spells binds" {
 test "a length the arithmetic cannot spell is refused" {
     let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
-    spelled::compute(&mut cpu, &spelled_seq([1.0]), &spelled_odd([1.0, 2.0]), &mut m);
+    let _ = spelled::compute(&mut cpu, &spelled_seq([1.0]), &spelled_odd([1.0, 2.0]), &mut m);
 }
 
 #[expect_trap]
 test "a length the name would have to be negative to spell is refused" {
     let mut cpu = CpuBackend {};
     let mut m = spelled_model(&mut cpu);
-    spelled::compute(&mut cpu, &spelled_seq([]), &spelled_odd([1.0]), &mut m);
+    let _ = spelled::compute(&mut cpu, &spelled_seq([]), &spelled_odd([1.0]), &mut m);
 }
 
 // An If, each branch a block of the graph `build` adds to, which runs only
@@ -315,7 +320,7 @@ test "the then branch joins the past to the sequence" {
         &branch_past([3.0, 4.0]),
         &branch_x([3.0, 4.0]),
         &mut m,
-    );
+    ).unwrap();
     assert o.Y.extents == [2, 2];
     assert o.Y.data == [3.0, 4.0, 1.0, 2.0];
     assert o.Z.data == [14.0, -26.0];
@@ -331,7 +336,7 @@ test "the else branch reads the sequence alone" {
         &branch_past([]),
         &branch_x([]),
         &mut m,
-    );
+    ).unwrap();
     assert o.Y.extents == [1, 2];
     assert o.Y.data == [0.0, 2.0];
     assert o.Z.data == [-11.0, -18.0];
@@ -347,7 +352,7 @@ test "one model runs either branch" {
         &branch_past([3.0, 4.0]),
         &branch_x([3.0, 4.0]),
         &mut m,
-    );
+    ).unwrap();
     assert then.Y.data == [3.0, 4.0, 1.0, 2.0];
     let otherwise = branch::compute(
         &mut cpu,
@@ -356,7 +361,7 @@ test "one model runs either branch" {
         &branch_past([]),
         &branch_x([]),
         &mut m,
-    );
+    ).unwrap();
     assert otherwise.Y.data == [0.0, 2.0];
 }
 
@@ -370,15 +375,14 @@ test "what one branch owes is not checked where the other runs" {
         &branch_past([]),
         &branch_x([3.0, 4.0, 5.0, 6.0]),
         &mut m,
-    );
+    ).unwrap();
     assert o.Z.data == [-9.0, -18.0];
 }
 
-#[expect_trap]
 test "what a branch owes is checked where it runs" {
     let mut cpu = CpuBackend {};
     let mut m = branch_model(&mut cpu);
-    branch::compute(
+    let given = branch::compute(
         &mut cpu,
         &branch_cond(true),
         &branch_x([1.0, 2.0]),
@@ -386,6 +390,7 @@ test "what a branch owes is checked where it runs" {
         &branch_x([3.0, 4.0, 5.0, 6.0]),
         &mut m,
     );
+    assert given matches { Err(Length(_)) };
 }
 
 // An attention matched as the composite whose past is held outside the cache,
@@ -419,7 +424,7 @@ test "the new position joins a past at its capacity" {
         &held_key,
         &held_value,
         &mut model,
-    );
+    ).unwrap();
     assert o.joined_key.extents == [1, 2, 5, 2] as List<i32>;
     assert [o.joined_key.data[8], o.joined_key.data[9], o.joined_key.data[18], o.joined_key.data[19]] == [
         1.0, 2.0, 3.0, 4.0,
@@ -437,7 +442,7 @@ test "compute hands a state of fixed extents to the next pass" {
         data: [1.0, 2.0, 3.0],
         extents: [1, 3],
     };
-    let first = state::compute(&mut cpu, &x, &state::Cache::empty(&mut cpu), &mut model);
+    let first = state::compute(&mut cpu, &x, &state::Cache::empty(&mut cpu), &mut model).unwrap();
     assert first.Y.data == [1.0, 2.0, 3.0];
     let past = state::Cache::<CpuBackend> {
         past_state: cpu.upload(&Tensor::<f32, [state::X1]> {
@@ -445,7 +450,7 @@ test "compute hands a state of fixed extents to the next pass" {
             extents: [3],
         }),
     };
-    let second = state::compute(&mut cpu, &x, &past, &mut model);
+    let second = state::compute(&mut cpu, &x, &past, &mut model).unwrap();
     assert second.Y.data == [2.0, 0.0, 3.5];
     assert cpu.download(&second.cache.past_state).data == [-1.0, 2.0, -0.5];
 }
@@ -473,7 +478,7 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
         &grown_mask([1.0, 1.0]),
         &grown::Cache::empty(&mut cpu),
         &mut model,
-    );
+    ).unwrap();
     assert prompt.Y.data == [2.0, -2.0];
     let step = grown::compute(
         &mut cpu,
@@ -481,7 +486,7 @@ test "compute hands keys that grow by each pass's positions to the next pass" {
         &grown_mask([1.0, 0.0, 1.0]),
         &prompt.cache,
         &mut model,
-    );
+    ).unwrap();
     assert step.Y.data == [4.0, 8.0];
     let held = cpu.download(&step.cache.past_key);
     assert held.extents == [1, 3, 2];
@@ -530,7 +535,7 @@ fn last_rows(batch: i32, seq: i32) -> List<f32> {
     return rows;
 }
 
-fn last_run(batch: i32, seq: i32) -> Tensor<f32, [last::N, last::S, last::W1]> {
+fn last_run(batch: i32, seq: i32) -> Result<Tensor<f32, [last::N, last::S, last::W1]>, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = last::Model::new(last::Params::embedded(&mut cpu));
     return last::compute(
@@ -552,20 +557,35 @@ fn last_run(batch: i32, seq: i32) -> Tensor<f32, [last::N, last::S, last::W1]> {
 }
 
 test "the last position is the one the whole graph computes there" {
-    let got = last_run(2, 3);
+    let got = last_run(2, 3).unwrap();
     assert got.extents == [2, 1, 3];
     assert_close(&got.data, &last_rows(2, 3));
 }
 
 test "one position is its own last" {
-    let got = last_run(2, 1);
+    let got = last_run(2, 1).unwrap();
     assert got.extents == [2, 1, 3];
     assert_close(&got.data, &last_rows(2, 1));
 }
 
-#[expect_trap]
 test "an empty sequence has no last position" {
-    last_run(2, 0);
+    assert last_run(2, 0) matches { Err(Length(_)) };
+}
+
+fn halved_run(x: List<f32>) -> Result<Tensor<f32, [halved::X0, halved::X1, halved::N]>, RunError> {
+    let mut cpu = CpuBackend {};
+    let mut model = halved::Model::new(halved::Params::embedded(&mut cpu));
+    let extents: List<i32> = [1, 1, x.len()];
+    return halved::compute(&mut cpu, &Tensor { data: x, extents }, &mut model);
+}
+
+test "a row of odd length is refused where only an even one meets itself again" {
+    assert halved_run([1.0, 2.0, 3.0]) matches { Err(Length(_)) };
+}
+
+test "a row of even length meets itself again" {
+    let given = halved_run([1.0, 2.0, 4.0, 3.0]).unwrap();
+    assert given.data == [3.0, 4.0, 8.0, 7.0] as List<f32>;
 }
 
 /// For each of 2 lanes of `seq` positions, the index of the greatest score
@@ -616,7 +636,7 @@ test "compute returns the index of each lane's greatest element" {
             extents: [4, 3],
         },
         &mut model,
-    );
+    ).unwrap();
     assert got.extents == [2, 1, 1];
     assert got.data == ranked_by_hand(3);
 }
@@ -642,12 +662,11 @@ test "decode picks the same tokens however its steps are split" {
 }
 
 test "decode reaches the last position the graph's tables hold" {
-    assert steps_taken(&mut CpuBackend {}, 14) == 14;
+    assert steps_taken(&mut CpuBackend {}, 14).unwrap() == 14;
 }
 
-#[expect_trap]
 test "decode refuses steps past what the graph's tables reach" {
-    steps_taken(&mut CpuBackend {}, 15);
+    assert steps_taken(&mut CpuBackend {}, 15) matches { Err(Length(_)) };
 }
 
 test "a row that picks an end token keeps returning the first of the ends" {
@@ -717,7 +736,7 @@ test "strings go in and come out around a program over numbers" {
         data: ["one two", "three", "a b c d e"],
         extents: [3],
     };
-    let given = texts::compute(&mut cpu, &lines, &mut model);
+    let given = texts::compute(&mut cpu, &lines, &mut model).unwrap();
     assert given.Words.extents == [3, 5] as List<i32>;
     assert given.Words.data.slice(0, 7).to_list() == ["one", "two", "", "", "", "three", ""] as List<String>;
     assert given.Share.data == [0.25, 0.125, 0.625] as List<f32>;
@@ -754,7 +773,7 @@ test "sequences and optionals go in and come out around a program" {
         data: [7.0, 8.0],
         extents: [1, 2],
     };
-    let given = sequences::compute(&mut cpu, &pages, &bias, &names, &at, &extra, &mut model);
+    let given = sequences::compute(&mut cpu, &pages, &bias, &names, &at, &extra, &mut model).unwrap();
     // Ahead of the last, as a position counts from the back.
     let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
     assert longer == [
@@ -775,11 +794,11 @@ test "sequences and optionals go in and come out around a program" {
 
 /// What the graph of sequences computes over pages of `extents`, and none of
 /// what it needs none of.
-fn over_pages(extents: List<i32>, at: i64) {
+fn over_pages(extents: List<i32>, at: i64) -> Result<sequences::Outputs, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = sequences::Model::new(sequences::Params::embedded(&mut cpu));
     let page = Tensor::<f32, [Each, Each]> { data: List::filled(element_count(&extents), 0.0), extents };
-    sequences::compute(
+    return sequences::compute(
         &mut cpu,
         &([page] as List<Tensor<f32, [Each, Each]>>),
         &Option::<Tensor<f32, [Each]>>::None,
@@ -797,27 +816,27 @@ fn over_pages(extents: List<i32>, at: i64) {
 }
 
 test "a tensor of a sequence is of the lengths the graph states" {
-    over_pages([3, 2], 1);
+    assert over_pages([3, 2], 1) matches { Ok(_) };
 }
 
 #[expect_trap]
 test "a tensor of a sequence longer than the graph states is refused" {
-    over_pages([2, 3], 1);
+    let _ = over_pages([2, 3], 1);
 }
 
 #[expect_trap]
 test "a tensor of a sequence of another rank is refused" {
-    over_pages([4], 1);
+    let _ = over_pages([4], 1);
 }
 
-#[expect_trap]
 test "a position past the end of a sequence is refused" {
-    over_pages([3, 2], 2);
+    let refused = over_pages([3, 2], 2).map(&|_| ()).unwrap_err();
+    assert refused matches { Operator(_) } && `${refused}`.contains("position 2 is past the ends of"), `${refused}`;
 }
 
 /// What the graph of bodies computes over a page of each of `pages`, and
 /// `names` for each.
-fn over_samples(pages: List<List<f32>>, names: List<List<String>>) -> mapped::Outputs {
+fn over_samples(pages: List<List<f32>>, names: List<List<String>>) -> Result<mapped::Outputs, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = mapped::Model::new(mapped::Params::embedded(&mut cpu));
     let given: List<Tensor<f32, [Each, Each]>> = pages
@@ -852,7 +871,7 @@ test "a body runs for each sample, whatever its length" {
     ], [
         ["a", "b"],
         [],
-    ]);
+    ]).unwrap();
     let longer: List<List<f32>> = given.Longer.into_iter().map(|t| t.data).collect();
     assert longer == [
         [21.0, -600.0, 7.0, 8.0],
@@ -879,7 +898,7 @@ test "a body runs for each sample, whatever its length" {
 
 /// What the graph of declared lengths computes where `kept` says which elements
 /// to keep, over a (2, 3) matrix `m`.
-fn over_declared(kept: List<bool>, m: List<f32>) -> declared::Outputs {
+fn over_declared(kept: List<bool>, m: List<f32>) -> Result<declared::Outputs, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = declared::Model::new(declared::Params::embedded(&mut cpu));
     let x = Tensor::<f32, [declared::X0]> {
@@ -898,19 +917,17 @@ fn over_declared(kept: List<bool>, m: List<f32>) -> declared::Outputs {
 }
 
 test "a count of the length the graph declares is taken" {
-    let given = over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+    let given = over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]).unwrap();
     assert given.Kept.data == [1.0, 3.0, 4.0] as List<f32>;
     assert given.Places.data == [0, 0, 1, 1, 0, 2, 1, 2] as List<i64>;
 }
 
-#[expect_trap]
 test "a count the host makes of another length than the graph declares is refused" {
-    over_declared([true, false, true, false], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+    assert over_declared([true, false, true, false], [1.0, 0.0, 1.0, 0.0, 1.0, 1.0]) matches { Err(Length(_)) };
 }
 
-#[expect_trap]
 test "a count a program makes of another length than the graph declares is refused" {
-    over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]);
+    assert over_declared([true, false, true, true], [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]) matches { Err(Length(_)) };
 }
 
 /// What the graph of loops computes over a matrix of one row, a sequence of
@@ -936,7 +953,7 @@ fn over_runs(count: i64) -> looped::Outputs {
         data: [count],
         extents: [],
     };
-    return looped::compute(&mut cpu, &x, &pages, &names, &count, &mut model);
+    return looped::compute(&mut cpu, &x, &pages, &names, &count, &mut model).unwrap();
 }
 
 test "a loop hands each run what the last one left, and stacks a slice of each" {
@@ -968,14 +985,14 @@ test "a loop of no run gives what it was given, and slices of the lengths the ca
     assert given.Said.extents == [0, 1] as List<i32>;
 }
 
-#[expect_trap]
 test "two sequences of differing lengths have no samples to run over" {
-    over_samples([
+    let given = over_samples([
         [1.0, 2.0],
     ], [
         ["a"],
         ["b"],
     ]);
+    assert given matches { Err(Operator(_)) };
 }
 
 /// The map of `pairs`, each a key and its value.
@@ -990,7 +1007,7 @@ fn by_key<V>(pairs: List<[i64, V]>) -> HashMap<i64, V> {
 /// What the graph of maps computes over `scores`, and two rows of `X`. The
 /// values are onnxruntime's for the operators alone, but for a map to strings,
 /// which it could not be given.
-fn over_maps(scores: HashMap<i64, f32>) -> maps::Outputs {
+fn over_maps(scores: HashMap<i64, f32>) -> Result<maps::Outputs, RunError> {
     let mut cpu = CpuBackend {};
     let mut model = maps::Model::new(maps::Params::embedded(&mut cpu));
     let written = by_key::<String>([
@@ -1010,7 +1027,7 @@ test "maps go in and come out around a program" {
         [2, 1.75],
         [0, -2.5],
         [9, 4.0],
-    ]));
+    ])).unwrap();
     // By their keys, in a row of the values alone or each at its key.
     assert given.Dense.data == [-5.0, 3.5, 8.0] as List<f32>;
     assert given.Dense.extents == [1, 3] as List<i32>;
@@ -1033,14 +1050,14 @@ test "maps go in and come out around a program" {
 }
 
 test "an empty map gives an empty row, or one of zeros" {
-    let given = over_maps(HashMap::<i64, f32>::new());
+    let given = over_maps(HashMap::<i64, f32>::new()).unwrap();
     assert given.Dense.extents == [1, 0] as List<i32>;
     assert given.Placed.data == [0, 0, 0, 0] as List<i64>;
 }
 
-#[expect_trap]
 test "a key below 0 is no place in a row" {
-    over_maps(by_key::<f32>([
+    let given = over_maps(by_key::<f32>([
         [-1, 1.0],
     ]));
+    assert given matches { Err(Operator(_)) };
 }

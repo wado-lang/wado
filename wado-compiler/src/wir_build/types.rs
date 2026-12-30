@@ -82,8 +82,7 @@ pub fn register_types(ctx: &mut WirContext<'_>) {
 /// and what its WIR type is built from.
 fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
     let mut found: IndexMap<TypeId, (String, Shape<'_>)> = IndexMap::default();
-    let mut variants: Vec<(TypeId, String, DefId, Vec<TypeId>)> = Vec::new();
-    {
+    let unlisted = {
         let tt = &*package.type_table.borrow();
         for s in &package.structs {
             let Some((def, args)) = s.instance() else {
@@ -104,51 +103,56 @@ fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
             let previous = found.insert(type_id, (fq, Shape::Enum(e)));
             assert!(previous.is_none(), "one enum type has one declaration");
         }
-        for type_id in tt.iter_type_ids().filter(|&t| tt.is_concrete(t)) {
-            match tt.get(type_id) {
-                ResolvedType::Tuple(elems) => {
-                    let names: Vec<String> = elems
-                        .iter()
-                        .map(|&e| tt.mangle_type_arg_solved(e))
-                        .collect();
-                    found.insert(
-                        type_id,
-                        (wir_tuple_type_key(&names), Shape::Tuple(elems.clone())),
-                    );
+        // The structural types and the variant instances, which only the type
+        // table lists.
+        tt.type_ids_by_name(|id| {
+            let has_shape = match tt.get(id) {
+                ResolvedType::Tuple(_) | ResolvedType::BuiltinArray(_) => true,
+                ResolvedType::Variant { def, type_args } => {
+                    is_variant_instance(package, *def, type_args)
                 }
-                ResolvedType::BuiltinArray(elem) => {
-                    let fq = mangle_builtin_array_type(&tt.mangle_type_arg_solved(*elem));
-                    found.insert(type_id, (fq, Shape::Array(*elem)));
-                }
-                ResolvedType::Variant { def, type_args }
-                    if is_variant_instance(package, *def, type_args) =>
-                {
-                    let fq = variant_type_key(tt, *def, type_args);
-                    variants.push((type_id, fq, *def, type_args.clone()));
-                }
-                _ => {}
+                _ => false,
+            };
+            has_shape && tt.is_concrete(id)
+        })
+    };
+    for type_id in unlisted {
+        let tt = package.type_table.borrow();
+        let (fq, shape) = match tt.get(type_id).clone() {
+            ResolvedType::Tuple(elems) => {
+                let names: Vec<String> = elems
+                    .iter()
+                    .map(|&e| tt.mangle_type_arg_solved(e))
+                    .collect();
+                (wir_tuple_type_key(&names), Shape::Tuple(elems))
             }
-        }
-    }
-    for (type_id, fq, def, args) in variants {
-        let cases = package
-            .variant_cases(def, &args)
-            .expect("filtered to declared variants");
-        let module_source = package
-            .find_variant(def)
-            .expect("declared")
-            .module_source
-            .clone();
-        found.insert(
-            type_id,
-            (
-                fq,
-                Shape::Variant {
-                    module_source,
-                    cases,
-                },
+            ResolvedType::BuiltinArray(elem) => (
+                mangle_builtin_array_type(&tt.mangle_type_arg_solved(elem)),
+                Shape::Array(elem),
             ),
-        );
+            ResolvedType::Variant { def, type_args } => {
+                let fq = variant_type_key(&tt, def, &type_args);
+                // `variant_cases` interns the payloads.
+                drop(tt);
+                let cases = package
+                    .variant_cases(def, &type_args)
+                    .expect("kept as an instance of a declared variant");
+                let module_source = package
+                    .find_variant(def)
+                    .expect("declared")
+                    .module_source
+                    .clone();
+                (
+                    fq,
+                    Shape::Variant {
+                        module_source,
+                        cases,
+                    },
+                )
+            }
+            _ => unreachable!("kept by its shape"),
+        };
+        found.insert(type_id, (fq, shape));
     }
     drop_unbuildable(&mut found, &package.type_table.borrow());
     found
@@ -217,9 +221,10 @@ fn cell_payloads(
     registered: impl Fn(TypeId) -> bool + Copy,
 ) -> IndexMap<String, TypeId> {
     let mut cells: IndexMap<String, TypeId> = IndexMap::default();
-    for cell in type_table.iter_type_ids() {
+    let concrete_cells = type_table
+        .type_ids_by_name(|id| type_table.cell_payload(id).is_some() && type_table.is_concrete(id));
+    for cell in concrete_cells {
         if let Some(payload) = type_table.cell_payload(cell)
-            && type_table.is_concrete(cell)
             && buildable(type_table, payload, registered)
         {
             cells
@@ -546,8 +551,10 @@ fn register_backed_handle(ctx: &mut WirContext<'_>) -> WirTypeId {
 /// - A canonical func type: `(ref struct, P1, P2, ...) -> R`
 /// - A canonical closure struct: `{ env: ref struct, func: ref $func_type }`
 fn register_canonical_closure_types(ctx: &mut WirContext<'_>, type_table: &TypeTable) {
+    let functions = type_table
+        .type_ids_by_name(|id| matches!(type_table.get(id), ResolvedType::Function { .. }));
     let mut visited = IndexSet::default();
-    for type_id in type_table.iter_type_ids() {
+    for type_id in functions {
         register_fn_closure(ctx, type_table, &mut visited, type_id);
     }
 }

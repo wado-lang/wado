@@ -8,11 +8,11 @@ struct core:prelude//$BackedHandle {  // TypeId(0)
 }
 
 struct ./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Demo {  // TypeId(1)
-    op_target: ref "canonical//CanonicalClosure_1",
+    op_target: ref "canonical//CanonicalClosure_2",
 }
 
 struct ./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Target {  // TypeId(2)
-    op_listen: ref "canonical//CanonicalClosure_2",
+    op_listen: ref "canonical//CanonicalClosure_1",
 }
 
 struct core:prelude/string.wado//String {  // TypeId(3)
@@ -20,89 +20,85 @@ struct core:prelude/string.wado//String {  // TypeId(3)
     used: i32,
 }
 
-struct core:prelude/traits.wado//Backed<core:prelude/string.wado/String> {  // TypeId(4)
-    value: ref "core:prelude/string.wado//String",
-}
-
-struct ./cm_callback_diverging_arg.wado//$Context {  // TypeId(5)
+struct ./cm_callback_diverging_arg.wado//$Context {  // TypeId(4)
     ./cm_callback_diverging_arg.wado/Demo: ref null "./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Demo",
     ./cm_callback_diverging_arg.wado/Target: ref null "./cm_callback_diverging_arg.wado//$Dispatch_./cm_callback_diverging_arg.wado/Target",
 }
 
-enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(6)
+enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<u8> (mut u8);  // TypeId(6)
 
-struct core:prelude//$Cell<extern> {  // TypeId(8)
+struct core:prelude//$Cell<extern> {  // TypeId(7)
     value: ref extern,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32, ref "./cm_callback_diverging_arg.wado//$Context");  // TypeId(9)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32, ref "./cm_callback_diverging_arg.wado//$Context");  // TypeId(8)
 
-struct canonical//CanonicalClosure_0 {  // TypeId(10)
+struct canonical//CanonicalClosure_0 {  // TypeId(9)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "./cm_callback_diverging_arg.wado//$Context") -> ref extern;  // TypeId(11)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_0", ref "./cm_callback_diverging_arg.wado//$Context");  // TypeId(10)
 
-struct canonical//CanonicalClosure_1 {  // TypeId(12)
+struct canonical//CanonicalClosure_1 {  // TypeId(11)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "core:prelude//$Cell<extern>", ref "canonical//CanonicalClosure_0", ref "./cm_callback_diverging_arg.wado//$Context");  // TypeId(13)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "./cm_callback_diverging_arg.wado//$Context") -> ref extern;  // TypeId(12)
 
-struct canonical//CanonicalClosure_2 {  // TypeId(14)
+struct canonical//CanonicalClosure_2 {  // TypeId(13)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_2",
 }
 
-type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(15)
+type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(14)
 
-type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(16)
+type "functype//wasi/stream-write" = fn(i32, i32, i32) -> i32;  // TypeId(15)
 
-type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(17)
+type "functype//wasi/waitable-join" = fn(i32, i32);  // TypeId(16)
 
-type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(18)
+type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(17)
 
-type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
+type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
+type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
-type "functype//./cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(21)
+type "functype//./cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(20)
 
-type "functype//./cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(22)
+type "functype//./cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(23)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(22)
 
-type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(24)
+type "functype//core:rt/line_bytes" = fn(ref Array<u8>, i32) -> ref Array<u8>;  // TypeId(23)
 
-type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(25)
+type "functype//core:rt/debug_eprintln" = fn(ref Array<u8>, i32);  // TypeId(24)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(26)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(25)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(27)
+type "functype//core:rt/unreachable" = fn();  // TypeId(26)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(28)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(27)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]" = fn(i32, ref Array<u8>);  // TypeId(29)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]$specialized0$sroa[data.repr]" = fn(i32, ref Array<u8>);  // TypeId(28)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(30)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(29)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(31)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(32)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(33)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(34)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
 
-type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(35)
+type "functype//wasi/waitable-set-new" = fn() -> i32;  // TypeId(34)
 
-type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(36)
+type "functype//wasi/waitable-set-drop" = fn(i32);  // TypeId(35)
 
-type "functype//./cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(37)
+type "functype//./cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(36)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -120,7 +116,6 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 
 global global:./cm_callback_diverging_arg.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(100, 111, 110, 101);
 global global:./cm_callback_diverging_arg.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(117, 110, 115, 101, 116), used: 5 };
-global global:./cm_callback_diverging_arg.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 114, 103, 101, 116), used: 6 };
 global global:core:builtin::$shared$./cm_callback_diverging_arg.wado//$Context$0: ref "./cm_callback_diverging_arg.wado//$Context" = struct.new "./cm_callback_diverging_arg.wado//$Context" { ./cm_callback_diverging_arg.wado/Demo: ref.null none, ./cm_callback_diverging_arg.wado/Target: ref.null none };
 
 fn "./cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
@@ -139,7 +134,7 @@ fn "./cm_callback_diverging_arg.wado/$cm_export__run"() {
     let $cm_pair_7: i64;
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     if @unlikely(black_box(0)) {
-        drop(ref.as_non_null(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/traits.wado//Backed<core:prelude/string.wado/String>" { value: global:./cm_callback_diverging_arg.wado::$const_obj_2 } })));
+        drop(ref.as_non_null(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("target"), used: 6 } })));
         "core:rt/panic"(local.tee $mv_arg_1(global:./cm_callback_diverging_arg.wado::$const_obj_1).repr, $mv_arg_1.used);
         unreachable;
     }

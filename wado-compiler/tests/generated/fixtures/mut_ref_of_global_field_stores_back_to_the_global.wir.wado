@@ -38,9 +38,9 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<i32> (mut i32);  // TypeId(7)
 
-array Array<i32> (mut i32);  // TypeId(8)
+array Array<u8> (mut u8);  // TypeId(8)
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(9)
     None,
@@ -181,8 +181,8 @@ global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$cm_export__$test_0_a_variant_field"() {
-    let $sroa_$write_back_4_value_15: ref "core:prelude/option.wado//Option<i32>";
-    let $before__6: ref "core:prelude/option.wado//Option<i32>";
+    let $sroa_$write_back_3_value_14: ref "core:prelude/option.wado//Option<i32>";
+    let $before__5: ref "core:prelude/option.wado//Option<i32>";
     let $v_0: i32;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::$modules_initialized);
@@ -190,18 +190,18 @@ fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$cm_export__$test_0
         "./mut_ref_of_global_field_stores_back_to_the_global.wado/$initialize_modules$cold0"();
     };
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 1, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } };
+    $before__5 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt;
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 7, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(7), used: 1 } };
-    $before__6 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt;
-    if ref.eq(local.tee $sroa_$write_back_4_value_15(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1), $before__6) == 0 {
-        global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt = $sroa_$write_back_4_value_15;
+    if ref.eq(local.tee $sroa_$write_back_3_value_14(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1), $before__5) == 0 {
+        global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt = $sroa_$write_back_3_value_14;
     }
     if @unlikely(local.tee $v_0(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag) != 7) {
         cold_path;
         "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_0_a_variant_field$cold1"($v_0);
         unreachable;
     }
-    if @unlikely((if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$write_back_4_value_15(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt)) -> i32 {
-        ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$write_back_4_value_15).payload_0 == 5;
+    if @unlikely((if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_$write_back_3_value_14(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.opt)) -> i32 {
+        ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$write_back_3_value_14).payload_0 == 5;
     } else {
         0;
     }) == 0) {
@@ -213,58 +213,58 @@ fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$cm_export__$test_0
 }
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$cm_export__$test_1_an_integer_field"() {
-    let $v_0: i32;
+    let $sroa_$write_back_2_value_12: i32;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::$modules_initialized);
         cold_path;
         "./mut_ref_of_global_field_stores_back_to_the_global.wado/$initialize_modules$cold0"();
     };
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 1, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } };
+    $sroa_$write_back_2_value_12 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag;
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 7, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(7), used: 1 } };
-    if 5 != global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag {
+    if 5 != $sroa_$write_back_2_value_12 {
         global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag = 5;
     }
-    if @unlikely(local.tee $v_0(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag) != 5) {
+    if @unlikely(local.tee $sroa_$write_back_2_value_12(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag) != 5) {
         cold_path;
-        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_1_an_integer_field$cold0"($v_0);
+        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_1_an_integer_field$cold0"($sroa_$write_back_2_value_12);
         unreachable;
     }
     "wasi/task-return"(0);
 }
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$cm_export__$test_2_a_list_element"() {
-    let self_28: i32;
-    let self_20: ref "core:prelude/list.wado//List<i32>";
-    let $load_52: ref Array<i32>;
+    let self_25: i32;
+    let self_17: ref "core:prelude/list.wado//List<i32>";
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::$modules_initialized);
         cold_path;
         "./mut_ref_of_global_field_stores_back_to_the_global.wado/$initialize_modules$cold0"();
     };
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 1, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 } };
+    self_17 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs;
+    if @unlikely(0 >= local.tee self_25(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs.used)) {
+        cold_path;
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, self_25, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./mut_ref_of_global_field_stores_back_to_the_global.wado:46"), used: 59 });
+        unreachable;
+    }
+    drop(builtin::array_get_value<i32>(self_17.repr, 0));
     global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G = struct.new "./mut_ref_of_global_field_stores_back_to_the_global.wado//S" { opt: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0, tag: 7, xs: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(7), used: 1 } };
-    self_20 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs;
-    if @unlikely(0 >= local.tee self_28(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs.used)) {
+    builtin::array_set<i32>(self_17.repr, 0, 5);
+    if @unlikely(local.tee self_25(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag) != 7) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexMut<i32>::index_mut$contract_report0"(0, self_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./mut_ref_of_global_field_stores_back_to_the_global.wado:40"), used: 59 });
+        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold1"(self_25);
         unreachable;
     }
-    drop(builtin::array_get_value<i32>(local.tee $load_52(self_20.repr), 0));
-    builtin::array_set<i32>($load_52, 0, 5);
-    if @unlikely(local.tee self_28(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.tag) != 7) {
+    self_17 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs;
+    if @unlikely(0 >= local.tee self_25(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs.used)) {
         cold_path;
-        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold1"(self_28);
+        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, self_25, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./mut_ref_of_global_field_stores_back_to_the_global.wado:48"), used: 59 });
         unreachable;
     }
-    self_20 = global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs;
-    if @unlikely(0 >= local.tee self_28(global:./mut_ref_of_global_field_stores_back_to_the_global.wado::G.xs.used)) {
+    if @unlikely(local.tee self_25(builtin::array_get_value<i32>(self_17.repr, 0)) != 7) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, self_28, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./mut_ref_of_global_field_stores_back_to_the_global.wado:42"), used: 59 });
-        unreachable;
-    }
-    if @unlikely(local.tee self_28(builtin::array_get_value<i32>(self_20.repr, 0)) != 5) {
-        cold_path;
-        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold0"(self_28);
+        "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold0"(self_25);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -275,7 +275,7 @@ fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$initialize_module"
 }
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_0_a_variant_field$cold0"() {
-    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_0_a_variant_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:29
+    "core:rt/panic"(array.new_data<u8>("Assertion failed in $test_0_a_variant_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:31
 condition: G.opt matches { Some(5) }
 "), 144);
     unreachable;
@@ -283,7 +283,7 @@ condition: G.opt matches { Some(5) }
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_0_a_variant_field$cold1"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_variant_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:28
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_variant_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:30
 condition: G.tag == 7
 G.tag: "), used: 136 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -291,7 +291,7 @@ G.tag: "), used: 136 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_1_an_integer_field$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_an_integer_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:35
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_an_integer_field at ./mut_ref_of_global_field_stores_back_to_the_global.wado:38
 condition: G.tag == 5
 G.tag: "), used: 137 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -299,15 +299,15 @@ G.tag: "), used: 137 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold0"($v_2) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_list_element at ./mut_ref_of_global_field_stores_back_to_the_global.wado:42
-condition: G.xs[0] == 5
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_list_element at ./mut_ref_of_global_field_stores_back_to_the_global.wado:48
+condition: G.xs[0] == 7
 G.xs[0]: "), used: 139 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_2), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
 fn "./mut_ref_of_global_field_stores_back_to_the_global.wado/$test_2_a_list_element$cold1"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_list_element at ./mut_ref_of_global_field_stores_back_to_the_global.wado:41
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_list_element at ./mut_ref_of_global_field_stores_back_to_the_global.wado:47
 condition: G.tag == 7
 G.tag: "), used: 135 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
@@ -616,7 +616,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_
     let self_15: i32;
     if @unlikely(index >=u local.tee self_15(self.used)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(index, self_15, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:562"), used: 28 });
         unreachable;
     }
     builtin::array_set<u8>(self.repr, index, value);
@@ -667,17 +667,16 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_8: i32;
+    let $load_7: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
     }
-    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
-    self.used = self.used + c;
+    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {

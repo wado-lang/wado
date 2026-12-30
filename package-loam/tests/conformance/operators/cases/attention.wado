@@ -31,7 +31,7 @@ impl OperatorCase for AttentionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -73,7 +73,7 @@ impl OperatorCase for AttentionScaledCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -111,7 +111,7 @@ impl OperatorCase for AttentionSoftcapCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -143,11 +143,33 @@ impl OperatorCase for AttentionSoftmaxPrecisionCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = AttentionSoftmaxPrecisionGraph::Model::new(AttentionSoftmaxPrecisionGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(AttentionSoftmaxPrecisionGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(AttentionSoftmaxPrecisionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(AttentionSoftmaxPrecisionGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -185,7 +207,7 @@ impl OperatorCase for AttentionPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -223,7 +245,7 @@ impl OperatorCase for AttentionGroupedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -261,7 +283,7 @@ impl OperatorCase for AttentionMultiQueryCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -299,7 +321,7 @@ impl OperatorCase for AttentionF16Case {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -341,7 +363,7 @@ impl OperatorCase for AttentionCausalCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -379,7 +401,7 @@ impl OperatorCase for AttentionMaskCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -421,7 +443,7 @@ impl OperatorCase for AttentionMaskCausalCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -460,7 +482,7 @@ impl OperatorCase for AttentionBiasCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -503,7 +525,7 @@ impl OperatorCase for AttentionScoresRawCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -543,7 +565,7 @@ impl OperatorCase for AttentionScoresCappedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -583,7 +605,7 @@ impl OperatorCase for AttentionScoresSoftmaxCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -623,7 +645,7 @@ impl OperatorCase for AttentionScoresBiasedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -661,7 +683,7 @@ impl OperatorCase for AttentionShortMaskCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -699,7 +721,7 @@ impl OperatorCase for AttentionPaddedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -739,7 +761,7 @@ impl OperatorCase for AttentionPaddedCausalCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -777,7 +799,7 @@ impl OperatorCase for AttentionWindowCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -815,7 +837,7 @@ impl OperatorCase for AttentionWindowLeftCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -855,7 +877,7 @@ impl OperatorCase for AttentionPastCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -901,7 +923,7 @@ impl OperatorCase for AttentionPresentKeyCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -943,7 +965,7 @@ impl OperatorCase for AttentionPresentValueCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -981,7 +1003,7 @@ impl OperatorCase for RotaryEmbeddingCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1021,7 +1043,7 @@ impl OperatorCase for RotaryEmbeddingInterleavedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1061,7 +1083,7 @@ impl OperatorCase for RotaryEmbeddingPartialCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1101,7 +1123,7 @@ impl OperatorCase for RotaryEmbeddingPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1141,7 +1163,7 @@ impl OperatorCase for RotaryEmbeddingPackedPartialCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1181,7 +1203,7 @@ impl OperatorCase for RotaryEmbeddingPlacedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1219,7 +1241,7 @@ impl OperatorCase for ContribRotaryCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1261,7 +1283,7 @@ impl OperatorCase for ContribRotaryStartCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1299,7 +1321,7 @@ impl OperatorCase for ContribRotaryPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1339,7 +1361,7 @@ impl OperatorCase for ContribRotaryPackedPartialCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1377,7 +1399,7 @@ impl OperatorCase for ContribRotaryScaleCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1415,7 +1437,7 @@ impl OperatorCase for ContribRotaryRaggedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1453,7 +1475,7 @@ impl OperatorCase for ContribRotaryHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1491,7 +1513,7 @@ impl OperatorCase for FlexAttentionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1533,7 +1555,7 @@ impl OperatorCase for FlexAttentionScaledCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1571,7 +1593,7 @@ impl OperatorCase for FlexAttentionGroupedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1609,7 +1631,7 @@ impl OperatorCase for FlexAttentionScoresCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1647,7 +1669,7 @@ impl OperatorCase for FlexAttentionProbsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1685,7 +1707,7 @@ impl OperatorCase for FlexAttentionBothCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1723,7 +1745,7 @@ impl OperatorCase for FlexAttentionHalfCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1763,7 +1785,7 @@ impl OperatorCase for FlexAttentionPrecisionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1801,7 +1823,7 @@ impl OperatorCase for ContribAttentionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1840,7 +1862,7 @@ impl OperatorCase for ContribAttentionNoBiasCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1880,7 +1902,7 @@ impl OperatorCase for ContribAttentionScaleCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1912,11 +1934,33 @@ impl OperatorCase for ContribAttentionScaleZeroCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionScaleZeroGraph::Model::new(ContribAttentionScaleZeroGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionScaleZeroGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionScaleZeroGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionScaleZeroGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1956,7 +2000,7 @@ impl OperatorCase for ContribAttentionSizesCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1996,7 +2040,7 @@ impl OperatorCase for ContribAttentionCausalCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2036,7 +2080,7 @@ impl OperatorCase for ContribAttentionCausalFillCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2074,7 +2118,7 @@ impl OperatorCase for ContribAttentionMaskCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2106,11 +2150,33 @@ impl OperatorCase for ContribAttentionMaskFillCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionMaskFillGraph::Model::new(ContribAttentionMaskFillGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionMaskFillGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskFillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskFillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2144,6 +2210,7 @@ impl OperatorCase for ContribAttentionMaskCausalFillCase {
         let mut model = ContribAttentionMaskCausalFillGraph::Model::new(
             ContribAttentionMaskCausalFillGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(ContribAttentionMaskCausalFillGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -2151,6 +2218,15 @@ impl OperatorCase for ContribAttentionMaskCausalFillCase {
             &inputs.floats(2),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(ContribAttentionMaskCausalFillGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+=======
+        return Computed::floats(ContribAttentionMaskCausalFillGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2182,11 +2258,33 @@ impl OperatorCase for ContribAttentionMaskNoneCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionMaskNoneGraph::Model::new(ContribAttentionMaskNoneGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionMaskNoneGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskNoneGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2218,11 +2316,33 @@ impl OperatorCase for ContribAttentionMaskEachCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionMaskEachGraph::Model::new(ContribAttentionMaskEachGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionMaskEachGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskEachGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskEachGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2260,7 +2380,7 @@ impl OperatorCase for ContribAttentionEndsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2300,7 +2420,7 @@ impl OperatorCase for ContribAttentionRangeCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2332,11 +2452,33 @@ impl OperatorCase for ContribAttentionRangeFillCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionRangeFillGraph::Model::new(ContribAttentionRangeFillGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionRangeFillGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionRangeFillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionRangeFillGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2376,7 +2518,7 @@ impl OperatorCase for ContribAttentionPackedEndsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2417,7 +2559,7 @@ impl OperatorCase for ContribAttentionAddedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2456,7 +2598,7 @@ impl OperatorCase for ContribAttentionPastCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2488,11 +2630,35 @@ impl OperatorCase for ContribAttentionMaskEveryCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionMaskEveryGraph::Model::new(ContribAttentionMaskEveryGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionMaskEveryGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &inputs.floats(3), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskEveryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionMaskEveryGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2533,7 +2699,7 @@ impl OperatorCase for ContribAttentionPresentCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2565,11 +2731,35 @@ impl OperatorCase for ContribAttentionPastMaskCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = ContribAttentionPastMaskGraph::Model::new(ContribAttentionPastMaskGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(ContribAttentionPastMaskGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &inputs.floats(3), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(ContribAttentionPastMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(ContribAttentionPastMaskGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2600,8 +2790,16 @@ impl OperatorCase for QAttentionCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = QAttentionGraph::Model::new(QAttentionGraph::Params::embedded(&mut backend));
         return Computed::floats(QAttentionGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 8a04eaaa691
+        let mut model = QAttentionGraph::Model::new(QAttentionGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = QAttentionGraph::Model::new(QAttentionGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2630,8 +2828,16 @@ impl OperatorCase for QAttentionColumnsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = QAttentionColumnsGraph::Model::new(QAttentionColumnsGraph::Params::embedded(&mut backend));
         return Computed::floats(QAttentionColumnsGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 8a04eaaa691
+        let mut model = QAttentionColumnsGraph::Model::new(QAttentionColumnsGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionColumnsGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = QAttentionColumnsGraph::Model::new(QAttentionColumnsGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionColumnsGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2660,8 +2866,16 @@ impl OperatorCase for QAttentionPastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = QAttentionPastGraph::Model::new(QAttentionPastGraph::Params::embedded(&mut backend));
         return Computed::floats(QAttentionPastGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 8a04eaaa691
+        let mut model = QAttentionPastGraph::Model::new(QAttentionPastGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionPastGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = QAttentionPastGraph::Model::new(QAttentionPastGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionPastGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2690,8 +2904,16 @@ impl OperatorCase for QAttentionPresentCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = QAttentionPresentGraph::Model::new(QAttentionPresentGraph::Params::embedded(&mut backend));
         return Computed::floats(QAttentionPresentGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 8a04eaaa691
+        let mut model = QAttentionPresentGraph::Model::new(QAttentionPresentGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionPresentGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = QAttentionPresentGraph::Model::new(QAttentionPresentGraph::Params::embedded(backend));
+        return Computed::floats(QAttentionPresentGraph::compute(backend, &inputs.ints(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2720,6 +2942,7 @@ impl OperatorCase for DecoderSelfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = DecoderSelfGraph::Model::new(DecoderSelfGraph::Params::embedded(&mut backend));
         return Computed::floats(DecoderSelfGraph::compute(
             &mut backend,
@@ -2729,6 +2952,17 @@ impl OperatorCase for DecoderSelfCase {
             &inputs.floats(3),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        let mut model = DecoderSelfGraph::Model::new(DecoderSelfGraph::Params::embedded(backend));
+        return Computed::floats(DecoderSelfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &mut model));
+=======
+        let mut model = DecoderSelfGraph::Model::new(DecoderSelfGraph::Params::embedded(backend));
+        return Computed::floats(DecoderSelfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &inputs.floats(3), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2772,7 +3006,7 @@ impl OperatorCase for DecoderSelfPresentCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2811,7 +3045,7 @@ impl OperatorCase for DecoderSelfMaskedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2849,7 +3083,7 @@ impl OperatorCase for MultiHeadAttentionCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2890,7 +3124,7 @@ impl OperatorCase for MultiHeadAttentionBiasCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2930,7 +3164,7 @@ impl OperatorCase for MultiHeadAttentionScaleCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2970,7 +3204,7 @@ impl OperatorCase for MultiHeadAttentionScaleZeroCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3004,7 +3238,13 @@ impl OperatorCase for MultiHeadAttentionPackedCase {
         let mut model = MultiHeadAttentionPackedGraph::Model::new(MultiHeadAttentionPackedGraph::Params::embedded(
             &mut backend,
         ));
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionPackedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3041,7 +3281,7 @@ impl OperatorCase for MultiHeadAttentionPackedKeysCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3073,11 +3313,33 @@ impl OperatorCase for MultiHeadAttentionByHeadCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionByHeadGraph::Model::new(MultiHeadAttentionByHeadGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(MultiHeadAttentionByHeadGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionByHeadGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionByHeadGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3118,7 +3380,7 @@ impl OperatorCase for MultiHeadAttentionByHeadBiasCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3158,7 +3420,7 @@ impl OperatorCase for MultiHeadAttentionEndsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3198,7 +3460,7 @@ impl OperatorCase for MultiHeadAttentionMaskCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3238,7 +3500,7 @@ impl OperatorCase for MultiHeadAttentionMaskEachCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3279,7 +3541,7 @@ impl OperatorCase for MultiHeadAttentionAddedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3311,11 +3573,33 @@ impl OperatorCase for MultiHeadAttentionScoresCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionScoresGraph::Model::new(MultiHeadAttentionScoresGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(MultiHeadAttentionScoresGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionScoresGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3349,7 +3633,13 @@ impl OperatorCase for MultiHeadAttentionCausalCase {
         let mut model = MultiHeadAttentionCausalGraph::Model::new(MultiHeadAttentionCausalGraph::Params::embedded(
             &mut backend,
         ));
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionCausalGraph::compute(&mut backend, &inputs.floats(0), &mut model));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionCausalGraph::compute(backend, &inputs.floats(0), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionCausalGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3387,7 +3677,7 @@ impl OperatorCase for MultiHeadAttentionCausalKeysCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3427,7 +3717,7 @@ impl OperatorCase for MultiHeadAttentionPastCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3467,7 +3757,7 @@ impl OperatorCase for MultiHeadAttentionPresentKeyCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3501,6 +3791,7 @@ impl OperatorCase for MultiHeadAttentionPresentValueCase {
         let mut model = MultiHeadAttentionPresentValueGraph::Model::new(
             MultiHeadAttentionPresentValueGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionPresentValueGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -3508,6 +3799,15 @@ impl OperatorCase for MultiHeadAttentionPresentValueCase {
             &inputs.floats(2),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionPresentValueGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionPresentValueGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3547,7 +3847,7 @@ impl OperatorCase for DecoderMultiHeadCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3589,7 +3889,7 @@ impl OperatorCase for DecoderMultiHeadPresentCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3633,7 +3933,7 @@ impl OperatorCase for DecoderMultiHeadMaskedCase {
             &inputs.floats(5),
             &inputs.floats(6),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3677,7 +3977,7 @@ impl OperatorCase for DecoderMultiHeadScoresCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3717,7 +4017,7 @@ impl OperatorCase for DecoderMultiHeadCrossCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3757,7 +4057,7 @@ impl OperatorCase for DecoderMultiHeadPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3789,11 +4089,33 @@ impl OperatorCase for MultiHeadAttentionSharedCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MultiHeadAttentionSharedGraph::Model::new(MultiHeadAttentionSharedGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(MultiHeadAttentionSharedGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionSharedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(MultiHeadAttentionSharedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3834,7 +4156,7 @@ impl OperatorCase for MultiHeadAttentionSharedMaskCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3874,7 +4196,7 @@ impl OperatorCase for MultiHeadAttentionSharedEndsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3908,6 +4230,7 @@ impl OperatorCase for MultiHeadAttentionSharedCausalCase {
         let mut model = MultiHeadAttentionSharedCausalGraph::Model::new(
             MultiHeadAttentionSharedCausalGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionSharedCausalGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -3915,6 +4238,15 @@ impl OperatorCase for MultiHeadAttentionSharedCausalCase {
             &inputs.floats(2),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionSharedCausalGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionSharedCausalGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3948,6 +4280,7 @@ impl OperatorCase for MultiHeadAttentionSharedGivenCase {
         let mut model = MultiHeadAttentionSharedGivenGraph::Model::new(
             MultiHeadAttentionSharedGivenGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionSharedGivenGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -3956,6 +4289,15 @@ impl OperatorCase for MultiHeadAttentionSharedGivenCase {
             &inputs.ints(3),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionSharedGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.ints(3), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionSharedGivenGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.ints(3), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3989,6 +4331,7 @@ impl OperatorCase for MultiHeadAttentionSharedScoresCase {
         let mut model = MultiHeadAttentionSharedScoresGraph::Model::new(
             MultiHeadAttentionSharedScoresGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(MultiHeadAttentionSharedScoresGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -3996,6 +4339,15 @@ impl OperatorCase for MultiHeadAttentionSharedScoresCase {
             &inputs.floats(2),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(MultiHeadAttentionSharedScoresGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model));
+=======
+        return Computed::floats(MultiHeadAttentionSharedScoresGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4036,7 +4388,7 @@ impl OperatorCase for MultiHeadAttentionSharedScoresGivenCase {
             &inputs.floats(2),
             &inputs.ints(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4073,7 +4425,7 @@ impl OperatorCase for ContribAttentionSharedCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4107,6 +4459,7 @@ impl OperatorCase for ContribAttentionSharedPresentCase {
         let mut model = ContribAttentionSharedPresentGraph::Model::new(
             ContribAttentionSharedPresentGraph::Params::embedded(&mut backend),
         );
+<<<<<<< HEAD
         return Computed::floats(ContribAttentionSharedPresentGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -4115,6 +4468,15 @@ impl OperatorCase for ContribAttentionSharedPresentCase {
             &inputs.floats(3),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        return Computed::floats(ContribAttentionSharedPresentGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+=======
+        return Computed::floats(ContribAttentionSharedPresentGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4156,7 +4518,7 @@ impl OperatorCase for DecoderMultiHeadBeamsCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4198,7 +4560,7 @@ impl OperatorCase for DecoderMultiHeadBeamsPresentCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4241,7 +4603,7 @@ impl OperatorCase for DecoderMultiHeadBeamsMaskedCase {
             &inputs.floats(4),
             &inputs.floats(5),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4285,7 +4647,7 @@ impl OperatorCase for DecoderMultiHeadBeamsScoresCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4324,7 +4686,7 @@ impl OperatorCase for DecoderSelfBeamsCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4362,7 +4724,7 @@ impl OperatorCase for MRotaryCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4404,7 +4766,7 @@ impl OperatorCase for MRotaryInterleavedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4436,11 +4798,33 @@ impl OperatorCase for MRotaryInterleavedUnevenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = MRotaryInterleavedUnevenGraph::Model::new(MRotaryInterleavedUnevenGraph::Params::embedded(
+<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(MRotaryInterleavedUnevenGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
         ), &inputs.floats(2), &mut model));
+||||||| 8a04eaaa691
+            backend,
+        ));
+        return Computed::floats(MRotaryInterleavedUnevenGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ));
+=======
+            backend,
+        ));
+        return Computed::floats(MRotaryInterleavedUnevenGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &mut model,
+        ).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4478,7 +4862,7 @@ impl OperatorCase for MRotaryPairsCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4520,7 +4904,7 @@ impl OperatorCase for MRotaryPackedCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4555,6 +4939,7 @@ impl OperatorCase for MRotaryHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = MRotaryHalfGraph::Model::new(MRotaryHalfGraph::Params::embedded(&mut backend));
         return Computed::floats(MRotaryHalfGraph::compute(
             &mut backend,
@@ -4563,6 +4948,17 @@ impl OperatorCase for MRotaryHalfCase {
             &inputs.floats(2),
             &mut model,
         ));
+||||||| 8a04eaaa691
+        let mut model = MRotaryHalfGraph::Model::new(MRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(MRotaryHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model));
+=======
+        let mut model = MRotaryHalfGraph::Model::new(MRotaryHalfGraph::Params::embedded(backend));
+        return Computed::floats(MRotaryHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &inputs.floats(
+            2,
+        ), &mut model).unwrap());
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4606,7 +5002,7 @@ impl OperatorCase for GemmaRotaryQueriesCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -4646,7 +5042,7 @@ impl OperatorCase for GemmaRotaryKeysCase {
             &inputs.floats(3),
             &inputs.floats(4),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

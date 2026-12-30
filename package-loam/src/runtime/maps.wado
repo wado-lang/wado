@@ -2,15 +2,15 @@
 //! device holds.
 
 use { HashMap } from "core:collections";
-use { stopped } from "./host_node.wado";
+use { RunError, failed } from "./host_node.wado";
 use { Tensor } from "./tensor.wado";
 
 /// A map from `keys` to the columns of each row of `x`, or of its one row. The
 /// last column of a repeated key counts.
-pub fn rows_zipped<K: Hash + Eq, In>(x: &Tensor<f32, In>, keys: List<K>) -> List<HashMap<K, f32>> {
+pub fn rows_zipped<K: Hash + Eq, In>(x: &Tensor<f32, In>, keys: List<K>) -> Result<List<HashMap<K, f32>>, RunError> {
     let columns = x.extents[x.extents.len() - 1];
     if columns != keys.len() {
-        stopped(`rows of ${columns} columns are zipped with ${keys.len()} keys`);
+        return Result::Err(failed(`rows of ${columns} columns are zipped with ${keys.len()} keys`));
     }
     let rows = if x.extents.len() == 1 { 1 } else { x.extents[0] };
     let mut maps: List<HashMap<K, f32>> = [];
@@ -21,7 +21,7 @@ pub fn rows_zipped<K: Hash + Eq, In>(x: &Tensor<f32, In>, keys: List<K>) -> List
         }
         maps.push(row);
     }
-    return maps;
+    return Result::Ok(maps);
 }
 
 /// What `x` maps each of `keys` to, as one row. "Any keys not present in the
@@ -39,7 +39,7 @@ pub trait CastValue with () {
     /// What stands at a place no key names, as onnxruntime fills it.
     fn missing() -> Self;
     fn of_float(v: f32) -> Self;
-    fn of_text(v: &String) -> Self;
+    fn of_text(v: &String) -> Result<Self, RunError>;
 }
 
 impl CastValue for f32 {
@@ -51,11 +51,22 @@ impl CastValue for f32 {
         return v;
     }
 
+<<<<<<< HEAD
     fn of_text(v: &String) -> f32 {
         let Ok(number) = f32::from_str(v) else {
             stopped(`the value ${v} of a map is no number`);
         };
         return number;
+||||||| 8a04eaaa691
+    fn of_text(v: &String) -> f32 {
+        let Ok(number) = f32::from_str(v) else {
+            stopped(`the value ${*v} of a map is no number`);
+        };
+        return number;
+=======
+    fn of_text(v: &String) -> Result<f32, RunError> {
+        return f32::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no number`));
+>>>>>>> origin/main
     }
 }
 
@@ -68,11 +79,22 @@ impl CastValue for i64 {
         return v as i64;
     }
 
+<<<<<<< HEAD
     fn of_text(v: &String) -> i64 {
         let Ok(number) = i64::from_str(v) else {
             stopped(`the value ${v} of a map is no integer`);
         };
         return number;
+||||||| 8a04eaaa691
+    fn of_text(v: &String) -> i64 {
+        let Ok(number) = i64::from_str(v) else {
+            stopped(`the value ${*v} of a map is no integer`);
+        };
+        return number;
+=======
+    fn of_text(v: &String) -> Result<i64, RunError> {
+        return i64::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no integer`));
+>>>>>>> origin/main
     }
 }
 
@@ -85,51 +107,79 @@ impl CastValue for String {
         return `${v as f64:.6}`;
     }
 
+<<<<<<< HEAD
     fn of_text(v: &String) -> String {
         return v;
+||||||| 8a04eaaa691
+    fn of_text(v: &String) -> String {
+        return *v;
+=======
+    fn of_text(v: &String) -> Result<String, RunError> {
+        return Result::Ok(*v);
+>>>>>>> origin/main
     }
 }
 
 /// A value of a map that `map_values` casts.
 pub trait MapValue with () {
-    fn cast_value<T: CastValue>(&self) -> T;
+    fn cast_value<T: CastValue>(&self) -> Result<T, RunError>;
 }
 
 impl MapValue for f32 {
+<<<<<<< HEAD
     fn cast_value<T: CastValue>(&self) -> T {
         return T::of_float(self);
+||||||| 8a04eaaa691
+    fn cast_value<T: CastValue>(&self) -> T {
+        return T::of_float(*self);
+=======
+    fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
+        return Result::Ok(T::of_float(*self));
+>>>>>>> origin/main
     }
 }
 
 impl MapValue for String {
+<<<<<<< HEAD
     fn cast_value<T: CastValue>(&self) -> T {
         return T::of_text(&self);
+||||||| 8a04eaaa691
+    fn cast_value<T: CastValue>(&self) -> T {
+        return T::of_text(self);
+=======
+    fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
+        return T::of_text(self);
+>>>>>>> origin/main
     }
 }
 
 /// The values of `x` as one row, in the order of their keys.
-pub fn map_values<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>) -> Tensor<T, Out> {
-    let keys = x.keys().collect().sorted();
-    return Tensor {
-        data: keys.into_iter().map(|key| x[key].cast_value::<T>()).collect(),
-        extents: [1, keys.len()],
-    };
+pub fn map_values<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>) -> Result<Tensor<T, Out>, RunError> {
+    let mut data: List<T> = [];
+    for let key of x.keys().collect().sorted() {
+        data.push(x[key].cast_value::<T>()?);
+    }
+    let count = data.len();
+    return Result::Ok(Tensor {
+        data,
+        extents: [1, count],
+    });
 }
 
 /// The values of `x` as one row of `length`, each at its key. As in onnxruntime
-/// a key past the row is passed over, and one below 0 stops the run.
-pub fn map_placed<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>, length: i32) -> Tensor<T, Out> {
+/// a key past the row is passed over, and one below 0 is refused.
+pub fn map_placed<V: MapValue, T: CastValue, Out>(x: &HashMap<i64, V>, length: i32) -> Result<Tensor<T, Out>, RunError> {
     let mut data = List::<T>::filled(length, T::missing());
     for let [key, value] of x.entries() {
         if key < 0 {
-            stopped(`the key ${key} of a map is no place in its row`);
+            return Result::Err(failed(`the key ${key} of a map is no place in its row`));
         }
         if key < length as i64 {
-            data[key as i32] = value.cast_value::<T>();
+            data[key as i32] = value.cast_value::<T>()?;
         }
     }
-    return Tensor {
+    return Result::Ok(Tensor {
         data,
         extents: [1, length],
-    };
+    });
 }
