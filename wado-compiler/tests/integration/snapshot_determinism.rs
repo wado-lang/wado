@@ -117,11 +117,10 @@ fn write_file(root: &Path, path: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// The manifest of the package `name`, whose `lib:dep` is the one at
-/// `dependency`.
-fn manifest(name: &str, dependency: &str) -> String {
+/// The manifest of an application whose `lib:dep` is at `dependency`.
+fn manifest(dependency: &str) -> String {
     format!(
-        "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:dep\" = {{ path = \"{dependency}\" }}\n"
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:dep\" = {{ path = \"{dependency}\" }}\n"
     )
 }
 
@@ -145,7 +144,7 @@ fn an_edited_include_of_a_dependency_is_read() {
         "greet/lib.wado",
         "pub fn hello() -> String { return #include_str(\"./hello.txt\"); }\n",
     );
-    write("app/wado.toml", &manifest("app", "../greet"));
+    write("app/wado.toml", &manifest("../greet"));
     let source = r#"
 use { println, Stdout } from "core:cli";
 use { hello } from "lib:dep";
@@ -175,7 +174,7 @@ fn a_dependency_another_package_names_otherwise() {
         "pub struct Tool { x: i32 }\nimpl Tool { pub const TEXT: String = #include_str(\"./tool.txt\"); }\n",
     );
     for (package, tool) in [("a", "../tool.wado"), ("x/b", "../../tool.wado")] {
-        write(&format!("{package}/wado.toml"), &manifest("app", tool));
+        write(&format!("{package}/wado.toml"), &manifest(tool));
     }
     let source = r#"
 use { println, Stdout } from "core:cli";
@@ -183,15 +182,13 @@ use { Tool } from "lib:dep";
 export fn run() with Stdout { println(Tool::TEXT); }
 "#;
     let emitted = |path: &str| emitted_in_package(&dir.path().join(path), source);
-    // Both reach the file as `../../tool.wado`.
-    let after_the_other = || {
-        emitted("a/sub/main.wado");
-        emitted("a/sub/main.wado");
-        emitted("x/b/main.wado")
-    };
     let cold = thread::scope(|scope| scope.spawn(|| emitted("x/b/main.wado")).join().unwrap());
+    // Both reach the file as `../../tool.wado`.
+    for _ in 0..2 {
+        emitted("a/sub/main.wado");
+    }
     assert!(
-        after_the_other() == cold,
+        emitted("x/b/main.wado") == cold,
         "the output differs on a snapshot"
     );
 }

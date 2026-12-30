@@ -96,7 +96,7 @@ pub(crate) async fn dependency_snapshot(
         return None;
     }
     if let Some(unservable) = key.iter().find(|module| !servable(load, &module.source)) {
-        compiler_trace!("dependency_snapshot", "cannot serve {}", unservable.source);
+        compiler_trace!("dependency_snapshot", "cannot serve {}", unservable.name);
         return None;
     }
     let remembered = SNAPSHOTS.with_borrow_mut(|sets| {
