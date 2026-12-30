@@ -79,17 +79,15 @@ internal fn decoding_axes(
     if decode.ids == decode.mask {
         return refused(`${decode.ids} cannot be both the token and the mask`);
     }
-    for let vi of &graph.inputs {
-        if crossing.cached.contains(vi.name)
-            || vi.name == decode.ids
-            || vi.name == decode.mask
-            || conditions.contains(&vi.name) {
+    let taken = crossing.taken(graph);
+    for let vi of &taken {
+        if vi.name == decode.ids || vi.name == decode.mask || conditions.contains(&vi.name) {
             continue;
         }
         return refused(`${vi.name} is an input no step knows how to advance`);
     }
     for let name of [decode.ids, decode.mask] {
-        if !graph.inputs.into_iter().any(&|vi| vi.name == name) || crossing.cached.contains(name) {
+        if !taken.into_iter().any(&|vi| vi.name == name) {
             return refused(`${name} is no input outside the cache`);
         }
         if checked.elements[name] != ElementKind::I64 || checked.shapes[name].rank() != 2 {
@@ -283,16 +281,11 @@ internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &Dec
         empties.push(`[${extents.join(", ")}]`);
         grown_indices.push(`${g.axis}`);
     }
-    let taken: List<String> = graph.inputs
-        .into_iter()
-        .map(|vi| vi.name)
-        .filter(|t| !crossing.cached.contains(t))
-        .collect();
     let mut place_params: List<ParamSpec> = [];
     let mut compute_args: List<String> = [];
     let mut decode_params: List<ParamSpec> = [];
     let mut decode_args: List<String> = [];
-    for let input of taken {
+    for let { name: input, .. } of crossing.taken(&graph) {
         let ident = names.get(&input);
         let typed = ParamSpec { name: ident, type: `&${tensor_type(&checked, &input)}` };
         place_params.push(typed);

@@ -9,7 +9,7 @@ use { Checked } from "../infer.wado";
 use { RowScope, Rows } from "../rows.wado";
 use { Shape } from "../shape.wado";
 use { emit_build } from "./build.wado";
-use { Caller } from "./checks.wado";
+use { Caller, held_extent } from "./checks.wado";
 use { emit_compute } from "./compute.wado";
 use { Decode, decoding_axes, emit_decode, emit_requests } from "./decode.wado";
 use { DecodingAxes, EntryContext } from "./entry.wado";
@@ -91,12 +91,7 @@ impl Prepared {
     /// `build`, each row's lengths its own where `rows`, which `rows` must
     /// have judged, says.
     fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Rows>) -> Result<Built, EmitError> {
-        let held_symbols = Symbols::of(
-            &self.carriers,
-            &self.names,
-            checked.counts,
-            |input, axis| `backend.extents_of(${*input})[${axis}]`,
-        );
+        let held_symbols = Symbols::of(&self.carriers, &self.names, checked.counts, held_extent);
         let mut symbols = held_symbols.padded(&self.padded, &self.padded_grown(), &self.conditions, &self.names);
         let mut plan = RowScope {};
         if let Some(r) = rows {

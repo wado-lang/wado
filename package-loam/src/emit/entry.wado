@@ -4,7 +4,7 @@
 use { HashSet } from "core:collections";
 use { FnSpec, wado } from "wado-lang:wadopoet";
 use { CoreNode } from "../core.wado";
-use { Graph, ValueInfo } from "../graph.wado";
+use { Graph } from "../graph.wado";
 use { BACKEND_PARAM, CACHE, CHOSEN, LENGTHS } from "../idents.wado";
 use { Checked } from "../infer.wado";
 use { Poly } from "../poly.wado";
@@ -80,7 +80,7 @@ internal fn prepared_entry(
     symbols.derive_owed(&grown);
     spec.add_generic(BACKEND_BOUND).add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
     let mut lines: List<String> = [];
-    let taken: List<ValueInfo> = graph.inputs.into_iter().filter(|vi| !crossing.cached.contains(vi.name)).collect();
+    let taken = crossing.taken(&graph);
     // Every symbolic axis is its symbols' arithmetic over the lengths, but for
     // the axis a symbol is read from as itself. One spelling arithmetic over it
     // may hold no length the arithmetic gives.

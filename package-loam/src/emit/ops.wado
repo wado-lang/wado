@@ -415,14 +415,9 @@ fn built_matmul(
         );
     }
     let batch = out.rank() - 2;
-    let under_batch = |matrix: &Shape| {
-        let mut axes = out.axes[0..<batch].to_list();
-        axes.extend(&matrix.axes[matrix.rank() - 2..<matrix.rank()].to_list());
-        return Shape { axes };
-    };
     let [lhs, rhs] = [
-        under_batch(&left),
-        under_batch(&right),
+        left.under_batch(&out),
+        right.under_batch(&out),
     ];
     return dot_call(
         &element,

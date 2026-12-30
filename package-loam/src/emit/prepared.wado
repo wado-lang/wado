@@ -109,11 +109,7 @@ impl Prepared {
         let kept = kept_literals(&literals, checked);
         let grown = grown_lengths(checked, &crossing, &carriers)?;
         let padded = padded_symbols(graph, checked, &carriers);
-        let inputs: List<String> = graph.inputs
-            .into_iter()
-            .map(|vi| vi.name)
-            .filter(|t| !crossing.cached.contains(t))
-            .collect();
+        let inputs: List<String> = crossing.taken(graph).into_iter().map(|vi| vi.name).collect();
         let conditions = held_conditions(graph, checked, &inputs);
         return Result::Ok(
             Prepared { axes, literals, crossing, carriers, names, kept, grown, padded, conditions, experts },
@@ -362,6 +358,11 @@ impl Crossing {
         let presents: List<String> = pairs.into_iter().map(|p| p.1).collect();
         let returned = graph.outputs.into_iter().map(|vi| vi.name).filter(|o| !presents.contains(&o)).collect();
         return Crossing { pairs, cached, returned };
+    }
+
+    /// The inputs of `graph` an entry takes, the pasts aside.
+    internal fn taken(&self, graph: &Graph<CoreNode>) -> List<ValueInfo> {
+        return graph.inputs.into_iter().filter(|vi| !self.cached.contains(vi.name)).collect();
     }
 
     internal fn has_cache(&self) -> bool {
