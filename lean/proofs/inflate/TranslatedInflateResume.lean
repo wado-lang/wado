@@ -51,6 +51,17 @@ theorem trailer_loop {input : Input} {D : ByteArray} {Pi G F : Nat} (hpi : input
     rw [parts_trailer input z r hpart]
     exact Reaches.bind_returns hy3 hP (reaches_pure fun m hm => ⟨rfl, hm, .inr ⟨by omega, rfl, rfl⟩⟩)
 
+/-- `decode_parts` on a zlib stream in its trailer reads it as `TrailerRes`
+says, the memory as it was. -/
+theorem decode_parts_trailer {input : Input} {D : ByteArray} {Pi F : Nat} (hpi : input.block.ptr = Int32.ofNat Pi)
+    (hil : input.len = Int32.ofNat D.size) (z : IS) {q : Nat} (hf : z.format = .Zlib) (hpart : z.part = .Trailer)
+    (hn : z.state.next = Int32.ofNat q) (he : z.state.«end» = Int32.ofNat D.size) (hq : q ≤ D.size)
+    (hds : D.size < 2 ^ 31) (hF : 2 ≤ F) {P : Mem → Prop} (hP : ∀ m, P m → Holds Pi D 0 D.size m) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input) P
+      (fun r mem => P mem ∧ TrailerRes D q z r) :=
+  decode_parts_of ((trailer_loop hpi hil z hf hpart hn he hq hds hF hP default).mono (fun _ h => h)
+    fun ⟨_, _, _⟩ _ ⟨h1, hm, hT⟩ => ⟨h1, hm, hT⟩)
+
 /-- How `decode_parts` leaves a zlib stream it resumes in the body, for `B`
 how `decode_body` leaves it and `D` the buffer: failed as `decode_body` fails,
 or with the blocks ended at byte `q` and the trailer read there as
@@ -104,5 +115,52 @@ theorem decode_parts_zlib_resumes {input : Input} {data : ByteArray} {a Pi mi Q 
       { z' with part := .Trailer } hzf rfl hn he hq (by rw [hsz]; obtain ⟨h0, -⟩ := hf'; exact h0) (by omega)
       (P := fun m => m = mem) (fun m h => h ▸ (OutG.fr hO).1) default).mono (fun _ h => h)
       (fun ⟨_, _, _⟩ m ⟨h1, hm, hT⟩ => ⟨h1, .inr ⟨z', _, hm ▸ hD', hn, hq, hT⟩⟩) mem rfl
+
+/-- A trailer read from a buffer that starts at byte `c` of `data`. -/
+theorem u32v_extract (data : ByteArray) {c q e : Nat} (hcq : c ≤ q) (hq : q + 4 ≤ e) (he : e ≤ data.size) :
+    u32v (data.extract c e) (q - c) = u32v data q := by
+  have hs : (data.extract c e).size = e - c := by simp; omega
+  simp only [u32v]
+  rw [extract_get! data c e _ (by omega), extract_get! data c e _ (by omega), extract_get! data c e _ (by omega),
+    extract_get! data c e _ (by omega), show c + (q - c) = q by omega, show c + (q - c + 1) = q + 1 by omega,
+    show c + (q - c + 2) = q + 2 by omega, show c + (q - c + 3) = q + 3 by omega]
+
+/-- How `decode_parts` leaves a raw or zlib stream it resumes in the body, for
+`B` how `decode_body` leaves it and `D` the buffer: failed as `decode_body`
+fails, or with the blocks ended, a raw stream past its end and a zlib stream
+past its trailer as `TrailerRes` reads it. -/
+def PartsFrom (fmt : Fmt) (D : ByteArray) (B : RU × IS → Mem → Prop) (r : RU × IS) (mem : Mem) : Prop :=
+  (r.1 ≠ .Ok ∧ B r mem) ∨ ∃ z', B (.Ok, z') mem ∧
+    ((fmt = .Raw ∧ r = (.Ok, { z' with part := .End })) ∨
+      fmt = .Zlib ∧ ∃ q, z'.state.next = Int32.ofNat q ∧ q ≤ D.size ∧ TrailerRes D q { z' with part := .Trailer } r)
+
+/-- `decode_parts`, on a raw or zlib stream `z` stopped in its body as
+`decode_body_resumes` takes it, decodes on as `PartsFrom` says. -/
+theorem decode_parts_body_resumes {input : Input} {data : ByteArray} {a Pi mi Q : Nat} {o : Output}
+    {base s mx Lc w F : Nat} {pre : ByteArray} {E : List (Nat × Nat)}
+    (L : Loop input data a Pi mi Q o base s mx Lc w F pre)
+    (R : Zlib.Result Unit) (hc : CapOk R s Lc) {st : St} {pos b : Nat} {out : ByteArray} {bytes : Arr} {k : Dec Unit}
+    (z : IS) (X : ByteArray) (t : UInt32) (hfmt : z.format = .Raw ∨ z.format = .Zlib) (hpart : z.part = .Body)
+    (hst : z.state = st) (hout : z.output = outWith o bytes (s + out.size)) (hseek : st = seekIn st data a pos b)
+    (hB : Base st data a Q) (hf : FitsIn data a pos b) (hlo : 8 * a ≤ pos + b) (hb : b < 8)
+    (hs : s + out.size ≤ mx) (hR : k ⟨data, w⟩ ⟨pos, out⟩ = R) (hck : z.checksum = chkOf z.format X)
+    (htot : z.total = t) (hFo : 2 ^ 31 < F) :
+    Reaches F («core:deflate/core:deflate/InflateStream::decode_parts» z input)
+      (fun mem => OutG base s pre (blks Pi mi Q) E (Kept data a Pi Q st) bytes out mem ∧
+        Cont st Q mem pos b z.block z.last_block k)
+      (PartsFrom z.format (data.extract a data.size)
+        (BodyFrom data a Pi mi Q z o base s mx w pre E R (fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩) out X t)) := by
+  rcases hfmt with hfmt | hfmt
+  · refine (decode_parts_raw_resumes L R hc z X t hfmt hpart hst hout hseek hB hf hlo hb hs hR hck htot hFo).mono
+      (fun _ h => h) ?_
+    rintro ⟨_ | e, z'⟩ mem h
+    · obtain ⟨z'', rfl, hD⟩ := h
+      exact .inr ⟨z'', hD, .inl ⟨hfmt, rfl⟩⟩
+    · exact .inl ⟨nofun, h⟩
+  · refine (decode_parts_zlib_resumes L R hc z X t hfmt hpart hst hout hseek hB hf hlo hb hs hR hck htot hFo).mono
+      (fun _ h => h) ?_
+    rintro r mem (h | ⟨z', q, hD, hn, hq, hT⟩)
+    · exact .inl h
+    · exact .inr ⟨z', hD, .inr ⟨hfmt, q, hn, hq, hT⟩⟩
 
 end TranslatedInflateResume

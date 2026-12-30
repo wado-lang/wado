@@ -32,47 +32,104 @@ theorem allow_ok (o : Output) (n more : Nat) (mem : Mem) (F : Nat) (hl : o.len =
     i32_sub, i32_add, pure_bind, hmin, allowed]
   rfl
 
-/-- A stream paused within `mx` is paused within any bound it has not passed. -/
-theorem Paused.allow {data : ByteArray} {c Q : Nat} {o : Output} {base s mx w : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) (M : Int32) (mx' : Nat) (hmx : s + out.size ≤ mx') :
-    Paused data c Q { o with max := M } base s mx' w pre E run0 X t out
-      { z with output := { z.output with max := M } } mem := by
-  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, -, h11, h12⟩ := h
-  exact ⟨a, bytes, h1, h2, h3, h4, h5, h6, by rw [h7]; rfl, h8, h9, hmx, h11, h12⟩
+section Live
+variable {fmt : «core:deflate/Format»} {data : ByteArray} {c Q : Nat} {o : Output} {base s mx w : Nat}
+  {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS}
+  {mem : Mem}
 
-/-- A stream paused with the frontier past `base` is paused with it past any
+/-- A live stream within `mx` is live within any bound it has not passed. -/
+theorem Live.allow (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) (M : Int32) (mx' : Nat)
+    (hmx : s + out.size ≤ mx') :
+    Live fmt data c Q { o with max := M } base s mx' w pre E run0 X t out
+      { z with output := { z.output with max := M } } mem := by
+  rcases h with ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, -, h11, h12⟩ |
+    ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, -, h13, h14, h15⟩
+  · exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, by rw [h7]; rfl, h8, h9, hmx, h11, h12⟩
+  · exact .inr ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, by rw [h9]; rfl, h10, h11, hmx, h13, h14, h15⟩
+
+/-- A live stream with the frontier past `base` is live with it past any
 higher bound. -/
-theorem Paused.base_le {data : ByteArray} {c Q : Nat} {o : Output} {base base' s mx w : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) (hb : base ≤ base') :
-    Paused data c Q o base' s mx w pre E run0 X t out z mem := by
-  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  exact ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, TranslatedInflateWindow.OutG.base_le h12 hb⟩
+theorem Live.base_le {base' : Nat} (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem)
+    (hb : base ≤ base') : Live fmt data c Q o base' s mx w pre E run0 X t out z mem := by
+  rcases h with ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ |
+    ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+  · exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, TranslatedInflateWindow.OutG.base_le h12 hb⟩
+  · exact .inr ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14,
+      TranslatedInflateWindow.OutG.base_le h15 hb⟩
 
 theorem extract_tail (data : ByteArray) {d c : Nat} (h : d ≤ c) :
     (data.extract d data.size).extract (c - d) (data.extract d data.size).size = data.extract c data.size := by
   rw [ByteArray.extract_extract, ByteArray.size_extract, Nat.min_self]
   congr 1 <;> omega
 
-/-- A stream paused on `data` is paused on what follows the `d` bytes it
-dropped, the spec's run going on from where the run past them goes. -/
-theorem Paused.shift {data : ByteArray} {c Q : Nat} {o : Output} {base s mx w : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) :
+/-- A live stream on `data` is live on what follows the `d` bytes it dropped,
+the spec's run going on from where the run past them goes. -/
+theorem Live.shift (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) :
     ∃ d run1, d ≤ c ∧ (∀ more, run0 more = Zlib.Shift.Result.unshift (data.extract 0 d) (run1 more)) ∧
-      Paused (data.extract d data.size) (c - d) Q o base s mx w pre E run1 X t out z mem := by
-  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  by_cases ha : 0 < a
-  · obtain ⟨run1, hr, hS⟩ := Stop.shift (a - 1) h11 (by omega)
-    refine ⟨a - 1, run1, by omega, hr, a - (a - 1), bytes, by omega, by simp; omega,
-      by rw [h3]; congr 1; omega, by rw [extract_tail data (by omega)]; exact h4, h5, h6, h7, h8, h9, h10, hS, h12⟩
-  · have he : data.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
-    refine ⟨0, run0, Nat.zero_le _, fun more => ?_, ?_⟩
-    · rw [he]
-      cases run0 more <;> rfl
-    · rw [ByteArray.extract_zero_size, Nat.sub_zero]
-      exact ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+      Live fmt (data.extract d data.size) (c - d) Q o base s mx w pre E run1 X t out z mem := by
+  rcases h with ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ |
+    ⟨pos, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
+  · by_cases ha : 0 < a
+    · obtain ⟨run1, hr, hS⟩ := Stop.shift (a - 1) h11 (by omega)
+      refine ⟨a - 1, run1, by omega, hr, .inl ⟨a - (a - 1), bytes, by omega, by simp; omega,
+        by rw [h3]; congr 1; omega, by rw [extract_tail data (by omega)]; exact h4, h5, h6, h7, h8, h9, h10, hS, h12⟩⟩
+    · have he : data.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
+      refine ⟨0, run0, Nat.zero_le _, fun more => ?_, ?_⟩
+      · rw [he]
+        cases run0 more <;> rfl
+      · rw [ByteArray.extract_zero_size, Nat.sub_zero]
+        exact .inl ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
+  · have hd : (data.extract 0 (pos / 8)).size = pos / 8 := by simp; omega
+    refine ⟨pos / 8, fun _ => .ok () ⟨pos - 8 * (pos / 8), out⟩, by omega, fun more => ?_,
+      .inr ⟨pos - 8 * (pos / 8), bytes, by omega, fun _ => rfl, by simp; omega, by simp; omega,
+        by rw [extract_tail data (by omega)]; exact h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩⟩
+    rw [h2 more]
+    simp only [Zlib.Shift.Result.unshift, hd]
+    congr 2
+    omega
+
+/-- `keep_window` on a live stream whose output starts at 0 keeps it live, on
+its last `keptOf` bytes: the spec's run from there is the run from the whole
+output, with the bytes dropped put back. -/
+theorem Live.keep {F : Nat} (h : Live fmt data c Q o base 0 mx w .empty E run0 X t out z mem)
+    (oq : Outq o .empty 0 mx w) (hw15 : w ≤ 2 ^ 15)
+    (hroom : base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273) < 2 ^ 32) (hF : 2 ^ 30 < F) :
+    ∃ bytes' mem' run1, «core:deflate/core:deflate/Output::keep_window» z.output mem F =
+        .ok (((), outWith o bytes' (TranslatedInflateWindow.keptOf w out.size)), mem') ∧
+      (∀ more, run0 more = Zlib.Window.Result.prepend
+        (out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size)) (run1 more)) ∧
+      Live fmt data c Q o (base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273)) 0 mx w .empty E run1 X t
+        (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size)
+        { z with output := outWith o bytes' (TranslatedInflateWindow.keptOf w out.size) } mem' := by
+  obtain ⟨hk1, -, hk3⟩ := TranslatedInflateWindow.keptOf_le w out.size
+  obtain ⟨bytes, hout, hO0⟩ := h.outG
+  obtain ⟨bytes', mem', e, hO, hcells, hsz, hQ⟩ := TranslatedInflateWindow.keep_window_ok oq hw15
+    (fun _ _ _ _ _ => trivial) hO0 hroom hF
+  have hsplit : out = out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size) ++
+      out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size :=
+    (Zlib.Shift.extract_split out (Nat.sub_le _ _)).symm
+  have hxs : (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size).size =
+      TranslatedInflateWindow.keptOf w out.size := by simp; omega
+  have he : «core:deflate/core:deflate/Output::keep_window» z.output mem F =
+      .ok (((), outWith o bytes' (TranslatedInflateWindow.keptOf w out.size)), mem') := by
+    rw [hout, Nat.zero_add]; exact e
+  rcases h with ⟨a, _, h1, h2, h3, h4, h5, h6, -, h8, h9, h10, h11, -⟩ |
+    ⟨pos, _, h1, h2, h3, h4, h5, h6, h7, h8, -, h10, h11, h12, h13, h14, -⟩
+  · rw [hsplit] at h11
+    obtain ⟨run1, hr, hS⟩ := Stop.drop h11 (by
+      rcases hk3 with hk | hk
+      · exact .inl (by simp; omega)
+      · exact .inr (by rw [hxs, hk]; exact Nat.le_refl w))
+    exact ⟨bytes', mem', run1, he, hr, .inl ⟨a, bytes', h1, h2, h3, h4, h5, h6, by rw [hxs, Nat.zero_add], h8, h9,
+      by rw [hxs]; omega, Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS hsz hQ, hO⟩⟩
+  · refine ⟨bytes', mem', fun _ => .ok () ⟨pos, out.extract (out.size - TranslatedInflateWindow.keptOf w out.size)
+      out.size⟩, he, fun more => ?_, .inr ⟨pos, bytes', h1, fun _ => rfl, h3, h4, h5, h6, h7, h8,
+        by rw [hxs, Nat.zero_add], h10, h11, by rw [hxs]; omega, h13, h14, hO⟩⟩
+    rw [h2 more]
+    simp only [Zlib.Window.Result.prepend]
+    rw [← hsplit]
+
+end Live
 
 theorem wide_mono {m n : Nat} (h : m ≤ n) : wide m ≤ wide n := by
   unfold wide; omega
@@ -83,32 +140,32 @@ def pieceLen (k n : Nat) : Nat := min (max k 1024) (n - k)
 
 abbrev Ret := «core:prelude/option.wado/Result<core:deflate/Inflated,core:deflate/DeflateError>»
 
-/-- How a pass of `update`'s loop leaves a stream `Paused` on `data` from `c`,
-`k` of the `n` bytes of its input consumed, given the piece it decodes: paused
-again past the piece, the next pass to come or the input used up; or past the
-stream's end where the spec ends; or failed as `Fails` allows. -/
-def PassOut (data piece : ByteArray) (c k n Q : Nat) (o : Output) (base' s mx w : Nat) (pre : ByteArray)
-    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
+/-- How a pass of `update`'s loop leaves a stream `Live` on `data` from `c`,
+`k` of the `n` bytes of its input consumed, given the piece it decodes: live
+again past the piece, the next pass to come or the input used up; or `Done`
+where the spec's blocks end; or failed as `Bad` allows. -/
+def PassOut (fmt : «core:deflate/Format») (data piece : ByteArray) (k n Q : Nat) (o : Output) (base' s mx w : Nat)
+    (pre : ByteArray) (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
     Step (IS × Int32 × Ret) → Mem → Prop
   | .next (z', k', ret'), mem => ret' = ret ∧ k' = Int32.ofNat (k + piece.size) ∧ k + piece.size < n ∧
-      ∃ c' y, Paused (data ++ piece) c' Q o base' s mx w pre E (fun more => run0 (piece ++ more)) (X ++ y)
+      ∃ c' y, Live fmt (data ++ piece) c' Q o base' s mx w pre E (fun more => run0 (piece ++ more)) (X ++ y)
         (t + UInt32.ofNat y.size) (out ++ y) z' mem
   | .done 0 (z', k', ret'), mem => ret' = ret ∧
-      ((k' = Int32.ofNat (k + piece.size) ∧ k + piece.size = n ∧ ∃ c' y, Paused (data ++ piece) c' Q o base' s mx w
+      ((k' = Int32.ofNat (k + piece.size) ∧ k + piece.size = n ∧ ∃ c' y, Live fmt (data ++ piece) c' Q o base' s mx w
         pre E (fun more => run0 (piece ++ more)) (X ++ y) (t + UInt32.ofNat y.size) (out ++ y) z' mem) ∨
-      ∃ pos y bytes, run0 piece = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧ z'.part = .End ∧
-        z'.output = outWith o bytes (s + (out ++ y).size) ∧
-        k' = Int32.ofNat k + (Int32.ofNat ((pos + 7) / 8 - c) - Int32.ofNat (data.size - c)) ∧
+      ∃ pos y bytes, run0 piece = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧
+        Done fmt (data ++ piece) ((pos + 7) / 8) (X ++ y) z' ∧ z'.output = outWith o bytes (s + (out ++ y).size) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem)
-  | .done 1 (z', _, ret'), mem => ∃ e, ret' = .Err e ∧ Fails (run0 piece) s mx e ∧ z'.failed = true ∧
-      ∃ bytes y, z'.output = outWith o bytes (s + (out ++ y).size) ∧
+  | .done 1 (z', _, ret'), mem => ∃ e, ret' = .Err e ∧ Bad fmt (data ++ piece) (run0 piece) s mx out X e ∧
+      z'.failed = true ∧ ∃ bytes y, z'.output = outWith o bytes (s + (out ++ y).size) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
   | .done _ _, _ => False
 
 /-- A pass of `update`'s loop decodes the piece `decode_piece` takes, from the
 `k`-th byte of the `n` the slice holds, as the spec goes on through it. -/
-theorem pass_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx L w F : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret}
+theorem pass_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx L w F : Nat}
+    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret}
+    (hfmt : fmt = .Raw ∨ fmt = .Zlib)
     (r : Array UInt8) (a0 k : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
     (hr : a0 + input.size ≤ r.size) (hk : k < input.size)
     (hn : (data ++ input.extract k (k + pieceLen k input.size)).size - c < 2 ^ 30) (hpre : pre.size ≤ s)
@@ -118,24 +175,24 @@ theorem pass_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx L w
     (hFd : 2 * ((data ++ input.extract k (k + pieceLen k input.size)).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) :
     Reaches F («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (z, Int32.ofNat k, ret))
-      (Paused data c Q o base s mx w pre E run0 X t out z)
-      (PassOut data (input.extract k (k + pieceLen k input.size)) c k input.size Q o
+      (Live fmt data c Q o base s mx w pre E run0 X t out z)
+      (PassOut fmt data (input.extract k (k + pieceLen k input.size)) k input.size Q o
         (base + wide ((data ++ input.extract k (k + pieceLen k input.size)).size - c)) s mx w pre E run0 X t out ret) := by
   intro mem hm
   have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
-  have hmx : s + out.size ≤ mx := hm.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1
+  have hmx : s + out.size ≤ mx := hm.bound
   have hcap : CapOk (run0 (input.extract k (k + pieceLen k input.size))) s (s + L) := by
-    obtain ⟨y, hy⟩ := (hm.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2.1).prefix
+    obtain ⟨y, hy⟩ := hm.prefix
       (input.extract k (k + pieceLen k input.size)) (input.extract (k + pieceLen k input.size) input.size)
     rw [ByteArray.extract_append_extract, Nat.min_eq_left (by omega), Nat.max_eq_right hL.2] at hy
     have := congrArg ByteArray.size hy
     rw [ByteArray.size_append] at this
     unfold CapOk; omega
-  have hout := (hm.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2.1).out_le (input.extract k input.size)
+  have hout := hm.out_le (input.extract k input.size)
   have hmin : s + out.size ≤ min mx (s + L) := Nat.le_min.mpr ⟨hmx, by omega⟩
   obtain ⟨⟨ri, z'⟩, mem', e, hpo⟩ :=
-    decode_piece_raw (Lc := s + L) r a0 (a0 + input.size) k (fun j hj => by
+    decode_piece_live (Lc := s + L) hfmt r a0 (a0 + input.size) k (fun j hj => by
       have hj' := hj
       rw [hps] at hj'
       rw [Nat.add_assoc, hd (k + j) (by omega), extract_get! _ _ _ _ hj])
@@ -154,44 +211,61 @@ theorem pass_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx L w
   cases ri with
   | Ok m =>
     simp only [«core:deflate/core:deflate/InflateStream::is_finished», pure_bind]
-    rcases hpo with ⟨rfl, c', y, hP⟩ | ⟨pos, y, bytes, hrun, hsmx, hpart, hout, hm, hO⟩
-    · have hpart : z'.part = .Body := hP.choose_spec.choose_spec.2.2.2.2.2.1
-      rw [hps, i32_add, i32_beq _ _ (by omega) (by omega), hpart]
-      by_cases hn' : k + pieceLen k input.size = input.size
-      · rw [decide_eq_true hn']
-        simp only [↓reduceIte, Bool.false_eq_true]
-        exact ⟨_, _, rfl, rfl, .inl ⟨by rw [hps], by rw [hps, hn'], c', y, hP⟩⟩
-      · rw [decide_eq_false hn']
-        simp only [↓reduceIte, Bool.false_eq_true]
-        exact ⟨_, _, rfl, rfl, by rw [hps], by rw [hps]; omega, c', y, hP⟩
-    · simp only [hpart, ↓reduceIte]
-      exact ⟨_, _, rfl, rfl, .inr ⟨pos, y, bytes, hrun, hsmx, hpart, hout, by rw [hm], hO⟩⟩
+    have hcase : (m = Int32.ofNat (input.extract k (k + pieceLen k input.size)).size ∧
+        (z'.part = .Body ∨ z'.part = .Trailer) ∧ ∃ c' y, Live fmt (data ++ input.extract k (k + pieceLen k input.size))
+          c' Q o (base + wide ((data ++ input.extract k (k + pieceLen k input.size)).size - c)) s mx w pre E
+          (fun more => run0 (input.extract k (k + pieceLen k input.size) ++ more)) (X ++ y) (t + UInt32.ofNat y.size)
+          (out ++ y) z' mem') ∨
+        ∃ pos y bytes, run0 (input.extract k (k + pieceLen k input.size)) = .ok () ⟨pos, out ++ y⟩ ∧
+          s + (out ++ y).size ≤ mx ∧
+          Done fmt (data ++ input.extract k (k + pieceLen k input.size)) ((pos + 7) / 8) (X ++ y) z' ∧
+          z'.output = outWith o bytes (s + (out ++ y).size) ∧
+          OutG (base + wide ((data ++ input.extract k (k + pieceLen k input.size)).size - c)) s pre [(Q, 5800)] E
+            (fun _ => True) bytes (out ++ y) mem' := by
+      rcases hpo with ⟨hm, c', y, hP⟩ | ⟨pos, y, bytes, hrun, hsmx, hout, hO, hT⟩
+      · exact .inl ⟨hm, .inl hP.choose_spec.choose_spec.2.2.2.2.2.1, c', y, .inl hP⟩
+      · rcases hT with ⟨hz, hpart, -⟩ | ⟨hz, h4, hck, hpart, -⟩ | ⟨hm, hP⟩
+        · exact .inr ⟨pos, y, bytes, hrun, hsmx, ⟨hpart, .inl hz⟩, hout, hO⟩
+        · exact .inr ⟨pos, y, bytes, hrun, hsmx, ⟨hpart, .inr ⟨hz, h4, hck⟩⟩, hout, hO⟩
+        · exact .inl ⟨hm, .inr hP.choose_spec.choose_spec.2.2.2.2.2.2.2.1, _, y, .inr hP⟩
+    rcases hcase with ⟨rfl, hpart, c', y, hP⟩ | ⟨pos, y, bytes, hrun, hsmx, hD, hout, hO⟩
+    · rw [hps, i32_add, i32_beq _ _ (by omega) (by omega)]
+      rcases hpart with hpart | hpart <;> rw [hpart] <;> by_cases hn' : k + pieceLen k input.size = input.size
+      all_goals first
+        | (rw [decide_eq_true hn']; simp only [↓reduceIte, Bool.false_eq_true]
+           exact ⟨_, _, rfl, rfl, .inl ⟨by rw [hps], by rw [hps, hn'], c', y, hP⟩⟩)
+        | (rw [decide_eq_false hn']; simp only [↓reduceIte, Bool.false_eq_true]
+           exact ⟨_, _, rfl, rfl, by rw [hps], by rw [hps]; omega, c', y, hP⟩)
+    · simp only [hD.1, ↓reduceIte]
+      exact ⟨_, _, rfl, rfl, .inr ⟨pos, y, bytes, hrun, hsmx, hD, hout, hO⟩⟩
   | Err er => exact ⟨_, _, rfl, er, rfl, hpo⟩
 
-/-- A stream `Paused` once `update`'s loop has consumed `k` bytes of `input`:
-paused on `data` and those bytes, the run going on through them, with what it
+/-- A stream `Live` once `update`'s loop has consumed `k` bytes of `input`:
+live on `data` and those bytes, the run going on through them, with what it
 wrote of them `y`, and the frontier past `base` by at most a block of the whole
 input for each byte. -/
-def Mid (data input : ByteArray) (k Q : Nat) (o : Output) (base W s mx w : Nat) (pre : ByteArray)
-    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (z : IS) (mem : Mem) : Prop :=
+def Mid (fmt : «core:deflate/Format») (data input : ByteArray) (k Q : Nat) (o : Output) (base W s mx w : Nat)
+    (pre : ByteArray) (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (z : IS)
+    (mem : Mem) : Prop :=
   ∃ c y base', base' ≤ base + k * W ∧
-    Paused (data ++ input.extract 0 k) c Q o base' s mx w pre E (fun more => run0 (input.extract 0 k ++ more))
+    Live fmt (data ++ input.extract 0 k) c Q o base' s mx w pre E (fun more => run0 (input.extract 0 k ++ more))
       (X ++ y) (t + UInt32.ofNat y.size) (out ++ y) z mem
 
 /-- How `update`'s loop leaves: all of `input` consumed and the stream `Mid`;
-or the stream past its end where the spec ends on a prefix of `input`; or failed
-on one as `Fails` allows. -/
-def LoopOut (data input : ByteArray) (Q : Nat) (o : Output) (base W s mx w : Nat) (pre : ByteArray)
-    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
+or the stream `Done` where the spec's blocks end on a prefix of `input`; or
+failed on one as `Bad` allows. -/
+def LoopOut (fmt : «core:deflate/Format») (data input : ByteArray) (Q : Nat) (o : Output) (base W s mx w : Nat)
+    (pre : ByteArray) (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
     Nat × (IS × Int32 × Ret) → Mem → Prop
   | (0, (z', k', ret')), mem => ret' = ret ∧
-      ((k' = Int32.ofNat input.size ∧ Mid data input input.size Q o base W s mx w pre E run0 X t out z' mem) ∨
+      ((k' = Int32.ofNat input.size ∧ Mid fmt data input input.size Q o base W s mx w pre E run0 X t out z' mem) ∨
       ∃ j pos y bytes base', j ≤ input.size ∧ base' ≤ base + j * W ∧
-        run0 (input.extract 0 j) = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧ z'.part = .End ∧
+        run0 (input.extract 0 j) = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧
+        Done fmt (data ++ input.extract 0 j) ((pos + 7) / 8) (X ++ y) z' ∧
         z'.output = outWith o bytes (s + (out ++ y).size) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem)
   | (1, (z', _, ret')), mem => ∃ j e y bytes base', j ≤ input.size ∧ base' ≤ base + j * W ∧ ret' = .Err e ∧
-      Fails (run0 (input.extract 0 j)) s mx e ∧ z'.failed = true ∧
+      Bad fmt (data ++ input.extract 0 j) (run0 (input.extract 0 j)) s mx out X e ∧ z'.failed = true ∧
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
   | _, _ => False
@@ -202,13 +276,13 @@ theorem extract_join (input : ByteArray) {k j : Nat} (h : k ≤ j) :
 
 /-- A stream paused past a piece that follows the `k` bytes `Mid` consumed is
 `Mid` past the piece. -/
-theorem Mid.of_paused {data input : ByteArray} {k j c Q : Nat} {o : Output} {base W b s mx w : Nat}
-    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X y y' : ByteArray} {t : UInt32} {out : ByteArray}
-    {z : IS} {mem : Mem} (hkj : k ≤ j) (hb : b ≤ base + j * W)
-    (h : Paused (data ++ input.extract 0 k ++ input.extract k j) c Q o b s mx w pre E
+theorem Mid.of_live {fmt : «core:deflate/Format»} {data input : ByteArray} {k j c Q : Nat} {o : Output}
+    {base W b s mx w : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X y y' : ByteArray} {t : UInt32}
+    {out : ByteArray} {z : IS} {mem : Mem} (hkj : k ≤ j) (hb : b ≤ base + j * W)
+    (h : Live fmt (data ++ input.extract 0 k ++ input.extract k j) c Q o b s mx w pre E
       (fun more => run0 (input.extract 0 k ++ (input.extract k j ++ more))) (X ++ y ++ y')
       (t + UInt32.ofNat y.size + UInt32.ofNat y'.size) (out ++ y ++ y') z mem) :
-    Mid data input j Q o base W s mx w pre E run0 X t out z mem := by
+    Mid fmt data input j Q o base W s mx w pre E run0 X t out z mem := by
   refine ⟨c, y ++ y', b, hb, ?_⟩
   have hr : (fun more => run0 (input.extract 0 k ++ (input.extract k j ++ more))) =
       fun more => run0 (input.extract 0 j ++ more) :=
@@ -226,9 +300,10 @@ theorem room_le {b base W j n mx v : Nat} (hb : b + W ≤ base + j * W) (hj : j 
 
 /-- `update`'s loop decodes all of its input, piece by piece, from a stream
 paused before it, as the spec goes on through it. -/
-theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret} {z : IS}
-    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+theorem loop_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F : Nat}
+    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret}
+    {z : IS} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (r : Array UInt8) (a0 : Nat)
+    (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
     (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
     (hpre : pre.size ≤ s) (oq : Outq o pre s mx w) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : base + input.size * wide (data ++ input).size + 8 * (min mx (s + L) + 273) + 1024 < 2 ^ 32)
@@ -236,12 +311,12 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F
     Reaches F (Wado.loop (z, Int32.ofNat 0, ret)
         («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
           { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
-      (Mid data input 0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
-      (LoopOut data input Q o base (wide (data ++ input).size) s mx w pre E run0 X t out ret) := by
+      (Mid fmt data input 0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
+      (LoopOut fmt data input Q o base (wide (data ++ input).size) s mx w pre E run0 X t out ret) := by
   generalize hWd : wide (data ++ input).size = W at *
   have hsz : (data ++ input).size = data.size + input.size := ByteArray.size_append
   refine fun mem hm => loop_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ k < input.size ∧
-      st.2.1 = Int32.ofNat k ∧ st.2.2 = ret ∧ Mid data input k Q o base W s mx w pre E run0 X t out st.1 mem) _ F
+      st.2.1 = Int32.ofNat k ∧ st.2.2 = ret ∧ Mid fmt data input k Q o base W s mx w pre E run0 X t out st.1 mem) _ F
     (fun m st => ?_) input.size _ hFn mem ⟨0, rfl, hn0, rfl, rfl, hm⟩
   obtain ⟨z, kk, ret'⟩ := st
   rintro mem ⟨k, rfl, hk, hkk, hret, c, y, b, hb, hP⟩
@@ -266,8 +341,8 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F
     room_le hkW hnW hW hroom
   have hFd' : 2 * ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size * 8 + 2 ^ 16) < F :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hD) _)) hFd
-  obtain ⟨res, mem', e, hpo⟩ := pass_ok (data := data ++ input.extract 0 k) (z := z) (ret := ret') r a0 k hd hb0 hr hk
-    hn hpre oq hrest' hroom' hFd' hFo mem hP
+  obtain ⟨res, mem', e, hpo⟩ := pass_ok (data := data ++ input.extract 0 k) (z := z) (ret := ret') hfmt r a0 k hd hb0
+    hr hk hn hpre oq hrest' hroom' hFd' hFo mem hP
   refine ⟨res, mem', e, ?_⟩
   cases res with
   | next st' =>
@@ -275,7 +350,7 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F
     obtain ⟨hr', hk', hlt, c', y', hP'⟩ := hpo
     rw [hps] at hk' hlt
     exact ⟨input.size - (k + pieceLen k input.size), by omega, k + pieceLen k input.size, rfl, hlt, hk', hr',
-      Mid.of_paused (by omega) (by omega) hP'⟩
+      Mid.of_live (by omega) (by omega) hP'⟩
   | done ex st' =>
     obtain ⟨z', k', ret''⟩ := st'
     have hj : input.extract 0 k ++ input.extract k (k + pieceLen k input.size) =
@@ -285,30 +360,31 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx L w F
     cases ex with
     | zero =>
       obtain ⟨hr', hpo⟩ := hpo
-      rcases hpo with ⟨hk', hn', c', y', hP'⟩ | ⟨pos, y', bytes, hrun, hsmx, hpart, hout, -, hO⟩
+      rcases hpo with ⟨hk', hn', c', y', hP'⟩ | ⟨pos, y', bytes, hrun, hsmx, hdone, hout, hO⟩
       · rw [hps] at hk' hn'
         refine ⟨hr', .inl ⟨by rw [hk', hn'], ?_⟩⟩
         rw [← hn']
-        exact Mid.of_paused (by omega) hb' hP'
+        exact Mid.of_live (by omega) hb' hP'
       · dsimp only at hrun
         rw [hj, ByteArray.append_assoc] at hrun
         rw [ByteArray.append_assoc (a := out)] at hsmx hout hO
-        exact ⟨hr', .inr ⟨_, pos, y ++ y', bytes, _, hL.2, hb', hrun, hsmx, hpart, hout, hO⟩⟩
+        rw [ByteArray.append_assoc, hj, ByteArray.append_assoc] at hdone
+        exact ⟨hr', .inr ⟨_, pos, y ++ y', bytes, _, hL.2, hb', hrun, hsmx, hdone, hout, hO⟩⟩
     | succ n =>
       cases n with
       | succ => exact hpo.elim
       | zero => ?_
       obtain ⟨er, hr', hE, hf, bytes, y', hout, hO⟩ := hpo
       dsimp only at hE
-      rw [hj] at hE
+      rw [hj, ByteArray.append_assoc, hj] at hE
       rw [ByteArray.append_assoc (a := out)] at hout hO
-      exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE, hf, hout, hO⟩
+      exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE.cat, hf, hout, hO⟩
 
-/-- A paused stream is `Mid` before its loop consumes anything. -/
-theorem Mid.start {data input : ByteArray} {c Q : Nat} {o : Output} {base W s mx w : Nat} {pre : ByteArray}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) :
-    Mid data input 0 Q o base W s mx w pre E run0 X t out z mem := by
+/-- A live stream is `Mid` before its loop consumes anything. -/
+theorem Mid.start {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
+    {base W s mx w : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32}
+    {out : ByteArray} {z : IS} {mem : Mem} (h : Live fmt data c Q o base s mx w pre E run0 X t out z mem) :
+    Mid fmt data input 0 Q o base W s mx w pre E run0 X t out z mem := by
   refine ⟨c, .empty, base, by omega, ?_⟩
   have he : input.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
   have hr : (fun more => run0 (ByteArray.empty ++ more)) = run0 :=
@@ -322,61 +398,30 @@ theorem Outq.allow {o : Output} {pre : ByteArray} {s mx w : Nat} (oq : Outq o pr
     Outq { o with max := Int32.ofNat (allowed n more) } pre s (allowed n more) w :=
   ⟨oq.hs, oq.hpre, rfl, oq.hwin, oq.hw31, by unfold allowed; omega⟩
 
-/-- `keep_window` on a paused stream whose output starts at 0 keeps it paused,
-on its last `keptOf` bytes: the spec's run from there is the run from the whole
-output, with the bytes dropped put back. -/
-theorem Paused.keep {data : ByteArray} {c Q : Nat} {o : Output} {base mx w F : Nat} {E : List (Nat × Nat)}
-    {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (h : Paused data c Q o base 0 mx w .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w) (hw15 : w ≤ 2 ^ 15)
-    (hroom : base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273) < 2 ^ 32) (hF : 2 ^ 30 < F) :
-    ∃ bytes' mem' run1, «core:deflate/core:deflate/Output::keep_window» z.output mem F =
-        .ok (((), outWith o bytes' (TranslatedInflateWindow.keptOf w out.size)), mem') ∧
-      (∀ more, run0 more = Zlib.Window.Result.prepend
-        (out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size)) (run1 more)) ∧
-      Paused data c Q o (base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273)) 0 mx w .empty E run1 X t
-        (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size)
-        { z with output := outWith o bytes' (TranslatedInflateWindow.keptOf w out.size) } mem' := by
-  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
-  obtain ⟨hk1, -, hk3⟩ := TranslatedInflateWindow.keptOf_le w out.size
-  obtain ⟨bytes', mem', e, hO, hcells, hsz, hQ⟩ := TranslatedInflateWindow.keep_window_ok oq hw15
-    (fun _ _ _ _ _ => trivial) h12 hroom hF
-  have hsplit : out = out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size) ++
-      out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size :=
-    (Zlib.Shift.extract_split out (Nat.sub_le _ _)).symm
-  have hxs : (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size).size =
-      TranslatedInflateWindow.keptOf w out.size := by simp; omega
-  rw [hsplit] at h11
-  obtain ⟨run1, hr, hS⟩ := Stop.drop h11 (by
-    rcases hk3 with hk | hk
-    · exact .inl (by simp; omega)
-    · exact .inr (by rw [hxs, hk]; exact Nat.le_refl w))
-  refine ⟨bytes', mem', run1, by rw [h7, Nat.zero_add]; exact e, hr, a, bytes', h1, h2, h3, h4, h5, h6,
-    by rw [hxs, Nat.zero_add], h8, h9, by rw [hxs]; omega,
-    Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS hsz hQ, hO⟩
-
 /-- The list `update` returns, holding `y`. -/
 def listOf (y : ByteArray) : «core:prelude/list.wado/List<u8>» := { repr := y.data, used := Int32.ofNat y.size }
 
-/-- How a call of `update` on `input` leaves, from a stream paused on `data`
+/-- How a call of `update` on `input` leaves, from a stream live on `data`
 within `mx` with the output `out`: all of `input` consumed, its output `y`
-returned, and the stream paused on the window `keptOf` keeps of `out ++ y`,
-the spec's run going on through it; or past the stream's end where the spec ends
-on a prefix of `input`; or failed on one as `Fails` allows. -/
-def CallOut (data input : ByteArray) (Q : Nat) (o : Output) (base mx L w : Nat) (E : List (Nat × Nat)) (run0 : Run)
-    (X : ByteArray) (t : UInt32) (out : ByteArray) : Ret × IS → Mem → Prop
+returned, and the stream live on the window `keptOf` keeps of `out ++ y`, the
+spec's run going on through it; or `Done` where the spec's blocks end on a
+prefix of `input`; or failed on one as `Bad` allows. -/
+def CallOut (fmt : «core:deflate/Format») (data input : ByteArray) (Q : Nat) (o : Output) (base mx L w : Nat)
+    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) : Ret × IS → Mem → Prop
   | (.Ok r, z'), mem =>
       (∃ c y run1, r.output = listOf y ∧ r.consumed = Int32.ofNat input.size ∧
         (∀ more, run0 (input ++ more) = Zlib.Window.Result.prepend
           ((out ++ y).extract 0 ((out ++ y).size - TranslatedInflateWindow.keptOf w (out ++ y).size)) (run1 more)) ∧
-        Paused (data ++ input) c Q o
+        Live fmt (data ++ input) c Q o
           (base + input.size * wide (data ++ input).size + 8 * (min mx L + 273) + 1024 + wide (3 * w + 273)) 0 mx w
           .empty E
           run1 (X ++ y) (t + UInt32.ofNat y.size)
           ((out ++ y).extract ((out ++ y).size - TranslatedInflateWindow.keptOf w (out ++ y).size) (out ++ y).size)
           z' mem) ∨
       ∃ j pos y, j ≤ input.size ∧ run0 (input.extract 0 j) = .ok () ⟨pos, out ++ y⟩ ∧ r.output = listOf y ∧
-        z'.part = .End
-  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧ Fails (run0 (input.extract 0 j)) 0 mx e ∧ z'.failed = true
+        Done fmt (data ++ input.extract 0 j) ((pos + 7) / 8) (X ++ y) z'
+  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧
+      Bad fmt (data ++ input.extract 0 j) (run0 (input.extract 0 j)) 0 mx out X e ∧ z'.failed = true
 
 theorem extract_append_size (a b : ByteArray) : (a ++ b).extract a.size (a ++ b).size = b := by
   rw [ByteArray.extract_append, ByteArray.extract_eq_empty_iff.mpr (by omega), ByteArray.empty_append]
@@ -405,11 +450,12 @@ theorem keep_le {b p n m q : Nat} (hb : b ≤ p) (hn : n ≤ m) :
 /-- One call of `update` on a nonempty `input`, from a stream paused on `data`
 whose output starts at 0, lets the output grow by `more` and leaves as
 `CallOut` says. -/
-theorem update_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base mx L w more F : Nat}
-    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
-    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+theorem update_ok {fmt : «core:deflate/Format»} {data input : ByteArray} {c Q : Nat} {o : Output}
+    {base mx L w more F : Nat} {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray}
+    {z : IS} {mem : Mem} (hfmt : fmt = .Raw ∨ fmt = .Zlib) (r : Array UInt8) (a0 : Nat)
+    (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
     (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
-    (hP : Paused data c Q o base 0 mx w .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w) (hw15 : w ≤ 2 ^ 15)
+    (hP : Live fmt data c Q o base 0 mx w .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w) (hw15 : w ≤ 2 ^ 15)
     (hmore : more < 2 ^ 31) (hrest : (Zlib.Result.state (run0 input)).out.size ≤ L)
     (hroom : base + input.size * wide (data ++ input).size + 8 * (min (allowed out.size more) L + 273) + 1024 +
       wide (3 * w + 273) < 2 ^ 32)
@@ -417,9 +463,10 @@ theorem update_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base mx L w
     ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
         { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
         .ok (res, mem') ∧
-      CallOut data input Q { o with max := Int32.ofNat (allowed out.size more) } base (allowed out.size more) L w E run0
-        X t out res mem' := by
-  obtain ⟨_, bytes, -, -, -, -, -, -, hout, -, -, hmx, hS, -⟩ := id hP
+      CallOut fmt data input Q { o with max := Int32.ofNat (allowed out.size more) } base (allowed out.size more) L w E
+        run0 X t out res mem' := by
+  obtain ⟨bytes, hout, -⟩ := hP.outG
+  have hmx := hP.bound
   rw [Nat.zero_add] at hout hmx
   have hl : z.output.len = Int32.ofNat out.size := by rw [hout]; rfl
   have hmx29 : min (allowed out.size more) L + 273 < 2 ^ 29 := by
@@ -429,10 +476,10 @@ theorem update_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base mx L w
     omega
   have h30 : min (allowed out.size more) L < 2 ^ 30 := by omega
   have h30F : 2 ^ 30 < F := Nat.lt_trans (by decide) hFo
-  have hP' := Paused.allow hP (Int32.ofNat (allowed out.size more)) (allowed out.size more)
+  have hP' := Live.allow hP (Int32.ofNat (allowed out.size more)) (allowed out.size more)
     (by unfold allowed; have := oq.hmx; omega)
   have oq' := Outq.allow oq out.size more (by have := oq.hmx; omega)
-  obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := loop_ok (ret := default)
+  obtain ⟨⟨ex, z', k', ret'⟩, mem', e, hlo⟩ := loop_ok (ret := default) hfmt
     (z := { z with output := { z.output with max := Int32.ofNat (allowed out.size more) } }) r a0 hd hb0 hr hn0 hT
     (Nat.zero_le _) oq' hrest (by rw [Nat.zero_add]; exact Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hroom)
     hFd hFo hFn mem (Mid.start hP')
@@ -447,21 +494,22 @@ theorem update_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base mx L w
   | zero =>
     obtain ⟨-, hlo⟩ := hlo
     simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-    rcases hlo with ⟨hk', c', y, b, hb, hM⟩ | ⟨j, pos, y, bytes', b, hj, hb, hrun, hsmx', hpart, hout', hO⟩
+    rcases hlo with ⟨hk', c', y, b, hb, hM⟩ | ⟨j, pos, y, bytes', b, hj, hb, hrun, hsmx', hdone, hout', hO⟩
     · rw [ByteArray.extract_zero_size] at hM
-      obtain ⟨_, bytes', -, -, -, -, -, -, h7, -, -, h10', hS', h12⟩ := id hM
+      obtain ⟨bytes', h7, h12⟩ := hM.outG
+      have h10' := hM.bound
       rw [Nat.zero_add] at h7 h10'
       have h10 : (out ++ y).size ≤ min (allowed out.size more) L :=
-        Nat.le_min.mpr ⟨h10', Nat.le_trans (by simpa only [ByteArray.append_empty] using hS'.out_le .empty) hrest⟩
-      obtain ⟨bytes'', mem'', run1, ek, hr1, hPk⟩ := Paused.keep hM oq' hw15
+        Nat.le_min.mpr ⟨h10', Nat.le_trans (by simpa only [ByteArray.append_empty] using hM.out_le .empty) hrest⟩
+      obtain ⟨bytes'', mem'', run1, ek, hr1, hPk⟩ := Live.keep hM oq' hw15
         (Nat.lt_of_le_of_lt (keep_le hb h10) hroom) h30F
       rw [hl, h7, bind_ok _ _ _ _ _ _ (to_list_of_out h12 (Nat.lt_of_le_of_lt h10 h30) hFo)]
       rw [← h7, bind_ok _ _ _ _ _ _ ek]
       exact ⟨_, _, rfl, .inl ⟨c', y, run1, rfl, hk', fun more => hr1 more,
-        Paused.base_le hPk (keep_le hb h10)⟩⟩
+        Live.base_le hPk (keep_le hb h10)⟩⟩
     · rw [Nat.zero_add] at hout' hsmx'
       have hsmx : (out ++ y).size ≤ min (allowed out.size more) L := by
-        obtain ⟨x, hx⟩ := hS.prefix (input.extract 0 j) (input.extract j input.size)
+        obtain ⟨x, hx⟩ := hP.prefix (input.extract 0 j) (input.extract j input.size)
         rw [extract_join input hj, ByteArray.extract_zero_size, hrun] at hx
         have := congrArg ByteArray.size hx
         simp only [Zlib.Result.state, ByteArray.size_append] at this hrest
@@ -470,7 +518,7 @@ theorem update_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base mx L w
         (Nat.lt_of_le_of_lt (keep_le (Nat.le_trans hb (Nat.add_le_add_left (Nat.mul_le_mul_right _ hj) _)) hsmx)
           hroom) h30F
       rw [hl, hout', bind_ok _ _ _ _ _ _ (to_list_of_out hO (Nat.lt_of_le_of_lt hsmx h30) hFo), bind_ok _ _ _ _ _ _ ek]
-      exact ⟨_, _, rfl, .inr ⟨j, pos, y, hj, hrun, rfl, hpart⟩⟩
+      exact ⟨_, _, rfl, .inr ⟨j, pos, y, hj, hrun, rfl, hdone⟩⟩
   | succ n =>
     cases n with
     | succ => exact hlo.elim
