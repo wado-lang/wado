@@ -1,0 +1,68 @@
+// A large function taking a closure parameter is compiled once, not once per
+// closure, where more than four closures reach it: it calls each through its
+// canonical form. With four, each closure is called directly from a copy of
+// the function made for it.
+use { println, Stdout } from "core:cli";
+
+fn mixed(n: i32, at: fn(i32) -> i32) -> i32 {
+    let mut a0 = at(n);
+    let mut a1 = at(a0 + 1);
+    let mut a2 = at(a1 + 2);
+    let mut a3 = at(a2 + 3);
+    let mut a4 = at(a3 + 4);
+    let mut a5 = at(a4 + 5);
+    let mut a6 = at(a5 + 6);
+    let mut a7 = at(a6 + 7);
+    for let i of 0..<n {
+        let b0 = a7 ^ i;
+        let b1 = a0 + b0;
+        let b2 = a1 ^ b1;
+        let b3 = a2 + b2;
+        let b4 = a3 ^ b3;
+        let b5 = a4 + b4;
+        let b6 = a5 ^ b5;
+        let b7 = a6 + b6;
+        let c0 = b0 & 1023;
+        let c1 = b1 & 1023;
+        let c2 = b2 & 1023;
+        let c3 = b3 & 1023;
+        let c4 = b4 & 1023;
+        let c5 = b5 & 1023;
+        let c6 = b6 & 1023;
+        let c7 = b7 & 1023;
+        let d0 = c0 ^ c7;
+        let d1 = c1 + c6;
+        let d2 = c2 ^ c5;
+        let d3 = c3 + c4;
+        a0 = at(d0);
+        a1 = d1;
+        a2 = d2;
+        a3 = at(d3);
+        a4 = c4;
+        a5 = c5;
+        a6 = at(c6);
+        a7 = c7;
+    }
+    let low = a0 + a1 + a2 + a3;
+    let high = a4 + a5 + a6 + a7;
+    return low * 3 + high;
+}
+
+export fn run() with Stdout {
+    let k = builtin::black_box(3);
+    let n = builtin::black_box(2);
+    println(`${mixed(n, |i| i + k)}`);
+    println(`${mixed(n, |i| i - k)}`);
+    println(`${mixed(n, |i| i * k)}`);
+    println(`${mixed(n, |i| i ^ k)}`);
+    println(`${mixed(n, |i| i | k)}`);
+}
+
+__DATA__
+{
+    "stdout": "4459\n16255\n22889\n7335\n6538\n",
+    "wir_contrast": {"O2": [
+        {"    println(`${mixed(n, |i| i | k)}`);\n": ""}
+    ]},
+    "wir_expect:O2": ["call_ref"]
+}

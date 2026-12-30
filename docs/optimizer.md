@@ -49,6 +49,11 @@ of constants, up to a cap per module. `--optimize-specializations <n>` sets the
 cap. Reaching it is a remark under `--log-level info`, naming the first callee
 that kept its general version.
 
+Lowering, at every level, compiles a copy of a function for each closure passed
+to it, so the copy calls the closure directly. A large function that more than
+four closures reach is compiled once instead, and calls them indirectly.
+`--optimize-closure-specializations <n>` sets that limit.
+
 A pass reports a change only when it made one, because the fixed-point loop
 stops once no pass reports a change. At `-O2`, `-O3`, and `-Os` the loop must
 converge within the level's own count. At `-O1`, and wherever

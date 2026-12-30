@@ -568,6 +568,7 @@ pub enum CompileKnobOpt {
     InlineGrowth,
     OptIterations,
     Specializations,
+    ClosureSpecializations,
     OptThreads,
     PredictableBranchThreshold,
     ProfileSummaryCutoffHot,
@@ -628,6 +629,12 @@ impl CompileKnobOpt {
                 short: None,
                 value: Some("<n>"),
                 desc: "Override how many clones specializing a callee on constant\narguments may mint; reaching it is a remark (--log-level info)",
+            },
+            Self::ClosureSpecializations => OptSpec {
+                long: Some("optimize-closure-specializations"),
+                short: None,
+                value: Some("<n>"),
+                desc: "Override how many closures a large function may be compiled a\ncopy for; one that more reach is compiled once (default: 4)",
             },
             Self::OptThreads => OptSpec {
                 long: Some("optimize-threads"),
