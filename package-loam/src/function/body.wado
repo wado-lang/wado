@@ -615,6 +615,12 @@ internal fn asked_scale(given: Option<f32>) -> Option<f32> {
     return if given == Option::Some(0.0) { null } else { given };
 }
 
+/// Where a slice ends that leaves the last `count` elements out: -0 would end
+/// it at the first.
+internal fn before_last(count: i64) -> i64 {
+    return if count == 0 { i64::MAX } else { -count };
+}
+
 internal fn string_holder(name: String, value: String) -> Attr {
     return Attr {
         name,
@@ -1101,7 +1107,7 @@ impl FunctionBody {
         if before >= 0 && after >= 0 {
             return *y;
         }
-        return self.sliced(y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
+        return self.sliced(y, axis, i64::max(-before, 0), before_last(i64::max(-after, 0)));
     }
 
     /// The elements of `x` along `axis` from `start` up to `end`, a negative one

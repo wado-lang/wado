@@ -13,7 +13,7 @@ use {
 use { Poly } from "../poly.wado";
 use { drawn_after } from "../random.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, before_last, int_holder } from "./body.wado";
 use { Decoders, Graphs, TokenWalk, widened } from "./decoders.wado";
 use { Draw } from "./random.wado";
 use { log_softmaxed } from "./reduction.wado";
@@ -149,7 +149,7 @@ impl Search {
         let mut repeats = body.truth(true);
         for let i of 0..<run {
             let each = body.sliced(&padded, 1, i, i - run);
-            let last = body.sliced(&padded, 1, i - run, if i + 1 == run { i64::MAX } else { i - run + 1 });
+            let last = body.sliced(&padded, 1, i - run, before_last(run - 1 - i));
             repeats = body.binary(_::And, &repeats, &body.binary(_::Equal, &each, &last));
         }
         // A run of no token is always the last.

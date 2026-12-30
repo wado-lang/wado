@@ -3,7 +3,7 @@
 
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, before_last, int_holder } from "./body.wado";
 use { Asked, Recurrence, repeated } from "./linear_attention.wado";
 use { ComMicrosoftMamba2VerifyOp } from "./operators.wado";
 
@@ -125,7 +125,7 @@ internal fn mamba2_verify(
     let taps = body.permuted(&body.shaped(&body.cast(conv_weight), [body.ints([channels, TAPS])]), [1, 0]);
     let mut z = body.cast(conv_bias);
     for let tap of 0..<TAPS {
-        let read = body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap));
+        let read = body.sliced(&history, 0, tap, before_last(TAPS - 1 - tap));
         z = body.binary(_::Add, &z, &body.binary(_::Mul, &read, &body.element(&taps, tap as i32)));
     }
     // "with BF16 SiLU output".
@@ -161,7 +161,7 @@ internal fn mamba2_verify(
     if conv_snapshots matches { Some(_) } {
         let mut held: List<String> = [];
         for let tap of 1..<TAPS {
-            held.push(beside(&body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap))));
+            held.push(beside(&body.sliced(&history, 0, tap, before_last(TAPS - 1 - tap))));
         }
         let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
         body.output_as(latest(body, &every, &conv_state, 3), &conv_snapshots);
@@ -180,11 +180,6 @@ internal fn mamba2_verify(
         body.output_like(&body.binary(_::Mul, &normalized, &norm_weight), &projection, &y);
     }
     return Result::Ok(());
-}
-
-/// Where a slice ends that leaves `count` elements after it.
-fn from_last(count: i64) -> i64 {
-    return if count == 0 { i64::MAX } else { -count };
 }
 
 /// The snapshots `held`, of `rank` axes, with the last tokens' states of `every`

@@ -4,7 +4,7 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, before_last, int_holder } from "./body.wado";
 use { Labels, Numbers, mapped } from "./learned.wado";
 use { TfIdfVectorizerOp } from "./operators.wado";
 
@@ -260,8 +260,7 @@ fn columns_of(
     for let step of 1..=steps {
         let mut code = "";
         for let i of 0..<grams.length as i64 {
-            let end = i * step - after;
-            let digit = body.sliced(&padded, 1, i * step, if end == 0 { i64::MAX } else { end });
+            let digit = body.sliced(&padded, 1, i * step, before_last(after - i * step));
             code = if i == 0 {
                 digit;
             } else {

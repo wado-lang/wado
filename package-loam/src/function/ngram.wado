@@ -3,7 +3,7 @@
 
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, before_last, int_holder } from "./body.wado";
 use {
     ComMicrosoftMurmurHash3Op,
     ComMicrosoftNGramHashMappingOp,
@@ -35,7 +35,7 @@ internal fn ngram_repeat_block(
         let mut repeated: List<String> = [];
         for let at of 1..<size {
             let earlier = body.sliced(&ids, 1, at - 1, at - size);
-            let latest = body.sliced(&ids, 1, at - size, from_last(at + 1 - size));
+            let latest = body.sliced(&ids, 1, at - size, before_last(size - 1 - at));
             repeated.push(body.binary(_::Equal, &earlier, &latest));
         }
         most = body.node(_::Where, [
@@ -47,11 +47,6 @@ internal fn ngram_repeat_block(
     let rows = body.positions_along(&ids, 0, 2);
     body.output_as(body.scattered_at(decomposed, &scores, [rows, ends], [], &most, "min"), &scores_out);
     return Result::Ok(());
-}
-
-/// The end of a slice that leaves out the last `-end` elements.
-fn from_last(end: i64) -> i64 {
-    return if end == 0 { i64::MAX } else { end };
 }
 
 /// The operands and attributes that `NGramHashMapping` and
@@ -229,7 +224,7 @@ internal fn ngram_hash_mapping(
     let shifted = |body: &mut FunctionBody, whole: &String| {
         let mut back: List<String> = [];
         for let steps of 0..=before {
-            back.push(body.sliced(whole, 1, before - steps, from_last(-steps)));
+            back.push(body.sliced(whole, 1, before - steps, before_last(steps)));
         }
         return back;
     };

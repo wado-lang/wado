@@ -5,7 +5,7 @@ use { Attr } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { integers } from "../window.wado";
-use { Decomposed, FunctionBody, Operand, int_holder, ints_holder, string_holder } from "./body.wado";
+use { Decomposed, FunctionBody, Operand, before_last, int_holder, ints_holder, string_holder } from "./body.wado";
 use {
     AveragePoolOp,
     CausalConvWithStateOp,
@@ -687,7 +687,7 @@ impl Causal {
         if self.history == 0 {
             return body.sliced(joined, 2, 0, 0);
         }
-        return body.sliced(joined, 2, -self.history - left, if left == 0 { i64::MAX } else { -left });
+        return body.sliced(joined, 2, -self.history - left, before_last(left));
     }
 
     /// The `state` after each of the last `window` positions of `x`, the latest
