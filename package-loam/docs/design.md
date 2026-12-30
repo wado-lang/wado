@@ -137,7 +137,7 @@ Every generated function that runs the graph returns a `Result` whose error is
 inference, one signature for every model keeps callers alike, and the generator
 has no second form to write.
 
-Whose fault an input is decides how it ends:
+Who chooses what is wrong with an input decides how the run ends:
 
 | Input                                                             | Outcome              |
 | ----------------------------------------------------------------- | -------------------- |
