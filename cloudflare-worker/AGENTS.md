@@ -34,6 +34,8 @@ The credentials land in a plaintext file under `~/.config/cloudflare`. Run
 - `cf dev` rewrites `Accept-Encoding` to admit gzip and does not decode the
   reply, so pass `--compressed` to `curl`. The deployed Worker's reply is
   decoded for a client that does not take gzip.
+- Cloudflare answers some requests itself, such as a `PURGE`, and `cf dev` does
+  not. Run the homepage's commands against the live Worker before signing out.
 
 ## Versions
 
