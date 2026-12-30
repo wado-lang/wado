@@ -252,7 +252,7 @@ fn slotted(crossing: &Crossing, grown: &List<GrownLength>, checked: &Checked) ->
     let mut empties: List<String> = [];
     let mut grown_indices: List<String> = [];
     for let [past, _] of crossing.pairs {
-        let { grown: g, .. } = (*grown).into_iter().find(&|g| g.grown.past == past)?;
+        let { grown: g, .. } = grown.into_iter().find(&|g| g.grown.past == past)?;
         let mut extents: List<String> = [];
         for let [i, axis] of checked.shapes[past].axes.into_iter().enumerate() {
             // The slots are the rows, the one length `Cache::empty` takes.
@@ -320,7 +320,7 @@ which `slots` keeps the rest of. The cache is kept through these calls.",
     ImplSpec::new(`${REQUESTS}<${bk}>`)
         .add_generic(BACKEND_BOUND)
         .emit(
-            w,
+            &mut w,
             &mut |w| {
                 FnSpec::new("new", Vis::Pub)
                     .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
@@ -330,24 +330,24 @@ which `slots` keeps the rest of. The cache is kept through these calls.",
                     .set_return_type(`${REQUESTS}<${bk}>`)
                     .add_effect("_")
                     .emit(
-                        w,
+                        &mut w,
                         &mut |w| {
                             w.line("let held = RequestSlots::new(slots, capacity);");
                             w.line(
-                                `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
+                                `return ${REQUESTS} { cache: zeroed_fields(&mut backend, &[${empties.join(", ")}]), slots: held };`,
                             );
                         },
                     );
                 w.blank();
-                emit_place(w, place_params, compute_args, grown_indices, &names, axes);
+                emit_place(&mut w, place_params, compute_args, grown_indices, &names, &axes);
                 w.blank();
                 FnSpec::new("release", Vis::Pub)
                     .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
                     .set_receiver("&mut self")
                     .add_param({ name: "slot", type: "i32" })
-                    .emit(w, &mut |w| w.line("self.slots.release(slot);"));
+                    .emit(&mut w, &mut |w| w.line("self.slots.release(slot);"));
                 w.blank();
-                emit_slots_decode(w, decode_params, decode_args, &checked, axes);
+                emit_slots_decode(&mut w, decode_params, decode_args, &checked, &axes);
             },
         );
 }
@@ -374,30 +374,25 @@ returns.",
         .set_receiver("&mut self")
         .add_param({ name: "backend", type: `&mut ${bk}` })
         .add_param({ name: "slot", type: "i32" });
-<<<<<<< HEAD
     for let p of params {
-||||||| 539c1f4800a
-    for let p of &place_params {
-        place.add_param(*p);
-=======
-    for let p of &place_params {
->>>>>>> origin/gfx/kind-ride-243e4a
         place.add_param(p);
     }
     place.add_param({ name: "sampling", type: "&Sampling" }).add_param({ name: "model", type: `&mut ${MODEL_TYPE}` });
     place.set_return_type(run_result(&"i64")).add_effect("_");
     place.emit(
-        w,
+        &mut w,
         &mut |w| {
             w.line(`let past = ${names.get(&axes.mask)}.extents[1] as i64;`);
             w.line("self.slots.expect_room(past)?;");
-            w.line("retain_fields(backend, &self.cache);");
-            w.line(`let passed = compute(backend, ${args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model)?;`);
+            w.line("retain_fields(&mut backend, &self.cache);");
+            w.line(
+                `let passed = compute(&mut backend, ${args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model)?;`,
+            );
             w.line(`let token = sampling.first_tokens(&passed.${names.get(&axes.logits)}, past)[0];`);
             w.line("self.slots.placed(slot, past, token);");
-            w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
+            w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
             w.line(
-                `self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(", ")}], &at);`,
+                `self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(", ")}], &at);`,
             );
             w.line("return Result::Ok(token);");
         },
@@ -416,20 +411,11 @@ fn emit_slots_decode(
     decode.set_doc(
         "`steps` tokens after each slot's last, by slot, every slot in one call.\nAn empty slot's are of no request.",
     );
-<<<<<<< HEAD
     decode
         .add_generic(SOURCE_BOUND)
         .set_receiver("&mut self")
         .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
     for let p of params {
-||||||| 539c1f4800a
-    decode.add_generic(SOURCE_BOUND).set_receiver("&mut self").add_param({ name: "backend", type: `&mut ${bk}` });
-    for let p of &decode_params {
-        decode.add_param(*p);
-=======
-    decode.add_generic(SOURCE_BOUND).set_receiver("&mut self").add_param({ name: "backend", type: `&mut ${bk}` });
-    for let p of &decode_params {
->>>>>>> origin/gfx/kind-ride-243e4a
         decode.add_param(p);
     }
     decode
@@ -437,135 +423,13 @@ fn emit_slots_decode(
         .add_param({ name: "sampling", type: "&Sampling" })
         .add_param({ name: "model", type: `&mut ${MODEL_TYPE}` });
     decode.set_return_type(run_result(&"Tensor<i64, [Slots, Picks]>")).add_effect("_");
-<<<<<<< HEAD
     decode.emit(
-        w,
-||||||| 539c1f4800a
-    held.emit(
-        w,
-=======
-    held.emit(
         &mut w,
->>>>>>> origin/gfx/kind-ride-243e4a
         &mut |w| {
-<<<<<<< HEAD
             w.line(`let ids = self.slots.last_tokens::<[${axis_list(&checked.shapes[axes.ids])}]>();`);
             w.line(`let mask = self.slots.open_positions::<[${axis_list(&checked.shapes[axes.mask])}]>(steps)?;`);
             w.line(
-                `let decoded = ${DECODE_ROWS}(backend, ${args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model)?;`,
-||||||| 539c1f4800a
-            FnSpec::new("new", Vis::Pub)
-                .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
-                .add_param({ name: "backend", type: `&mut ${bk}` })
-                .add_param({ name: "slots", type: "i32" })
-                .add_param({ name: "capacity", type: "i32" })
-                .set_return_type(`${REQUESTS}<${bk}>`)
-                .add_effect("_")
-                .emit(
-                    w,
-                    &mut |w| {
-                        w.line("let held = RequestSlots::new(slots, capacity);");
-                        w.line(
-                            `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
-                        );
-                    },
-                );
-            w.blank();
-            place.emit(
-                w,
-                &mut |w| {
-                    w.line(`let past = ${mask}.extents[1] as i64;`);
-                    w.line("self.slots.expect_room(past)?;");
-                    w.line("retain_fields(backend, &self.cache);");
-                    w.line(
-                        `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model)?;`,
-                    );
-                    w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
-                    w.line("self.slots.placed(slot, past, token);");
-                    w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                        ", ",
-                    )}], &at);`);
-                    w.line("return Result::Ok(token);");
-                },
-            );
-            w.blank();
-            FnSpec::new("release", Vis::Pub)
-                .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
-                .set_receiver("&mut self")
-                .add_param({ name: "slot", type: "i32" })
-                .emit(w, &mut |w| w.line("self.slots.release(slot);"));
-            w.blank();
-            decode.emit(
-                w,
-                &mut |w| {
-                    w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
-                    w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>(steps)?;`);
-                    w.line(
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model)?;`,
-                    );
-                    w.line("self.cache = decoded.cache;");
-                    w.line("self.slots.advanced(&decoded.tokens, steps);");
-                    w.line("return Result::Ok(decoded.tokens);");
-                },
-=======
-            FnSpec::new("new", Vis::Pub)
-                .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
-                .add_param({ name: "backend", type: `&mut ${bk}` })
-                .add_param({ name: "slots", type: "i32" })
-                .add_param({ name: "capacity", type: "i32" })
-                .set_return_type(`${REQUESTS}<${bk}>`)
-                .add_effect("_")
-                .emit(
-                    &mut w,
-                    &mut |w| {
-                        w.line("let held = RequestSlots::new(slots, capacity);");
-                        w.line(
-                            `return ${REQUESTS} { cache: zeroed_fields(&mut backend, &[${empties.join(", ")}]), slots: held };`,
-                        );
-                    },
-                );
-            w.blank();
-            place.emit(
-                &mut w,
-                &mut |w| {
-                    w.line(`let past = ${mask}.extents[1] as i64;`);
-                    w.line("self.slots.expect_room(past)?;");
-                    w.line("retain_fields(&mut backend, &self.cache);");
-                    w.line(
-                        `let passed = compute(&mut backend, ${compute_args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model)?;`,
-                    );
-                    w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
-                    w.line("self.slots.placed(slot, past, token);");
-                    w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
-                    w.line(
-                        `self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                            ", ",
-                        )}], &at);`,
-                    );
-                    w.line("return Result::Ok(token);");
-                },
-            );
-            w.blank();
-            FnSpec::new("release", Vis::Pub)
-                .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
-                .set_receiver("&mut self")
-                .add_param({ name: "slot", type: "i32" })
-                .emit(&mut w, &mut |w| w.line("self.slots.release(slot);"));
-            w.blank();
-            decode.emit(
-                &mut w,
-                &mut |w| {
-                    w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
-                    w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>(steps)?;`);
-                    w.line(
-                        `let decoded = ${DECODE_ROWS}(&mut backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model)?;`,
-                    );
-                    w.line("self.cache = decoded.cache;");
-                    w.line("self.slots.advanced(&decoded.tokens, steps);");
-                    w.line("return Result::Ok(decoded.tokens);");
-                },
->>>>>>> origin/gfx/kind-ride-243e4a
+                `let decoded = ${DECODE_ROWS}(&mut backend, ${args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model)?;`,
             );
             w.line("self.cache = decoded.cache;");
             w.line("self.slots.advanced(&decoded.tokens, steps);");

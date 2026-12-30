@@ -162,7 +162,7 @@ internal fn grouped_attention(
                 given;
             } else {
                 let total = if has_past { Option::Some(total_sequence_length) } else { null };
-                counted_positions(body, given, total, &sequence);
+                counted_positions(&mut body, given, total, &sequence);
             };
         }
         q = turn.applied(&mut decomposed, &mut body, &q, &positions)?;
@@ -200,7 +200,7 @@ internal fn grouped_attention(
         let mut given = body.cast(added);
         if slides {
             decomposed.extent_is([added, 3], &decomposed.polys_of(total_sequence_length)?[0])?;
-            given = at_places(body, &given, &places);
+            given = at_places(&mut body, &given, &places);
         }
         bias = Option::Some(given);
     }
@@ -237,23 +237,23 @@ internal fn grouped_attention(
 /// vs token generation case".
 fn counted_positions(body: &mut FunctionBody, given: String, total: Option<String>, sequence: &String) -> String {
     let start = body.sliced(&body.sliced(&given, 0, 0, 1), 1, 0, 1);
-    let counted = body.binary(_::Add, &start, &body.counted_to(0, sequence));
+    let counted = body.binary(_::Add, &start, &body.counted_to(0, &sequence));
     let Some(length) = total else {
         return counted;
     };
     let whole = body.shaped(&body.cast_to(length, ElementKind::I64), [body.ints([1])]);
-    return body.node(_::Where, [body.binary(_::Equal, &whole, sequence), counted, given], []);
+    return body.node(_::Where, [body.binary(_::Equal, &whole, &sequence), counted, given], []);
 }
 
 /// The columns of `bias` that the rows of a windowed cache at `places` read:
 /// "The last dimension is indexed by absolute key position", of which a row that
 /// holds no token has one it is not read at.
 fn at_places(body: &mut FunctionBody, bias: &String, places: &String) -> String {
-    return body.gathered_at(bias, [
-        body.positions_along(bias, 0, 4),
-        body.positions_along(bias, 1, 4),
-        body.positions_along(bias, 2, 4),
-        body.held_within(places, &body.extent(bias, 3)),
+    return body.gathered_at(&bias, [
+        body.positions_along(&bias, 0, 4),
+        body.positions_along(&bias, 1, 4),
+        body.positions_along(&bias, 2, 4),
+        body.held_within(&places, &body.extent(&bias, 3)),
     ], []);
 }
 

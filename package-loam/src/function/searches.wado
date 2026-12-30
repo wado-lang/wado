@@ -533,18 +533,18 @@ impl Beams {
     /// first step, and the sequences that have ended by then, none.
     fn at_start(&self, body: &mut FunctionBody, rows: &String, count: &String) -> [String, Ended] {
         // The beams of a prompt start alike, so its first alone is one to go on with.
-        let is_first = body.binary(_::Equal, &body.counted_to(0, count), &body.whole(0));
+        let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
         let start = body.node(_::Where, [
             is_first,
             body.constant(0.0),
             body.constant(-1e9),
         ], []);
-        let each = body.joined([*rows, *count]);
+        let each = body.joined([rows, count]);
         let sums = body.binary(_::Expand, &start, &each);
         let none = Ended {
             scores: body.binary(_::Expand, &body.constant(f32::NEG_INFINITY), &each),
             tokens: body.binary(_::Expand, &body.whole(self.search.pad), &body.joined([each, self.search.most])),
-            done: body.binary(_::Expand, &body.truth(false), &body.joined([*rows, body.ints([1])])),
+            done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
         };
         return [sums, none];
     }
@@ -850,99 +850,19 @@ impl BeamSearched {
             sequences,
             sequences_scores,
             scores: totals_named,
-<<<<<<< HEAD
             ..
-        } = *self;
-||||||| 539c1f4800a
-        } = *self;
-=======
         } = self;
->>>>>>> origin/gfx/kind-ride-243e4a
         let site = decomposed.node.site();
         body.computes_in(ElementKind::F32);
-        self.owes_lowered(decomposed)?;
+        self.owes_lowered(&mut decomposed)?;
         let [count, returned] = [
             length_of(&mut body, num_beams),
             length_of(&mut body, num_return_sequences),
         ];
         let rows = body.extents(&input_ids, 0, Option::Some(1));
-<<<<<<< HEAD
-        let [starts, started] = self.starts(decomposed, body, &decoders, &rows)?;
-        let element = self.score_element(decomposed, &decoders)?;
-        let mut search = Search::of(decomposed, body, asked, started)?;
-||||||| 539c1f4800a
-        let [starts, started] = if !decoders.has_encoder() {
-            if decoder_input_ids matches { Some(_) } {
-                return Result::Err(`${site}: decoder_input_ids is given, which only a decoder with an encoder reads`);
-            }
-            [input_ids, decomposed.extent_of(input_ids, 1)?.poly()];
-        } else if let Some(forced) = decoder_input_ids {
-            // "The forced input id sequence for the decoder subgraph."
-            decomposed.ranked(forced, 2)?;
-            decomposed.extent_is([forced, 0], &decomposed.extent_of(input_ids, 0)?.poly())?;
-            if decoders.starts_at_one() {
-                decomposed.extent_is([forced, 1], &Poly::constant(1))?;
-            }
-            [forced, decomposed.extent_of(forced, 1)?.poly()];
-        } else {
-            // "The id of the token that indicates decoding starts."
-            let start = decomposed.needed("decoder_start_token_id", decoder_start_token_id)?;
-            [
-                body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
-                Poly::constant(1),
-            ];
-        };
-        // "Constrain to float tensors", of one type `T`: the penalties, the
-        // temperature and the scores.
-        let mut of_scores = ([length_penalty, asked.repetition_penalty, temperature] as List<Option<String>>)
-            .into_iter()
-            .filter(|given| given matches { Some(_) });
-        let element = if let Some(Some(name)) = of_scores.next() {
-            decomposed.element_of(name)?;
-        } else {
-            let logits = decoders.decoder.outputs[0];
-            kind_of_dtype(&logits.dtype).ok_or(
-                `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
-            )?;
-        };
-        let mut search = Search::of(decomposed, body, asked, started)?;
-=======
-        let [starts, started] = if !decoders.has_encoder() {
-            if decoder_input_ids matches { Some(_) } {
-                return Result::Err(`${site}: decoder_input_ids is given, which only a decoder with an encoder reads`);
-            }
-            [input_ids, decomposed.extent_of(input_ids, 1)?.poly()];
-        } else if let Some(forced) = decoder_input_ids {
-            // "The forced input id sequence for the decoder subgraph."
-            decomposed.ranked(forced, 2)?;
-            decomposed.extent_is([forced, 0], &decomposed.extent_of(input_ids, 0)?.poly())?;
-            if decoders.starts_at_one() {
-                decomposed.extent_is([forced, 1], &Poly::constant(1))?;
-            }
-            [forced, decomposed.extent_of(forced, 1)?.poly()];
-        } else {
-            // "The id of the token that indicates decoding starts."
-            let start = decomposed.needed("decoder_start_token_id", decoder_start_token_id)?;
-            [
-                body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
-                Poly::constant(1),
-            ];
-        };
-        // "Constrain to float tensors", of one type `T`: the penalties, the
-        // temperature and the scores.
-        let mut of_scores = ([length_penalty, asked.repetition_penalty, temperature] as List<Option<String>>)
-            .into_iter()
-            .filter(|given| given matches { Some(_) });
-        let element = if let Some(Some(name)) = of_scores.next() {
-            decomposed.element_of(name)?;
-        } else {
-            let logits = decoders.decoder.outputs[0];
-            kind_of_dtype(&logits.dtype).ok_or(
-                `${site}: its decoder declares ${logits.name} of ${logits.dtype}`,
-            )?;
-        };
+        let [starts, started] = self.starts(&mut decomposed, &mut body, &decoders, &rows)?;
+        let element = self.score_element(&decomposed, &decoders)?;
         let mut search = Search::of(&mut decomposed, &mut body, asked, started)?;
->>>>>>> origin/gfx/kind-ride-243e4a
         if let Some(allowed) = search.allowed_first {
             search.allowed_first = Option::Some(widened(&mut body, &allowed, &count));
         }
@@ -968,42 +888,8 @@ impl BeamSearched {
         };
         let [mut walk, scores] = walked.map_err(&|e| `${site}: ${e}`)?;
 
-<<<<<<< HEAD
-        let [before, none] = beams.at_start(body, &rows, &count);
-        let first = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
-||||||| 539c1f4800a
-        // The beams of a prompt start alike, so its first alone is one to go on with.
-        let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
-        let start = body.node(_::Where, [
-            is_first,
-            body.constant(0.0),
-            body.constant(-1e9),
-        ], []);
-        let each = body.joined([rows, count]);
-        let before = body.binary(_::Expand, &start, &each);
-        let none = Ended {
-            scores: body.binary(_::Expand, &body.constant(f32::NEG_INFINITY), &each),
-            tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
-            done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
-        };
-        let first = beams.stepped(&shown, body, scores, written, before, &none, &mut walk, true);
-=======
-        // The beams of a prompt start alike, so its first alone is one to go on with.
-        let is_first = body.binary(_::Equal, &body.counted_to(0, &count), &body.whole(0));
-        let start = body.node(_::Where, [
-            is_first,
-            body.constant(0.0),
-            body.constant(-1e9),
-        ], []);
-        let each = body.joined([rows, count]);
-        let before = body.binary(_::Expand, &start, &each);
-        let none = Ended {
-            scores: body.binary(_::Expand, &body.constant(f32::NEG_INFINITY), &each),
-            tokens: body.binary(_::Expand, &body.whole(beams.search.pad), &body.joined([each, beams.search.most])),
-            done: body.binary(_::Expand, &body.truth(false), &body.joined([rows, body.ints([1])])),
-        };
+        let [before, none] = beams.at_start(&mut body, &rows, &count);
         let first = beams.stepped(&shown, &mut body, scores, written, before, &none, &mut walk, true);
->>>>>>> origin/gfx/kind-ride-243e4a
         let mut initial = first.states();
         let own_states = initial.len();
         let going = unended(&mut body, &first.ended.done);
@@ -1045,7 +931,7 @@ impl BeamSearched {
         body.output_as(body.cast_to(body.gathered_at(&best.tokens, [row, kept], []), ElementKind::I32), &sequences);
         body.output_as(body.cast_to(scores_kept, element), &sequences_scores);
         if gives_totals {
-            let every = totals_by_step(body, &first.totals, &last[last.len() - 1], left, count);
+            let every = totals_by_step(&mut body, &first.totals, &last[last.len() - 1], left, count);
             body.output_as(body.cast_to(every, element), &totals_named);
         }
         return Result::Ok(());
@@ -1087,7 +973,7 @@ impl BeamSearched {
         decoders: &Decoders,
         rows: &String,
     ) -> Result<[String, Poly], String> {
-        let { input_ids, decoder_input_ids, .. } = *self;
+        let { input_ids, decoder_input_ids, .. } = self;
         if !decoders.has_encoder() {
             if decoder_input_ids matches { Some(_) } {
                 return Result::Err(
@@ -1108,7 +994,7 @@ impl BeamSearched {
         // "The id of the token that indicates decoding starts."
         let start = decomposed.needed("decoder_start_token_id", self.decoder_start_token_id)?;
         return Result::Ok([
-            body.binary(_::Expand, &body.whole(start), &body.joined([*rows, body.ints([1])])),
+            body.binary(_::Expand, &body.whole(start), &body.joined([rows, body.ints([1])])),
             Poly::constant(1),
         ]);
     }
@@ -1135,11 +1021,11 @@ impl BeamSearched {
 /// ends before others, onnxruntime goes on from the first prompt's tokens, and
 /// once all have ended it leaves the output unwritten.
 fn totals_by_step(body: &mut FunctionBody, first: &String, stacked: &String, left: String, count: String) -> String {
-    let missing = body.binary(_::Sub, &body.listed(left), &body.extents(stacked, 0, Option::Some(1)));
-    let after = body.joined([missing, body.extents(stacked, 1, null)]);
+    let missing = body.binary(_::Sub, &body.listed(left), &body.extents(&stacked, 0, Option::Some(1)));
+    let after = body.joined([missing, body.extents(&stacked, 1, null)]);
     let every = body.node(_::Concat, [
-        body.binary(_::Unsqueeze, first, &body.ints([0])),
-        *stacked,
+        body.binary(_::Unsqueeze, &first, &body.ints([0])),
+        stacked,
         body.binary(_::Expand, &body.constant(0.0), &after),
     ], [int_holder("axis", 0)]);
     return body.shaped(&every, [

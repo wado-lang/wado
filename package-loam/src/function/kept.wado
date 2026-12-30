@@ -628,21 +628,7 @@ fn matching(body: &mut FunctionBody, lists: [String, String], places: [String, S
         [lists.0, places.0],
         [lists.1, places.1],
     ] {
-<<<<<<< HEAD
-        let is_held = body.is_within(at, &body.extent(list, 0));
-||||||| 539c1f4800a
-        let is_held = body.binary(
-            _::And,
-            &body.binary(_::LessOrEqual, &zero, at),
-            &body.binary(_::Less, at, &body.extent(list, 0)),
-        );
-=======
-        let is_held = body.binary(
-            _::And,
-            &body.binary(_::LessOrEqual, &zero, &at),
-            &body.binary(_::Less, &at, &body.extent(&list, 0)),
-        );
->>>>>>> origin/gfx/kind-ride-243e4a
+        let is_held = body.is_within(&at, &body.extent(&list, 0));
         // One more element, for a list that has none to read.
         let padded = body.joined([list, body.ints([0])]);
         read.push(body.binary(_::Gather, &padded, &body.node(_::Where, [is_held, at, zero], [])));

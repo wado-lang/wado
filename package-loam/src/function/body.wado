@@ -1004,8 +1004,8 @@ impl FunctionBody {
     internal fn entries(&mut self, x: &String) -> String {
         return self.binary(
             _::Mul,
-            &self.extents(x, 0, Option::Some(1)),
-            &self.extents(x, 1, Option::Some(2)),
+            &self.extents(&x, 0, Option::Some(1)),
+            &self.extents(&x, 1, Option::Some(2)),
         );
     }
 
@@ -1200,8 +1200,8 @@ impl FunctionBody {
     internal fn is_within(&mut self, positions: &String, extent: &String) -> String {
         return self.binary(
             _::And,
-            &self.binary(_::LessOrEqual, &self.whole(0), positions),
-            &self.binary(_::Less, positions, extent),
+            &self.binary(_::LessOrEqual, &self.whole(0), &positions),
+            &self.binary(_::Less, &positions, &extent),
         );
     }
 

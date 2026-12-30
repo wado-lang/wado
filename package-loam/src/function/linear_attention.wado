@@ -548,9 +548,9 @@ impl Net {
         let [query, key, value] = qkv;
         decomposed.shaped_as(key, query)?;
         decomposed.ranked(value, lead + 2)?;
-        owes_tokens(decomposed, value, query, lead)?;
+        owes_tokens(&mut decomposed, value, query, lead)?;
         let known = |operand: String, axis: i32| decomposed.known_extent(operand, lead + axis);
-        return Net::of(decomposed, [
+        return Net::of(&decomposed, [
             known(query, 0)?,
             known(value, 0)?,
         ], [
@@ -570,7 +570,7 @@ impl Net {
                 `${decomposed.node.site()}: ${rows} of ${hidden} elements hold no query and key of ${width} beside the value`,
             );
         }
-        return Net::of(decomposed, [both / (2 * width), states], [width, depth]);
+        return Net::of(&decomposed, [both / (2 * width), states], [width, depth]);
     }
 
     /// How many elements a row of "packed QKV" holds.
@@ -702,33 +702,7 @@ internal fn gated_delta_net(
     }
 
     let net = if let Some(key) = key && let Some(value) = value {
-<<<<<<< HEAD
-        Net::of_apart(decomposed, [query, key, value], lead)?;
-||||||| 539c1f4800a
-        decomposed.shaped_as(key, query)?;
-        decomposed.ranked(value, lead + 2)?;
-        owes_tokens(decomposed, value, query, lead)?;
-        let known = |operand: String, axis: i32| decomposed.known_extent(operand, lead + axis);
-        Net::of(decomposed, [
-            known(query, 0)?,
-            known(value, 0)?,
-        ], [
-            known(query, 1)?,
-            known(value, 1)?,
-        ])?;
-=======
-        decomposed.shaped_as(key, query)?;
-        decomposed.ranked(value, lead + 2)?;
-        owes_tokens(&mut decomposed, value, query, lead)?;
-        let known = |operand: String, axis: i32| decomposed.known_extent(operand, lead + axis);
-        Net::of(&decomposed, [
-            known(query, 0)?,
-            known(value, 0)?,
-        ], [
-            known(query, 1)?,
-            known(value, 1)?,
-        ])?;
->>>>>>> origin/gfx/kind-ride-243e4a
+        Net::of_apart(&mut decomposed, [query, key, value], lead)?;
     } else {
         let state = decomposed.given("initial_state", initial_state)?;
         let shape = [
@@ -736,21 +710,7 @@ internal fn gated_delta_net(
             decomposed.known_extent(state, 2)?,
             decomposed.known_extent(state, 3)?,
         ];
-<<<<<<< HEAD
-        Net::of_packed(decomposed, decomposed.known_extent(query, lead)?, shape, `the rows of ${query}`)?;
-||||||| 539c1f4800a
-        let both = decomposed.known_extent(query, lead)? - states * depth;
-        if width <= 0 || both % (2 * width) != 0 {
-            return Result::Err(`${site}: ${query} holds no query and key of ${width} beside the value`);
-        }
-        Net::of(decomposed, [both / (2 * width), states], [width, depth])?;
-=======
-        let both = decomposed.known_extent(query, lead)? - states * depth;
-        if width <= 0 || both % (2 * width) != 0 {
-            return Result::Err(`${site}: ${query} holds no query and key of ${width} beside the value`);
-        }
-        Net::of(&decomposed, [both / (2 * width), states], [width, depth])?;
->>>>>>> origin/gfx/kind-ride-243e4a
+        Net::of_packed(&decomposed, decomposed.known_extent(query, lead)?, shape, `the rows of ${query}`)?;
     };
     if let Some(state) = initial_state {
         net.owes_state(&mut decomposed, state)?;
@@ -766,7 +726,7 @@ internal fn gated_delta_net(
         Laid::Ragged(requests);
     } else {
         let state = decomposed.given("initial_state", initial_state)?;
-        Laid::with_state(decomposed, body, [query, state], lead, capture_count)?;
+        Laid::with_state(&mut decomposed, &mut body, [query, state], lead, capture_count)?;
     };
 
     let given: [String, String, String] = if let Some(key) = key && let Some(value) = value {
@@ -792,59 +752,9 @@ internal fn gated_delta_net(
         decomposed.extent_is([decay, lead], &Poly::constant(net.states))?;
         owes_tokens(&mut decomposed, decay, query, lead)?;
         decay_width *= each;
-<<<<<<< HEAD
-        let raw = laid.by_token(body, &body.cast(decay), [net.states, each]);
-        let gate = Gate { activation: gate_activation, lower_bound: gate_lower_bound, a_log, dt_bias };
-        tokens.kept = Option::Some(gate.kept(decomposed, body, &net, &raw, each)?);
-||||||| 539c1f4800a
-        let raw = laid.by_token(body, &body.cast(decay), [net.states, each]);
-        let gate = [a_log, dt_bias] as [Option<String>, Option<String>];
-        tokens.kept = Option::Some(
-            match gate_activation {
-                "none" => body.unary(_::Exp, &raw),
-                "softplus" | "qwen" => {
-                    let [log, bias] = gate_parameters(decomposed, body, &net, each, gate)?;
-                    softplus_kept(body, &raw, &log, &bias);
-                },
-                "sigmoid" | "kda" => {
-                    // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
-                    let [log, bias] = gate_parameters(decomposed, body, &net, each, gate)?;
-                    let line = body.binary(_::Mul, &body.unary(_::Exp, &log), &body.binary(_::Add, &raw, &bias));
-                    let g = body.binary(_::Mul, &body.constant(gate_lower_bound), &body.unary(_::Sigmoid, &line));
-                    body.unary(_::Exp, &g);
-                },
-                other => {
-                    return Result::Err(
-                        `${site}: gate_activation ${other} is none of none, softplus, qwen, sigmoid and kda`,
-                    );
-                },
-            },
-        );
-=======
         let raw = laid.by_token(&mut body, &body.cast(decay), [net.states, each]);
-        let gate = [a_log, dt_bias] as [Option<String>, Option<String>];
-        tokens.kept = Option::Some(
-            match gate_activation {
-                "none" => body.unary(_::Exp, &raw),
-                "softplus" | "qwen" => {
-                    let [log, bias] = gate_parameters(&mut decomposed, &mut body, &net, each, gate)?;
-                    softplus_kept(&mut body, &raw, &log, &bias);
-                },
-                "sigmoid" | "kda" => {
-                    // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
-                    let [log, bias] = gate_parameters(&mut decomposed, &mut body, &net, each, gate)?;
-                    let line = body.binary(_::Mul, &body.unary(_::Exp, &log), &body.binary(_::Add, &raw, &bias));
-                    let g = body.binary(_::Mul, &body.constant(gate_lower_bound), &body.unary(_::Sigmoid, &line));
-                    body.unary(_::Exp, &g);
-                },
-                other => {
-                    return Result::Err(
-                        `${site}: gate_activation ${other} is none of none, softplus, qwen, sigmoid and kda`,
-                    );
-                },
-            },
-        );
->>>>>>> origin/gfx/kind-ride-243e4a
+        let gate = Gate { activation: gate_activation, lower_bound: gate_lower_bound, a_log, dt_bias };
+        tokens.kept = Option::Some(gate.kept(&mut decomposed, &mut body, &net, &raw, each)?);
     }
     if rule.retrieves {
         let beta = decomposed.given("beta", beta)?;
@@ -939,15 +849,15 @@ impl Gate {
     ) -> Result<String, String> {
         return Result::Ok(
             match self.activation {
-                "none" => body.unary(_::Exp, raw),
+                "none" => body.unary(_::Exp, &raw),
                 "softplus" | "qwen" => {
-                    let [log, bias] = self.parameters(decomposed, body, net, each)?;
-                    softplus_kept(body, raw, &log, &bias);
+                    let [log, bias] = self.parameters(&mut decomposed, &mut body, &net, each)?;
+                    softplus_kept(&mut body, &raw, &log, &bias);
                 },
                 "sigmoid" | "kda" => {
                     // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
-                    let [log, bias] = self.parameters(decomposed, body, net, each)?;
-                    let line = body.binary(_::Mul, &body.unary(_::Exp, &log), &body.binary(_::Add, raw, &bias));
+                    let [log, bias] = self.parameters(&mut decomposed, &mut body, &net, each)?;
+                    let line = body.binary(_::Mul, &body.unary(_::Exp, &log), &body.binary(_::Add, &raw, &bias));
                     let g = body.binary(_::Mul, &body.constant(self.lower_bound), &body.unary(_::Sigmoid, &line));
                     body.unary(_::Exp, &g);
                 },
@@ -1054,24 +964,8 @@ internal fn gated_delta_net_mixer(
         decomposed.known_extent(norm_weight, 0)?,
         decomposed.known_extent(past_recurrent_state, 3)?,
     ];
-<<<<<<< HEAD
-    let net = Net::of_packed(decomposed, causal.channels, [states, depth, width], "the convolution's rows")?;
-    net.owes_state(decomposed, past_recurrent_state)?;
-||||||| 539c1f4800a
-    let both = causal.channels - states * depth;
-    if width <= 0 || both % (2 * width) != 0 {
-        return Result::Err(`${site}: the convolution's ${causal.channels} channels hold no query and key of ${width}`);
-    }
-    let net = Net::of(decomposed, [both / (2 * width), states], [width, depth])?;
-    net.owes_state(decomposed, past_recurrent_state)?;
-=======
-    let both = causal.channels - states * depth;
-    if width <= 0 || both % (2 * width) != 0 {
-        return Result::Err(`${site}: the convolution's ${causal.channels} channels hold no query and key of ${width}`);
-    }
-    let net = Net::of(&decomposed, [both / (2 * width), states], [width, depth])?;
+    let net = Net::of_packed(&decomposed, causal.channels, [states, depth, width], "the convolution's rows")?;
     net.owes_state(&mut decomposed, past_recurrent_state)?;
->>>>>>> origin/gfx/kind-ride-243e4a
     decomposed.fitted([past_recurrent_state, 0], [given, 0], _::Equal)?;
     decomposed.ranked(given, 3)?;
     decomposed.lists(dt_bias, states)?;

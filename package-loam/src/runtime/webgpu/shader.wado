@@ -154,8 +154,8 @@ internal fn push_view(params: &mut List<u32>, offset: i32, strides: &List<i32>) 
 
 /// Each of `views` read under `extents`: its offset, and its strides over them.
 internal fn push_operands(params: &mut List<u32>, views: &List<DeviceTensor>, extents: &List<i32>) {
-    for let o of *views {
-        push_view(params, o.offset, &stretched(&o, extents));
+    for let o of &views {
+        push_view(&mut params, o.offset, &stretched(&o, &extents));
     }
 }
 
@@ -164,8 +164,8 @@ internal fn push_operands(params: &mut List<u32>, views: &List<DeviceTensor>, ex
 internal fn push_gathered(params: &mut List<u32>, data: &DeviceTensor, offset: i32, axis: i32) {
     let mut across = data.strides;
     across[axis] = 0;
-    push_view(params, offset, &across);
-    push_signed(params, data.strides[axis]);
+    push_view(&mut params, offset, &across);
+    push_signed(&mut params, data.strides[axis]);
 }
 
 /// How a shader holds the elements of a binding: f32s, f16s where the device
@@ -531,28 +531,8 @@ fn append_shader(
     } else {
         "    let turned = x;\n";
     };
-<<<<<<< HEAD
-    return `${buffers_wgsl(words)}
-${EACH_ELEMENT}    let n = p[0] / 2u;
-||||||| 539c1f4800a
-    return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-    let n = p[0] / 2u;
-=======
     return `${buffers_wgsl(&words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-    let n = p[0] / 2u;
->>>>>>> origin/gfx/kind-ride-243e4a
+${EACH_ELEMENT}    let n = p[0] / 2u;
     let r = i % n;
     let d = p[5];
     let e = r % d;
@@ -995,31 +975,9 @@ fn elementwise_shader(op: &Expr, bindings: &List<i32>, rank: i32, words: &List<W
         let index = index_wgsl(at, 0, rank, "c", `bitcast<i32>(p[${at}])`);
         body.push_str(`    let x${k} = load${binding}(u32(${index}));\n`);
     }
-<<<<<<< HEAD
-    body.push_str(&steps_wgsl(op, op.steps.len() - 1, "    "));
-    return `${buffers_wgsl(words)}
-${EACH_ELEMENT}${body}    put(i, s${op.steps.len() - 1});
-||||||| 539c1f4800a
-    body.push_str(&steps_wgsl(op, op.steps.len() - 1, "    "));
-    return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${body}    put(i, s${op.steps.len() - 1});
-=======
     body.push_str(steps_wgsl(&op, op.steps.len() - 1, "    "));
     return `${buffers_wgsl(&words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${body}    put(i, s${op.steps.len() - 1});
->>>>>>> origin/gfx/kind-ride-243e4a
+${EACH_ELEMENT}${body}    put(i, s${op.steps.len() - 1});
 }
 ${ELEMENTWISE_OPERATORS}`;
 }
@@ -1126,8 +1084,7 @@ fn copy_shader(rank: i32, words: &List<Words>) -> String {
     let from = 2 + rank;
     let to = from + rank + 1;
     let source = index_wgsl(from, 0, rank, "c", `bitcast<i32>(p[${from}])`);
-<<<<<<< HEAD
-    return `${buffers_wgsl(words)}
+    return `${buffers_wgsl(&words)}
 ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(
         to,
         0,
@@ -1135,25 +1092,6 @@ ${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_w
         "c",
         `bitcast<i32>(p[${to}])`,
     )}), load0(u32(${source})));
-||||||| 539c1f4800a
-    return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(to, 0, rank, "c", `bitcast<i32>(p[${to}])`)}), load0(u32(${source})));
-=======
-    return `${buffers_wgsl(&words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(to, 0, rank, "c", `bitcast<i32>(p[${to}])`)}), load0(u32(${source})));
->>>>>>> origin/gfx/kind-ride-243e4a
 }
 `;
 }
@@ -1309,13 +1247,13 @@ impl QuantizedShape {
     /// segment of a weight whose blocks fill `K`, test nothing.
     fn sums_wgsl(&self, weight: &PackedWeight) -> String {
         if !self.padded {
-            return self.rounded_sums(weight, false);
+            return self.rounded_sums(&weight, false);
         }
         let segment = quantized_segment(self.block);
         return `            let start = b * ${self.block}u + s % ${self.block / segment}u * ${segment}u;
             if start + ${segment}u <= p[3] {
-${self.rounded_sums(weight, false)}            } else {
-${self.rounded_sums(weight, true)}            }
+${self.rounded_sums(&weight, false)}            } else {
+${self.rounded_sums(&weight, true)}            }
 `;
     }
 
@@ -1329,14 +1267,14 @@ ${self.rounded_sums(weight, true)}            }
     fn rounded_sums(&self, weight: &PackedWeight, past_k: bool) -> String {
         let half = self.half;
         if !half matches { Some(_::F16) } {
-            return self.unrolled_sums(weight, past_k, |w| rounded_wgsl(half, w));
+            return self.unrolled_sums(&weight, past_k, |w| rounded_wgsl(half, w));
         }
         return `            if scales_finite_f16(scale, ${(1 << self.bits) - 1}.0) {
-${self.unrolled_sums(weight, past_k, |w| `to_f16_finite(${w})`)}            } else {
-                for (var t = 0u; t < ${self.reads(weight)}u; t++) {
+${self.unrolled_sums(&weight, past_k, |w| `to_f16_finite(${w})`)}            } else {
+                for (var t = 0u; t < ${self.reads(&weight)}u; t++) {
                     let packed = ${(weight.read)("t")};
-                    for (var v = 0u; v < ${self.values_read(weight)}u; v++) {
-${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    }
+                    for (var v = 0u; v < ${self.values_read(&weight)}u; v++) {
+${self.summed(&weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    }
                 }
             }
 `;
@@ -1345,10 +1283,10 @@ ${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    
     /// The segment's sums, each value's written out.
     fn unrolled_sums(&self, weight: &PackedWeight, past_k: bool, rounded: fn(String) -> String) -> String {
         let mut sums = "";
-        for let t of 0..<self.reads(weight) {
+        for let t of 0..<self.reads(&weight) {
             sums.push_str(`                {\n                let packed = ${(weight.read)(`${t}u`)};\n`);
-            for let v of 0..<self.values_read(weight) {
-                let sum = self.summed(weight, past_k, `${t}u`, `${v}u`, rounded);
+            for let v of 0..<self.values_read(&weight) {
+                let sum = self.summed(&weight, past_k, `${t}u`, `${v}u`, rounded);
                 sums.push_str(`                {\n${sum}                }\n`);
             }
             sums.push_str("                }\n");
@@ -1361,7 +1299,7 @@ ${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    
     fn summed(&self, weight: &PackedWeight, past_k: bool, t: String, v: String, rounded: fn(String) -> String) -> String {
         let chunk = quantized_chunk(self.block);
         let chunk_at = if self.staged > 0 { `c * ${chunk}u + ` } else { "" };
-        let k = `${t} * ${self.values_read(weight)}u + ${v}`;
+        let k = `${t} * ${self.values_read(&weight)}u + ${v}`;
         let mut w = rounded(`(f32((packed >> (${v} * ${self.bits}u)) & MASK) - center) * scale`);
         if past_k {
             w = `select(0.0, ${w}, start + ${k} < p[3])`;
@@ -1377,7 +1315,7 @@ ${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    
 
     /// How many reads of `weight` a segment takes.
     fn reads(&self, weight: &PackedWeight) -> i32 {
-        return quantized_segment(self.block) / self.values_read(weight);
+        return quantized_segment(self.block) / self.values_read(&weight);
     }
 
     /// The values each read of `weight` holds.
@@ -1407,25 +1345,7 @@ ${self.summed(weight, past_k, "t", "v", |w| `to_f16(${w})`)}                    
 /// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any picks',
 /// then any experts' slots.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
-<<<<<<< HEAD
-    let QuantizedShape { bits, block, zero_points, rows, aligned, paired, staged, slotted, slots_from, .. } = *shape;
-||||||| 539c1f4800a
-    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted, slots_from } = *shape;
-=======
-    let QuantizedShape {
-        bits,
-        block,
-        zero_points,
-        half,
-        rows,
-        aligned,
-        paired,
-        padded,
-        staged,
-        slotted,
-        slots_from,
-    } = shape;
->>>>>>> origin/gfx/kind-ride-243e4a
+    let QuantizedShape { bits, block, zero_points, rows, aligned, paired, staged, slotted, slots_from, .. } = shape;
     let picked = !slotted.is_empty();
     assert picked == slots_from matches { Some(_) }, "a slotted view reads each row's slot";
     let operands = if picked { bindings.len() - 1 } else { bindings.len() };
@@ -1596,9 +1516,9 @@ fn quantized_gather_shader(
     half: Option<HalfFloat>,
     words: &List<Words>,
 ) -> String {
-    let index = view_wgsl(bindings, 1, 7, ["at"]);
-    let byte = view_wgsl(bindings, 0, 4, ["n", "e / PER"]);
-    let scale = view_wgsl(bindings, 2, 9, ["n", "b"]);
+    let index = view_wgsl(&bindings, 1, 7, ["at"]);
+    let byte = view_wgsl(&bindings, 0, 4, ["n", "e / PER"]);
+    let scale = view_wgsl(&bindings, 2, 9, ["n", "b"]);
     let zp = if zero_points { bindings[3] } else { 0 };
     return `${buffers_wgsl(&words)}
 ${dequantizing_wgsl(bits, block, zero_points, zp, 12, false)}
@@ -1636,28 +1556,8 @@ fn gather_shader(rank: i32, axis: i32, ranked: bool, words: &List<Words>) -> Str
     let source = index_wgsl(data, 0, rank, "c", `bitcast<i32>(p[${data}])`);
     let index = `o1[p[${first}] + c${axis}]`;
     let picked = if ranked { `clamp(${index}, 0.0, f32(p[${out + rank + 1}]))` } else { index };
-<<<<<<< HEAD
-    return `${buffers_wgsl(words)}
-${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
-||||||| 539c1f4800a
-    return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
-=======
     return `${buffers_wgsl(&words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
->>>>>>> origin/gfx/kind-ride-243e4a
+${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
     put(u32(${index_wgsl(out, 0, rank, "c", `bitcast<i32>(p[${out}])`)}), load0(u32(${source} + picked * bitcast<i32>(p[${along}]))));
 }
 `;

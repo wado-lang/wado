@@ -211,173 +211,40 @@ fn emit_constructor(
     placement: &Placement,
     experts: &ExpertPlan,
 ) {
-<<<<<<< HEAD
-    if !loads_weights(graph) {
-        emit_embedded(w, graph, checked, placement, experts);
+    if !loads_weights(&graph) {
+        emit_embedded(&mut w, &graph, &checked, &placement, &experts);
     } else if !placement matches { _::Unplaced } {
-        emit_load(w, graph, checked, placement, experts);
-||||||| 539c1f4800a
-    let loads = loads_weights(graph);
-    if loads && placement matches { _::Unplaced } {
-        return;
-=======
-    let loads = loads_weights(&graph);
-    if loads && placement matches { _::Unplaced } {
-        return;
->>>>>>> origin/gfx/kind-ride-243e4a
+        emit_load(&mut w, &graph, &checked, &placement, &experts);
     }
-<<<<<<< HEAD
 }
 
 /// Where the weights are, as `load`'s doc says it, and the lines that check its
 /// files before it reads a weight out of one.
 fn opened(placement: &Placement) -> [String, List<String>] {
-    return match *placement {
+    return match placement {
         _::Unplaced => unreachable(),
         File(file) => [
             `the safetensors checkpoint ${file}`,
-            [wado`let header = read_headers(source, ["${file}"])?;`],
+            [wado`let header = read_headers(&source, ["${file}"])?;`],
         ],
         Shards(placed) => {
             let mut shards: List<String> = [];
             for let [_, shard] of placed.entries() {
                 if !shards.contains(&shard) {
                     shards.push(shard);
-||||||| 539c1f4800a
-    w.blank();
-    let mut block = ImplSpec::new(PARAMS_TYPE);
-    block.add_generic(BACKEND_BOUND);
-    if loads {
-        // Where the weights are, and what `load` checks of its files before
-        // reading a weight out of one.
-        let [doc, firsts]: [String, List<String>] = match *placement {
-            _::Unplaced => unreachable(),
-            File(file) => [
-                `the safetensors checkpoint ${file}`,
-                [wado`let header = read_headers(source, ["${file}"])?;`],
-            ],
-            Shards(placed) => {
-                let mut shards: List<String> = [];
-                for let [_, shard] of placed.entries() {
-                    if !shards.contains(&shard) {
-                        shards.push(shard);
-                    }
-=======
-    w.blank();
-    let mut block = ImplSpec::new(PARAMS_TYPE);
-    block.add_generic(BACKEND_BOUND);
-    if loads {
-        // Where the weights are, and what `load` checks of its files before
-        // reading a weight out of one.
-        let [doc, firsts]: [String, List<String>] = match placement {
-            _::Unplaced => unreachable(),
-            File(file) => [
-                `the safetensors checkpoint ${file}`,
-                [wado`let header = read_headers(&source, ["${file}"])?;`],
-            ],
-            Shards(placed) => {
-                let mut shards: List<String> = [];
-                for let [_, shard] of placed.entries() {
-                    if !shards.contains(&shard) {
-                        shards.push(shard);
-                    }
->>>>>>> origin/gfx/kind-ride-243e4a
                 }
-<<<<<<< HEAD
-||||||| 539c1f4800a
-                shards.sort();
-                let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
-                [
-                    `the shards of a safetensors checkpoint, by the file name its index gives each`,
-                    [`let header = read_headers(source, [${spelled.join(", ")}])?;`],
-                ];
-            },
-            InPlace(in_place) => {
-                let mut checks: List<String> = [];
-                for let [file, len] of in_place.lens.entries() {
-                    checks.push(wado`expect_len(source, "${file}", ${len})?;`);
-                }
-                // A file the build did not read, as external data, must hold
-                // at least what the graph places in it.
-                let mut ends = HashMap::<String, i32>::new();
-                for let [_, range] of in_place.ranges.entries() {
-                    if !in_place.lens.contains_key(range.file) {
-                        ends[range.file] = i32::max(ends.get(range.file).unwrap_or(0), range.end);
-                    }
-                }
-                for let [file, end] of ends.entries() {
-                    checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
-                }
-                [`${in_place.files().join(", ")} where the build found them`, checks];
-            },
-        };
-        let pooled = !experts.groups.is_empty();
-        let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
-        let mut load = FnSpec::new("load", Vis::Pub);
-        load
-            .set_doc(`The weights, those the graph does not carry read from ${doc}.${pools_note}`)
-            .add_generic(SOURCE_BOUND)
-            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
-            .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
-            .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
-            .add_effect("_");
-        let mut reads = |w: &mut CodeWriter| {
-            for let line of firsts {
-                w.line(line);
-=======
-                shards.sort();
-                let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
-                [
-                    `the shards of a safetensors checkpoint, by the file name its index gives each`,
-                    [`let header = read_headers(&source, [${spelled.join(", ")}])?;`],
-                ];
-            },
-            InPlace(in_place) => {
-                let mut checks: List<String> = [];
-                for let [file, len] of in_place.lens.entries() {
-                    checks.push(wado`expect_len(&source, "${file}", ${len})?;`);
-                }
-                // A file the build did not read, as external data, must hold
-                // at least what the graph places in it.
-                let mut ends = HashMap::<String, i32>::new();
-                for let [_, range] of in_place.ranges.entries() {
-                    if !in_place.lens.contains_key(range.file) {
-                        ends[range.file] = i32::max(ends.get(range.file).unwrap_or(0), range.end);
-                    }
-                }
-                for let [file, end] of ends.entries() {
-                    checks.push(wado`expect_holds(&source, "${file}", ${end})?;`);
-                }
-                [`${in_place.files().join(", ")} where the build found them`, checks];
-            },
-        };
-        let pooled = !experts.groups.is_empty();
-        let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
-        let mut load = FnSpec::new("load", Vis::Pub);
-        load
-            .set_doc(`The weights, those the graph does not carry read from ${doc}.${pools_note}`)
-            .add_generic(SOURCE_BOUND)
-            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
-            .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
-            .set_return_type(`Result<${PARAMS_TYPE}, LoadError>`)
-            .add_effect("_");
-        let mut reads = |w: &mut CodeWriter| {
-            for let line of firsts {
-                w.line(line);
->>>>>>> origin/gfx/kind-ride-243e4a
             }
-<<<<<<< HEAD
             shards.sort();
             let spelled: List<String> = shards.into_iter().map(|shard| wado`"${shard}"`).collect();
             [
                 `the shards of a safetensors checkpoint, by the file name its index gives each`,
-                [`let header = read_headers(source, [${spelled.join(", ")}])?;`],
+                [`let header = read_headers(&source, [${spelled.join(", ")}])?;`],
             ];
         },
         InPlace(in_place) => {
             let mut checks: List<String> = [];
             for let [file, len] of in_place.lens.entries() {
-                checks.push(wado`expect_len(source, "${file}", ${len})?;`);
+                checks.push(wado`expect_len(&source, "${file}", ${len})?;`);
             }
             // A file the build did not read, as external data, must hold
             // at least what the graph places in it.
@@ -388,7 +255,7 @@ fn opened(placement: &Placement) -> [String, List<String>] {
                 }
             }
             for let [file, end] of ends.entries() {
-                checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
+                checks.push(wado`expect_holds(&source, "${file}", ${end})?;`);
             }
             [`${in_place.files().join(", ")} where the build found them`, checks];
         },
@@ -404,7 +271,7 @@ fn emit_load(
     placement: &Placement,
     experts: &ExpertPlan,
 ) {
-    let [doc, firsts] = opened(placement);
+    let [doc, firsts] = opened(&placement);
     let pooled = !experts.groups.is_empty();
     let pools_note = if pooled { "\nIts pools hold every expert." } else { "" };
     let mut load = FnSpec::new("load", Vis::Pub);
@@ -422,86 +289,31 @@ fn emit_load(
         let pools: Option<fn(&mut CodeWriter)> = if pooled {
             Option::Some(|w: &mut CodeWriter| {
                 w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
-                for let [at, vi] of pooled_initializers(graph, experts) {
+                for let [at, vi] of pooled_initializers(&graph, &experts) {
                     let bytes = match vi.data {
                         Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
                         null => `ExpertBytes::File(${expert_place(
                             &expected(&vi, &checked.shapes[vi.name]),
-                            placement,
+                            &placement,
                         )})`,
                     };
                     w.line(`${at} => ${bytes},`);
                 }
                 w.line("_ => unreachable(),");
-                w.end_with("))?, budget, backend)?;");
-                w.line("let pools = experts.pools(backend, source);");
+                w.end_with("))?, budget, &mut backend)?;");
+                w.line("let pools = experts.pools(&mut backend, &source);");
             });
         } else {
             null;
-||||||| 539c1f4800a
-            let pools: Option<fn(&mut CodeWriter)> = if pooled {
-                Option::Some(|w: &mut CodeWriter| {
-                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
-                    for let [at, vi] of pooled_initializers(graph, experts) {
-                        let bytes = match vi.data {
-                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
-                            null => `ExpertBytes::File(${expert_place(
-                                &expected(&vi, &checked.shapes[vi.name]),
-                                placement,
-                            )})`,
-                        };
-                        w.line(`${at} => ${bytes},`);
-                    }
-                    w.line("_ => unreachable(),");
-                    w.end_with("))?, budget, backend)?;");
-                    w.line("let pools = experts.pools(backend, source);");
-                });
-            } else {
-                null;
-            };
-            emit_held_call(w, graph, experts, &held_hosts(graph, checked, placement, experts), true, pools);
-            w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
-=======
-            let pools: Option<fn(&mut CodeWriter)> = if pooled {
-                Option::Some(|w: &mut CodeWriter| {
-                    w.begin("let mut experts = HeldExperts::within(expert_layouts(&|at| Result::Ok(match at");
-                    for let [at, vi] of pooled_initializers(&graph, &experts) {
-                        let bytes = match vi.data {
-                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
-                            null => `ExpertBytes::File(${expert_place(
-                                &expected(&vi, &checked.shapes[vi.name]),
-                                &placement,
-                            )})`,
-                        };
-                        w.line(`${at} => ${bytes},`);
-                    }
-                    w.line("_ => unreachable(),");
-                    w.end_with("))?, budget, &mut backend)?;");
-                    w.line("let pools = experts.pools(&mut backend, &source);");
-                });
-            } else {
-                null;
-            };
-            emit_held_call(&mut w, &graph, &experts, &held_hosts(&graph, &checked, &placement, &experts), true, pools);
-            w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
->>>>>>> origin/gfx/kind-ride-243e4a
         };
-<<<<<<< HEAD
-        emit_held_call(w, graph, experts, &held_hosts(graph, checked, placement, experts), true, pools);
+        emit_held_call(&mut w, &graph, &experts, &held_hosts(&graph, &checked, &placement, &experts), true, pools);
         w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
     };
     w.blank();
     ImplSpec::new(PARAMS_TYPE)
         .add_generic(BACKEND_BOUND)
         .emit(
-            w,
-||||||| 539c1f4800a
-        block.emit(
-            w,
-=======
-        block.emit(
             &mut w,
->>>>>>> origin/gfx/kind-ride-243e4a
             &mut |w| {
                 if !pooled {
                     load.emit(&mut w, &mut reads);
@@ -527,47 +339,17 @@ fn emit_load(
                     .emit(&mut w, &mut reads);
             },
         );
-<<<<<<< HEAD
     if pooled {
         emit_model_constructor(
-            w,
+            &mut w,
             "load",
             `the weights, those the graph does not carry read from ${doc}`,
             SOURCE_PARAM,
             [
                 ["source", SOURCE_PARAM],
             ],
-            ["let [weights, experts] = Params::loaded(backend, &source, budget)?;"],
+            ["let [weights, experts] = Params::loaded(&mut backend, &source, budget)?;"],
         );
-||||||| 539c1f4800a
-        if pooled {
-            emit_model_constructor(
-                w,
-                "load",
-                `the weights, those the graph does not carry read from ${doc}`,
-                SOURCE_PARAM,
-                [
-                    ["source", SOURCE_PARAM],
-                ],
-                ["let [weights, experts] = Params::loaded(backend, &source, budget)?;"],
-            );
-        }
-        return;
-=======
-        if pooled {
-            emit_model_constructor(
-                &mut w,
-                "load",
-                `the weights, those the graph does not carry read from ${doc}`,
-                SOURCE_PARAM,
-                [
-                    ["source", SOURCE_PARAM],
-                ],
-                ["let [weights, experts] = Params::loaded(&mut backend, &source, budget)?;"],
-            );
-        }
-        return;
->>>>>>> origin/gfx/kind-ride-243e4a
     }
 }
 
