@@ -1,0 +1,329 @@
+//! How the WebGPU backend sees a buffer: a tensor as a view of one, and the span
+//! of its words that a dispatch binds.
+
+use { ElementKind, HalfFloat, broadcast_extents, element_count } from "../tensor.wado";
+
+/// Elements of a device buffer seen through a view. The element at
+/// coordinates `c` is the buffer's `offset + c[0] * strides[0] + …`, so an axis
+/// a tensor is broadcast along has stride 0, and a regrouping is a new view of
+/// the same buffer.
+pub struct DeviceTensor {
+    /// The buffer's place in the backend: see `WebGpuBackend::buffer`.
+    internal slot: i32,
+    internal offset: i32,
+    internal extents: List<i32>,
+    internal strides: List<i32>,
+    /// How the buffer packs its elements where a word holds more than one. A
+    /// shader reads the words as `Words` says.
+    internal packed: Option<Packed>,
+}
+
+/// The elements a word holds more than one of: two halves, the even one in
+/// the low half, or four bytes, the first in the lowest.
+internal enum Packed {
+    F16,
+    BF16,
+    U8,
+}
+
+impl Packed {
+    /// The half `h` two to a word.
+    internal fn halves(h: Option<HalfFloat>) -> Option<Packed> {
+        return match h {
+            Some(_::F16) => Option::Some(Packed::F16),
+            Some(_::BF16) => Option::Some(Packed::BF16),
+            null => null,
+        };
+    }
+}
+
+/// The words a slot of `elements` of `kind` takes in a pool, and how they
+/// pack: bytes four to a word, halves two where they fill whole words, and any
+/// other float one.
+internal fn slot_layout(kind: ElementKind, elements: i32) -> [i32, Option<Packed>] {
+    return match kind {
+        _::U8 => [
+            elements.div_ceil(4),
+            Option::Some(Packed::U8),
+        ],
+        _::F16 && elements % 2 == 0 => [elements / 2, Option::Some(Packed::F16)],
+        _::BF16 && elements % 2 == 0 => [elements / 2, Option::Some(Packed::BF16)],
+        _ => [elements, null],
+    };
+}
+
+/// The permutation moving `axes`, sorted, after the rest of `rank` axes.
+internal fn moved_last(rank: i32, axes: &List<i32>) -> List<i32> {
+    let mut perm: List<i32> = [];
+    for let d of 0..<rank {
+        if !axes.contains(&d) {
+            perm.push(d);
+        }
+    }
+    perm.extend(&axes.sorted());
+    return perm;
+}
+
+/// The spans an operand list binds, which binding each operand reads, and the
+/// views the shader reads them through, each from the start of its span.
+internal struct Bindings {
+    internal spans: List<Span>,
+    internal bindings: List<i32>,
+    internal views: List<DeviceTensor>,
+}
+
+/// The 32-bit words `first..<first + count` of the buffer at `slot`, which one
+/// binding of a dispatch holds.
+internal struct Span {
+    internal slot: i32,
+    internal first: i32,
+    internal count: i32,
+    /// How the views of the buffer pack their elements, as
+    /// `DeviceTensor.packed` says.
+    internal packed: Option<Packed> = null,
+}
+
+/// The elements of `t`'s buffer one word holds.
+fn elements_per_word(t: &DeviceTensor) -> i32 {
+    return match t.packed {
+        null => 1,
+        Some(_::F16 | _::BF16) => 2,
+        Some(_::U8) => 4,
+    };
+}
+
+/// `t`'s offset from the start of `span`, a binding of its buffer.
+internal fn rebased(t: &DeviceTensor, span: &Span) -> i32 {
+    return t.offset - span.first * elements_per_word(t);
+}
+
+/// Whether `t` holds f16s, which a kernel moving them may store as f16s.
+internal fn holds_f16(t: &DeviceTensor) -> bool {
+    return t.packed matches { Some(_::F16) };
+}
+
+/// `t`'s buffer from its offset, row-major under `extents`.
+internal fn row_major_view(t: &DeviceTensor, extents: List<i32>) -> DeviceTensor {
+    return DeviceTensor { ..contiguous(t.slot, t.offset, extents), packed: t.packed };
+}
+
+/// The elements a pack of `operands` holds, each copied whole.
+internal fn packed_count(operands: &List<DeviceTensor>) -> i32 {
+    let mut total = 0;
+    for let o of *operands {
+        total += element_count(&o.extents);
+    }
+    return total;
+}
+
+/// The whole of `t`, a buffer just allocated for it.
+internal fn fresh(t: &DeviceTensor) -> Span
+    contract t.offset == 0
+{
+    let words = element_count(&t.extents).div_ceil(elements_per_word(t));
+    return Span { slot: t.slot, first: 0, count: i32::max(words, 1), packed: t.packed };
+}
+
+/// The first and last word of its buffer `t` reads.
+internal fn words_read(t: &DeviceTensor) -> [i32, i32] {
+    let per_word = elements_per_word(t);
+    let [first, last] = reach(t);
+    return [first / per_word, last / per_word];
+}
+
+/// The first and last element `t` reads: only its offset where it has no
+/// elements, which a binding of one element covers.
+fn reach(t: &DeviceTensor) -> [i32, i32] {
+    let mut first = t.offset;
+    let mut last = t.offset;
+    if element_count(&t.extents) == 0 {
+        return [first, last];
+    }
+    for let d of 0..<t.extents.len() {
+        let step = t.strides[d] * i32::max(t.extents[d] - 1, 0);
+        first += i32::min(step, 0);
+        last += i32::max(step, 0);
+    }
+    return [first, last];
+}
+
+/// `t` along `axis` from `start`, `length` of it.
+internal fn sliced(t: &DeviceTensor, axis: i32, start: i32, length: i32) -> DeviceTensor {
+    let mut view = *t;
+    view.offset += start * t.strides[axis];
+    view.extents[axis] = length;
+    return view;
+}
+
+/// The first axis of `extents` longer than 1, along which a kernel too wide
+/// for one dispatch is halved.
+internal fn split_axis(extents: &List<i32>) -> i32 {
+    let Some(axis) = extents.position(&|e| e > 1) else {
+        panic("loam: one element outgrows a binding");
+    };
+    return axis;
+}
+
+/// Every slot of `pool`, each slot's elements laid flat as `extents`
+/// row-major, after an axis along the slots.
+internal fn slots_view(pool: &DeviceTensor, extents: List<i32>) -> DeviceTensor {
+    let mut strides: List<i32> = [pool.strides[0]];
+    for let s of row_major(&extents) {
+        strides.push(s * pool.strides[1]);
+    }
+    let mut all: List<i32> = [pool.extents[0]];
+    all.extend(&extents);
+    return DeviceTensor { ..*pool, extents: all, strides };
+}
+
+/// A view of `extents` laid out row-major from `offset`.
+internal fn contiguous(slot: i32, offset: i32, extents: List<i32>) -> DeviceTensor {
+    return DeviceTensor { slot, offset, strides: row_major(&extents), extents, packed: null };
+}
+
+/// The strides of `extents` laid out row-major.
+internal fn row_major(extents: &List<i32>) -> List<i32> {
+    let mut strides = List::<i32>::filled(extents.len(), 1);
+    for let mut d = extents.len() - 2; d >= 0; d -= 1 {
+        strides[d] = strides[d + 1] * extents[d + 1];
+    }
+    return strides;
+}
+
+/// Whether `t`'s elements lie row-major from its offset.
+internal fn is_contiguous(t: &DeviceTensor) -> bool {
+    return reads_as(t, t.offset, &row_major(&t.extents));
+}
+
+/// Whether `t` reads the elements a view from `offset` with `strides` reads
+/// over its extents. An axis of extent 1 steps nowhere, so its stride does
+/// not matter, and a `reshape` rewrites it freely.
+internal fn reads_as(t: &DeviceTensor, offset: i32, strides: &List<i32>) -> bool {
+    if t.offset != offset {
+        return false;
+    }
+    for let d of 0..<t.extents.len() {
+        if t.extents[d] != 1 && t.strides[d] != strides[d] {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// `t`'s strides read under `out`, its extents aligned with `out`'s from the
+/// end: 0 along an axis it lacks or has at extent 1.
+internal fn stretched(t: &DeviceTensor, out: &List<i32>) -> List<i32> {
+    let lead = out.len() - t.extents.len();
+    assert lead >= 0;
+    let mut strides = List::<i32>::filled(lead, 0);
+    for let d of 0..<t.extents.len() {
+        strides.push(if t.extents[d] == 1 && out[lead + d] != 1 { 0 } else { t.strides[d] });
+    }
+    return strides;
+}
+
+/// The extents every operand broadcasts to.
+internal fn broadcast_all(operands: &List<DeviceTensor>) -> List<i32> {
+    let mut extents: List<i32> = [];
+    for let o of *operands {
+        extents = broadcast_extents(&extents, &o.extents).unwrap();
+    }
+    return extents;
+}
+
+/// `t`'s axes in the order `perm` lists them.
+internal fn permuted(t: &DeviceTensor, perm: &List<i32>) -> DeviceTensor {
+    let mut extents: List<i32> = [];
+    let mut strides: List<i32> = [];
+    for let p of *perm {
+        extents.push(t.extents[p]);
+        strides.push(t.strides[p]);
+    }
+    return DeviceTensor { ..*t, extents, strides };
+}
+
+/// `t`'s elements under `extents`, in row-major order, as a view of the same
+/// buffer, or `None` where its strides cannot say it so a copy must. Each run
+/// of `t`'s axes that `extents` regroups must step through memory as one axis
+/// would, as numpy's reshape asks before it copies.
+internal fn regrouped(t: &DeviceTensor, extents: &List<i32>) -> Option<DeviceTensor> {
+    if element_count(extents) == 0 {
+        return null;
+    }
+    // An axis of 1 steps nowhere, so it joins no run.
+    let mut old: List<i32> = [];
+    let mut old_strides: List<i32> = [];
+    for let d of 0..<t.extents.len() {
+        if t.extents[d] != 1 {
+            old.push(t.extents[d]);
+            old_strides.push(t.strides[d]);
+        }
+    }
+    let mut strides = List::<i32>::filled(extents.len(), 0);
+    let [mut oi, mut ni] = [0, 0];
+    while oi < old.len() && ni < extents.len() {
+        // The shortest runs of old and new axes holding one count.
+        let [mut oj, mut nj] = [oi + 1, ni + 1];
+        let [mut held, mut wanted] = [old[oi], extents[ni]];
+        while held != wanted {
+            if wanted < held {
+                wanted *= extents[nj];
+                nj += 1;
+            } else {
+                held *= old[oj];
+                oj += 1;
+            }
+        }
+        for let k of oi..<oj - 1 {
+            if old_strides[k] != old[k + 1] * old_strides[k + 1] {
+                return null;
+            }
+        }
+        strides[nj - 1] = old_strides[oj - 1];
+        for let mut k = nj - 1; k > ni; k -= 1 {
+            strides[k - 1] = strides[k] * extents[k];
+        }
+        oi = oj;
+        ni = nj;
+    }
+    return Option::Some(DeviceTensor { ..*t, extents: *extents, strides });
+}
+
+/// The permutation undoing `perm`.
+internal fn inverse(perm: &List<i32>) -> List<i32> {
+    let mut out = List::<i32>::filled(perm.len(), 0);
+    for let [i, p] of perm.into_iter().enumerate() {
+        out[p] = i;
+    }
+    return out;
+}
+
+/// A rank-1 operand on the left of a product: one row.
+internal fn as_row(t: &DeviceTensor) -> DeviceTensor {
+    return DeviceTensor {
+        ..*t,
+        extents: [1, t.extents[0]],
+        strides: [0, t.strides[0]],
+    };
+}
+
+/// A rank-1 operand on the right of a product: one column.
+internal fn as_column(t: &DeviceTensor) -> DeviceTensor {
+    return DeviceTensor {
+        ..*t,
+        extents: [t.extents[0], 1],
+        strides: [t.strides[0], 0],
+    };
+}
+
+/// A matrix operand's strides along `batch`, its own batch axes aligned with
+/// it from the end, 0 along one it lacks or has at extent 1.
+internal fn batch_strides(m: &DeviceTensor, batch: &List<i32>) -> List<i32> {
+    let r = m.extents.len();
+    let own = DeviceTensor {
+        ..*m,
+        extents: m.extents[0..<r - 2].to_list(),
+        strides: m.strides[0..<r - 2].to_list(),
+    };
+    return stretched(&own, batch);
+}
