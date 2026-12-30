@@ -47,9 +47,13 @@ rather than making a guarantee.
 
 ### `pub fn panic(message: String) -> !`
 
+`#[compiler_item("panic")]`
+
 Writes a message to stderr and traps.
 
 ### `pub fn unreachable() -> !`
+
+`#[compiler_item("unreachable")]`
 
 Traps unconditionally, marking code no run reaches: no input, not even one
 that breaks a contract, leads here, so reaching it is a bug in the code
