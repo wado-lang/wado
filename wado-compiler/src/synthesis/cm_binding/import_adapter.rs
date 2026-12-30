@@ -1254,17 +1254,7 @@ impl<'a> AdapterBuilder<'a> {
 
         let elem_type_id = {
             let mut tt = self.lower_ctx.type_table.borrow_mut();
-<<<<<<< HEAD
-            let elem_tid = cm_type_to_type_id(elem_type, &mut tt, registry);
-            let list_tid = tt.make_list(elem_tid);
-            (elem_tid, list_tid)
-||||||| ac9b7594c44
-            let elem_tid = cm_held_type_to_type_id(elem_type, &mut tt, registry);
-            let list_tid = tt.make_list(elem_tid);
-            (elem_tid, list_tid)
-=======
-            cm_held_type_to_type_id(elem_type, &mut tt, registry)
->>>>>>> origin/main
+            cm_type_to_type_id(elem_type, &mut tt, registry)
         };
 
         let len_name = minted_name(param_name, "len");
