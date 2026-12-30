@@ -5,7 +5,7 @@ use { integer_range } from "../element.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, Operand, int_holder } from "./body.wado";
 
 /// `QuantizeLinear`, "`y = saturate((x / y_scale) + y_zero_point)`", where "For
 /// `(x / y_scale)`, it rounds to the nearest even".
@@ -165,9 +165,9 @@ impl Placed {
     }
 }
 
-/// Operand `index`, a scalar or a list of one, as a scalar.
-internal fn single(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    let name = decomposed.node.inputs[index];
+/// The operand `index`, a scalar or a list of one, as a scalar.
+internal fn single<O: Operand>(decomposed: &mut Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
+    let name = decomposed.tensor_of(index);
     if decomposed.extents_of(index)?.is_empty() {
         return Result::Ok(name);
     }
@@ -199,13 +199,15 @@ internal fn listed_along(
 
 /// Refuses a zero point, operand `zero_point`, of another element than the
 /// operand `index` it is subtracted from.
-fn zero_point_checked(decomposed: &Decomposed, index: i32, zero_point: i32) -> Result<(), String> {
+fn zero_point_checked<A: Operand, B: Operand>(decomposed: &Decomposed, index: A, zero_point: B) -> Result<(), String> {
     let node = decomposed.node;
     let element = decomposed.element_of(index)?;
     let given = decomposed.element_of(zero_point)?;
     if given != element {
         return Result::Err(
-            `${node.site()}: the zero point ${node.inputs[zero_point]} is ${given}, and ${node.inputs[index]} is ${element}`,
+            `${node.site()}: the zero point ${decomposed.tensor_of(zero_point)} is ${given}, and ${decomposed.tensor_of(
+                index,
+            )} is ${element}`,
         );
     }
     return Result::Ok(());
@@ -253,26 +255,37 @@ impl Centered {
 /// Operand `at`, of bytes, as the reals it stands for in f32, by its scale, the
 /// operand after it, and its zero point, the one after that, or 0.
 internal fn dequantized(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-    return dequantized_part(decomposed, body, body.cast(decomposed.node.inputs[at]), [at, at + 1, at + 2]);
+    let codes = decomposed.node.inputs[at];
+    return dequantized_part(decomposed, body, body.cast(codes), &ScaledCodes {
+        codes,
+        scale: decomposed.node.inputs[at + 1],
+        zero_point: decomposed.optional(at + 2),
+    });
 }
 
-/// `part`, read of operand `of.0`, of bytes, and cast to f32, as the reals it
-/// stands for by the scale operand `of.1` and the zero point operand `of.2`, or
-/// 0 where the node leaves it out.
+/// An operand of codes, and the operands that say which reals they are. No zero
+/// point is one of 0.
+internal struct ScaledCodes {
+    internal codes: String,
+    internal scale: String,
+    internal zero_point: Option<String>,
+}
+
+/// `part`, read of the codes of `quantized`, of bytes, and cast to f32, as the
+/// reals it stands for.
 internal fn dequantized_part(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     part: String,
-    of: [i32, i32, i32],
+    of: &ScaledCodes,
 ) -> Result<String, String> {
-    let [index, scale, zero_point] = of;
-    byte_of(decomposed, index)?;
+    byte_of(decomposed, of.codes)?;
     let mut x = part;
-    if decomposed.node.has_operand(zero_point) {
-        zero_point_checked(decomposed, index, zero_point)?;
+    if let Some(zero_point) = of.zero_point {
+        zero_point_checked(decomposed, of.codes, zero_point)?;
         x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
     }
-    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(decomposed, body, scale)?)));
+    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(decomposed, body, of.scale)?)));
 }
 
 /// Operand `at` less its zero point, the second operand after it, in f32.
@@ -383,17 +396,23 @@ global BYTES: List<ElementKind> = [ElementKind::U8, ElementKind::I8];
 global NARROW: List<ElementKind> = [ElementKind::U8, ElementKind::I8, ElementKind::U16, ElementKind::I16];
 
 /// The element of operand `index`, held to the bytes.
-internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
+internal fn byte_of<O: Operand>(decomposed: &Decomposed, index: O) -> Result<ElementKind, String> {
     return integer_of(decomposed, index, &BYTES);
 }
 
 /// The element of operand `index`, held to `admitted`.
-internal fn integer_of(decomposed: &Decomposed, index: i32, admitted: &List<ElementKind>) -> Result<ElementKind, String> {
+internal fn integer_of<O: Operand>(
+    decomposed: &Decomposed,
+    index: O,
+    admitted: &List<ElementKind>,
+) -> Result<ElementKind, String> {
     let element = decomposed.element_of(index)?;
     if !admitted.contains(&element) {
         let node = decomposed.node;
         return Result::Err(
-            `${node.site()}: operand ${node.inputs[index]} is ${element}, where Loam takes ${admitted.join(", ")}`,
+            `${node.site()}: operand ${decomposed.tensor_of(index)} is ${element}, where Loam takes ${admitted.join(
+                ", ",
+            )}`,
         );
     }
     return Result::Ok(element);

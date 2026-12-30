@@ -31,15 +31,19 @@ JSON file holding what its `generator.options` holds.
 
 ## Operator forms
 
-`mise run loam-schema` regenerates `src/onnx_op.wado` and
-`src/schema_forms.wado`. The first holds `OnnxOp`, a case for each operator the
+`mise run loam-schema` regenerates `src/onnx_op.wado`, `src/schema_forms.wado`
+and `src/function/operators.wado`. The first holds `OnnxOp`, a case for each operator the
 specifications define. The second holds each operator's form at each opset
 version it changed in, written as Wado values of the types in
 `src/operator_form.wado`. A form holds its attributes with their kinds and
-defaults, and how many operands and outputs it takes. The task reads ONNX's
+defaults, and how many operands and outputs it takes. The third holds a struct
+for each operator, whose fields are its operands, attributes and outputs by
+their documented names. A function's body reads its node as one, so the
+documentation alone says where an operand is. The task reads ONNX's
 `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
-`tools/onnx_schema.wado` writes both files.
+`tools/onnx_schema.wado` writes the first two files, and
+`tools/onnx_operators.wado`, which it calls, the third.
 
 The task also regenerates `assets/codebooks/`, the tables the IQ formats of
 `DequantizePacked` read, and their license, from ONNX's

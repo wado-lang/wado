@@ -1,0 +1,269 @@
+//! Writes `src/function/operators.wado`: each operator the documentation
+//! defines as a struct of `Operator`, the trait `src/function/body.wado`
+//! declares.
+//!
+//! One struct serves every version of its operator. It is the case of `OnnxOp`
+//! with `Op` after it, since `Slice` alone is the prelude's. A field is named as the
+//! documentation names it, in snake case, and is an `Option` where some version
+//! lets a node leave it out or does not have it. The operand keeps the name
+//! where an attribute or an output has the same one: an attribute that later
+//! became an operand is `axes_attr`.
+
+use { HashMap } from "core:collections";
+use { CodeWriter, is_keyword, wado } from "wado-lang:wadopoet";
+use { Attribute, Form, Slot, case_of } from "./onnx_schema.wado";
+
+/// The operands and outputs a later version calls by another name, each its
+/// operator, the earlier name and the later one.
+global RENAMED: List<[String, String, String]> = [
+    ["BatchNormalization", "mean", "input_mean"],
+    ["BatchNormalization", "var", "input_var"],
+    ["Split", "outputs...", "outputs"],
+];
+
+/// `RENAMED` for the outputs, which `BatchNormalization` names as it does its
+/// operands.
+global RENAMED_OUTPUTS: List<[String, String, String]> = [
+    ["BatchNormalization", "mean", "running_mean"],
+    ["BatchNormalization", "var", "running_var"],
+    ["Split", "outputs...", "outputs"],
+];
+
+/// Read of every operator, whose bodies have no use for it: a hint before opset
+/// 6 that changes nothing computed.
+global HINT: String = "consumed_inputs";
+
+/// A field of an operator's struct, and the call on `Decomposed` that reads it.
+struct Field {
+    name: String,
+    type: String,
+    read: String,
+}
+
+/// The struct of each operator `forms` define, in the order they first appear.
+internal fn written_operators(forms: &List<Form>, w: &mut CodeWriter) {
+    let mut versions = HashMap::<String, List<Form>>::new();
+    for let form of *forms {
+        // A version that only deprecates its operator declares nothing.
+        if form.attributes.is_empty() && form.inputs.listed.is_empty() && form.outputs.listed.is_empty() {
+            continue;
+        }
+        versions.update(form.name, [], &|of_op| of_op.push(form));
+    }
+    for let [name, of_op] of versions.entries() {
+        written_operator(&case_of(&name), fields_of(&of_op), w);
+    }
+}
+
+fn written_operator(case: &String, fields: List<Field>, w: &mut CodeWriter) {
+    let name = `${*case}Op`;
+    w.begin(`internal struct ${name}`);
+    for let f of &fields {
+        w.line(`internal ${f.name}: ${f.type},`);
+    }
+    w.end();
+    w.blank();
+    w.begin(`impl Operator for ${name}`);
+    w.begin("fn op() -> OnnxOp");
+    w.line(`return OnnxOp::${*case};`);
+    w.end();
+    w.blank();
+    w.begin(`fn read(node: &mut Decomposed) -> Result<${name}, String>`);
+    w.begin(`return Result::Ok(${name}`);
+    for let f of &fields {
+        w.line(`${f.name}: node.${f.read},`);
+    }
+    w.end_with(");");
+    w.end();
+    w.end();
+    w.blank();
+}
+
+/// The fields of the operator whose versions, oldest first, are `versions`: its
+/// operands, its attributes and its outputs, the newest version's first in each.
+fn fields_of(versions: &List<Form>) -> List<Field> {
+    let op = versions[0].name;
+    let mut fields: List<Field> = [];
+    let operands: List<List<Slot>> = versions.into_iter().map(|f| renamed(&op, f.inputs.listed, &RENAMED)).collect();
+    for let name of newest_first(&names_of(&operands)) {
+        claimed(&mut fields, operand_field(versions, &operands, &name), "operand");
+    }
+    let attributes: List<List<String>> = versions
+        .into_iter()
+        .map(|f| f.attributes.into_iter().map(|a| a.name).filter(|n| n != HINT).collect())
+        .collect();
+    for let name of newest_first(&attributes) {
+        claimed(&mut fields, attribute_field(versions, &name), "attr");
+    }
+    let outputs: List<List<Slot>> = versions
+        .into_iter()
+        .map(|f| renamed(&op, f.outputs.listed, &RENAMED_OUTPUTS))
+        .collect();
+    for let name of newest_first(&names_of(&outputs)) {
+        claimed(&mut fields, output_field(versions, &outputs, &name), "output");
+    }
+    return fields;
+}
+
+fn names_of(versions: &List<List<Slot>>) -> List<List<String>> {
+    return versions.into_iter().map(|slots| slots.into_iter().map(|s| s.name).collect()).collect();
+}
+
+/// Every name of `versions` once, the last version's first.
+fn newest_first(versions: &List<List<String>>) -> List<String> {
+    let mut names: List<String> = [];
+    for let back of 1..=versions.len() {
+        for let name of versions[versions.len() - back] {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    return names;
+}
+
+fn renamed(op: &String, slots: List<Slot>, names: &List<[String, String, String]>) -> List<Slot> {
+    let mut out: List<Slot> = [];
+    for let slot of slots {
+        let later = names.into_iter().find(&|r| r.0 == *op && r.1 == slot.name);
+        out.push(if let Some(r) = later {
+            Slot { ..slot, name: r.2 };
+        } else {
+            slot;
+        });
+    }
+    return out;
+}
+
+/// `field` as one of `fields`, `_` and `what` after its name where another has
+/// it already.
+fn claimed(fields: &mut List<Field>, field: Field, what: String) {
+    let own = field.name;
+    let name = if is_taken(fields, &own) { `${own}_${what}` } else { own };
+    assert !is_taken(fields, &name), name;
+    fields.push(Field { ..field, name });
+}
+
+fn is_taken(fields: &List<Field>, name: &String) -> bool {
+    return is_keyword(name) || fields.into_iter().any(&|f| f.name == *name);
+}
+
+fn operand_field(versions: &List<Form>, slots: &List<List<Slot>>, name: &String) -> Field {
+    let at = place_of(versions, slots, name);
+    let own = found(slots, name);
+    let [type, read] = if own.any(&|s| s.variadic) {
+        ["List<String>", `operands_from(${at})`];
+    } else if own.len() == versions.len() && !own.any(&|s| s.optional) {
+        ["String", `required(${at})?`];
+    } else {
+        ["Option<String>", `optional(${at})`];
+    };
+    return Field { name: snake_case(name), type, read };
+}
+
+/// Any output may be left unnamed, whatever the documentation says of it: a
+/// graph whose reader keeps no use of one leaves it so.
+fn output_field(versions: &List<Form>, slots: &List<List<Slot>>, name: &String) -> Field {
+    let at = place_of(versions, slots, name);
+    let [type, read] = if found(slots, name).any(&|s| s.variadic) {
+        ["List<String>", `outputs_from(${at})`];
+    } else {
+        ["Option<String>", `output(${at})`];
+    };
+    return Field { name: snake_case(name), type, read };
+}
+
+/// What each version that has the slot `name` says of it.
+struct Found {
+    slots: List<Slot>,
+}
+
+impl Found {
+    fn len(&self) -> i32 {
+        return self.slots.len();
+    }
+
+    fn any(&self, is: &fn(Slot) -> bool) -> bool {
+        return self.slots.into_iter().any(is);
+    }
+}
+
+fn found(versions: &List<List<Slot>>, name: &String) -> Found {
+    let mut own: List<Slot> = [];
+    for let version of versions {
+        if let Some(slot) = version.into_iter().find(&|s| s.name == *name) {
+            own.push(slot);
+        }
+    }
+    return Found { slots: own };
+}
+
+/// Where `Decomposed` finds the slot `name`: its index, or a call that takes it
+/// from the version where another slot is there in some.
+fn place_of(versions: &List<Form>, slots: &List<List<Slot>>, name: &String) -> String {
+    let mut places: List<[i32, i32]> = [];
+    for let [i, own] of slots.into_iter().enumerate() {
+        let index = own.position(&|s| s.name == *name).unwrap_or(-1);
+        if places.is_empty() || places[places.len() - 1].1 != index {
+            places.push([versions[i].since, index]);
+        }
+    }
+    let index = places.into_iter().map(|p| p.1).filter(|i| i >= 0).collect();
+    if index.into_iter().all(&|i| i == index[0])
+        && slots.into_iter().all(&|own| own.len() <= index[0] || own[index[0]].name == *name) {
+        return `${index[0]}`;
+    }
+    return `node.placed([${places.into_iter().map(|p| `[${p.0}, ${p.1}]`).collect().join(", ")}])`;
+}
+
+/// An attribute is plain where every version declares it and either requires it
+/// or gives its default.
+fn attribute_field(versions: &List<Form>, name: &String) -> Field {
+    let mut own: List<Attribute> = [];
+    for let version of versions {
+        if let Some(a) = version.attributes.into_iter().find(&|a| a.name == *name) {
+            own.push(a);
+        }
+    }
+    let is_plain = own.len() == versions.len()
+        && own.into_iter().all(&|a| a.required || a.default() matches { Some(_) });
+    let kind = own[0].kind;
+    // An attribute of two kinds, as `LpPool`'s `p`, is read by its body.
+    let [type, reads] = if !own.into_iter().all(&|a| a.kind == kind) {
+        ["Attr", "held"];
+    } else {
+        match kind {
+            "int" => ["i64", "int"],
+            "ints" => ["List<i64>", "ints"],
+            "float" => ["f32", "float"],
+            "floats" => ["List<f32>", "floats"],
+            "string" => ["String", "string"],
+            "strings" => ["List<String>", "strings"],
+            "graph" => ["Graph<Node>", "graph"],
+            _ => ["Attr", "held"],
+        }
+    };
+    return if is_plain {
+        Field { name: snake_case(name), type, read: wado`${reads}_attr("${*name}")?` };
+    } else {
+        Field { name: snake_case(name), type: `Option<${type}>`, read: wado`${reads}_given("${*name}")?` };
+    };
+}
+
+/// `InvStdDev` as `inv_std_dev`, `transA` as `trans_a` and `QKV` as `qkv`.
+fn snake_case(name: &String) -> String {
+    let chars: List<char> = name.chars().collect();
+    let mut out = "";
+    for let [i, c] of chars.into_iter().enumerate() {
+        let follows = i > 0 && chars[i - 1] != '_' && !chars[i - 1].is_ascii_uppercase();
+        let starts = i > 0
+            && i + 1 < chars.len()
+            && chars[i - 1].is_ascii_uppercase()
+            && chars[i + 1].is_ascii_lowercase();
+        if c.is_ascii_uppercase() && (follows || starts) {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    return out;
+}
