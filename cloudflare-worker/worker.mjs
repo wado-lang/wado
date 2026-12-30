@@ -72,7 +72,7 @@ async function collect(stream) {
 export default {
   async fetch(request, env, ctx) {
     if (env.RATE_LIMITER) {
-      const key = request.headers.get("cf-connecting-ip") ?? "";
+      const key = request.headers.get("cf-connecting-ip");
       const { success } = await env.RATE_LIMITER.limit({ key });
       if (!success) return new Response("Too Many Requests", { status: 429 });
     }

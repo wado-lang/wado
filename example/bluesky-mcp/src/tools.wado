@@ -395,10 +395,10 @@ impl Param {
     }
 }
 
-fn integer(value: &Value) -> Option<i64> {
+/// The integer `value` holds. JSON has one number type, so it is read as a float.
+pub fn integer(value: &Value) -> Option<i64> {
     return match value {
         Int(n) => Option::Some(*n),
-        UInt(n) && *n <= i64::MAX as u64 => Option::Some(*n as i64),
         Float(x) && *x as i64 as f64 == *x => Option::Some(*x as i64),
         _ => null,
     };

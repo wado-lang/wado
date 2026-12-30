@@ -8,7 +8,7 @@ use { HashMap } from "core:collections";
 use { from_bytes, to_string } from "core:json";
 use { Value } from "core:value";
 use { Bluesky } from "./bluesky.wado";
-use { find_tool, TOOLS } from "./tools.wado";
+use { find_tool, integer, TOOLS } from "./tools.wado";
 
 global VERSION: String = "2026-07-28";
 
@@ -64,7 +64,11 @@ pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
         // A notification. This revision defines none over HTTP.
         return Reply { status: 202 };
     }
-    let has_id = id matches { Some(String(_)) } || id matches { Some(Float(x)) && x as i64 as f64 == x };
+    let has_id = match &id {
+        Some(String(_)) => true,
+        Some(value) => integer(value) matches { Some(_) },
+        null => false,
+    };
     if !is_request || !has_id {
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
