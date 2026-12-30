@@ -597,9 +597,9 @@ impl Tile {
             let shift = self.header.shift.before(&main.shift, i).unwrap_or(0);
             let depth = components[i].depth;
             let values = if coding.is_reversible {
-                samples_of::<Reversible>(tile, &coding, &quantization, shift, depth, &mut decoder)?;
+                samples_of::<Reversible>(tile, &coding, &quantization, shift, depth, &mut decoder, most)?;
             } else {
-                samples_of::<Irreversible>(tile, &coding, &quantization, shift, depth, &mut decoder)?;
+                samples_of::<Irreversible>(tile, &coding, &quantization, shift, depth, &mut decoder, most)?;
             };
             samples.push(TileSamples { values: move values, is_reversible: coding.is_reversible });
         }
@@ -613,7 +613,8 @@ impl Tile {
     }
 }
 
-/// The samples of a component in a tile, before their level is shifted.
+/// The samples of a component in a tile, before their level is shifted. The image
+/// has `most` samples at most.
 fn samples_of<N: Coefficient>(
     tile: &TileComponent,
     coding: &CodingStyle,
@@ -621,6 +622,7 @@ fn samples_of<N: Coefficient>(
     shift: i32,
     depth: i32,
     decoder: &mut BlockDecoder,
+    most: i64,
 ) -> Result<Table, ImageError> {
     let stride = tile.rect.width();
     let mut values = Table::of(stride * tile.rect.height());
@@ -667,7 +669,7 @@ fn samples_of<N: Coefficient>(
         if r > 0 && !resolution.rect.is_empty() {
             let across = LevelAxis { length: resolution.rect.width(), is_odd: resolution.rect.left % 2 == 1 };
             let down = LevelAxis { length: resolution.rect.height(), is_odd: resolution.rect.top % 2 == 1 };
-            rebuild::<N>(&mut values, stride, across, down);
+            rebuild::<N>(&mut values, stride, across, down, most)?;
         }
     }
     return Result::Ok(move values);

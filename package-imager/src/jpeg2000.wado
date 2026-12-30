@@ -146,16 +146,20 @@ fn drawn<S: Sample>(
         if component.len() == 0 {
             return malformed();
         }
-        // The sample at or before a pixel on the grid, or else the first.
-        let columns: List<i32> = (0..<area.width())
-            .into_iter()
-            .map(|x| nearest(rect.left + x as i64, unit, component.steps.0, component.rect.left))
-            .collect();
+        // How many pixels a sample is wide and high.
+        let [across, down] = [component.steps.0 / unit, component.steps.1 / unit];
+        let first = nearest(rect.left, across, component.rect.left);
         for let y of 0..<area.height() {
-            let row = nearest(rect.top + y as i64, unit, component.steps.1, component.rect.top) * width;
+            let mut from = nearest(rect.top + y as i64, down, component.rect.top) * width + first;
+            // Where the next sample of the row starts.
+            let mut next = (component.rect.left + first as i64 + 1) * across;
             let mut at = y * area.width() * sources.len() + channel;
-            for let column of &columns {
-                let value = component.sample(row + *column);
+            for let place of rect.left..<rect.right {
+                if place == next {
+                    from += 1;
+                    next += across;
+                }
+                let value = component.sample(from);
                 if value >= values.len() {
                     builtin::cold_path();
                     return malformed();
@@ -169,10 +173,10 @@ fn drawn<S: Sample>(
 }
 
 /// Which sample of a component whose first is at `start` has the pixel at
-/// `place`, where pixels are `unit` apart on the reference grid and the samples
-/// `step`.
-fn nearest(place: i64, unit: i64, step: i64, start: i64) -> i32 {
-    return i64::max(place * unit / step - start, 0) as i32;
+/// `place`, where a sample is over `size` pixels: the one at or before it, or
+/// else the first.
+fn nearest(place: i64, size: i64, start: i64) -> i32 {
+    return i64::max(place / size - start, 0) as i32;
 }
 
 fn common_divisor(a: i64, b: i64) -> i64 {
