@@ -126,6 +126,25 @@ theorem lsb_append (data more : ByteArray) (p : Nat) : ∀ n, p + n ≤ data.siz
   | 0, _ => rfl
   | n + 1, h => by rw [lsb, lsb, lsb_append data more p n (by omega), bitAt_append data more _ (by omega)]
 
+/-- A bit of the input without its first `d` bytes is the bit `8 * d` further on. -/
+theorem bitAt_drop (data : ByteArray) (d p : Nat) :
+    bitAt (data.extract d data.size) p = bitAt data (p + 8 * d) := by
+  unfold bitAt
+  rw [show (p + 8 * d) / 8 = d + p / 8 by omega, show (p + 8 * d) % 8 = p % 8 by omega]
+  congr 3
+  simp only [ByteArray.get!]
+  by_cases h : p / 8 < data.size - d
+  · rw [getElem!_pos (data.extract d data.size).data _ (by simpa using h),
+      getElem!_pos data.data _ (by simp; omega)]
+    simp [ByteArray.data_extract]
+  · rw [getElem!_neg (data.extract d data.size).data _ (by simpa using h),
+      getElem!_neg data.data _ (by simp; omega)]
+
+theorem lsb_drop (data : ByteArray) (d p : Nat) : ∀ n,
+    lsb (data.extract d data.size) p n = lsb data (p + 8 * d) n
+  | 0 => rfl
+  | n + 1 => by simp only [lsb, lsb_drop data d p n, bitAt_drop, Nat.add_right_comm]
+
 /-- Bits the buffer holds are the same in any input that starts with `data`. -/
 theorem seekIn_append (st : State) (data more : ByteArray) (a pos b : Nat) (h : pos + b ≤ data.size * 8) :
     seekIn st (data ++ more) a pos b = seekIn st data a pos b := by
