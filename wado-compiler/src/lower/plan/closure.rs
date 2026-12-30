@@ -2186,12 +2186,21 @@ struct ReadsInLoop {
     found: bool,
 }
 
+/// Walk `stmt`, with the flag `in_loop` picks set inside it where it is a loop.
+fn walk_tracking_loops<V: TirRefVisitor>(
+    visitor: &mut V,
+    stmt: &TirStmt,
+    in_loop: fn(&mut V) -> &mut bool,
+) {
+    let around = *in_loop(visitor);
+    *in_loop(visitor) |= matches!(stmt.kind, TirStmtKind::Loop { .. });
+    visitor.walk_stmt(stmt);
+    *in_loop(visitor) = around;
+}
+
 impl TirRefVisitor for ReadsInLoop {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        let around = self.in_loop;
-        self.in_loop |= matches!(stmt.kind, TirStmtKind::Loop { .. });
-        self.walk_stmt(stmt);
-        self.in_loop = around;
+        walk_tracking_loops(self, stmt, |reads| &mut reads.in_loop);
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
@@ -2249,10 +2258,7 @@ impl FnParamSpecializationCollector<'_> {
 
 impl TirRefVisitor for FnParamSpecializationCollector<'_> {
     fn visit_stmt(&mut self, stmt: &TirStmt) {
-        let around = self.in_loop;
-        self.in_loop |= matches!(stmt.kind, TirStmtKind::Loop { .. });
-        self.walk_stmt(stmt);
-        self.in_loop = around;
+        walk_tracking_loops(self, stmt, |collector| &mut collector.in_loop);
     }
 
     fn visit_expr(&mut self, expr: &TirExpr) {
