@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798633238318,
+  "lastUpdate": 1798636576008,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107153,6 +107153,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4f03a3b80e4e4a66fee3184aa682c8c1a119cf4f"
         },
         "date": 1798633237436,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4bc21163a97c7e1bd711e155410a3aac22381b99",
+          "message": "Merge pull request #3415 from wado-lang/gfx/funny-einstein-d5sohu\n\nrefactor(imager): a decoder can no longer forget to check a file's lengths or its image's size",
+          "timestamp": "2026-12-30T11:51:34Z",
+          "tree_id": "97c24f04a71c6dd9f0077586538fa7205c0f9223",
+          "url": "https://github.com/wado-lang/wado/commit/4bc21163a97c7e1bd711e155410a3aac22381b99"
+        },
+        "date": 1798636574822,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
