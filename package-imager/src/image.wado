@@ -1,38 +1,7 @@
-//! An image in memory, and what keeps a file from becoming one.
+//! An image in memory, and its samples.
 
 use { Canvas } from "./budget.wado";
-
-/// What the samples of a pixel are, in order.
-pub enum Color {
-    Gray,
-    GrayAlpha,
-    Rgb,
-    Rgba,
-}
-
-impl Color {
-    /// How many samples a pixel has.
-    pub fn channels(&self) -> i32 {
-        return match self {
-            _::Gray => 1,
-            _::GrayAlpha => 2,
-            _::Rgb => 3,
-            _::Rgba => 4,
-        };
-    }
-
-    /// Whether the last sample of a pixel is its opacity.
-    pub fn has_alpha(&self) -> bool {
-        return self matches { _::GrayAlpha | _::Rgba };
-    }
-
-    internal fn of(is_gray: bool, has_alpha: bool) -> Color {
-        if is_gray {
-            return if has_alpha { Color::GrayAlpha } else { Color::Gray };
-        }
-        return if has_alpha { Color::Rgba } else { Color::Rgb };
-    }
-}
+use { Color } from "./color.wado";
 
 /// What an image stores a sample as: `u8` or `u16`.
 pub trait Sample with () {
@@ -176,41 +145,4 @@ impl<S: Sample> Image<S> {
 internal fn given<S: Sample>(image: Image<u8>) -> Image<S> {
     let Image { width, height, color, samples } = move image;
     return Image::<S> { width, height, color, samples: S::of_bytes(move samples) };
-}
-
-/// Why a file gives no image.
-pub variant ImageError {
-    /// The file begins as none of the formats does, or not as the one asked for.
-    UnknownFormat,
-    /// The file breaks its format, or ends early.
-    Malformed,
-    /// Decoding the image takes more memory or time than the caller allows, or it
-    /// has more than 268 million pixels.
-    TooLarge,
-    /// The file may well keep its format, but is of a kind that the package does
-    /// not decode: the kind, as a noun phrase.
-    Unsupported(String),
-}
-
-impl Display for ImageError {
-    fn fmt(&self, f: &mut Formatter) {
-        match self {
-            _::UnknownFormat => f.write_str("the file is of no known image format"),
-            _::Malformed => f.write_str("the image file is damaged"),
-            _::TooLarge => f.write_str("the image is too large"),
-            Unsupported(kind) => f.write_str(`the image is ${*kind}, which is not supported`),
-        }
-    }
-}
-
-impl Error for ImageError {
-}
-
-/// The error of an image of the kind `kind` names.
-internal fn unsupported<affine T>(kind: String) -> Result<T, ImageError> {
-    return Result::Err(ImageError::Unsupported(kind));
-}
-
-internal fn malformed<affine T>() -> Result<T, ImageError> {
-    return Result::Err(ImageError::Malformed);
 }

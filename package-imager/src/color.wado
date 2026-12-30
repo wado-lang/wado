@@ -1,0 +1,33 @@
+//! What the samples of a pixel are.
+
+/// What the samples of a pixel are, in order.
+pub enum Color {
+    Gray,
+    GrayAlpha,
+    Rgb,
+    Rgba,
+}
+
+impl Color {
+    /// How many samples a pixel has.
+    pub fn channels(&self) -> i32 {
+        return match self {
+            _::Gray => 1,
+            _::GrayAlpha => 2,
+            _::Rgb => 3,
+            _::Rgba => 4,
+        };
+    }
+
+    /// Whether the last sample of a pixel is its opacity.
+    pub fn has_alpha(&self) -> bool {
+        return self matches { _::GrayAlpha | _::Rgba };
+    }
+
+    internal fn of(is_gray: bool, has_alpha: bool) -> Color {
+        if is_gray {
+            return if has_alpha { Color::GrayAlpha } else { Color::Gray };
+        }
+        return if has_alpha { Color::Rgba } else { Color::Rgb };
+    }
+}
