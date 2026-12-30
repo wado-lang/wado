@@ -1,0 +1,101 @@
+//! Colors from the luma and the chroma that JPEG and lossy WebP store.
+
+use { i16x8, i32x4, i8x16 } from "core:simd";
+
+/// How a format stores a color of 8-bit samples: its luma, and its chroma of the
+/// blue and of the red, each around 128. The red is `gain * (luma - black) +
+/// red * (chroma of the red - 128)`, the blue likewise, and the green what then
+/// makes the luma "0.299 R + 0.587 G + 0.114 B", as ITU-R BT.601 has it.
+pub struct LumaForm {
+    /// The luma of black.
+    pub black: i32,
+    pub gain: f64,
+    pub blue: f64,
+    pub red: f64,
+}
+
+/// How many bits of a weight are after its point. The largest weight, of the
+/// blue of a WebP, is over 2 and still fits in 16 bits.
+global POINT: i32 = 13;
+
+/// The weights of a form, times `1 << POINT`: pairs of 16-bit lanes, for the sum
+/// of two products in each lane of 32.
+pub struct LumaWeights {
+    /// What each color takes of the luma, one lane as all the others.
+    gain: i16x8,
+    /// Of the luma and the chroma of the red, for the red.
+    red: i16x8,
+    /// Of the luma and the chroma of the blue, for the blue.
+    blue: i16x8,
+    /// Of the chroma of the blue and of the red, for the green.
+    green: i16x8,
+    /// What takes the black away and rounds to the nearest.
+    offset: i32x4,
+}
+
+impl LumaForm {
+    internal fn weights(&self) -> LumaWeights {
+        let fixed = |weight: f64| f64::floor(weight * (1 << POINT) as f64 + 0.5) as i32;
+        let pair = |even: i32, odd: i32| i32x4::splat(odd << 16 | even & 0xFFFF) as i16x8;
+        let gain = fixed(self.gain);
+        return LumaWeights {
+            gain: i16x8::splat(gain),
+            red: pair(gain, fixed(self.red)),
+            blue: pair(gain, fixed(self.blue)),
+            green: pair(fixed(self.blue * -0.114 / 0.587), fixed(self.red * -0.299 / 0.587)),
+            offset: i32x4::splat((1 << POINT - 1) - self.black * gain),
+        };
+    }
+}
+
+impl LumaWeights {
+    /// The red, the green and the blue of 16 pixels.
+    internal fn colors(&self, luma: i8x16, blue: i8x16, red: i8x16) -> [i8x16, i8x16, i8x16] {
+        let middle = i16x8::splat(128);
+        let low = self.half_of(
+            i16x8::extend_low_i8x16_u(luma),
+            i16x8::extend_low_i8x16_u(blue) - middle,
+            i16x8::extend_low_i8x16_u(red) - middle,
+        );
+        let high = self.half_of(
+            i16x8::extend_high_i8x16_u(luma),
+            i16x8::extend_high_i8x16_u(blue) - middle,
+            i16x8::extend_high_i8x16_u(red) - middle,
+        );
+        let clamped = |a: i16x8, b: i16x8| (a as i8x16).narrow_i16x8_u(&(b as i8x16));
+        return [
+            clamped(low.0, high.0),
+            clamped(low.1, high.1),
+            clamped(low.2, high.2),
+        ];
+    }
+
+    /// The colors of 8 pixels, not yet clamped to a byte.
+    fn half_of(&self, luma: i16x8, blue: i16x8, red: i16x8) -> [i16x8, i16x8, i16x8] {
+        // Two products of each pixel, and what `rest` adds to them.
+        let sums = |a: i16x8, b: i16x8, weights: i16x8, rest: [i32x4, i32x4]| {
+            let weights = weights as i32x4;
+            let low = interleaved_low(a, b).dot_i16x8_s(&weights) + rest.0 >> POINT as u32;
+            let high = interleaved_high(a, b).dot_i16x8_s(&weights) + rest.1 >> POINT as u32;
+            return (low as i16x8).narrow_i32x4_s(&(high as i16x8));
+        };
+        let offset = [self.offset, self.offset];
+        let gained = [
+            (luma as i32x4).extmul_low_i16x8_s(&(self.gain as i32x4)) + self.offset,
+            (luma as i32x4).extmul_high_i16x8_s(&(self.gain as i32x4)) + self.offset,
+        ];
+        return [
+            sums(luma, red, self.red, offset),
+            sums(blue, red, self.green, gained),
+            sums(luma, blue, self.blue, offset),
+        ];
+    }
+}
+
+fn interleaved_low(a: i16x8, b: i16x8) -> i32x4 {
+    return builtin::i8x16_shuffle(0, 1, 16, 17, 2, 3, 18, 19, 4, 5, 20, 21, 6, 7, 22, 23, a as v128, b as v128) as i32x4;
+}
+
+fn interleaved_high(a: i16x8, b: i16x8) -> i32x4 {
+    return builtin::i8x16_shuffle(8, 9, 24, 25, 10, 11, 26, 27, 12, 13, 28, 29, 14, 15, 30, 31, a as v128, b as v128) as i32x4;
+}

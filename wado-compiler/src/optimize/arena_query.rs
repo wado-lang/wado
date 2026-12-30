@@ -49,6 +49,108 @@ impl BodyView for Engine<'_> {
     }
 }
 
+/// The locals of a body that may hold the null a move leaves in the place it
+/// empties: one assigned whole, or bound to what may itself be empty. A
+/// parameter is handed an object, a literal builds one, and a local bound to a
+/// local holds what that one does.
+pub(super) struct EmptiableLocals {
+    /// `None` in a program that moves nothing.
+    is_moved: Option<FuncId>,
+    locals: IndexSet<u32>,
+}
+
+impl EmptiableLocals {
+    /// Those of `body`, in a program whose `is_moved` intrinsic is `is_moved`.
+    pub(super) fn of(body: &Body, is_moved: Option<FuncId>) -> Self {
+        let mut locals = IndexSet::default();
+        if is_moved.is_none() {
+            return Self { is_moved, locals };
+        }
+        let mut copies: Vec<(u32, u32)> = Vec::new();
+        body.for_each_reachable_node(|node| match node {
+            NodeRef::Stmt(s) => {
+                if let StmtKind::Let {
+                    local_index,
+                    value: Some(value),
+                    ..
+                } = &body.stmts[s].kind
+                {
+                    let literal = value.as_expr().is_some_and(|e| {
+                        matches!(
+                            body.exprs[e].kind,
+                            ExprKind::StructLiteral { .. }
+                                | ExprKind::TupleLiteral { .. }
+                                | ExprKind::ArrayLiteral { .. }
+                        )
+                    });
+                    if let Some(source) = operand_local(body, *value) {
+                        copies.push((*local_index, source));
+                    } else if !literal {
+                        locals.insert(*local_index);
+                    }
+                }
+            }
+            NodeRef::Expr(e) => {
+                if let ExprKind::Assign { target, .. } = &body.exprs[e].kind {
+                    locals.extend(operand_local(body, (*target).into()));
+                }
+            }
+            NodeRef::Pat(p) => {
+                if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
+                    locals.insert(*local_index);
+                }
+            }
+            NodeRef::Block(_) => {}
+        });
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for &(copy, source) in &copies {
+                grew |= locals.contains(&source) && locals.insert(copy);
+            }
+        }
+        Self { is_moved, locals }
+    }
+
+    /// Add a local minted since, which may be empty.
+    pub(super) fn insert(&mut self, local: u32) {
+        self.locals.insert(local);
+    }
+
+    /// Those that `block` asks `is_moved` of outside the blocks of `spared`.
+    /// Reading a field of an empty one traps, so a pass that takes such a read
+    /// out of its branch must leave a field of these behind the question.
+    pub(super) fn asked_in(
+        &self,
+        body: &Body,
+        block: BlockId,
+        spared: &IndexSet<BlockId>,
+    ) -> IndexSet<u32> {
+        let mut asked = IndexSet::default();
+        if self.locals.is_empty() {
+            return asked;
+        }
+        body.walk_nodes_under::<()>(NodeRef::Block(block), |node| {
+            match node {
+                NodeRef::Block(b) if spared.contains(&b) => {
+                    return ControlFlow::Continue(false);
+                }
+                NodeRef::Expr(e) => {
+                    if let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind
+                        && Some(*func_id) == self.is_moved
+                    {
+                        let places = args.iter().filter_map(|arg| operand_local(body, arg.expr));
+                        asked.extend(places.filter(|local| self.locals.contains(local)));
+                    }
+                }
+                NodeRef::Block(_) | NodeRef::Stmt(_) | NodeRef::Pat(_) => {}
+            }
+            ControlFlow::Continue(true)
+        });
+        asked
+    }
+}
+
 /// Every reachable block, each before the blocks nested under it.
 pub(super) fn reachable_blocks(body: &Body) -> Vec<BlockId> {
     let mut out = Vec::new();
@@ -1483,7 +1585,7 @@ pub(super) fn operand_values_may_trap(body: &Body, node: NodeRef) -> bool {
 /// its null niche is a WIR representation, chosen after the NIR optimizer has
 /// run. An affine place a move emptied holds null too. Each read of one stands
 /// behind an `is_moved` test, so only what takes a read out of its branch asks
-/// about that, as `licm` does.
+/// about that, of [`EmptiableLocals`].
 /// Provable only with a type table.
 pub(super) fn field_receiver_nonnull(
     body: &Body,
