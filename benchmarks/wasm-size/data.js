@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798649888255,
+  "lastUpdate": 1798658316361,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107461,6 +107461,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e09ed9419707901275cdb397a3321545807132bc"
         },
         "date": 1798649887465,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8abace43095f6aaba1f585a20822225497bf738",
+          "message": "Merge pull request #3424 from wado-lang/loam-webgpu-split\n\nfix(loam): load GPT-2 on WebGPU again instead of running out of memory",
+          "timestamp": "2026-12-30T18:14:18Z",
+          "tree_id": "041d899b30c33a264e0d1eefb7cf93b2933a957a",
+          "url": "https://github.com/wado-lang/wado/commit/b8abace43095f6aaba1f585a20822225497bf738"
+        },
+        "date": 1798658315518,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
