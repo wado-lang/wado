@@ -10,8 +10,8 @@ notice that code being wrong: a test that asserts nothing covers all it calls.
 
 Mutation testing asks that. It makes a mutant, a copy of the program with one
 small change such as `<=` for `<`, and runs the tests on it. A mutant that a
-test fails on is killed. One that passes every test survived, and it shows a
-behaviour that no test holds.
+test fails on is killed. One that passes every test survived, and it may
+show a behaviour that no test holds.
 
 Trials in this repository found it worth more than any other way to judge a
 [specification that runs](./wep-2026-12-30-specifications-that-run.md): it
@@ -135,9 +135,10 @@ move.
 
 ### Can a run cover only what a change touches?
 
-A whole package may take long, and a change to it touches few lines. The run
-could take a diff, or the caller could name files. Nothing in `wado test` reads
-a diff today.
+A whole package may take long, and a change to it touches few lines.
+[`wado test --since`](./spec-testing.md#what-a-change-reaches) finds the packages
+a change reaches, which is wider than the lines it touches. With `--mutate` it
+could keep only the mutants on those lines, or the caller could name files.
 
 ## Roadmap
 

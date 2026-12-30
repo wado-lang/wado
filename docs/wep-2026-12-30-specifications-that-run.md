@@ -21,11 +21,11 @@ tests. A misunderstanding then reaches all three, and they agree.
 
 Each states a specification in Wado and compares an implementation with it.
 
-| Subject                             | Form                     | Compared by                             | Found                                      |
-| ----------------------------------- | ------------------------ | --------------------------------------- | ------------------------------------------ |
-| Visibility, in the compiler         | a reference function     | fixtures generated for 990 cases        | an error in the specification's own inputs |
-| `package-unidiff`, the whole reader | a property: a round trip | calls, on 32,172 small and 2,000 random | 4 bugs in the reader, 1 in a test          |
-| `package-websocket`, a connection   | a state transition       | calls, on every input in every state    | 1 answer that depended on which limit hit  |
+| Subject                             | Form                     | Compared by                                             | Found                                      |
+| ----------------------------------- | ------------------------ | ------------------------------------------------------- | ------------------------------------------ |
+| Visibility, in the compiler         | a reference function     | fixtures generated for 990 cases                        | an error in the specification's own inputs |
+| `package-unidiff`, the whole reader | a property: a round trip | calls, on 32,172 small and 2,000 random                 | 4 bugs in the reader, 1 in a test          |
+| `package-websocket`, a connection   | a state transition       | calls, on every kind of input in every state it reaches | 1 answer that depended on which limit hit  |
 
 - Comparing a package costs little: the specification and the implementation are
   both Wado, so a test calls both. The compiler is the hard case. Its input is a
