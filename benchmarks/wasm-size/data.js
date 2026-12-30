@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798599030205,
+  "lastUpdate": 1798602822988,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106581,6 +106581,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/345fa0d408f28cdd3a33dacde64c80b935b8af81"
         },
         "date": 1798599028977,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a04eaaa691ecabf9ad54cc6f59a774f637013b2",
+          "message": "Merge pull request #3401 from wado-lang/gfx/no-field-names\n\nrefactor(compiler): identify a struct field in the IR by its index alone",
+          "timestamp": "2026-12-30T02:04:21Z",
+          "tree_id": "b17eb3bbeff0c4937fbc84aedb95cf51290681a4",
+          "url": "https://github.com/wado-lang/wado/commit/8a04eaaa691ecabf9ad54cc6f59a774f637013b2"
+        },
+        "date": 1798602822005,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
