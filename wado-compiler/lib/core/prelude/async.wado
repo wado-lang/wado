@@ -5,10 +5,12 @@
 
 use { String } from "core:prelude/string.wado";
 use { List } from "core:prelude/list.wado";
-use { Slice } from "core:prelude/slice.wado";
+use { Indexed, Slice } from "core:prelude/slice.wado";
 use { ByteList } from "core:prelude/bytes.wado";
+use { Shared } from "core:prelude/shared.wado";
 use { Option, Result } from "core:prelude/option.wado";
-use { AffineResource } from "core:prelude/traits.wado";
+use { AffineResource, Drop } from "core:prelude/traits.wado";
+use { panic, unreachable } from "core:rt";
 
 /// The identity of a live affine resource, which owns nothing. A dropped
 /// resource's identity may come back for a later one, since the host reuses a

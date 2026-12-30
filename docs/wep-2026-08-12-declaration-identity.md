@@ -116,16 +116,16 @@ One type answers "what does this name mean in module M", and it is the only plac
 a name becomes a `DefId`.
 
 ```rust
-struct Scopes { /* per-module imports, per-module own declarations, the prelude */ }
+struct Scopes { /* per-module imports, per-module own declarations, the builtin types, the prelude */ }
 
 impl Scopes {
     fn resolve(&self, module: &ModuleSource, name: &str) -> Option<DefId>;
 }
 ```
 
-The layers are stored rather than flattened per module: the prelude is in scope
-everywhere, and copying it into each module's map would cost the prelude's size
-times the module count for no added answer. The binders are the walk's, since they
+The layers are stored rather than flattened per module: nearly every module
+imports the prelude, and copying it into each module's map would cost the
+prelude's size times the module count for no added answer. The binders are the walk's, since they
 are scoped to the item being walked rather than to the module.
 
 The layers are ordered, and the order is the specification rather than a lookup's
@@ -138,20 +138,17 @@ incidental fallbacks:
    the site — an import whose local name the module also declares is rejected,
    so this layer and the one above it can never both answer and the order
    between them is unobservable;
-4. the prelude — what `core:prelude` exports, its own declarations and its
+4. the builtin types, `i32` and `f64` among them. They are declared in
+   `core:prelude/primitive.wado`, which `core:prelude` does not re-export, and
+   a type every module can write must not depend on where it was declared. No
+   module may declare a type of the same name;
+5. the prelude — what `core:prelude` exports, its own declarations and its
    re-exports alike, each gated on reaching outside `core:`. A sealed compiler
    item (`ReflectStruct`, `Member`, `Ref`) is among them, so it resolves for a
-   module that never `use`d it and can then be diagnosed as sealed. The builtin
-   types join on other grounds: `i32` and `f64` are `internal type`
-   declarations in `core:prelude/primitive.wado`, and a type every module can
-   write must not depend on where it was declared. This layer is
-   unconditional, including for a module carrying `#![no_prelude]`, which is
-   what lets `core:prelude/int128.wado` write `i64::MAX`. The attribute
-   exempts a module from the prelude _collision check_ — it is the prelude, so
-   it may declare `Option` — and never governed what a name means. A module's
-   own declarations already rank above this layer, so nothing it defines can be
-   shadowed by the prelude's copy of it.
-5. the case names of variant / enum / flags types in scope, which a type of the
+   module that never `use`d it and can then be diagnosed as sealed. A module
+   carrying `#![no_prelude]` has no such layer, so it may declare `Option`, as
+   the modules implementing the prelude do, and imports what else it names;
+6. the case names of variant / enum / flags types in scope, which a type of the
    same name always shadows.
 
 `Scope` is private to `crate::resolve`, and nothing outside it runs the walk by
@@ -943,6 +940,15 @@ the e2e fixtures passing.
   in the list are listed under `disallowed-methods` in `clippy.toml`, so a
   new caller fails Clippy. Each listed entry's own callers
   carry an `expect` naming the reason.
+
+## Known gap: code written into a module names the prelude by that module's scope
+
+The compiler writes source into an author's module in two places: the Kiln
+request adapter names `List` and `String`, and the written-out
+`impl Waitable for V;` names `WaitOn` and `ReadyEvent`. Each is a bare name,
+resolved in the author's module. What it admits is an error under
+`#![no_prelude]` about a name the author never wrote, unless the module imports
+that name.
 
 ## Known gap: a CM type can reach outer scope with no identity
 
