@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use crate::ast::{AstId, Attribute, Item, Module};
+use crate::ast::{AstId, Attribute, Item, Module, NamedDecl};
 use crate::attribute::COMPILER_ITEM;
 use crate::defs::DefId;
 use crate::hashmap;
@@ -3213,12 +3213,23 @@ pub fn parse_compiler_item_attrs(attrs: &[Attribute]) -> (Vec<CompilerItem>, Vec
 pub fn declaration_of(
     modules: &hashmap::IndexMap<ModuleSource, Module>,
     item: CompilerItem,
-) -> Option<AstId> {
+) -> Option<&Item> {
     modules
         .values()
         .flat_map(|module| &module.items)
         .find(|decl| parse_compiler_item_attrs(decl.attrs()).0.contains(&item))
-        .map(Item::id)
+}
+
+/// The type `item` declares, for code written into a module of `modules`. The
+/// caller has seen that a module declaring it is loaded.
+#[must_use]
+pub fn named_decl_of(
+    modules: &hashmap::IndexMap<ModuleSource, Module>,
+    item: CompilerItem,
+) -> NamedDecl {
+    declaration_of(modules, item)
+        .and_then(NamedDecl::of)
+        .unwrap_or_else(|| panic!("no loaded module declares the type `{item}`"))
 }
 
 #[cfg(test)]

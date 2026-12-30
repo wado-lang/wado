@@ -411,11 +411,13 @@ declaration is dropped, since the error was already reported where it was
 written. Fixture: `error_assoc_type_unknown_bound_method_call.wado`.
 
 Source the compiler writes into an author's module, ahead of the walk, names a
-standard library declaration by its `compiler_item`: `Module::item_ident` mints
-the identifier, and the walk answers its site with that declaration. The Kiln
-request adapter and the written-out `impl Waitable for V;` are such source. So
-neither depends on what the module imports, nor on what it declares under the
-same name. Fixtures: `kiln_generator_owns_its_names.wado`,
+standard library declaration by its node, found by its `compiler_item`:
+`Module::decl_ident` mints the identifier, and the walk answers its site with
+that declaration. The identifier is spelled as the declaration is, for a reader
+such as a hover; nothing looks that spelling up. The Kiln request adapter and
+the written-out `impl Waitable for V;` are such source. So neither depends on
+what the module imports, nor on what it declares under the same name. Fixtures:
+`kiln_generator_owns_its_names.wado`,
 `no_prelude_waitable_marker.wado`.
 
 ### 8. Mangled names are rendered once, never parsed

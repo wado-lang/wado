@@ -12,7 +12,6 @@ pub use type_name::*;
 
 use crate::ast;
 use crate::ast::{AstId, TestMetadata};
-use crate::compiler_item::CompilerItem;
 use crate::intrinsic::Intrinsic;
 use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
@@ -1337,13 +1336,6 @@ pub const MODULES_INIT_FUNCTION: &str = "$initialize_modules";
 /// The global [`MODULES_INIT_FUNCTION`] sets once, so a second entry into the
 /// component re-runs no initializer.
 pub const MODULES_INIT_FLAG: &str = "$modules_initialized";
-
-/// How code the compiler writes into a module spells the declaration of `item`.
-/// Its resolution is recorded, so nothing looks the spelling up.
-#[must_use]
-pub fn compiler_item_name(item: CompilerItem) -> String {
-    format!("{INTERNAL_PREFIX}{}", item.attr_name())
-}
 
 /// The export a Kiln generator provides, and the name its author gives it.
 pub const KILN_GENERATE: &str = "generate";

@@ -10,12 +10,11 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
-use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{RefKind, UNIT_TYPE_NAME, compiler_item_name, namespaced_name, repeated_element};
+use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -278,8 +277,8 @@ pub struct Module {
     /// The paths of each `internal(…)` modifier, by the id its
     /// [`Visibility::Within`] carries.
     path_scopes: PathScopes,
-    /// The declaration each [`Self::item_ident`] names, by the identifier's id.
-    item_refs: IndexMap<AstId, CompilerItem>,
+    /// The declaration each [`Self::decl_ident`] names, by the identifier's id.
+    decl_refs: IndexMap<AstId, AstId>,
 }
 
 /// A module's `internal(…)` modifiers, by the id each one's
@@ -359,7 +358,7 @@ impl Module {
             contextual_keywords: Vec::new(),
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
-            item_refs: IndexMap::default(),
+            decl_refs: IndexMap::default(),
         }
     }
 
@@ -389,7 +388,7 @@ impl Module {
             contextual_keywords,
             invalid_literals: Vec::new(),
             path_scopes: IndexMap::default(),
-            item_refs: IndexMap::default(),
+            decl_refs: IndexMap::default(),
         }
     }
 
@@ -457,29 +456,29 @@ impl Module {
         id
     }
 
-    /// An identifier naming the declaration of `item`, for code the compiler
-    /// writes into this module. It means that declaration whatever the module's
-    /// scope holds, and no source can spell it.
+    /// An identifier naming `decl`, for code the compiler writes into this
+    /// module. It means that declaration whatever the module's scope holds; its
+    /// spelling is only for a reader.
     #[must_use]
-    pub fn item_ident(&mut self, item: CompilerItem, span: Span) -> Ident {
+    pub fn decl_ident(&mut self, decl: &NamedDecl, span: Span) -> Ident {
         let id = self.alloc_ast_id();
-        self.item_refs.insert(id, item);
+        self.decl_refs.insert(id, decl.id);
         Ident {
             id,
-            name: compiler_item_name(item),
+            name: decl.name.clone(),
             span,
         }
     }
 
-    /// [`Self::item_ident`] as a type position names it.
+    /// [`Self::decl_ident`] as a type position names it.
     #[must_use]
-    pub fn item_type(&mut self, item: CompilerItem, span: Span) -> Type {
-        let named = self.item_ident(item, span);
+    pub fn decl_type(&mut self, decl: &NamedDecl, span: Span) -> Type {
+        let named = self.decl_ident(decl, span);
         Type::Named(NamedType::new(named.id, named.name, span))
     }
 
-    pub fn item_refs(&self) -> &IndexMap<AstId, CompilerItem> {
-        &self.item_refs
+    pub fn decl_refs(&self) -> &IndexMap<AstId, AstId> {
+        &self.decl_refs
     }
 
     /// Return the [`Span`] of the AST node bearing the given [`AstId`].
@@ -1873,6 +1872,25 @@ impl Item {
             Item::Flags(d) => d.attributes.as_deref().unwrap_or_default(),
             Item::Error(_) => &[],
         }
+    }
+}
+
+/// A type declaration to be named from another module, by
+/// [`Module::decl_ident`].
+#[derive(Debug, Clone)]
+pub struct NamedDecl {
+    id: AstId,
+    name: String,
+}
+
+impl NamedDecl {
+    /// `None` where `item` declares no type.
+    #[must_use]
+    pub fn of(item: &Item) -> Option<Self> {
+        Some(Self {
+            id: item.id(),
+            name: item.type_decl()?.name.to_string(),
+        })
     }
 }
 

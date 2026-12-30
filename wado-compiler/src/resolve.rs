@@ -9,7 +9,6 @@ use std::sync::Arc;
 use crate::ast::{self, AstId, AstVisitor, GenericParam, Item, Module, Type};
 use crate::bind::expr_references_var;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
-use crate::compiler_item::{CompilerItem, declaration_of};
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap;
 use crate::hashmap::IndexMap;
@@ -447,16 +446,9 @@ impl Resolutions {
             .iter()
             .filter(|(source, _)| served.is_none_or(|served| !served.contains(*source)))
             .collect();
-        let mut items: IndexMap<CompilerItem, DefId> = IndexMap::default();
         for &(module_source, module) in &unwalked {
-            for (&site, &item) in module.item_refs() {
-                let def = *items.entry(item).or_insert_with(|| {
-                    let decl = declaration_of(modules, item).unwrap_or_else(|| {
-                        panic!("written into a module that loads no `{item}` declaration")
-                    });
-                    defs.def_at(decl)
-                });
-                own.refs.insert(site, Resolution::Def(def));
+            for (&site, &decl) in module.decl_refs() {
+                own.refs.insert(site, Resolution::Def(defs.def_at(decl)));
             }
             let mut resolver = Resolver {
                 module: module_source,
@@ -467,7 +459,7 @@ impl Resolutions {
                 locals: Vec::new(),
                 bindings: Vec::new(),
                 scopes: &scopes,
-                item_refs: module.item_refs(),
+                decl_refs: module.decl_refs(),
                 walked: &mut own,
                 used_imports: hashmap::IndexSet::default(),
                 namespaces: namespace_import_names(module).collect(),
@@ -1035,7 +1027,7 @@ struct Resolver<'a> {
     bindings: Vec<IndexMap<String, Span>>,
     scopes: &'a Scopes,
     /// The sites the compiler wrote by declaration, answered ahead of the walk.
-    item_refs: &'a IndexMap<AstId, CompilerItem>,
+    decl_refs: &'a IndexMap<AstId, AstId>,
     /// Where the walk files what it finds.
     walked: &'a mut Walked,
     /// This module's imports, by local name, that answered one of its sites. A
@@ -1216,7 +1208,7 @@ impl Resolver<'_> {
 
     /// Resolve `key` as a type-position name written at `site`, and record it.
     fn record_name(&mut self, site: AstId, key: &str) {
-        if self.item_refs.contains_key(&site) {
+        if self.decl_refs.contains_key(&site) {
             return;
         }
         let answer = self.resolve_name(key);

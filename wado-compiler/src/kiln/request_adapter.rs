@@ -2,13 +2,13 @@
 //! world calls, which calls the author's `fn generate(req: Request<T>)`.
 use crate::ast::{
     AttrArg, Attribute, Block, CallExpr, EffectHandlerBinding, EffectName, Expr, ExprStmt,
-    Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, StructLiteralExpr, StructLiteralField, Type, TypePath, UnaryExpr,
-    UnaryOp, UseItem, Visibility, WithHandlerExpr, bound_name,
+    Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, NamedDecl, Param, Pattern,
+    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StructLiteralExpr, StructLiteralField, Type,
+    TypePath, UnaryExpr, UnaryOp, UseItem, Visibility, WithHandlerExpr, bound_name,
 };
 use crate::attribute::COVERAGE;
 use crate::compiler_host::CompilerHost;
-use crate::compiler_item::CompilerItem;
+use crate::compiler_item::{CompilerItem, named_decl_of};
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
@@ -27,7 +27,7 @@ pub const KILN_TYPES_INTERFACE: &str = "core:kiln/types@0.1.0";
 /// `core:kiln`'s `KilnLogSink`, which keeps an event's level as a diagnostic's,
 /// where `core:log`'s default sink would write every event to stderr, each line
 /// a warning. What the rewrite names of the stdlib it names by declaration
-/// ([`Module::item_ident`]), so nothing in the author's scope answers for it.
+/// ([`Module::decl_ident`]), so nothing in the author's scope answers for it.
 pub fn inject_kiln_request_adapter(
     target_world: Option<&str>,
     entry_module: &ModuleSource,
@@ -40,7 +40,7 @@ pub fn inject_kiln_request_adapter(
         return;
     }
 
-    let Some(module) = modules.get_mut(entry_module) else {
+    let Some(module) = modules.get(entry_module) else {
         return;
     };
 
@@ -48,8 +48,8 @@ pub fn inject_kiln_request_adapter(
 
     // First pass (read-only): locate the matching `fn generate` and
     // extract the `Request<T>` inner type (or `NoOptions` for the bare
-    // `Request` form). Iterates by index so the mutation pass can bypass
-    // Rust's borrow checker when it needs to call `module.alloc_ast_id()`.
+    // `Request` form). The index names the function again once the module is
+    // borrowed to be written.
     let request_names = KilnRequestNames::of(module);
     let mut target: Option<(usize, String, Span, Type, RequestOptions)> = None;
     for (idx, item) in module.items.iter().enumerate() {
@@ -79,10 +79,22 @@ pub fn inject_kiln_request_adapter(
         return;
     };
 
+    // The author's `Request` is `core:kiln`'s, so that module is loaded.
+    let decl = |item| named_decl_of(modules, item);
+    let list_decl = decl(CompilerItem::List);
+    let string_decl = decl(CompilerItem::String);
+    let input_file_decl = decl(CompilerItem::KilnInputFile);
+    let request_decl = decl(CompilerItem::KilnRequest);
+    let no_options_decl = decl(CompilerItem::KilnNoOptions);
+    let log_sink_decl = decl(CompilerItem::KilnLogSink);
+    let module = modules
+        .get_mut(entry_module)
+        .expect("the first pass read this module");
+
     // Without its `core:kiln/types` source, CM resolution takes `InputFile` for a
     // generator-local type and lifts a `List<InputFile>` element as an i32 handle.
     let mut input_file_ty = |module: &mut Module| {
-        let ty = module.item_type(CompilerItem::KilnInputFile, span);
+        let ty = module.decl_type(&input_file_decl, span);
         let site = ty.id().expect("a named type is a site");
         source_interfaces.insert(site, KILN_TYPES_INTERFACE.to_string());
         ty
@@ -102,7 +114,7 @@ pub fn inject_kiln_request_adapter(
     let primary_ty = input_file_ty(module);
     let primary_param = param(module, "primary", primary_ty);
     let inputs_elem = input_file_ty(module);
-    let list = module.item_ident(CompilerItem::List, span);
+    let list = module.decl_ident(&list_decl, span);
     let inputs_ty = Type::Generic(GenericType {
         id: list.id,
         name: list.name,
@@ -111,7 +123,7 @@ pub fn inject_kiln_request_adapter(
         span,
     });
     let inputs_param = param(module, "inputs", inputs_ty);
-    let module_ty = module.item_type(CompilerItem::String, span);
+    let module_ty = module.decl_type(&string_decl, span);
     let module_param = param(module, "module", module_ty);
     let options_param = match request_options {
         RequestOptions::Explicit(ty) => {
@@ -144,14 +156,14 @@ pub fn inject_kiln_request_adapter(
             quoted: None,
             name_id: module.alloc_ast_id(),
             name_span: span,
-            value: empty_struct_literal(module, CompilerItem::KilnNoOptions, span),
+            value: empty_struct_literal(module, &no_options_decl, span),
             is_shorthand: false,
             span,
         }
     };
     let request_lit = Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        path: Some(item_path(module, CompilerItem::KilnRequest, span)),
+        path: Some(decl_path(module, &request_decl, span)),
         type_args: Vec::new(),
         fields: vec![primary_field, inputs_field, module_field, options_field],
         spreads: Vec::new(),
@@ -179,7 +191,7 @@ pub fn inject_kiln_request_adapter(
     let sink = Expr::Unary(Box::new(UnaryExpr {
         id: module.alloc_ast_id(),
         op: UnaryOp::MutRef,
-        expr: empty_struct_literal(module, CompilerItem::KilnLogSink, span),
+        expr: empty_struct_literal(module, &log_sink_decl, span),
         span,
     }));
     let mut with_sink = WithHandlerExpr {
@@ -298,16 +310,16 @@ fn moved(module: &mut Module, name: &str, span: Span) -> Expr {
     }))
 }
 
-/// The type `item` declares, as a struct literal names it.
-fn item_path(module: &mut Module, item: CompilerItem, span: Span) -> TypePath {
-    TypePath::new(vec![module.item_ident(item, span)])
+/// `decl`, as a struct literal names it.
+fn decl_path(module: &mut Module, decl: &NamedDecl, span: Span) -> TypePath {
+    TypePath::new(vec![module.decl_ident(decl, span)])
 }
 
-/// `item {}`, for a struct with no fields.
-fn empty_struct_literal(module: &mut Module, item: CompilerItem, span: Span) -> Expr {
+/// `decl {}`, for a struct with no fields.
+fn empty_struct_literal(module: &mut Module, decl: &NamedDecl, span: Span) -> Expr {
     Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        path: Some(item_path(module, item, span)),
+        path: Some(decl_path(module, decl, span)),
         type_args: Vec::new(),
         fields: Vec::new(),
         spreads: Vec::new(),
