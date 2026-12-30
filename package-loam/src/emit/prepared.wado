@@ -31,20 +31,20 @@ use {
 /// The names the module of a graph of `inputs` binds before it names a tensor.
 internal fn names_bound(inputs: &List<ValueInfo>) -> NameRegistry {
     let mut minted = module_names();
-    if reads_seed(inputs) {
+    if reads_seed(&inputs) {
         minted.bind(SEED_PARAM);
     }
     return minted;
 }
 
 internal fn reads_seed(inputs: &List<ValueInfo>) -> bool {
-    return (*inputs).into_iter().any(&|vi| vi.name == SEED);
+    return inputs.into_iter().any(&|vi| vi.name == SEED);
 }
 
 /// The lengths `build` pads to a capacity: each one no node refuses and an
 /// input carries.
 fn padded_symbols(graph: &Graph<CoreNode>, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
-    return padding(graph, checked)
+    return padding(&graph, &checked)
         .into_iter()
         .filter(|j| j.refused matches { null } && carriers.into_iter().any(&|c| c.solved.symbol == j.symbol))
         .map(|j| j.symbol)
@@ -84,20 +84,20 @@ impl Prepared {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
         }
-        refuse_unmapped_dtype(graph, false)?;
-        let mut axes = axis_names(graph, checked);
+        refuse_unmapped_dtype(&graph, false)?;
+        let mut axes = axis_names(&graph, &checked);
         // Stage 0 minted the axes' names past the module's own, and every
         // other name is minted past both.
         let mut minted = names_bound(&graph.inputs);
         for let axis of &axes {
             minted.bind(axis);
         }
-        let experts = ExpertPlan::of(graph, checked, &mut minted);
+        let experts = ExpertPlan::of(&graph, &checked, &mut minted);
         for let group of &experts.groups {
             axes.push(group.slots);
         }
-        let literals = graph_literals(graph, checked);
-        let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
+        let literals = graph_literals(&graph, &checked);
+        let crossing = Crossing::of(&graph, cache_pairs(&graph, &cache)?);
         // A cache `compute` holds is at a capacity, so a length is read off one
         // only where no other input carries it.
         let mut by_cache: List<List<String>> = [[], []];
@@ -105,12 +105,12 @@ impl Prepared {
             by_cache[crossing.cached.contains(vi.name) as i32].push(vi.name);
         }
         let carriers = symbol_carriers(&by_cache, &checked.shapes);
-        let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
-        let kept = kept_literals(&literals, checked);
-        let grown = grown_lengths(checked, &crossing, &carriers)?;
-        let padded = padded_symbols(graph, checked, &carriers);
-        let inputs: List<String> = crossing.taken(graph).into_iter().map(|vi| vi.name).collect();
-        let conditions = held_conditions(graph, checked, &inputs);
+        let names = Names::of(named_tensors(&graph, &checked, &literals.spelled, &carriers), &mut minted)?;
+        let kept = kept_literals(&literals, &checked);
+        let grown = grown_lengths(&checked, &crossing, &carriers)?;
+        let padded = padded_symbols(&graph, &checked, &carriers);
+        let inputs: List<String> = crossing.taken(&graph).into_iter().map(|vi| vi.name).collect();
+        let conditions = held_conditions(&graph, &checked, &inputs);
         return Result::Ok(
             Prepared { axes, literals, crossing, carriers, names, kept, grown, padded, conditions, experts },
         );
@@ -124,7 +124,7 @@ impl Prepared {
     /// `judged_rows` of the lengths `build` pads.
     internal fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, RowRefusal> {
         let grown: List<String> = self.padded_grown().into_iter().map(|g| g.grown.symbol).collect();
-        return judged_rows(graph, checked, &self.padded, &grown);
+        return judged_rows(&graph, &checked, &self.padded, &grown);
     }
 }
 
@@ -139,7 +139,7 @@ internal fn cache_pairs(
     named: &Option<HashMap<String, String>>,
 ) -> Result<List<[String, String]>, EmitError> {
     let outputs: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
-    if let Some(pairs) = named {
+    if let Some(pairs) = &named {
         let mut paired = HashSet::<String>::new();
         for let [past, present] of pairs.entries() {
             if !graph.inputs.into_iter().any(&|vi| vi.name == past) {
@@ -174,11 +174,11 @@ internal fn cache_pairs(
 /// sequences and optionals. One the host computes part of may.
 internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, on_host: bool) -> Result<(), EmitError> {
     for let [declared, may_be_on_host] of [
-        [&graph.inputs, on_host],
-        [&graph.initializers, false],
-        [&graph.outputs, on_host],
+        [graph.inputs, on_host],
+        [graph.initializers, false],
+        [graph.outputs, on_host],
     ] {
-        for let vi of *declared {
+        for let vi of declared {
             let is_mapped = if may_be_on_host {
                 is_held(&vi.dtype);
             } else {
@@ -206,13 +206,13 @@ fn named_tensors(
     carriers: &List<Carrier>,
 ) -> List<String> {
     let mut tensors: List<String> = [];
-    for let declared of [&graph.inputs, &graph.initializers] {
-        for let vi of *declared {
+    for let declared of [graph.inputs, graph.initializers] {
+        for let vi of declared {
             tensors.push(vi.name);
         }
     }
-    scope_tensors(&mut tensors, graph, checked, literals);
-    for let c of carriers {
+    scope_tensors(&mut tensors, &graph, &checked, &literals);
+    for let c of &carriers {
         tensors.push(symbol_key(&c.solved.symbol));
         tensors.push(capacity_key(&c.solved.symbol));
     }
@@ -235,13 +235,13 @@ fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &
     for let operation of &graph.nodes {
         tensors.extend(&operation.results);
     }
-    tensors.extend(literals);
-    for let region of regions_of(graph, checked) {
+    tensors.extend(&literals);
+    for let region of regions_of(&graph, &checked) {
         for let vi of &region.graph.inputs {
             tensors.push(vi.name);
         }
         let spelled = graph_literals(&region.graph, &region.checked).spelled;
-        scope_tensors(tensors, &region.graph, &region.checked, &spelled);
+        scope_tensors(&mut tensors, &region.graph, &region.checked, &spelled);
     }
 }
 
@@ -273,7 +273,7 @@ fn grown_lengths(
     crossing: &Crossing,
     carriers: &List<Carrier>,
 ) -> Result<List<GrownLength>, EmitError> {
-    let axes = grown_axes(checked, crossing);
+    let axes = grown_axes(&checked, &crossing);
     let mut lengths: List<GrownLength> = [];
     for let g of axes {
         let carried = carriers.into_iter().any(&|c| c.solved.symbol == g.symbol && !crossing.cached.contains(c.input));
@@ -281,7 +281,7 @@ fn grown_lengths(
             lengths.push(GrownLength { grown: g, owed: null });
             continue;
         }
-        let Some(value) = owed_value(checked, &g.symbol, &axes) else {
+        let Some(value) = owed_value(&checked, &g.symbol, &axes) else {
             builtin::cold_path();
             return Result::Err(EmitError::Unbound(g.symbol));
         };
@@ -296,8 +296,8 @@ fn grown_lengths(
 /// reads no past owes it nothing, so each scope that solves it must agree.
 fn owed_value(checked: &Checked, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
     let mut value: Option<Poly> = null;
-    for let owed of scopes_owed(checked) {
-        let Some(found) = solved_in(&owed, symbol, grown) else {
+    for let owed of scopes_owed(&checked) {
+        let Some(found) = solved_in(&owed, &symbol, &grown) else {
             continue;
         };
         if let Some(v) = value && v != found {
@@ -321,8 +321,8 @@ internal fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
 
 /// `symbol` as one equality of `owed` solves it, as `owed_value` takes it.
 fn solved_in(owed: &List<Condition>, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
-    for let slack of equalities(owed) {
-        let Some([coefficient, rest]) = slack.linear_in(symbol) else {
+    for let slack of equalities(&owed) {
+        let Some([coefficient, rest]) = slack.linear_in(&symbol) else {
             continue;
         };
         if rest.symbols().into_iter().any(&|s| grown.into_iter().any(&|g| g.symbol == s)) {
@@ -386,8 +386,8 @@ fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<Str
                 found.push(condition);
             }
         }
-        for let region of regions(operation, checked) {
-            for let c of held_conditions(&region.graph, &region.checked, inputs) {
+        for let region of regions(&operation, &checked) {
+            for let c of held_conditions(&region.graph, &region.checked, &inputs) {
                 if !found.contains(&c) {
                     found.push(c);
                 }
@@ -402,7 +402,7 @@ fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<Str
 fn axis_names(graph: &Graph<CoreNode>, checked: &Checked) -> List<String> {
     let mut seen = HashSet::<String>::new();
     let mut names: List<String> = [];
-    push_scope_axes(&mut names, &mut seen, graph, checked);
+    push_scope_axes(&mut names, &mut seen, &graph, &checked);
     return names;
 }
 
@@ -410,19 +410,19 @@ fn axis_names(graph: &Graph<CoreNode>, checked: &Checked) -> List<String> {
 /// reads among them, then those of each region.
 fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
     for let [_, shape] of checked.shapes.entries() {
-        push_markers(names, seen, &shape.axes);
+        push_markers(&mut names, &mut seen, &shape.axes);
     }
-    for let region of regions_of(graph, checked) {
-        push_scope_axes(names, seen, &region.graph, &region.checked);
+    for let region of regions_of(&graph, &checked) {
+        push_scope_axes(&mut names, &mut seen, &region.graph, &region.checked);
     }
 }
 
 /// A merged axis is spelled with its parts' markers, so the parts are what the
 /// module declares.
 internal fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
-    for let axis of *axes {
+    for let axis of axes {
         if !axis.parts.is_empty() {
-            push_markers(names, seen, &axis.parts);
+            push_markers(&mut names, &mut seen, &axis.parts);
         } else if seen.insert(axis.name) {
             names.push(axis.name);
         }

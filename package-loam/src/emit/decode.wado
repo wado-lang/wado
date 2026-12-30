@@ -68,7 +68,7 @@ internal fn decoding_axes(
     checked: &Checked,
     prepared: &Prepared,
 ) -> Result<DecodingAxes, EmitError> {
-    let Prepared { crossing, padded, grown, conditions, .. } = *prepared;
+    let Prepared { crossing, padded, grown, conditions, .. } = prepared;
     let refused = |why: String| Result::<DecodingAxes, EmitError>::Err(EmitError::Undecodable(why));
     if !crossing.has_cache() {
         return refused("the graph holds no cache to carry its positions from one step to the next");
@@ -79,7 +79,7 @@ internal fn decoding_axes(
     if decode.ids == decode.mask {
         return refused(`${decode.ids} cannot be both the token and the mask`);
     }
-    let taken = crossing.taken(graph);
+    let taken = crossing.taken(&graph);
     for let vi of &taken {
         if vi.name == decode.ids || vi.name == decode.mask || conditions.contains(&vi.name) {
             continue;
@@ -146,12 +146,12 @@ internal fn emit_decode(
     let checked = context.checked;
     let Prepared { names, crossing, padded, .. } = context.prepared;
     let lengths = match &rows_past {
-        Some(past) => EntryLengths::Apart(Apart { total: axes.total, past: *past }),
+        Some(past) => EntryLengths::Apart(Apart { total: axes.total, past: past }),
         null => EntryLengths::Room(Room { symbol: axes.total, spelled: "(steps - 1) as i64" }),
     };
     let apart = lengths matches { Apart(_) };
     let mut decode = FnSpec::new(if apart { DECODE_ROWS } else { DECODE }, Vis::Pub);
-    let entry = prepared_entry(context, &mut decode, given, &lengths)?;
+    let entry = prepared_entry(&context, &mut decode, given, &lengths)?;
     if apart {
         decode.add_param({ name: "pasts", type: "&List<i64>" });
     }
@@ -165,7 +165,7 @@ internal fn emit_decode(
         Apart(a) => at_each_past(total, symbols.spell(&Poly::symbol(&a.past))?),
         _::Given | Room(_) => `[${total}]`,
     };
-    lines.push(`let decoding = Decoding::new(backend, sampling, ended, steps, ${at});`);
+    lines.push(`let decoding = Decoding::new(&mut backend, &sampling, ended, steps, ${at});`);
     lines.push("let sampler = sampling.sampler();");
     let mut class = entry.class;
     class.push("sampler.key()");
@@ -175,15 +175,15 @@ internal fn emit_decode(
     let erased = arguments.erased();
     let chosen_argument = if chooses { ", &chosen" } else { "" };
     lines.push(
-        `let results = model.programs.run(backend, [${class.join(
+        `let results = model.programs.run(&mut backend, [${class.join(
             ", ",
-        )}], &|recorder, extents| ${RECORDED_DECODED}(recorder, extents, &sampler${chosen_argument}), &mut || {`,
+        )}], &|recorder, extents| ${RECORDED_DECODED}(&mut recorder, &extents, &sampler${chosen_argument}), &mut |backend| {`,
     );
     lines.push(`    let mut all: List<Any<${BACKEND_PARAM}>> = [${erased.join(", ")}];`);
-    lines.push("    all.extend(&decoding.erased(backend));");
+    lines.push("    all.extend(&decoding.erased(&backend));");
     lines.push("    return all;");
-    lines.push(`}, &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`);
-    lines.push(`let tokens = typed::<${BACKEND_PARAM}, i64, [Slots, Picks]>(backend, &results[0]);`);
+    lines.push(`}, &mut |backend| ${ERASED_WEIGHTS}, ${HOST_STEP});`);
+    lines.push(`let tokens = typed::<${BACKEND_PARAM}, i64, [Slots, Picks]>(&backend, &results[0]);`);
     lines.push(
         `return Result::Ok(${DECODED_TYPE} { tokens: resized(&backend.download(&tokens), [rows, steps]), cache: ${cache_from_results(
             1,
@@ -204,7 +204,7 @@ internal fn emit_decode(
         decoded_type.add_field({ name: "cache", type: `${CACHE}<${BACKEND_PARAM}>`, vis: Vis::Pub });
         decoded_type.set_doc("What `decode` picked, by row, and the cache, which holds each of them but the last.");
         w.blank();
-        decoded_type.emit(w);
+        decoded_type.emit(&mut w);
     }
     decode.set_doc(
         if apart {
@@ -229,18 +229,18 @@ token's among them, and the cache the ones before it.";
         `let rows = ${ids}.extents[0];`, `let ended = sampling.ended_held(&${ids}.data, ${held_rows});`,
     ];
     if apart {
-        body.push(`let pasts = held_pasts(pasts, rows, ${total}, steps, ended.len())?;`);
+        body.push(`let pasts = held_pasts(&pasts, rows, ${total}, steps, ended.len())?;`);
     }
     body.extend(&lines);
-    decode.emit(w, &mut |w| {
-        for let line of entry_lines(context, &symbols, &null, &body) {
-            w.line(&line);
+    decode.emit(&mut w, &mut |w| {
+        for let line of entry_lines(&context, &symbols, &null, &body) {
+            w.line(line);
         }
     });
     // Both entries run one program, which `decode` emits.
     if !apart {
-        emit_decoded(w, context, axes, &arguments, chooses)?;
-        emit_recorded(w, &names, &arguments, &[], &crossing, chooses, true);
+        emit_decoded(&mut w, &context, &axes, &arguments, chooses)?;
+        emit_recorded(&mut w, &names, &arguments, &[], &crossing, chooses, true);
     }
     return Result::Ok(());
 }
@@ -251,7 +251,7 @@ token's among them, and the cache the ones before it.";
 /// every row's steps in one call. Nothing is emitted where a past does not
 /// grow, or its extent has an open axis besides its rows and its length.
 internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes) {
-    let EntryContext { graph, checked, prepared, .. } = *context;
+    let EntryContext { graph, checked, prepared, .. } = context;
     let Prepared { names, crossing, grown, .. } = prepared;
     let bk = BACKEND_PARAM;
     let mut empties: List<String> = [];
@@ -289,14 +289,14 @@ internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &Dec
         let ident = names.get(&input);
         let typed = ParamSpec { name: ident, type: `&${tensor_type(&checked, &input)}` };
         place_params.push(typed);
-        compute_args.push(ident);
+        compute_args.push(`&${ident}`);
         if input == axes.ids {
             decode_args.push("&ids");
         } else if input == axes.mask {
             decode_args.push("&mask");
         } else {
             decode_params.push(typed);
-            decode_args.push(ident);
+            decode_args.push(`&${ident}`);
         }
     }
     let mask = names.get(&axes.mask);
@@ -314,7 +314,7 @@ internal fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &Dec
 which `slots` keeps the rest of. The cache is kept through these calls.",
     );
     w.blank();
-    requests.emit(w);
+    requests.emit(&mut w);
     w.blank();
     let mut held = ImplSpec::new(`${REQUESTS}<${bk}>`);
     held.add_generic(BACKEND_BOUND);
@@ -330,7 +330,7 @@ returns.",
         .add_param({ name: "backend", type: `&mut ${bk}` })
         .add_param({ name: "slot", type: "i32" });
     for let p of &place_params {
-        place.add_param(*p);
+        place.add_param(p);
     }
     place.add_param({ name: "sampling", type: "&Sampling" }).add_param({ name: "model", type: `&mut ${MODEL_TYPE}` });
     place.set_return_type(run_result(&"i64")).add_effect("_");
@@ -340,7 +340,7 @@ returns.",
     );
     decode.add_generic(SOURCE_BOUND).set_receiver("&mut self").add_param({ name: "backend", type: `&mut ${bk}` });
     for let p of &decode_params {
-        decode.add_param(*p);
+        decode.add_param(p);
     }
     decode
         .add_param({ name: "steps", type: "i32" })
@@ -348,7 +348,7 @@ returns.",
         .add_param({ name: "model", type: `&mut ${MODEL_TYPE}` });
     decode.set_return_type(run_result(&"Tensor<i64, [Slots, Picks]>")).add_effect("_");
     held.emit(
-        w,
+        &mut w,
         &mut |w| {
             FnSpec::new("new", Vis::Pub)
                 .set_doc("`slots` empty slots of `capacity` positions, each a capacity of its own.")
@@ -358,30 +358,32 @@ returns.",
                 .set_return_type(`${REQUESTS}<${bk}>`)
                 .add_effect("_")
                 .emit(
-                    w,
+                    &mut w,
                     &mut |w| {
                         w.line("let held = RequestSlots::new(slots, capacity);");
                         w.line(
-                            `return ${REQUESTS} { cache: zeroed_fields(backend, &[${empties.join(", ")}]), slots: held };`,
+                            `return ${REQUESTS} { cache: zeroed_fields(&mut backend, &[${empties.join(", ")}]), slots: held };`,
                         );
                     },
                 );
             w.blank();
             place.emit(
-                w,
+                &mut w,
                 &mut |w| {
                     w.line(`let past = ${mask}.extents[1] as i64;`);
                     w.line("self.slots.expect_room(past)?;");
-                    w.line("retain_fields(backend, &self.cache);");
+                    w.line("retain_fields(&mut backend, &self.cache);");
                     w.line(
-                        `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model)?;`,
+                        `let passed = compute(&mut backend, ${compute_args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model)?;`,
                     );
                     w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
                     w.line("self.slots.placed(slot, past, token);");
-                    w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                        ", ",
-                    )}], &at);`);
+                    w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
+                    w.line(
+                        `self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
+                            ", ",
+                        )}], &at);`,
+                    );
                     w.line("return Result::Ok(token);");
                 },
             );
@@ -390,15 +392,15 @@ returns.",
                 .set_doc("Empties `slot`. Its row goes on running, and no one reads it.")
                 .set_receiver("&mut self")
                 .add_param({ name: "slot", type: "i32" })
-                .emit(w, &mut |w| w.line("self.slots.release(slot);"));
+                .emit(&mut w, &mut |w| w.line("self.slots.release(slot);"));
             w.blank();
             decode.emit(
-                w,
+                &mut w,
                 &mut |w| {
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
                     w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>(steps)?;`);
                     w.line(
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model)?;`,
+                        `let decoded = ${DECODE_ROWS}(&mut backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model)?;`,
                     );
                     w.line("self.cache = decoded.cache;");
                     w.line("self.slots.advanced(&decoded.tokens, steps);");
@@ -419,7 +421,7 @@ fn emit_decoded(
     arguments: &ProgramArguments,
     chooses: bool,
 ) -> Result<(), EmitError> {
-    let EntryContext { checked, prepared, built, .. } = *context;
+    let EntryContext { checked, prepared, built, .. } = context;
     let Prepared { names, grown, .. } = prepared;
     let read = built.read;
     let bk = BACKEND_PARAM;
@@ -429,17 +431,17 @@ fn emit_decoded(
     // before returned it.
     let mut start: List<String> = [];
     let mut carried: List<ProgramArgument> = [];
-    let mut build_arguments: List<String> = ["backend"];
+    let mut build_arguments: List<String> = ["&mut backend"];
     // Where the cache starts among what a step carries: past the inputs it carries.
     let mut first_cached = 0;
     for let a of arguments.taken {
         if a.crossed matches { _::Input } {
             decoded.add_param({ name: a.ident, type: `&${bk}::Tensor<${a.element}, ${a.axes}>` });
             if a.tensor != axes.ids && a.tensor != axes.mask {
-                build_arguments.push(a.ident);
+                build_arguments.push(`&${a.ident}`);
                 continue;
             }
-            start.push(a.erased_from(a.ident));
+            start.push(a.erased_from(`&${a.ident}`));
         } else if a.crossed matches { _::Cache } {
             start.push(a.erased_from(`&cache.${a.ident}`));
         } else {
@@ -459,10 +461,10 @@ fn emit_decoded(
     }
     if chooses {
         decoded.add_param({ name: "chosen", type: `&${CHOSEN}` });
-        build_arguments.push("chosen");
+        build_arguments.push("&chosen");
     }
     decoded.add_param({ name: "weights", type: `&${PARAMS_TYPE}` });
-    build_arguments.push("weights");
+    build_arguments.push("&weights");
     decoded.add_param({ name: "decoding", type: `&Decoding<${bk}>` });
     decoded.set_return_type(`[${bk}::Tensor<i64, [Slots, Picks]>, ${CACHE}<${bk}>]`).add_effect("_");
     decoded.set_doc(
@@ -474,9 +476,9 @@ fn emit_decoded(
         moved.push(
             if moves_a_step(&symbol, &axes.total, &grown)? {
                 if built.per_row {
-                    `${ident}: row_binary::<${bk}>(backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(backend, step))`;
+                    `${ident}: row_binary::<${bk}>(&mut backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(&mut backend, &step))`;
                 } else {
-                    `${ident}: backend.binary::<i64, []>(Binary::Add, &lengths.${ident}, step)`;
+                    `${ident}: backend.binary::<i64, []>(Binary::Add, &lengths.${ident}, &step)`;
                 }
             } else {
                 `${ident}: lengths.${ident}`;
@@ -491,37 +493,37 @@ fn emit_decoded(
         returned.push(if a.tensor == axes.ids {
             "Any::I64(backend.relabeled::<i64, [Slots, One], Untyped>(&next.token))";
         } else if a.tensor == axes.mask {
-            a.erased_from(`&opened::<${bk}, ${a.axes}>(backend, &${a.taken_from("state", k)}, &at)`);
+            a.erased_from(`&opened::<${bk}, ${a.axes}>(&mut backend, &${a.taken_from("state", k)}, &at)`);
         } else {
             a.erased_from(`&passed.cache.${a.ident}`);
         });
     }
     w.blank();
     decoded.emit(
-        w,
+        &mut w,
         &mut |w| {
             w.line(`let mut start: List<Any<${bk}>> = [${start.join(", ")}];`);
-            w.line("start.extend(&decoding.carried(backend));");
-            w.begin("let last = backend.repeated(&decoding.steps, &start, &mut |step, state|");
-            w.line(`let held: ${CACHE}<${bk}> = restored_fields(backend, state, ${first_cached});`);
+            w.line("start.extend(&decoding.carried(&backend));");
+            w.begin("let last = backend.repeated(&decoding.steps, &start, &mut |backend, step, state|");
+            w.line(`let held: ${CACHE}<${bk}> = restored_fields(&backend, &state, ${first_cached});`);
             if !moved.is_empty() {
                 w.line(`let moved = ${LENGTHS}::<${bk}> { ${moved.join(", ")} };`);
             }
             w.line(`let passed = build(${build_arguments.join(", ")});`);
-            w.line(`let tokens = typed::<${bk}, i64, [Slots, Picks]>(backend, &state[${count}]);`);
-            w.line(`let finished = typed::<${bk}, bool, [Slots]>(backend, &state[${count + 1}]);`);
+            w.line(`let tokens = typed::<${bk}, i64, [Slots, Picks]>(&backend, &state[${count}]);`);
+            w.line(`let finished = typed::<${bk}, bool, [Slots]>(&backend, &state[${count + 1}]);`);
             w.line(
-                `let next = stepped::<${bk}, ${checked.elements[axes.logits]}, [${logits_axes}]>(backend, &${logits}, decoding, &tokens, &finished, step);`,
+                `let next = stepped::<${bk}, ${checked.elements[axes.logits]}, [${logits_axes}]>(&mut backend, &${logits}, &decoding, &tokens, &finished, &step);`,
             );
             w.line(
-                `let at = row_binary::<${bk}>(backend, Binary::Add, &decoding.position, &shared::<${bk}>(backend, step));`,
+                `let at = row_binary::<${bk}>(&mut backend, Binary::Add, &decoding.position, &shared::<${bk}>(&mut backend, &step));`,
             );
             w.line(`let mut returned: List<Any<${bk}>> = [${returned.join(", ")}];`);
-            w.line("returned.extend(&next.carried(backend));");
+            w.line("returned.extend(&next.carried(&backend));");
             w.line("return returned;");
             w.end_with(");");
             w.line(
-                `return [typed::<${bk}, i64, [Slots, Picks]>(backend, &last[${count}]), restored_fields(backend, &last, ${first_cached})];`,
+                `return [typed::<${bk}, i64, [Slots, Picks]>(&backend, &last[${count}]), restored_fields(&backend, &last, ${first_cached})];`,
             );
         },
     );
