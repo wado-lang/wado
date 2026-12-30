@@ -4,7 +4,8 @@ import Zlib.Resume
 # What the spec's steps keep, its runs keep
 
 The spec's decoder reads and writes its state in six steps: `bitsLeft`, `bit`,
-`emit`, `copyBack`, a move of the position alone, and a stored block's `copy`.
+`emit`, `copyBack`, a move of the position to the next byte boundary, and a
+stored block's `copy`.
 Every other step composes them with `pure` and `throw` by `bind` and branches.
 So a property that `bind` keeps, and that `pure`, `throw` and each of the six
 have, holds of every run of the blocks: `Closed P` collects the cases, and
@@ -21,7 +22,7 @@ structure Closed (P : {α : Type} → Dec α → Prop) : Prop where
   bind {α β : Type} {m : Dec α} {f : α → Dec β} : P m → (∀ a, P (f a)) → P (m >>= f)
   pure {α : Type} (a : α) : P (pure a : Dec α)
   throw {α : Type} (err : Error) : P (throw err : Dec α)
-  pos (g : Nat → Nat) : P (modify fun s : State => { s with pos := g s.pos })
+  align : P (modify fun s : State => { s with pos := (s.pos + 7) / 8 * 8 })
   bitsLeft : P bitsLeft
   bit : P bit
   emit (b : UInt8) : P (emit b)
@@ -111,7 +112,7 @@ theorem stored : P Zlib.stored := by
   rw [stored_eq]
   refine h.bind ?_ h.copy
   unfold storedHead
-  refine h.bind (h.pos fun p => (p + 7) / 8 * 8) fun _ => ?_
+  refine h.bind h.align fun _ => ?_
   steps h
 
 theorem codes (lit dist : Huffman) : ∀ n, P (codes lit dist n)
