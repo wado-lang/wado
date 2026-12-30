@@ -1,6 +1,6 @@
 //! Tables of 4 by 4 and 8 by 8 in vectors, turned over their diagonal.
 
-use { i8x16 } from "core:simd";
+use { i32x4, i8x16 } from "core:simd";
 
 /// Four rows of four lanes of 32 bits, as columns.
 internal fn transposed(rows: [v128, v128, v128, v128]) -> [v128, v128, v128, v128] {
@@ -15,6 +15,15 @@ internal fn transposed(rows: [v128, v128, v128, v128]) -> [v128, v128, v128, v12
         builtin::i8x16_shuffle(0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23, ab_high, cd_high),
         builtin::i8x16_shuffle(8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31, ab_high, cd_high),
     ];
+}
+
+/// Four rows of four numbers.
+pub type Rows = [i32x4, i32x4, i32x4, i32x4];
+
+/// `rows`, as columns.
+internal fn turned(rows: Rows) -> Rows {
+    let columns = transposed([rows.0 as v128, rows.1 as v128, rows.2 as v128, rows.3 as v128]);
+    return [columns.0 as i32x4, columns.1 as i32x4, columns.2 as i32x4, columns.3 as i32x4];
 }
 
 /// Eight rows of eight bytes, two to a vector.
