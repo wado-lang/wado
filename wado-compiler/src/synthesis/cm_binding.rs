@@ -12,8 +12,8 @@ mod lift;
 mod lower;
 mod resource_rewrite;
 pub(crate) use resource_rewrite::resource_drop_call;
+mod call_rewrite;
 mod task_return;
-mod type_fixup;
 pub(crate) mod types;
 
 use std::cell::RefCell;
@@ -41,6 +41,7 @@ use crate::token::Span;
 use crate::type_table::TypeTable;
 use crate::world_registry::{ComponentExport, TEST_WORLD, WorldExportInfo, WorldInfo};
 
+use call_rewrite::{CmCallSites, collect_effect_calls_in_block, rewrite_calls_in_block};
 pub(super) use callback_export::callback_func_name;
 use callback_export::{HostCalls, synthesize_callback_exports, synthesize_extern_slot_exports};
 use export_adapter::{
@@ -54,7 +55,6 @@ use task_return::{
     assert_task_returns_eliminated, expand_task_returns_in_func, reduce_task_returns_in_func,
     split_task_entry,
 };
-use type_fixup::{CmCallSites, collect_effect_calls_in_block, rewrite_calls_in_block};
 use types::{Boundary, Slot};
 pub use types::{
     LiftContext, cm_discriminant_byte_size, cm_flags_byte_size, cm_type_to_type_id,
@@ -521,9 +521,6 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
         entry_module.functions.push(aux);
     }
 
-    // Spans all modules, so call sites disagreeing on a shared adapter's
-    // return type are caught.
-    let mut applied_returns: IndexMap<usize, TypeId> = IndexMap::default();
     for module in project.tir_modules.values() {
         for func_rc in &module.functions {
             let mut func = func_rc.borrow_mut();
@@ -534,7 +531,6 @@ fn generate_import_adapters(project: &mut Package) -> HostCalls {
                     &entry_source,
                     &call_sites,
                     &entry_type_table,
-                    &mut applied_returns,
                     &mut host_calls.callbacks,
                 );
             }
