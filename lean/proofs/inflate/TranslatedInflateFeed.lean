@@ -204,4 +204,70 @@ theorem feedAll_ok {w : Nat} {E : List (Nat × Nat)} {Q F : Nat} (hw15 : w ≤ 2
     · obtain ⟨j, m', hj, hm', hE, hf⟩ := hfo
       exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, m', hj, hm', hE⟩
 
+/-- The pieces, one after another. -/
+def joined : List (ByteArray × Nat) → ByteArray
+  | [] => .empty
+  | (p, _) :: ps => p ++ joined ps
+
+/-- What the results returned, one after another. -/
+def returned : List Ret → ByteArray
+  | [] => .empty
+  | .Ok o :: rs => ⟨o.output.repr⟩ ++ returned rs
+  | .Err _ :: rs => returned rs
+
+/-- Where `feedAll` ended the stream, no call failing, it returned what the
+spec writes from all the pieces, whatever follows the stream's end in them. -/
+theorem FeedOut.ends {w : Nat} {E : List (Nat × Nat)} {Q : Nat} :
+    ∀ (ps : List (ByteArray × Nat)) {fb : Nat} {P Y : ByteArray} {rs : List Ret} {z : IS} {mem : Mem},
+      FeedOut w E Q fb P Y ps (rs, z) mem → z.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) →
+      ∃ st, inflateRun (P ++ joined ps) 0 w = .ok () st ∧ st.out = Y ++ returned rs
+  | [], _, _, _, _, _, _, ⟨_, hF⟩, hend, _ => by rw [Fed.part hF] at hend; cases hend
+  | (p, m) :: ps, fb, P, Y, rs, z, mem, ⟨r, rs', hrs, hr⟩, hend, hok => by
+    subst hrs
+    match r, hr with
+    | .Ok o, ⟨y, hout, .inl ⟨_, hfo⟩⟩ =>
+      obtain ⟨st, hrun, hst⟩ := FeedOut.ends ps hfo hend fun r hr => hok r (List.mem_cons_of_mem _ hr)
+      refine ⟨st, by rw [joined, ← ByteArray.append_assoc]; exact hrun, ?_⟩
+      rw [hst, returned, hout]
+      exact (ByteArray.append_assoc ..)
+    | .Ok o, ⟨y, hout, .inr ⟨hnil, _, j, st, hj, hrun, hst⟩⟩ =>
+      subst hnil
+      refine ⟨st, ?_, by rw [hst, returned, returned, hout, ByteArray.append_empty]; rfl⟩
+      have h := Zlib.Extend.inflateRun_append _ (p.extract j p.size ++ joined ps) 0 w st hrun
+      rwa [ByteArray.append_assoc, ← ByteArray.append_assoc (a := p.extract 0 j), extract_split _ hj] at h
+    | .Err e, _ => obtain ⟨o, ho⟩ := hok _ List.mem_cons_self; cases ho
+
+theorem nextFb_mono {fb fb' w m : Nat} {P p : ByteArray} (h : fb ≤ fb') : nextFb fb w m P p ≤ nextFb fb' w m P p := by
+  unfold nextFb
+  generalize p.size * wide (P ++ p).size = a
+  omega
+
+theorem Fits.mono {w F : Nat} : ∀ (ps : List (ByteArray × Nat)) {fb fb' : Nat} {P : ByteArray}, fb ≤ fb' →
+    Fits w F fb' P ps → Fits w F fb P ps
+  | [], _, _, _, _, _ => trivial
+  | (_, _) :: ps, _, _, _, h, ⟨h1, h2, h3, h4, h5, h6⟩ =>
+    ⟨h1, h2, h3, Nat.lt_of_le_of_lt (nextFb_mono h) h4, h5, Fits.mono ps (nextFb_mono h) h6⟩
+
+/-- `InflateStream::update`, fed a raw stream's input in pieces from a stream
+`InflateStream::new` opens, decodes as the spec does from all the input, however
+it is split: each call returns what the spec writes past what the calls before
+it returned, and where the calls end the stream, with none failing, all they
+returned is what `inflateAt` writes from all the pieces. -/
+theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
+    (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
+    (hroom : fr + wide 5800 < 2 ^ 32) {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E)
+    (ps : List (ByteArray × Nat)) (hfits : Fits (2 ^ wb) F (fr + wide 5800) .empty ps) :
+    ∃ Q z mem1 fb rs z' mem2, «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
+        .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
+      FeedOut (2 ^ wb) E Q fb .empty .empty ps (rs, z') mem2 ∧
+      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, inflateAt (joined ps) 0 (2 ^ wb) = .ok (returned rs, n)) := by
+  obtain ⟨mem1, Q, fb, hfb, e, hFed⟩ := new_fed wb h8 h15 mem F h hF (by omega) hroom hall
+  obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (Nat.pow_le_pow_right (by decide) h15) hFo ps hFed
+    (Fits.mono ps hfb hfits)
+  refine ⟨Q, _, mem1, fb, rs, z', mem2, e, e', hfo, fun hend hok => ?_⟩
+  obtain ⟨st, hrun, hst⟩ := FeedOut.ends ps hfo hend hok
+  rw [ByteArray.empty_append] at hrun
+  rw [ByteArray.empty_append] at hst
+  exact ⟨st.pos, by simp only [inflateAt, hrun, hst]⟩
+
 end TranslatedInflateFeed
