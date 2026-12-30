@@ -75,7 +75,7 @@ variable {input : Input} {data : ByteArray} {Pi F : Nat}
 /-- `to_list_of` copies the bytes from `a` to `b` of an array of `L` bytes that
 starts with `data` into a list. -/
 theorem to_list_of_returns {L : Nat} (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = Int32.ofNat L)
-    (hL : data.size ≤ L) (hL30 : L < 2 ^ 30) {a b : Nat} (hab : a ≤ b) (hb : b ≤ data.size) (hds : data.size < 2 ^ 30)
+    (hL : data.size ≤ L) (hL31 : L < 2 ^ 31) {a b : Nat} (hab : a ≤ b) (hb : b ≤ data.size) (hds : data.size < 2 ^ 30)
     (hF : data.size < F) :
     Returns F («core:linear/core:linear/LinearArray<u8>::to_list_of<u8>» input (Int32.ofNat a) (Int32.ofNat b))
       ({ repr := (data.extract a b).data, used := Int32.ofNat (b - a) } : «core:prelude/list.wado/List<u8>»)
@@ -338,7 +338,7 @@ theorem keep_extra (hpi : input.block.ptr = Int32.ofNat Pi) (hil : input.len = I
   simp only [«core:deflate/core:deflate/InflateStream::keep_field», hk, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, show ((4 : UInt8) == 0) = false from rfl, «core:deflate/GZIP_FEXTRA», pure_bind,
     show ((4 : UInt8) == 4) = true from rfl, i32_add]
-  have h := to_list_of_returns (F := F) hpi hil (Nat.le_refl _) hds (Nat.le_add_right p len) hp hds hF
+  have h := to_list_of_returns (F := F) hpi hil (Nat.le_refl _) (by omega) (Nat.le_add_right p len) hp hds hF
   rw [Nat.add_sub_cancel_left] at h
   refine Returns.bind h ?_
   simp only [kept, hk, ↓reduceIte]
