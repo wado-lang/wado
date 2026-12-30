@@ -1,0 +1,162 @@
+//! Prints the test targets a change reaches, for CI and for
+//! `mise run test-targets`. A target that runs `wado test` narrows its own files
+//! with `--since`.
+//!
+//! ```sh
+//! wado run tools/test_targets.wado -- --all
+//! wado run tools/test_targets.wado -- <changed> <affected>
+//! ```
+//!
+//! `<changed>` holds the output of `tools/changed-code.sh`, and `<affected>` that
+//! of `wado workspace affected`. A change outside the packages reaches every
+//! target. What Rust code and the tasks read of a package is declared in
+//! `TARGETS` by hand, and `test_targets_test.wado` holds it to the Rust sources.
+//!
+//! The output is one `name=<JSON array>` line each for `jobs`, the jobs of
+//! `ci.yml` to run, and `targets`, their parts to run.
+
+use { args, println, eprintln, exit, Environment, Exit, Stderr, Stdout } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { to_string } from "core:json";
+
+struct Target {
+    name: String,
+    /// The job of `ci.yml` that runs it.
+    job: String,
+    runs: Runs,
+}
+
+variant Runs {
+    /// Whatever changed.
+    Always,
+    /// When a path the change reaches, a `/` appended, starts with one of these.
+    Reaching(List<String>),
+    /// Only when the change may reach anything.
+    Everything,
+}
+
+global TARGETS: List<Target> = [
+    { name: "gates", job: "test-core", runs: Everything },
+    // `cargo test`. The specification is bundled into `wado`.
+    {
+        name: "rust",
+        job: "test-core",
+        runs: Reaching(
+            [
+                "docs/spec-", "package-cm-catalog/", "package-gale/", "package-gale-highlight-wado/", "package-jade/",
+                "package-wado/",
+            ],
+        ),
+    },
+    { name: "pjrt", job: "test-core", runs: Reaching(["package-loam/"]) },
+    { name: "levels", job: "test-level", runs: Everything },
+    { name: "packages", job: "test-wado", runs: Always },
+    { name: "loam", job: "test-wado", runs: Reaching(["package-loam/"]) },
+    { name: "loam-operators", job: "test-wado", runs: Reaching(["package-loam/tests/conformance/"]) },
+    { name: "gale", job: "test-gale", runs: Reaching(["package-gale/"]) },
+    { name: "windows", job: "check-windows", runs: Everything },
+    { name: "webgpu", job: "test-webgpu", runs: Reaching(["package-loam/"]) },
+    { name: "corpus", job: "test-webgpu", runs: Always },
+    // With the fuel, tidy.yml records the profile of the released package.
+    {
+        name: "fuel",
+        job: "test-webgpu",
+        runs: Reaching(["benchmark/", "package-gale-highlight-html/"]),
+    },
+];
+
+/// Packages the toolchain holds or is tested with at every level: Marl is built
+/// into `wado`, and the e2e fixtures compile against the web bindings.
+global TOOLCHAIN_PACKAGES: List<String> = ["package-marl", "package-web"];
+
+/// Where a changed file reaches only the targets that say so.
+global CONFINED: List<String> = ["package-", "docs/spec-", "docs/wep-"];
+
+export fn run() with (Environment, Preopens, Stdout, Stderr, Exit) {
+    let given = args();
+    let selected = if given.len() == 1 && given[0] == "--all" {
+        every_target();
+    } else if given.len() == 2 {
+        select(&lines_of(given[0]), &lines_of(given[1]));
+    } else {
+        eprintln("usage: test_targets.wado (--all | <changed> <affected>)");
+        exit(2);
+    };
+    println(`jobs=${to_string(&jobs_of(&selected)).unwrap()}`);
+    println(`targets=${to_string(&selected).unwrap()}`);
+}
+
+fn lines_of(path: String) -> List<String> with Preopens {
+    let mut lines: List<String> = [];
+    for let line of fs::read_to_string(&path).unwrap().lines() {
+        if !line.is_empty() {
+            lines.push(line.to_string());
+        }
+    }
+    return lines;
+}
+
+pub fn every_target() -> List<String> {
+    let mut names: List<String> = [];
+    for let target of &TARGETS {
+        names.push(target.name);
+    }
+    return names;
+}
+
+/// The names of the targets a change reaches: `changed` its files, `affected`
+/// the packages it reaches.
+pub fn select(changed: &List<String>, affected: &List<String>) -> List<String> {
+    for let file of changed {
+        if !starts_with_any(file, &CONFINED) {
+            return every_target();
+        }
+    }
+    for let package of affected {
+        if TOOLCHAIN_PACKAGES.contains(package) {
+            return every_target();
+        }
+    }
+    let mut names: List<String> = [];
+    for let target of &TARGETS {
+        let runs = match &target.runs {
+            _::Always => true,
+            Reaching(prefixes) => reaches(changed, prefixes) || reaches(affected, prefixes),
+            _::Everything => false,
+        };
+        if runs {
+            names.push(target.name);
+        }
+    }
+    return names;
+}
+
+fn reaches(paths: &List<String>, prefixes: &List<String>) -> bool {
+    for let path of paths {
+        if starts_with_any(&`${path}/`, prefixes) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn starts_with_any(path: &String, prefixes: &List<String>) -> bool {
+    for let prefix of prefixes {
+        if path.starts_with(prefix) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The jobs that run `selected`, each once.
+pub fn jobs_of(selected: &List<String>) -> List<String> {
+    let mut jobs: List<String> = [];
+    for let target of &TARGETS {
+        if selected.contains(&target.name) && !jobs.contains(&target.job) {
+            jobs.push(target.job);
+        }
+    }
+    return jobs;
+}

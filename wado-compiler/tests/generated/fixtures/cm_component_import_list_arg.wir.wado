@@ -84,36 +84,36 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(14)
 
-array Array<u8> (mut u8);  // TypeId(15)
+array Array<f32> (mut f32);  // TypeId(15)
 
 array Array<u64> (mut u64);  // TypeId(16)
 
-array Array<f32> (mut f32);  // TypeId(17)
+array Array<u8> (mut u8);  // TypeId(17)
 
-variant core:prelude/option.wado//Option<&core:linear/LinearArray<u8>> {  // TypeId(18)
-    None,
-    Some(ref null "core:linear//LinearArray<u8>"),
-}
-
-variant core:prelude/option.wado//Option<&core:linear/LinearArray<f32>> {  // TypeId(19)
+variant core:prelude/option.wado//Option<&core:linear/LinearArray<f32>> {  // TypeId(18)
     None,
     Some(ref null "core:linear//LinearArray<f32>"),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(20)
-    value: i32,
+variant core:prelude/option.wado//Option<&core:linear/LinearArray<u8>> {  // TypeId(19)
+    None,
+    Some(ref null "core:linear//LinearArray<u8>"),
 }
 
-struct core:prelude//$Cell<bool> {  // TypeId(21)
-    mut value: bool,
+struct core:prelude//$Cell<$Cell<bool>> {  // TypeId(20)
+    value: ref "core:prelude//$Cell<bool>",
+}
+
+struct core:prelude//$Cell<core:linear/LinearArray<f32>> {  // TypeId(21)
+    value: ref "core:linear//LinearArray<f32>",
 }
 
 struct core:prelude//$Cell<core:linear/LinearArray<u8>> {  // TypeId(22)
     value: ref "core:linear//LinearArray<u8>",
 }
 
-struct core:prelude//$Cell<core:linear/LinearArray<f32>> {  // TypeId(23)
-    value: ref "core:linear//LinearArray<f32>",
+struct core:prelude//$Cell<bool> {  // TypeId(23)
+    mut value: bool,
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>> {  // TypeId(24)
@@ -124,18 +124,18 @@ struct core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearAr
     value: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>",
 }
 
-struct core:prelude//$Cell<$Cell<bool>> {  // TypeId(26)
-    value: ref "core:prelude//$Cell<bool>",
+struct core:prelude//$Cell<i32> {  // TypeId(26)
+    value: i32,
 }
 
-struct core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>::Some {  // TypeId(27)
-    discriminant: i32,
-    payload_0: ref null "core:linear//LinearArray<u8>",
-}
-
-struct core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>::Some {  // TypeId(28)
+struct core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>::Some {  // TypeId(27)
     discriminant: i32,
     payload_0: ref null "core:linear//LinearArray<f32>",
+}
+
+struct core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>::Some {  // TypeId(28)
+    discriminant: i32,
+    payload_0: ref null "core:linear//LinearArray<u8>",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(29)
@@ -316,9 +316,9 @@ type "functype//core:linear/$field_ref$core:linear/ListView<u8>$&mut bool" = fn(
 
 type "functype//core:linear/$field_ref$core:linear/ListView<u8>$core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>" = fn(ref null "core:linear//ListView<u8>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>>";  // TypeId(117)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>$&core:linear/LinearArray<u8>" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>>", i32) -> ref "core:prelude//$Cell<core:linear/LinearArray<u8>>";  // TypeId(118)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>$&core:linear/LinearArray<f32>" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>>", i32) -> ref "core:prelude//$Cell<core:linear/LinearArray<f32>>";  // TypeId(118)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>$&core:linear/LinearArray<f32>" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>>", i32) -> ref "core:prelude//$Cell<core:linear/LinearArray<f32>>";  // TypeId(119)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>$&core:linear/LinearArray<u8>" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>>", i32) -> ref "core:prelude//$Cell<core:linear/LinearArray<u8>>";  // TypeId(119)
 
 type "functype//core:prelude/primitive.wado/char::from_u32$contract_report0" = fn(u32, ref "core:prelude/string.wado//String");  // TypeId(120)
 
@@ -2034,18 +2034,6 @@ fn "core:linear/$field_ref$core:linear/ListView<u8>$core:prelude/option.wado/Opt
     });
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>$&core:linear/LinearArray<u8>"(v, index) {
-    let $load_2: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>";
-    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:linear/LinearArray<u8>>" {
-        struct.new "core:prelude//$Cell<core:linear/LinearArray<u8>>" { value: ref.as_non_null(ref.cast "core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>::Some"($load_2).payload_0) };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<f32>>$&core:linear/LinearArray<f32>"(v, index) {
     let $load_2: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>";
     if @unlikely(local.tee $load_2(v.value).discriminant != index) {
@@ -2053,6 +2041,18 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:lin
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:linear/LinearArray<f32>>" {
         struct.new "core:prelude//$Cell<core:linear/LinearArray<f32>>" { value: ref.as_non_null(ref.cast "core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>::Some"($load_2).payload_0) };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<&core:linear/LinearArray<u8>>$&core:linear/LinearArray<u8>"(v, index) {
+    let $load_2: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>";
+    if @unlikely(local.tee $load_2(v.value).discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:linear/LinearArray<u8>>" {
+        struct.new "core:prelude//$Cell<core:linear/LinearArray<u8>>" { value: ref.as_non_null(ref.cast "core:prelude/option.wado//Option<&core:linear/LinearArray<u8>>::Some"($load_2).payload_0) };
     } else {
         unreachable;
     });

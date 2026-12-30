@@ -33,50 +33,50 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
-    None,
-    Some(i32),
-}
-
-variant ./match_mut_binding_in_guard.wado//Tag {  // TypeId(8)
+variant ./match_mut_binding_in_guard.wado//Tag {  // TypeId(6)
     A(i32),
     B(ref "core:prelude/string.wado//String"),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(9)
-    value: i32,
+array Array<u8> (mut u8);  // TypeId(7)
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(8)
+    None,
+    Some(i32),
+}
+
+struct core:prelude//$Cell<./match_mut_binding_in_guard.wado/Tag> {  // TypeId(9)
+    value: ref "./match_mut_binding_in_guard.wado//Tag",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/string.wado/String>> {  // TypeId(10)
     value: ref null "core:prelude/string.wado//String",
 }
 
-struct core:prelude//$Cell<./match_mut_binding_in_guard.wado/Tag> {  // TypeId(11)
-    value: ref "./match_mut_binding_in_guard.wado//Tag",
+struct core:prelude//$Cell<i32> {  // TypeId(11)
+    value: i32,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> bool;  // TypeId(12)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct) -> bool;  // TypeId(12)
 
-struct canonical//CanonicalClosure_0 {  // TypeId(13)
+struct canonical//CanonicalClosure_1 {  // TypeId(13)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_0",
+    func: ref "functype/$canonical_closure_fn_1",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(14)
+struct ./match_mut_binding_in_guard.wado//Tag::A {  // TypeId(14)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./match_mut_binding_in_guard.wado//Tag::A {  // TypeId(15)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./match_mut_binding_in_guard.wado//Tag::B {  // TypeId(16)
+struct ./match_mut_binding_in_guard.wado//Tag::B {  // TypeId(15)
     discriminant: i32,
     payload_0: ref "core:prelude/string.wado//String",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(16)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(17)
@@ -245,7 +245,7 @@ fn "./match_mut_binding_in_guard.wado/run"() {
     let $array_clone_dst_8: ref Array<u8>;
     let $v_14: ref "./match_mut_binding_in_guard.wado//Tag";
     let $v_23: ref null "core:prelude/string.wado//String";
-    let $indirect_call_3: ref null "canonical//CanonicalClosure_0";
+    let $indirect_call_3: ref null "canonical//CanonicalClosure_1";
     if @unlikely(local.tee v_36((if (if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) -> i32 {
         local.tee v_36(ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_0).payload_0) > 1;
     } else {
@@ -297,7 +297,7 @@ scalar(Option::Some(1)): "), used: 26 }), "core:rt/core:rt/inspect_slot_value<i3
         unreachable;
     }
     if @unlikely(local.tee v_36((if (if ref.test "./match_mut_binding_in_guard.wado//Tag::A"(local.tee $v_14(global:core:builtin::$shared$./match_mut_binding_in_guard.wado//Tag::A$2)) -> i32 {
-        call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./match_mut_binding_in_guard.wado//$Closure_0" { $capture_0: local.tee v_49(ref.cast "./match_mut_binding_in_guard.wado//Tag::A"($v_14).payload_0) }, func: ref.func "closure/./match_mut_binding_in_guard.wado/$closure_wrapper_0" }).env);
+        call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./match_mut_binding_in_guard.wado//$Closure_0" { $capture_0: local.tee v_49(ref.cast "./match_mut_binding_in_guard.wado//Tag::A"($v_14).payload_0) }, func: ref.func "closure/./match_mut_binding_in_guard.wado/$closure_wrapper_0" }).env);
     } else {
         0;
     }) -> i32 {
@@ -313,7 +313,7 @@ closure_in_guard(Tag::A(2)): "), used: 30 }), "core:rt/core:rt/inspect_slot_valu
         unreachable;
     }
     if @unlikely(local.tee v_36((if (if ref.test "./match_mut_binding_in_guard.wado//Tag::A"(local.tee $v_14(global:core:builtin::$shared$./match_mut_binding_in_guard.wado//Tag::A$3)) -> i32 {
-        call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3(struct.new "canonical//CanonicalClosure_0" { env: struct.new "./match_mut_binding_in_guard.wado//$Closure_0" { $capture_0: local.tee v_53(ref.cast "./match_mut_binding_in_guard.wado//Tag::A"($v_14).payload_0) }, func: ref.func "closure/./match_mut_binding_in_guard.wado/$closure_wrapper_0" }).env);
+        call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3(struct.new "canonical//CanonicalClosure_1" { env: struct.new "./match_mut_binding_in_guard.wado//$Closure_0" { $capture_0: local.tee v_53(ref.cast "./match_mut_binding_in_guard.wado//Tag::A"($v_14).payload_0) }, func: ref.func "closure/./match_mut_binding_in_guard.wado/$closure_wrapper_0" }).env);
     } else {
         0;
     }) -> i32 {

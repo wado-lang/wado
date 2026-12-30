@@ -16,14 +16,14 @@ struct core:prelude/list.wado//List<./opt_value_copy_mutual_recursion_owned.wado
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(3)
 
-array Array<u8> (mut u8);  // TypeId(4)
-
-array Array<./opt_value_copy_mutual_recursion_owned.wado/Node> (mut ref "./opt_value_copy_mutual_recursion_owned.wado//Node");  // TypeId(5)
-
-variant ./opt_value_copy_mutual_recursion_owned.wado//Node {  // TypeId(6)
+variant ./opt_value_copy_mutual_recursion_owned.wado//Node {  // TypeId(4)
     L(ref "./opt_value_copy_mutual_recursion_owned.wado//Leaf"),
     N(ref "core:prelude/list.wado//List<./opt_value_copy_mutual_recursion_owned.wado/Node>"),
 }
+
+array Array<./opt_value_copy_mutual_recursion_owned.wado/Node> (mut ref "./opt_value_copy_mutual_recursion_owned.wado//Node");  // TypeId(5)
+
+array Array<u8> (mut u8);  // TypeId(6)
 
 struct ./opt_value_copy_mutual_recursion_owned.wado//Node::L {  // TypeId(7)
     discriminant: i32,

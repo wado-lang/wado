@@ -38,20 +38,20 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
-
-struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(8)
-    0: ref "core:prelude/string.wado//String",
-    1: ref "core:prelude/string.wado//String",
+variant ./bug_sroa_variant_return_boxed_payload_binding.wado//Failure {  // TypeId(7)
+    Pair(ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]"),
+    Message(ref "core:prelude/string.wado//String"),
 }
+
+array Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]> (mut ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]");  // TypeId(8)
 
 array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(9)
 
-array Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]> (mut ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]");  // TypeId(10)
+array Array<u8> (mut u8);  // TypeId(10)
 
-variant ./bug_sroa_variant_return_boxed_payload_binding.wado//Failure {  // TypeId(11)
-    Pair(ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]"),
-    Message(ref "core:prelude/string.wado//String"),
+struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(11)
+    0: ref "core:prelude/string.wado//String",
+    1: ref "core:prelude/string.wado//String",
 }
 
 variant core:prelude/option.wado//Result<./bug_sroa_variant_return_boxed_payload_binding.wado/Big,./bug_sroa_variant_return_boxed_payload_binding.wado/Failure> {  // TypeId(12)

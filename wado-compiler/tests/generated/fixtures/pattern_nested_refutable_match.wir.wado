@@ -9,41 +9,41 @@ struct core:prelude/string.wado//String {  // TypeId(0)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(1)
 
-array Array<u8> (mut u8);  // TypeId(2)
-
-struct tuple//[./pattern_nested_refutable_match.wado/Tree, ./pattern_nested_refutable_match.wado/Tree] {  // TypeId(3)
-    0: ref "./pattern_nested_refutable_match.wado//Tree",
-    1: ref "./pattern_nested_refutable_match.wado//Tree",
-}
-
-struct tuple//[core:prelude/option.wado/Option<i32>, i32] {  // TypeId(4)
-    0: ref "core:prelude/option.wado//Option<i32>",
-    1: i32,
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(5)
-    None,
-    Some(i32),
-}
-
-variant ./pattern_nested_refutable_match.wado//Tree {  // TypeId(6)
+variant ./pattern_nested_refutable_match.wado//Tree {  // TypeId(2)
     Leaf(i32),
     Branch(ref "tuple//[./pattern_nested_refutable_match.wado/Tree, ./pattern_nested_refutable_match.wado/Tree]"),
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(7)
+array Array<u8> (mut u8);  // TypeId(3)
+
+struct tuple//[./pattern_nested_refutable_match.wado/Tree, ./pattern_nested_refutable_match.wado/Tree] {  // TypeId(4)
+    0: ref "./pattern_nested_refutable_match.wado//Tree",
+    1: ref "./pattern_nested_refutable_match.wado//Tree",
+}
+
+struct tuple//[core:prelude/option.wado/Option<i32>, i32] {  // TypeId(5)
+    0: ref "core:prelude/option.wado//Option<i32>",
+    1: i32,
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(6)
+    None,
+    Some(i32),
+}
+
+struct ./pattern_nested_refutable_match.wado//Tree::Leaf {  // TypeId(7)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./pattern_nested_refutable_match.wado//Tree::Leaf {  // TypeId(8)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./pattern_nested_refutable_match.wado//Tree::Branch {  // TypeId(9)
+struct ./pattern_nested_refutable_match.wado//Tree::Branch {  // TypeId(8)
     discriminant: i32,
     payload_0: ref "tuple//[./pattern_nested_refutable_match.wado/Tree, ./pattern_nested_refutable_match.wado/Tree]",
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(9)
+    discriminant: i32,
+    payload_0: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(10)

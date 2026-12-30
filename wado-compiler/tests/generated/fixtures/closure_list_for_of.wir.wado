@@ -41,26 +41,26 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(8)
 
-array Array<u8> (mut u8);  // TypeId(9)
+array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_0");  // TypeId(9)
 
-array Array<i32> (mut i32);  // TypeId(10)
+array Array<fn(i32)->i32> (mut ref "canonical//CanonicalClosure_1");  // TypeId(10)
 
-array Array<fn(i32)->i32> (mut ref "canonical//CanonicalClosure_0");  // TypeId(11)
+array Array<i32> (mut i32);  // TypeId(11)
 
-array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_1");  // TypeId(12)
+array Array<u8> (mut u8);  // TypeId(12)
 
 struct core:prelude//$Cell<i32> {  // TypeId(13)
     mut value: i32,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(14)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> i32;  // TypeId(14)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(15)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct) -> i32;  // TypeId(16)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct, i32) -> i32;  // TypeId(16)
 
 struct canonical//CanonicalClosure_1 {  // TypeId(17)
     env: ref null struct,
@@ -135,8 +135,8 @@ import fn wasi/waitable-set-drop from "wasi/waitable-set-drop";
 global global:core:prelude/array.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(44, 32, 46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(44, 32);
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_list_for_of.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_list_for_of.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_2") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_list_for_of.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_list_for_of.wado//$Closure_2" {}, func: ref.as_non_null(ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_2") };
 
 fn "./closure_list_for_of.wado/run"() with Stdout {
     let $sroa_seen_used_251: i32;
@@ -144,12 +144,12 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
     let value_32: i32;
     let $sroa_seen_repr_250: ref Array<i32>;
     let $sroa_write_back_252: ref "core:prelude/list.wado//List<i32>";
-    let item_30: ref "canonical//CanonicalClosure_0";
-    let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
+    let item_30: ref "canonical//CanonicalClosure_1";
+    let $indirect_call_2: ref null "canonical//CanonicalClosure_1";
     let out_103: ref "core:prelude/string.wado//String";
     let $sroa_counters_repr_208: ref Array<fn()->i32>;
     let elements_23: ref Array<fn(i32)->i32>;
-    let item_69: ref "canonical//CanonicalClosure_1";
+    let item_69: ref "canonical//CanonicalClosure_0";
     let line_194: ref Array<u8>;
     let value_58: ref "./closure_list_for_of.wado//$Closure_1";
     let $cm_pair_7: i64;
@@ -157,14 +157,14 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
     let $sroa_write_back_228: ref "core:prelude/list.wado//List<fn()->i32>";
     $sroa_seen_repr_250 = array.new_fixed<i32>();
     $sroa_seen_used_251 = 0;
-    elements_23 = array.new_fixed<ref "canonical//CanonicalClosure_0">(global:core:builtin::$shared$canonical//CanonicalClosure_0$0);
+    elements_23 = array.new_fixed<ref "canonical//CanonicalClosure_1">(global:core:builtin::$shared$canonical//CanonicalClosure_1$0);
     $sroa_$iter_0_index_205 = 0;
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_index_205 >= 1;
-            item_30 = builtin::array_get_value<ref "canonical//CanonicalClosure_0">(elements_23, $sroa_$iter_0_index_205);
+            item_30 = builtin::array_get_value<ref "canonical//CanonicalClosure_1">(elements_23, $sroa_$iter_0_index_205);
             $sroa_$iter_0_index_205 = $sroa_$iter_0_index_205 + 1;
-            value_32 = call_ref "functype/$canonical_closure_fn_0"(item_30.func, item_30.env, 1);
+            value_32 = call_ref "functype/$canonical_closure_fn_1"(item_30.func, item_30.env, 1);
             if @unlikely($sroa_seen_used_251 >= builtin::array_len($sroa_seen_repr_250)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_252(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_250, used: $sroa_seen_used_251 }));
@@ -179,7 +179,7 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
     b3: block {
         l4: loop {
             break_if b3 $sroa_$iter_0_index_205 >= 1;
-            value_32 = call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2(builtin::array_get_value<ref "canonical//CanonicalClosure_0">(elements_23, $sroa_$iter_0_index_205)).env, 2);
+            value_32 = call_ref "functype/$canonical_closure_fn_1"($indirect_call_2.func, local.tee $indirect_call_2(builtin::array_get_value<ref "canonical//CanonicalClosure_1">(elements_23, $sroa_$iter_0_index_205)).env, 2);
             if @unlikely($sroa_seen_used_251 >= builtin::array_len($sroa_seen_repr_250)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_252(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_250, used: $sroa_seen_used_251 }));
@@ -191,17 +191,17 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
             continue l4;
         };
     };
-    $sroa_counters_repr_208 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
+    $sroa_counters_repr_208 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
     value_58 = struct.new "./closure_list_for_of.wado//$Closure_1" { $capture_0: struct.new "core:prelude//$Cell<i32>" { value: 0 } };
     "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_228(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_counters_repr_208, used: 0 }));
-    builtin::array_set<ref "canonical//CanonicalClosure_1">(local.tee $sroa_counters_repr_208($sroa_write_back_228.repr), 0, struct.new "canonical//CanonicalClosure_1" { env: value_58, func: ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_1" });
+    builtin::array_set<ref "canonical//CanonicalClosure_0">(local.tee $sroa_counters_repr_208($sroa_write_back_228.repr), 0, struct.new "canonical//CanonicalClosure_0" { env: value_58, func: ref.func "closure/./closure_list_for_of.wado/$closure_wrapper_1" });
     $sroa_$iter_0_index_205 = 0;
     b6: block {
         l7: loop {
             break_if b6 $sroa_$iter_0_index_205 >= 1;
-            item_69 = builtin::array_get_value<ref "canonical//CanonicalClosure_1">($sroa_counters_repr_208, $sroa_$iter_0_index_205);
+            item_69 = builtin::array_get_value<ref "canonical//CanonicalClosure_0">($sroa_counters_repr_208, $sroa_$iter_0_index_205);
             $sroa_$iter_0_index_205 = $sroa_$iter_0_index_205 + 1;
-            value_32 = call_ref "functype/$canonical_closure_fn_1"(item_69.func, item_69.env);
+            value_32 = call_ref "functype/$canonical_closure_fn_0"(item_69.func, item_69.env);
             if @unlikely($sroa_seen_used_251 >= builtin::array_len($sroa_seen_repr_250)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_252(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_250, used: $sroa_seen_used_251 }));
@@ -212,8 +212,8 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
             continue l7;
         };
     };
-    if ref.is_null(local.tee $indirect_call_2(global:core:builtin::$shared$canonical//CanonicalClosure_0$1)) == 0 {
-        $sroa_$iter_0_index_205 = call_ref "functype/$canonical_closure_fn_0"(item_30.func, local.tee item_30(ref.as_non_null($indirect_call_2)).env, 3);
+    if ref.is_null(local.tee $indirect_call_2(global:core:builtin::$shared$canonical//CanonicalClosure_1$1)) == 0 {
+        $sroa_$iter_0_index_205 = call_ref "functype/$canonical_closure_fn_1"(item_30.func, local.tee item_30(ref.as_non_null($indirect_call_2)).env, 3);
         if @unlikely($sroa_seen_used_251 >= builtin::array_len($sroa_seen_repr_250)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_252(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_250, used: $sroa_seen_used_251 }));
@@ -224,7 +224,7 @@ fn "./closure_list_for_of.wado/run"() with Stdout {
     } else {
     }
     if @likely(ref.is_null($indirect_call_2) == 0) {
-        $sroa_$iter_0_index_205 = call_ref "functype/$canonical_closure_fn_0"(item_30.func, local.tee item_30(ref.as_non_null($indirect_call_2)).env, 4);
+        $sroa_$iter_0_index_205 = call_ref "functype/$canonical_closure_fn_1"(item_30.func, local.tee item_30(ref.as_non_null($indirect_call_2)).env, 4);
         if @unlikely($sroa_seen_used_251 >= builtin::array_len($sroa_seen_repr_250)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_252(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_seen_repr_250, used: $sroa_seen_used_251 }));
@@ -567,7 +567,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(self) {
 fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(self) {
     let new_repr: ref Array<fn()->i32>;
     let $load_5: ref Array<fn()->i32>;
-    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_1">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
+    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

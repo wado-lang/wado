@@ -179,51 +179,51 @@ enum core:prelude/async.wado//enum:CallState { Starting = 0, Started = 1, Return
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(35)
 
-array Array<u8> (mut u8);  // TypeId(36)
+variant ./stream_started_copy_selector.wado//Pipe {  // TypeId(36)
+    Bytes(ref null "core:prelude/async.wado//ReadCopy<u8>"),
+    Words(ref null "core:prelude/async.wado//ReadCopy<i32>"),
+}
 
-array Array<i32> (mut i32);  // TypeId(37)
+array Array<./stream_started_copy_selector.wado/Pipe> (mut ref null "core:prelude//$Cell<./stream_started_copy_selector.wado/Pipe>");  // TypeId(37)
 
 array Array<core:prelude/async.wado/CopySettlement> (mut ref "core:prelude/async.wado//CopySettlement");  // TypeId(38)
 
-array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(39)
+array Array<core:prelude/async.wado/ReadCopy<u8>> (mut ref null "core:prelude/async.wado//ReadCopy<u8>");  // TypeId(39)
 
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(40)
-    mut 0: ref null "core:prelude//$Resource",
-    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
-}
+array Array<core:prelude/async.wado/Ready<./stream_started_copy_selector.wado/Pipe>> (mut ref null "core:prelude/async.wado//Ready<./stream_started_copy_selector.wado/Pipe>");  // TypeId(40)
 
-struct tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>] {  // TypeId(41)
+array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/ReadCopy<u8>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/ReadCopy<u8>>");  // TypeId(41)
+
+array Array<core:prelude/async.wado/Resolution> (mut ref "core:prelude/async.wado//Resolution");  // TypeId(42)
+
+array Array<i32> (mut i32);  // TypeId(43)
+
+array Array<u8> (mut u8);  // TypeId(44)
+
+struct tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>] {  // TypeId(45)
     mut 0: ref null "core:prelude//$Resource",
     mut 1: ref null "core:prelude/async.wado//StartedRead<i32>",
 }
 
-struct tuple//[core:prelude/async.wado/StreamWritable<i32>, core:prelude/async.wado/StartedWrite<i32>] {  // TypeId(42)
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>] {  // TypeId(46)
+    mut 0: ref null "core:prelude//$Resource",
+    mut 1: ref null "core:prelude/async.wado//StartedRead<u8>",
+}
+
+struct tuple//[core:prelude/async.wado/StreamWritable<i32>, core:prelude/async.wado/StartedWrite<i32>] {  // TypeId(47)
     mut 0: ref null "core:prelude//$Resource",
     mut 1: ref null "core:prelude/async.wado//StartedWrite<i32>",
 }
 
-struct tuple//[core:prelude/async.wado/StreamWritable<u8>, core:prelude/async.wado/StartedWrite<u8>] {  // TypeId(43)
+struct tuple//[core:prelude/async.wado/StreamWritable<u8>, core:prelude/async.wado/StartedWrite<u8>] {  // TypeId(48)
     mut 0: ref null "core:prelude//$Resource",
     mut 1: ref null "core:prelude/async.wado//StartedWrite<u8>",
 }
 
-array Array<core:prelude/async.wado/Ready<./stream_started_copy_selector.wado/Pipe>> (mut ref null "core:prelude/async.wado//Ready<./stream_started_copy_selector.wado/Pipe>");  // TypeId(44)
-
-array Array<./stream_started_copy_selector.wado/Pipe> (mut ref null "core:prelude//$Cell<./stream_started_copy_selector.wado/Pipe>");  // TypeId(45)
-
-array Array<core:prelude/async.wado/Ready<core:prelude/async.wado/ReadCopy<u8>>> (mut ref null "core:prelude/async.wado//Ready<core:prelude/async.wado/ReadCopy<u8>>");  // TypeId(46)
-
-array Array<core:prelude/async.wado/ReadCopy<u8>> (mut ref null "core:prelude/async.wado//ReadCopy<u8>");  // TypeId(47)
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/ResourceId>, core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>] {  // TypeId(48)
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/ResourceId>, core:prelude/option.wado/Option<core:prelude/async.wado/ReadyEvent>] {  // TypeId(49)
     0: i32,
     1: ref null "core:prelude/async.wado//ResourceId",
     2: ref null "core:prelude/async.wado//ReadyEvent",
-}
-
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(49)
-    None,
-    Some(ref null "core:prelude//$Resource"),
 }
 
 variant core:prelude/async.wado//ReadyEvent {  // TypeId(50)
@@ -232,9 +232,9 @@ variant core:prelude/async.wado//ReadyEvent {  // TypeId(50)
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant ./stream_started_copy_selector.wado//Pipe {  // TypeId(51)
-    Bytes(ref null "core:prelude/async.wado//ReadCopy<u8>"),
-    Words(ref null "core:prelude/async.wado//ReadCopy<i32>"),
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]> {  // TypeId(51)
+    None,
+    Some(ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]"),
 }
 
 variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]> {  // TypeId(52)
@@ -242,72 +242,72 @@ variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,cor
     Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]"),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]> {  // TypeId(53)
-    None,
-    Some(ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]"),
-}
-
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]> {  // TypeId(54)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]> {  // TypeId(53)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/StreamWritable<i32>, core:prelude/async.wado/StartedWrite<i32>]"),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]> {  // TypeId(55)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]> {  // TypeId(54)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/StreamWritable<u8>, core:prelude/async.wado/StartedWrite<u8>]"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(56)
-    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(55)
+    None,
+    Some(ref null "core:prelude//$Resource"),
+}
+
+struct core:prelude//$Cell<./stream_started_copy_selector.wado/Pipe> {  // TypeId(56)
+    mut value: ref null "./stream_started_copy_selector.wado//Pipe",
 }
 
 struct core:prelude//$Cell<bool> {  // TypeId(57)
     value: bool,
 }
 
-struct core:prelude//$Cell<./stream_started_copy_selector.wado/Pipe> {  // TypeId(58)
-    mut value: ref null "./stream_started_copy_selector.wado//Pipe",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>> {  // TypeId(58)
+    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>> {  // TypeId(59)
-    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(59)
+    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]>> {  // TypeId(60)
     mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>> {  // TypeId(61)
-    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>> {  // TypeId(61)
+    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>> {  // TypeId(62)
-    mut value: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>",
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/WaitableSet>> {  // TypeId(62)
+    mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>",
 }
 
-struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(63)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(64)
-    discriminant: i32,
-    payload_0: "core:prelude/async.wado//enum:CallState",
-}
-
-struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(65)
-    discriminant: i32,
-    payload_0: "core:prelude/async.wado//enum:CopyResult",
-}
-
-struct ./stream_started_copy_selector.wado//Pipe::Bytes {  // TypeId(66)
+struct ./stream_started_copy_selector.wado//Pipe::Bytes {  // TypeId(63)
     discriminant: i32,
     payload_0: ref null "core:prelude/async.wado//ReadCopy<u8>",
 }
 
-struct ./stream_started_copy_selector.wado//Pipe::Words {  // TypeId(67)
+struct ./stream_started_copy_selector.wado//Pipe::Words {  // TypeId(64)
     discriminant: i32,
     payload_0: ref null "core:prelude/async.wado//ReadCopy<i32>",
+}
+
+struct core:prelude/async.wado//ReadyEvent::Call {  // TypeId(65)
+    discriminant: i32,
+    payload_0: "core:prelude/async.wado//enum:CallState",
+}
+
+struct core:prelude/async.wado//ReadyEvent::Copied {  // TypeId(66)
+    discriminant: i32,
+    payload_0: "core:prelude/async.wado//enum:CopyResult",
+}
+
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>::Some {  // TypeId(67)
+    discriminant: i32,
+    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]",
 }
 
 struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/StartedRead<u8>]>::Some {  // TypeId(68)
@@ -315,19 +315,19 @@ struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core
     payload_0: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StartedRead<u8>]",
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<i32>,core:prelude/async.wado/StartedRead<i32>]>::Some {  // TypeId(69)
-    discriminant: i32,
-    payload_0: ref null "tuple//[core:prelude/async.wado/Stream<i32>, core:prelude/async.wado/StartedRead<i32>]",
-}
-
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]>::Some {  // TypeId(70)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<i32>,core:prelude/async.wado/StartedWrite<i32>]>::Some {  // TypeId(69)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/StreamWritable<i32>, core:prelude/async.wado/StartedWrite<i32>]",
 }
 
-struct core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>::Some {  // TypeId(71)
+struct core:prelude/option.wado//Option<[core:prelude/async.wado/StreamWritable<u8>,core:prelude/async.wado/StartedWrite<u8>]>::Some {  // TypeId(70)
     discriminant: i32,
     payload_0: ref null "tuple//[core:prelude/async.wado/StreamWritable<u8>, core:prelude/async.wado/StartedWrite<u8>]",
+}
+
+struct core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet>::Some {  // TypeId(71)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(72)

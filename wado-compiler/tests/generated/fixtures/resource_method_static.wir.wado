@@ -16,7 +16,12 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 array Array<u8> (mut u8);  // TypeId(3)
 
-variant wasi:sockets/types.wado//ErrorCode {  // TypeId(4)
+variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(4)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "wasi:sockets/types.wado//ErrorCode"),
+}
+
+variant wasi:sockets/types.wado//ErrorCode {  // TypeId(5)
     AccessDenied,
     NotSupported,
     InvalidArgument,
@@ -34,24 +39,19 @@ variant wasi:sockets/types.wado//ErrorCode {  // TypeId(4)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode> {  // TypeId(5)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "wasi:sockets/types.wado//ErrorCode"),
-}
-
-struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(6)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(7)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok {  // TypeId(6)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(8)
+struct core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Err {  // TypeId(7)
     discriminant: i32,
     payload_0: ref "wasi:sockets/types.wado//ErrorCode",
+}
+
+struct wasi:sockets/types.wado//ErrorCode::Other {  // TypeId(8)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(9)

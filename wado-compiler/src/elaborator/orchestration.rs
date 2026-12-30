@@ -70,8 +70,8 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
-    Rehydrate, is_building, is_snapshot_kind, kept_by, prune_globals, rehydrate_tir_module,
-    snapshot_sources,
+    Rehydrate, is_building, is_snapshot_kind, judged_modules, kept_by, prune_globals,
+    rehydrate_tir_module, snapshot_sources,
 };
 use crate::tir::{StructDef, TirFunction};
 use crate::token::Span;
@@ -1769,6 +1769,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 Some(entry_module_source),
                 &invocations,
                 &resolutions,
+                &served,
             )
         };
 
@@ -1851,7 +1852,8 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let _ = logger.error_in(&module_source, violation);
         }
 
-        for (module_source, violation) in signature_reach::violations(modules, &resolutions) {
+        let judged = judged_modules(modules, &served);
+        for (module_source, violation) in signature_reach::violations(judged, &resolutions) {
             let _ = logger.error_in(&module_source, violation);
         }
 

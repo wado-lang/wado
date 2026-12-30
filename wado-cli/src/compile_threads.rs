@@ -1,6 +1,6 @@
 //! The threads compiles of one kind share: a test run's files, or the programs
-//! `core:eval` compiles. The two stay apart, since a thread keeps the snapshot
-//! of one set of dependencies at a time.
+//! `core:eval` compiles. The two stay apart, since a thread keeps the snapshots
+//! of only a few sets of imported modules at a time.
 //!
 //! A compile leaves the stdlib and dependency snapshots on its thread, a few
 //! hundred MiB that the next one there seeds from. On the runtime's blocking

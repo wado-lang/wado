@@ -9,6 +9,7 @@
 
 mod common;
 
+mod affected;
 mod bundled_files;
 mod cli;
 mod cli_parse;
