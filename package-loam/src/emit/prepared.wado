@@ -1,0 +1,430 @@
+//! What a module is written from: the graph's names, the lengths its entries read,
+//! and what crosses the boundary of a pass.
+
+use { HashMap, HashSet } from "core:collections";
+use { CodeWriter, NameRegistry } from "wado-lang:wadopoet";
+use { CoreNode } from "../core.wado";
+use { is_held, kind_of_dtype } from "../element.wado";
+use { Graph, ValueInfo } from "../graph.wado";
+use { SEED_PARAM, module_names } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { regions, regions_of } from "../lowering.wado";
+use { padding } from "../pad.wado";
+use { Condition, Poly, equalities } from "../poly.wado";
+use { SEED } from "../random.wado";
+use { RowRefusal, Rows, judged_rows } from "../rows.wado";
+use { Axis } from "../shape.wado";
+use { ExpertPlan } from "./experts.wado";
+use { Literals, graph_literals, kept_literals } from "./literals.wado";
+use {
+    Carrier,
+    EmitError,
+    Grown,
+    GrownLength,
+    Names,
+    UnmappedDtype,
+    capacity_key,
+    symbol_carriers,
+    symbol_key,
+} from "./symbols.wado";
+
+/// The names the module of a graph of `inputs` binds before it names a tensor.
+internal fn names_bound(inputs: &List<ValueInfo>) -> NameRegistry {
+    let mut minted = module_names();
+    if reads_seed(inputs) {
+        minted.bind(SEED_PARAM);
+    }
+    return minted;
+}
+
+internal fn reads_seed(inputs: &List<ValueInfo>) -> bool {
+    return (*inputs).into_iter().any(&|vi| vi.name == SEED);
+}
+
+/// The lengths `build` pads to a capacity: each one no node refuses and an
+/// input carries.
+fn padded_symbols(graph: &Graph<CoreNode>, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
+    return padding(graph, checked)
+        .into_iter()
+        .filter(|j| j.refused matches { null } && carriers.into_iter().any(&|c| c.solved.symbol == j.symbol))
+        .map(|j| j.symbol)
+        .collect();
+}
+
+/// What `emit` writes the module from but `build`: the graph's names, and the
+/// lengths every entry reads.
+internal struct Prepared {
+    internal axes: List<String>,
+    internal literals: Literals,
+    internal crossing: Crossing,
+    internal carriers: List<Carrier>,
+    internal names: Names,
+    internal kept: List<String>,
+    internal grown: List<GrownLength>,
+    internal padded: List<String>,
+    internal conditions: List<String>,
+    internal experts: ExpertPlan,
+}
+
+/// `build`, written apart, and the padded symbols it reads the value of.
+internal struct Built {
+    internal source: CodeWriter,
+    internal read: List<String>,
+    /// Whether each row holds lengths of its own, each a value of `[Slots]`.
+    internal per_row: bool,
+}
+
+impl Prepared {
+    internal fn of(
+        graph: &Graph<CoreNode>,
+        checked: &Checked,
+        cache: &Option<HashMap<String, String>>,
+    ) -> Result<Prepared, EmitError> {
+        if graph.outputs.is_empty() {
+            builtin::cold_path();
+            return Result::Err(EmitError::NoOutput);
+        }
+        refuse_unmapped_dtype(graph, false)?;
+        let mut axes = axis_names(graph, checked);
+        // Stage 0 minted the axes' names past the module's own, and every
+        // other name is minted past both.
+        let mut minted = names_bound(&graph.inputs);
+        for let axis of &axes {
+            minted.bind(axis);
+        }
+        let experts = ExpertPlan::of(graph, checked, &mut minted);
+        for let group of &experts.groups {
+            axes.push(group.slots);
+        }
+        let literals = graph_literals(graph, checked);
+        let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
+        // A cache `compute` holds is at a capacity, so a length is read off one
+        // only where no other input carries it.
+        let mut by_cache: List<List<String>> = [[], []];
+        for let vi of &graph.inputs {
+            by_cache[crossing.cached.contains(vi.name) as i32].push(vi.name);
+        }
+        let carriers = symbol_carriers(&by_cache, &checked.shapes);
+        let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
+        let kept = kept_literals(&literals, checked);
+        let grown = grown_lengths(checked, &crossing, &carriers)?;
+        let padded = padded_symbols(graph, checked, &carriers);
+        let inputs: List<String> = crossing.taken(graph).into_iter().map(|vi| vi.name).collect();
+        let conditions = held_conditions(graph, checked, &inputs);
+        return Result::Ok(
+            Prepared { axes, literals, crossing, carriers, names, kept, grown, padded, conditions, experts },
+        );
+    }
+
+    /// The lengths that grow, as the graph owes them, that `build` pads.
+    internal fn padded_grown(&self) -> List<GrownLength> {
+        return self.grown.into_iter().filter(|g| self.padded.contains(&g.grown.symbol)).collect();
+    }
+
+    /// `judged_rows` of the lengths `build` pads.
+    internal fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Rows>, RowRefusal> {
+        let grown: List<String> = self.padded_grown().into_iter().map(|g| g.grown.symbol).collect();
+        return judged_rows(graph, checked, &self.padded, &grown);
+    }
+}
+
+/// Each past input and the present output it pairs with: those `named` maps
+/// each past to, or else by the names Hugging Face's exporters give them,
+/// where `past<rest>` pairs with `present<rest>`, but `past_key_values.<rest>`
+/// with `present.<rest>`. A past no present pairs with stays an input, as a
+/// decoder's encoder keys or `past_sequence_length` do, and a present no past
+/// pairs with stays an output.
+internal fn cache_pairs(
+    graph: &Graph<CoreNode>,
+    named: &Option<HashMap<String, String>>,
+) -> Result<List<[String, String]>, EmitError> {
+    let outputs: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
+    if let Some(pairs) = named {
+        let mut paired = HashSet::<String>::new();
+        for let [past, present] of pairs.entries() {
+            if !graph.inputs.into_iter().any(&|vi| vi.name == past) {
+                return Result::Err(EmitError::Unpaired(`${past} is no input`));
+            }
+            if !outputs.contains(&present) {
+                return Result::Err(EmitError::Unpaired(`${present} is no output`));
+            }
+            if !paired.insert(present) {
+                return Result::Err(EmitError::Unpaired(`${present} pairs with two pasts`));
+            }
+        }
+        return Result::Ok(pairs.entries().collect());
+    }
+    let mut pairs: List<[String, String]> = [];
+    for let vi of &graph.inputs {
+        let past = vi.name;
+        if !past.starts_with("past") {
+            continue;
+        }
+        let rest = past.strip_prefix("past_key_values.").map(&|r| `.${r}`).unwrap_or(past.substr_bytes(4, past.len()));
+        let present = `present${rest}`;
+        if outputs.contains(&present) {
+            pairs.push([past, present]);
+        }
+    }
+    return Result::Ok(pairs);
+}
+
+/// Stops the build at a boundary value of a type no kernel reaches. `on_host`
+/// says whether a pass may take and return what the host alone holds: strings,
+/// sequences and optionals. One the host computes part of may.
+internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, on_host: bool) -> Result<(), EmitError> {
+    for let [declared, may_be_on_host] of [
+        [&graph.inputs, on_host],
+        [&graph.initializers, false],
+        [&graph.outputs, on_host],
+    ] {
+        for let vi of *declared {
+            let is_mapped = if may_be_on_host {
+                is_held(&vi.dtype);
+            } else {
+                vi.form matches { _::Tensor } && kind_of_dtype(&vi.dtype) matches { Some(_) };
+            };
+            if !is_mapped {
+                builtin::cold_path();
+                return Result::Err(EmitError::Dtype(UnmappedDtype {
+                    tensor: vi.name,
+                    dtype: vi.form.typed(vi.dtype),
+                }));
+            }
+        }
+    }
+    return Result::Ok(());
+}
+
+/// Every name `Names` mints an identifier for beside the axes: the inputs, the
+/// weights, the tensors each scope computes and spells, and each symbol and
+/// capacity `build` and `compute` bind.
+fn named_tensors(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    literals: &List<String>,
+    carriers: &List<Carrier>,
+) -> List<String> {
+    let mut tensors: List<String> = [];
+    for let declared of [&graph.inputs, &graph.initializers] {
+        for let vi of *declared {
+            tensors.push(vi.name);
+        }
+    }
+    scope_tensors(&mut tensors, graph, checked, literals);
+    for let c of carriers {
+        tensors.push(symbol_key(&c.solved.symbol));
+        tensors.push(capacity_key(&c.solved.symbol));
+    }
+    // Every symbol of an input's axes, of which `Cache::empty` takes the
+    // ones a past leaves open.
+    for let vi of &graph.inputs {
+        for let axis of checked.shapes[vi.name].axes {
+            for let symbol of axis.extent.poly().symbols() {
+                tensors.push(symbol_key(&symbol));
+            }
+        }
+    }
+    return tensors;
+}
+
+/// The tensors one scope computes and spells, then each region's, which a loop
+/// gives inputs of its own. A tensor two branches both name is one identifier,
+/// bound in each branch's block.
+fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
+    for let operation of &graph.nodes {
+        tensors.extend(&operation.results);
+    }
+    tensors.extend(literals);
+    for let region of regions_of(graph, checked) {
+        for let vi of &region.graph.inputs {
+            tensors.push(vi.name);
+        }
+        let spelled = graph_literals(&region.graph, &region.checked).spelled;
+        scope_tensors(tensors, &region.graph, &region.checked, &spelled);
+    }
+}
+
+/// Each axis a pass grows, where the present's axis is not the past's.
+fn grown_axes(checked: &Checked, crossing: &Crossing) -> List<Grown> {
+    let mut grown: List<Grown> = [];
+    for let [past, present] of crossing.pairs {
+        let [from, to] = [checked.shapes[past], checked.shapes[present]];
+        for let [i, axis] of from.axes.into_iter().enumerate() {
+            let Symbolic(length) = axis.extent else {
+                continue;
+            };
+            if axis.name == to.axes[i].name {
+                continue;
+            }
+            let symbols = length.symbols();
+            assert symbols.len() == 1 && length == Poly::symbol(&symbols[0]);
+            grown.push(Grown { past, axis: i, symbol: symbols[0], present: to.axes[i].extent.poly() });
+        }
+    }
+    return grown;
+}
+
+/// Each axis a pass grows, and the length the graph owes its past to be, or
+/// none where an input outside the cache carries it. Where neither gives it,
+/// the cache's extent is a capacity, and nothing says how much of it is past.
+fn grown_lengths(
+    checked: &Checked,
+    crossing: &Crossing,
+    carriers: &List<Carrier>,
+) -> Result<List<GrownLength>, EmitError> {
+    let axes = grown_axes(checked, crossing);
+    let mut lengths: List<GrownLength> = [];
+    for let g of axes {
+        let carried = carriers.into_iter().any(&|c| c.solved.symbol == g.symbol && !crossing.cached.contains(c.input));
+        if carried {
+            lengths.push(GrownLength { grown: g, owed: null });
+            continue;
+        }
+        let Some(value) = owed_value(checked, &g.symbol, &axes) else {
+            builtin::cold_path();
+            return Result::Err(EmitError::Unbound(g.symbol));
+        };
+        lengths.push(GrownLength { grown: g, owed: Option::Some(value) });
+    }
+    return Result::Ok(lengths);
+}
+
+/// The value the graph owes `symbol` to be, where it owes it to equal a sum
+/// of the other inputs' lengths: `symbol` once in a slack owed to be 0,
+/// beside no grown length. A branch owes it where it runs, and a branch that
+/// reads no past owes it nothing, so each scope that solves it must agree.
+fn owed_value(checked: &Checked, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
+    let mut value: Option<Poly> = null;
+    for let owed of scopes_owed(checked) {
+        let Some(found) = solved_in(&owed, symbol, grown) else {
+            continue;
+        };
+        if let Some(v) = value && v != found {
+            return null;
+        }
+        value = Option::Some(found);
+    }
+    return value;
+}
+
+/// What `checked` owes and what each region in it owes, scope by scope.
+internal fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
+    let mut all: List<List<Condition>> = [checked.owed];
+    for let scopes of checked.regions.values() {
+        for let within of scopes {
+            all.extend(&scopes_owed(&within));
+        }
+    }
+    return all;
+}
+
+/// `symbol` as one equality of `owed` solves it, as `owed_value` takes it.
+fn solved_in(owed: &List<Condition>, symbol: &String, grown: &List<Grown>) -> Option<Poly> {
+    for let slack of equalities(owed) {
+        let Some([coefficient, rest]) = slack.linear_in(symbol) else {
+            continue;
+        };
+        if rest.symbols().into_iter().any(&|s| grown.into_iter().any(&|g| g.symbol == s)) {
+            continue;
+        }
+        if coefficient == -1 {
+            return Option::Some(rest);
+        }
+        if coefficient == 1 {
+            return Poly::constant(0).try_sub(&rest);
+        }
+    }
+    return null;
+}
+
+/// What crosses a pass's boundary beside its inputs and weights, which every
+/// entry and the structs around them agree on.
+internal struct Crossing {
+    /// Each past and the present that replaces it in the cache.
+    internal pairs: List<[String, String]>,
+    /// The pasts, which an entry reads from the cache rather than taking.
+    internal cached: HashSet<String>,
+    /// The outputs a pass returns, a present aside: the cache holds it.
+    internal returned: List<String>,
+}
+
+impl Crossing {
+    fn of(graph: &Graph<CoreNode>, pairs: List<[String, String]>) -> Crossing {
+        let mut cached = HashSet::<String>::new();
+        for let [past, _] of pairs {
+            cached.insert(past);
+        }
+        let presents: List<String> = pairs.into_iter().map(|p| p.1).collect();
+        let returned = graph.outputs.into_iter().map(|vi| vi.name).filter(|o| !presents.contains(&o)).collect();
+        return Crossing { pairs, cached, returned };
+    }
+
+    /// The inputs of `graph` an entry takes, the pasts aside.
+    internal fn taken(&self, graph: &Graph<CoreNode>) -> List<ValueInfo> {
+        return graph.inputs.into_iter().filter(|vi| !self.cached.contains(vi.name)).collect();
+    }
+
+    internal fn has_cache(&self) -> bool {
+        return !self.pairs.is_empty();
+    }
+
+    /// Whether `build` returns its outputs in `Passed`, and `compute` in `Outputs`.
+    internal fn several(&self) -> bool {
+        return self.returned.len() > 1 || self.has_cache();
+    }
+}
+
+/// Each input among `inputs` some `If` in `graph` branches on, in the order
+/// the `If`s come.
+fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<String>) -> List<String> {
+    let mut found: List<String> = [];
+    for let operation of &graph.nodes {
+        if operation.op matches { _::If } {
+            let condition = operation.operands[0];
+            if inputs.contains(&condition) && !found.contains(&condition) {
+                found.push(condition);
+            }
+        }
+        for let region of regions(operation, checked) {
+            for let c of held_conditions(&region.graph, &region.checked, inputs) {
+                if !found.contains(&c) {
+                    found.push(c);
+                }
+            }
+        }
+    }
+    return found;
+}
+
+/// Every axis name the checked graph uses, in the order stage 0 gave each
+/// tensor its shape, so the emitted module is stable across runs.
+fn axis_names(graph: &Graph<CoreNode>, checked: &Checked) -> List<String> {
+    let mut seen = HashSet::<String>::new();
+    let mut names: List<String> = [];
+    push_scope_axes(&mut names, &mut seen, graph, checked);
+    return names;
+}
+
+/// The axes every tensor a scope gave a shape carries, a constant a kernel
+/// reads among them, then those of each region.
+fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
+    for let [_, shape] of checked.shapes.entries() {
+        push_markers(names, seen, &shape.axes);
+    }
+    for let region of regions_of(graph, checked) {
+        push_scope_axes(names, seen, &region.graph, &region.checked);
+    }
+}
+
+/// A merged axis is spelled with its parts' markers, so the parts are what the
+/// module declares.
+internal fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
+    for let axis of *axes {
+        if !axis.parts.is_empty() {
+            push_markers(names, seen, &axis.parts);
+        } else if seen.insert(axis.name) {
+            names.push(axis.name);
+        }
+    }
+}

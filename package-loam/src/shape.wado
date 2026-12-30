@@ -355,6 +355,16 @@ impl Shape {
         return self.axes.into_iter().map(|a| a.name).collect();
     }
 
+    /// The matrix of the last two axes under every axis of `product`, a
+    /// `MatMul`'s result, but its own last two.
+    internal fn under_batch(&self, product: &Shape) -> Shape
+        contract self.rank() >= 2 && product.rank() >= 2
+    {
+        let mut axes = product.axes[0..<product.rank() - 2].to_list();
+        axes.extend(&self.axes[self.rank() - 2..<self.rank()].to_list());
+        return Shape { axes };
+    }
+
     /// The same axes in the order `perm` names, as `Transpose` does.
     pub fn permute(&self, perm: &List<i32>) -> Shape
         contract perm.len() == self.rank()
