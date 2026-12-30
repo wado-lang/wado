@@ -111,23 +111,11 @@ fn derived_markers(
     if candidates.is_empty() {
         return Vec::new();
     }
-<<<<<<< HEAD
-    let defs = DefTable::build(modules, symbols);
-    let heads = TraitHeads::new(modules, symbols, &defs);
+    let defs = DefTable::build_seeded(seed.map(|r| r.defs().as_ref()), served, modules, symbols);
+    let heads = TraitHeads::new(seed, served, modules, symbols, &defs);
     let from = declaration_of(modules, CompilerItem::From).map(|decl| defs.def_at(decl.id()));
     let waitable =
         declaration_of(modules, CompilerItem::Waitable).map(|decl| defs.def_at(decl.id()));
-||||||| 83240292e160
-    let defs = DefTable::build(modules, symbols);
-    let heads = TraitHeads::new(modules, symbols, &defs);
-    let from = trait_decl(modules, CompilerItem::From).map(|id| defs.def_at(id));
-    let waitable = trait_decl(modules, CompilerItem::Waitable).map(|id| defs.def_at(id));
-=======
-    let defs = DefTable::build_seeded(seed.map(|r| r.defs().as_ref()), served, modules, symbols);
-    let heads = TraitHeads::new(seed, served, modules, symbols, &defs);
-    let from = trait_decl(modules, CompilerItem::From).map(|id| defs.def_at(id));
-    let waitable = trait_decl(modules, CompilerItem::Waitable).map(|id| defs.def_at(id));
->>>>>>> origin/main
     candidates
         .into_iter()
         .filter_map(|(source, at, block)| {
