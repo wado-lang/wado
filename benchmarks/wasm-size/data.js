@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798619522582,
+  "lastUpdate": 1798625209251,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106889,6 +106889,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/63be29424dda39a0d11588db034ec7f850c87d97"
         },
         "date": 1798619521622,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "748019c677bf88c902714fb62bc3f98957e3e6fa",
+          "message": "Merge pull request #3409 from wado-lang/loam-operator-structs\n\nrefactor(loam): read an operator's operands and attributes by their documented names",
+          "timestamp": "2026-12-30T08:41:05Z",
+          "tree_id": "8a4e2852365714c21bb1a139b6f8e79ca9c1688c",
+          "url": "https://github.com/wado-lang/wado/commit/748019c677bf88c902714fb62bc3f98957e3e6fa"
+        },
+        "date": 1798625208109,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
