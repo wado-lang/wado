@@ -9,7 +9,7 @@ use { opened } from "./gate.wado";
 use { one_for_each_token, width_of } from "./heads.wado";
 use { lp_normalized, rms_scaled } from "./normalization.wado";
 use { Requests } from "./packed.wado";
-use { Causal, MOST_STATES, channels_second, places_in, states_held, updates_held } from "./window.wado";
+use { Causal, MOST_STATES, channels_second, places_in, states_held, updates_counted } from "./window.wado";
 
 /// Which terms the `update_rule` keeps.
 struct Rule {
@@ -217,7 +217,11 @@ internal fn linear_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     let scale = decomposed.asked_scale()?;
     let queries = decomposed.count_attr("q_num_heads")?;
     let keys = decomposed.count_attr("kv_num_heads")?;
-    let window = if contrib { states_held(decomposed, "state_window")? } else { 0 as i64 };
+    let window = if contrib {
+        states_held(decomposed, "state_window", decomposed.int_given("state_window")?)?;
+    } else {
+        0 as i64;
+    };
     let apart = if !contrib && decomposed.since >= 29 { decomposed.int_attr("v_num_heads")? } else { 0 as i64 };
     if apart < 0 {
         return Result::Err(`${site}: v_num_heads ${apart} is negative`);
@@ -487,7 +491,12 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let gate = decomposed.string_attr("gate_activation")?;
     let lower = decomposed.float_attr("gate_lower_bound")?;
     let beta = decomposed.string_attr("beta_activation")?;
-    let capacity = updates_held(decomposed, [2], Option::Some(CAPTURE_COUNT))?;
+    let capacity = updates_counted(
+        decomposed,
+        decomposed.int_given("state_update_capacity")?,
+        [decomposed.output(2)],
+        &decomposed.optional(CAPTURE_COUNT),
+    )?;
     let packed = !node.has_operand(1);
     if packed == node.has_operand(2) {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
@@ -731,12 +740,20 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let epsilon = decomposed.float_attr("epsilon")?;
     let scale = decomposed.asked_scale()?;
     let turned = decomposed.int_attr("transpose_value_heads")? != 0;
-    let capacity = updates_held(decomposed, [3, 4], Option::Some(count))?;
+    let capacity = updates_counted(
+        decomposed,
+        decomposed.int_given("state_update_capacity")?,
+        [
+            decomposed.output(3),
+            decomposed.output(4),
+        ],
+        &decomposed.optional(count),
+    )?;
     for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
         decomposed.required(index)?;
     }
-    let mut causal = Causal::of(decomposed, 4, 1)?;
-    causal.keeps_length(decomposed)?;
+    let mut causal = Causal::of(decomposed, node.inputs[4], decomposed.optional(5), 1)?;
+    causal.keeps_length(decomposed, decomposed.int_given("state_length")?)?;
 
     // "Head counts and sizes come from the shapes".
     decomposed.ranked(a_log, 1)?;

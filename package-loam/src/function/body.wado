@@ -181,6 +181,12 @@ impl Decomposed {
         return value.ok_or(at_node(&self.node, absent(name)));
     }
 
+    /// `operand`, documented as `name`, which the body needs though the
+    /// documentation does not call it required.
+    internal fn given(&self, name: String, operand: Option<String>) -> Result<String, String> {
+        return operand.ok_or(`${self.node.site()}: is given no ${name}, which it needs`);
+    }
+
     /// Refused where the node gives any of `operands`, each at its index and of
     /// its documented name, which the body does not read.
     internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
@@ -450,8 +456,14 @@ impl Decomposed {
 
     /// The indices, operand 1, in i64, which a position is computed in.
     internal fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
-        let given = self.node.inputs[1];
-        index_checked(&given, self.elements[1], self.node.op).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
+        return self.indices_of(body, 1);
+    }
+
+    /// `operand`, indices, in i64, which a position is computed in.
+    internal fn indices_of<O: Operand>(&self, body: &mut FunctionBody, operand: O) -> Result<String, String> {
+        let index = operand.index_in(&self.node);
+        let given = self.node.inputs[index];
+        index_checked(&given, self.elements[index], self.node.op).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(body.cast_to(given, ElementKind::I64));
     }
 
@@ -596,7 +608,11 @@ impl Decomposed {
 
     /// The element attribute `name` numbers.
     internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
-        let number = self.int_attr(name)?;
+        return self.element_numbered(name, self.int_attr(name)?);
+    }
+
+    /// The element `number`, the attribute `name`, is of.
+    internal fn element_numbered(&self, name: String, number: i64) -> Result<ElementKind, String> {
         return kind_of_number(number).ok_or(
             `${self.node.site()}: ${name} ${number} is not an element type Loam holds`,
         );
@@ -665,6 +681,20 @@ internal fn int_holder(name: String, value: i64) -> Attr {
         values: [`${value}`],
         is_list: false,
     };
+}
+
+internal fn float_holder(name: String, value: f32) -> Attr {
+    return Attr {
+        name,
+        values: [`${value}`],
+        is_list: false,
+    };
+}
+
+/// The `scale` an operator of `com.microsoft` is given, of which onnxruntime
+/// reads 0 as none.
+internal fn asked_scale(given: Option<f32>) -> Option<f32> {
+    return if given == Option::Some(0.0) { null } else { given };
 }
 
 internal fn string_holder(name: String, value: String) -> Attr {
@@ -838,13 +868,7 @@ impl FunctionBody {
     /// write a constant: through `CastLike` to the first operand where the body
     /// computes in its element.
     internal fn constant(&mut self, value: f32) -> String {
-        let written = self.node(_::Constant, [], [
-            Attr {
-                name: "value_float",
-                values: [`${value}`],
-                is_list: false,
-            },
-        ]);
+        let written = self.node(_::Constant, [], [float_holder("value_float", value)]);
         return match self.element {
             Some(_) => self.cast(written),
             null => self.binary(_::CastLike, &written, &self.operand),

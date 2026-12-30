@@ -1,7 +1,7 @@
 //! Tensors read by heads, which attention and its rotation share.
 
 use { Poly } from "../poly.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, Operand, int_holder } from "./body.wado";
 
 /// A tensor split by heads, `[batch, heads, sequence, width]`.
 internal struct Heads {
@@ -30,14 +30,14 @@ internal fn by_head(
 }
 
 /// Operand `index` as `by_head` reads it, its heads `counted` where it is 3D.
-internal fn split_by_head(
+internal fn split_by_head<O: Operand>(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
-    index: i32,
+    index: O,
     counted: Option<i64>,
 ) -> Result<Heads, String> {
     let site = decomposed.node.site();
-    let given = decomposed.node.inputs[index];
+    let given = decomposed.tensor_of(index);
     let rank = decomposed.extents_of(index)?.len();
     if rank != 3 && rank != 4 {
         return Result::Err(`${site}: ${given} has rank ${rank}, and is read by heads at rank 3 or 4`);
@@ -72,16 +72,16 @@ internal fn split(
 /// Operand `index`, a row for each token: `[batch, sequence, hidden]`, or the
 /// tokens of every request packed, `[tokens, hidden]`, which this reads as one
 /// batch.
-internal fn rows_of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
+internal fn rows_of<O: Operand>(decomposed: &Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
     return decomposed.batched(body, index, 3);
 }
 
 /// Operand `index`, which owes a row of `count * width` for each token of
 /// operand 0, split into its heads as `rows_of` reads it.
-internal fn split_beside(
+internal fn split_beside<O: Operand>(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    index: i32,
+    index: O,
     count: i64,
     width: i64,
 ) -> Result<Heads, String> {
@@ -95,7 +95,7 @@ internal fn split_beside(
 
 /// Owes that operand `index` holds the rows of the heads `heads` has, for the
 /// batch of operand 0, `[batch, heads, length, head_size]`.
-internal fn fits_cache(decomposed: &mut Decomposed, index: i32, heads: &Heads) -> Result<(), String> {
+internal fn fits_cache<O: Operand>(decomposed: &mut Decomposed, index: O, heads: &Heads) -> Result<(), String> {
     decomposed.ranked(index, 4)?;
     decomposed.fitted([index, 0], [0, 0], _::Equal)?;
     decomposed.extent_is([index, 1], &Poly::constant(heads.count))?;
@@ -218,7 +218,7 @@ internal fn query_positions(body: &mut FunctionBody, q: &Heads, before: &Option<
 
 /// Owes that axes `at` and `at + 1` of operand `index` are the batch and the
 /// sequence of operand 0.
-internal fn one_for_each_token(decomposed: &mut Decomposed, index: i32, at: i32) -> Result<(), String> {
+internal fn one_for_each_token<O: Operand>(decomposed: &mut Decomposed, index: O, at: i32) -> Result<(), String> {
     let sequence = decomposed.extents_of(0)?.len() - 2;
     decomposed.fitted([index, at], [0, 0], _::Equal)?;
     return decomposed.fitted([index, at + 1], [0, sequence], _::Equal);

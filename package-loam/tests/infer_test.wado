@@ -1021,7 +1021,7 @@ test "a fused activation Loam does not compute, or a parameter none reads, names
     let source = |attrs: String| `agraph (float[2, 3] A, float[3, 4] B) => (float[2, 4] Y) { Y = com.microsoft.FusedGemm <${attrs}> (A, B) }`;
     infer(read(&source(`alpha = 2.0`)).unwrap()).unwrap();
     assert refused(source(`activation = "Selu"`)) == "Y = com.microsoft.FusedGemm: activation Selu is not one Loam computes";
-    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
+    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: activation_gamma is not compiled";
 }
 
 test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {

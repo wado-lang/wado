@@ -7,7 +7,7 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { History, Requests } from "./packed.wado";
 use { single } from "./quantization.wado";
-use { updates_held } from "./window.wado";
+use { updates_counted } from "./window.wado";
 
 /// `NGramRepeatBlock`: "Scores are set to `-inf` for tokens that form a repeated
 /// n-gram if added to the back of the input_ids", which are the ones that follow
@@ -217,7 +217,12 @@ internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut Fu
     let node = decomposed.node;
     let site = node.site();
     decomposed.ranked(0, 1)?;
-    let capacity = updates_held(decomposed, [3], Option::Some(9))?;
+    let capacity = updates_counted(
+        decomposed,
+        decomposed.int_given("state_update_capacity")?,
+        [decomposed.output(3)],
+        &decomposed.optional(9),
+    )?;
     if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
         return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
     }

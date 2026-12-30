@@ -23,11 +23,11 @@ use {
 
 /// What a reduction reduces over, which a composed one hands on to the
 /// reductions inside it.
-struct Reduced {
-    axes: Option<String>,
-    axes_attr: Option<List<i64>>,
-    keepdims: i64,
-    noop_with_empty_axes: Option<i64>,
+internal struct Reduced {
+    internal axes: Option<String>,
+    internal axes_attr: Option<List<i64>>,
+    internal keepdims: i64,
+    internal noop_with_empty_axes: Option<i64>,
 }
 
 impl Reduced {
@@ -47,7 +47,7 @@ impl Reduced {
         return body.node(op, inputs, attrs);
     }
 
-    fn sum(&self, body: &mut FunctionBody, x: String) -> String {
+    internal fn sum(&self, body: &mut FunctionBody, x: String) -> String {
         return self.by(body, _::ReduceSum, x);
     }
 }

@@ -7,7 +7,7 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { added_to_scores, beside, hidden_sizes } from "./contrib_attention.wado";
 use { Heads, packed, scored } from "./heads.wado";
-use { activated, updates_held, weight_extents } from "./window.wado";
+use { activated, updates_counted, weight_extents } from "./window.wado";
 
 /// What the requests of a packed tensor hold before their first tokens.
 internal variant History {
@@ -182,7 +182,8 @@ internal fn packed_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     decomposed.fitted([1, 0], [0, 1], _::Equal)?;
     decomposed.ranked(2, 1)?;
     decomposed.fitted([2, 0], [1, 1], _::Equal)?;
-    let sizes = hidden_sizes(decomposed, decomposed.known_extent(1, 1)?)?;
+    let given = decomposed.ints_given("qkv_hidden_sizes")?;
+    let sizes = hidden_sizes(decomposed, given, decomposed.known_extent(1, 1)?)?;
     body.computes_in(ElementKind::F32);
     let product = body.binary(_::MatMul, &body.cast(node.inputs[0]), &body.cast(node.inputs[1]));
     let rows = body.binary(_::Add, &product, &body.cast(node.inputs[2]));
@@ -304,7 +305,12 @@ fn unpadded(
 /// before the request's first token come from the carry state".
 internal fn varlen_causal_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let capacity = updates_held(decomposed, [2], Option::Some(5))?;
+    let capacity = updates_counted(
+        decomposed,
+        decomposed.int_given("state_update_capacity")?,
+        [decomposed.output(2)],
+        &decomposed.optional(5),
+    )?;
     let moves = moving_kernel(decomposed)?;
     decomposed.ranked(0, 2)?;
     // "Depthwise convolution kernel with shape (channels, 1, kernel_size)."
