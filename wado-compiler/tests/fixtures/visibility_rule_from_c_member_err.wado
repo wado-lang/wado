@@ -1,0 +1,31 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+use { Host } from "./sub/visibility_rule_lib.wado";
+
+test {
+    let host = Host::new();
+    assert host.field_private == 1;
+    assert host.field_to_a == 1;
+    assert host.field_to_b == 1;
+    assert host.field_to_ab == 1;
+    assert host.method_private() == 1;
+    assert host.method_to_a() == 1;
+    assert host.method_to_b() == 1;
+    assert host.method_to_ab() == 1;
+    assert Host::static_private() == 1;
+    assert Host::static_to_a() == 1;
+    assert Host::static_to_b() == 1;
+    assert Host::static_to_ab() == 1;
+    assert Host::const_private == 1;
+    assert Host::const_to_a == 1;
+    assert Host::const_to_b == 1;
+    assert Host::const_to_ab == 1;
+}
+
+__DATA__
+{
+  "test": {},
+  "compile_error": ":8:12: ",
+  "compile_errors_contains": [":8:12: ",":9:12: ",":10:12: ",":11:12: ",":12:12: ",":13:12: ",":14:12: ",":15:12: ",":16:12: ",":17:12: ",":18:12: ",":19:12: ",":20:12: ",":21:12: ",":22:12: ",":23:12: "]
+}

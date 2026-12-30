@@ -53,13 +53,16 @@ global ESTIMATES: List<[i32, i32, i32, i32]> = [
 ];
 
 /// Of a context that is at `index` of `ESTIMATES` and finds `symbol` the more
-/// probable, at `2 * index + symbol`: the estimate for the other symbol, and
-/// where the context goes after the more and after the less probable one.
-global LESS_PROBABLE: List<i32> = (0..<94).into_iter().map(|s| ESTIMATES[s / 2].0).collect();
-global AFTER_MORE: List<i32> = (0..<94).into_iter().map(|s| 2 * ESTIMATES[s / 2].1 + s % 2).collect();
-global AFTER_LESS: List<i32> = (0..<94)
+/// probable, at `2 * index + symbol`. From the highest bit: the estimate for the
+/// other symbol, 8 bits of where in here the context goes after the more
+/// probable one, 7 of where it goes after the other one, and `symbol`.
+global STATES: List<i32> = (0..<94)
     .into_iter()
-    .map(|s| 2 * ESTIMATES[s / 2].2 + (s % 2 ^ ESTIMATES[s / 2].3))
+    .map(|s| {
+        let [estimate, more, less, is_switched] = ESTIMATES[s / 2];
+        let symbol = s % 2;
+        return estimate << 16 | 2 * more + symbol << 8 | 2 * less + (symbol ^ is_switched) << 1 | symbol;
+    })
     .collect();
 
 /// "C.3 Arithmetic decoding procedure".
@@ -72,7 +75,7 @@ pub struct ArithmeticBits {
     interval: i32,
     /// How many shifts of `code` are left before it takes a byte.
     left: i32,
-    /// Where each context is, as in `LESS_PROBABLE`.
+    /// The state of each context, one of `STATES`.
     contexts: List<i32>,
 }
 
@@ -85,7 +88,7 @@ impl ArithmeticBits {
     /// Put each context at the index `indices` has for it, with 0 the more
     /// probable.
     internal fn reset(&mut self, indices: &List<i32>) {
-        self.contexts = indices.into_iter().map(|i| 2 * i).collect();
+        self.contexts = indices.into_iter().map(|i| STATES[2 * i]).collect();
     }
 
     /// Start a segment, whose bytes two of 0xFF follow. "INITDEC".
@@ -102,38 +105,41 @@ impl ArithmeticBits {
     /// The decision of `context`. "DECODE".
     internal fn read(&mut self, context: i32) -> i32 {
         let state = self.contexts[context];
-        let less = LESS_PROBABLE[state];
-        self.interval -= less;
-        let high = (self.code >> 16) as i32;
-        let is_more = if high < less {
-            let is_exchanged = self.interval < less;
-            self.interval = less;
-            is_exchanged;
-        } else {
-            self.code -= less as u32 << 16;
-            if self.interval & 0x8000 != 0 {
-                return state & 1;
-            }
-            self.interval >= less;
-        };
-        self.contexts[context] = if is_more { AFTER_MORE[state] } else { AFTER_LESS[state] };
-        self.renormalize();
-        return if is_more { state & 1 } else { 1 - (state & 1) };
+        let less = state >> 16;
+        let rest = self.interval - less;
+        let split = less as u32 << 16;
+        if self.code < split {
+            return self.move_on(context, state, less, rest < less);
+        }
+        self.code -= split;
+        if rest & 0x8000 == 0 {
+            return self.move_on(context, state, rest, rest >= less);
+        }
+        self.interval = rest;
+        return state & 1;
     }
 
-    /// "RENORMD".
-    fn renormalize(&mut self) {
-        let mut doublings = i32::clz(self.interval) - 16;
-        self.interval <<= doublings;
-        while doublings > 0 {
-            if self.left == 0 {
-                self.feed();
-            }
-            let step = i32::min(doublings, self.left);
-            self.code <<= step as u32;
-            self.left -= step;
-            doublings -= step;
+    /// The decision of `context`, which was at `state`, where it moves on: the
+    /// more probable symbol or not, which leaves `interval`.
+    fn move_on(&mut self, context: i32, state: i32, interval: i32, is_more: bool) -> i32 {
+        // Neither is rare here, so a branch on which it is would be mispredicted.
+        let is_less = 1 - is_more as i32;
+        self.contexts[context] = STATES[state >> 8 - 7 * is_less & 0x7F];
+        self.renormalize(interval);
+        return state & 1 ^ is_less;
+    }
+
+    /// "RENORMD", from `interval`.
+    fn renormalize(&mut self, interval: i32) {
+        let mut doublings = i32::clz(interval) - 16;
+        self.interval = interval << doublings;
+        while doublings > self.left {
+            self.code <<= self.left as u32;
+            doublings -= self.left;
+            self.feed();
         }
+        self.code <<= doublings as u32;
+        self.left -= doublings;
     }
 
     /// "BYTEIN".

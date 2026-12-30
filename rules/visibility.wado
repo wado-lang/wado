@@ -1,0 +1,135 @@
+//! Which modules a declaration reaches, and what may name it.
+//!
+//! This is the rule of [Visibility](../docs/spec-modules.md#visibility), which
+//! quotes it. `visibility_fixtures.wado` writes the e2e fixtures that hold the
+//! compiler to it.
+//!
+//! A reach is a set of modules, so two reaches compare as sets. Every question
+//! is then one of three: what a modifier reaches, what two reaches share, and
+//! whether one lies within another.
+
+/// Modules enough to tell every reach apart. `Lib`, `A`, `B` and `C` are files
+/// of one package, and `Other` is in another. Two files a path names show a
+/// reach neither holds of the other, and `C`, which none names, keeps the two
+/// together from being the package.
+pub flags Modules {
+    Lib,
+    A,
+    B,
+    C,
+    Other,
+}
+
+/// What a declaration, or a `use`, writes before itself.
+pub variant Modifier {
+    Private,
+    /// `internal("./a.wado", …)`, by the modules its paths match.
+    InternalTo(Modules),
+    Internal,
+    Pub,
+    Export,
+}
+
+pub fn package_of(module: Modules) -> Modules {
+    if module == Modules::Other {
+        return Modules::Other;
+    }
+    return Modules::Lib | Modules::A | Modules::B | Modules::C;
+}
+
+/// The modules a declaration in `home` reaches.
+pub fn reach(home: Modules, written: Modifier) -> Modules {
+    return match written {
+        _::Private => home,
+        InternalTo(named) => home | named & package_of(home),
+        _::Internal => package_of(home),
+        _::Pub | _::Export => Modules::all(),
+    };
+}
+
+/// The same in a module whose `#![internal(…)]` names `bound`, or `null` where
+/// the modifier is an error there.
+pub fn bounded_reach(home: Modules, written: Modifier, bound: Modules) -> Option<Modules> {
+    if written matches { _::Pub | _::Export } {
+        return null;
+    }
+    return Option::Some(reach(home, written) & reach(home, Modifier::InternalTo(bound)));
+}
+
+/// A member reaches the modules that both it and what encloses it reach.
+pub fn member_reach(enclosing: Modules, member: Modules) -> Modules {
+    return enclosing & member;
+}
+
+/// Whether what reaches `by` may name what reaches `named`: no module may
+/// reach the one and not the other.
+///
+/// A signature names a type with the reach of its item. A `use` names an item
+/// with the reach its own modifier gives in its module, so an import that
+/// re-exports nothing names it from that module alone.
+pub fn may_name(by: Modules, named: Modules) -> bool {
+    return by & named == by;
+}
+
+#[allow(dead_code)]
+fn modules() -> List<Modules> {
+    return [Modules::Lib, Modules::A, Modules::B, Modules::C, Modules::Other];
+}
+
+#[allow(dead_code)]
+fn modifiers() -> List<Modifier> {
+    return [
+        Modifier::Private,
+        Modifier::InternalTo(Modules::A),
+        Modifier::InternalTo(Modules::B),
+        Modifier::InternalTo(Modules::A | Modules::B),
+        Modifier::Internal,
+        Modifier::Pub,
+        Modifier::Export,
+    ];
+}
+
+test "each rung of the ladder reaches what the one below it does, and more" {
+    let file = reach(Modules::Lib, Modifier::Private);
+    let named = reach(Modules::Lib, Modifier::InternalTo(Modules::A));
+    let package = reach(Modules::Lib, Modifier::Internal);
+    let all = reach(Modules::Lib, Modifier::Pub);
+    assert file == Modules::Lib;
+    assert may_name(file, named) && !may_name(named, file);
+    assert may_name(named, package) && !may_name(package, named);
+    assert may_name(package, all) && !may_name(all, package);
+}
+
+test "a path never leaves the package, and never leaves out its own file" {
+    for let home of modules() {
+        let named = reach(home, Modifier::InternalTo(Modules::all()));
+        assert named == package_of(home);
+        assert reach(home, Modifier::InternalTo(Modules::none())) == home;
+    }
+}
+
+test "a re-export reaches no module the item does not" {
+    for let written of modifiers() {
+        let item = reach(Modules::Lib, written);
+        for let home of modules() {
+            for let widened of modifiers() {
+                let claim = reach(home, widened);
+                if may_name(claim, item) {
+                    assert claim & item == claim;
+                    assert item & home == home, "only an importable name is re-exported";
+                }
+            }
+        }
+    }
+}
+
+test "a bound only narrows" {
+    for let written of modifiers() {
+        for let bound of [Modules::none(), Modules::A, Modules::A | Modules::B] as List<Modules> {
+            if let Some(bounded) = bounded_reach(Modules::Lib, written, bound) {
+                assert may_name(bounded, reach(Modules::Lib, written));
+                assert may_name(Modules::Lib, bounded);
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@
 use { LinearArray } from "core:linear";
 use { i16x8, i32x4, i64x2, i8x16 } from "core:simd";
 use { PLANE_MARGIN } from "./plane.wado";
-use { transposed } from "./vectors.wado";
+use { Rows, turned } from "./vectors.wado";
 
 /// A plane of the frame as it is rebuilt. A row and a column stand before the
 /// samples, for "pixels outside the visible frame": "129 for pixels to the left
@@ -259,15 +259,6 @@ impl Coefficients {
             self.set(i * 4 + 3, 0, means.extract_lane(3));
         }
     }
-}
-
-/// Four rows of four values.
-type Rows = [i32x4, i32x4, i32x4, i32x4];
-
-/// `rows`, as columns.
-fn turned(rows: Rows) -> Rows {
-    let columns = transposed([rows.0 as v128, rows.1 as v128, rows.2 as v128, rows.3 as v128]);
-    return [columns.0 as i32x4, columns.1 as i32x4, columns.2 as i32x4, columns.3 as i32x4];
 }
 
 /// The inverse DCT of each column. The factors are √2 cos(π/8), less one, and

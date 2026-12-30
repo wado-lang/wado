@@ -1,52 +1,68 @@
 //! The inverse wavelet transformations of a JPEG 2000: Annex F of ITU-T T.800.
 
-/// A wavelet coefficient: an i32 of the reversible transformation, or an f32 of
-/// the irreversible one.
-pub trait Coefficient: Default with () {
-    /// The coefficient of `doubled` halves of a step of size `step`, of which the
-    /// reversible transformation takes the whole steps, each 1.
-    fn restored(doubled: i32, step: f32) -> Self;
+use { LinearArray } from "core:linear";
+use { f32x4, i32x4 } from "core:simd";
+use { ImageError, check_beside } from "./image.wado";
+use { Area } from "./numbers.wado";
+use { turned } from "./vectors.wado";
 
-    /// What a signal of the one high-pass coefficient `self` holds.
-    fn alone(self) -> Self;
+/// The coefficients of a wavelet transformation, 32 bits each: an i32 of the
+/// reversible one, or an f32 of the irreversible one. A vector has four.
+pub trait Coefficient with () {
+    /// The coefficients of `doubled` halves of a step of size `step`, of which
+    /// the reversible transformation takes the whole steps, each 1.
+    fn restored(doubled: i32x4, step: f32) -> i32x4;
 
-    /// "1D_FILTR", over `LANES` signals side by side, whose coefficients from
-    /// `first` to before `last` are extended at each end by `MARGIN`. A
-    /// coefficient at an even place is low-pass, and one at an odd is high-pass.
-    fn synthesize(line: &mut List<Self>, first: i32, last: i32);
+    /// What signals of one high-pass coefficient each hold.
+    fn alone(values: i32x4) -> i32x4;
+
+    /// "1D_FILTR", over the signals of a `Line`, whose coefficients from `first`
+    /// to before `last` are extended at each end by `MARGIN`. A coefficient at an
+    /// even place is low-pass, and one at an odd is high-pass.
+    fn synthesize(line: &mut Line, first: i32, last: i32);
 }
 
-/// How many signals are transformed at a time.
-global LANES: i32 = 8;
+/// How many vectors have the coefficients at a place of the signals that are
+/// transformed at a time, and how many signals those are.
+global VECTORS: i32 = 4;
+global LANES: i32 = VECTORS * 4;
 
 /// "Values equal to or greater than those given in Tables F.2 and F.3 will
 /// produce the same array", and those are at most 4.
 global MARGIN: i32 = 4;
 
-impl Coefficient for i32 {
-    fn restored(doubled: i32, step: f32) -> i32 {
-        return doubled / 2;
+/// `LANES` signals side by side: `VECTORS` for each place.
+pub affine struct Line {
+    vectors: LinearArray<i32x4>,
+}
+
+pub struct Reversible {
+}
+
+pub struct Irreversible {
+}
+
+impl Coefficient for Reversible {
+    fn restored(doubled: i32x4, step: f32) -> i32x4 {
+        return halved(doubled);
     }
 
-    fn alone(self) -> i32 {
-        return self / 2;
+    fn alone(values: i32x4) -> i32x4 {
+        return halved(values);
     }
 
     /// "1D_FILTR5-3R".
-    fn synthesize(line: &mut List<i32>, first: i32, last: i32) {
+    fn synthesize(line: &mut Line, first: i32, last: i32) {
         let low = first / 2 * 2;
         let high = last / 2 * 2;
-        for let mut n = low; n <= high; n += 2 {
-            for let i of n * LANES..<(n + 1) * LANES {
-                line[i] -= line[i - LANES] + line[i + LANES] + 2 >> 2;
-            }
-        }
-        for let mut n = low + 1; n < high; n += 2 {
-            for let i of n * LANES..<(n + 1) * LANES {
-                line[i] += line[i - LANES] + line[i + LANES] >> 1;
-            }
-        }
+        line.lift(low, high, &|value, beside| value - (beside + i32x4::splat(2) >> 2));
+        line.lift(low + 1, high - 1, &|value, beside| value + (beside >> 1));
     }
+}
+
+/// Half of each value, toward 0.
+fn halved(values: i32x4) -> i32x4 {
+    return values - (values >> 31) >> 1;
 }
 
 /// The "lifting parameters for the 9-7 irreversible filter", of Table F.4.
@@ -56,43 +72,140 @@ global GAMMA: f32 = 0.882911075530934;
 global DELTA: f32 = 0.443506852043971;
 global K: f32 = 1.230174104914001;
 
-impl Coefficient for f32 {
-    fn restored(doubled: i32, step: f32) -> f32 {
-        return doubled as f32 * 0.5 * step;
+impl Coefficient for Irreversible {
+    fn restored(doubled: i32x4, step: f32) -> i32x4 {
+        return (f32x4::convert_i32x4_s(doubled) * f32x4::splat(0.5) * f32x4::splat(step)) as i32x4;
     }
 
-    fn alone(self) -> f32 {
-        return self * 0.5;
+    fn alone(values: i32x4) -> i32x4 {
+        return (values as f32x4 * f32x4::splat(0.5)) as i32x4;
     }
 
     /// "1D_FILTR9-7I".
-    fn synthesize(line: &mut List<f32>, first: i32, last: i32) {
+    fn synthesize(line: &mut Line, first: i32, last: i32) {
         let low = first / 2 * 2;
         let high = last / 2 * 2;
+<<<<<<< HEAD
         scale(&mut line, low - 2, high + 2, K);
         scale(&mut line, low - 3, high + 3, 1.0 / K);
         lift(&mut line, low - 2, high + 2, DELTA);
         lift(&mut line, low - 1, high + 1, GAMMA);
         lift(&mut line, low, high, BETA);
         lift(&mut line, low + 1, high - 1, ALPHA);
+||||||| 76708611fe6
+        scale(line, low - 2, high + 2, K);
+        scale(line, low - 3, high + 3, 1.0 / K);
+        lift(line, low - 2, high + 2, DELTA);
+        lift(line, low - 1, high + 1, GAMMA);
+        lift(line, low, high, BETA);
+        lift(line, low + 1, high - 1, ALPHA);
+=======
+        line.scale(low - 2, high + 2, K);
+        line.scale(low - 3, high + 3, 1.0 / K);
+        line.lift_by(low - 2, high + 2, DELTA);
+        line.lift_by(low - 1, high + 1, GAMMA);
+        line.lift_by(low, high, BETA);
+        line.lift_by(low + 1, high - 1, ALPHA);
+>>>>>>> origin/main
     }
 }
 
-/// Multiply every second coefficient from `first` to `last` by `factor`.
-fn scale(line: &mut List<f32>, first: i32, last: i32, factor: f32) {
-    for let mut n = first; n <= last; n += 2 {
-        for let i of n * LANES..<(n + 1) * LANES {
-            line[i] *= factor;
+impl Line {
+    /// Of `places`, beside an image of `most` samples at most. It may be larger
+    /// than the image, which may have fewer than `LANES` signals.
+    fn of(places: i32, most: i64) -> Result<Line, ImageError> {
+        let held = Area::of(places as i64, LANES as i64)?.pixels();
+        check_beside(held as i64, most)?;
+        return Result::Ok(Line { vectors: LinearArray::<i32x4>::filled(held / 4, i32x4::splat(0)) });
+    }
+
+    /// Change every second coefficient from `first` to `last` by the sum of both
+    /// its neighbors.
+    fn lift(&mut self, first: i32, last: i32, step: &fn(i32x4, i32x4) -> i32x4) {
+        for let mut n = first; n <= last; n += 2 {
+            for let i of n * VECTORS..<(n + 1) * VECTORS {
+                let beside = self.vectors[i - VECTORS] + self.vectors[i + VECTORS];
+                self.vectors[i] = step(self.vectors[i], beside);
+            }
+        }
+    }
+
+    /// Take `factor` of both its neighbors from every second coefficient from
+    /// `first` to `last`.
+    fn lift_by(&mut self, first: i32, last: i32, factor: f32) {
+        for let mut n = first; n <= last; n += 2 {
+            for let i of n * VECTORS..<(n + 1) * VECTORS {
+                let beside = self.vectors[i - VECTORS] as f32x4 + self.vectors[i + VECTORS] as f32x4;
+                self.vectors[i] = (self.vectors[i] as f32x4 - f32x4::splat(factor) * beside) as i32x4;
+            }
+        }
+    }
+
+    /// Multiply every second coefficient from `first` to `last` by `factor`.
+    fn scale(&mut self, first: i32, last: i32, factor: f32) {
+        for let mut n = first; n <= last; n += 2 {
+            for let i of n * VECTORS..<(n + 1) * VECTORS {
+                self.vectors[i] = (self.vectors[i] as f32x4 * f32x4::splat(factor)) as i32x4;
+            }
+        }
+    }
+
+    fn copy_place(&mut self, from: i32, to: i32) {
+        for let i of 0..<VECTORS {
+            self.vectors[to * VECTORS + i] = self.vectors[from * VECTORS + i];
         }
     }
 }
 
-/// Take `factor` of both its neighbors from every second coefficient from
-/// `first` to `last`.
-fn lift(line: &mut List<f32>, first: i32, last: i32, factor: f32) {
-    for let mut n = first; n <= last; n += 2 {
-        for let i of n * LANES..<(n + 1) * LANES {
-            line[i] -= factor * (line[i - LANES] + line[i + LANES]);
+/// A table of 32-bit coefficients or samples, in rows from the top.
+pub affine struct Table {
+    /// Three that mean nothing are after the last one, so that vectors may take
+    /// all of them.
+    bytes: LinearArray<u8>,
+    len: i32,
+}
+
+impl Table {
+    /// Of `len` zeroes.
+    internal fn of(len: i32) -> Table {
+        return Table { bytes: LinearArray::<u8>::filled((len + 3) * 4, 0), len };
+    }
+
+    internal fn len(&self) -> i32 {
+        return self.len;
+    }
+
+    /// The four from `at`.
+    internal fn four(&self, at: i32) -> i32x4 {
+        return self.bytes.load_at::<i32x4>(at * 4);
+    }
+
+    internal fn set_four(&mut self, at: i32, values: i32x4) {
+        self.bytes.store_at(at * 4, values);
+    }
+
+    /// The `count` from `at`, at most 4, `step` apart, then zeroes.
+    internal fn some(&self, at: i32, step: i32, count: i32) -> i32x4 {
+        if step == 1 && count == 4 {
+            return self.four(at);
+        }
+        let one = |i: i32| i32x4::splat(if i < count { self.bytes.load_at::<i32>((at + i * step) * 4) } else { 0 });
+        return turned([
+            one(0),
+            one(1),
+            one(2),
+            one(3),
+        ]).0;
+    }
+
+    /// Set the `count` from `at`, at most 4, `step` apart.
+    internal fn set_some(&mut self, at: i32, step: i32, count: i32, values: i32x4) {
+        if step == 1 && count == 4 {
+            self.set_four(at, values);
+            return;
+        }
+        for let i of 0..<count {
+            self.bytes.store_at((at + i * step) * 4, values.extract_lane(i));
         }
     }
 }
@@ -106,45 +219,135 @@ pub struct LevelAxis {
 
 /// Rebuild a resolution level in place, the "2D_SR procedure": the rows of
 /// `values` are `stride` apart, and those of its sub-bands LL and HL are above
+<<<<<<< HEAD
 /// those of LH and HH, left and right.
 internal fn rebuild<N: Coefficient>(values: &mut List<N>, stride: i32, across: LevelAxis, down: LevelAxis) {
     rebuild_along(&mut values, 1, across, stride, down.length);
     rebuild_along(&mut values, stride, down, 1, across.length);
+||||||| 76708611fe6
+/// those of LH and HH, left and right.
+internal fn rebuild<N: Coefficient>(values: &mut List<N>, stride: i32, across: LevelAxis, down: LevelAxis) {
+    rebuild_along(values, 1, across, stride, down.length);
+    rebuild_along(values, stride, down, 1, across.length);
+=======
+/// those of LH and HH, left and right. The image has `most` samples at most.
+internal fn rebuild<N: Coefficient>(
+    values: &mut Table,
+    stride: i32,
+    across: LevelAxis,
+    down: LevelAxis,
+    most: i64,
+) -> Result<(), ImageError> {
+    rebuild_along::<N>(values, 1, across, stride, down.length, most)?;
+    return rebuild_along::<N>(values, stride, down, 1, across.length, most);
+>>>>>>> origin/main
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients
-/// are `step` apart, the low-pass before the high-pass.
-fn rebuild_along<N: Coefficient>(values: &mut List<N>, step: i32, extent: LevelAxis, apart: i32, count: i32) {
+/// are `step` apart, the low-pass before the high-pass. Either is 1.
+fn rebuild_along<N: Coefficient>(
+    values: &mut Table,
+    step: i32,
+    extent: LevelAxis,
+    apart: i32,
+    count: i32,
+    most: i64,
+) -> Result<(), ImageError> {
     let { length, is_odd } = extent;
     if length == 1 {
-        for let i of 0..<if is_odd { count } else { 0 } {
-            values[i * apart] = values[i * apart].alone();
+        for let mut i = 0; is_odd && i < count; i += 4 {
+            let held = i32::min(4, count - i);
+            values.set_some(i * apart, apart, held, N::alone(values.some(i * apart, apart, held)));
         }
-        return;
+        return Result::Ok(());
     }
     // A place of the line is odd where the coefficient's is.
     let first = MARGIN + is_odd as i32;
     let last = first + length;
-    let mut line = List::<N>::filled((last + MARGIN) * LANES, N::default());
-    let highs = (length + 1 - is_odd as i32) / 2;
+    let mut line = Line::of(last + MARGIN, most)?;
+    let lows = (length + 1 - is_odd as i32) / 2;
     for let mut top = 0; top < count; top += LANES {
-        let lanes = i32::min(LANES, count - top);
-        for let n of first..<last {
-            let k = if n % 2 == 0 { n / 2 - (first + 1) / 2 } else { highs + n / 2 - first / 2 };
-            let from = top * apart + k * step;
-            for let lane of 0..<lanes {
-                line[n * LANES + lane] = values[from + lane * apart];
-            }
-        }
+        let signals = Signals { from: top * apart, step, apart, count: i32::min(LANES, count - top) };
+        signals.gather(values, &mut line, 0, lows, first + is_odd as i32);
+        signals.gather(values, &mut line, lows, length - lows, first + 1 - is_odd as i32);
         for let n of 1..=MARGIN {
-            copy_place(&mut line, first + mirrored(-n, length), first - n);
-            copy_place(&mut line, first + mirrored(length - 1 + n, length), last - 1 + n);
+            line.copy_place(first + mirrored(-n, length), first - n);
+            line.copy_place(first + mirrored(length - 1 + n, length), last - 1 + n);
         }
         N::synthesize(&mut line, first, last);
-        for let n of 0..<length {
-            let to = top * apart + n * step;
-            for let lane of 0..<lanes {
-                values[to + lane * apart] = line[(first + n) * LANES + lane];
+        signals.scatter(&line, values, length, first);
+    }
+    return Result::Ok(());
+}
+
+/// Up to `LANES` signals of a table: `count`, the first from `from`, `apart` from
+/// each other. The coefficients of each are `step` apart.
+struct Signals {
+    from: i32,
+    step: i32,
+    apart: i32,
+    count: i32,
+}
+
+impl Signals {
+    /// Take `length` coefficients of each from the one at `start`, to every
+    /// second place of `line` from `place`.
+    fn gather(&self, values: &Table, line: &mut Line, start: i32, length: i32, place: i32) {
+        for let mut lane = 0; lane < self.count; lane += 4 {
+            let from = self.from + lane * self.apart + start * self.step;
+            let to = place * VECTORS + lane / 4;
+            let held = i32::min(4, self.count - lane);
+            let mut k = 0;
+            if held == 4 && self.apart != 1 {
+                while k + 4 <= length {
+                    let row = |i: i32| values.four(from + k + i * self.apart);
+                    let columns = turned([
+                        row(0),
+                        row(1),
+                        row(2),
+                        row(3),
+                    ]);
+                    line.vectors[to + k * 2 * VECTORS] = columns.0;
+                    line.vectors[to + (k + 1) * 2 * VECTORS] = columns.1;
+                    line.vectors[to + (k + 2) * 2 * VECTORS] = columns.2;
+                    line.vectors[to + (k + 3) * 2 * VECTORS] = columns.3;
+                    k += 4;
+                }
+            }
+            while k < length {
+                line.vectors[to + k * 2 * VECTORS] = values.some(from + k * self.step, self.apart, held);
+                k += 1;
+            }
+        }
+    }
+
+    /// Put back `length` coefficients of each, from the places of `line` from
+    /// `place`.
+    fn scatter(&self, line: &Line, values: &mut Table, length: i32, place: i32) {
+        for let mut lane = 0; lane < self.count; lane += 4 {
+            let to = self.from + lane * self.apart;
+            let from = place * VECTORS + lane / 4;
+            let held = i32::min(4, self.count - lane);
+            let mut k = 0;
+            if held == 4 && self.apart != 1 {
+                while k + 4 <= length {
+                    let column = |i: i32| line.vectors[from + (k + i) * VECTORS];
+                    let rows = turned([
+                        column(0),
+                        column(1),
+                        column(2),
+                        column(3),
+                    ]);
+                    values.set_four(to + k, rows.0);
+                    values.set_four(to + k + self.apart, rows.1);
+                    values.set_four(to + k + 2 * self.apart, rows.2);
+                    values.set_four(to + k + 3 * self.apart, rows.3);
+                    k += 4;
+                }
+            }
+            while k < length {
+                values.set_some(to + k * self.step, self.apart, held, line.vectors[from + k * VECTORS]);
+                k += 1;
             }
         }
     }
@@ -156,10 +359,4 @@ fn mirrored(place: i32, length: i32) -> i32 {
     let period = 2 * (length - 1);
     let within = (place % period + period) % period;
     return i32::min(within, period - within);
-}
-
-fn copy_place<N: Coefficient>(line: &mut List<N>, from: i32, to: i32) {
-    for let lane of 0..<LANES {
-        line[to * LANES + lane] = line[from * LANES + lane];
-    }
 }

@@ -2,7 +2,7 @@
 
 use { Color, Image, Sample, decode, encode_png } from "../src/lib.wado";
 use { hex } from "./hex.wado";
-use { joined, overlapping_strips, segment, webp } from "./parts.wado";
+use { codestream, joined, overlapping_strips, segment, tile_part, webp } from "./parts.wado";
 
 fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
     return decode::<S>(&file, max_bytes) matches { Err(_::TooLarge) };
@@ -132,4 +132,36 @@ test "the resolution levels of a JPEG 2000 count where they are empty" {
         b"\xff\xd9",
     ]);
     assert is_too_large::<u8>(&file, 1024);
+}
+
+/// A JPEG 2000 of nothing but its size, of a gray image in one tile, with a
+/// decomposition level.
+fn empty(width: i32, height: i32) -> ByteList {
+    let mut size: ByteList = b"\x00\x00";
+    for let value of [width, height, 0, 0, width, height, 0, 0] as List<i32> {
+        size.push_be(value);
+    }
+    size.extend(&b"\x00\x01\x07\x01\x01");
+    // Code-blocks of 4 by 1024, the long side along the image's.
+    let block: ByteList = if width < height { b"\x00\x08" } else { b"\x08\x00" };
+    let coding = joined([
+        segment(0x5C, &b"\x40\x40\x40\x40\x40"),
+        segment(0x52, &joined([b"\x00\x00\x00\x01\x00\x01", block, b"\x00\x01"])),
+    ]);
+    return codestream(&size, &coding, [tile_part(0, &b"", &ByteList::filled(100000, 0))]);
+}
+
+test "the transformation of a long and narrow JPEG 2000 counts" {
+    for let [width, height] of [
+        [1, 1000000],
+        [1000000, 1],
+    ] as List<[i32, i32]> {
+        assert is_exact::<u8>(&empty(width, height), 1);
+    }
+    // Whatever the caller allows, a side of this many samples is too long.
+    let long = 1 << 25;
+    for let most of [1 << 28, i64::MAX] as List<i64> {
+        assert is_too_large::<u8>(&empty(1, long), most);
+        assert is_too_large::<u8>(&empty(long, 1), most);
+    }
 }

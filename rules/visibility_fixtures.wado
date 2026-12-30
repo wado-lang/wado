@@ -1,0 +1,421 @@
+//! Writes the `visibility_rule_*` e2e fixtures: every case of `visibility.wado`
+//! as source, split into what the rule accepts and what it refuses.
+//!
+//! A refused case takes one line, and the fixture expects an error at the name
+//! on it. So the pair of fixtures states each case's answer, and the compiler
+//! differs from the rule exactly where one of them fails.
+//!
+//! Run from the repository root: `mise run gen-visibility-fixtures`. A test here
+//! fails while the files differ from what the rule gives.
+
+use { bounded_reach, may_name, member_reach, Modifier, Modules, reach } from "./visibility.wado";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+use { to_string } from "core:json";
+use { Command } from "wasi:cli";
+
+global FIXTURES: String = "wado-compiler/tests/fixtures";
+global PREFIX: String = "visibility_rule_";
+
+struct File {
+    /// Its path below `FIXTURES`.
+    path: String,
+    text: String,
+}
+
+struct Named {
+    /// How a case's name spells it.
+    tag: String,
+    modifier: Modifier,
+}
+
+fn ladder() -> List<Named> {
+    return [
+        Named { tag: "private", modifier: Modifier::Private },
+        Named { tag: "to_a", modifier: Modifier::InternalTo(Modules::A) },
+        Named { tag: "to_b", modifier: Modifier::InternalTo(Modules::B) },
+        Named { tag: "to_ab", modifier: Modifier::InternalTo(Modules::A | Modules::B) },
+        Named { tag: "internal", modifier: Modifier::Internal },
+        Named { tag: "pub", modifier: Modifier::Pub },
+    ];
+}
+
+fn ladder_and_export() -> List<Named> {
+    let mut all = ladder();
+    all.push(Named { tag: "export", modifier: Modifier::Export });
+    return all;
+}
+
+/// The files standing for `A` and `B`: the fixtures that use from there.
+/// `root` leads from the file writing the path to `FIXTURES`.
+fn paths(named: Modules, root: String) -> String {
+    let mut out: List<String> = [];
+    if named & Modules::A == Modules::A {
+        out.push(`"${root}${PREFIX}from_a*.wado"`);
+    }
+    if named & Modules::B == Modules::B {
+        out.push(`"${root}${PREFIX}from_b*.wado"`);
+    }
+    return out.join(", ");
+}
+
+/// The modifier as written before a declaration, a space after it.
+fn spelled(modifier: Modifier, root: String) -> String {
+    return match modifier {
+        _::Private => "",
+        InternalTo(named) => `internal(${paths(named, root)}) `,
+        _::Internal => "internal ",
+        _::Pub => "pub ",
+        _::Export => "export ",
+    };
+}
+
+/// One case: a line of source, and whether the rule accepts it.
+struct Case {
+    line: String,
+    /// The name an error is reported at, where the line is refused.
+    at: String,
+    accepted: bool,
+}
+
+/// The items of every kind that takes a visibility, one line each, named
+/// `{kind}_{tag}`.
+fn item(kind: String, m: &Named, name: String) -> String {
+    let modifier = spelled(m.modifier, "../");
+    return match kind {
+        "fn" => `${modifier}fn ${name}() -> i32 { return 1; }`,
+        "global" => `${modifier}global ${name}: i32 = 1;`,
+        "struct" => `${modifier}struct ${name} { pub n: i32 }`,
+        "enum" => `${modifier}enum ${name} { One, Two }`,
+        "variant" => `${modifier}variant ${name} { One(i32), Two }`,
+        "flags" => `${modifier}flags ${name} { One, Two }`,
+        "type" => `${modifier}type ${name} = i32;`,
+        "trait" => `${modifier}trait ${name} with () { fn t(&self); }`,
+        // An item every module reaches, re-exported at the case's modifier.
+        "reexport" => `${modifier}use { origin as ${name} } from "./${PREFIX}origin.wado";`,
+        _ => panic(`no item of kind ${kind}`),
+    };
+}
+
+global EXPORTED_KINDS: List<String> = ["fn", "struct", "enum", "variant", "flags", "type"];
+global PLAIN_KINDS: List<String> = ["global", "trait", "reexport"];
+
+/// Each item's name, what it writes, and its kind.
+fn items() -> List<[String, Named, String]> {
+    let mut out: List<[String, Named, String]> = [];
+    for let kind of EXPORTED_KINDS {
+        for let m of ladder_and_export() {
+            out.push([`${kind}_${m.tag}`, m, kind]);
+        }
+    }
+    for let kind of PLAIN_KINDS {
+        for let m of ladder() {
+            out.push([`${kind}_${m.tag}`, m, kind]);
+        }
+    }
+    return out;
+}
+
+global MEMBER_KINDS: List<String> = ["field", "method", "static", "const"];
+
+/// The module every item is declared in, `Modules::Lib`.
+fn lib() -> File {
+    let mut lines: List<String> = [];
+    for let [name, m, kind] of items() {
+        lines.push(item(kind, &m, name));
+    }
+    lines.push("pub struct Host {");
+    for let m of ladder() {
+        lines.push(`    ${spelled(m.modifier, "../")}field_${m.tag}: i32 = 1,`);
+    }
+    lines.push("}");
+    lines.push("impl Host {");
+    lines.push("    pub fn new() -> Host { return Host {}; }");
+    for let m of ladder() {
+        let modifier = spelled(m.modifier, "../");
+        lines.push(`    ${modifier}fn method_${m.tag}(&self) -> i32 { return 1; }`);
+        lines.push(`    ${modifier}fn static_${m.tag}() -> i32 { return 1; }`);
+        lines.push(`    ${modifier}const const_${m.tag}: i32 = 1;`);
+    }
+    lines.push("}");
+    return helper("lib", &lines);
+}
+
+fn bounds() -> List<Named> {
+    return ladder().into_iter().filter(|m| m.modifier matches { InternalTo(_) }).collect();
+}
+
+fn bound_of(m: &Named) -> Modules {
+    let InternalTo(named) = m.modifier else {
+        panic("a bound names modules");
+    };
+    return named;
+}
+
+/// A module whose items `bound` bounds, holding what may stand in one.
+fn bounded_lib(bound: &Named) -> File {
+    let mut lines = [`#![internal(${paths(bound_of(bound), "../")})]`] as List<String>;
+    for let m of ladder() {
+        if bounded_reach(Modules::Lib, m.modifier, bound_of(bound)) != null {
+            lines.push(item("fn", &m, `${bound.tag}_${m.tag}`));
+        }
+    }
+    return helper(`bound_${bound.tag}`, &lines);
+}
+
+/// The imports of every item from `site`.
+fn imports(site: Modules) -> List<Case> {
+    let mut cases: List<Case> = [];
+    let importing = |name: String, module: String, declared: Modules| Case {
+        line: `use { ${name} } from "${module_path(module, site)}";`,
+        at: name,
+        accepted: may_name(reach(site, Modifier::Private), declared),
+    };
+    for let [name, m, _kind] of items() {
+        cases.push(importing(name, "lib", reach(Modules::Lib, m.modifier)));
+    }
+    for let bound of bounds() {
+        for let m of ladder() {
+            if let Some(declared) = bounded_reach(Modules::Lib, m.modifier, bound_of(&bound)) {
+                cases.push(importing(`${bound.tag}_${m.tag}`, `bound_${bound.tag}`, declared));
+            }
+        }
+    }
+    return cases;
+}
+
+/// How `site` spells a helper module. `Other` reaches it as a dependency.
+fn module_path(module: String, site: Modules) -> String {
+    return if site == Modules::Other { `lib:${module}` } else { `./sub/${PREFIX}${module}.wado` };
+}
+
+/// The uses of every member of `Host` from `site`, each a statement.
+fn member_uses(site: Modules) -> List<Case> {
+    let mut cases: List<Case> = [];
+    for let kind of MEMBER_KINDS {
+        for let m of ladder() {
+            let name = `${kind}_${m.tag}`;
+            let used = match kind {
+                "field" => `host.${name}`,
+                "method" => `host.${name}()`,
+                "static" => `Host::${name}()`,
+                _ => `Host::${name}`,
+            };
+            cases.push(Case {
+                line: `    assert ${used} == 1;`,
+                at: used,
+                accepted: may_name(
+                    reach(site, Modifier::Private),
+                    member_reach(reach(Modules::Lib, Modifier::Pub), reach(Modules::Lib, m.modifier)),
+                ),
+            });
+        }
+    }
+    return cases;
+}
+
+/// Signatures naming a type of every reach: a function's, and those of a field
+/// and a method in a type of every reach.
+fn signatures() -> List<Case> {
+    let mut cases: List<Case> = [];
+    for let named of ladder_and_export() {
+        let target = `Named_${named.tag}`;
+        let target_reach = reach(Modules::Lib, named.modifier);
+        for let m of ladder_and_export() {
+            // Reach allows it, and the Component Model boundary does not.
+            if m.tag == "export" && named.tag == "pub" {
+                continue;
+            }
+            cases.push(Case {
+                line: `${spelled(m.modifier, "./")}fn takes_${m.tag}_${named.tag}(x: ${target}) { }`,
+                at: target,
+                accepted: may_name(reach(Modules::Lib, m.modifier), target_reach),
+            });
+        }
+        for let outer of ladder() {
+            for let m of ladder() {
+                let name = `${outer.tag}_${m.tag}_${named.tag}`;
+                let modifier = spelled(m.modifier, "./");
+                let accepted = may_name(
+                    member_reach(reach(Modules::Lib, outer.modifier), reach(Modules::Lib, m.modifier)),
+                    target_reach,
+                );
+                cases.push(Case {
+                    line: `${spelled(outer.modifier, "./")}struct Field_${name} { ${modifier}x: ${target} }`,
+                    at: target,
+                    accepted,
+                });
+                cases.push(Case {
+                    line: `impl Head_${outer.tag} { ${modifier}fn takes_${name}(x: ${target}) { } }`,
+                    at: target,
+                    accepted,
+                });
+            }
+        }
+    }
+    return cases;
+}
+
+fn signature_types() -> List<String> {
+    let mut lines: List<String> = [];
+    for let m of ladder_and_export() {
+        lines.push(`${spelled(m.modifier, "./")}struct Named_${m.tag} { pub n: i32 }`);
+    }
+    for let m of ladder() {
+        lines.push(`${spelled(m.modifier, "./")}struct Head_${m.tag} { n: i32 }`);
+    }
+    return lines;
+}
+
+/// Re-exports from `A` of a function of every reach, at every modifier.
+fn reexports() -> List<Case> {
+    let mut cases: List<Case> = [];
+    for let m of ladder_and_export() {
+        for let widened of ladder() {
+            if widened.modifier matches { _::Private } {
+                continue;
+            }
+            let name = `fn_${m.tag}`;
+            cases.push(
+                Case {
+                    line: `${spelled(widened.modifier, "./")}use { ${name} as ${widened.tag}_${m.tag} } from "./sub/${PREFIX}lib.wado";`,
+                    at: name,
+                    accepted: may_name(reach(Modules::A, widened.modifier), reach(Modules::Lib, m.modifier)),
+                },
+            );
+        }
+    }
+    return cases;
+}
+
+/// The `pub` and `export` items a bound refuses.
+fn bounded_items() -> List<Case> {
+    let mut cases: List<Case> = [];
+    for let m of ladder_and_export() {
+        cases.push(Case {
+            line: `${spelled(m.modifier, "./")}fn bounded_${m.tag}() -> i32 { return 1; }`,
+            at: "fn",
+            accepted: bounded_reach(Modules::Lib, m.modifier, Modules::A) != null,
+        });
+    }
+    return cases;
+}
+
+fn helper(name: String, lines: &List<String>) -> File {
+    return File {
+        path: `sub/${PREFIX}${name}.wado`,
+        text: `${HEADER}\n${lines.join("\n")}\n`,
+    };
+}
+
+global HEADER: String = `#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with \`mise run gen-visibility-fixtures\`.
+`;
+
+/// The accepted cases in one fixture and the refused ones in another, each used
+/// from `site` and between the lines both need.
+fn pair(
+    name: String,
+    site: Modules,
+    before: &List<String>,
+    cases: &List<Case>,
+    after: &List<String> = &["", "test { }"],
+) -> List<File> {
+    let mut written: List<File> = [];
+    for let accepted of [true, false] as List<bool> {
+        let mut lines: List<String> = HEADER.split("\n").collect();
+        lines.extend(before);
+        let mut errors: List<String> = [];
+        for let case of *cases {
+            if case.accepted != accepted {
+                continue;
+            }
+            lines.push(case.line);
+            if !accepted {
+                errors.push(`:${lines.len()}:${case.line.find(&case.at).unwrap() + 1}: `);
+            }
+        }
+        lines.extend(after);
+        let mut data: List<String> = ["\"test\": {}"];
+        if site == Modules::Other {
+            data.push(`"dependencies": {${dependencies()}}`);
+        }
+        if !accepted {
+            data.push(`"compile_error": "${errors[0]}"`);
+            data.push(`"compile_errors_contains": ${to_string(&errors).unwrap()}`);
+        }
+        let suffix = if accepted { "" } else { "_err" };
+        written.push(File {
+            path: `${PREFIX}${name}${suffix}.wado`,
+            text: `${lines.join("\n")}\n\n__DATA__\n{\n  ${data.join(",\n  ")}\n}\n`,
+        });
+    }
+    return written;
+}
+
+/// What makes the helper modules another package than the fixture's.
+fn dependencies() -> String {
+    let mut out = [`"lib:lib": "sub/${PREFIX}lib.wado"`] as List<String>;
+    for let bound of bounds() {
+        out.push(`"lib:bound_${bound.tag}": "sub/${PREFIX}bound_${bound.tag}.wado"`);
+    }
+    return out.join(", ");
+}
+
+fn files() -> List<File> {
+    let mut out: List<File> = [
+        helper("origin", &["pub fn origin() -> i32 { return 1; }"]),
+        lib(),
+    ];
+    for let bound of bounds() {
+        out.push(bounded_lib(&bound));
+    }
+    for let [site, name] of [
+        [Modules::A, "from_a"],
+        [Modules::B, "from_b"],
+        [Modules::C, "from_c"],
+        [Modules::Other, "from_other"],
+    ] as List<[Modules, String]> {
+        out.extend(&pair(`${name}_import`, site, &[], &imports(site)));
+        out.extend(&pair(`${name}_member`, site, &[
+            `use { Host } from "${module_path("lib", site)}";`, "", "test {", "    let host = Host::new();",
+        ], &member_uses(site), &["}"]));
+    }
+    out.extend(&pair("from_a_reexport", Modules::A, &[], &reexports()));
+    out.extend(&pair("signature", Modules::Lib, &signature_types(), &signatures()));
+    out.extend(&pair("bound", Modules::Lib, &[`#![internal(${paths(Modules::A, "./")})]`], &bounded_items()));
+    return out;
+}
+
+/// The paths below `FIXTURES` that hold a generated file now.
+fn existing() -> List<String> with Preopens {
+    let mut out: List<String> = [];
+    for let dir of ["", "sub/"] as List<String> {
+        for let entry of fs::read_dir(`${FIXTURES}/${dir}`).unwrap() {
+            if entry.name.starts_with(&PREFIX) {
+                out.push(`${dir}${entry.name}`);
+            }
+        }
+    }
+    return out;
+}
+
+export(Command::run) fn run() with Preopens {
+    for let path of existing() {
+        fs::remove_file(`${FIXTURES}/${path}`).unwrap();
+    }
+    for let file of files() {
+        fs::write(`${FIXTURES}/${file.path}`, &file.text).unwrap();
+    }
+}
+
+test "the fixtures are what the rule gives" {
+    let expected = files();
+    for let file of expected {
+        let path = file.path;
+        let written = fs::read_to_string(`${FIXTURES}/${path}`).unwrap_or("");
+        assert written == file.text, `${path} is stale: run \`mise run gen-visibility-fixtures\``;
+    }
+    let given = expected.into_iter().map(|f| f.path).collect();
+    assert existing().sorted() == given.sorted();
+}

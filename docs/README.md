@@ -250,6 +250,8 @@
 - [`#[must_use]` Types](./wep-2026-12-26-must-use-types.md)
 - [A Type's Methods — `pub impl` Gives Them, Imports Do Not](./wep-2026-12-26-type-methods.md)
 - [Layered Indexes](./wep-2026-12-30-layered-indexes.md)
+- [Mutation Testing](./wep-2026-12-30-mutation-testing.md)
+- [Specifications That Run](./wep-2026-12-30-specifications-that-run.md)
 
 ## Standard Library
 

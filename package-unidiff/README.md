@@ -23,7 +23,8 @@ test {
 - `diff_lines` gives each line with what it is: a file's start, the path its
   hunks change, a hunk header and its ranges, or an added, removed or context
   line. Inside a hunk a line is read by its first character alone, so a removed
-  line that reads `--- x` is a line of the file, not a header.
+  line that reads `--- x` is a line of the file, not a header. The hunk ends
+  with the last line its header counts.
 - `diff_files` gives the paths of the files the diff changes and leaves in
   place.
 - `old_ranges` gives the lines of the old side each hunk replaces, for the hunks

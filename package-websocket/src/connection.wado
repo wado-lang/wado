@@ -166,7 +166,8 @@ pub affine struct Connection {
     data: ByteList,
     /// The text message being read, checked as far as it has arrived: the
     /// whole frames in `data`, and of the frame still arriving, its first
-    /// `arriving_checked` bytes.
+    /// `arriving_checked` bytes. A message ends only on a whole code point, so
+    /// the next one starts with no tail.
     text: Utf8Check,
     arriving_checked: i32,
     outgoing: ByteList,
@@ -219,7 +220,13 @@ impl Connection {
                     return self.check_arriving();
                 },
                 Err(error) => {
-                    let code = if error matches { _::TooLarge } { MESSAGE_TOO_BIG } else { PROTOCOL_ERROR };
+                    let mut code = PROTOCOL_ERROR;
+                    if let TooLarge(opcode) = error {
+                        if let Err(failed) = self.in_turn(opcode, false) {
+                            return Option::Some(failed);
+                        }
+                        code = MESSAGE_TOO_BIG;
+                    }
                     return Option::Some(self.fail(code, `${error}`));
                 },
             }
@@ -320,9 +327,6 @@ impl Connection {
                         return Option::Some(failed);
                     },
                 };
-                if frame.opcode != Opcode::Continuation && checked == 0 {
-                    self.text = Utf8Check { tail: [] };
-                }
                 if !kind.compressed {
                     return self.add_fragment(kind, frame.fin, frame.payload, checked);
                 }
@@ -334,20 +338,26 @@ impl Connection {
         }
     }
 
-    /// The message a data frame of `opcode` with a `len`-byte payload belongs
-    /// to, or the failure the frame causes: a fragment out of place (§5.4), or
-    /// a message past `max_message` (§10.4). A compressed frame's length says
-    /// nothing of the message's; `decompress` holds that to the limit.
-    fn admit(&mut self, opcode: Opcode, compressed: bool, len: i32) -> Result<Kind, Event> {
-        let mut kind = Kind { opcode, compressed };
+    /// The message a data frame of `opcode` belongs to, or the failure of a
+    /// fragment out of place (§5.4).
+    fn in_turn(&mut self, opcode: Opcode, compressed: bool) -> Result<Kind, Event> {
         if opcode == Opcode::Continuation {
             let Some(partial) = self.partial else {
                 return Err(self.fail(PROTOCOL_ERROR, "a continuation frame continues no message"));
             };
-            kind = partial;
-        } else if self.partial matches { Some(_) } {
+            return Ok(partial);
+        }
+        if self.partial matches { Some(_) } {
             return Err(self.fail(PROTOCOL_ERROR, "a new message began before the last one ended"));
         }
+        return Ok(Kind { opcode, compressed });
+    }
+
+    /// As `in_turn`, for a frame with a `len`-byte payload, which may also take
+    /// the message past `max_message` (§10.4). A compressed frame's length says
+    /// nothing of the message's; `decompress` holds that to the limit.
+    fn admit(&mut self, opcode: Opcode, compressed: bool, len: i32) -> Result<Kind, Event> {
+        let kind = self.in_turn(opcode, compressed)?;
         if !kind.compressed && len > self.max_message - self.data.len() {
             return Err(self.fail(MESSAGE_TOO_BIG, TOO_BIG));
         }
@@ -427,9 +437,6 @@ impl Connection {
         let Some(frame) = self.decoder.partial(self.arriving_checked) else {
             unreachable();
         };
-        if opcode == Opcode::Text && self.arriving_checked == 0 {
-            self.text = Utf8Check { tail: [] };
-        }
         self.arriving_checked += frame.payload.len();
         if !self.text.feed(&frame.payload) {
             return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
