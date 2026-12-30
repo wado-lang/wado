@@ -59,11 +59,7 @@ theorem keep_window_ok {o : Output} {base Q mx w F : Nat} {E : List (Nat × Nat)
     i32_sub, gt_iff_lt, i32_lt]
   have hl := hh.core.tiles.length
   have h32 := hh.core.hfr32
-  have hk31 : k ≤ 32 := by
-    rcases hk with ⟨rfl, -⟩ | hk
-    · omega
-    · have : 2 ^ k < 2 ^ 33 := by omega
-      exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right (by decide)).mp this)
+  have hk31 := growths_le hk e5
   have hQ := hS (Q, 5800) (List.mem_singleton_self _)
   have hxs : (out.extract (out.size - keptOf w out.size) out.size).size = keptOf w out.size := by simp; omega
   rw [Nat.add_zero] at hH
@@ -115,7 +111,7 @@ theorem keep_window_ok {o : Output} {base Q mx w F : Nat} {E : List (Nat × Nat)
     have hb2 : p + (3 * w + 273) ≤ mem3.written.size := by rw [hw3]; exact hb1
     refine ⟨linAt p (3 * w + 273), mem3, by rw [← oq.hwin]; rfl, ⟨p, 3 * w + 273, 3 * w + 273, rfl, rfl,
       by omega, rfl, hi31, hi4, rfl, ⟨⟨hb1, hb2, Nat.le_of_lt hp32,
-      Supported.tabs hFr hF0 (by omega) hQk, ⟨by simp; omega, by simp; omega, fun k _ hk => absurd hk (by simp)⟩,
+      Supported.tabs hFr hF0 (by omega) hQk, Holds.empty (by omega) (by omega),
       .inl (hin3 _ hp2 hpP), fun x hx => ?_, fun x hx => ?_, bs3, bins3, fr1, 0, hh3, by omega,
       .inr (by rw [Nat.pow_zero]; omega)⟩, ?_⟩⟩, hc3.trans (t5.trans hc1), by omega, hQk⟩
     · rw [List.mem_singleton] at hx
@@ -153,7 +149,7 @@ theorem keep_window_ok {o : Output} {base Q mx w F : Nat} {E : List (Nat × Nat)
       rw [show out.size - keptOf w out.size + keptOf w out.size = out.size by omega] at hx
       refine ⟨bytes, mem2, by rw [← oq.hwin]; rfl, ⟨P, cap, cap, e1, e2, by omega, rfl, e5, hc4, e7,
         ⟨⟨by omega, by omega, b3, Supported.tabs hFr hF0 (by omega) hQk,
-        ⟨by simp; omega, by simp; omega, fun k _ hk => absurd hk (by simp)⟩, .inl (t3 ▸ hPB),
+        Holds.empty (by omega) (by omega), .inl (t3 ▸ hPB),
         fun x hx => t3 ▸ hS x hx, fun x hx => hA x (t3 ▸ hx), bs, bins, fr, k,
         hh.touched ⟨t1, t2, t3, t4, t5, tj⟩ hPB (Nat.le_refl P) (by omega), by omega, hk⟩, ?_⟩⟩, t5, by omega,
         hQk⟩

@@ -125,6 +125,12 @@ theorem Around.framed {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} {
 theorem pow_k {k B : Nat} (hk : 2 ^ k ≤ 2 * B) (hB : B < 2 ^ 30) : k < 31 :=
   (Nat.pow_lt_pow_iff_right (by decide)).mp (show 2 ^ k < 2 ^ 31 by omega)
 
+/-- A block under 2 GiB has grown at most 32 times. -/
+theorem growths_le {k B : Nat} (hk : k = 0 ∧ B = 0 ∨ 2 ^ k ≤ 2 * B) (hB : B < 2 ^ 31) : k ≤ 32 := by
+  rcases hk with ⟨rfl, -⟩ | hk
+  · omega
+  · exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right (by decide)).mp (show 2 ^ k < 2 ^ 33 by omega))
+
 /-- `reserve` leaves `n` bytes of room past the output, in a block of the
 heap, given room under 4 GiB for the block it may grow to. -/
 theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (pre : ByteArray) (S : List (Nat × Nat))

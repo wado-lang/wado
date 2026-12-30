@@ -37,11 +37,7 @@ theorem OutG.alloc {base s Q : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {F
     ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
   have hl := hh.core.tiles.length
   have h32 := hh.core.hfr32
-  have hk31 : k ≤ 32 := by
-    rcases hk with ⟨rfl, -⟩ | hk
-    · omega
-    · have : 2 ^ k < 2 ^ 33 := by omega
-      exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right (by decide)).mp this)
+  have hk31 := growths_le hk e5
   obtain ⟨mem', p, bs', bins', fr', hu, hh', hfr', hbl, hpb, hp32, hsz, hap, hc, hko⟩ :=
     unwritten_ok mem F n hh hn0 hn (by omega) (by omega)
   have hQ := hS (Q, 5800) (List.mem_singleton_self _)
