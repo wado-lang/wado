@@ -1823,7 +1823,7 @@ impl<'a> Unparser<'a> {
                 }
                 let snap = self.snapshot();
                 self.comma_sep_with(" && ", elements, Self::unparse_chain_element);
-                if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+                if !self.is_one_line_since(snap) {
                     self.rollback(snap);
                     self.unparse_chain_multiline(
                         "&&",
@@ -2102,7 +2102,7 @@ impl<'a> Unparser<'a> {
         if !has_comment && !has_container && call_elems <= 1 {
             let snap = self.snapshot();
             self.delimited("[", "]", elements, Unparser::unparse_expr);
-            if !self.added_since(snap).contains('\n') && !self.exceeds_width_since(snap) {
+            if self.is_one_line_since(snap) {
                 return;
             }
             self.rollback(snap);
@@ -2199,7 +2199,7 @@ impl<'a> Unparser<'a> {
         if b.op.is_short_circuit() {
             let snap = self.snapshot();
             self.unparse_binary_inline(b);
-            if !self.added_since(snap).contains('\n') && !self.exceeds_width_since(snap) {
+            if self.is_one_line_since(snap) {
                 return;
             }
             self.rollback(snap);
@@ -2616,7 +2616,7 @@ impl<'a> Unparser<'a> {
         });
         self.output.push_str(" }");
 
-        if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+        if !self.is_one_line_since(snap) {
             self.rollback(snap);
             return false;
         }
@@ -2687,7 +2687,7 @@ impl<'a> Unparser<'a> {
         self.output.push(' ');
         self.braced(&m.arms, Unparser::emit_match_arm_body);
 
-        if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+        if !self.is_one_line_since(snap) {
             self.rollback(snap);
             return false;
         }
@@ -2809,7 +2809,10 @@ impl<'a> Unparser<'a> {
                 if !has_trailing_comma && !self.has_comment_in_range(span.start, span.end) {
                     let snap = self.snapshot();
                     self.braced(&entries, |s, entry| s.emit_struct_pattern_entry(*entry));
-                    if entries.len() <= 1 || !self.exceeds_width_since(snap) {
+                    // A field that wraps makes the whole pattern wrap. One that
+                    // ends in `..` keeps no trailing comma to ask for it, so
+                    // formatting its own output must decide the same.
+                    if entries.len() <= 1 || self.is_one_line_since(snap) {
                         return;
                     }
                     self.rollback(snap);
@@ -3224,6 +3227,11 @@ impl<'a> Unparser<'a> {
     /// The output written since `mark`.
     fn added_since(&self, mark: Mark) -> &str {
         &self.output[mark.output..]
+    }
+
+    /// Whether what was written since `mark` is one line that fits.
+    fn is_one_line_since(&self, mark: Mark) -> bool {
+        !self.added_since(mark).contains('\n') && !self.exceeds_width_since(mark)
     }
 
     /// Check if any line since snapshot exceeds `MAX_LINE_WIDTH`, counting

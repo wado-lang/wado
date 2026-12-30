@@ -764,6 +764,8 @@ fn test_format_wraps_a_struct_pattern() {
         "    let { a, b, } = p;\n",
         "    let P { a, b: { c, d } } = p;\n",
         "    let {\n        a,\n        // Why nothing reads it.\n        b: _,\n        c: _, // Nor it.\n    } = p;\n",
+        "    let { a: { x, }, b, .. } = p;\n",
+        "    let { a: { x, } } = p;\n",
         "}\n",
     );
     let expected = concat!(
@@ -778,6 +780,8 @@ fn test_format_wraps_a_struct_pattern() {
         "    let {\n        a,\n        b,\n    } = p;\n",
         "    let P { a, b: { c, d } } = p;\n",
         "    let {\n        a,\n        // Why nothing reads it.\n        b: _,\n        c: _,  // Nor it.\n    } = p;\n",
+        "    let {\n        a: {\n            x,\n        },\n        b,\n        ..\n    } = p;\n",
+        "    let { a: {\n        x,\n    } } = p;\n",
         "}\n",
     );
     let formatted = wado_compiler::format(source).expect("format failed");
