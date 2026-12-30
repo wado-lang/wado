@@ -12,6 +12,7 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap;
 use crate::hashmap::IndexMap;
+use crate::layered::{LayeredMap, LayeredSet};
 use crate::lexer::WILDCARD;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -20,6 +21,7 @@ use crate::name::{
 };
 use crate::reach::Reach;
 use crate::signature_reach::head_reach;
+use crate::stdlib_snapshot::judged_modules;
 use crate::symbol::{GlobalSymbol, Symbol, SymbolKind, SymbolTable};
 use crate::tir::{EffectParam, EffectRef};
 use crate::token::Span;
@@ -229,31 +231,32 @@ enum FamilyTrait {
 ///
 /// The layers are stored rather than flattened per module: nearly every module
 /// imports the prelude, and copying it into each module's map would cost the
-/// prelude's size times the module count for no added answer.
+/// prelude's size times the module count for no added answer. A module that
+/// has nothing in a tier has no entry there.
 #[derive(Debug, Default)]
 struct Scopes {
     /// Each module's explicit `use` imports, by the local name — an alias, or a
     /// namespace import's `ns$member`.
-    imports: IndexMap<ModuleSource, IndexMap<String, DefId>>,
+    imports: LayeredMap<ModuleSource, IndexMap<String, DefId>>,
     /// Each module's own declarations, including what its own `pub use`
     /// re-exports reach.
-    own: IndexMap<ModuleSource, IndexMap<String, DefId>>,
+    own: LayeredMap<ModuleSource, IndexMap<String, DefId>>,
     /// The builtin types, `i32` among them, which every module reads without a
     /// `use`.
-    builtins: IndexMap<String, DefId>,
+    builtins: Arc<IndexMap<String, DefId>>,
     /// The prelude's public surface: what `core:prelude` declares and
     /// re-exports. In scope without a `use` in every module but those in
     /// [`Self::no_prelude`]. What an implementation module declares for its
     /// siblings is not in it.
-    prelude: IndexMap<String, DefId>,
+    prelude: Arc<IndexMap<String, DefId>>,
     /// The modules carrying `#![no_prelude]`.
-    no_prelude: hashmap::IndexSet<ModuleSource>,
+    no_prelude: LayeredSet<ModuleSource>,
     /// The cases the types above bring with them — `Some`, `Ok`, an `enum`
     /// case written bare. Their own tier, under every type tier, because a type
     /// always shadows a same-named case: an imported `FieldKind::List` must not
     /// hide the prelude's `List`.
-    cases: IndexMap<ModuleSource, IndexMap<String, DefId>>,
-    prelude_cases: IndexMap<String, DefId>,
+    cases: LayeredMap<ModuleSource, IndexMap<String, DefId>>,
+    prelude_cases: Arc<IndexMap<String, DefId>>,
 }
 
 impl Scopes {
@@ -266,8 +269,9 @@ impl Scopes {
         [
             self.imports.get(module),
             self.own.get(module),
-            Some(&self.builtins),
-            self.imports_prelude(module).then_some(&self.prelude),
+            Some(self.builtins.as_ref()),
+            self.imports_prelude(module)
+                .then_some(self.prelude.as_ref()),
         ]
         .into_iter()
         .flatten()
@@ -342,11 +346,78 @@ impl Scopes {
         reason = "the scope building its own tiers"
     )]
     fn build(
+        seed: Option<&Self>,
+        served: &hashmap::IndexSet<ModuleSource>,
         modules: &IndexMap<ModuleSource, Module>,
         symbols: &SymbolTable,
         defs: &DefTable,
     ) -> Self {
-        let mut out = Self::default();
+        let mut out = if let Some(beneath) = seed {
+            Self {
+                imports: LayeredMap::over(&beneath.imports),
+                own: LayeredMap::over(&beneath.own),
+                cases: LayeredMap::over(&beneath.cases),
+                no_prelude: LayeredSet::over(&beneath.no_prelude),
+                builtins: Arc::clone(&beneath.builtins),
+                prelude: Arc::clone(&beneath.prelude),
+                prelude_cases: Arc::clone(&beneath.prelude_cases),
+            }
+        } else {
+            let prelude = Self::prelude_surface(symbols, defs);
+            let builtins = symbols
+                .builtin_types()
+                .map(|(name, id)| (name.to_string(), defs.def_at(id)))
+                .collect();
+            Self {
+                builtins: Arc::new(builtins),
+                prelude_cases: Arc::new(Self::collect_cases(defs, &prelude)),
+                prelude: Arc::new(prelude),
+                ..Self::default()
+            }
+        };
+        for (module, ast) in judged_modules(modules, served) {
+            if ast.has_no_prelude() {
+                out.no_prelude.add(module.clone());
+            }
+            let imports: IndexMap<String, DefId> = symbols
+                .imports_in(module)
+                .map(|(name, sym)| (name.to_string(), defs.def_at(sym.defined_at)))
+                .collect();
+            let mut own: IndexMap<String, DefId> = symbols
+                .get_module_symbols(module)
+                .into_iter()
+                .map(|sym| (sym.name.clone(), defs.def_at(sym.defined_at)))
+                .collect();
+            for name in symbols.reexport_names(module) {
+                if let Some(sym) = symbols.lookup_in_module(module, &name) {
+                    own.entry(name).or_insert(defs.def_at(sym.defined_at));
+                }
+            }
+            // Both tiers bring their cases, imports ranking first for the same
+            // reason the type tiers do.
+            let mut cases = Self::collect_cases(defs, &imports);
+            for (name, def) in Self::collect_cases(defs, &own) {
+                cases.entry(name).or_insert(def);
+            }
+            for (tier, names) in [
+                (&mut out.imports, imports),
+                (&mut out.own, own),
+                (&mut out.cases, cases),
+            ] {
+                if !names.is_empty() {
+                    tier.insert(module.clone(), names);
+                }
+            }
+        }
+        out
+    }
+
+    /// [`Self::prelude`], as `symbols` states it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the scope building its own tiers"
+    )]
+    fn prelude_surface(symbols: &SymbolTable, defs: &DefTable) -> IndexMap<String, DefId> {
         // A prelude name is read from modules outside `core:`, so a declaration
         // and a re-export alike must reach that far on their own.
         let prelude = ModuleSource::prelude();
@@ -369,44 +440,7 @@ impl Scopes {
                     .or_insert(defs.def_at(sym.defined_at));
             }
         }
-        out.builtins = symbols
-            .builtin_types()
-            .map(|(name, id)| (name.to_string(), defs.def_at(id)))
-            .collect();
-        out.prelude = surface;
-        out.prelude_cases = Self::collect_cases(defs, &out.prelude);
-        out.no_prelude = modules
-            .iter()
-            .filter(|(_, module)| module.has_no_prelude())
-            .map(|(source, _)| source.clone())
-            .collect();
-
-        for module in modules.keys() {
-            let imports: IndexMap<String, DefId> = symbols
-                .imports_in(module)
-                .map(|(name, sym)| (name.to_string(), defs.def_at(sym.defined_at)))
-                .collect();
-            let mut own: IndexMap<String, DefId> = symbols
-                .get_module_symbols(module)
-                .into_iter()
-                .map(|sym| (sym.name.clone(), defs.def_at(sym.defined_at)))
-                .collect();
-            for name in symbols.reexport_names(module) {
-                if let Some(sym) = symbols.lookup_in_module(module, &name) {
-                    own.entry(name).or_insert(defs.def_at(sym.defined_at));
-                }
-            }
-            // Both tiers bring their cases, imports ranking first for the same
-            // reason the type tiers do.
-            let mut cases = Self::collect_cases(defs, &imports);
-            for (name, def) in Self::collect_cases(defs, &own) {
-                cases.entry(name).or_insert(def);
-            }
-            out.imports.insert(module.clone(), imports);
-            out.own.insert(module.clone(), own);
-            out.cases.insert(module.clone(), cases);
-        }
-        out
+        surface
     }
 }
 
@@ -418,34 +452,31 @@ impl Resolutions {
         symbols: &SymbolTable,
         defs: Arc<DefTable>,
     ) -> Self {
-        Self::build_seeded(None, modules, symbols, defs)
+        Self::build_seeded(None, &hashmap::IndexSet::default(), modules, symbols, defs)
     }
 
-    /// [`Self::build`], taking what the seed recorded for the modules it
-    /// serves, each the parse the seed walked. `defs` continues its table.
+    /// [`Self::build`], over what the seed recorded for the modules in
+    /// `served`, each the parse the seed walked. `defs` continues its table.
     pub fn build_seeded(
-        seed: Option<(&Self, &hashmap::IndexSet<ModuleSource>)>,
+        seed: Option<&Self>,
+        served: &hashmap::IndexSet<ModuleSource>,
         modules: &IndexMap<ModuleSource, Module>,
         symbols: &SymbolTable,
         defs: Arc<DefTable>,
     ) -> Self {
-        let scopes = Scopes::build(modules, symbols, &defs);
-        let (shared, served) = seed.map_or((&[][..], None), |(seed, served)| {
-            (seed.walked.as_slice(), Some(served))
-        });
-        // A walk may answer a specifier otherwise, and has the last word.
-        let answered = |site: &AstId| shared.iter().any(|w| w.given_names.contains_key(site));
+        let scopes = Scopes::build(
+            seed.map(|seed| &seed.scopes),
+            served,
+            modules,
+            symbols,
+            &defs,
+        );
+        let shared = seed.map_or(&[][..], |seed| seed.walked.as_slice());
         let mut own = Walked {
-            given_names: symbols
-                .specifier_aliases()
-                .filter(|(site, _)| !answered(site))
-                .collect(),
+            given_names: symbols.own_specifier_aliases().collect(),
             ..Walked::default()
         };
-        let unwalked: Vec<_> = modules
-            .iter()
-            .filter(|(source, _)| served.is_none_or(|served| !served.contains(*source)))
-            .collect();
+        let unwalked: Vec<_> = judged_modules(modules, served).collect();
         for &(module_source, module) in &unwalked {
             for (&site, &decl) in module.decl_refs() {
                 own.refs.insert(site, Resolution::Def(defs.def_at(decl)));
@@ -675,8 +706,8 @@ impl Resolutions {
         self.scopes
             .builtins
             .iter()
-            .chain(&self.scopes.prelude)
-            .chain(&self.scopes.prelude_cases)
+            .chain(self.scopes.prelude.iter())
+            .chain(self.scopes.prelude_cases.iter())
             .map(|(name, def)| (name.as_str(), *def))
     }
 
@@ -715,15 +746,12 @@ impl Resolutions {
         }
     }
 
-    /// Every effect parameter the program declares.
-    pub fn effect_params(&self) -> impl Iterator<Item = EffectParam> + '_ {
-        self.walked
-            .iter()
-            .flat_map(|w| &w.effect_binders)
-            .map(|(&binder, name)| EffectParam {
-                binder,
-                name: name.clone(),
-            })
+    /// Every effect parameter the modules this compile walked declare.
+    pub fn own_effect_params(&self) -> impl Iterator<Item = EffectParam> + '_ {
+        (self.walked[0].effect_binders.iter()).map(|(&binder, name)| EffectParam {
+            binder,
+            name: name.clone(),
+        })
     }
 
     /// The effect a `with`-clause name written in `module` refers to. Elaboration
@@ -949,6 +977,8 @@ pub(crate) struct TraitHeads<'a> {
 
 impl<'a> TraitHeads<'a> {
     pub(crate) fn new(
+        seed: Option<&Resolutions>,
+        served: &hashmap::IndexSet<ModuleSource>,
         modules: &IndexMap<ModuleSource, Module>,
         symbols: &'a SymbolTable,
         defs: &'a DefTable,
@@ -956,7 +986,13 @@ impl<'a> TraitHeads<'a> {
         Self {
             symbols,
             defs,
-            scopes: Scopes::build(modules, symbols, defs),
+            scopes: Scopes::build(
+                seed.map(|seed| &seed.scopes),
+                served,
+                modules,
+                symbols,
+                defs,
+            ),
         }
     }
 
@@ -2201,14 +2237,12 @@ mod tests {
         );
         let defs = Arc::new(DefTable::build(&modules, &symbols));
         let whole = Resolutions::build(&modules, &symbols, defs.clone());
-        let served_by = |seed: &Resolutions, served: &ModuleSource| {
+        let walk = |seed: Option<&Resolutions>, served: &ModuleSource| {
             let served = std::iter::once(served.clone()).collect();
-            Resolutions::build_seeded(Some((seed, &served)), &modules, &symbols, defs.clone())
+            Resolutions::build_seeded(seed, &served, &modules, &symbols, defs.clone())
         };
-        // What is left without `whole` is the walk of `other` alone.
-        let mut seed = served_by(&whole, &entry);
-        seed.walked.truncate(1);
-        let seeded = served_by(&seed, &other);
+        let seed = walk(None, &entry);
+        let seeded = walk(Some(&seed), &other);
 
         let walked_here: Vec<_> = seeded.walked[0].used_imports.keys().collect();
         assert_eq!(walked_here, [&entry]);

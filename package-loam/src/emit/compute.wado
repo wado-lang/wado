@@ -1,0 +1,198 @@
+//! `compute` and `Model`: a pass over inputs on the host.
+
+use { CodeWriter, FnSpec, ImplSpec, StructSpec, Vis } from "wado-lang:wadopoet";
+use { ValueInfo } from "../graph.wado";
+use {
+    BACKEND_PARAM,
+    CACHE,
+    CHOSEN,
+    LEAST_EXTENTS,
+    MODEL,
+    OUTPUTS,
+    RECORDED,
+    SEED_PARAM,
+    SOURCE_PARAM,
+} from "../idents.wado";
+use { SEED } from "../random.wado";
+use { Crossed, typed_at } from "./arguments.wado";
+use { Caller } from "./checks.wado";
+use {
+    DecodingAxes,
+    ERASED_WEIGHTS,
+    Entry,
+    EntryContext,
+    EntryLengths,
+    Room,
+    cache_from_results,
+    entry_lines,
+    prepared_entry,
+} from "./entry.wado";
+use { Prepared } from "./prepared.wado";
+use { emit_least_extents, emit_recorded } from "./recorded.wado";
+use { EmitError, Names, Symbols } from "./symbols.wado";
+use { BACKEND_BOUND, HOST_STEP, MODEL_TYPE, PARAMS_TYPE, SOURCE_BOUND, run_result, tensor_type } from "./types.wado";
+use { emit_held } from "./weights.wado";
+
+/// Makes `spec` take the seed last where `caller` gives it as a number, and
+/// gives the line that holds it as a tensor: the body's first, as the checks of
+/// the inputs read it.
+internal fn add_seed(spec: &mut FnSpec, caller: &Caller, inputs: &List<ValueInfo>, names: &Names) -> Option<String> {
+    if !(*inputs).into_iter().any(&|vi| caller.gives_seed(&vi.name)) {
+        return null;
+    }
+    spec.add_param({ name: SEED_PARAM, type: "u64", default: Option::Some("DEFAULT_SEED") });
+    return Option::Some(`let ${names.get(&SEED)} = &scalar_of(${SEED_PARAM} as i64);`);
+}
+
+/// `compute`: [`build`] over inputs on the host. It checks them against the
+/// graph, pads each padded length to its capacity, builds, and reads the
+/// outputs back cut to their lengths. `given` reads the lengths off the
+/// inputs on the host.
+internal fn emit_compute(
+    w: &mut CodeWriter,
+    context: &EntryContext,
+    given: Symbols,
+    decoding: &Option<DecodingAxes>,
+) -> Result<(), EmitError> {
+    let EntryContext { graph, checked, prepared, built, caller } = *context;
+    let Prepared { names, carriers, padded, kept, experts, crossing, grown, .. } = prepared;
+    let shapes = checked.shapes;
+    let returned = crossing.returned;
+    let has_cache = crossing.has_cache();
+    let mut compute = FnSpec::new("compute", Vis::Pub);
+    let lengths = match decoding {
+        Some(axes) => EntryLengths::Room(Room { symbol: axes.total, spelled: "room as i64" }),
+        null => EntryLengths::Given,
+    };
+    let room = lengths matches { Room(_) };
+    let entry = prepared_entry(context, &mut compute, given, &lengths)?;
+    if room {
+        compute.add_param({ name: "room", type: "i32" });
+    }
+    let Entry { lines: mut lines, symbols: mut symbols, arguments, class, chosen, cache_fits } = entry;
+    // `recorded` takes the branches where it takes the lengths.
+    let [record, least] = if chosen.is_empty() {
+        [RECORDED, `${RECORDED}(recorder, &${LEAST_EXTENTS}())`];
+    } else {
+        let unchosen: List<String> = chosen.into_iter().map(|c| `${c}: null`).collect();
+        [
+            `|recorder, extents| ${RECORDED}(recorder, extents, &chosen)`,
+            `${RECORDED}(recorder, &${LEAST_EXTENTS}(), &${CHOSEN} { ${unchosen.join(", ")} })`,
+        ];
+    };
+    let erased = arguments.erased();
+    lines.push(
+        `let results = model.programs.run(backend, [${class.join(", ")}], &${record}, &mut || [${erased.join(
+            ", ",
+        )}], &mut || ${ERASED_WEIGHTS}, ${HOST_STEP});`,
+    );
+    let mut read_back = |tensor: &String, place: String| -> Result<String, EmitError> {
+        let downloaded = `backend.download(&${place})`;
+        let shape = shapes[*tensor];
+        let cut = shape.axes.into_iter().any(&|a| a.extent.poly().symbols().into_iter().any(&|s| padded.contains(&s)));
+        return Result::Ok(if cut { `resized(&${downloaded}, ${symbols.spell_shape(&shape)?})` } else { downloaded });
+    };
+    let returned_type = if crossing.several() {
+        let mut fields: List<String> = [];
+        for let [at, output] of returned.into_iter().enumerate() {
+            fields.push(`${names.get(&output)}: ${read_back(&output, typed_at(&checked, &output, "results", at))?}`);
+        }
+        if has_cache {
+            lines.push(`let presents: ${CACHE}<${BACKEND_PARAM}> = ${cache_from_results(returned.len())};`);
+            fields.push(`cache: fitted_fields(backend, &presents, ${cache_fits})`);
+        }
+        lines.push(`return Result::Ok(${OUTPUTS} { ${fields.join(", ")} });`);
+        if has_cache {
+            `${OUTPUTS}<${BACKEND_PARAM}>`;
+        } else {
+            OUTPUTS;
+        }
+    } else {
+        lines.push(`return Result::Ok(${read_back(&returned[0], typed_at(&checked, &returned[0], "results", 0))?});`);
+        tensor_type(&checked, &returned[0]);
+    };
+    compute
+        .add_generic(SOURCE_BOUND)
+        .add_param({ name: "model", type: `&mut ${MODEL_TYPE}` })
+        .set_return_type(run_result(&returned_type))
+        .add_effect(
+            "_",
+        );
+    let seed = add_seed(&mut compute, &caller, &graph.inputs, &names);
+    emit_model(w);
+    let room_note = if room { "\nThe cache holds `room` positions past these, for the steps to come." } else { "" };
+    compute.set_doc(
+        `[\`build\`] over inputs on the host, each length padded to a capacity, its
+outputs read back cut to their lengths, run as the program the backend
+compiled for the capacities.${room_note}`,
+    );
+    w.blank();
+    compute.emit(w, &mut |w| {
+        if room {
+            w.line(`expect_lengths(unmet(room as i64, "room must not be negative"))?;`);
+        }
+        for let line of entry_lines(context, &symbols, &seed, &lines) {
+            w.line(&line);
+        }
+    });
+    emit_recorded(w, &names, &arguments, &returned, &crossing, !chosen.is_empty(), false);
+    emit_least_extents(w, &checked, &carriers, &names, &grown, &padded, &arguments, built.per_row)?;
+    emit_held(w, &graph, &checked, &kept, &experts, arguments.first(Crossed::Weight), least);
+    return Result::Ok(());
+}
+
+/// `Model`, the weights beside the programs a backend compiled, and the
+/// experts its pools hold with the source of the rest. The weights are
+/// private, since the programs hold them as the first call erased them.
+fn emit_model(w: &mut CodeWriter) {
+    let mut model = StructSpec::new(MODEL, Vis::Pub);
+    model.add_generic(BACKEND_BOUND);
+    model.add_generic(`${SOURCE_BOUND} = Unread`);
+    model.add_field({ name: "weights", type: PARAMS_TYPE });
+    model.add_field({ name: "programs", type: `Programs<${BACKEND_PARAM}>`, vis: Vis::Pub });
+    model.add_field({ name: "experts", type: "HeldExperts" });
+    model.add_field({ name: "source", type: SOURCE_PARAM });
+    model.set_doc(
+        "The weights as `Bk` holds them, the program `Bk` compiled for each
+shape class `compute` has met, and the experts the pools hold, those
+they do not read from `source` as a pass picks them.",
+    );
+    w.blank();
+    model.emit(w);
+    w.blank();
+    let mut held = ImplSpec::new(`${MODEL}<${BACKEND_PARAM}>`);
+    held.add_generic(BACKEND_BOUND);
+    held.emit(
+        w,
+        &mut |w| {
+            FnSpec::new("new", Vis::Pub)
+                .set_doc("A model of `weights`, whose pools hold every expert.")
+                .add_param({ name: "weights", type: PARAMS_TYPE })
+                .set_return_type(`${MODEL}<${BACKEND_PARAM}>`)
+                .emit(
+                    w,
+                    &mut |w| {
+                        w.line(
+                            `return ${MODEL} { weights, programs: Programs::new(), experts: HeldExperts::none(), source: Unread {} };`,
+                        );
+                    },
+                );
+        },
+    );
+    w.blank();
+    let mut any = ImplSpec::new(`${MODEL}<${BACKEND_PARAM}, ${SOURCE_PARAM}>`);
+    any.add_generic(BACKEND_BOUND);
+    any.add_generic(SOURCE_BOUND);
+    any.emit(w, &mut |w| {
+        FnSpec::new("experts", Vis::Pub)
+            .set_doc("The experts the pools hold, and what the passes have picked of them.")
+            .set_receiver("&self")
+            .set_return_type("&HeldExperts")
+            .emit(w, &mut |w| w.line("yield &self.experts;"));
+        w.blank();
+        FnSpec::new("experts_mut", Vis::Pub)
+            .set_receiver("&mut self")
+            .set_return_type("&mut HeldExperts")
+            .emit(w, &mut |w| w.line("yield &mut self.experts;"));
+    });
+}

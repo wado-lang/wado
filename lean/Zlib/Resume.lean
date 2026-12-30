@@ -278,6 +278,11 @@ theorem codesRest_ext (lit dist : Huffman) : Extends (codesRest lit dist) (codes
   rw [codesRest_eq] at h ⊢
   exact Extend.codes_ext lit dist _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s a s' h
 
+theorem rest_ext : Extends rest rest := by
+  intro input more w s a s' h
+  rw [rest_eq] at h ⊢
+  exact Extend.blocks_ext _ _ (by simp only [left, ByteArray.size_append]; omega) input more w s a s' h
+
 /-- After a block's header, its body and what follows it. -/
 theorem rest_head {input more : ByteArray} {w : Nat} {s s1 s2 : State} {final btype : Nat}
     (h1 : bit ⟨input, w⟩ s = .ok final s1) (h2 : bits 2 ⟨input, w⟩ s1 = .ok btype s2) :

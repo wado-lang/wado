@@ -4,10 +4,10 @@
 //! - WASI import registry: collects WASI imports from effect definitions in lib/wasi/*.wado
 //! - Component Model ABI: type conversion and support checking for CM codegen
 
-use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::layered::{LayeredMap, LayeredSet};
 
 use wasm_encoder::ValType;
 
@@ -930,7 +930,7 @@ pub struct CmInterfaceInfo<'a> {
     /// Version (e.g., "0.3.0-rc-2025-09-16")
     pub version: Option<String>,
     /// Functions in this interface
-    pub functions: &'a [CmFunctionInfo],
+    pub functions: Vec<&'a CmFunctionInfo>,
     /// The resource a getter of this interface answers, if any.
     pub resource_type: Option<CmGetterResource>,
 }
@@ -985,60 +985,59 @@ pub struct CmInterfaceRegistry {
     /// Where each registered type declaration is registered, so a reference
     /// bound to its declaration answers its interface and the name the
     /// `(interface, name)`-keyed maps hold it under.
-    registrations: IndexMap<AstId, CmRegistration>,
+    registrations: LayeredMap<AstId, CmRegistration>,
 
     /// Every bound CM function, by [`CmFunctionInfo::cm_identifier`].
-    functions: IndexMap<String, CmFunctionInfo>,
+    functions: LayeredMap<String, CmFunctionInfo>,
 
     /// Interface path -> list of functions
-    /// Using `BTreeMap` for deterministic ordering
-    interfaces: BTreeMap<String, Vec<CmFunctionInfo>>,
+    interfaces: LayeredMap<String, Vec<CmFunctionInfo>>,
 
     /// A `--lib` package's guest effect, by its declaration -> the interface
     /// minted for it.
-    guest_effects: IndexMap<AstId, CmImport>,
+    guest_effects: LayeredMap<AstId, CmImport>,
 
     /// Newtypes collected from WASI modules (e.g., Instant -> u64).
     /// Key: `(source_interface, wado_name)` where `source_interface` is the
     /// `#[cm("...")]` fragment before the `#` (e.g.
     /// `"wasi:clocks/types@0.3.0"`). Keying by interface makes
     /// same-named types from distinct interfaces structurally distinct.
-    newtypes: IndexMap<(String, String), Type>,
+    newtypes: LayeredMap<(String, String), Type>,
 
     /// The CM name each of [`Self::newtypes`] is declared under (`duration`).
-    newtype_cm_names: IndexMap<(String, String), String>,
+    newtype_cm_names: LayeredMap<(String, String), String>,
 
     /// Resource types collected from WASI modules (e.g., `TerminalInput`).
     /// Key: `(source_interface, wado_name)`. Value: CM kebab-case name.
-    resources: IndexMap<(String, String), String>,
+    resources: LayeredMap<(String, String), String>,
 
     /// Resources declared `repr = "externref"`: the extern handles.
     /// Key: `(source_interface, wado_name)`. Value: CM kebab-case name.
-    unrestricted_resources: IndexMap<(String, String), String>,
+    unrestricted_resources: LayeredMap<(String, String), String>,
 
     /// Flags types collected from WASI modules (e.g., `PathFlags`, `OpenFlags`).
     /// Key: `(source_interface, wado_name)`. Value:
     /// `(cm_name, member names in kebab-case)`.
-    flags: IndexMap<(String, String), (String, Vec<String>)>,
+    flags: LayeredMap<(String, String), (String, Vec<String>)>,
 
     /// Enum types collected from WASI modules (e.g., `ErrorCode`, `IpAddressFamily`).
     /// Key: `(source_interface, wado_name)`. Value:
     /// `(cm_name, variant names in kebab-case)`.
-    enums: IndexMap<(String, String), (String, Vec<String>)>,
+    enums: LayeredMap<(String, String), (String, Vec<String>)>,
 
     /// Variant types collected from WASI modules (e.g., `HeaderError`).
     /// Key: `(source_interface, wado_name)`. Value: `(cm_name, cases)`.
-    variants: IndexMap<(String, String), (String, Vec<CmVariantCase>)>,
+    variants: LayeredMap<(String, String), (String, Vec<CmVariantCase>)>,
 
     /// Struct types collected from WASI modules (e.g., `DnsErrorPayload`).
     /// Key: `(source_interface, wado_name)`. Value:
     /// `(cm_name, fields)`, a field being `(cm_field_name, field_type)`.
-    structs: IndexMap<(String, String), (String, Vec<(String, Type)>)>,
+    structs: LayeredMap<(String, String), (String, Vec<(String, Type)>)>,
 
     /// CM interface FQ -> `ModuleSource` for non-stdlib namespaces (`--lib`
     /// locals and component imports). WASI/core interfaces are absent: their
     /// module path is their FQ.
-    cm_interface_module_sources: IndexMap<String, ModuleSource>,
+    cm_interface_module_sources: LayeredMap<String, ModuleSource>,
 
     /// The bare names of the enums, resources and structs above, which a
     /// support check reads. Built once per registration, or a check of every
@@ -1047,7 +1046,7 @@ pub struct CmInterfaceRegistry {
 
     /// FQs of interfaces imported from a CM component dependency. The plan
     /// gives these [`crate::wir::ImportProvider::Component`] for composition.
-    component_interfaces: IndexSet<String>,
+    component_interfaces: LayeredSet<String>,
 
     /// Per component-dependency interface FQ, the host-leaf import FQs the
     /// dependency component itself declares (its WASI capabilities), each of
@@ -1055,16 +1054,16 @@ pub struct CmInterfaceRegistry {
     /// [`Self::demanded_imports_for`] answers. A purely-computational component
     /// maps to an empty set. Every exported
     /// interface of one component shares the same set (v1 component-level union).
-    component_host_leaf_imports: IndexMap<String, Vec<String>>,
+    component_host_leaf_imports: LayeredMap<String, Vec<String>>,
 
     /// Per component-dependency interface FQ, the `wasi:*` imports the
     /// dependency records its exports demand. Absent where it records none,
     /// and then every import is demanded.
-    component_demanded_imports: IndexMap<String, Vec<String>>,
+    component_demanded_imports: LayeredMap<String, Vec<String>>,
 
     /// World-level function imports (Phase 9), by the bodyless function
     /// declaring each -> its key in `functions`.
-    world_imports: IndexMap<AstId, String>,
+    world_imports: LayeredMap<AstId, String>,
 }
 
 /// What a `#[cm(…)]` binds.
@@ -1200,7 +1199,7 @@ impl CmDeclScope {
 /// registration. The same declaration registered twice is a stdlib bug, and a
 /// loud failure beats a silent overwrite.
 fn register_unique<V>(
-    map: &mut IndexMap<(String, String), V>,
+    map: &mut LayeredMap<(String, String), V>,
     kind: &str,
     source_interface: String,
     name: String,
@@ -1245,7 +1244,7 @@ fn cm_function_name(cm_import: &CmImport, operation: &str) -> String {
 /// The Wado name a `(source_interface, wado_name)`-keyed map of CM names holds
 /// under `iface_fq` for `cm_name`.
 fn wado_name_under_cm_name<'a>(
-    map: &'a IndexMap<(String, String), String>,
+    map: &'a LayeredMap<(String, String), String>,
     iface_fq: &str,
     cm_name: &str,
 ) -> Option<&'a str> {
@@ -1521,7 +1520,7 @@ pub type SourceInterfaceBatch = IndexMap<AstId, String>;
 /// `Arc<CmInterfaceRegistry>` while synthesis mints new reference sites, and
 /// `Sync` because the stdlib registry is a process-wide `OnceLock`.
 #[derive(Debug, Default)]
-pub struct SourceInterfaces(std::sync::RwLock<SourceInterfaceBatch>);
+pub struct SourceInterfaces(std::sync::RwLock<LayeredMap<AstId, String>>);
 
 impl Clone for SourceInterfaces {
     fn clone(&self) -> Self {
@@ -1530,11 +1529,16 @@ impl Clone for SourceInterfaces {
 }
 
 impl SourceInterfaces {
-    fn read(&self) -> std::sync::RwLockReadGuard<'_, SourceInterfaceBatch> {
+    /// An empty layer over `beneath`, which takes no answer from then on.
+    fn over(beneath: &Self) -> Self {
+        Self(std::sync::RwLock::new(LayeredMap::over(&beneath.read())))
+    }
+
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, LayeredMap<AstId, String>> {
         self.0.read().expect("source-interface table not poisoned")
     }
 
-    fn write(&self) -> std::sync::RwLockWriteGuard<'_, SourceInterfaceBatch> {
+    fn write(&self) -> std::sync::RwLockWriteGuard<'_, LayeredMap<AstId, String>> {
         self.0.write().expect("source-interface table not poisoned")
     }
 
@@ -1544,13 +1548,15 @@ impl SourceInterfaces {
     }
 
     pub fn set(&self, site: AstId, interface: String) {
-        self.write().entry(site).or_insert(interface);
+        self.extend(std::iter::once((site, interface)));
     }
 
-    pub fn extend(&self, batch: SourceInterfaceBatch) {
+    pub fn extend(&self, batch: impl IntoIterator<Item = (AstId, String)>) {
         let mut table = self.write();
         for (site, interface) in batch {
-            table.entry(site).or_insert(interface);
+            if !table.contains_key(&site) {
+                table.insert(site, interface);
+            }
         }
     }
 }
@@ -1829,19 +1835,47 @@ impl CmInterfaceRegistry {
         Self::default()
     }
 
-    /// Answer what each type the program's own modules and component imports
+    /// An empty layer over `beneath`.
+    pub fn over(beneath: &Self) -> Self {
+        Self {
+            source_interfaces: SourceInterfaces::over(&beneath.source_interfaces),
+            type_decls: CmTypeDecls::over(&beneath.type_decls),
+            known_names: OnceLock::new(),
+            registrations: LayeredMap::over(&beneath.registrations),
+            functions: LayeredMap::over(&beneath.functions),
+            interfaces: LayeredMap::over(&beneath.interfaces),
+            guest_effects: LayeredMap::over(&beneath.guest_effects),
+            newtypes: LayeredMap::over(&beneath.newtypes),
+            newtype_cm_names: LayeredMap::over(&beneath.newtype_cm_names),
+            resources: LayeredMap::over(&beneath.resources),
+            unrestricted_resources: LayeredMap::over(&beneath.unrestricted_resources),
+            flags: LayeredMap::over(&beneath.flags),
+            enums: LayeredMap::over(&beneath.enums),
+            variants: LayeredMap::over(&beneath.variants),
+            structs: LayeredMap::over(&beneath.structs),
+            cm_interface_module_sources: LayeredMap::over(&beneath.cm_interface_module_sources),
+            component_interfaces: LayeredMap::over(&beneath.component_interfaces),
+            component_host_leaf_imports: LayeredMap::over(&beneath.component_host_leaf_imports),
+            component_demanded_imports: LayeredMap::over(&beneath.component_demanded_imports),
+            world_imports: LayeredMap::over(&beneath.world_imports),
+        }
+    }
+
+    /// Answer what each type the program's own `modules` and component imports
     /// sign names, through this compile's resolution; the bundled bindings were
-    /// answered once for every compile.
+    /// answered once for every compile, and what a snapshot serves in the layer
+    /// beneath.
     pub fn bind_program_types(
         &mut self,
-        modules: &IndexMap<ModuleSource, ast::Module>,
+        modules: &[(&ModuleSource, &ast::Module)],
         resolutions: &Resolutions,
     ) {
         let signing = modules
             .iter()
             .filter(|(source, _)| !source.is_core() && !source.is_binding())
-            .map(|(_, module)| module);
-        self.type_decls.bind(modules.values(), signing, resolutions);
+            .map(|(_, module)| *module);
+        let declaring = modules.iter().map(|(_, module)| *module);
+        self.type_decls.bind(declaring, signing, resolutions);
     }
 
     /// What each type name the registry holds names.
@@ -2537,11 +2571,16 @@ impl CmInterfaceRegistry {
         // interface a type names and asks which module declares it, so without
         // this a record the module has just registered answers "no TypeId".
         for source in interfaces {
-            self.cm_interface_module_sources
-                .entry(source.clone())
-                .or_insert_with(|| module_source.clone());
+            self.own_interface(source, module_source);
         }
         Ok(())
+    }
+
+    /// Record that `module` declares the interface `fq`, unless another does.
+    fn own_interface(&mut self, fq: &str, module: &ModuleSource) {
+        if !self.cm_interface_module_sources.contains_key(fq) {
+            (self.cm_interface_module_sources).insert(fq.to_string(), module.clone());
+        }
     }
 
     /// Check that every `#[cm(…)]` function name `module` binds is one the
@@ -2642,7 +2681,7 @@ impl CmInterfaceRegistry {
         self.register_module_decls(module, &CmDeclScope::Module)?;
         self.register_world_imports(module, module_source)?;
         for fq in interface_fqs {
-            self.component_interfaces.insert(fq.clone());
+            self.component_interfaces.add(fq.clone());
             self.cm_interface_module_sources
                 .insert(fq.clone(), module_source.clone());
             if !host_leaf_imports.is_empty() {
@@ -2657,9 +2696,7 @@ impl CmInterfaceRegistry {
         // The bindings declare an imported interface's types too, so each maps
         // back to them; the first component to import one declares it.
         for fq in imported_fqs {
-            self.cm_interface_module_sources
-                .entry(fq.clone())
-                .or_insert_with(|| module_source.clone());
+            self.own_interface(fq, module_source);
         }
         Ok(())
     }
@@ -3142,9 +3179,8 @@ impl CmInterfaceRegistry {
         // A types-only interface (`wasi:cli/types`) has no functions, so only
         // the types it declares name it.
         let bundled: IndexSet<&str> = self
-            .interfaces
-            .keys()
-            .map(String::as_str)
+            .interface_paths()
+            .into_iter()
             .chain(
                 CmTypeKind::ALL
                     .into_iter()
@@ -3193,11 +3229,6 @@ impl CmInterfaceRegistry {
         self.newtypes
             .get_key_value(&(source.to_string(), name.to_string()))
             .map(|((s, _), ty)| (s.as_str(), ty))
-    }
-
-    /// Iterate all newtypes as `((source_interface, name), type)`.
-    pub fn newtypes(&self) -> &IndexMap<(String, String), Type> {
-        &self.newtypes
     }
 
     /// The CM name of the `ErrorCode` that `interface_path` declares itself, in
@@ -3549,10 +3580,7 @@ impl CmInterfaceRegistry {
         };
 
         if self.bind(&func_info)? {
-            self.interfaces
-                .entry(interface_path)
-                .or_default()
-                .push(func_info);
+            self.interfaces.gather(interface_path, func_info);
         }
         Ok(())
     }
@@ -3715,11 +3743,20 @@ impl CmInterfaceRegistry {
         }
     }
 
+    /// The path of every interface declaring a function, sorted.
+    fn interface_paths(&self) -> Vec<&str> {
+        let mut paths: Vec<&str> = self.interfaces.keys().map(String::as_str).collect();
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+    }
+
     /// Get all interfaces that need to be imported
     ///
     /// Returns interfaces in deterministic order (sorted by path)
     pub fn interfaces(&self) -> impl Iterator<Item = CmInterfaceInfo<'_>> {
-        self.interfaces.iter().map(|(path, functions)| {
+        self.interface_paths().into_iter().map(|path| {
+            let functions: Vec<&CmFunctionInfo> = self.interfaces.gathered(path).collect();
             // Parse the interface path to extract components
             let wasi = CmImport::parse(path);
 
@@ -3749,9 +3786,10 @@ impl CmInterfaceRegistry {
     /// The functions of the interface `fq` (`core:worker/respond@0.1.0`) as a
     /// component exports them.
     pub fn export_lookup(&self, fq: &str) -> Option<InterfaceExportLookup> {
-        let functions = self.interfaces.get(fq)?;
-        let methods = functions
-            .iter()
+        if !self.interfaces.contains_key(fq) {
+            return None;
+        }
+        let methods = (self.interfaces.gathered(fq))
             .map(|f| {
                 export_method(
                     &f.method_name,
@@ -3910,7 +3948,7 @@ impl CmInterfaceRegistry {
     /// Returns the version string from the first wasi:cli/* interface found.
     /// Returns None if no wasi:cli interfaces are registered.
     pub fn get_cli_version(&self) -> Option<&str> {
-        for path in self.interfaces.keys() {
+        for path in self.interface_paths() {
             if let Some(wasi) = CmImport::parse(path)
                 && wasi.namespace == "wasi"
                 && wasi.package == "cli"
@@ -5257,7 +5295,7 @@ impl CmPrimitiveType {
 /// The entries of `map`, keyed by (interface, Wado name), that the interface
 /// at the versioned path `interface` declares: (Wado name, value).
 fn declared_by<'a, V>(
-    map: &'a IndexMap<(String, String), V>,
+    map: &'a LayeredMap<(String, String), V>,
     interface: &str,
 ) -> impl Iterator<Item = (&'a str, &'a V)> {
     map.iter()

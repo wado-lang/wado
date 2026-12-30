@@ -1,0 +1,155 @@
+//! What the program an entry runs takes, erased to `Any` and typed back.
+
+use { BACKEND_PARAM } from "../idents.wado";
+use { Checked } from "../infer.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Names, axis_list } from "./symbols.wado";
+
+/// Where an argument of the program crosses from: as `build` takes it, and
+/// so as `compute` holds it and `recorded` binds it. The program takes them
+/// in this order.
+internal enum Crossed {
+    Input,
+    Cache,
+    Length,
+    Weight,
+}
+
+/// One argument of the program `compute` runs: where it crosses, the tensor
+/// or the length it is, its name there, and its element and axes.
+internal struct ProgramArgument {
+    internal crossed: Crossed,
+    internal tensor: String,
+    internal ident: String,
+    internal element: ElementKind,
+    internal axes: String,
+}
+
+impl ProgramArgument {
+    internal fn of(checked: &Checked, names: &Names, tensor: &String, crossed: Crossed) -> ProgramArgument {
+        return ProgramArgument {
+            crossed,
+            tensor: *tensor,
+            ident: names.get(tensor),
+            element: checked.elements[*tensor],
+            axes: `[${axis_list(&checked.shapes[*tensor])}]`,
+        };
+    }
+
+    /// Where `compute` holds the argument.
+    internal fn held(&self) -> String {
+        return match self.crossed {
+            _::Input => self.ident,
+            _::Cache => `cache.${self.ident}`,
+            _::Length => `lengths.${self.ident}`,
+            // `erased_fields` passes the weights whole.
+            _::Weight => unreachable(),
+        };
+    }
+
+    /// The argument as the program takes it.
+    fn erased(&self) -> String {
+        return self.erased_from(`&${self.held()}`);
+    }
+
+    /// `place`, a reference to a value of the argument's type, as the program
+    /// takes it.
+    internal fn erased_from(&self, place: String) -> String {
+        return erased_call(&self.element, &self.axes, &place);
+    }
+
+    /// The argument as `decoded` reads it at `at` of the erased `list`.
+    internal fn taken_from(&self, list: String, at: i32) -> String {
+        return typed_from(&self.element, &self.axes, &list, at);
+    }
+
+    /// The parameter `recorded` makes of the argument, of the extents at `at`.
+    fn parameter(&self, at: i32) -> String {
+        return `recorder.parameter::<${self.element}, ${self.axes}>(extents[${at}])`;
+    }
+}
+
+/// `place`, a reference to a tensor of `element` under `axes`, as an `Any`.
+fn erased_call(element: &ElementKind, axes: &String, place: &String) -> String {
+    return `Any::${any_case(element)}(backend.relabeled::<${*element}, ${*axes}, Untyped>(${*place}))`;
+}
+
+/// The `at`th of `list`, which holds an `Any` of `element`, under `axes`.
+fn typed_from(element: &ElementKind, axes: &String, list: &String, at: i32) -> String {
+    return `typed::<${BACKEND_PARAM}, ${*element}, ${*axes}>(backend, &${*list}[${at}])`;
+}
+
+/// The `at`th of `list` as `tensor`'s type.
+internal fn typed_at(checked: &Checked, tensor: &String, list: String, at: i32) -> String {
+    return typed_from(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &list, at);
+}
+
+/// `place`, a reference to `tensor`, as an `Any`.
+internal fn erased_at(checked: &Checked, tensor: &String, place: String) -> String {
+    return erased_call(&checked.elements[*tensor], &`[${axis_list(&checked.shapes[*tensor])}]`, &place);
+}
+
+/// What an entry's program takes, in the order `recorded` makes its
+/// parameters, which is the order `Crossed` lists. A decoding program takes
+/// its own values between the lengths and the weights.
+internal struct ProgramArguments {
+    internal taken: List<ProgramArgument> = [],
+}
+
+impl ProgramArguments {
+    internal fn push(&mut self, argument: ProgramArgument) {
+        if let Some(last) = self.taken.last() {
+            assert last.crossed <= argument.crossed, "the arguments are taken in the order `Crossed` lists";
+        }
+        self.taken.push(argument);
+    }
+
+    /// Where the arguments crossing as `crossed` begin, before any decoding
+    /// values.
+    internal fn first(&self, crossed: Crossed) -> i32 {
+        return self.taken.into_iter().filter(|a| a.crossed < crossed).count();
+    }
+
+    /// The arguments crossing as `crossed`, which come before any decoding
+    /// values, each beside its name and the parameter `recorded` makes of it.
+    internal fn parameters(&self, crossed: Crossed) -> List<[String, String]> {
+        assert crossed != Crossed::Weight, "the weights' place moves with the decoding values";
+        let first = self.first(crossed);
+        let mut all: List<[String, String]> = [];
+        for let [at, a] of self.taken.into_iter().filter(|a| a.crossed == crossed).enumerate() {
+            all.push([a.ident, a.parameter(first + at)]);
+        }
+        return all;
+    }
+
+    /// Where the weights' extents begin. Where `decoding`, the decoding values
+    /// come before them, so they are counted from the end.
+    internal fn weights_at(&self, decoding: bool) -> String {
+        if decoding {
+            return `extents.len() - ${self.taken.len() - self.first(Crossed::Weight)}`;
+        }
+        return `${self.first(Crossed::Weight)}`;
+    }
+
+    /// The arguments before the weights, as the program takes them.
+    internal fn erased(&self) -> List<String> {
+        return self.taken.into_iter().take(self.first(Crossed::Weight)).map(|a| a.erased()).collect();
+    }
+}
+
+/// The case of `Any` holding an element of `element`.
+internal fn any_case(element: &ElementKind) -> String {
+    return match element {
+        _::F32 => "F32",
+        _::F16 => "F16",
+        _::BF16 => "BF16",
+        _::U8 => "U8",
+        _::I8 => "I8",
+        _::U16 => "U16",
+        _::I16 => "I16",
+        _::U32 => "U32",
+        _::I64 => "I64",
+        _::I32 => "I32",
+        _::Bool => "Bool",
+    };
+}

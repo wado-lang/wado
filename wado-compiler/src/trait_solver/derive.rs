@@ -12,12 +12,18 @@ use crate::hashmap::IndexSet;
 /// Add to `program` the impls of `trait_` that `declarations` derive, in order:
 /// each but those another impl reaches at every instance.
 pub fn derive(program: &mut Program, trait_: TraitDeclId, declarations: &[Declaration]) {
-    let has_impl = covered_heads(program, trait_);
-    program.traits.entry(trait_).or_default().structural = true;
+    if program.traits.lies_beneath(&trait_) {
+        assert!(
+            program.traits[&trait_].structural,
+            "the layer declaring a trait derives it"
+        );
+    } else {
+        program.traits.entry(trait_).or_default().structural = true;
+    }
     let mut standing: Vec<(&Declaration, ImplId)> = Vec::new();
     program.declare(declarations);
     for decl in declarations {
-        if has_impl.contains(&decl.id) || !sourced(program, trait_, decl) {
+        if covers_head(program, trait_, decl.id) || !sourced(program, trait_, decl) {
             continue;
         }
         let bounds = derived_bounds(trait_, decl, program);
@@ -120,9 +126,9 @@ fn copyable_params(
 /// trait is derived together with another: each but those another impl of
 /// `trait_` reaches at every instance, as [`derive`] leaves them.
 pub fn derive_alongside(program: &mut Program, trait_: TraitDeclId, derived: Vec<ImplDef>) {
-    let has_impl = covered_heads(program, trait_);
     for def in derived {
-        if !matches!(&def.target, SolverType::Decl(head, _) if has_impl.contains(head)) {
+        if !matches!(&def.target, SolverType::Decl(head, _) if covers_head(program, trait_, *head))
+        {
             program.push_impl(ImplDef {
                 trait_: Some(trait_),
                 ..def
@@ -131,14 +137,13 @@ pub fn derive_alongside(program: &mut Program, trait_: TraitDeclId, derived: Vec
     }
 }
 
-/// The heads an impl of `trait_` already answers at every instance. An impl at
-/// other arguments (`Add<String>`) leaves the defaults, where a derived impl
-/// answers, to derive.
-fn covered_heads(program: &Program, trait_: TraitDeclId) -> IndexSet<TypeDeclId> {
+/// Whether an impl of `trait_` already answers `head` at every instance. An
+/// impl at other arguments (`Add<String>`) leaves the defaults, where a derived
+/// impl answers, to derive.
+fn covers_head(program: &Program, trait_: TraitDeclId, head: TypeDeclId) -> bool {
     program
-        .impls_of(trait_)
-        .filter_map(|(_, def)| covered_head(program, def))
-        .collect()
+        .impls_on(trait_, Some(head))
+        .any(|(_, def)| covered_head(program, def) == Some(head))
 }
 
 /// The head `def` answers at every instance, at the trait's default
@@ -215,11 +220,13 @@ pub fn written_over(
 /// written `eq` or a marker reaching an instance takes the place of. A marker
 /// of `Eq` at a written `Ord`'s target asks for that `==`, so it takes the
 /// `Ord`'s bounds in place of the paired impl. What `Ord` a written `eq`
-/// withholds is [`super::comparison_row`]'s to answer.
+/// withholds is [`super::comparison_row`]'s to answer. A layer beneath stated
+/// it of its own impls.
 pub fn pair_comparisons(program: &mut Program, eq: TraitDeclId, ord: TraitDeclId) {
     program.comparisons = Some((eq, ord));
     let written_ords: Vec<ImplDef> = program
         .impls_of(ord)
+        .filter(|(id, _)| program.impls().own().contains_key(id))
         .map(|(_, def)| def)
         .filter(|def| at_self(program, def, ord, &[ImplOrigin::Written]))
         .cloned()
@@ -473,20 +480,24 @@ mod tests {
             assoc: T,
             args: vec![].into(),
         };
-        let mut p = prelude();
-        let dev = p.push_impl(concrete(HOLDS, decl(DEV)));
-        let opaque = p.push_impl(concrete(HOLDS, decl(OPAQUE)));
-        p.assoc_bindings.insert(
-            dev,
-            vec![(T, SolverType::Decl(LIST, vec![decl(I32)].into()))],
-        );
-        p.assoc_bindings.insert(opaque, vec![(T, decl(OPAQUE))]);
+        let program = || {
+            let mut p = prelude();
+            let dev = p.push_impl(concrete(HOLDS, decl(DEV)));
+            let opaque = p.push_impl(concrete(HOLDS, decl(OPAQUE)));
+            p.assoc_bindings.insert(
+                dev,
+                vec![(T, SolverType::Decl(LIST, vec![decl(I32)].into()))],
+            );
+            p.assoc_bindings.insert(opaque, vec![(T, decl(OPAQUE))]);
+            p
+        };
         let declarations = [
             declaration(WRAPPER, 1, vec![projected]),
             declaration(NODE, 1, vec![wrapper_of(SolverType::Param(0))]),
         ];
-        let d = derived(p.clone(), &declarations);
+        let d = derived(program(), &declarations);
         assert!(d.iter().all(|def| def.params == vec![ParamDef::default()]));
+        let mut p = program();
         derive(&mut p, EQ, &declarations);
         let at = |head, arg| {
             let ty = SolverType::Decl(head, vec![decl(arg)].into());

@@ -292,7 +292,7 @@ struct Emitter<'a> {
     /// under `full` scope. Populated by `build_package`.
     referenced_interfaces: BTreeSet<String>,
     /// Named user types referenced by emitted signatures, awaiting a `TypeDef`,
-    /// in source-name order so the output is stable.
+    /// in WIT-name order so the output is stable.
     pending: BTreeSet<(String, DefId)>,
     /// Declarations already emitted as a `TypeDef`.
     emitted: BTreeSet<DefId>,
@@ -545,7 +545,7 @@ impl<'a> Emitter<'a> {
             }
             // Interfaces referenced by this interface's function signatures.
             for info in infos.iter().filter(|i| i.path == fq) {
-                for func in component_imports(registry, info.functions) {
+                for func in component_imports(registry, &info.functions) {
                     for (_, _, ty) in &func.params {
                         collect_named_type_sources(ty, registry, &mut work);
                     }
@@ -680,7 +680,7 @@ impl<'a> Emitter<'a> {
         let mut resource_funcs: BTreeMap<String, Vec<ResourceFunc>> = BTreeMap::new();
         let mut free_funcs: Vec<StandaloneFunc> = Vec::new();
         for info in infos.iter().filter(|i| i.path == fq) {
-            for func in one_per_cm_name(component_imports(registry, info.functions)) {
+            for func in one_per_cm_name(component_imports(registry, &info.functions)) {
                 if let Some((kind, resource, member)) = parse_resource_func(&func.wasi_func_name) {
                     let rf = self.build_resource_func(func, kind, member, fq, &mut uses)?;
                     resource_funcs
@@ -1085,8 +1085,7 @@ impl<'a> Emitter<'a> {
     /// Reference a named user type, queuing it for `TypeDef` emission.
     fn named(&mut self, def: DefId) -> Type {
         if !self.emitted.contains(&def) {
-            self.pending
-                .insert((self.types.decl_name(def).to_string(), def));
+            self.pending.insert((self.wit_type_name(def), def));
         }
         Type::named(self.wit_type_name(def))
     }
@@ -1296,10 +1295,11 @@ fn use_target(current_fq: &str, source_fq: &str) -> String {
 /// module's, so no WIT lists it.
 fn component_imports<'a>(
     registry: &'a CmInterfaceRegistry,
-    functions: &'a [CmFunctionInfo],
+    functions: &'a [&'a CmFunctionInfo],
 ) -> impl Iterator<Item = &'a CmFunctionInfo> {
     functions
         .iter()
+        .copied()
         .filter(|func| !registry.is_extern_import(func))
 }
 

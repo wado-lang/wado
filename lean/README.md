@@ -456,27 +456,33 @@ toolchain that the libraries the task builds import, those included.
   `decode_parts_raw_resumes` runs a raw stream on from such a stop: past the
   stream's end where the blocks end, at another `Stop` where the input runs out
   first, and on any other error as `decode_body_resumes` leaves it (`RawFrom`).
-- `TranslatedInflatePiece.decode_piece_raw`: the translated
-  `InflateStream::decode_piece`, on a raw stream paused in its body with the
-  bytes from its stop kept unread (`Paused`), copies those bytes and the next
-  piece into a fresh block and decodes on from the stop. It pauses again on all
-  the input so far, ends where the spec's run through the piece ends, or fails
-  with an error that run allows (`PieceOut`). Each way, the block is given
-  back.
+- `TranslatedInflateResume.decode_parts_body_resumes`: a raw or zlib stream
+  resumed in its body decodes on as a raw one does, and a zlib stream then reads
+  its ADLER32 from the same piece: whole, failing its check, or cut short
+  (`PartsFrom`). `decode_parts_trailer` reads it the same way for a zlib stream
+  resumed in its trailer.
+- `TranslatedInflatePiece.decode_piece_body` and `decode_piece_trailer`: the
+  translated `InflateStream::decode_piece`, on a raw or zlib stream paused with
+  the bytes from its stop kept unread, in its body (`Paused`) or in its trailer
+  (`PausedT`), copies those bytes and the next piece, a nonempty one, into a fresh block and
+  decodes on from the stop. It pauses again on all the input so far, ends where
+  the spec's blocks through the piece end and the trailer reads whole (`Tail`),
+  or fails with an error that run allows or on a trailer whose check fails
+  (`Bad`, `PieceOut`). Each way, the block is given back.
 - `TranslatedInflateWindow.keep_window_ok`: `Output::keep_window` keeps only
   the output's last `keptOf` bytes, the window a match may still reach back
-  into. `Paused.keep`: the stream paused on those bytes decodes on as the
-  spec's run from the whole output does, the bytes dropped put back
-  (`Result.prepend`). `Paused.shift`: likewise past the input the stream has
-  consumed (`Result.unshift`).
+  into. `Live.keep`: the stream paused (`Live`: `Paused` or `PausedT`) on
+  those bytes decodes on as the spec's run from the whole output does, the bytes
+  dropped put back (`Result.prepend`). `Live.shift`: likewise past the input
+  the stream has consumed (`Result.unshift`).
 - `TranslatedInflateUpdate.update_ok`: one call of the translated
-  `InflateStream::update` on a nonempty input, from a raw stream paused with
-  its output at 0, lets the output grow by `max_output`, decodes the input in
-  pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the window
-  (`CallOut`). It pauses on all the input, ends where the spec ends on a prefix
-  of it, or fails with an error `ErrOk` allows. Its heap grows with the fewer
-  of the bytes `max_output` allows and the bytes the spec writes from all the
-  input.
+  `InflateStream::update` on a nonempty input, from a raw or zlib stream paused
+  with its output at 0, lets the output grow by `max_output`, decodes the input
+  in pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the
+  window (`CallOut`). It pauses on all the input, ends where the spec's blocks
+  end on a prefix of it and the stream's trailer checks (`Done`), or fails as
+  `Bad` allows. Its heap grows with the fewer of the bytes `max_output` allows
+  and the bytes the spec writes from all the input.
 - `Zlib.Prefix.inflateRun_prefix`: what the spec writes from an input, it
   writes as the start of what it writes from that input followed by more,
   however either run ends.
