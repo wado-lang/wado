@@ -67,4 +67,44 @@ theorem OutG.alloc {base s Q : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {F
       · rw [List.mem_singleton] at h'; subst h'; exact .inr (.inl (by simp [blks]))
       · exact .inr (.inr h')
 
+/-- Giving the input's block back keeps the output, with the table block alone
+among those the frame may read. -/
+theorem OutG.drop {base s Q p n : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {Fr : Mem → Prop}
+    {bytes : TranslatedInflateReserve.Arr} {out : ByteArray} {mem : Mem} (F : Nat) (hpre : pre.size ≤ s)
+    (h : OutG base s pre (blks p n Q) E Fr bytes out mem) (hFr : Supported Fr [(Q, 5800)]) (hpQ : p ≠ Q) :
+    ∃ mem', «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+        { ptr := Int32.ofNat p, bytes := Int32.ofNat n } mem F = .ok ((), mem') ∧
+      OutG base s pre [(Q, 5800)] E Fr bytes out mem' ∧ mem'.cells = mem.cells ∧
+      mem'.bytes.size = mem.bytes.size ∧
+      ∀ j, Q ≤ j → j < Q + 5800 → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨b1, b2, b3, hF0, hpr, hown, hS, hA, bs, bins, fr, k, hh, hfr, hk⟩,
+    hH⟩ := h
+  have hp := hS (p, n) (by simp [blks])
+  have hQ := hS (Q, 5800) (by simp [blks])
+  obtain ⟨mem', bs', bins', hd, hh', hin, hout⟩ := drop_ok mem F p n hh (.inl hp.1)
+  obtain ⟨hsz, hc, hko⟩ := drop_keeps hh (.inl hp.1) hd
+  have hQk := hko Q 5800 hQ.1 (Ne.symm hpQ)
+  have hPk : (P, B) ∈ mem.blocks → ∀ j, P ≤ j → j < P + B →
+      mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := fun hPB => hko P B hPB (Ne.symm hp.2)
+  have hw := hh.hwsz
+  have hw' := hh'.hwsz
+  refine ⟨mem', hd, ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨by omega, by omega, b3,
+    hFr mem mem' hF0 (by omega) fun x hx j hj1 hj2 => by
+      rw [List.mem_singleton] at hx; subst hx; exact hQk j hj1 hj2,
+    Holds.kept hpr (by have := hpr.1; omega) (Nat.le_refl P) (by omega) hown hPk,
+    by rcases hown with h' | h'; exact .inl (hin _ h' (Ne.symm hp.2)); exact .inr h',
+    fun x hx => ?_, fun x hx => ?_, bs', bins', fr, k, hh', hfr, hk⟩,
+    Holds.kept hH (by omega) (by omega) (by omega) hown hPk⟩, hc, hsz, hQk⟩
+  · rw [List.mem_singleton] at hx
+    subst hx
+    exact ⟨hin _ hQ.1 hpQ.symm, hQ.2⟩
+  · obtain ⟨hx1, hx2⟩ := hout x hx
+    rcases hA x hx1 with h' | h' | h'
+    · exact .inl h'
+    · simp only [blks, List.mem_cons, List.not_mem_nil, or_false] at h'
+      rcases h' with rfl | rfl
+      · exact .inr (.inl (List.mem_singleton_self _))
+      · exact absurd rfl hx2
+    · exact .inr (.inr h')
+
 end TranslatedInflatePiece

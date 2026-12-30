@@ -77,6 +77,28 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
+/-- What a drop as `drop_ok` runs it leaves of memory: its size, its cells and
+every other block's bytes. -/
+theorem drop_keeps {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} {F P B : Nat}
+    (h : Heap bs bins fr mem) (ho : Owns mem P B)
+    (hd : «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+      { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem')) :
+    mem'.bytes.size = mem.bytes.size ∧ mem'.cells = mem.cells ∧ KeepsOthers mem mem' P := by
+  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
+    at hd
+  rcases ho with hb | ⟨rfl, rfl⟩
+  · obtain ⟨m1, -, -, hr, -, -, hsz, hc, -, -, hk, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
+    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure,
+      Except.ok.injEq, Prod.mk.injEq, true_and] at hd
+    subst hd
+    exact ⟨hsz, hc, hk⟩
+  · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
+      realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq,
+      true_and] at hd
+    subst hd
+    exact ⟨rfl, rfl, fun _ _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩
+
+
 /-! ## Reading an element -/
 
 theorem input_at_returns (data : ByteArray) (input : Lin) (P k F : Nat)
