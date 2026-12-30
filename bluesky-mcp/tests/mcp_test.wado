@@ -158,6 +158,25 @@ test "Mcp-Name is compared once unwrapped, and must be there" {
     assert send(headers("tools/call", Option::<String>::Some("search_posts")), body).status == 400;
 }
 
+test "an answer carries the id as sent" {
+    for let id of ["9007199254740993", "-1", `"9007199254740993"`] as List<String> {
+        let reply = send(headers("tools/list"), `{"jsonrpc":"2.0","id":${id},"method":"tools/list","params":{${META}}}`);
+        assert reply.status == 200;
+        assert reply.body.starts_with(`{"jsonrpc":"2.0","id":${id},`);
+    }
+    let fraction = send(headers("tools/list"), `{"jsonrpc":"2.0","id":1.5,"method":"tools/list","params":{${META}}}`);
+    assert fraction.status == 400;
+}
+
+test "links are those of the text and of the card, each once" {
+    let mut api = Canned {
+        body: `{"posts":[{"record":{"facets":[{"features":[{"uri":"a"},{"tag":"t"}]},{"features":[{"uri":"b"}]}],"embed":{"external":{"uri":"b"},"media":{"external":{"uri":"c"}}}}}]}`,
+    };
+    let [failed, text] = called(&mut api, "search_posts", `{"query":"x","fields":["links"]}`);
+    assert !failed;
+    assert text == `{"items":[{"links":["a","b","c"]}]}`;
+}
+
 test "an unknown tool is a protocol error" {
     let mut api = Canned {};
     assert call(&mut api, "nope", "{}").contains(`"code":-32602`);
@@ -207,6 +226,8 @@ test "a bad argument is a tool error saying what would do, and asks nothing" {
         [`{"query":"x","count":5}`, "unknown argument `count`; this tool takes query, sort"],
         [`{"query":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
         [`{"query":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
+        [`{"query":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
+        [`{"query":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
     ] as List<[String, String]> {
         let [failed, text] = called(&mut api, "search_posts", arguments);
         assert failed;
@@ -219,6 +240,8 @@ test "a post is named by its URI or its link" {
     let uri = Option::<String>::Some("at://a.example/app.bsky.feed.post/1");
     assert post_uri(&"at://a.example/app.bsky.feed.post/1") == uri;
     assert post_uri(&"https://bsky.app/profile/a.example/post/1") == uri;
+    assert post_uri(&"https://bsky.app/profile/a.example/post/1?ref_src=embed#x") == uri;
+    assert post_uri(&"https://bsky.app/profile/a.example/post/1/") == uri;
     assert post_uri(&"at://a.example/app.bsky.feed.like/1") matches { null };
     assert post_uri(&"https://bsky.app/profile/a.example") matches { null };
     assert post_uri(&"a.example") matches { null };

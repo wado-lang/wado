@@ -6,6 +6,7 @@
 
 use { HashMap } from "core:collections";
 use { to_string } from "core:json";
+use { PlainDate, ZonedDateTime } from "core:temporal";
 use { Value } from "core:value";
 use { Bluesky } from "./bluesky.wado";
 use { at, default_names, Field, project } from "./projection.wado";
@@ -14,6 +15,9 @@ variant ParamKind {
     Text,
     /// An `at://` URI, or the `bsky.app` link people paste.
     PostUri,
+    /// A date, or a timestamp with its offset. The API ignores one it cannot
+    /// read, and answers as if none was given.
+    Date,
     OneOf(List<String>),
     Integer(IntegerRange),
 }
@@ -110,15 +114,18 @@ global POST_FIELDS: List<Field> = [
     },
     Field {
         name: "links",
-        paths: ["record.facets.*.features.*.uri", "record.embed.external.uri"],
+        paths: ["record.facets.*.features.*.uri", "record.embed.external.uri", "record.embed.media.external.uri"],
+        is_list: true,
     },
     Field {
         name: "image_alts",
         paths: ["record.embed.images.*.alt", "record.embed.media.images.*.alt"],
+        is_list: true,
     },
     Field {
         name: "langs",
-        paths: ["record.langs"],
+        paths: ["record.langs.*"],
+        is_list: true,
     },
 ];
 
@@ -229,13 +236,13 @@ pub global TOOLS: List<Tool> = [
             Param {
                 name: "since",
                 query: "since",
-                kind: ParamKind::Text,
+                kind: ParamKind::Date,
                 description: "Earliest date or timestamp, such as `2026-07-28`.",
             },
             Param {
                 name: "until",
                 query: "until",
-                kind: ParamKind::Text,
+                kind: ParamKind::Date,
                 description: "Date or timestamp to stop at.",
             },
             Param {
@@ -348,7 +355,7 @@ impl Param {
     fn schema(&self) -> Value {
         let description = Value::String(self.description);
         match &self.kind {
-            _::Text | _::PostUri => {
+            _::Text | _::PostUri | _::Date => {
                 return { type: "string", description };
             },
             OneOf(choices) => {
@@ -383,6 +390,10 @@ impl Param {
                     `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
                 );
             },
+            _::Date => match given {
+                String(text) && is_date(text) => Result::Ok(*text),
+                _ => Result::Err(`\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`),
+            },
             OneOf(choices) => match given {
                 String(text) && choices.contains(text) => Result::Ok(*text),
                 _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
@@ -396,7 +407,7 @@ impl Param {
 }
 
 /// The integer `value` holds. JSON has one number type, so it is read as a float.
-pub fn integer(value: &Value) -> Option<i64> {
+fn integer(value: &Value) -> Option<i64> {
     return match value {
         Int(n) => Option::Some(*n),
         Float(x) && *x as i64 as f64 == *x => Option::Some(*x as i64),
@@ -404,12 +415,17 @@ pub fn integer(value: &Value) -> Option<i64> {
     };
 }
 
+fn is_date(text: &String) -> bool {
+    return PlainDate::from_str(*text) matches { Ok(_) } || ZonedDateTime::parse_rfc3339(*text) matches { Ok(_) };
+}
+
 /// The `at://` URI of a post, given as that or as a `bsky.app` link.
 pub fn post_uri(text: &String) -> Option<String> {
     let [rest, collection] = if let Some(rest) = text.strip_prefix("at://") {
         [rest, "app.bsky.feed.post"];
     } else if let Some(rest) = text.strip_prefix("https://bsky.app/profile/") {
-        [rest, "post"];
+        // A copied link may carry a query, a fragment or a trailing slash.
+        [rest.split("?").next().unwrap().split("#").next().unwrap().trim_suffix("/"), "post"];
     } else {
         return null;
     };

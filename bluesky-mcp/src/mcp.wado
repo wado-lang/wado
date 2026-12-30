@@ -8,7 +8,7 @@ use { HashMap } from "core:collections";
 use { from_bytes, to_string } from "core:json";
 use { Value } from "core:value";
 use { Bluesky } from "./bluesky.wado";
-use { find_tool, integer, TOOLS } from "./tools.wado";
+use { find_tool, TOOLS } from "./tools.wado";
 
 global VERSION: String = "2026-07-28";
 
@@ -59,43 +59,57 @@ pub fn answer(headers: &RequestHeaders, body: &ByteList) -> Reply with Bluesky {
     };
     let method = text_at(&message, "method");
     let is_request = text_at(&message, "jsonrpc") matches { Some("2.0") } && method matches { Some(_) };
-    let id = member(&message, "id");
-    if is_request && id matches { null } {
+    let id = request_id(&message, body);
+    if is_request && member(&message, "id") matches { null } {
         // A notification. This revision defines none over HTTP.
         return Reply { status: 202 };
     }
-    let has_id = match &id {
-        Some(String(_)) => true,
-        Some(value) => integer(value) matches { Some(_) },
-        null => false,
-    };
-    if !is_request || !has_id {
+    if !is_request || id matches { null } {
         return failed(null, Failure { status: 400, code: INVALID_REQUEST, message: "Not a JSON-RPC request" });
     }
     let params = member(&message, "params").unwrap_or(Value::Null);
     return match dispatch(headers, &method.unwrap(), &params) {
         Ok(result) => Reply {
             status: 200,
-            body: to_string::<Value>(&{ jsonrpc: "2.0", id: id.unwrap(), result }).unwrap(),
+            body: `{"jsonrpc":"2.0","id":${id.unwrap()},"result":${to_string(&result).unwrap()}}`,
         },
         Err(failure) => failed(id, failure),
     };
 }
 
-fn failed(id: Option<Value>, failure: Failure) -> Reply {
+struct IntegerId {
+    id: i64,
+}
+
+/// The JSON text of `message`'s id, a string or an integer. An integer past 2^53
+/// is one a `Value` rounds and `core:json` writes as a string, so it is read
+/// again from `body` and never written from a `Value`.
+fn request_id(message: &Value, body: &ByteList) -> Option<String> {
+    return match member(message, "id") {
+        Some(String(id)) => Option::Some(to_string(&id).unwrap()),
+        Some(Float(_)) => match from_bytes::<IntegerId>(body) {
+            Ok(read) => Option::Some(`${read.id}`),
+            Err(_) => null,
+        },
+        _ => null,
+    };
+}
+
+fn failed(id: Option<String>, failure: Failure) -> Reply {
     let mut error = HashMap::<String, Value>::new();
     error["code"] = Value::Int(failure.code);
     error["message"] = Value::String(failure.message);
     if let Some(data) = failure.data {
         error["data"] = data;
     }
-    let mut out = HashMap::<String, Value>::new();
-    out["jsonrpc"] = "2.0";
-    if let Some(id) = id {
-        out["id"] = id;
-    }
-    out["error"] = Value::Object(error);
-    return Reply { status: failure.status, body: to_string(&Value::Object(out)).unwrap() };
+    let id_member = match id {
+        Some(text) => `"id":${text},`,
+        null => "",
+    };
+    return Reply {
+        status: failure.status,
+        body: `{"jsonrpc":"2.0",${id_member}"error":${to_string(&Value::Object(error)).unwrap()}}`,
+    };
 }
 
 fn dispatch(headers: &RequestHeaders, method: &String, params: &Value) -> Result<Value, Failure> with Bluesky {

@@ -64,16 +64,32 @@ fn reply_to(request: Request) -> Reply with (Request, Client) {
     };
     let [consumed, consumed_tx] = Future::<Result<(), ErrorCode>>::new();
     let [body_stream, _trailers] = Request::consume_body(move request, move consumed);
-    let body = body_stream.read_to_end_bytes();
-    (move body_stream).drop();
+    let body = read_within(move body_stream, MAX_REQUEST_BYTES);
     (move consumed_tx).write(Result::Ok(()));
-    if body.len() > MAX_REQUEST_BYTES {
+    let Some(body) = body else {
         return Reply { status: 413 };
-    }
+    };
     let api = AppView {};
     return with Bluesky => &api do {
         answer(&read, &body);
     };
+}
+
+/// All of `stream`, or `None` once it passes `max` bytes, its rest left unread.
+fn read_within(stream: Stream<u8>, max: i32) -> Option<ByteList> with (Stream, WaitableSet) {
+    let mut rest = move stream;
+    let mut all: ByteList = [];
+    loop {
+        let [next, chunk] = (move rest).start_read(max - all.len() + 1).finish();
+        rest = move next;
+        all.extend(&(chunk.items as ByteList));
+        if all.len() > max {
+            return null;
+        }
+        if chunk.result != CopyResult::Completed {
+            return Option::Some(all);
+        }
+    }
 }
 
 fn header(headers: &Headers, name: FieldName) -> Option<String> with Fields {

@@ -22,7 +22,7 @@ wado serve --addr 127.0.0.1:8080
 claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
 ```
 
-[`cloudflare-worker/README.md`](../../cloudflare-worker/README.md) says how to
+[`cloudflare-worker/README.md`](../cloudflare-worker/README.md) says how to
 serve it from a Cloudflare Worker.
 
 ## Protocol

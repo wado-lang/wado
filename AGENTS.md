@@ -200,6 +200,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `benchmark/`, `wasm-size/` — performance and code-size measurement.
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
+- `bluesky-mcp/` — an MCP server that reads public Bluesky posts and profiles.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
 - `package-eddy/` — a code review bot in Wado, on the Anthropic API for now; later, models of several providers review a change by exchanging opinions. Its docs and research live in this repository.
 - `package-firebrand/` — searches Rust and Wado declarations by name, owner, signature and doc comment, exactly or fuzzily, for a coding agent to call instead of grep.

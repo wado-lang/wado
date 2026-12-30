@@ -6,9 +6,12 @@ use { Value } from "core:value";
 /// One field a tool can return.
 pub struct Field {
     pub name: String,
-    /// Where the value may be, first match wins: object keys joined with `.`,
-    /// a `*` standing for every element of a list.
+    /// Where the value may be: object keys joined with `.`, a `*` standing for
+    /// every element of a list.
     pub paths: List<String>,
+    /// Whether the value is a list of what every path finds, each once. If not,
+    /// it is the first thing a path finds.
+    pub is_list: bool = false,
     /// Returned when the caller names no fields.
     pub is_default: bool = false,
 }
@@ -25,29 +28,32 @@ pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Va
         if !names.contains(&field.name) {
             continue;
         }
+        let mut found: List<Value> = [];
         for let path of &field.paths {
-            if let Some(value) = at(source, path) {
-                out[field.name] = value;
-                break;
+            for let value of find_all(source, path) {
+                if !found.contains(&value) {
+                    found.push(value);
+                }
             }
+        }
+        if !found.is_empty() {
+            out[field.name] = if field.is_list { Value::List(found) } else { found[0] };
         }
     }
     return Value::Object(out);
 }
 
-/// The value at `path`: a list where the path holds a `*`. An empty string or
-/// list is no value.
+/// The value at `path`, which holds no `*`.
 pub fn at(source: &Value, path: &String) -> Option<Value> {
+    return find_all(source, path).first();
+}
+
+/// Every value `path` leads to. An empty string or list is no value.
+fn find_all(source: &Value, path: &String) -> List<Value> {
     let keys: List<String> = path.split(".").map(|k| k.to_string()).collect();
     let mut found: List<Value> = [];
     collect(source, &keys, 0, &mut found);
-    if found.is_empty() {
-        return null;
-    }
-    if path.contains("*") {
-        return Option::Some(Value::List(found));
-    }
-    return Option::Some(found[0]);
+    return found;
 }
 
 fn collect(source: &Value, keys: &List<String>, depth: i32, found: &mut List<Value>) {

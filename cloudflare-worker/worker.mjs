@@ -69,12 +69,11 @@ function toWasiRequest(request, url) {
   return [Fields.fromList(entries), url];
 }
 
-async function bodyOf(request) {
+// Chunk by chunk, so a guest that stops reading a long body never holds it.
+function bodyOf(request) {
   if (!request.body) return null;
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (!bytes.length) return null;
   return (async function* () {
-    yield bytes;
+    yield* request.body;
   })();
 }
 
@@ -108,7 +107,7 @@ export default {
 
     const [wasiRequest] = Request.new(
       headers,
-      await bodyOf(request),
+      bodyOf(request),
       Promise.resolve(undefined),
       undefined,
     );

@@ -1,6 +1,6 @@
 import { bindings, defineConfig } from "cf/config";
 
-// `--mode bluesky-mcp` names the Worker of `example/bluesky-mcp`; without it,
+// `--mode bluesky-mcp` names the Worker of `bluesky-mcp`; without it,
 // that of `example/http_bin.wado`.
 export default defineConfig(({ mode }) => ({
   worker: {

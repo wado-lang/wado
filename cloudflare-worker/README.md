@@ -24,10 +24,10 @@ curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 builds and serves the Worker with the `wrangler` installed beside it.
 
 `--mode bluesky-mcp`, given to `cf dev` and `cf deploy`, serves
-[`example/bluesky-mcp`](../example/bluesky-mcp/README.md) as a Worker of its own:
+[`bluesky-mcp`](../bluesky-mcp/README.md) as a Worker of its own:
 
 ```sh
-./build.sh ../example/bluesky-mcp/src/service.wado
+./build.sh ../bluesky-mcp/src/service.wado
 npx cf dev --mode bluesky-mcp
 ```
 
