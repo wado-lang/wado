@@ -36,8 +36,8 @@ drawn images of 37 by 35 pixels.
 
 libwebp 1.3.2 wrote these, as the best of what it tries:
 
-- `stripes-<n>` have `n` colors, from drawn images of 37 by 35 pixels. Eight
-  pixels share a byte in the first, and two in the second.
+- `grains-<n>` have `n` colors in no order, over 37 by 35 pixels. Each has a color
+  table: eight pixels share a byte in the first, and two in the second.
 - `averages` is an image of 64 by 96 pixels in three bands. Most pixels of each
   are what a predictor makes of the pixels before them: 6, then 9, then 10.
 
