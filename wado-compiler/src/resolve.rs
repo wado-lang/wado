@@ -12,7 +12,7 @@ use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::hashmap;
 use crate::hashmap::IndexMap;
-use crate::layered::LayeredMap;
+use crate::layered::{LayeredMap, LayeredSet};
 use crate::lexer::WILDCARD;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -229,20 +229,10 @@ enum FamilyTrait {
 
 /// What every module can see, by layer.
 ///
-<<<<<<< HEAD
-/// The layers are stored rather than flattened per module: the prelude is in
-/// scope everywhere, and copying it into each module's map would cost the
-/// prelude's size times the module count for no added answer. A module that
-/// has nothing in a tier has no entry there.
-||||||| 997066bb66b
-/// The layers are stored rather than flattened per module: the prelude is in
-/// scope everywhere, and copying it into each module's map would cost the
-/// prelude's size times the module count for no added answer.
-=======
 /// The layers are stored rather than flattened per module: nearly every module
 /// imports the prelude, and copying it into each module's map would cost the
-/// prelude's size times the module count for no added answer.
->>>>>>> origin/main
+/// prelude's size times the module count for no added answer. A module that
+/// has nothing in a tier has no entry there.
 #[derive(Debug, Default)]
 struct Scopes {
     /// Each module's explicit `use` imports, by the local name — an alias, or a
@@ -250,33 +240,17 @@ struct Scopes {
     imports: LayeredMap<ModuleSource, IndexMap<String, DefId>>,
     /// Each module's own declarations, including what its own `pub use`
     /// re-exports reach.
-<<<<<<< HEAD
     own: LayeredMap<ModuleSource, IndexMap<String, DefId>>,
-    /// The prelude's public surface — what `core:prelude` declares and
-    /// re-exports — plus the builtin types. In scope in every module without a
-    /// `use`, which is what makes `i32` and `List` universal. What an
-    /// implementation module declares for its siblings is not in it.
-    prelude: Arc<IndexMap<String, DefId>>,
-||||||| 997066bb66b
-    own: IndexMap<ModuleSource, IndexMap<String, DefId>>,
-    /// The prelude's public surface — what `core:prelude` declares and
-    /// re-exports — plus the builtin types. In scope in every module without a
-    /// `use`, which is what makes `i32` and `List` universal. What an
-    /// implementation module declares for its siblings is not in it.
-    prelude: IndexMap<String, DefId>,
-=======
-    own: IndexMap<ModuleSource, IndexMap<String, DefId>>,
     /// The builtin types, `i32` among them, which every module reads without a
     /// `use`.
-    builtins: IndexMap<String, DefId>,
+    builtins: Arc<IndexMap<String, DefId>>,
     /// The prelude's public surface: what `core:prelude` declares and
     /// re-exports. In scope without a `use` in every module but those in
     /// [`Self::no_prelude`]. What an implementation module declares for its
     /// siblings is not in it.
-    prelude: IndexMap<String, DefId>,
+    prelude: Arc<IndexMap<String, DefId>>,
     /// The modules carrying `#![no_prelude]`.
-    no_prelude: hashmap::IndexSet<ModuleSource>,
->>>>>>> origin/main
+    no_prelude: LayeredSet<ModuleSource>,
     /// The cases the types above bring with them — `Some`, `Ok`, an `enum`
     /// case written bare. Their own tier, under every type tier, because a type
     /// always shadows a same-named case: an imported `FieldKind::List` must not
@@ -295,14 +269,9 @@ impl Scopes {
         [
             self.imports.get(module),
             self.own.get(module),
-<<<<<<< HEAD
-            Some(self.prelude.as_ref()),
-||||||| 997066bb66b
-            Some(&self.prelude),
-=======
-            Some(&self.builtins),
-            self.imports_prelude(module).then_some(&self.prelude),
->>>>>>> origin/main
+            Some(self.builtins.as_ref()),
+            self.imports_prelude(module)
+                .then_some(self.prelude.as_ref()),
         ]
         .into_iter()
         .flatten()
@@ -388,18 +357,28 @@ impl Scopes {
                 imports: LayeredMap::over(&beneath.imports),
                 own: LayeredMap::over(&beneath.own),
                 cases: LayeredMap::over(&beneath.cases),
+                no_prelude: LayeredSet::over(&beneath.no_prelude),
+                builtins: Arc::clone(&beneath.builtins),
                 prelude: Arc::clone(&beneath.prelude),
                 prelude_cases: Arc::clone(&beneath.prelude_cases),
             }
         } else {
             let prelude = Self::prelude_surface(symbols, defs);
+            let builtins = symbols
+                .builtin_types()
+                .map(|(name, id)| (name.to_string(), defs.def_at(id)))
+                .collect();
             Self {
+                builtins: Arc::new(builtins),
                 prelude_cases: Arc::new(Self::collect_cases(defs, &prelude)),
                 prelude: Arc::new(prelude),
                 ..Self::default()
             }
         };
-        for (module, _) in judged_modules(modules, served) {
+        for (module, ast) in judged_modules(modules, served) {
+            if ast.has_no_prelude() {
+                out.no_prelude.add(module.clone());
+            }
             let imports: IndexMap<String, DefId> = symbols
                 .imports_in(module)
                 .map(|(name, sym)| (name.to_string(), defs.def_at(sym.defined_at)))
@@ -461,88 +440,7 @@ impl Scopes {
                     .or_insert(defs.def_at(sym.defined_at));
             }
         }
-<<<<<<< HEAD
-        // A builtin type is universal by nature rather than by export: `i32`
-        // names the same thing in a module that imports nothing.
-        for (name, id) in symbols.prelude_builtin_types() {
-            surface.entry(name.to_string()).or_insert(defs.def_at(id));
-        }
         surface
-||||||| 997066bb66b
-        // A builtin type is universal by nature rather than by export: `i32`
-        // names the same thing in a module that imports nothing.
-        for (name, id) in symbols.prelude_builtin_types() {
-            surface.entry(name.to_string()).or_insert(defs.def_at(id));
-        }
-        out.prelude = surface;
-        out.prelude_cases = Self::collect_cases(defs, &out.prelude);
-
-        for module in modules.keys() {
-            let imports: IndexMap<String, DefId> = symbols
-                .imports_in(module)
-                .map(|(name, sym)| (name.to_string(), defs.def_at(sym.defined_at)))
-                .collect();
-            let mut own: IndexMap<String, DefId> = symbols
-                .get_module_symbols(module)
-                .into_iter()
-                .map(|sym| (sym.name.clone(), defs.def_at(sym.defined_at)))
-                .collect();
-            for name in symbols.reexport_names(module) {
-                if let Some(sym) = symbols.lookup_in_module(module, &name) {
-                    own.entry(name).or_insert(defs.def_at(sym.defined_at));
-                }
-            }
-            // Both tiers bring their cases, imports ranking first for the same
-            // reason the type tiers do.
-            let mut cases = Self::collect_cases(defs, &imports);
-            for (name, def) in Self::collect_cases(defs, &own) {
-                cases.entry(name).or_insert(def);
-            }
-            out.imports.insert(module.clone(), imports);
-            out.own.insert(module.clone(), own);
-            out.cases.insert(module.clone(), cases);
-        }
-        out
-=======
-        out.builtins = symbols
-            .builtin_types()
-            .map(|(name, id)| (name.to_string(), defs.def_at(id)))
-            .collect();
-        out.prelude = surface;
-        out.prelude_cases = Self::collect_cases(defs, &out.prelude);
-        out.no_prelude = modules
-            .iter()
-            .filter(|(_, module)| module.has_no_prelude())
-            .map(|(source, _)| source.clone())
-            .collect();
-
-        for module in modules.keys() {
-            let imports: IndexMap<String, DefId> = symbols
-                .imports_in(module)
-                .map(|(name, sym)| (name.to_string(), defs.def_at(sym.defined_at)))
-                .collect();
-            let mut own: IndexMap<String, DefId> = symbols
-                .get_module_symbols(module)
-                .into_iter()
-                .map(|sym| (sym.name.clone(), defs.def_at(sym.defined_at)))
-                .collect();
-            for name in symbols.reexport_names(module) {
-                if let Some(sym) = symbols.lookup_in_module(module, &name) {
-                    own.entry(name).or_insert(defs.def_at(sym.defined_at));
-                }
-            }
-            // Both tiers bring their cases, imports ranking first for the same
-            // reason the type tiers do.
-            let mut cases = Self::collect_cases(defs, &imports);
-            for (name, def) in Self::collect_cases(defs, &own) {
-                cases.entry(name).or_insert(def);
-            }
-            out.imports.insert(module.clone(), imports);
-            out.own.insert(module.clone(), own);
-            out.cases.insert(module.clone(), cases);
-        }
-        out
->>>>>>> origin/main
     }
 }
 
@@ -804,14 +702,8 @@ impl Resolutions {
         self.scopes
             .builtins
             .iter()
-<<<<<<< HEAD
+            .chain(self.scopes.prelude.iter())
             .chain(self.scopes.prelude_cases.iter())
-||||||| 997066bb66b
-            .chain(&self.scopes.prelude_cases)
-=======
-            .chain(&self.scopes.prelude)
-            .chain(&self.scopes.prelude_cases)
->>>>>>> origin/main
             .map(|(name, def)| (name.as_str(), *def))
     }
 

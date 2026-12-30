@@ -278,27 +278,13 @@ pub struct SymbolTable {
     imports: LayeredMap<ModuleSource, IndexMap<String, Import>>,
     /// Each `use` specifier naming what its source module exports under an
     /// alias, and that alias.
-<<<<<<< HEAD
     specifier_aliases: LayeredMap<AstId, AstId>,
     /// The names two items of one rank of a component share, which import
     /// neither, each with the items as a `use` reaches them.
     ambiguous_names: LayeredMap<(ModuleSource, String), Vec<String>>,
-    /// Builtin type names declared anywhere in the prelude's implementation,
-    /// each with its declaring node. They are read without an import, so the
-    /// prelude tier takes them and [`Self::is_prelude_type`] reserves them.
-    prelude_builtin_types: LayeredMap<String, AstId>,
-||||||| 997066bb66b
-    specifier_aliases: IndexMap<AstId, AstId>,
-    /// Builtin type names declared anywhere in the prelude's implementation,
-    /// each with its declaring node. They are read without an import, so the
-    /// prelude tier takes them and [`Self::is_prelude_type`] reserves them.
-    prelude_builtin_types: IndexMap<String, AstId>,
-=======
-    specifier_aliases: IndexMap<AstId, AstId>,
     /// Every `type Name;` in the prelude's implementation, with its declaring
     /// node. [`Self::builtin_types`] says which are read without an import.
-    prelude_builtin_types: IndexMap<String, AstId>,
->>>>>>> origin/main
+    prelude_builtin_types: LayeredMap<String, AstId>,
     /// What every visibility reaches.
     reaches: Arc<Reaches>,
 }
