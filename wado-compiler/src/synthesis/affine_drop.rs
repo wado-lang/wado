@@ -1100,13 +1100,12 @@ fn unwritten_future_trap(type_id: TypeId, cx: &Cx) -> TirStmt {
 /// A `panic(message)` call.
 fn panic_with(message: String, cx: &Cx) -> TirExpr {
     let span = synth_span();
-    let string_ty = {
-        let tt = cx.affine_types.tt.borrow();
-        let def = tt.require_compiler_item_def(CompilerItem::String);
-        tt.find_struct_type(StructDef::Decl(def))
-            .expect("`String` is in the type table")
-    };
-    common::panic_call(common::string_lit(message, string_ty, span), span)
+    let tt = cx.affine_types.tt.borrow();
+    let def = tt.require_compiler_item_def(CompilerItem::String);
+    let string_ty = tt
+        .find_struct_type(StructDef::Decl(def))
+        .expect("`String` is in the type table");
+    common::panic_call(common::string_lit(message, string_ty, span), &tt, span)
 }
 
 /// Drop each part of `scrutinee`, a holder of type `type_id`, and not the

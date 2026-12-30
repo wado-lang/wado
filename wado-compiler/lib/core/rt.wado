@@ -170,6 +170,7 @@ pub fn debug_eprintln(message: String) {
 }
 
 /// Writes a message to stderr and traps.
+#[compiler_item("panic")]
 pub fn panic(message: String) -> ! {
     debug_eprintln(message);
     builtin::unreachable();
@@ -316,6 +317,7 @@ internal fn coverage_report() {
 /// that breaks a contract, leads here, so reaching it is a bug in the code
 /// around it. Test coverage plans no region that leads only here. Where a
 /// caller can lead the run here, check the contract with `panic` or `assert`.
+#[compiler_item("unreachable")]
 pub fn unreachable() -> ! {
     builtin::unreachable();
 }

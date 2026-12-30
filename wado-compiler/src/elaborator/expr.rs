@@ -1341,21 +1341,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return self.value_without_turbofish(ident, ty);
         }
 
-        // Check if it's a known function (function reference)
-        if self
-            .sem
-            .decls
-            .function_return_types
-            .contains_key(&ident.name)
-            || self.sem.decls.imported_functions.contains(&ident.name)
-        {
+        if self.tysys.free_function_at(ident.id).is_some() {
             return self.resolve_func_ref_ident(ident, expected_type);
-        }
-
-        // Check if it's a prelude function (panic, unreachable)
-        // These are defined in core:rt and re-exported by core:prelude
-        if matches!(ident.name.as_str(), "panic" | "unreachable") {
-            return TypeTable::UNKNOWN;
         }
 
         if ident.owner_segment().is_some()

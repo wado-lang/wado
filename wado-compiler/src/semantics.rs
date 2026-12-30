@@ -285,7 +285,7 @@ impl Semantics {
         let planned = plan_module(
             &self.entry_module_source,
             module,
-            &rt_unreachable_calls(state, &self.symbols),
+            &rt_unreachable_calls(state),
         );
         Some(render_plan(&planned.plan))
     }

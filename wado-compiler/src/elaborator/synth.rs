@@ -708,11 +708,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // A bare function name is a function *reference*: its signature
             // types it, unless the expected type must settle its type or
             // effect parameters. Anything else did not resolve.
-            let is_function = self.sem.decls.function_return_types.contains_key(name)
-                || self.sem.decls.imported_functions.contains(name);
-            if !is_function {
-                return ArgClass::Opaque(OpaqueReason::Unresolved);
-            }
             return self.synth_func_ref(id);
         }
         if let Some(AssocConstSig { ty, .. }) = self.tysys.associated_constant_of_path(id) {

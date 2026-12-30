@@ -4,23 +4,20 @@ use crate::ast::{Item, Module, Newtype, Type};
 use crate::compiler_host::CompilerHost;
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
-use crate::type_table::TypeTable;
 
 use super::Elaborator;
-use super::scope::BinderInScope;
 use super::trait_env;
 use super::type_resolution::slot_type_ids;
 use super::types::{
-    EnumInfo, GenericNewtypeInfo, ParamSlot, RealTypeParams, StructFieldInfo, VariantCaseData,
-    VariantInfo,
+    EnumInfo, GenericNewtypeInfo, ParamSlot, StructFieldInfo, VariantCaseData, VariantInfo,
 };
 use crate::elaborator::item::{
     register_enum_compiler_items, register_function_compiler_item, register_method_compiler_item,
     register_trait_compiler_item, register_variant_compiler_items,
 };
 use crate::name::{
-    FqTypeName, LocalMethodName, RefKind, TUPLE_TYPE_NAME, UNIT_TYPE_NAME, display_generic_name,
-    namespaced_name, ref_type_name,
+    FqTypeName, RefKind, TUPLE_TYPE_NAME, UNIT_TYPE_NAME, display_generic_name, namespaced_name,
+    ref_type_name,
 };
 
 impl<H: CompilerHost> Elaborator<'_, H> {
@@ -206,15 +203,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.record_impl_block_sigs(module);
         for item in &module.items {
             if let Item::Impl(impl_block) = item {
-                let mut scope = self.enter_impl_scope(impl_block);
+                let scope = self.enter_impl_scope(impl_block);
 
                 // The receiver is named by the module that declares it — the
                 // written name alone is not an identity.
                 let struct_name = scope.impl_receiver_name(impl_block);
-                let trait_name = impl_block
-                    .trait_type
-                    .as_ref()
-                    .map(|t| scope.fq_trait_name(t).head_only());
 
                 // Register methods that carry `#[compiler_item("...")]`
                 // against the impl's owning type. This is the only place
@@ -235,55 +228,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         scope.logger,
                     );
                 }
-
-                for method in &impl_block.methods {
-                    // Set up method-level type parameters so that `V::Output`-style
-                    // associated type projections can be resolved in the return type.
-                    let mut method_scope = scope.enter_inherited_type_param_scope();
-                    let method_def = method_scope.tysys.def_at(method.id);
-                    for (idx, param) in (0..).zip(RealTypeParams::borrowed(&method.type_params)) {
-                        let type_id = method_scope
-                            .tysys
-                            .type_table
-                            .borrow_mut()
-                            .make_declared_param(
-                                method_def,
-                                param.name.clone(),
-                                idx,
-                                param.is_pack,
-                            );
-                        let bounds = method_scope.scoped_bounds(param);
-                        method_scope.bind_param(
-                            &param.name,
-                            BinderInScope::declared(idx, type_id, param),
-                            bounds,
-                        );
-                    }
-                    let ((), held) = method_scope.holding_bounds(Elaborator::resolve_frame_bounds);
-                    method_scope.release_bounds_here(held);
-
-                    let return_type = method
-                        .return_type
-                        .as_ref()
-                        .map(|t| method_scope.resolve_type(t))
-                        .unwrap_or(TypeTable::UNIT);
-                    drop(method_scope);
-
-                    let mangled_name = LocalMethodName::format_local(
-                        &struct_name,
-                        trait_name.as_ref(),
-                        &method.name,
-                    );
-                    scope
-                        .sem
-                        .decls
-                        .function_return_types
-                        .insert(mangled_name, return_type);
-                }
-
-                // Type parameters, bounds, and associated type bindings
-                // are auto-restored on `drop(scope)`.
-                drop(scope);
             }
         }
     }

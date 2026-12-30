@@ -91,7 +91,6 @@ pub(super) fn reduce_task_returns_in_func(
         return;
     };
     let declared = func.return_type;
-    let items = type_table.borrow().compiler_items().clone();
     let mut next_local = func.local_count;
     let mut extra: Vec<TirLocal> = Vec::new();
     // A unit result needs no slot; the body already returns nothing, and the
@@ -116,7 +115,7 @@ pub(super) fn reduce_task_returns_in_func(
         result: result.as_ref(),
         delivered,
         string_type,
-        items: &items,
+        type_table,
     };
     reducer.visit_block(&mut body);
 
@@ -132,12 +131,14 @@ pub(super) fn reduce_task_returns_in_func(
     func.local_count = next_local;
     func.locals.extend(extra);
     if let Some(result) = &result {
-        let none = option_none(result.slot_type, &items);
+        let tt = type_table.borrow();
+        let items = tt.compiler_items();
+        let none = option_none(result.slot_type, items);
         body.stmts.insert(
             0,
             let_mut_stmt(TASK_RESULT_LOCAL, result.slot, result.slot_type, none),
         );
-        body.stmts.push(take_task_result(result, &items));
+        body.stmts.push(take_task_result(result, items));
     }
     func.body = Some(body);
 }
@@ -242,7 +243,7 @@ struct TaskReturnReducer<'a> {
     result: Option<&'a ResultSlot>,
     delivered: u32,
     string_type: TypeId,
-    items: &'a CompilerItems,
+    type_table: &'a RefCell<TypeTable>,
 }
 
 impl TaskReturnReducer<'_> {
@@ -255,12 +256,9 @@ impl TaskReturnReducer<'_> {
             self.string_type,
             span,
         );
+        let refuse = expr_stmt(panic_call(message, &self.type_table.borrow(), span));
         let stmts = vec![
-            if_stmt(
-                delivered(),
-                TirBlock::new(vec![expr_stmt(panic_call(message, span))], span),
-                None,
-            ),
+            if_stmt(delivered(), TirBlock::new(vec![refuse], span), None),
             expr_stmt(assign(delivered(), bool_lit(true, span))),
             expr_stmt(delivery),
         ];
@@ -278,7 +276,11 @@ impl TirOptVisitor for TaskReturnReducer<'_> {
             let delivery = match self.result {
                 Some(result) => assign(
                     local_ref(result.slot, TASK_RESULT_LOCAL, result.slot_type),
-                    option_some(value, result.slot_type, self.items),
+                    option_some(
+                        value,
+                        result.slot_type,
+                        self.type_table.borrow().compiler_items(),
+                    ),
                 ),
                 None => value,
             };
@@ -290,7 +292,7 @@ impl TirOptVisitor for TaskReturnReducer<'_> {
         if let Some(result) = self.result
             && matches!(&stmt.kind, TirStmtKind::Return { value: None })
         {
-            *stmt = take_task_result(result, self.items);
+            *stmt = take_task_result(result, self.type_table.borrow().compiler_items());
             return true;
         }
         opt_walk_stmt(self, stmt)
@@ -602,6 +604,7 @@ fn generate_inline_task_return(
             declared_result(return_type),
             &FlatSlot::joined(&flat_locals, flat_return_types),
             cm_interface_registry,
+            &type_table.borrow(),
             next_local,
             locals,
         ));
@@ -655,6 +658,7 @@ fn generate_inline_task_return(
                 declared_result(return_type),
                 &FlatSlot::lowered(&lowered),
                 cm_interface_registry,
+                &type_table.borrow(),
                 next_local,
                 locals,
             ));

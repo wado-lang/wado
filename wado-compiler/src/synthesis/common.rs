@@ -91,25 +91,6 @@ pub fn marker_mark(expr: &TirExpr) -> Option<Mark> {
     }
 }
 
-/// Create a call to an internal function (e.g., `internal::cm_lower_string`).
-pub fn internal_call(name: &str, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::rt(),
-                name: name.to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
-            type_args: vec![],
-            args: CallArgs::free(args.into_iter().map(|e| CallArg::new(e, false)).collect()),
-        },
-        return_type,
-        synth_span(),
-    )
-}
-
 /// Create a call to a synthesized function in the entry module.
 pub fn entry_call(
     name: &str,
@@ -260,6 +241,18 @@ fn free_call(func: FunctionRef, args: Vec<TirExpr>, result_type: TypeId, span: S
     )
 }
 
+/// The `core:rt` function `item`, as a callee.
+pub fn rt_func_ref(items: &CompilerItems, item: CompilerItem) -> FunctionRef {
+    let (module_source, name) = items.require_function(item);
+    FunctionRef {
+        module_source: module_source.clone(),
+        name: name.to_string(),
+        template: Some(items.require_template(item)),
+        monomorph_info: None,
+        method_info: None,
+    }
+}
+
 /// A call of the `core:rt` function `item` on `args`.
 pub fn rt_call(
     type_table: &TypeTable,
@@ -268,15 +261,7 @@ pub fn rt_call(
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
-    let items = type_table.compiler_items();
-    let (module_source, name) = items.require_function(item);
-    let func = FunctionRef {
-        module_source: module_source.clone(),
-        name: name.to_string(),
-        template: Some(items.require_template(item)),
-        monomorph_info: None,
-        method_info: None,
-    };
+    let func = rt_func_ref(type_table.compiler_items(), item);
     free_call(func, args, result_type, span)
 }
 
@@ -291,14 +276,12 @@ pub fn generic_rt_call(
 ) -> TirExpr {
     let mut call = rt_call(type_table, item, args, result_type, span);
     let TirExprKind::Call {
-        func,
         type_args: instantiated,
         ..
     } = &mut call.kind
     else {
         unreachable!("`rt_call` builds a call");
     };
-    func.template = Some(type_table.compiler_items().require_template(item));
     *instantiated = type_args;
     call
 }
@@ -364,30 +347,36 @@ pub fn ord_bool_from_cmp(
 }
 
 /// The class the extern handle `handle` carries.
-pub fn handle_class(handle: TirExpr) -> TirExpr {
-    internal_call(
-        CompilerItem::HandleClass.attr_name(),
+pub fn handle_class(handle: TirExpr, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::HandleClass,
         vec![handle],
         TypeTable::I32,
+        synth_span(),
     )
 }
 
 /// Whether the extern handles `a` and `b` are one object.
-pub fn handle_eq(a: TirExpr, b: TirExpr) -> TirExpr {
-    internal_call(
-        CompilerItem::HandleEq.attr_name(),
+pub fn handle_eq(a: TirExpr, b: TirExpr, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::HandleEq,
         vec![a, b],
         TypeTable::BOOL,
+        synth_span(),
     )
 }
 
 /// Whether `a` and `b`, each an extern handle or an `Option` of one, are one
 /// object or both none.
-pub fn handle_identical(a: TirExpr, b: TirExpr) -> TirExpr {
-    internal_call(
-        CompilerItem::HandleIdentical.attr_name(),
+pub fn handle_identical(a: TirExpr, b: TirExpr, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::HandleIdentical,
         vec![a, b],
         TypeTable::BOOL,
+        synth_span(),
     )
 }
 
@@ -442,10 +431,12 @@ pub fn is_extern_handle(tt: &TypeTable, type_id: TypeId) -> bool {
 /// what [`affine_handle`] answers otherwise.
 pub fn handle_in_memory(value: TirExpr, tt: &TypeTable) -> TirExpr {
     if is_extern_handle(tt, value.type_id) {
-        internal_call(
-            CompilerItem::ExternSlotPut.attr_name(),
+        rt_call(
+            tt,
+            CompilerItem::ExternSlotPut,
             vec![value],
             TypeTable::I32,
+            synth_span(),
         )
     } else {
         affine_handle(value, tt)
@@ -596,19 +587,11 @@ pub fn if_stmt(condition: TirExpr, then_block: TirBlock, else_block: Option<TirB
 }
 
 /// Create a `panic(message)` call, which prints the message and traps.
-pub fn panic_call(message: TirExpr, span: Span) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::rt(),
-                name: "panic".to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
-            type_args: vec![],
-            args: CallArgs::free(vec![CallArg::new(message, false)]),
-        },
+pub fn panic_call(message: TirExpr, tt: &TypeTable, span: Span) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::Panic,
+        vec![message],
         TypeTable::NEVER,
         span,
     )

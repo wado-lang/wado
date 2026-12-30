@@ -2154,7 +2154,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let bare_callee = if effective_name.contains("::") {
             None
         } else {
-            match self.find_callee_function_by_bare_name(ident, effective_name, effect_op) {
+            match self.find_callee_function_by_bare_name(ident, effect_op) {
                 ControlFlow::Continue(Some(callee)) => Some(callee),
                 ControlFlow::Continue(None) => {
                     self.report_unknown_callee(site, ctx);
@@ -2683,7 +2683,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn find_callee_function_by_bare_name(
         &mut self,
         ident: &ast::IdentExpr,
-        name: &str,
         effect_op: Option<&EffectOperation>,
     ) -> ControlFlow<TypeId, Option<CalleeRef>> {
         if let Some(op) = effect_op {
@@ -2705,11 +2704,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return ControlFlow::Break(TypeTable::ERROR);
             }
             return ControlFlow::Continue(Some(self.tysys.callee_of(callee)));
-        }
-        // `panic` / `unreachable` where no site answered — a synthesised call.
-        // A module declaring either name of its own is answered above.
-        if matches!(name, "panic" | "unreachable") {
-            return ControlFlow::Continue(self.callee_in_module(&ModuleSource::rt(), name));
         }
         ControlFlow::Continue(None)
     }

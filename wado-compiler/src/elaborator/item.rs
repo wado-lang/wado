@@ -2991,8 +2991,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Resolve `func`'s canonical signature (see
-    /// [`super::sem::decls::FunctionSig`]) and record its declared return
-    /// type on `function_return_types`. The one signature resolution per
+    /// [`super::sem::decls::FunctionSig`]). The one signature resolution per
     /// function in the decl pass — the body walk re-resolves only to
     /// record per-node facts.
     pub(super) fn record_function_sig(&mut self, func: &Function) -> FunctionSig {
@@ -3022,10 +3021,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         scope.reject_signature_annotations(&func.params, func.return_type.as_ref());
         let effects = scope.resolve_effects(&func.effects);
         drop(scope);
-        self.sem
-            .decls
-            .function_return_types
-            .insert(func.name.clone(), return_type.unwrap_or(TypeTable::UNIT));
         let lends = func.lends();
         let return_type = call_type(return_type, lends, &self.tysys.type_table.borrow());
         FunctionSig {
@@ -3100,12 +3095,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .map(|t| scope.resolve_type(t))
                 .unwrap_or(TypeTable::UNIT),
         };
-
-        scope
-            .sem
-            .decls
-            .function_return_types
-            .insert(func.name.clone(), return_type);
 
         let mut ctx = FunctionContext::new(return_type, func.name.clone());
         if func.is_async {
@@ -3313,7 +3302,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             impl_declared_params,
         );
         let impl_type_params = frame.impl_type_params;
-        let type_param_list = frame.method_type_params;
 
         // Keyed by the method's globally-unique `AstId`; per-impl
         // `ModuleSemantics` snapshots disambiguate one trait default body
@@ -3325,14 +3313,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .method_impl_type_params
             .insert(method_key, impl_type_params);
 
-        // The receiver is named by the module that declares it — the written
-        // name alone is not an identity. `display_name` below stays bare: it is
-        // what diagnostics show, not what the registry keys on.
-        let qualified_struct_name = scope.receiver_name_of_impl(impl_type, impl_declared_params);
-        let mangled_name =
-            LocalMethodName::format_local(&qualified_struct_name, trait_name, &func.name);
-
-        // Diagnostics show the written name, not the registry key.
+        // Diagnostics show the written name, not the mangled one.
         let display_name =
             LocalMethodName::format_local(&FqTypeName::binder(struct_name), None, &func.name);
 
@@ -3340,11 +3321,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // names for reify to read straight off `MethodNames` instead of
         // running `format_local` itself against the impl facts.
         if recorded_sig.is_none() {
+            // The receiver is named by the module that declares it — the
+            // written name alone is not an identity.
+            let receiver = scope.receiver_name_of_impl(impl_type, impl_declared_params);
             scope.sem.types.method_names.insert(
                 func.id,
                 MethodNames {
                     display: display_name.clone(),
-                    mangled: mangled_name.clone(),
+                    mangled: LocalMethodName::format_local(&receiver, trait_name, &func.name),
                 },
             );
         }
@@ -3356,21 +3340,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let home = Some(scope.home_module(func.id));
         // `with_resolving_home` would hand the walk the bare `Elaborator`, and
         // the walk reads type parameters in this scope's frame.
-        let ((method_resolved_param_types, return_type, param_types, type_params), _) =
-            util::replaced(
-                &mut scope,
-                |s| &mut s.annotate_ctx.resolving_home,
-                home,
-                |scope| {
-                    scope.walk_method_in_home(
-                        func,
-                        trait_name,
-                        recorded_sig,
-                        mangled_name.clone(),
-                        display_name,
-                    )
-                },
-            );
+        let ((return_type, param_types, type_params), _) = util::replaced(
+            &mut scope,
+            |s| &mut s.annotate_ctx.resolving_home,
+            home,
+            |scope| scope.walk_method_in_home(func, trait_name, recorded_sig, display_name),
+        );
 
         drop(scope);
 
@@ -3381,33 +3356,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             self.sem.types.fn_return_types.insert(func.id, return_type);
         }
         self.sem.types.decl_type_params.insert(func.id, type_params);
-
-        // Store type parameters for generic methods (for call site substitution)
-        if !func.type_params.is_empty() {
-            self.sem
-                .decls
-                .generic_method_params
-                .insert(mangled_name.clone(), type_param_list);
-            self.sem
-                .decls
-                .generic_method_resolved_param_types
-                .insert(mangled_name, method_resolved_param_types);
-        }
     }
 }
 
 impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
     /// Walk a method's signature and body in the frame [`Elaborator::resolve_method`]
-    /// entered, answering its resolved parameter types (the value ones, for a
-    /// generic method), return type, parameter types, and type parameters.
+    /// entered, answering its return type, parameter types, and type parameters.
     fn walk_method_in_home(
         &mut self,
         func: &Function,
         trait_name: Option<&FqTraitName>,
         recorded_sig: Option<&MethodSig>,
-        mangled_name: String,
         display_name: String,
-    ) -> (Vec<TypeId>, TypeId, Vec<TypeId>, Vec<TirTypeParam>) {
+    ) -> (TypeId, Vec<TypeId>, Vec<TirTypeParam>) {
         // A method the impl block declares has its canonical signature from
         // the decl pass, resolved in this same frame; reading it back is what
         // keeps the two passes from drifting. A trait *default* method being
@@ -3422,10 +3383,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
                 .map(|t| self.resolve_type(t))
                 .unwrap_or(TypeTable::UNIT),
         };
-        self.sem
-            .decls
-            .function_return_types
-            .insert(mangled_name, return_type);
 
         let mut ctx = FunctionContext::new(return_type, display_name);
         // `resume` is valid only in a handler method body (WEP 2026-04-11).
@@ -3499,18 +3456,6 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
 
         let type_params = self.project_type_params(&func.type_params);
 
-        // Store resolved param types for generic methods (before restoring type params scope)
-        // so TypeParams have the correct ids for later inference at call sites.
-        let method_resolved_param_types: Vec<TypeId> = if func.type_params.is_empty() {
-            vec![]
-        } else {
-            func.params
-                .iter()
-                .filter(|p| p.self_kind == SelfKind::None)
-                .map(|p| self.resolve_type(&p.ty))
-                .collect()
-        };
-
         // The decl pass records a declared method's effects; a trait's default
         // body, walked once per impl, records into that impl's facts here.
         if recorded_sig.is_none() {
@@ -3518,12 +3463,7 @@ impl<H: CompilerHost> TypeParamScope<'_, '_, H> {
             self.sem.types.function_effects.insert(func.id, effects);
         }
 
-        (
-            method_resolved_param_types,
-            return_type,
-            param_types,
-            type_params,
-        )
+        (return_type, param_types, type_params)
     }
 }
 

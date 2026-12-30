@@ -1492,19 +1492,13 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     /// trap. A trap carries no message, so the call throws without
     /// evaluating its argument, which only formats one.
     fn trap_of(&self, func: &FunctionRef) -> Option<&'static str> {
-        let key = FunctionId::from_module_source(&func.module_source, &func.name);
-        let assert_failed = self
-            .tr
-            .functions
-            .get(&key)
-            .is_some_and(|f| f.compiler_item == Some(CompilerItem::AssertFailed));
-        if assert_failed {
+        let items = self.tr.tt.compiler_items();
+        let calls = |item| func.instantiates(&items.require_template(item));
+        if calls(CompilerItem::AssertFailed) {
             Some("assertFailed")
-        } else if func.module_source.is_core_rt() && func.name == "panic" {
+        } else if calls(CompilerItem::Panic) {
             Some("panic")
-        } else if func.is_intrinsic(Intrinsic::Unreachable)
-            || (func.module_source.is_core_rt() && func.name == "unreachable")
-        {
+        } else if func.is_intrinsic(Intrinsic::Unreachable) || calls(CompilerItem::Unreachable) {
             Some("unreachable")
         } else {
             None
