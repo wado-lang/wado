@@ -272,7 +272,7 @@ there that checks. -/
 def Done (fmt : «core:deflate/Format») (D : ByteArray) (q : Nat) (X : ByteArray) (z : IS) : Prop :=
   z.part = .End ∧ (fmt = .Raw ∨ fmt = .Zlib ∧ q + 4 ≤ D.size ∧ chkOf .Zlib X = UInt32.ofNat (u32v D q))
 
-/-- How `decode_piece` leaves a stream `Paused` on `data` from `c`, given
+/-- How `decode_piece` leaves a stream `Live` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
 with the spec's blocks ended there as `Tail` says, or failed as `Bad` allows.
 The output's frontier moves past `base'`. -/

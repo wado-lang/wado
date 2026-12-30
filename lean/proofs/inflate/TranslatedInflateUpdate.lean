@@ -4,7 +4,7 @@ import TranslatedInflateWindow
 # One call of `InflateStream::update`
 
 A call lets the output grow by what it is asked for, then decodes its input in
-pieces, each a `decode_piece` on a stream `Paused` between pieces.
+pieces, each a `decode_piece` on a stream `Live` between pieces.
 -/
 
 open Wado Translated Zlib TranslatedAllocator TranslatedLinear TranslatedInflateBits TranslatedInflateCodes
