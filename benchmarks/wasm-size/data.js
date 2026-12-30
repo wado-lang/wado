@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798636576008,
+  "lastUpdate": 1798637614595,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107197,6 +107197,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4bc21163a97c7e1bd711e155410a3aac22381b99"
         },
         "date": 1798636574822,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "997066bb66b99eebac3505135db53a00329bf5f4",
+          "message": "Merge pull request #3417 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove core:deflate's InflateStream decodes a raw stream as the spec does, however its input is split",
+          "timestamp": "2026-12-30T11:56:22Z",
+          "tree_id": "a56614608ef3dc35aa652564aac608df94eb0723",
+          "url": "https://github.com/wado-lang/wado/commit/997066bb66b99eebac3505135db53a00329bf5f4"
+        },
+        "date": 1798637613782,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
