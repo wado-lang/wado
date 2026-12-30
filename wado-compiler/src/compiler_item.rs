@@ -3210,13 +3210,16 @@ pub fn parse_compiler_item_attrs(attrs: &[Attribute]) -> (Vec<CompilerItem>, Vec
 
 /// The node declaring `item`, for a pass that runs ahead of the
 /// [`CompilerItems`] registry. `None` where no module of `modules` declares it.
+/// A program's own mark is an error the attribute check reports, and claims
+/// nothing here, since such a pass may run ahead of that check too.
 pub fn declaration_of(
     modules: &hashmap::IndexMap<ModuleSource, Module>,
     item: CompilerItem,
 ) -> Option<&Item> {
     modules
-        .values()
-        .flat_map(|module| &module.items)
+        .iter()
+        .filter(|(source, _)| !source.is_program())
+        .flat_map(|(_, module)| &module.items)
         .find(|decl| parse_compiler_item_attrs(decl.attrs()).0.contains(&item))
 }
 
