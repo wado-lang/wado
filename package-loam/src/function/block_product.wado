@@ -258,16 +258,8 @@ fn shared_input(decomposed: &mut Decomposed, body: &mut FunctionBody, kept: i32)
     }
     decomposed.ranked(2, 1)?;
     decomposed.fitted([2, 0], [0, decomposed.last_axis(0)?], _::Equal)?;
-<<<<<<< HEAD
-    let sum = residual(&node, &mut body, [1], kept);
+    let sum = residual(&mut body, &node.inputs[0], [decomposed.optional(1)], &decomposed.output(kept));
     return Result::Ok(rms_scaled(&mut body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
-||||||| 63be29424dd
-    let sum = residual(&node, body, [1], kept);
-    return Result::Ok(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
-=======
-    let sum = residual(body, &node.inputs[0], [decomposed.optional(1)], &decomposed.output(kept));
-    return Result::Ok(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
->>>>>>> origin/main
 }
 
 /// `MatMulNBitsQLoRA`: "MatMulNBits(X,W,scales) +

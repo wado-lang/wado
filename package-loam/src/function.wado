@@ -300,7 +300,7 @@ fn typed<T: Operator>(
         op: T::op(),
         needed: 0,
         stretched,
-        write: |decomposed, body| write(T::read(decomposed)?, decomposed, body),
+        write: |decomposed, body| write(T::read(&mut decomposed)?, &mut decomposed, &mut body),
     };
 }
 

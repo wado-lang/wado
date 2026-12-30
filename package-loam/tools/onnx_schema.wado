@@ -356,19 +356,9 @@ impl Form {
         }
         if line.starts_with("<dt><tt>") {
             match section {
-<<<<<<< HEAD
                 _::Attributes => self.attributes.push(attribute_of(&line)),
-                _::Inputs => self.inputs.listed += 1,
-                _::Outputs => self.outputs.listed += 1,
-||||||| 63be29424dd
-                _::Attributes => self.attributes.push(attribute_of(line)),
-                _::Inputs => self.inputs.listed += 1,
-                _::Outputs => self.outputs.listed += 1,
-=======
-                _::Attributes => self.attributes.push(attribute_of(line)),
-                _::Inputs => self.inputs.listed.push(slot_of(line)),
-                _::Outputs => self.outputs.listed.push(slot_of(line)),
->>>>>>> origin/main
+                _::Inputs => self.inputs.listed.push(slot_of(&line)),
+                _::Outputs => self.outputs.listed.push(slot_of(&line)),
                 _::Other => {
                 },
             }
@@ -770,13 +760,7 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     let mut ops = CodeWriter::new();
     module.emit(&mut ops);
     written_ops(&forms, &mut ops);
-<<<<<<< HEAD
-    fs::write(given[given.len() - 2], &ops.to_string()).unwrap();
-||||||| 63be29424dd
-    fs::write(&given[given.len() - 2], &ops.to_string()).unwrap();
-=======
-    fs::write(&ops_path, &ops.to_string()).unwrap();
->>>>>>> origin/main
+    fs::write(ops_path, &ops.to_string()).unwrap();
     let mut w = CodeWriter::new();
     module.emit(&mut w);
     w.line("use { OnnxOp } from \"./onnx_op.wado\";");
@@ -790,12 +774,7 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     }
     w.dedent();
     w.line("];");
-<<<<<<< HEAD
-    fs::write(given[given.len() - 1], &w.to_string()).unwrap();
-||||||| 63be29424dd
-    fs::write(&given[given.len() - 1], &w.to_string()).unwrap();
-=======
-    fs::write(&forms_path, &w.to_string()).unwrap();
+    fs::write(forms_path, &w.to_string()).unwrap();
     let mut structs = CodeWriter::new();
     module.emit(&mut structs);
     structs.line("use { Attr, Graph, Node } from \"../graph.wado\";");
@@ -803,6 +782,5 @@ export(Command::run) fn run() with (Stderr, Exit, Environment, Preopens) {
     structs.line("use { Decomposed, Operator } from \"./body.wado\";");
     structs.blank();
     written_operators(&forms, &mut structs);
-    fs::write(&operators_path, &structs.to_string()).unwrap();
->>>>>>> origin/main
+    fs::write(operators_path, &structs.to_string()).unwrap();
 }

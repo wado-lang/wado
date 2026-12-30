@@ -5581,7 +5581,19 @@ fn quantized_chunk(block: i32) -> i32 {
 /// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any picks',
 /// then any experts' slots.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
-    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted, slots_from } = shape;
+    let QuantizedShape {
+        bits,
+        block,
+        zero_points,
+        half,
+        rows,
+        aligned,
+        paired,
+        padded,
+        staged,
+        slotted,
+        slots_from,
+    } = shape;
     let picked = !slotted.is_empty();
     assert picked == slots_from matches { Some(_) }, "a slotted view reads each row's slot";
     let operands = if picked { bindings.len() - 1 } else { bindings.len() };

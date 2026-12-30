@@ -255,18 +255,12 @@ impl Centered {
 /// Operand `at`, of bytes, as the reals it stands for in f32, by its scale, the
 /// operand after it, and its zero point, the one after that, or 0.
 internal fn dequantized(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-<<<<<<< HEAD
-    return dequantized_part(&mut decomposed, &mut body, body.cast(decomposed.node.inputs[at]), [at, at + 1, at + 2]);
-||||||| 63be29424dd
-    return dequantized_part(decomposed, body, body.cast(decomposed.node.inputs[at]), [at, at + 1, at + 2]);
-=======
     let codes = decomposed.node.inputs[at];
-    return dequantized_part(decomposed, body, body.cast(codes), &ScaledCodes {
+    return dequantized_part(&mut decomposed, &mut body, body.cast(codes), &ScaledCodes {
         codes,
         scale: decomposed.node.inputs[at + 1],
         zero_point: decomposed.optional(at + 2),
     });
->>>>>>> origin/main
 }
 
 /// An operand of codes, and the operands that say which reals they are. No zero
@@ -285,37 +279,13 @@ internal fn dequantized_part(
     part: String,
     of: &ScaledCodes,
 ) -> Result<String, String> {
-<<<<<<< HEAD
-    let [index, scale, zero_point] = of;
-    byte_of(&decomposed, index)?;
-||||||| 63be29424dd
-    let [index, scale, zero_point] = of;
-    byte_of(decomposed, index)?;
-=======
-    byte_of(decomposed, of.codes)?;
->>>>>>> origin/main
+    byte_of(&decomposed, of.codes)?;
     let mut x = part;
-<<<<<<< HEAD
-    if decomposed.node.has_operand(zero_point) {
-        zero_point_checked(&decomposed, index, zero_point)?;
-        x = body.binary(_::Sub, &x, &body.cast(single(&mut decomposed, &mut body, zero_point)?));
-||||||| 63be29424dd
-    if decomposed.node.has_operand(zero_point) {
-        zero_point_checked(decomposed, index, zero_point)?;
-        x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
-=======
     if let Some(zero_point) = of.zero_point {
-        zero_point_checked(decomposed, of.codes, zero_point)?;
-        x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
->>>>>>> origin/main
+        zero_point_checked(&decomposed, of.codes, zero_point)?;
+        x = body.binary(_::Sub, &x, &body.cast(single(&mut decomposed, &mut body, zero_point)?));
     }
-<<<<<<< HEAD
-    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(&mut decomposed, &mut body, scale)?)));
-||||||| 63be29424dd
-    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(decomposed, body, scale)?)));
-=======
-    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(decomposed, body, of.scale)?)));
->>>>>>> origin/main
+    return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(&mut decomposed, &mut body, of.scale)?)));
 }
 
 /// Operand `at` less its zero point, the second operand after it, in f32.
@@ -428,16 +398,8 @@ global BYTES: List<ElementKind> = [ElementKind::U8, ElementKind::I8];
 global NARROW: List<ElementKind> = [ElementKind::U8, ElementKind::I8, ElementKind::U16, ElementKind::I16];
 
 /// The element of operand `index`, held to the bytes.
-<<<<<<< HEAD
-internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
-    return integer_of(&decomposed, index, &BYTES);
-||||||| 63be29424dd
-internal fn byte_of(decomposed: &Decomposed, index: i32) -> Result<ElementKind, String> {
-    return integer_of(decomposed, index, &BYTES);
-=======
 internal fn byte_of<O: Operand>(decomposed: &Decomposed, index: O) -> Result<ElementKind, String> {
-    return integer_of(decomposed, index, &BYTES);
->>>>>>> origin/main
+    return integer_of(&decomposed, index, &BYTES);
 }
 
 /// The element of operand `index`, held to `admitted`.

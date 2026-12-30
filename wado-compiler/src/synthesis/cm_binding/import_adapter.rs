@@ -18,22 +18,10 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, cm_raw_call,
-<<<<<<< HEAD
-    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, internal_call,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span,
-||||||| 63be29424dd
-    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, internal_call,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, unreachable_call,
-=======
     convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, is_affine_resource,
     let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, option_none,
     option_some, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, unreachable_call,
->>>>>>> origin/main
+    synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};

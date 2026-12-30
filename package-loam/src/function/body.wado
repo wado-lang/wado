@@ -52,14 +52,14 @@ internal trait Operand with () {
 
 impl Operand for i32 {
     fn index_in(&self, _node: &Node) -> i32 {
-        return *self;
+        return self;
     }
 }
 
 impl Operand for String {
     fn index_in(&self, node: &Node) -> i32 {
-        let Some(index) = node.inputs.position(&|input| input == *self) else {
-            panic(`${*self} is no operand of ${node.site()}`);
+        let Some(index) = node.inputs.position(&|input| input == self) else {
+            panic(`${self} is no operand of ${node.site()}`);
         };
         return index;
     }
@@ -128,7 +128,6 @@ impl Decomposed {
         return Result::Ok(self.node.inputs[index]);
     }
 
-    /// Refused where the node gives any of `operands`, each at its index and of
     /// The tensor `operand` is.
     internal fn tensor_of<O: Operand>(&self, operand: O) -> String {
         return self.node.inputs[operand.index_in(&self.node)];
@@ -172,6 +171,7 @@ impl Decomposed {
         return value.ok_or(at_node(&self.node, absent(name)));
     }
 
+    /// Refused where the node gives any of `operands`, each at its index and of
     /// its documented name, which the body does not read.
     internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
         for let [index, name] of operands {
@@ -1695,17 +1695,17 @@ impl FunctionBody {
         if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
             self.steps[last] = BodyStep::One(Node {
                 ..node,
-                outputs: [*named],
+                outputs: [named],
             });
             return;
         }
-        self.kept_as(&y, name);
+        self.kept_as(&y, &name);
     }
 
     /// `output_as` of a value the body goes on to read.
     internal fn kept_as(&mut self, value: &String, name: &Option<String>) {
         if let Some(named) = name {
-            self.output_to(_::Identity, [*value], *named);
+            self.output_to(_::Identity, [value], named);
         }
     }
 
