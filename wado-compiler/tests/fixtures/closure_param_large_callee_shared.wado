@@ -1,0 +1,58 @@
+// A large function taking a closure parameter is compiled once, not once per
+// closure, where more than four closures reach it outside any loop: it calls
+// each through its canonical form. With four, each closure is called directly
+// from a copy of the function made for it.
+use { println, Stdout } from "core:cli";
+
+fn mixed(n: i32, at: fn(i32) -> i32) -> i32 {
+    let a0 = at(n);
+    let a1 = at(a0 + 1);
+    let a2 = a1 ^ a0;
+    let a3 = a2 + a1;
+    let a4 = a3 ^ a2;
+    let a5 = a4 + a3;
+    let a6 = a5 ^ a4;
+    let a7 = a6 + a5;
+    let b0 = at(a7 & 255);
+    let b1 = b0 + a7;
+    let b2 = b1 ^ b0;
+    let b3 = b2 + b1;
+    let b4 = b3 ^ b2;
+    let b5 = b4 + b3;
+    let b6 = b5 ^ b4;
+    let b7 = b6 + b5;
+    let c0 = at(b7 & 255);
+    let c1 = c0 + b7;
+    let c2 = c1 ^ c0;
+    let c3 = c2 + c1;
+    let c4 = c3 ^ c2;
+    let c5 = c4 + c3;
+    let c6 = c5 ^ c4;
+    let c7 = c6 + c5;
+    let d0 = at(c7 & 255);
+    let d1 = d0 + c7;
+    let d2 = d1 ^ d0;
+    let d3 = d2 + d1;
+    let d4 = d3 ^ d2;
+    let d5 = d4 + d3;
+    return d5 & 65535;
+}
+
+export fn run() with Stdout {
+    let k = builtin::black_box(3);
+    let n = builtin::black_box(2);
+    println(`${mixed(n, |i| i + k)}`);
+    println(`${mixed(n, |i| i - k)}`);
+    println(`${mixed(n, |i| i * k)}`);
+    println(`${mixed(n, |i| i ^ k)}`);
+    println(`${mixed(n, |i| i | k)}`);
+}
+
+__DATA__
+{
+    "stdout": "53043\n45761\n36852\n6093\n26209\n",
+    "wir_contrast": {"O2": [
+        {"    println(`${mixed(n, |i| i | k)}`);\n": ""}
+    ]},
+    "wir_expect:O2": ["call_ref"]
+}

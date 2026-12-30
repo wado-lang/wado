@@ -167,6 +167,8 @@ impl OptConfig {
             inline_growth,
             iterations,
             specializations,
+            // Closure lifting reads this, ahead of the optimizer.
+            closure_specializations: _,
             // Applying the profile reads these, ahead of reify.
             predictable_branch_threshold: _,
             profile_summary_cutoff_hot: _,

@@ -139,7 +139,7 @@ theorem keeps : Closed Keeps where
   bind := Keeps.bind
   pure := pure_keeps
   throw := throw_keeps
-  pos := modify_pos_keeps
+  align := modify_pos_keeps fun p => (p + 7) / 8 * 8
   bitsLeft := bitsLeft_keeps
   bit := bit_keeps
   emit := emit_keeps
@@ -242,7 +242,7 @@ theorem grows : Closed Grows where
   bind := Grows.bind
   pure := pure_grows
   throw := throw_grows
-  pos := modify_pos_grows
+  align := modify_pos_grows fun p => (p + 7) / 8 * 8
   bitsLeft := bitsLeft_grows
   bit := bit_grows
   emit := emit_grows

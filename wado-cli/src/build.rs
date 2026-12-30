@@ -79,6 +79,7 @@ pub(crate) const KNOBS: &[CompileKnobOpt] = &[
     CompileKnobOpt::InlineGrowth,
     CompileKnobOpt::OptIterations,
     CompileKnobOpt::Specializations,
+    CompileKnobOpt::ClosureSpecializations,
     CompileKnobOpt::OptThreads,
     CompileKnobOpt::PredictableBranchThreshold,
     CompileKnobOpt::ProfileSummaryCutoffHot,

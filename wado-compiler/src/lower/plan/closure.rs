@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::OptOverrides;
 use crate::call_args::CallArgs;
 use crate::compiler_item::{CompilerItem, FormatterField};
 use crate::flat_package::FlatPackage;
@@ -93,8 +94,12 @@ pub struct ClosurePlan {
 /// structs and `$call` methods, and produces specialized callees for
 /// fn-typed parameters. Remaining `Closure` nodes survive in TIR until
 /// the translator emits `ExprKind::ClosureToCanonical` from them.
-pub fn plan(flat: &mut FlatPackage) -> ClosurePlan {
-    let mut closure_lowerer = ClosureLowerer::new(&flat.entry_module_source);
+pub fn plan(flat: &mut FlatPackage, opt: &OptOverrides) -> ClosurePlan {
+    let max_large_callee_clones = opt
+        .closure_specializations
+        .unwrap_or(MAX_LARGE_CALLEE_CLONES);
+    let mut closure_lowerer =
+        ClosureLowerer::new(&flat.entry_module_source, max_large_callee_clones);
     closure_lowerer.lower_module(flat);
     ClosurePlan {
         functor_infos: std::mem::take(&mut closure_lowerer.functor_infos),
@@ -284,6 +289,33 @@ struct FnParamSpecializationKey {
     functor_types: Vec<(u32, TypeId)>,
 }
 
+/// The function a specialization copies, by module and name.
+type Callee = (ModuleSource, String);
+
+impl FnParamSpecializationKey {
+    fn callee(&self) -> Callee {
+        (self.callee_module.clone(), self.callee_name.clone())
+    }
+}
+
+/// A clone a call asks for.
+#[derive(Clone)]
+struct SpecializationRequest {
+    key: FnParamSpecializationKey,
+    /// Whether the call runs in a loop, its own body's or one of a clone
+    /// passing its closure on.
+    in_loop: bool,
+}
+
+/// A callee with more locals than this is large: compiling a copy of it costs
+/// more than the calls its closure parameter saves. At 10 `gale/generate`
+/// takes 1% more fuel; at 30 no fuel benchmark moves.
+const LARGE_CALLEE_LOCALS: u32 = 30;
+
+/// How many clones a large callee gets for calls outside any loop, where
+/// [`crate::OptOverrides::closure_specializations`] sets no other count.
+const MAX_LARGE_CALLEE_CLONES: usize = 4;
+
 /// Lowers each closure to a `$Closure_N` struct of its captures plus a `$call`
 /// method holding the transformed body, so the literal becomes a `StructLiteral`,
 /// a `Capture` becomes a field access on `self`, and a known `IndirectCall`
@@ -323,11 +355,14 @@ struct ClosureLowerer {
     specialized_locals: IndexMap<(ModuleSource, String), Vec<SpecializedLocal>>,
     /// Handed to [`ClosurePlan::call_method_envs`]; see it.
     call_method_envs: IndexMap<(ModuleSource, String), (u32, TypeId)>,
+    /// See [`MAX_LARGE_CALLEE_CLONES`].
+    max_large_callee_clones: usize,
 }
 
 impl ClosureLowerer {
-    fn new(module_source: &ModuleSource) -> Self {
+    fn new(module_source: &ModuleSource, max_large_callee_clones: usize) -> Self {
         Self {
+            max_large_callee_clones,
             next_closure_id: 0,
             module_source: module_source.clone(),
             collected_closures: Vec::new(),
@@ -1068,17 +1103,15 @@ impl ClosureLowerer {
                 );
             }
         }
-        let mut specialization_requests: Vec<(FnParamSpecializationKey, Rc<RefCell<TirFunction>>)> =
-            Vec::new();
-        let mut unspecializable: IndexSet<FnParamSpecializationKey> = IndexSet::default();
-
+        let mut requests: Vec<SpecializationRequest> = Vec::new();
         let mut replaced_through_ref: IndexSet<TypeId> = IndexSet::default();
         let mut collector = FnParamSpecializationCollector {
             func_by_name: &func_by_name,
             type_table,
             functor_infos: &self.functor_infos,
             forwarded: IndexMap::default(),
-            requests: &mut specialization_requests,
+            in_loop: false,
+            requests: &mut requests,
         };
         for func_rc in func_refs {
             let func = func_rc.borrow();
@@ -1088,63 +1121,16 @@ impl ClosureLowerer {
             }
         }
 
-        // A request can add more: a clone passing a functor param on asks for
-        // its callee to be specialized in turn.
-        let mut next = 0;
-        while let Some((key, callee_rc)) = specialization_requests.get(next).cloned() {
-            next += 1;
-            if self.fn_param_specializations.contains_key(&key) || unspecializable.contains(&key) {
-                continue;
-            }
-
-            let callee = callee_rc.borrow();
-            // Static methods have `method_info` but no `self`, so we sniff
-            // the first parameter name instead of inspecting `method_info`.
-            let param_offset = self_param_offset(&callee);
-            let fn_param_indices: Vec<u32> = key
-                .functor_types
-                .iter()
-                .map(|(arg_idx, _)| arg_idx + param_offset)
-                .collect();
-
-            let body = callee
-                .body
-                .as_ref()
-                .expect("`func_by_name` holds only callees with a body");
-            let mut_fn_param_indices: Vec<u32> = fn_param_indices
-                .iter()
-                .copied()
-                .filter(|&slot| callee.params[slot as usize].is_mut)
-                .collect();
-            let mut check = UnspecializableFnParam {
-                mut_fn_param_indices: &mut_fn_param_indices,
-                found: fn_param_indices.iter().any(|&slot| {
-                    type_table
-                        .spelled_mut_referent(callee.params[slot as usize].type_id)
-                        .is_some_and(|lent| replaced_through_ref.contains(&lent))
-                }),
-            };
-            check.visit_block(body);
-            if check.found {
-                unspecializable.insert(key);
-                continue;
-            }
-            // The clone passes on what the callee does.
-            FnParamSpecializationCollector {
-                func_by_name: &func_by_name,
-                type_table,
-                functor_infos: &self.functor_infos,
-                forwarded: fn_param_indices
-                    .iter()
-                    .zip(&key.functor_types)
-                    .map(|(&local, &(_, functor_type))| (local, functor_type))
-                    .collect(),
-                requests: &mut specialization_requests,
-            }
-            .visit_block(body);
-            drop(callee);
-
-            let specialized_name = self.generate_specialized_function(&key, &callee_rc, type_table);
+        let reach = SpecializationReach {
+            func_by_name: &func_by_name,
+            type_table,
+            functor_infos: &self.functor_infos,
+            replaced_through_ref: &replaced_through_ref,
+            requests: &requests,
+        };
+        for key in reach.within_limit(self.max_large_callee_clones) {
+            let specialized_name =
+                self.generate_specialized_function(&key, &func_by_name[&key.callee()], type_table);
             self.fn_param_specializations.insert(key, specialized_name);
         }
     }
@@ -2009,6 +1995,222 @@ impl TirMutVisitor for CaptureRewriter<'_> {
     }
 }
 
+/// The bodies fn-param specialization reads to find which clones to make.
+struct SpecializationReach<'a> {
+    func_by_name: &'a IndexMap<(ModuleSource, String), Rc<RefCell<TirFunction>>>,
+    type_table: &'a TypeTable,
+    functor_infos: &'a [ClosureFunctor],
+    /// The types some body replaces whole through a reference.
+    replaced_through_ref: &'a IndexSet<TypeId>,
+    /// What the program's own bodies ask for.
+    requests: &'a [SpecializationRequest],
+}
+
+impl SpecializationReach<'_> {
+    /// The clones to make. A large callee that more than `max_clones` calls
+    /// outside any loop want specialized gets a clone for none of them. Judging
+    /// it whole, rather than stopping at its `max_clones`-th clone, keeps the
+    /// order of the calls from deciding which are direct.
+    fn within_limit(&self, max_clones: usize) -> IndexSet<FnParamSpecializationKey> {
+        let mut shared: IndexSet<Callee> = IndexSet::default();
+        loop {
+            let reached = self.reached(&shared);
+            let over = self.over_limit(&reached.made, &reached.in_loop, max_clones);
+            if over.is_empty() {
+                return reached.made;
+            }
+            // One of them can be over the limit only through what another's
+            // clones pass on, and sharing the other leaves it within.
+            let without: IndexSet<Callee> = shared.union(&over).cloned().collect();
+            let reached = self.reached(&without);
+            let certain = self.over_limit(&reached.shared, &reached.in_loop, max_clones);
+            let settled = shared.len();
+            shared.extend(
+                over.iter()
+                    .filter(|callee| certain.contains(*callee))
+                    .cloned(),
+            );
+            if shared.len() == settled {
+                // Each is over only through another, in a cycle.
+                shared.extend(over);
+            }
+        }
+    }
+
+    /// The large callees more than `max_clones` of `keys` name, leaving out the
+    /// calls a loop runs and the callees that use their closure in one.
+    fn over_limit(
+        &self,
+        keys: &IndexSet<FnParamSpecializationKey>,
+        in_loop: &IndexSet<FnParamSpecializationKey>,
+        max_clones: usize,
+    ) -> IndexSet<Callee> {
+        let mut clones: IndexMap<Callee, usize> = IndexMap::default();
+        for key in keys.iter().filter(|key| !in_loop.contains(*key)) {
+            *clones.entry(key.callee()).or_default() += 1;
+        }
+        clones
+            .into_iter()
+            .filter(|(callee, count)| {
+                let callee = self.func_by_name[callee].borrow();
+                *count > max_clones
+                    && callee.local_count > LARGE_CALLEE_LOCALS
+                    && !reads_fn_param_in_loop(&callee, self.type_table)
+            })
+            .map(|(callee, _)| callee)
+            .collect()
+    }
+
+    /// What the program's calls reach, where a callee in `shared` is
+    /// specialized only for the calls a loop runs.
+    fn reached(&self, shared: &IndexSet<Callee>) -> ReachedSpecializations {
+        let mut reached = ReachedSpecializations::default();
+        let mut unspecializable: IndexSet<FnParamSpecializationKey> = IndexSet::default();
+        // A request can add more: a clone passing a functor param on asks for
+        // its callee to be specialized in turn.
+        let mut requests = self.requests.to_vec();
+        let mut next = 0;
+        while let Some(SpecializationRequest { key, in_loop }) = requests.get(next).cloned() {
+            next += 1;
+            // A key met outside a loop is walked again once a loop asks for it,
+            // since what it passes on then runs in that loop too.
+            let seen = if in_loop {
+                !reached.in_loop.insert(key.clone())
+            } else {
+                reached.made.contains(&key) || reached.shared.contains(&key)
+            };
+            if seen || unspecializable.contains(&key) {
+                continue;
+            }
+            if !in_loop && shared.contains(&key.callee()) {
+                reached.shared.insert(key);
+            } else if self.request_forwarded(&key, in_loop, &mut requests) {
+                reached.shared.shift_remove(&key);
+                reached.made.insert(key);
+            } else {
+                unspecializable.insert(key);
+            }
+        }
+        reached
+    }
+
+    /// Add what the clone `key` names passes on to `requests`, or answer
+    /// `false` where its callee cannot be specialized.
+    fn request_forwarded(
+        &self,
+        key: &FnParamSpecializationKey,
+        in_loop: bool,
+        requests: &mut Vec<SpecializationRequest>,
+    ) -> bool {
+        let callee = self.func_by_name[&key.callee()].borrow();
+        // Static methods have `method_info` but no `self`, so we sniff
+        // the first parameter name instead of inspecting `method_info`.
+        let param_offset = self_param_offset(&callee);
+        let fn_param_indices: Vec<u32> = key
+            .functor_types
+            .iter()
+            .map(|(arg_idx, _)| arg_idx + param_offset)
+            .collect();
+
+        let body = callee
+            .body
+            .as_ref()
+            .expect("`func_by_name` holds only callees with a body");
+        let mut_fn_param_indices: Vec<u32> = fn_param_indices
+            .iter()
+            .copied()
+            .filter(|&slot| callee.params[slot as usize].is_mut)
+            .collect();
+        let mut check = UnspecializableFnParam {
+            mut_fn_param_indices: &mut_fn_param_indices,
+            found: fn_param_indices.iter().any(|&slot| {
+                self.type_table
+                    .spelled_mut_referent(callee.params[slot as usize].type_id)
+                    .is_some_and(|lent| self.replaced_through_ref.contains(&lent))
+            }),
+        };
+        check.visit_block(body);
+        if check.found {
+            return false;
+        }
+        // The clone passes on what the callee does.
+        FnParamSpecializationCollector {
+            func_by_name: self.func_by_name,
+            type_table: self.type_table,
+            functor_infos: self.functor_infos,
+            forwarded: fn_param_indices
+                .iter()
+                .zip(&key.functor_types)
+                .map(|(&local, &(_, functor_type))| (local, functor_type))
+                .collect(),
+            in_loop,
+            requests,
+        }
+        .visit_block(body);
+        true
+    }
+}
+
+/// What [`SpecializationReach::reached`] found.
+#[derive(Default)]
+struct ReachedSpecializations {
+    made: IndexSet<FnParamSpecializationKey>,
+    /// Asked for, and left to the callee every closure shares.
+    shared: IndexSet<FnParamSpecializationKey>,
+    /// Asked for by a call a loop runs.
+    in_loop: IndexSet<FnParamSpecializationKey>,
+}
+
+/// Whether `callee` reads a closure parameter inside a loop, where calling it
+/// directly pays at every iteration.
+fn reads_fn_param_in_loop(callee: &TirFunction, type_table: &TypeTable) -> bool {
+    let fn_params = (0..)
+        .zip(&callee.params)
+        .filter(|(_, param)| fn_param_type(param.type_id, type_table).is_some())
+        .map(|(slot, _)| slot)
+        .collect();
+    let mut reads = ReadsInLoop {
+        locals: fn_params,
+        in_loop: false,
+        found: false,
+    };
+    if let Some(body) = &callee.body {
+        reads.visit_block(body);
+    }
+    reads.found
+}
+
+struct ReadsInLoop {
+    locals: Vec<u32>,
+    in_loop: bool,
+    found: bool,
+}
+
+/// Walk `stmt`, with the flag `in_loop` picks set inside it where it is a loop.
+fn walk_tracking_loops<V: TirRefVisitor>(
+    visitor: &mut V,
+    stmt: &TirStmt,
+    in_loop: fn(&mut V) -> &mut bool,
+) {
+    let around = *in_loop(visitor);
+    *in_loop(visitor) |= matches!(stmt.kind, TirStmtKind::Loop { .. });
+    visitor.walk_stmt(stmt);
+    *in_loop(visitor) = around;
+}
+
+impl TirRefVisitor for ReadsInLoop {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        walk_tracking_loops(self, stmt, |reads| &mut reads.in_loop);
+    }
+
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let TirExprKind::Local { index, .. } = &expr.kind {
+            self.found |= self.in_loop && self.locals.contains(index);
+        }
+        self.walk_expr_in_frame(expr);
+    }
+}
+
 /// Phase 2.5 collector: scan function bodies and record every direct
 /// call whose closure args want a specialised
 /// callee. Closures embed their `functor_id` from Phase 1, so the key
@@ -2021,7 +2223,9 @@ struct FnParamSpecializationCollector<'a> {
     /// type each holds: a call passing one on is specialized as a call passing
     /// that closure literal would be. Empty in a body that is no clone.
     forwarded: IndexMap<u32, TypeId>,
-    requests: &'a mut Vec<(FnParamSpecializationKey, Rc<RefCell<TirFunction>>)>,
+    /// Whether what is being walked runs in a loop.
+    in_loop: bool,
+    requests: &'a mut Vec<SpecializationRequest>,
 }
 
 impl FnParamSpecializationCollector<'_> {
@@ -2053,6 +2257,10 @@ impl FnParamSpecializationCollector<'_> {
 }
 
 impl TirRefVisitor for FnParamSpecializationCollector<'_> {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        walk_tracking_loops(self, stmt, |collector| &mut collector.in_loop);
+    }
+
     fn visit_expr(&mut self, expr: &TirExpr) {
         match &expr.kind {
             TirExprKind::Call { func, args, .. } => {
@@ -2075,7 +2283,10 @@ impl TirRefVisitor for FnParamSpecializationCollector<'_> {
                             callee.params.iter().skip(offset).cloned().collect();
                         if let Some(key) = self.create_key(&callee, &value_params, &args[offset..])
                         {
-                            self.requests.push((key, Rc::clone(callee_rc)));
+                            self.requests.push(SpecializationRequest {
+                                key,
+                                in_loop: self.in_loop,
+                            });
                         }
                     }
                 }
