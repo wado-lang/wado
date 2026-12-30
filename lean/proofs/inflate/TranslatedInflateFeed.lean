@@ -76,31 +76,34 @@ theorem frontier_mono {a b b' c c' q : Nat} (hb : b ≤ b') (hc : c ≤ c') :
     a + b + 8 * (c + 273) + 1024 + q ≤ a + b' + 8 * (c' + 273) + 1024 + q := by
   omega
 
-/-- The frontier a stream fed `P` and then `input`, with `more` allowed, is past. -/
-def nextFb (fb w more : Nat) (P input : ByteArray) : Nat :=
-  fb + input.size * wide (P ++ input).size + 8 * (2 * w + more + 273) + 1024 + wide (3 * w + 273)
+/-- How many bytes the spec writes from `P`, however its run ends. -/
+def specOut (w : Nat) (P : ByteArray) : Nat := (Result.state (inflateRun P 0 w)).out.size
 
-/-- Under the frontier bound, `allowed` clamps no `more`: the bound holds `more`
-under 2^29. -/
-theorem unclamped {n w fb more : Nat} {P input : ByteArray} (hn : n ≤ 2 * w) (hw : w ≤ 2 ^ 15)
-    (h : nextFb fb w more P input < 2 ^ 32) : min more (2147483647 - 273 - n) = more := by
-  unfold nextFb at h
-  generalize input.size * wide (P ++ input).size = a at h
-  generalize wide (3 * w + 273) = b at h
-  omega
+/-- The frontier a stream fed `P` and then `input`, with `more` allowed, is
+past: its output grows by no more than `more` allows and the spec writes. -/
+def nextFb (fb w more : Nat) (P input : ByteArray) : Nat :=
+  fb + input.size * wide (P ++ input).size + 8 * (2 * w + min more (specOut w (P ++ input)) + 273) + 1024 +
+    wide (3 * w + 273)
+
+theorem out_shift (D O : ByteArray) (r : Zlib.Result Unit) :
+    (Result.state (Result.unshift D (Result.prepend O r))).out = O ++ (Result.state r).out := by
+  cases r <;> rfl
 
 /-- How a call of `update` on `input`, allowed `more`, leaves a stream fed `P`
 that returned `Y`: fed `P ++ input`, all of `input` consumed, its output
 returned; or ended where the spec ends on a prefix of `input`, all the spec
-wrote returned; or failed where the spec fails, or passes the bound, on one. -/
+wrote returned; or failed where the spec fails, or passes the bound, on one.
+The bound is `more` past `Y`, cut where the output would pass `i32::MAX` less
+the slack, which the `k` bytes it keeps of `Y` count toward. -/
 def FedOut (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y input : ByteArray) (more : Nat) :
     Ret × IS → Mem → Prop
   | (.Ok r, z'), mem =>
       (∃ y, r.output = listOf y ∧ r.consumed = Int32.ofNat input.size ∧ Fed w E Q fb (P ++ input) (Y ++ y) z' mem) ∨
       ∃ j st y, j ≤ input.size ∧ inflateRun (P ++ input.extract 0 j) 0 w = .ok () st ∧ st.out = Y ++ y ∧
         r.output = listOf y ∧ z'.part = .End
-  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧
-      Fails (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + more) e ∧ z'.failed = true
+  | (.Err e, z'), _ => ∃ j k, j ≤ input.size ∧ k ≤ 2 * w ∧
+      Fails (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + min more (2147483647 - 273 - k)) e ∧
+      z'.failed = true
 
 /-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
 says, where all the input so far stays under 1 GiB and the call's blocks fit
@@ -121,11 +124,16 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
   have hT' : (data ++ input).size < 2 ^ 30 := by omega
   have hFd' : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hsz) _)) hFd
-  have hal : allowed kept.size more ≤ 2 * w + more := by unfold allowed; omega
-  have hle : fb + input.size * wide (data ++ input).size + 8 * (allowed kept.size more + 273) + 1024 +
+  have hS : specOut w (P ++ input) = O.size + (Result.state (run input)).out.size := by
+    rw [specOut, hrun, out_shift, ByteArray.size_append]
+  have hal : min (allowed kept.size more) (specOut w (P ++ input) - O.size) ≤
+      2 * w + min more (specOut w (P ++ input)) := by
+    unfold allowed; omega
+  have hle : fb + input.size * wide (data ++ input).size +
+      8 * (min (allowed kept.size more) (specOut w (P ++ input) - O.size) + 273) + 1024 +
       wide (3 * w + 273) ≤ nextFb fb w more P input :=
     frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
-  obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore
+  obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore (by omega)
     (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
   refine ⟨res, mem', e, ?_⟩
   obtain ⟨rr | er, z'⟩ := res
@@ -145,9 +153,9 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
   · obtain ⟨j, hj, hE, hf⟩ := hco
     have hE' := fails_shift D O hE
     rw [← hrun] at hE'
-    refine ⟨j, hj, ?_, hf⟩
-    rw [show Y.size + more = O.size + allowed kept.size more by
-      rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc, unclamped hk2 hw15 hroom]]
+    refine ⟨j, kept.size, hj, hk2, ?_, hf⟩
+    rw [show Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more by
+      rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc]]
     exact hE'
 
 /-- `update` called on each piece in turn, each allowed its `more`, until one
@@ -181,8 +189,8 @@ def FeedOut (w : Nat) (E : List (Nat × Nat)) (Q : Nat) : Nat → ByteArray → 
         ((o.consumed = Int32.ofNat p.size ∧ FeedOut w E Q (nextFb fb w m P p) (P ++ p) (Y ++ y) ps (rs', z) mem) ∨
         rs' = [] ∧ z.part = .End ∧ ∃ j st, j ≤ p.size ∧ inflateRun (P ++ p.extract 0 j) 0 w = .ok () st ∧
           st.out = Y ++ y)
-    | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j, j ≤ p.size ∧
-        Fails (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + m) e
+    | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j k, j ≤ p.size ∧ k ≤ 2 * w ∧
+        Fails (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + min m (2147483647 - 273 - k)) e
 
 theorem Fed.part {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
     (h : Fed w E Q fb P Y z mem) : z.part = .Body :=
@@ -209,8 +217,8 @@ theorem feedAll_ok {w : Nat} {E : List (Nat × Nat)} {Q F : Nat} (hw15 : w ≤ 2
         exact ⟨_, _, rfl, _, _, rfl, y, hout, .inl ⟨hcons, hfo'⟩⟩
       · simp only [hpart]
         exact ⟨_, _, rfl, _, _, rfl, y, hout, .inr ⟨rfl, hpart, j, st, hj, hrun, hst⟩⟩
-    · obtain ⟨j, hj, hE, hf⟩ := hfo
-      exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, hj, hE⟩
+    · obtain ⟨j, k, hj, hk, hE, hf⟩ := hfo
+      exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, k, hj, hk, hE⟩
 
 /-- The pieces, one after another. -/
 def joined : List (ByteArray × Nat) → ByteArray
@@ -261,9 +269,9 @@ theorem Fits.mono {w F : Nat} : ∀ (ps : List (ByteArray × Nat)) {fb fb' : Nat
 it is split: each call returns what the spec writes past what the calls before
 it returned, and where the calls end the stream, with none failing, all they
 returned is what `inflateAt` writes from all the pieces. `Fits` counts eight
-bytes of heap for each byte a call's `max_output` allows, not for each byte the
-spec writes, so it admits no call allowed 2^29 bytes or more, `update`'s
-default of `i32::MAX` among them. -/
+bytes of heap for each byte a call may write, the fewer of what its
+`max_output` allows and what the spec writes from all the input so far, so it
+admits any `max_output`, `update`'s default of `i32::MAX` among them. -/
 theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
     (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E)
