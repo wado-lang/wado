@@ -89,12 +89,11 @@ fn emit_entry(
         crossing.returned,
     ];
     for let vi of &graph.inputs {
-        let ident = names.get(&vi.name);
-        exprs.values[vi.name] = ident;
+        exprs.values[vi.name] = names.get(&vi.name);
         exprs.borrowed.insert(vi.name);
-        if !crossing.cached.contains(vi.name) {
-            entry.add_param({ name: ident, type: `&${prepared_type(checked, &vi.name)}` });
-        }
+    }
+    for let vi of crossing.taken(graph) {
+        entry.add_param({ name: names.get(&vi.name), type: `&${prepared_type(checked, &vi.name)}` });
     }
     if has_cache {
         entry.add_param({ name: "cache", type: `&${CACHE}<${BACKEND_PARAM}>` });

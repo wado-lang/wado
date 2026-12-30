@@ -137,7 +137,7 @@ internal fn prepared_entry(
     let mut nonnegative = HashSet::<String>::new();
     for let { grown: g, .. } of grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
-        let positions = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
+        let positions = `${held_extent(&`&cache.${names.get(&g.past)}`, g.axis)} as i64`;
         if nonnegative.insert(g.symbol) {
             lines.push(wado`refuse(unmet(${past}, "${g.symbol} must not be negative"));`);
         }

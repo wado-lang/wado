@@ -19,7 +19,7 @@ use { constant_literal } from "./literals.wado";
 use { emit_stage, import_runtime } from "./module.wado";
 use { names_bound, push_markers, refuse_unmapped_dtype } from "./prepared.wado";
 use { Carrier, EmitError, Names, Symbols, symbol_carriers, symbol_key } from "./symbols.wado";
-use { emit_outputs, host_type, run_result } from "./types.wado";
+use { BACKEND_BOUND, GRAPH_BOUND, emit_outputs, host_type, run_result } from "./types.wado";
 
 /// The source of a generated module: its entry's, and that of each other file,
 /// by the name the entry imports it under.
@@ -261,19 +261,19 @@ fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
     };
     let mut declared = |name: String, bound: String, doc: String| {
         let mut held = StructSpec::new(name, Vis::Pub);
-        held.add_generic(`affine ${BACKEND_PARAM}: ${bound}`).set_doc(doc);
+        held.add_generic(bound).set_doc(doc);
         for let module of *modules {
             held.add_field({ name: module, type: `${module}::${name}<${BACKEND_PARAM}>` });
         }
         w.blank();
         held.emit(w);
     };
-    declared(PARAMS, "Graph", "The graph's initializers, those each stage reads as it holds them.");
-    declared(MODEL, "Backend", "The weights, and the programs compiled for each stage.");
+    declared(PARAMS, GRAPH_BOUND, "The graph's initializers, those each stage reads as it holds them.");
+    declared(MODEL, BACKEND_BOUND, "The weights, and the programs compiled for each stage.");
 
     w.blank();
     let mut params = ImplSpec::new(`${PARAMS}<${BACKEND_PARAM}>`);
-    params.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(w, &mut |w| {
+    params.add_generic(BACKEND_BOUND).emit(w, &mut |w| {
         FnSpec::new("embedded", Vis::Pub)
             .set_doc("The weights the graph carries.")
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
@@ -285,7 +285,7 @@ fn emit_held(w: &mut CodeWriter, modules: &List<String>) {
     });
     w.blank();
     let mut model = ImplSpec::new(`${MODEL}<${BACKEND_PARAM}>`);
-    model.add_generic(`affine ${BACKEND_PARAM}: Backend`).emit(w, &mut |w| {
+    model.add_generic(BACKEND_BOUND).emit(w, &mut |w| {
         FnSpec::new("new", Vis::Pub)
             .set_doc("A model of `weights`.")
             .add_param({ name: "weights", type: `${PARAMS}<${BACKEND_PARAM}>` })
@@ -310,7 +310,7 @@ fn emit_run(
     let mut compute = FnSpec::new("compute", Vis::Pub);
     compute
         .set_doc("The graph's pass over inputs on the host, stage by stage.")
-        .add_generic(`affine ${BACKEND_PARAM}: Backend`)
+        .add_generic(BACKEND_BOUND)
         .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
         .add_effect("_");
     // A reference to each value the entry holds.

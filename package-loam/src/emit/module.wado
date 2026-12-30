@@ -143,7 +143,7 @@ impl Prepared {
         // A past is held in the cache, at its capacity.
         let cached: List<String> = crossing.cached.into_iter().map(|t| names.get(&t)).collect();
         let host_symbols = Symbols::of(&self.carriers, &names, checked.counts, |input, axis| if cached.contains(input) {
-            `backend.extents_of(&cache.${*input})[${axis}]`;
+            held_extent(&`&cache.${*input}`, axis);
         } else {
             `${*input}.extents[${axis}]`;
         });
