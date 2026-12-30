@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798589723760,
+  "lastUpdate": 1798591436839,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106449,6 +106449,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/beef006d40dd18320df740a2c9ab5db6f289b7e3"
         },
         "date": 1798589723186,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "80c03978b12503f7dd677fa7834e9d0d11adb9c2",
+          "message": "Merge pull request #3399 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove a raw stream resumes across a piece boundary",
+          "timestamp": "2026-12-30T09:24:43+09:00",
+          "tree_id": "abaf073400ec0f0424705c04bc342b10f7f4ccb4",
+          "url": "https://github.com/wado-lang/wado/commit/80c03978b12503f7dd677fa7834e9d0d11adb9c2"
+        },
+        "date": 1798591436268,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
