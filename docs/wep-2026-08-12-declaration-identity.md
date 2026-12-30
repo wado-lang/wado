@@ -941,6 +941,15 @@ the e2e fixtures passing.
   new caller fails Clippy. Each listed entry's own callers
   carry an `expect` naming the reason.
 
+## Known gap: code written into a module names the prelude by that module's scope
+
+The compiler writes source into an author's module in two places: the Kiln
+request adapter names `List` and `String`, and the written-out
+`impl Waitable for V;` names `WaitOn` and `ReadyEvent`. Each is a bare name,
+resolved in the author's module. What it admits is an error under
+`#![no_prelude]` about a name the author never wrote, unless the module imports
+that name.
+
 ## Known gap: a CM type can reach outer scope with no identity
 
 A reader that holds only the CM export spells the Wado name by `PascalCase`-ing

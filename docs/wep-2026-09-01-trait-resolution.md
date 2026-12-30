@@ -749,6 +749,13 @@ the bounds path resolves without the order (above).
 - [ ] Gate the bounds path on the supertrait's declaration being in scope
   (`trait_error_unimported_supertrait_method.wado`).
 
+### A `ForOf` state's `next` is looked up by name
+
+A `for` loop over a `ForOf` value calls the state's `next`, which no trait
+declares. The lookup is a method call's, so a state answering through
+`impl Iterator` needs `Iterator` in scope. The prelude supplies it, and a
+module carrying `#![no_prelude]` has to import it.
+
 ### Every effect binder is one effect
 
 A function type carries its effects to the solver as their declarations. An
