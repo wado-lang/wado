@@ -449,7 +449,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // arguments set: what an instance call through the same impl keys on.
         let impl_type_args = if sets_params {
             blanket_impl_args(
-                &self.tysys.trait_env,
                 self.picked_blanket(blanket_def),
                 receiver_type_id,
                 &trait_args,
@@ -617,9 +616,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
     ) -> Vec<(&'e BlanketImpl, MethodSig)> {
         trait_env
-            .blanket_impls
-            .values()
-            .flatten()
+            .blankets()
             .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
             .filter_map(|blanket| {
                 Some((

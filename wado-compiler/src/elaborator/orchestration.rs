@@ -1002,11 +1002,7 @@ impl AnnotateState {
 
     /// The namespace aliases `module` binds.
     fn namespace_imports(&self, module: &ModuleSource) -> NamespaceImports {
-        self.tysys
-            .trait_env
-            .namespace_imports(module)
-            .cloned()
-            .unwrap_or_default()
+        self.tysys.trait_env.namespace_imports(module).clone()
     }
 
     /// What the phases after the elaborator read, the rest dropped here: a
@@ -1762,6 +1758,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let (trait_env, orphan_violations) = {
             let _span = logger.span("elaborate/trait_env");
             TraitEnv::build(
+                snapshot_state.map(|s| s.tysys.trait_env.as_ref()),
                 modules,
                 &mut interner.borrow_mut(),
                 Some(entry_module_source),
@@ -2913,7 +2910,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
         .filter(|item| item.dispatched_by_synthesis())
         .filter_map(|&item| items.trait_def(item))
         .collect();
-    for (impl_def, header) in &tysys.trait_env.impl_headers {
+    for (impl_def, header) in tysys.trait_env.impl_headers.iter() {
         if header
             .trait_def()
             .is_some_and(|trait_| synthesis_traits.contains(&trait_))

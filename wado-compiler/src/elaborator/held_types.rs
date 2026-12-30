@@ -67,7 +67,7 @@ pub(crate) struct HeldTypes<'a> {
 impl<'a> HeldTypes<'a> {
     pub(super) fn new(state: &'a AnnotateState) -> Self {
         let mut impls: IndexMap<Option<Head>, Vec<TraitImpl>> = IndexMap::default();
-        for (&block, header) in &state.tysys.trait_env.impl_headers {
+        for (&block, header) in state.tysys.trait_env.impl_headers.iter() {
             if let Some(trait_) = header.trait_def() {
                 let head = Head::of_target(&header.target);
                 (impls.entry(head).or_default()).push(TraitImpl { block, trait_ });

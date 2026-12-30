@@ -8,6 +8,7 @@ use crate::compiler_item::CompilerItem;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::elaborator::ImplParamSlots;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::layered::LayeredMap;
 use crate::module_source::ModuleSource;
 use crate::name::{
     ARRAY_TYPE_NAME, FqTypeName, NEVER_TYPE_NAME, RefKind, TypeHead, UNIT_TYPE_NAME,
@@ -317,8 +318,8 @@ impl Lowering {
 
     /// Every trait's associated types, which a projection reads by the
     /// declaring trait.
-    fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
-        for (&trait_, header) in trait_headers {
+    fn intern_assocs(&mut self, trait_headers: &LayeredMap<DefId, TraitDeclHeader>) {
+        for (&trait_, header) in trait_headers.iter() {
             let id = self.trait_decl(trait_);
             for assoc in &header.assoc_types {
                 self.assoc(id, &assoc.name);
@@ -1412,17 +1413,13 @@ impl SolverBridge {
             .into_iter()
             .filter_map(|item| Some((tysys.compiler_trait_def(item)?, item)))
             .collect();
-        Self::DERIVED
+        let derived: Vec<DefId> = Self::DERIVED
             .into_iter()
             .filter_map(|item| tysys.compiler_trait_def(item))
-            .flat_map(|trait_| {
-                tysys
-                    .trait_env
-                    .blanket_impls
-                    .get(&trait_)
-                    .into_iter()
-                    .flatten()
-            })
+            .collect();
+        derived
+            .iter()
+            .flat_map(|trait_| tysys.trait_env.blankets_of(trait_))
             .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
             .filter_map(|blanket| {
                 let kind =
@@ -1710,7 +1707,7 @@ impl SolverBridge {
             .filter_map(|item| tysys.compiler_trait_def(item))
             .collect();
         let ref_mut = tysys.compiler_trait_def(CompilerItem::RefMut);
-        for (&trait_, header) in &tysys.trait_env.trait_decl_headers {
+        for (&trait_, header) in tysys.trait_env.trait_decl_headers.iter() {
             let id = lowering.trait_decl(trait_);
             let own = tysys.trait_env.trait_type_params(trait_);
             let (defaults, mut assoc_bounds) =

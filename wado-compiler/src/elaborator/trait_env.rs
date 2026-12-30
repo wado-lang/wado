@@ -5,13 +5,14 @@
 //! replacing linear scans across all modules.
 
 use std::cell::Cell;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use crate::ast::{self, AstVisitor, Item, Module, Type};
 use crate::defs::{DefId, DefTable};
 use crate::elaborator::written::binder_of;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
+use crate::layered::LayeredMap;
 use crate::loader::resolve_use_decl_source;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId, ParseModules};
 use crate::name;
@@ -184,25 +185,26 @@ pub(crate) fn render_decl_name(defs: &DefTable, def: DefId) -> String {
 
 /// Target type → the trait impl blocks written for it. Built once from all
 /// loaded modules so a method call costs a lookup rather than a scan.
-pub(super) type TraitImplIndex = IndexMap<ImplTargetKey, Vec<DefId>>;
+pub(super) type TraitImplIndex = LayeredMap<ImplTargetKey, Vec<DefId>>;
 
-type ReceiverImplIndex = IndexMap<name::Receiver, Vec<DefId>>;
+type ReceiverImplIndex = LayeredMap<name::Receiver, Vec<DefId>>;
 
-/// Each entry under its target's receiver. A `&X` block is also under `&X`
-/// itself, beside the bucket of its kind every reference block shares.
+/// Each entry of `index`'s top layer under its target's receiver, in a layer
+/// over `beneath`. A `&X` block is also under `&X` itself, beside the bucket of
+/// its kind every reference block shares.
 fn index_by_receiver(
+    beneath: &ReceiverImplIndex,
     index: &TraitImplIndex,
-    headers: &IndexMap<DefId, ImplHeader>,
+    headers: &LayeredMap<DefId, ImplHeader>,
     defs: &DefTable,
 ) -> ReceiverImplIndex {
-    let mut out: ReceiverImplIndex = IndexMap::default();
-    for (key, entries) in index {
-        out.entry(key.receiver(defs))
-            .or_default()
-            .extend(entries.iter().copied());
+    let mut out = LayeredMap::over(beneath);
+    for (key, entries) in index.own() {
+        let receiver = key.receiver(defs);
         for &entry in entries {
-            if let Some(referent) = headers.get(&entry).and_then(ImplHeader::ref_receiver) {
-                out.entry(referent).or_default().push(entry);
+            out.gather(receiver.clone(), entry);
+            if let Some(referent) = headers[&entry].ref_receiver() {
+                out.gather(referent, entry);
             }
         }
     }
@@ -337,47 +339,40 @@ pub(crate) enum BlanketParamSource {
     Unresolved,
 }
 
-/// What determines each blanket impl's parameters, in declaration order, keyed
-/// by the blanket's `(module, ast_id)`. `None` is the receiver, filled by the
-/// call site; `Some((trait, associated type))` is one a predicate fixes. Order
-/// is the point — type arguments are consumed positionally, so a receiver
-/// written after another parameter sits at a slot the caller never fills.
+/// What determines each parameter of the blanket impl `header`, whose receiver
+/// names `receiver`, in declaration order. Order is the point: type arguments
+/// are consumed positionally, so a receiver written after another parameter
+/// sits at a slot the caller never fills.
 fn blanket_param_sources(
-    impl_headers: &IndexMap<DefId, ImplHeader>,
-    blanket_impls: &IndexMap<DefId, Vec<BlanketImpl>>,
+    header: &ImplHeader,
+    receiver: &str,
     resolutions: &Resolutions,
-) -> IndexMap<DefId, Vec<BlanketParamSource>> {
-    let mut out: IndexMap<DefId, Vec<BlanketParamSource>> = IndexMap::default();
-    for blanket in blanket_impls.values().flatten() {
-        let header = &impl_headers[&blanket.def];
-        let sources: Vec<BlanketParamSource> = header
-            .type_params
-            .iter()
-            .filter(|tp| tp.is_real_type_param())
-            .map(|tp| {
-                if tp.name == blanket.param {
-                    return BlanketParamSource::Receiver;
-                }
-                let Some(bound) = header
-                    .type_params
-                    .iter()
-                    .flat_map(|other| &other.bounds)
-                    .find(|bound| {
-                        let name = std::slice::from_ref(&tp.name);
-                        bound.pins().iter().any(|pin| pin.ty.mentions_any(name))
-                    })
-                else {
-                    return BlanketParamSource::Unresolved;
-                };
-                if resolutions.bound_decl(bound).is_none() {
-                    return BlanketParamSource::Unresolved;
-                }
-                BlanketParamSource::Projection
-            })
-            .collect();
-        out.insert(blanket.def, sources);
-    }
-    out
+) -> Vec<BlanketParamSource> {
+    header
+        .type_params
+        .iter()
+        .filter(|tp| tp.is_real_type_param())
+        .map(|tp| {
+            if tp.name == receiver {
+                return BlanketParamSource::Receiver;
+            }
+            let Some(bound) = header
+                .type_params
+                .iter()
+                .flat_map(|other| &other.bounds)
+                .find(|bound| {
+                    let name = std::slice::from_ref(&tp.name);
+                    bound.pins().iter().any(|pin| pin.ty.mentions_any(name))
+                })
+            else {
+                return BlanketParamSource::Unresolved;
+            };
+            if resolutions.bound_decl(bound).is_none() {
+                return BlanketParamSource::Unresolved;
+            }
+            BlanketParamSource::Projection
+        })
+        .collect()
 }
 
 /// Digested signature of a single method inside an [`ImplHeader`]. Holds the
@@ -482,6 +477,8 @@ pub(crate) struct BlanketImpl {
     /// The traits the receiver param's bounds name. Whether a type meets the
     /// bounds is the solver's to answer.
     pub(crate) bound_traits: Vec<DefId>,
+    /// What determines each of the impl's parameters, in declaration order.
+    pub(crate) param_sources: Vec<BlanketParamSource>,
 }
 
 impl BlanketImpl {
@@ -681,7 +678,7 @@ impl DeclaredDefaults {
 /// itself excluded. Which traits those are does not depend on the arguments a
 /// clause writes; a reader of the arguments asks
 /// [`Elaborator::inherited_at`](super::Elaborator::inherited_at).
-pub(super) type SupertraitClosureIndex = IndexMap<DefId, IndexSet<DefId>>;
+pub(super) type SupertraitClosureIndex = LayeredMap<DefId, IndexSet<DefId>>;
 
 /// A method an impl block declares on a type, reachable by name.
 #[derive(Clone, Debug)]
@@ -707,12 +704,12 @@ pub(super) struct ImplMethodEntry {
 /// `impl Counter { fn make(...) }` in two modules with same-named
 /// `struct Counter` produces two buckets and `CounterA::make(...)` reaches the
 /// right one.
-pub(super) type ImplMethodIndex = IndexMap<ImplTargetKey, Vec<ImplMethodEntry>>;
+pub(super) type ImplMethodIndex = LayeredMap<ImplTargetKey, Vec<ImplMethodEntry>>;
 
 /// Immutable global knowledge base for trait resolution: pre-built indices over
 /// trait impls, declarations, and blanket impls, built once before resolution
 /// and shared by `Arc` across every module elaborator and the phases after.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct TraitEnv {
     /// Type name → impl blocks that implement traits for that type.
     pub(super) impl_index: TraitImplIndex,
@@ -738,42 +735,40 @@ pub struct TraitEnv {
     /// Digested headers for every indexed impl block, keyed by the block's
     /// [`DefId`]. Trait/method queries read this instead of re-fetching the
     /// impl block AST from `loaded_modules`. See [`ImplHeader`].
-    pub(super) impl_headers: IndexMap<DefId, ImplHeader>,
-    /// Per blanket impl, what determines each of its parameters, in
-    /// declaration order. Resolved once at build time from each bound's own
-    /// reference site, so the trait is a declaration rather than the spelling
-    /// the blanket wrote (WEP 2026-08-12).
-    pub(super) blanket_param_sources: IndexMap<DefId, Vec<BlanketParamSource>>,
+    pub(super) impl_headers: LayeredMap<DefId, ImplHeader>,
     /// Digested headers for every `trait` declaration, keyed by its
     /// [`DefId`]. Lets method-lookup queries read trait
     /// method signatures without re-fetching the trait AST. See
     /// [`TraitDeclHeader`].
-    pub(super) trait_decl_headers: IndexMap<DefId, TraitDeclHeader>,
+    pub(super) trait_decl_headers: LayeredMap<DefId, TraitDeclHeader>,
     /// Transitive supertraits per trait declaration. See
     /// [`SupertraitClosureIndex`].
     supertrait_closures: SupertraitClosureIndex,
     /// Free-function type parameters keyed by `(declaring module, function
     /// name)`. Lets `lookup_function_type_params` read a callee's type params
     /// without scanning the module AST.
-    pub(super) function_type_params: IndexMap<(ModuleSource, String), Vec<ast::GenericParam>>,
+    pub(super) function_type_params: LayeredMap<(ModuleSource, String), Vec<ast::GenericParam>>,
     /// Per-module namespace-import aliases, pre-computed once, so a query
     /// standing in a foreign module's perspective reads them instead of
-    /// re-walking its `use` declarations. See [`namespace_imports_of`].
-    pub(super) module_namespace_imports: IndexMap<ModuleSource, NamespaceImports>,
+    /// re-walking its `use` declarations. A module with none has no entry. See
+    /// [`namespace_imports_of`].
+    pub(super) module_namespace_imports: LayeredMap<ModuleSource, NamespaceImports>,
     /// Which module each `AstIdSpace` was parsed from, so any node says where
     /// it was written — the module it resolves in however far its AST travels.
     ///
     /// Rebuilt per load: a re-parse mints a new space.
     space_modules: ParseModules,
-    /// Blanket impls by the trait they implement, in registration order. The
-    /// single classification source for blanket dispatch (module, receiver
-    /// kind, param, bounds), and where the monomorphizer finds the home module
-    /// of a generic dispatch the receiver wrote no impl for.
+    /// Blanket impls by their block, in registration order. The single
+    /// classification source for blanket dispatch (module, receiver kind,
+    /// param, bounds), and where the monomorphizer finds the home module of a
+    /// generic dispatch the receiver wrote no impl for.
+    blankets: LayeredMap<DefId, BlanketImpl>,
+    /// The blocks of `blankets` by the trait each implements.
     ///
     /// Keyed by declaration: a name-keyed bucket merged two modules'
     /// same-named traits, so one module's blanket answered the other's bound
     /// (WEP 2026-08-12).
-    pub(super) blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
+    blankets_by_trait: LayeredMap<DefId, Vec<DefId>>,
     /// Every impl block's methods, by receiver. See [`ImplMethodIndex`].
     pub(super) impl_method_index: ImplMethodIndex,
 }
@@ -783,9 +778,10 @@ impl TraitEnv {
     /// resolution begins, and check the orphan rule on local impl blocks. Every
     /// receiver-type and trait-name reference in an `impl` header is resolved
     /// from the module that wrote it, so two modules' same-named traits produce
-    /// distinct [`DefId`]s. The bounds of the modules in `served` were checked
-    /// by the build of the snapshot serving them.
+    /// distinct [`DefId`]s. `beneath` holds the modules in `served`, whose
+    /// snapshot checked them.
     pub(super) fn build(
+        beneath: Option<&Self>,
         modules: &IndexMap<ModuleSource, Module>,
         interner: &mut ModuleSourceInterner,
         entry_module: Option<&ModuleSource>,
@@ -793,31 +789,33 @@ impl TraitEnv {
         resolutions: &Resolutions,
         served: &IndexSet<ModuleSource>,
     ) -> (Arc<Self>, Vec<(ModuleSource, TypeError)>) {
-        let mut module_namespace_imports: IndexMap<ModuleSource, NamespaceImports> =
-            IndexMap::default();
-        for (module_source, module) in modules {
-            module_namespace_imports.insert(
-                module_source.clone(),
-                namespace_imports_of(interner, module, module_source, entry_module, invocations),
-            );
+        let bottom = Self::default();
+        let beneath = beneath.unwrap_or(&bottom);
+        let mut module_namespace_imports = LayeredMap::over(&beneath.module_namespace_imports);
+        for (module_source, module) in judged_modules(modules, served) {
+            let namespaces =
+                namespace_imports_of(interner, module, module_source, entry_module, invocations);
+            if !namespaces.is_empty() {
+                module_namespace_imports.insert(module_source.clone(), namespaces);
+            }
         }
         let space_modules = ParseModules::of(modules);
-        let mut impl_index: TraitImplIndex = IndexMap::default();
-        let mut all_impl_index: TraitImplIndex = IndexMap::default();
-        let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
-        let mut impl_headers: IndexMap<DefId, ImplHeader> = IndexMap::default();
-        let mut trait_decl_headers: IndexMap<DefId, TraitDeclHeader> = IndexMap::default();
-        let mut function_type_params: IndexMap<(ModuleSource, String), Vec<ast::GenericParam>> =
-            IndexMap::default();
+        let mut impl_index = LayeredMap::over(&beneath.impl_index);
+        let mut all_impl_index = LayeredMap::over(&beneath.all_impl_index);
+        let mut blankets = LayeredMap::over(&beneath.blankets);
+        let mut blankets_by_trait = LayeredMap::over(&beneath.blankets_by_trait);
+        let mut impl_headers = LayeredMap::over(&beneath.impl_headers);
+        let mut trait_decl_headers = LayeredMap::over(&beneath.trait_decl_headers);
+        let mut function_type_params = LayeredMap::over(&beneath.function_type_params);
         // The tuple type's declarations, for the orphan rule's "does this
         // package own the tuple?" check.
         let mut tuple_decls: Vec<DefId> = Vec::new();
 
-        let mut impl_method_index: ImplMethodIndex = IndexMap::default();
+        let mut impl_method_index = LayeredMap::over(&beneath.impl_method_index);
 
         // Pass 1: the tuple declarations, which pass 2's orphan check reads.
         let defs = resolutions.defs();
-        for module in modules.values() {
+        for (_, module) in judged_modules(modules, served) {
             for item in &module.items {
                 if let Item::TupleTypeDecl(_) = item {
                     tuple_decls.push(defs.def_at(item.id()));
@@ -826,7 +824,7 @@ impl TraitEnv {
         }
 
         // Pass 2: the trait declarations and the impl blocks.
-        for (module_source, module) in modules {
+        for (module_source, module) in judged_modules(modules, served) {
             for item in &module.items {
                 if let Item::Function(f) = item {
                     function_type_params.insert(
@@ -905,10 +903,7 @@ impl TraitEnv {
                 );
                 // Joins `all_impl_index` before the trait/inherent split, so its
                 // order matches `impl_headers`'s global insertion order.
-                all_impl_index
-                    .entry(type_key.clone())
-                    .or_default()
-                    .push(impl_def);
+                all_impl_index.gather(type_key.clone(), impl_def);
                 if impl_block.trait_type.is_some() {
                     if let Some((receiver, param)) =
                         classify_blanket_receiver(&impl_block.ty, &impl_block.type_params)
@@ -921,46 +916,45 @@ impl TraitEnv {
                         // A blanket whose trait reference reaches no
                         // declaration answers no bound, so it is not indexed.
                         if let Some(implemented) = trait_ref {
-                            blanket_impls
-                                .entry(implemented)
-                                .or_default()
-                                .push(BlanketImpl {
+                            blankets_by_trait.gather(implemented, impl_def);
+                            let param_sources = blanket_param_sources(
+                                &impl_headers[&impl_def],
+                                &param,
+                                resolutions,
+                            );
+                            blankets.insert(
+                                impl_def,
+                                BlanketImpl {
                                     module: module_source.clone(),
                                     def: impl_def,
                                     receiver,
                                     param,
                                     bound_traits,
-                                });
+                                    param_sources,
+                                },
+                            );
                         }
                     }
-                    impl_index
-                        .entry(type_key.clone())
-                        .or_default()
-                        .push(impl_def);
+                    impl_index.gather(type_key.clone(), impl_def);
                 }
                 // Every method of every block, inherent and trait alike, in one
                 // canonical bucket: `Type::method` reaches both kinds.
                 let is_trait_impl = impl_block.trait_type.is_some();
                 for method in defs.answering_methods(impl_def, &impl_block.methods) {
-                    impl_method_index
-                        .entry(type_key.clone())
-                        .or_default()
-                        .push(ImplMethodEntry {
-                            name: method.name.clone(),
-                            module: module_source.clone(),
-                            inherent: !is_trait_impl,
-                            has_self: method
-                                .params
-                                .iter()
-                                .any(|p| p.self_kind != ast::SelfKind::None),
-                            method_id: defs.def_at(method.id),
-                        });
+                    let entry = ImplMethodEntry {
+                        name: method.name.clone(),
+                        module: module_source.clone(),
+                        inherent: !is_trait_impl,
+                        has_self: method
+                            .params
+                            .iter()
+                            .any(|p| p.self_kind != ast::SelfKind::None),
+                        method_id: defs.def_at(method.id),
+                    };
+                    impl_method_index.gather(type_key.clone(), entry);
                 }
             }
         }
-
-        // Every trait declaration, as the whole-program checks below want it.
-        let decl_index: IndexSet<DefId> = trait_decl_headers.keys().copied().collect();
 
         // The one answer to "which declaration does this written name mean?",
         // from the writing module's vantage. Every whole-program check below
@@ -972,9 +966,9 @@ impl TraitEnv {
             };
 
         let mut violations =
-            check_all_orphan_rules(defs, &impl_headers, &tuple_decls, &resolve_written);
+            check_all_orphan_rules(defs, impl_headers.own(), &tuple_decls, &resolve_written);
         if violations.is_empty() {
-            assert_impls_state_their_layer(&impl_headers, &tuple_decls, resolutions, served);
+            assert_impls_state_their_layer(impl_headers.own(), &tuple_decls, resolutions, served);
         }
 
         // The bound's own site says which trait it names, so an aliased
@@ -982,33 +976,38 @@ impl TraitEnv {
         // declaration without the import scope being consulted a second time.
         let resolve_trait = |bound: &ast::TraitBound| {
             let key = resolutions.bound_decl(bound)?;
-            decl_index.contains(&key).then_some(key)
+            trait_decl_headers.contains_key(&key).then_some(key)
         };
 
-        let variadic_targets = check_variadic_impl_targets(&impl_headers);
-        let (supertrait_closures, cycles) =
-            build_supertrait_closures(defs, &trait_decl_headers, &resolve_trait);
+        let variadic_targets = check_variadic_impl_targets(impl_headers.own());
+        let (supertrait_closures, cycles) = build_supertrait_closures(
+            &beneath.supertrait_closures,
+            defs,
+            &trait_decl_headers,
+            &resolve_trait,
+        );
         let unnamed_traits =
             check_bounds_name_traits(judged_modules(modules, served), &resolve_trait);
 
         let env = Arc::new(Self {
-            by_receiver: index_by_receiver(&impl_index, &impl_headers, defs),
-            all_by_receiver: index_by_receiver(&all_impl_index, &impl_headers, defs),
+            by_receiver: index_by_receiver(&beneath.by_receiver, &impl_index, &impl_headers, defs),
+            all_by_receiver: index_by_receiver(
+                &beneath.all_by_receiver,
+                &all_impl_index,
+                &impl_headers,
+                defs,
+            ),
             impl_index,
             all_impl_index,
             defs: resolutions.defs().clone(),
-            blanket_param_sources: blanket_param_sources(
-                &impl_headers,
-                &blanket_impls,
-                resolutions,
-            ),
             impl_headers,
             trait_decl_headers,
             supertrait_closures,
             function_type_params,
             module_namespace_imports,
             space_modules,
-            blanket_impls,
+            blankets,
+            blankets_by_trait,
             impl_method_index,
         });
         violations.extend(variadic_targets);
@@ -1021,19 +1020,17 @@ impl TraitEnv {
         &self.space_modules
     }
 
-    /// The pre-computed namespace aliases for `module`. Every loaded module has
-    /// a table, empty where it wrote no `use ns from "..."`.
-    pub(super) fn namespace_imports(&self, module: &ModuleSource) -> Option<&NamespaceImports> {
-        self.module_namespace_imports.get(module)
+    /// The pre-computed namespace aliases for `module`, empty where it wrote no
+    /// `use ns from "..."`.
+    pub(super) fn namespace_imports(&self, module: &ModuleSource) -> &NamespaceImports {
+        static NONE: LazyLock<NamespaceImports> = LazyLock::new(NamespaceImports::default);
+        self.module_namespace_imports.get(module).unwrap_or(&NONE)
     }
 
     /// Keys of every impl block on `type_key`, in global build order —
     /// inherent and trait alike.
     pub(super) fn all_impl_keys(&self, type_key: &ImplTargetKey) -> Vec<DefId> {
-        self.all_impl_index
-            .get(type_key)
-            .cloned()
-            .unwrap_or_default()
+        self.all_impl_index.gathered(type_key).copied().collect()
     }
 
     /// Whether some `impl From<Array<[K, V]>> for` the declaration `target`
@@ -1059,14 +1056,10 @@ impl TraitEnv {
     /// instance-method lookup, which must not treat trait impls as inherent.
     pub(super) fn inherent_impl_keys(&self, type_key: &ImplTargetKey) -> Vec<DefId> {
         self.all_impl_index
-            .get(type_key)
-            .map(|keys| {
-                keys.iter()
-                    .filter(|key| self.impl_headers[*key].trait_.is_none())
-                    .copied()
-                    .collect()
-            })
-            .unwrap_or_default()
+            .gathered(type_key)
+            .filter(|key| self.impl_headers[*key].trait_.is_none())
+            .copied()
+            .collect()
     }
 
     /// Whether `key` names a trait declaration.
@@ -1232,10 +1225,7 @@ impl TraitEnv {
         &'a self,
         receiver: &'a name::Receiver,
     ) -> impl Iterator<Item = DefId> + 'a {
-        self.by_receiver
-            .get(receiver)
-            .into_iter()
-            .flat_map(|entries| entries.iter().copied())
+        self.by_receiver.gathered(receiver).copied()
     }
 
     /// Collected form of [`Self::entries_by_receiver`], for callers that need
@@ -1333,7 +1323,7 @@ impl TraitEnv {
         answer: impl Fn(DefId) -> Option<T>,
     ) -> Option<T> {
         let mut generic = None;
-        for &block in self.all_by_receiver.get(receiver).into_iter().flatten() {
+        for &block in self.all_by_receiver.gathered(receiver) {
             let header = &self.impl_headers[&block];
             if header.is_synthesize_request
                 || header.trait_def() != trait_
@@ -1376,14 +1366,10 @@ impl TraitEnv {
         receiver: &name::Receiver,
         method_name: &str,
     ) -> bool {
-        self.all_by_receiver
-            .get(receiver)
-            .into_iter()
-            .flat_map(|entries| entries.iter())
-            .any(|key| {
-                let h = &self.impl_headers[key];
-                h.trait_.is_none() && h.methods.iter().any(|m| m.name == method_name)
-            })
+        self.all_by_receiver.gathered(receiver).any(|key| {
+            let h = &self.impl_headers[key];
+            h.trait_.is_none() && h.methods.iter().any(|m| m.name == method_name)
+        })
     }
 
     /// Whether a marker on `receiver` asks for `trait_`'s derived impl.
@@ -1407,15 +1393,14 @@ impl TraitEnv {
     /// with methods. A function type is keyed by its whole spelling, so a
     /// target with a binder in it (`fn(T)`, `fn() with E`) sits under a key
     /// no instance spells: only matching it against the instance finds it.
-    pub(crate) fn methodful_function_impls(
-        &self,
-        trait_: DefId,
-    ) -> impl Iterator<Item = DefId> + '_ {
-        self.impl_index
-            .iter()
+    pub(crate) fn methodful_function_impls(&self, trait_: DefId) -> Vec<DefId> {
+        let mut found: Vec<DefId> = (self.impl_index.iter())
             .filter(|(key, _)| matches!(key, ImplTargetKey::Function { .. }))
             .flat_map(|(_, entries)| entries.iter().copied())
-            .filter(move |&entry| self.methodful_header_matches(entry, trait_))
+            .filter(|&entry| self.methodful_header_matches(entry, trait_))
+            .collect();
+        found.sort();
+        found
     }
 
     fn methodful_header_matches(&self, entry: DefId, trait_: DefId) -> bool {
@@ -1425,16 +1410,19 @@ impl TraitEnv {
 
     /// The blanket impl block `def` declares, if it is one.
     pub(crate) fn blanket_of_block(&self, def: DefId) -> Option<&BlanketImpl> {
-        self.blanket_impls.values().flatten().find(|b| b.def == def)
+        self.blankets.get(&def)
     }
 
-    /// What determines each of a blanket impl's parameters, in declaration
-    /// order — see [`blanket_param_sources`].
-    pub(crate) fn blanket_param_sources(&self, blanket: &BlanketImpl) -> Vec<BlanketParamSource> {
-        self.blanket_param_sources
-            .get(&blanket.def)
-            .cloned()
-            .unwrap_or_default()
+    /// Every blanket impl, in registration order.
+    pub(super) fn blankets(&self) -> impl Iterator<Item = &BlanketImpl> {
+        self.blankets.values()
+    }
+
+    /// Every blanket impl of `trait_`, in registration order.
+    pub(super) fn blankets_of(&self, trait_: &DefId) -> impl Iterator<Item = &BlanketImpl> {
+        self.blankets_by_trait
+            .gathered(trait_)
+            .map(|block| &self.blankets[block])
     }
 
     /// The digested declaration `key` identifies, or `None` when it names no
@@ -1809,21 +1797,19 @@ fn check_bounds_name_traits<'m>(
     unknown
 }
 
-/// Expand every trait's direct supertraits into its transitive closure,
+/// Expand each direct supertrait of the top layer's traits into its closure,
 /// reporting each trait that reaches itself. A cycle's edge is cut rather than
 /// followed, keeping the closure finite.
 fn build_supertrait_closures(
+    beneath: &SupertraitClosureIndex,
     defs: &DefTable,
-    headers: &IndexMap<DefId, TraitDeclHeader>,
+    headers: &LayeredMap<DefId, TraitDeclHeader>,
     resolve: ResolveTrait<'_>,
 ) -> (SupertraitClosureIndex, Vec<(ModuleSource, TypeError)>) {
-    let mut closures = SupertraitClosureIndex::default();
-    if headers.values().all(|h| h.supertraits.is_empty()) {
-        return (closures, Vec::new());
-    }
+    let mut closures = LayeredMap::over(beneath);
     let mut cycles = Vec::new();
     let mut reported: IndexSet<DefId> = IndexSet::default();
-    for loc in headers.keys() {
+    for loc in headers.own().keys() {
         let mut stack = Vec::new();
         expand_supertraits(
             defs,
@@ -1842,7 +1828,7 @@ fn build_supertrait_closures(
 fn expand_supertraits(
     defs: &DefTable,
     loc: DefId,
-    headers: &IndexMap<DefId, TraitDeclHeader>,
+    headers: &LayeredMap<DefId, TraitDeclHeader>,
     resolve: ResolveTrait<'_>,
     closures: &mut SupertraitClosureIndex,
     stack: &mut Vec<DefId>,
@@ -1884,7 +1870,7 @@ fn report_supertrait_cycle(
     defs: &DefTable,
     pos: usize,
     stack: &[DefId],
-    headers: &IndexMap<DefId, TraitDeclHeader>,
+    headers: &LayeredMap<DefId, TraitDeclHeader>,
     reported: &mut IndexSet<DefId>,
     cycles: &mut Vec<(ModuleSource, TypeError)>,
 ) {
@@ -2033,11 +2019,11 @@ fn check_variadic_impl_targets(
 /// inherent impl reaches, which carry no trait contract to agree on.
 pub(super) fn inherent_impl_overlaps(
     defs: &DefTable,
-    impl_headers: &IndexMap<DefId, ImplHeader>,
+    impl_headers: &LayeredMap<DefId, ImplHeader>,
     type_table: &mut TypeTable,
 ) -> Vec<(ModuleSource, TypeError)> {
     let mut by_target: IndexMap<name::Receiver, Vec<(&ImplHeader, TypeId)>> = IndexMap::default();
-    for (def, header) in impl_headers {
+    for (def, header) in impl_headers.iter() {
         if header.trait_.is_some() {
             continue;
         }
@@ -2171,9 +2157,6 @@ fn assert_impls_state_their_layer(
     };
     layer.declares_tuple = tuple_decls.iter().any(|&def| layer.declares(def));
     for header in impl_headers.values() {
-        if served.contains(&header.module) {
-            continue;
-        }
         let states_its_layer = match &header.trait_ {
             Some(trait_) => {
                 trait_.def.is_some_and(|def| layer.declares(def))

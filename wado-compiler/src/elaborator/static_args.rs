@@ -620,14 +620,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return false;
         };
         let headers = &self.tysys.trait_env.impl_headers;
-        (self
-            .tysys
-            .trait_env
-            .impl_index
-            .get(key)
-            .into_iter()
-            .flatten())
-        .any(|&block| {
+        (self.tysys.trait_env.impl_index.gathered(key)).any(|&block| {
             trait_of(block) == Some(trait_decl)
                 && !(headers[&block].methods.iter()).any(|m| m.name == method_name)
         })

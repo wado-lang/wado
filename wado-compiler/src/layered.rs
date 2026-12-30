@@ -8,6 +8,7 @@
 
 use std::borrow::Borrow;
 use std::hash::Hash;
+use std::ops::Index;
 use std::sync::Arc;
 
 use crate::hashmap::IndexMap;
@@ -97,10 +98,24 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
         &self.own
     }
 
-    /// Every entry, from the bottom layer. The order depends on where the
-    /// layers divide, so it may not reach the output or a diagnostic.
+    /// Every entry, from the bottom layer. Modules are laid out by layer
+    /// whichever snapshots serve them, so a map entered in module order is
+    /// walked in it.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.layers().flatten()
+    }
+
+    /// The values of [`Self::iter`].
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.iter().map(|(_, value)| value)
+    }
+}
+
+impl<K: Hash + Eq, V> Index<&K> for LayeredMap<K, V> {
+    type Output = V;
+
+    fn index(&self, key: &K) -> &V {
+        self.get(key).expect("some layer holds the key")
     }
 }
 
