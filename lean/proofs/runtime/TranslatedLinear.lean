@@ -321,4 +321,27 @@ theorem write_bytes_runs (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofN
   exact Runs.bind (to_memory_runs r d (a + start) (P + «at») F mem0 hd (by omega) (by omega) hP hF)
     (Runs.pure _ _ _)
 
+/-- `unwritten` of `n` bytes hands out a block `realloc` allocates, as
+`realloc_alloc_ok` says. -/
+theorem unwritten_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat)
+    (h : Heap bs bins fr mem) (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F)
+    (hroom : fr + wide n < 2 ^ 32) :
+    ∃ mem' p bs' bins' fr', «core:linear/core:linear/LinearArray<u8>::unwritten» (Int32.ofNat n) mem F =
+        .ok (linAt p n, mem') ∧ Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide n ∧
+      mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧ p + n < 2 ^ 32 ∧
+      mem.bytes.size ≤ mem'.bytes.size ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧
+      mem'.cells = mem.cells ∧ KeepsOthers mem mem' p := by
+  obtain ⟨mem', p, bs', bins', fr', hR, hH, hfr, hbl, hpb, hsz, hap, -, hc, -, hk, -⟩ :=
+    realloc_alloc_ok mem F n h (Int32.ofNat 0) (Int32.ofNat 16) hn0 hn hF hroom
+  have hb := hH.block (show (p, n) ∈ mem'.blocks by rw [hbl]; exact List.mem_cons_self)
+  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 1) : M Int32) = pure (Int32.ofNat 2147483647) := rfl
+  refine ⟨mem', p, bs', bins', fr', ?_, hH, hfr, hbl, hpb, hb.2.2.2, hsz, hap, hc, hk⟩
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::unwritten», hdiv,
+    «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+    show Bits.width UInt8 = 1 from rfl, i32_lit, i32_le, i32_mul, Nat.zero_le, Nat.mul_one, decide_true,
+    Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, show n ≤ 2147483647 by omega]
+  rw [show (0 : Int32) = Int32.ofNat 0 from rfl] at hR
+  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR, cast_u32_i32, pure, StateT.pure, ReaderT.pure,
+    Except.pure]
+
 end TranslatedLinear
