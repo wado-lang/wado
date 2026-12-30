@@ -13,6 +13,7 @@ pub mod translate;
 pub mod wide_arith;
 pub(crate) mod wide_int_literal;
 
+use crate::OptOverrides;
 use crate::compiler_host::{SpanEmitter, in_span};
 use crate::flat_package::FlatPackage;
 use crate::logger::{Bail, ErrorSink};
@@ -40,9 +41,14 @@ pub fn check(
 }
 
 /// Lower a [`FlatPackage`] that [`check`] passed and return a [`NirPackage`].
-pub fn lower(mut flat: FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor) -> NirPackage {
+pub fn lower(
+    mut flat: FlatPackage,
+    opt: &OptOverrides,
+    profiler: &dyn SpanEmitter,
+    exec: &Executor,
+) -> NirPackage {
     let plan = in_span(profiler, "lower/plan", || {
-        plan::plan(&mut flat, profiler, exec)
+        plan::plan(&mut flat, opt, profiler, exec)
     });
     flat.visit_bodies_mut(&mut FieldThroughHandle(&flat.type_table.borrow()));
     // `translate` mints canonical FuncIds and stamps every call node at

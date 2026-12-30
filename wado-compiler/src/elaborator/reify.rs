@@ -8801,14 +8801,9 @@ impl<'a> Reify<'a> {
                     .type_table
                     .borrow_mut()
                     .make_compiler_struct(CompilerItem::String);
-                let key = [self.current_module_source.to_string(), path.value.clone()];
-                let value = self
-                    .tysys
-                    .included_files
-                    .get(&key)
-                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                    .map(str::to_owned)
-                    .unwrap_or_default();
+                let value = std::str::from_utf8(self.included_file(path))
+                    .expect("annotate refuses a file that is not UTF-8")
+                    .to_owned();
                 return TirExpr::new(TirExprKind::StringLiteral(value), string_type, lit.span);
             }
             ast::Literal::IncludeBytes(path) => {
@@ -8817,17 +8812,18 @@ impl<'a> Reify<'a> {
                 } else {
                     recorded_type
                 };
-                let key = [self.current_module_source.to_string(), path.value.clone()];
-                let bytes = self
-                    .tysys
-                    .included_files
-                    .get(&key)
-                    .cloned()
-                    .unwrap_or_default();
+                let bytes = self.included_file(path).to_vec();
                 return TirExpr::new(TirExprKind::BytesLiteral(bytes), array_u8_type, lit.span);
             }
         };
         TirExpr::new(kind, recorded_type, lit.span)
+    }
+
+    /// The bytes of the file the module being reified includes as `path`.
+    fn included_file(&self, path: &ast::StrLit) -> &[u8] {
+        let key = [self.current_module_source.to_string(), path.value.clone()];
+        (self.tysys.included_files.get(&key))
+            .unwrap_or_else(|| panic!("{} loads with its include {}", key[0], key[1]))
     }
 
     /// A numeric literal as TIR, from the decimal / hex / float spelling every

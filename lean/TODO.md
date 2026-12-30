@@ -13,6 +13,10 @@
 - [ ] Prove that `InflateStream::update`, fed an input in pieces, decodes what
   `decode_whole` decodes from the whole input, however the input is split
 - [ ] A fast decoder, proved equal to the spec one
+- [ ] The proofs bound the heap's frontier by every block handed out so far:
+  no proof shows the allocator reusing a block given back. So a theorem over
+  a run of calls holds only where all its allocations together fit in 4 GiB,
+  and a long stream decoded in many calls falls outside it.
 
 ## `wado lean`
 

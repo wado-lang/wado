@@ -519,6 +519,9 @@ pub struct OptOverrides {
     pub iterations: Option<u32>,
     /// The clones constant-argument specialization may mint over the module.
     pub specializations: Option<usize>,
+    /// The clones a large function may get for the closures passed to it outside
+    /// any loop. One that would need more gets none of them.
+    pub closure_specializations: Option<usize>,
     /// The share of a branch's runs past which the branch is predictable.
     pub predictable_branch_threshold: Option<pgo::Percent>,
     /// The share of all runs that places a profile's hot line.
@@ -2809,7 +2812,12 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 10: Lower (FlatPackage → NirPackage) ===
     let mut nir = {
         let _span = logger.span("lower");
-        lower(flat, logger, &parallel::Executor::new(options.parallelism))
+        lower(
+            flat,
+            &options.opt,
+            logger,
+            &parallel::Executor::new(options.parallelism),
+        )
     };
     if let Some(views) = views.as_deref_mut() {
         views.lowered_nir_text = Some(nir_unparse::unparse_nir_package(&nir));

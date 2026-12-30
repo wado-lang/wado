@@ -109,7 +109,7 @@ The closure's own struct crosses as an `externref`, and the host calls it back t
 
 ## Consequences
 
-- A function taking `fn(...)` becomes generic, so code size grows with the number of distinct closures reaching it, in exchange for static dispatch and inlining.
+- A function taking `fn(...)` becomes generic, so code size grows with the number of distinct closures reaching it, in exchange for static dispatch and inlining. A large function that many closures reach outside any loop is compiled once instead, and dispatches through the canonical form.
 - A program that never inspects a closure emits the slim shape and pays nothing for the vtable.
 - A program that inspects closures of some `(arity, ret)` pays two refs on every canonical value of that shape, plus wrappers and source strings for the affected literals only.
 - Effects ride the closure type's `with` clause, so a closure body is checked against its own effect set rather than the enclosing function's.
@@ -120,6 +120,7 @@ The closure's own struct crosses as an `externref`, and the host calls it back t
 - [ ] **An iterator adapter's return type names its struct.** `map` returns `IterMap<Self, U>` and `filter` returns `IterFilter<Self>`; no return type says `Iterator<Item = ...>` alone.
 - [ ] **Effect-polymorphic iterator methods** (`<effect E>`). Closure literals already inherit caller effects, so this is convenience rather than a correctness fix.
 - [ ] **`Fn` / `FnMut` as user-namable traits**, for user-defined callable types. Closure literals never need them.
+- [ ] **A profile does not decide what is specialized.** A large function's calls count as frequent only where a loop in the source runs them.
 - [ ] **The dispatch choice is invisible in the editor.** Nothing tells a reader whether a closure-typed expression is specialised or canonical.
 
 ## See Also

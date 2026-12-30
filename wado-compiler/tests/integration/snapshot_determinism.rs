@@ -4,9 +4,11 @@
 //! One program and one level to a test: each needs a thread that has compiled
 //! nothing yet.
 
+use std::fs;
 use std::path::Path;
+use std::thread;
 
-use crate::common::compile_source_with_compiler_options;
+use crate::common::{compile_in_package, compile_source_with_compiler_options};
 use wado_compiler::{CompilerOptions, OptLevel};
 
 const COLLECTIONS: &str = r#"
@@ -107,4 +109,86 @@ fn variants_at_o0() {
 #[test]
 fn variants_at_o2() {
     assert_unmoved_by_snapshots(VARIANTS, OptLevel::O2);
+}
+
+fn write_file(root: &Path, path: &str, text: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// The manifest of an application whose `lib:dep` is at `dependency`.
+fn manifest(dependency: &str) -> String {
+    format!(
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:dep\" = {{ path = \"{dependency}\" }}\n"
+    )
+}
+
+fn emitted_in_package(path: &Path, source: &str) -> Vec<u8> {
+    compile_in_package(path, source, CompilerOptions::default())
+        .expect("the program compiles")
+        .wasm
+}
+
+/// A file a dependency includes is read again by each compile, though the
+/// module including it keeps its parse.
+#[test]
+fn an_edited_include_of_a_dependency_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| write_file(dir.path(), path, text);
+    write(
+        "greet/wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n",
+    );
+    write(
+        "greet/lib.wado",
+        "pub fn hello() -> String { return #include_str(\"./hello.txt\"); }\n",
+    );
+    write("app/wado.toml", &manifest("../greet"));
+    let source = r#"
+use { println, Stdout } from "core:cli";
+use { hello } from "lib:dep";
+export fn run() with Stdout { println(hello()); }
+"#;
+    let emitted = || emitted_in_package(&dir.path().join("app/main.wado"), source);
+    write("greet/hello.txt", "the first text");
+    let first = emitted();
+    for _ in 0..2 {
+        assert!(emitted() == first, "the output differs on a snapshot");
+    }
+    write("greet/hello.txt", "the other text");
+    for _ in 0..3 {
+        assert!(emitted() != first, "the edited file is not read");
+    }
+}
+
+/// Two packages may depend on one file under different names, which the output
+/// spells.
+#[test]
+fn a_dependency_another_package_names_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| write_file(dir.path(), path, text);
+    write("tool.txt", "the included text");
+    write(
+        "tool.wado",
+        "pub struct Tool { x: i32 }\nimpl Tool { pub const TEXT: String = #include_str(\"./tool.txt\"); }\n",
+    );
+    for (package, tool) in [("a", "../tool.wado"), ("x/b", "../../tool.wado")] {
+        write(&format!("{package}/wado.toml"), &manifest(tool));
+    }
+    let source = r#"
+use { println, Stdout } from "core:cli";
+use { Tool } from "lib:dep";
+export fn run() with Stdout { println(Tool::TEXT); }
+"#;
+    let emitted = |path: &str| emitted_in_package(&dir.path().join(path), source);
+    let cold = thread::scope(|scope| scope.spawn(|| emitted("x/b/main.wado")).join().unwrap());
+    // Both reach the file as `../../tool.wado`.
+    for _ in 0..2 {
+        emitted("a/sub/main.wado");
+    }
+    assert!(
+        emitted("x/b/main.wado") == cold,
+        "the output differs on a snapshot"
+    );
 }

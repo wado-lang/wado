@@ -4,6 +4,7 @@
 //! lives in [`crate::lower::translate`]. Sub-pass order follows what the next
 //! pass reads: the type table is mutated before any analysis consults it.
 
+use crate::OptOverrides;
 use crate::compiler_host::{SpanEmitter, in_span};
 use crate::flat_package::FlatPackage;
 use crate::logger::{Bail, ErrorSink};
@@ -72,7 +73,12 @@ pub fn check(
     })
 }
 
-pub fn plan(flat: &mut FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor) -> LowerPlan {
+pub fn plan(
+    flat: &mut FlatPackage,
+    opt: &OptOverrides,
+    profiler: &dyn SpanEmitter,
+    exec: &Executor,
+) -> LowerPlan {
     let init_plan = in_span(profiler, "lower/globals", || globals::extract(flat));
     // The pre-lifting analyses share one graph: what follows rewrites bodies but
     // adds no function, so the callee sets do not move until closure lifting.
@@ -85,7 +91,7 @@ pub fn plan(flat: &mut FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor)
     let confined_params = in_span(profiler, "lower/confine", || {
         value_copy::confine::compute_confined_params(flat, &pre_lifting_calls, &builtins)
     });
-    let closure = in_span(profiler, "lower/closure", || closure::plan(flat));
+    let closure = in_span(profiler, "lower/closure", || closure::plan(flat, opt));
     // After lifting, so a fn-param specialization, a copy of its callee, is
     // moved into cells once.
     let box_plan = in_span(profiler, "lower/boxing", || boxing::prepare(flat));

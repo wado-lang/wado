@@ -800,9 +800,12 @@ fn test_inline_threshold_growth_and_iterations() {
         "7",
         "--optimize-specializations",
         "9",
+        "--optimize-closure-specializations",
+        "11",
         "a.wado",
     ]);
     let opts = wado_cli::test::parse_args(parser).unwrap();
+    assert_eq!(opts.knobs.opt.closure_specializations, Some(11));
     assert_eq!(opts.knobs.opt.inline_threshold, Some(42));
     assert_eq!(opts.knobs.opt.inline_growth, Some(25));
     assert_eq!(opts.knobs.opt.iterations, Some(7));

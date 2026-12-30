@@ -1,0 +1,108 @@
+// A large function is copied for every closure, however many reach it, where a
+// loop runs the closure: its own loop (`looped`), or one around a call passing
+// the closure to it, directly (`straight`) or through another function.
+use { println, Stdout } from "core:cli";
+
+fn looped(n: i32, at: fn(i32) -> i32) -> i32 {
+    let mut s = 0;
+    for let i of 0..<n {
+        let a0 = at(s + i);
+        let a1 = a0 + s;
+        let a2 = a1 ^ a0;
+        let a3 = a2 + a1;
+        let a4 = a3 ^ a2;
+        let a5 = a4 + a3;
+        let a6 = a5 ^ a4;
+        let a7 = a6 + a5;
+        let a8 = a7 ^ a6;
+        let a9 = a8 + a7;
+        let b0 = a9 ^ a8;
+        let b1 = b0 + a9;
+        let b2 = b1 ^ b0;
+        let b3 = b2 + b1;
+        let b4 = b3 ^ b2;
+        let b5 = b4 + b3;
+        let b6 = b5 ^ b4;
+        let b7 = b6 + b5;
+        let b8 = b7 ^ b6;
+        let b9 = b8 + b7;
+        let c0 = b9 ^ b8;
+        let c1 = c0 + b9;
+        let c2 = c1 ^ c0;
+        let c3 = c2 + c1;
+        let c4 = c3 ^ c2;
+        let c5 = c4 + c3;
+        let c6 = c5 ^ c4;
+        let c7 = c6 + c5;
+        let c8 = c7 ^ c6;
+        let c9 = c8 + c7;
+        s = c9 & 1023;
+    }
+    return s;
+}
+
+fn straight(n: i32, at: fn(i32) -> i32) -> i32 {
+    let a0 = at(n);
+    let a1 = a0 + n;
+    let a2 = a1 ^ a0;
+    let a3 = a2 + a1;
+    let a4 = a3 ^ a2;
+    let a5 = a4 + a3;
+    let a6 = a5 ^ a4;
+    let a7 = a6 + a5;
+    let a8 = a7 ^ a6;
+    let a9 = a8 + a7;
+    let b0 = a9 ^ a8;
+    let b1 = b0 + a9;
+    let b2 = b1 ^ b0;
+    let b3 = b2 + b1;
+    let b4 = b3 ^ b2;
+    let b5 = b4 + b3;
+    let b6 = b5 ^ b4;
+    let b7 = b6 + b5;
+    let b8 = b7 ^ b6;
+    let b9 = b8 + b7;
+    let c0 = b9 ^ b8;
+    let c1 = c0 + b9;
+    let c2 = c1 ^ c0;
+    let c3 = c2 + c1;
+    let c4 = c3 ^ c2;
+    let c5 = c4 + c3;
+    let c6 = c5 ^ c4;
+    let c7 = c6 + c5;
+    let c8 = c7 ^ c6;
+    let c9 = c8 + c7;
+    return c9 & 1023;
+}
+
+fn passed_on(n: i32, at: fn(i32) -> i32) -> i32 {
+    return straight(n, at) + 1;
+}
+
+fn around(n: i32, at: fn(i32) -> i32) -> i32 {
+    let mut s = 0;
+    for let i of 0..<n {
+        s = straight(s + i, at) ^ passed_on(s, at);
+    }
+    return s;
+}
+
+export fn run() with Stdout {
+    let k = builtin::black_box(3);
+    let n = builtin::black_box(4);
+    println(`${looped(n, |i| i + k)} ${around(n, |i| i + k)}`);
+    println(`${looped(n, |i| i - k)} ${around(n, |i| i - k)}`);
+    println(`${looped(n, |i| i * k)} ${around(n, |i| i * k)}`);
+    println(`${looped(n, |i| i ^ k)} ${around(n, |i| i ^ k)}`);
+    println(`${looped(n, |i| i | k)} ${around(n, |i| i | k)}`);
+}
+
+__DATA__
+{
+    "stdout": "388 928\n36 176\n460 460\n828 332\n960 398\n",
+    "wir_contrast": {"O2": [
+        {"    let mut s = 0;\n    for let i of 0..<n {\n        let a0 = at(s + i);": "    let mut s = at(n);\n    for let i of 0..<n {\n        let a0 = s + i;"},
+        {"    for let i of 0..<n {\n        s = straight(s + i, at) ^ passed_on(s, at);\n    }\n": "    s = passed_on(n, at);\n"}
+    ]},
+    "wir_not_expect:O2": ["call_ref"]
+}
