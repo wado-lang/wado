@@ -14,7 +14,6 @@ use {
     Known,
     Node,
     Rank,
-    TextTensor,
     ValueInfo,
     absent,
     at_node,
@@ -41,7 +40,7 @@ internal enum Fit {
 internal trait Operator with () {
     fn op() -> OnnxOp;
     /// Refused where the node leaves out what every version of it requires.
-    fn read(node: &mut Decomposed) -> Result<Self, String>;
+    fn read(node: &Decomposed) -> Result<Self, String>;
 }
 
 /// An operand of a node, named by its index or by its tensor. Two operands that
@@ -65,8 +64,7 @@ impl Operand for String {
     }
 }
 
-/// A node as its decomposition reads it, keeping which attributes it read: one
-/// it carries and leaves unread would change what the node computes unseen.
+/// A node as its decomposition reads it.
 internal struct Decomposed {
     internal node: Node,
     /// The opset version the form of the node's operator in effect dates from,
@@ -82,7 +80,6 @@ internal struct Decomposed {
     internal extents: List<Option<List<Extent>>> = [],
     /// What the body relies on its operands for, where no node of it checks it.
     internal owed: List<Condition> = [],
-    read: List<String> = [],
 }
 
 impl Decomposed {
@@ -92,35 +89,26 @@ impl Decomposed {
 
     /// Whether operand `index` is known to be an integer, which must stay
     /// itself where a float may be computed in f32.
-    internal fn is_integer_operand(&self, index: i32) -> bool {
-        return self.elements[index] matches { Some(e) && !e.is_float() };
+    internal fn is_integer_operand<O: Operand>(&self, index: O) -> bool {
+        return self.elements[index.index_in(&self.node)] matches { Some(e) && !e.is_float() };
+    }
+
+    /// Whether operand `index` is known to hold `element`.
+    internal fn holds<O: Operand>(&self, index: O, element: ElementKind) -> bool {
+        return self.elements[index.index_in(&self.node)] == Option::Some(element);
     }
 
     /// Whether operand `index` holds strings.
-    internal fn is_text(&self, index: i32) -> bool {
-        return self.texts[index];
+    internal fn is_text<O: Operand>(&self, index: O) -> bool {
+        return self.texts[index.index_in(&self.node)];
     }
 
-    /// The strings a `Constant` holds.
-    internal fn held_texts(&mut self) -> Result<TextTensor, String> {
-        if let Some(a) = self.attr("value") && let Some(held) = a.text_tensor {
-            return Result::Ok(held);
-        }
-        if self.attr("value_string") matches { Some(_) } {
-            return Result::Ok(TextTensor {
-                extents: [],
-                texts: [self.string_attr("value_string")?],
-            });
-        }
-        let texts = self.strings_attr("value_strings")?;
-        return Result::Ok(TextTensor {
-            extents: [texts.len()],
-            texts,
-        });
+    /// The value of operand `index`, where the build folded it.
+    internal fn known_of<O: Operand>(&self, index: O) -> Option<Known> {
+        return self.known[index.index_in(&self.node)];
     }
 
-    /// Operand `index`, which the node cannot do without. It comes after one the
-    /// node may leave out, so a function's `needed` does not count it.
+    /// Operand `index`, which the documentation calls required.
     internal fn required(&self, index: i32) -> Result<String, String> {
         if !self.node.has_operand(index) {
             return Result::Err(`${self.node.site()}: is given no operand ${index}, which it needs`);
@@ -128,7 +116,6 @@ impl Decomposed {
         return Result::Ok(self.node.inputs[index]);
     }
 
-    /// Refused where the node gives any of `operands`, each at its index and of
     /// The tensor `operand` is.
     internal fn tensor_of<O: Operand>(&self, operand: O) -> String {
         return self.node.inputs[operand.index_in(&self.node)];
@@ -172,10 +159,17 @@ impl Decomposed {
         return value.ok_or(at_node(&self.node, absent(name)));
     }
 
-    /// its documented name, which the body does not read.
-    internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
-        for let [index, name] of operands {
-            if self.node.has_operand(index) {
+    /// `operand`, documented as `name`, which the body needs though the
+    /// documentation does not call it required.
+    internal fn given(&self, name: String, operand: Option<String>) -> Result<String, String> {
+        return operand.ok_or(`${self.node.site()}: is given no ${name}, which it needs`);
+    }
+
+    /// Refused where the node gives any of `operands`, each beside its documented
+    /// name, which the body does not read.
+    internal fn refused(&self, operands: List<[String, Option<String>]>) -> Result<(), String> {
+        for let [name, operand] of operands {
+            if operand matches { Some(_) } {
                 return Result::Err(`${self.node.site()}: ${name} is not compiled`);
             }
         }
@@ -213,7 +207,8 @@ impl Decomposed {
 
     /// How many elements operand `index` holds along `axes`, all of its other
     /// axes at one place.
-    internal fn elements_along(&self, index: i32, axes: RangeExclusive<i32>) -> Result<Poly, String> {
+    internal fn elements_along<O: Operand>(&self, operand: O, axes: RangeExclusive<i32>) -> Result<Poly, String> {
+        let index = operand.index_in(&self.node);
         let mut count = Poly::constant(1);
         for let axis of axes {
             count = count
@@ -230,15 +225,15 @@ impl Decomposed {
         let index = operand.index_in(&self.node);
         let rank = self.extents_of(index)?.len();
         if rank != needed {
-            return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
+            return Result::Err(`${self.node.site()}: ${rank_apart(self.node.inputs[index], rank, needed)}`);
         }
         return Result::Ok(());
     }
 
     /// Operand `index`, of rank `needed`, or of one less and read as a batch of
     /// one.
-    internal fn batched(&self, body: &mut FunctionBody, index: i32, needed: i32) -> Result<String, String> {
-        let given = self.node.inputs[index];
+    internal fn batched<O: Operand>(&self, body: &mut FunctionBody, index: O, needed: i32) -> Result<String, String> {
+        let given = self.tensor_of(index);
         if self.extents_of(index)?.len() == needed {
             return Result::Ok(given);
         }
@@ -248,50 +243,53 @@ impl Decomposed {
 
     /// The last axis of operand `index`, along which it holds its elements.
     /// Refused where it is a scalar.
-    internal fn last_axis(&self, index: i32) -> Result<i32, String> {
+    internal fn last_axis<O: Operand>(&self, index: O) -> Result<i32, String> {
         let rank = self.extents_of(index)?.len();
         if rank == 0 {
-            return Result::Err(`${self.node.site()}: ${self.node.inputs[index]} has no axis to hold its elements`);
+            return Result::Err(`${self.node.site()}: ${self.tensor_of(index)} has no axis to hold its elements`);
         }
         return Result::Ok(rank - 1);
     }
 
     /// The integers operand `index` holds, which the build must know, symbolic
     /// or not.
-    internal fn polys_of(&self, index: i32) -> Result<List<Poly>, String> {
-        let input = self.node.inputs[index];
-        let Some(k) = self.known[index] else {
+    internal fn polys_of<O: Operand>(&self, index: O) -> Result<List<Poly>, String> {
+        let input = self.tensor_of(index);
+        let Some(k) = self.known_of(index) else {
             return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
         };
         return polys_of(&k).map_err(&|reason| `${self.node.site()}: ${reason}`);
     }
 
-    /// Each position along axis `axis` of operand 1, broadcast along it against
-    /// a tensor of `rank`: where the body reads or writes the data, operand 0,
-    /// along the same axis. Owes that operand 1's axis fits the data's as `fit`
+    /// Each position along axis `axis` of `beside.0`, broadcast along it against
+    /// a tensor of `rank`: where the body reads or writes the data, `beside.1`,
+    /// along the same axis. Owes that the first's axis fits the data's as `fit`
     /// says.
     internal fn own_positions(
         &mut self,
         body: &mut FunctionBody,
+        beside: [String, String],
         axis: i32,
         rank: i32,
         fit: Fit,
     ) -> Result<String, String> {
-        self.fitted([1, axis], [0, axis], fit)?;
-        return Result::Ok(body.positions_along(&self.node.inputs[1], axis, rank));
+        let [given, data] = beside;
+        self.fitted([given, axis], [data, axis], fit)?;
+        return Result::Ok(body.positions_along(&given, axis, rank));
     }
 
-    /// `own_positions` along each axis of the first `count`, which operand 1
+    /// `own_positions` along each axis of the first `count`, which `beside.0`
     /// shares with the data.
     internal fn leading_positions(
         &mut self,
         body: &mut FunctionBody,
+        beside: [String, String],
         count: i32,
         rank: i32,
     ) -> Result<List<String>, String> {
         let mut positions: List<String> = [];
         for let axis of 0..<count {
-            positions.push(self.own_positions(body, axis, rank, _::Equal)?);
+            positions.push(self.own_positions(body, beside, axis, rank, _::Equal)?);
         }
         return Result::Ok(positions);
     }
@@ -344,7 +342,8 @@ impl Decomposed {
 
     /// Owes that operand `index` is unidirectionally broadcastable to a tensor
     /// whose axes are `into`, each an operand and an axis of it.
-    internal fn stretches(&mut self, index: i32, into: List<[i32, i32]>) -> Result<(), String> {
+    internal fn stretches<A: Operand, B: Operand>(&mut self, operand: A, into: List<[B, i32]>) -> Result<(), String> {
+        let index = operand.index_in(&self.node);
         let shape = self.extents_of(index)?;
         let missing = into.len() - shape.len();
         if missing < 0 {
@@ -377,7 +376,8 @@ impl Decomposed {
     }
 
     /// The extent of axis `axis` of operand `index`, which the build must know.
-    internal fn known_extent(&self, index: i32, axis: i32) -> Result<i64, String> {
+    internal fn known_extent<O: Operand>(&self, operand: O, axis: i32) -> Result<i64, String> {
+        let index = operand.index_in(&self.node);
         return self.extent_of(index, axis)?
             .poly()
             .as_constant()
@@ -386,16 +386,10 @@ impl Decomposed {
             );
     }
 
-    /// The axis attribute `name` gives, of `rank`, a negative one counted from
-    /// the end.
-    internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
-        let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
+    /// `axis` of `rank`, a negative one counted from the end.
+    internal fn axis_of(&self, axis: i64, rank: i32) -> Result<i32, String> {
+        let axes = axis_indices(&[axis], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
-    }
-
-    /// The attribute `name`, a count, which must be positive.
-    internal fn count_attr(&mut self, name: String) -> Result<i64, String> {
-        return self.positive(name, self.int_attr(name)?);
     }
 
     /// `count`, the attribute `name`, which must be positive.
@@ -406,9 +400,9 @@ impl Decomposed {
         return Result::Ok(count);
     }
 
-    /// The attribute `block_size`, how many codes of a weight share a scale.
-    internal fn block_attr(&mut self) -> Result<i64, String> {
-        let block = self.int_attr("block_size")?;
+    /// `block`, the attribute `block_size`: how many codes of a weight share a
+    /// scale.
+    internal fn block_held(&self, block: i64) -> Result<i64, String> {
         if !is_block(block) {
             return Result::Err(`${self.node.site()}: block_size ${block} is not a power of 2 from 16`);
         }
@@ -416,32 +410,28 @@ impl Decomposed {
     }
 
     /// The `p` of a pool's norm, a float before opset 2.
-    internal fn norm_order(&mut self) -> Result<f32, String> {
-        let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };
+    internal fn norm_order(&self, given: &Attr) -> Result<f32, String> {
+        let read = if self.since < 2 { given.float() } else { given.int().map(&|p| p as f32) };
+        let p = self.at_site(read)?;
         if !(p > 0.0) {
             return Result::Err(`${self.node.site()}: p ${p} is not positive`);
         }
         return Result::Ok(p);
     }
 
-    /// The `reduction` of a scatter, which has one from opset 16 on.
-    internal fn reduction(&mut self) -> Result<String, String> {
-        return if self.since < 16 { Result::Ok("none") } else { self.string_attr("reduction") };
-    }
-
-    /// The indices, operand 1, in i64, which a position is computed in.
-    internal fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
-        let given = self.node.inputs[1];
-        index_checked(&given, self.elements[1], self.node.op).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
+    /// `operand`, indices, in i64, which a position is computed in.
+    internal fn indices_of<O: Operand>(&self, body: &mut FunctionBody, operand: O) -> Result<String, String> {
+        let index = operand.index_in(&self.node);
+        let given = self.node.inputs[index];
+        index_checked(&given, self.elements[index], self.node.op).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(body.cast_to(given, ElementKind::I64));
     }
 
-    /// How many axes each tuple of operand 1, along its last axis, indexes, of
+    /// How many axes each tuple of `indices`, along its last axis, indexes, of
     /// `most`, `fewest` or more.
-    internal fn tuple_length(&self, fewest: i32, most: i32) -> Result<i32, String> {
+    internal fn tuple_length(&self, indices: String, fewest: i32, most: i32) -> Result<i32, String> {
         let site = self.node.site();
-        let indices = self.node.inputs[1];
-        let given = self.extents_of(1)?;
+        let given = self.extents_of(indices)?;
         if given.is_empty() {
             return Result::Err(`${site}: ${indices} is a scalar, which holds no tuple`);
         }
@@ -455,7 +445,7 @@ impl Decomposed {
     }
 
     /// `polys_of` where the build must know each as a number.
-    internal fn numbers_of(&self, index: i32) -> Result<List<i64>, String> {
+    internal fn numbers_of<O: Operand>(&self, index: O) -> Result<List<i64>, String> {
         let mut numbers: List<i64> = [];
         for let p of self.polys_of(index)? {
             numbers.push(p.as_constant().ok_or(`${self.node.site()}: only the run knows ${p}, and the build reads it`)?);
@@ -464,153 +454,116 @@ impl Decomposed {
     }
 
     /// The number operand `index` holds, a scalar, which the build must know.
-    internal fn number_of(&self, index: i32) -> Result<i64, String> {
+    internal fn number_of<O: Operand>(&self, index: O) -> Result<i64, String> {
         return Result::Ok(self.numbers_of(index)?[0]);
     }
 
     /// The number operand `index` holds, a scalar, or `null` where only the run
     /// knows it.
-    internal fn constant_of(&self, index: i32) -> Result<Option<i64>, String> {
-        if self.known[index] matches { null } {
+    internal fn constant_of<O: Operand>(&self, index: O) -> Result<Option<i64>, String> {
+        if self.known_of(index) matches { null } {
             return Result::Ok(null);
         }
         return Result::Ok(self.polys_of(index)?[0].as_constant());
     }
 
     /// The floats operand `index` holds, which the build must know.
-    internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
+    internal fn floats_of<O: Operand>(&self, index: O) -> Result<List<f32>, String> {
         let site = self.node.site();
-        let input = self.node.inputs[index];
-        return match self.known[index] {
+        let input = self.tensor_of(index);
+        return match self.known_of(index) {
             Some({ elements: Floats(values), .. }) => Result::Ok(values),
             Some(_) => Result::Err(`${site}: operand ${input} holds no floats`),
             null => Result::Err(`${site}: ${known_at_run_time(&input)}`),
         };
     }
 
-    internal fn attr(&mut self, name: String) -> Option<Attr> {
-        self.read.push(name);
-        return self.node.attr(name);
-    }
-
-    internal fn int_attr(&mut self, name: String) -> Result<i64, String> {
-        return self.noted(name, self.node.int_attr(name));
+    internal fn int_attr(&self, name: String) -> Result<i64, String> {
+        return self.at_site(self.node.int_attr(name));
     }
 
     /// The attribute `name`, whatever its kind.
-    internal fn held_attr(&mut self, name: String) -> Result<Attr, String> {
-        let held = self.held_given(name);
-        return self.needed(name, held);
+    internal fn held_attr(&self, name: String) -> Result<Attr, String> {
+        return self.needed(name, self.held_given(name));
     }
 
-    internal fn graph_attr(&mut self, name: String) -> Result<Graph<Node>, String> {
-        return self.noted(name, self.node.graph_attr(name));
+    internal fn graph_attr(&self, name: String) -> Result<Graph<Node>, String> {
+        return self.at_site(self.node.graph_attr(name));
     }
 
     /// The attribute `name` as the node gives it, or as the version of its
     /// operator defaults it, or `None` where neither does.
-    internal fn held_given(&mut self, name: String) -> Option<Attr> {
-        let given = self.attr(name);
+    internal fn held_given(&self, name: String) -> Option<Attr> {
+        let given = self.node.attr(name);
         return if given matches { null } { default_attr(self.node.op, &name, Option::Some(self.since)) } else { given };
     }
 
     /// `held_given`, read as `read` reads it.
-    fn read_given<T>(&mut self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
+    fn read_given<T>(&self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
         let Some(held) = self.held_given(name) else {
             return Result::Ok(null);
         };
-        return Result::Ok(Option::Some(self.noted(name, read(&held))?));
+        return Result::Ok(Option::Some(self.at_site(read(&held))?));
     }
 
-    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
+    internal fn int_given(&self, name: String) -> Result<Option<i64>, String> {
         return self.read_given(name, &|a| a.int());
     }
 
-    internal fn ints_given(&mut self, name: String) -> Result<Option<List<i64>>, String> {
+    internal fn ints_given(&self, name: String) -> Result<Option<List<i64>>, String> {
         return self.read_given(name, &|a| a.ints());
     }
 
-    internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
+    internal fn float_given(&self, name: String) -> Result<Option<f32>, String> {
         return self.read_given(name, &|a| a.float());
     }
 
-    internal fn floats_given(&mut self, name: String) -> Result<Option<List<f32>>, String> {
+    internal fn floats_given(&self, name: String) -> Result<Option<List<f32>>, String> {
         return self.read_given(name, &|a| a.floats());
     }
 
-    internal fn string_given(&mut self, name: String) -> Result<Option<String>, String> {
+    internal fn string_given(&self, name: String) -> Result<Option<String>, String> {
         return self.read_given(name, &|a| a.string());
     }
 
-    internal fn strings_given(&mut self, name: String) -> Result<Option<List<String>>, String> {
+    internal fn strings_given(&self, name: String) -> Result<Option<List<String>>, String> {
         return self.read_given(name, &|a| a.strings());
     }
 
-    internal fn graph_given(&mut self, name: String) -> Result<Option<Graph<Node>>, String> {
+    internal fn graph_given(&self, name: String) -> Result<Option<Graph<Node>>, String> {
         return self.read_given(name, &|a| a.subgraph());
     }
 
-    internal fn float_attr(&mut self, name: String) -> Result<f32, String> {
-        return self.noted(name, self.node.float_attr(name));
+    internal fn float_attr(&self, name: String) -> Result<f32, String> {
+        return self.at_site(self.node.float_attr(name));
     }
 
-    /// `Node::asked_scale`.
-    internal fn asked_scale(&mut self) -> Result<Option<f32>, String> {
-        return self.noted("scale", self.node.asked_scale());
+    internal fn ints_attr(&self, name: String) -> Result<List<i64>, String> {
+        return self.at_site(self.node.ints_attr(name));
     }
 
-    internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
-        return self.noted(name, self.node.ints_attr(name));
+    internal fn floats_attr(&self, name: String) -> Result<List<f32>, String> {
+        return self.at_site(self.node.floats_attr(name));
     }
 
-    internal fn floats_attr(&mut self, name: String) -> Result<List<f32>, String> {
-        return self.noted(name, self.node.floats_attr(name));
+    internal fn string_attr(&self, name: String) -> Result<String, String> {
+        return self.at_site(self.node.string_attr(name));
     }
 
-    internal fn string_attr(&mut self, name: String) -> Result<String, String> {
-        return self.noted(name, self.node.string_attr(name));
+    internal fn strings_attr(&self, name: String) -> Result<List<String>, String> {
+        return self.at_site(self.node.strings_attr(name));
     }
 
-    internal fn strings_attr(&mut self, name: String) -> Result<List<String>, String> {
-        return self.noted(name, self.node.strings_attr(name));
-    }
-
-    /// The element attribute `name` numbers.
-    internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
-        let number = self.int_attr(name)?;
+    /// The element `number`, the attribute `name`, is of.
+    internal fn element_numbered(&self, name: String, number: i64) -> Result<ElementKind, String> {
         return kind_of_number(number).ok_or(
             `${self.node.site()}: ${name} ${number} is not an element type Loam holds`,
         );
     }
 
-    /// `value`, attribute `name` as read, noted as read and said at the node.
-    internal fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
-        self.read.push(name);
+    /// `value`, an attribute as read, its failure said at the node.
+    internal fn at_site<T>(&self, value: Result<T, AttrError>) -> Result<T, String> {
         return value.map_err(&|e| at_node(&self.node, e));
-    }
-
-    /// The node, its attributes handed on to the nodes the body writes.
-    internal fn handed_on(&mut self) -> Node {
-        for let a of &self.node.attrs {
-            self.read.push(a.name);
-        }
-        return self.node;
-    }
-
-    /// Refused where the node carries an attribute the decomposition did not
-    /// read, so a body reads them all before it leaves out an output the node
-    /// does not name. `consumed_inputs`, a hint before opset 6, changes nothing
-    /// computed.
-    internal fn unread_checked(&self) -> Result<(), String> {
-        for let a of &self.node.attrs {
-            if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
-                return Result::Err(at_node(&self.node, AttrError {
-                    attr: a.name,
-                    reason: "is not read by its decomposition",
-                }));
-            }
-        }
-        return Result::Ok(());
     }
 }
 
@@ -648,6 +601,26 @@ internal fn int_holder(name: String, value: i64) -> Attr {
     };
 }
 
+internal fn float_holder(name: String, value: f32) -> Attr {
+    return Attr {
+        name,
+        values: [`${value}`],
+        is_list: false,
+    };
+}
+
+/// The `scale` an operator of `com.microsoft` is given, of which onnxruntime
+/// reads 0 as none.
+internal fn asked_scale(given: Option<f32>) -> Option<f32> {
+    return if given == Option::Some(0.0) { null } else { given };
+}
+
+/// Where a slice ends that leaves the last `count` elements out: -0 would end
+/// it at the first.
+internal fn before_last(count: i64) -> i64 {
+    return if count == 0 { i64::MAX } else { -count };
+}
+
 internal fn string_holder(name: String, value: String) -> Attr {
     return Attr {
         name,
@@ -673,6 +646,10 @@ internal fn ordinals(count: i32) -> List<i64> {
 
 internal fn strings_holder(name: String, values: &List<String>) -> Attr {
     return Attr { name, values: *values, is_list: true, is_string: true };
+}
+
+internal fn graph_holder(name: String, graph: Graph<Node>) -> Attr {
+    return Attr { name, values: [], is_list: false, graph: Option::Some(graph) };
 }
 
 /// One step of a function's body.
@@ -819,13 +796,7 @@ impl FunctionBody {
     /// write a constant: through `CastLike` to the first operand where the body
     /// computes in its element.
     internal fn constant(&mut self, value: f32) -> String {
-        let written = self.node(_::Constant, [], [
-            Attr {
-                name: "value_float",
-                values: [`${value}`],
-                is_list: false,
-            },
-        ]);
+        let written = self.node(_::Constant, [], [float_holder("value_float", value)]);
         return match self.element {
             Some(_) => self.cast(written),
             null => self.binary(_::CastLike, &written, &self.operand),
@@ -1136,7 +1107,7 @@ impl FunctionBody {
         if before >= 0 && after >= 0 {
             return *y;
         }
-        return self.sliced(y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
+        return self.sliced(y, axis, i64::max(-before, 0), before_last(i64::max(-after, 0)));
     }
 
     /// The elements of `x` along `axis` from `start` up to `end`, a negative one
@@ -1555,15 +1526,15 @@ impl FunctionBody {
     }
 
     /// Operand `index` in the element the body then computes in.
-    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
+    internal fn widened<O: Operand>(&mut self, decomposed: &Decomposed, index: O) -> String {
         self.computes_widened(decomposed, index);
-        return self.cast(decomposed.node.inputs[index]);
+        return self.cast(decomposed.tensor_of(index));
     }
 
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened<O: Operand>(&mut self, decomposed: &Decomposed, index: O) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 
@@ -1604,7 +1575,7 @@ impl FunctionBody {
             inputs,
             outputs,
             attrs: [
-                Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
+                graph_holder("body", graph),
                 int_holder("num_scan_inputs", sequences.len() as i64),
             ],
         });
@@ -1642,9 +1613,7 @@ impl FunctionBody {
             op: _::Loop,
             inputs,
             outputs,
-            attrs: [
-                Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
-            ],
+            attrs: [graph_holder("body", graph)],
         });
         return outputs;
     }
@@ -1680,41 +1649,36 @@ impl FunctionBody {
         };
     }
 
-    /// Names `y` the function's output, the body's last act: the node that
-    /// computed it last takes the name, or an `Identity` where it is an operand
-    /// handed through.
-    internal fn output(&mut self, y: String, function: &Node) {
-        self.output_as(y, &Option::Some(function.outputs[0]));
-    }
-
     /// Names `y`, which nothing in the body reads, the output `name`, where the
-    /// node names it.
+    /// node names it: the node that computed it last takes the name, or an
+    /// `Identity` where another did.
     internal fn output_as(&mut self, y: String, name: &Option<String>) {
         let last = self.steps.len() - 1;
-        if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
-            self.steps[last] = BodyStep::One(Node {
-                ..node,
-                outputs: [*named],
-            });
-            return;
+        if let Some(named) = name && last >= 0 && self.steps[last].writes() == [y] as List<String> {
+            if let One(node) = self.steps[last] {
+                self.steps[last] = BodyStep::One(Node {
+                    ..node,
+                    outputs: [*named],
+                });
+                return;
+            }
+            if let Text(step) = self.steps[last] {
+                self.steps[last] = BodyStep::Text(TextStep { ..step, result: *named });
+                return;
+            }
         }
         self.kept_as(&y, name);
+    }
+
+    /// `output_as` of `y` in the element of `like`.
+    internal fn output_like(&mut self, y: &String, like: &String, name: &Option<String>) {
+        self.output_as(self.binary(_::CastLike, y, like), name);
     }
 
     /// `output_as` of a value the body goes on to read.
     internal fn kept_as(&mut self, value: &String, name: &Option<String>) {
         if let Some(named) = name {
             self.output_to(_::Identity, [*value], *named);
-        }
-    }
-
-    /// Names `values` the outputs of `function` past its first, in order, each
-    /// where the node names it.
-    internal fn outputs_after(&mut self, function: &Node, values: List<String>) {
-        for let [i, value] of values.into_iter().enumerate() {
-            if function.has_output(i + 1) {
-                self.output_to(_::Identity, [value], function.outputs[i + 1]);
-            }
         }
     }
 

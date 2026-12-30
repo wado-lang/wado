@@ -5,176 +5,401 @@
 use { Attr } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody } from "./body.wado";
+use { Decomposed, FunctionBody, float_holder, int_holder } from "./body.wado";
 use { named_activation } from "./elementwise.wado";
 use { scaled, summed_products } from "./integer.wado";
-use { spatial_axes } from "./window.wado";
+use {
+    ComMicrosoftFusedConvOp,
+    ComMicrosoftFusedGemmOp,
+    ComMicrosoftFusedMatMulActivationOp,
+    ComMicrosoftFusedMatMulOp,
+    ComMicrosoftGemmFloat8Op,
+    ComMicrosoftNhwcConvOp,
+    ComMicrosoftNhwcFusedConvOp,
+    ComMicrosoftSparseToDenseMatMulOp,
+    ComMicrosoftTransposeMatMulOp,
+} from "./operators.wado";
+use { Sliding, spatial_axes } from "./window.wado";
 
-/// `FusedMatMul` and `TransposeMatMul`, "Duplicate of FusedMatMul": the product
-/// of two operands, each transposed as its attributes say, times `alpha`. And
-/// `FusedMatMulActivation`, which "also has an activation function fused to its
-/// output", and `SparseToDenseMatMul`, whose first operand is a sparse matrix,
-/// held as the dense one it stands for.
-internal fn fused_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    body.computes_widened(decomposed, 0);
-    let left = rearranged(decomposed, body, 0, "A")?;
-    let right = rearranged(decomposed, body, 1, "B")?;
-    let mut y = if body.computes_integers() {
+/// `FusedMatMul`: the product of two operands, each transposed as its attributes
+/// say, times `alpha`.
+internal fn fused_mat_mul(
+    op: ComMicrosoftFusedMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, alpha, trans_a, trans_b, trans_batch_a, trans_batch_b, y } = op;
+    let product = matrix_product(decomposed, body, [
+        { given: a, matrix: trans_a != 0, batches: trans_batch_a != 0 },
+        { given: b, matrix: trans_b != 0, batches: trans_batch_b != 0 },
+    ], alpha)?;
+    body.output_like(&product, &a, &y);
+    return Result::Ok(());
+}
+
+/// `TransposeMatMul`, "Duplicate of FusedMatMul", which leaves the batches where
+/// they are.
+internal fn transpose_mat_mul(
+    op: ComMicrosoftTransposeMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, alpha, trans_a, trans_b, y } = op;
+    let product = matrix_product(decomposed, body, [
+        { given: a, matrix: trans_a != 0 },
+        { given: b, matrix: trans_b != 0 },
+    ], alpha)?;
+    body.output_like(&product, &a, &y);
+    return Result::Ok(());
+}
+
+/// `SparseToDenseMatMul`, whose first operand is a sparse matrix, held as the
+/// dense one it stands for.
+internal fn sparse_to_dense_mat_mul(
+    op: ComMicrosoftSparseToDenseMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, alpha, trans_a, trans_b, y } = op;
+    let product = matrix_product(decomposed, body, [
+        { given: a, matrix: trans_a != 0 },
+        { given: b, matrix: trans_b != 0 },
+    ], alpha)?;
+    body.output_like(&product, &a, &y);
+    return Result::Ok(());
+}
+
+/// `FusedMatMulActivation`, a `FusedMatMul` which "also has an activation
+/// function fused to its output".
+internal fn fused_mat_mul_activation(
+    op: ComMicrosoftFusedMatMulActivationOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        a,
+        b,
+        activation,
+        activation_alpha,
+        activation_axis,
+        activation_beta,
+        activation_gamma,
+        alpha,
+        trans_a,
+        trans_b,
+        trans_batch_a,
+        trans_batch_b,
+        y,
+    } = op;
+    unused(decomposed, "activation_axis", activation_axis matches { Some(_) })?;
+    unused(decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
+    let product = matrix_product(decomposed, body, [
+        { given: a, matrix: trans_a != 0, batches: trans_batch_a != 0 },
+        { given: b, matrix: trans_b != 0, batches: trans_batch_b != 0 },
+    ], alpha)?;
+    let through = activated(decomposed, body, &product, &activation, [activation_alpha, activation_beta])?;
+    body.output_like(&through, &a, &y);
+    return Result::Ok(());
+}
+
+/// One operand of a matrix product, and which of its axes the product exchanges.
+struct Side {
+    given: String,
+    /// The last two.
+    matrix: bool,
+    /// The first of a batch and the one before the last, as `trans_batch` says.
+    batches: bool = false,
+}
+
+impl Side {
+    /// It "transposed on the 1st dimension and batch dimensions (dim-1 to
+    /// dim-rank-2)", and then "on the last two dimensions", as it says. A vector
+    /// has neither to exchange.
+    fn rearranged(&self, decomposed: &Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+        let rank = decomposed.extents_of(self.given)?.len();
+        let mut order: List<i64> = (0..<rank as i64).into_iter().collect();
+        if self.batches && rank > 2 {
+            for let i of 0..<rank - 2 {
+                order[i] = i as i64 + 1;
+            }
+            order[rank - 2] = 0;
+        }
+        if self.matrix && rank > 1 {
+            [order[rank - 2], order[rank - 1]] = [order[rank - 1], order[rank - 2]];
+        }
+        return Result::Ok(body.permuted(&body.cast(self.given), order));
+    }
+}
+
+/// The product of `sides` times `alpha`, in the element the body then computes
+/// in.
+fn matrix_product(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    sides: [Side, Side],
+    alpha: f32,
+) -> Result<String, String> {
+    let [a, b] = sides;
+    body.computes_widened(decomposed, a.given);
+    let left = a.rearranged(decomposed, body)?;
+    let right = b.rearranged(decomposed, body)?;
+    let y = if body.computes_integers() {
         // Of `SparseToDenseMatMul` alone, whose first operand is a matrix.
-        decomposed.ranked(0, 2)?;
-        let rank = decomposed.last_axis(1)? + 1;
-        let summed = if decomposed.int_attr("transA")? != 0 { 0 } else { 1 };
-        let along = if decomposed.int_attr("transB")? != 0 { rank - 1 } else { i32::max(rank - 2, 0) };
-        decomposed.fitted([1, along], [0, summed], _::Equal)?;
+        decomposed.ranked(a.given, 2)?;
+        let rank = decomposed.last_axis(b.given)? + 1;
+        let summed = if a.matrix { 0 } else { 1 };
+        let along = if b.matrix { rank - 1 } else { i32::max(rank - 2, 0) };
+        decomposed.fitted([b.given, along], [a.given, summed], _::Equal)?;
         summed_products(body, &left, &right, [2, rank]);
     } else {
         body.binary(_::MatMul, &left, &right);
     };
-    let alpha = decomposed.float_attr("alpha")?;
-    if alpha != 1.0 {
-        y = scaled(decomposed, body, y, ["alpha", alpha])?;
-    }
-    if node.op == OnnxOp::ComMicrosoftFusedMatMulActivation {
-        let parameters = named_parameters(decomposed)?;
-        y = activated(decomposed, body, &y, parameters)?;
-    }
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-    return Result::Ok(());
-}
-
-/// Operand `index`, "transposed on the 1st dimension and batch dimensions (dim-1
-/// to dim-rank-2)" where `transBatch` and its `side` say, and then "on the last
-/// two dimensions" where `trans` does. A vector has neither to exchange.
-fn rearranged(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, side: String) -> Result<String, String> {
-    let node = decomposed.node;
-    let rank = decomposed.extents_of(index)?.len();
-    // `TransposeMatMul` leaves the batches where they are.
-    let batches = node.declares(`transBatch${side}`) && decomposed.int_attr(`transBatch${side}`)? != 0;
-    let matrix = decomposed.int_attr(`trans${side}`)? != 0;
-    let mut order: List<i64> = (0..<rank as i64).into_iter().collect();
-    if batches && rank > 2 {
-        for let i of 0..<rank - 2 {
-            order[i] = i as i64 + 1;
-        }
-        order[rank - 2] = 0;
-    }
-    if matrix && rank > 1 {
-        [order[rank - 2], order[rank - 1]] = [order[rank - 1], order[rank - 2]];
-    }
-    return Result::Ok(body.permuted(&body.cast(node.inputs[index]), order));
+    return if alpha == 1.0 { Result::Ok(y) } else { scaled(decomposed, body, y, ["alpha", alpha]) };
 }
 
 /// `FusedGemm`, "the same as Gemm besides it includes attributes activation".
 /// An integer stays one, for the core `Gemm` to refuse.
-internal fn fused_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    body.computes_widened(decomposed, 0);
-    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
-    let parameters = named_parameters(decomposed)?;
-    let y = activated(decomposed, body, &product, parameters)?;
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+internal fn fused_gemm(
+    op: ComMicrosoftFusedGemmOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        a,
+        b,
+        c,
+        activation,
+        activation_alpha,
+        activation_beta,
+        activation_gamma,
+        alpha,
+        beta,
+        trans_a,
+        trans_b,
+        y,
+    } = op;
+    unused(decomposed, "activation_gamma", activation_gamma matches { Some(_) })?;
+    body.computes_widened(decomposed, a);
+    let product = unfused(body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
+    let name = activation.unwrap_or("");
+    let through = activated(decomposed, body, &product, &name, [activation_alpha, activation_beta])?;
+    body.output_like(&through, &a, &y);
     return Result::Ok(());
+}
+
+/// The attributes of a `Gemm`, each where the node gives it: its `alpha` and
+/// `beta`, and which of its operands it transposes.
+fn gemm_attrs(factors: [Option<f32>, Option<f32>], flips: [Option<i64>, Option<i64>]) -> List<Attr> {
+    let mut attrs: List<Attr> = [];
+    for let [name, given] of [
+        ["alpha", factors.0],
+        ["beta", factors.1],
+    ] as List<[String, Option<f32>]> {
+        if let Some(value) = given {
+            attrs.push(float_holder(name, value));
+        }
+    }
+    for let [name, given] of [
+        ["transA", flips.0],
+        ["transB", flips.1],
+    ] as List<[String, Option<i64>]> {
+        if let Some(value) = given {
+            attrs.push(int_holder(name, value));
+        }
+    }
+    return attrs;
 }
 
 /// `FusedConv`, "the same as Conv besides it includes an attribute activation".
 /// Its fourth operand, which the documentation leaves unsaid, is added to the
-/// convolution before the activation, as `FusedConvSum` shows. `NhwcFusedConv`
-/// is that convolution "in channels-last layout", its fourth operand "in the
-/// same channels-last layout". `NhwcConv` is read as the one without the rest,
-/// by its name: its documentation is `Conv`'s, whose input "has size (N x C x H
-/// x W)", word for word.
-internal fn fused_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let last = node.op matches { _::ComMicrosoftNhwcConv | _::ComMicrosoftNhwcFusedConv };
-    let rank = spatial_axes(decomposed)? + 2;
-    body.computes_in(ElementKind::F32);
-    let mut x = body.cast(node.inputs[0]);
-    if last {
-        x = body.moved(&x, rank, rank - 1, 1);
-    }
-    let mut y = unfused(decomposed, body, _::Conv, x);
-    if last {
-        y = body.moved(&y, rank, 1, rank - 1);
-    }
-    if node.has_operand(3) {
-        y = body.binary(_::Add, &y, &body.cast(node.inputs[3]));
-    }
-    let mut parameters: [Option<f32>, Option<f32>] = [null, null];
-    if decomposed.attr("activation_params") matches { Some(_) } {
-        let given = decomposed.floats_attr("activation_params")?;
-        let at = |i: i32| if i < given.len() { Option::Some(given[i]) } else { null };
-        parameters = [
-            at(0),
-            at(1),
-        ];
-    }
-    let activation = activated(decomposed, body, &y, parameters)?;
-    body.output(body.binary(_::CastLike, &activation, &node.inputs[0]), &node);
-    return Result::Ok(());
+/// convolution before the activation, as `FusedConvSum` shows.
+internal fn fused_conv(
+    op: ComMicrosoftFusedConvOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        w,
+        b,
+        z,
+        activation,
+        activation_params: parameters,
+        auto_pad,
+        dilations,
+        group,
+        kernel_shape,
+        pads,
+        strides,
+        y,
+    } = op;
+    let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
+    return FusedConvolution { x, w, b, added: z, activation, parameters, attrs: window.grouped(group.unwrap_or(1)) }.written(
+        decomposed,
+        body,
+        &y,
+    );
 }
 
-/// The operator `op` that the node fuses, over `first` and its second and third
-/// operands, and with its attributes but the activation's.
-fn unfused(decomposed: &mut Decomposed, body: &mut FunctionBody, op: OnnxOp, first: String) -> String {
-    let node = decomposed.node;
-    let mut operands = [first] as List<String>;
-    for let i of 1..<3 {
-        operands.push(if node.has_operand(i) { body.cast(node.inputs[i]) } else { "" });
+/// `NhwcFusedConv`, a `FusedConv` "in channels-last layout", its fourth operand
+/// "in the same channels-last layout".
+internal fn nhwc_fused_conv(
+    op: ComMicrosoftNhwcFusedConvOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        w,
+        b,
+        z,
+        activation,
+        activation_params: parameters,
+        auto_pad,
+        dilations,
+        group,
+        kernel_shape,
+        pads,
+        strides,
+        y,
+    } = op;
+    let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
+    return FusedConvolution {
+        x,
+        w,
+        b,
+        added: z,
+        activation,
+        parameters,
+        attrs: window.grouped(group.unwrap_or(1)),
+        last: true,
+    }.written(decomposed, body, &y);
+}
+
+/// `NhwcConv`, read as `NhwcFusedConv` without what it fuses, by its name: its
+/// documentation is `Conv`'s, whose input "has size (N x C x H x W)", word for
+/// word.
+internal fn nhwc_conv(
+    op: ComMicrosoftNhwcConvOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, w, b, auto_pad, dilations, group, kernel_shape, pads, strides, y } = op;
+    let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
+    return FusedConvolution { x, w, b, attrs: window.grouped(group.unwrap_or(1)), last: true }.written(
+        decomposed,
+        body,
+        &y,
+    );
+}
+
+/// A convolution, and what follows it.
+struct FusedConvolution {
+    x: String,
+    w: String,
+    b: Option<String>,
+    /// What is added to it before the activation.
+    added: Option<String> = null,
+    activation: Option<String> = null,
+    parameters: Option<List<f32>> = null,
+    /// The attributes of the `Conv` it is.
+    attrs: List<Attr>,
+    /// Whether the channels of all but the weight are last.
+    last: bool = false,
+}
+
+impl FusedConvolution {
+    fn written(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, y: &Option<String>) -> Result<(), String> {
+        let rank = spatial_axes(decomposed, self.x)? + 2;
+        body.computes_in(ElementKind::F32);
+        let mut x = body.cast(self.x);
+        if self.last {
+            x = body.moved(&x, rank, rank - 1, 1);
+        }
+        let mut sum = unfused(body, _::Conv, [x, self.w], &self.b, self.attrs);
+        if self.last {
+            sum = body.moved(&sum, rank, 1, rank - 1);
+        }
+        if let Some(added) = self.added {
+            sum = body.binary(_::Add, &sum, &body.cast(added));
+        }
+        let given = self.parameters.unwrap_or([]);
+        let at = |i: i32| if i < given.len() { Option::Some(given[i]) } else { null };
+        let through = activated(decomposed, body, &sum, &self.activation.unwrap_or(""), [
+            at(0),
+            at(1),
+        ])?;
+        body.output_like(&through, &self.x, y);
+        return Result::Ok(());
     }
-    let own = |a: Attr| !a.name.starts_with("activation") && a.name != "dtype";
-    let attrs = node.attrs.into_iter().filter(own).collect();
-    for let a of &attrs {
-        decomposed.attr(a.name);
+}
+
+/// The operator `op` that a node fuses, over the first of `factors`, cast
+/// already, the second, and `added` where the node gives it.
+fn unfused(
+    body: &mut FunctionBody,
+    op: OnnxOp,
+    factors: [String, String],
+    added: &Option<String>,
+    attrs: List<Attr>,
+) -> String {
+    let mut operands = [factors.0, body.cast(factors.1)] as List<String>;
+    if let Some(third) = added {
+        operands.push(body.cast(*third));
     }
     return body.node(op, operands, attrs);
 }
 
 /// `GemmFloat8`: "Generic Gemm for float and float 8", of floats alone, since no
 /// tensor holds a float 8, in the element `dtype` names.
-internal fn gemm_float8(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let element = decomposed.element_attr("dtype")?;
-    for let index of 3..<6 {
-        if node.has_operand(index) {
+internal fn gemm_float8(
+    op: ComMicrosoftGemmFloat8Op,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, c, scale_a, scale_b, scale_y, activation, alpha, beta, dtype, trans_a, trans_b, y } = op;
+    let site = decomposed.node.site();
+    let element = decomposed.element_numbered("dtype", decomposed.needed("dtype", dtype)?)?;
+    for let scale of [scale_a, scale_b, scale_y] {
+        if scale matches { Some(_) } {
             return Result::Err(`${site}: scales a float 8, which no tensor holds`);
         }
     }
     body.computes_in(ElementKind::F32);
-    let product = unfused(decomposed, body, _::Gemm, body.cast(node.inputs[0]));
+    let product = unfused(body, _::Gemm, [body.cast(a), b], &c, gemm_attrs([alpha, beta], [trans_a, trans_b]));
     // "Activation function, RELU or GELU or NONE (default)."
-    let y = match decomposed.string_attr("activation")? {
+    let through = match activation {
         "NONE" => product,
         "RELU" => body.unary(_::Relu, &product),
         other => {
             return Result::Err(`${site}: activation ${other} is not one Loam computes`);
         },
     };
-    body.output(body.cast_to(y, element), &node);
+    body.output_as(body.cast_to(through, element), &y);
     return Result::Ok(());
 }
 
-/// The activation's parameters, where the node gives them by name.
-fn named_parameters(decomposed: &mut Decomposed) -> Result<[Option<f32>, Option<f32>], String> {
-    return Result::Ok([
-        decomposed.float_given("activation_alpha")?,
-        decomposed.float_given("activation_beta")?,
-    ]);
+/// Refused where the node is `given` the attribute `name`, of an activation that
+/// Loam does not compute.
+fn unused(decomposed: &Decomposed, name: String, given: bool) -> Result<(), String> {
+    if given {
+        return Result::Err(`${decomposed.node.site()}: ${name} is not compiled`);
+    }
+    return Result::Ok(());
 }
 
-/// `x` through the activation the node names, where it names one.
+/// `x` through the activation `name`, or as it is where that is empty.
 fn activated(
-    decomposed: &mut Decomposed,
+    decomposed: &Decomposed,
     body: &mut FunctionBody,
     x: &String,
+    name: &String,
     parameters: [Option<f32>, Option<f32>],
 ) -> Result<String, String> {
-    if decomposed.attr("activation") matches { null } {
+    if *name == "" {
         return Result::Ok(*x);
     }
-    let name = decomposed.string_attr("activation")?;
-    return named_activation(body, x, &name, parameters).ok_or(
-        `${decomposed.node.site()}: activation ${name} is not one Loam computes`,
+    return named_activation(body, x, name, parameters).ok_or(
+        `${decomposed.node.site()}: activation ${*name} is not one Loam computes`,
     );
 }

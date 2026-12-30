@@ -1,61 +1,72 @@
 //! `FlexAttention`, whose scores and chances the model may modify by graphs of
 //! its own.
 
+use { Graph, Node } from "../graph.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { Heads, by_group, grouped, scored, split_by_head } from "./heads.wado";
+use { AiOnnxPreviewFlexAttentionOp } from "./operators.wado";
 
 /// `FlexAttention`: "Scores = (Q @ K^T) * scale", "score_mod(Scores)",
 /// "Softmax(Scores, axis=-1)", "prob_mod(Probs)" and "Y = Probs @ V", where "query
 /// head `h` uses K/V head `floor(h / group_size)`".
-internal fn flex_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
+internal fn flex_attention(
+    op: AiOnnxPreviewFlexAttentionOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { q: query, k: key, v: value, prob_mod, scale, score_mod, softmax_precision, y } = op;
+    let site = decomposed.node.site();
     let mut heads: List<Heads> = [];
-    for let index of 0..<3 {
+    for let operand of [query, key, value] as List<String> {
         // "Input Shapes (MUST be rank-4 tensors)".
-        decomposed.ranked(index, 4)?;
-        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        heads.push(split_by_head(decomposed, body, index, null)?);
+        decomposed.ranked(operand, 4)?;
+        decomposed.fitted([operand, 0], [query, 0], _::Equal)?;
+        heads.push(split_by_head(decomposed, body, operand, null)?);
     }
     let [q, k, v] = [heads[0], heads[1], heads[2]];
     grouped(&site, [&q, &k, &v])?;
     // "defaults to float32 for non-double inputs".
-    let precision = if decomposed.attr("softmax_precision") matches { Some(_) } {
-        decomposed.element_attr("softmax_precision")?;
+    let precision = if let Some(number) = softmax_precision {
+        decomposed.element_numbered("softmax_precision", number)?;
     } else {
         ElementKind::F32;
     };
     if !precision.is_float() {
         return Result::Err(`${site}: softmax_precision is ${precision}, which is no float`);
     }
-    let scale = decomposed.float_given("scale")?;
 
     body.computes_in(ElementKind::F32);
     let scores = body.cast_to(scored(body, &q, &k, scale), precision);
-    let scores = modified(decomposed, body, "score_mod", scores)?;
+    let scores = modified(decomposed, body, "score_mod", score_mod, scores)?;
     let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
-    let chances = modified(decomposed, body, "prob_mod", chances)?;
-    let y = by_group(body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    let chances = modified(decomposed, body, "prob_mod", prob_mod, chances)?;
+    let read = by_group(body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
+    body.output_like(&read, &query, &y);
     return Result::Ok(());
 }
 
-/// `x` through the graph the attribute `name` holds, where the node carries it:
-/// it "takes exactly one rank-4 tensor input and must produce exactly one rank-4
-/// tensor output of the same shape and element type".
-fn modified(decomposed: &mut Decomposed, body: &mut FunctionBody, name: String, x: String) -> Result<String, String> {
-    if decomposed.attr(name) matches { null } {
+/// `x` through `given`, the graph of the attribute `name`, where the node
+/// carries it: it "takes exactly one rank-4 tensor input and must produce exactly
+/// one rank-4 tensor output of the same shape and element type".
+fn modified(
+    decomposed: &Decomposed,
+    body: &mut FunctionBody,
+    name: String,
+    given: Option<Graph<Node>>,
+    x: String,
+) -> Result<String, String> {
+    let Some(graph) = given else {
         return Result::Ok(x);
-    }
-    let node = decomposed.node;
-    let graph = decomposed.noted(name, node.graph_attr(name))?;
+    };
     let [takes, gives] = [
         graph.inputs.len(),
         graph.outputs.len(),
     ];
     if takes != 1 || gives != 1 {
-        return Result::Err(`${node.site()}: ${name} takes ${takes} and gives ${gives}, and must take and give one`);
+        return Result::Err(
+            `${decomposed.node.site()}: ${name} takes ${takes} and gives ${gives}, and must take and give one`,
+        );
     }
     return Result::Ok(body.modified(name, &graph, &x));
 }

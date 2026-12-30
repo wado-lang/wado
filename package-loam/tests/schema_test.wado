@@ -597,31 +597,31 @@ test "an operator's fields are read from the places its version gives them" {
     };
 
     // The scales were the second operand before `roi` took its place.
-    let older = ResizeOp::read(&mut Decomposed::of(node(_::Resize, ["X", "S"], []), 10)).unwrap();
+    let older = ResizeOp::read(&Decomposed::of(node(_::Resize, ["X", "S"], []), 10)).unwrap();
     assert older.scales == Option::Some("S") && older.roi matches { null };
-    let newer = ResizeOp::read(&mut Decomposed::of(node(_::Resize, ["X", "", "S"], []), 19)).unwrap();
+    let newer = ResizeOp::read(&Decomposed::of(node(_::Resize, ["X", "", "S"], []), 19)).unwrap();
     assert newer.scales == Option::Some("S") && newer.roi matches { null };
 
     // An attribute that became an operand keeps the two apart.
     let by_attr = ReduceMeanOp::read(
-        &mut Decomposed::of(node(_::ReduceMean, ["X"], [ints_holder("axes", &[1])]), 13),
+        &Decomposed::of(node(_::ReduceMean, ["X"], [ints_holder("axes", &[1])]), 13),
     ).unwrap();
     assert by_attr.axes matches { null } && by_attr.axes_attr == Option::Some([1]);
-    let by_operand = ReduceMeanOp::read(&mut Decomposed::of(node(_::ReduceMean, ["X", "A"], []), 18)).unwrap();
+    let by_operand = ReduceMeanOp::read(&Decomposed::of(node(_::ReduceMean, ["X", "A"], []), 18)).unwrap();
     assert by_operand.axes == Option::Some("A") && by_operand.axes_attr matches { null };
 
     // An attribute the version does not declare is none, and one it does has
     // its default.
     let untrained = BatchNormalizationOp::read(
-        &mut Decomposed::of(node(_::BatchNormalization, ["X", "S", "B", "M", "V"], []), 9),
+        &Decomposed::of(node(_::BatchNormalization, ["X", "S", "B", "M", "V"], []), 9),
     ).unwrap();
     assert untrained.training_mode matches { null };
     let inferring = BatchNormalizationOp::read(
-        &mut Decomposed::of(node(_::BatchNormalization, ["X", "S", "B", "M", "V"], []), 15),
+        &Decomposed::of(node(_::BatchNormalization, ["X", "S", "B", "M", "V"], []), 15),
     ).unwrap();
     assert inferring.training_mode == Option::Some(0);
 
-    let short = LayerNormalizationOp::read(&mut Decomposed::of(node(_::LayerNormalization, ["X", ""], []), 17));
+    let short = LayerNormalizationOp::read(&Decomposed::of(node(_::LayerNormalization, ["X", ""], []), 17));
     assert short matches { Err(e) && e == "Y = LayerNormalization: is given no operand 1, which it needs" };
 }
 

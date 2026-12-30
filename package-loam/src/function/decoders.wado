@@ -34,20 +34,26 @@ struct Encoder {
     starts: bool,
 }
 
+/// The graphs a search is given, and what it says of their tokens.
+internal struct Graphs {
+    internal decoder: Graph<Node>,
+    internal encoder: Option<Graph<Node>>,
+    /// The decoder of the prompt: "If this attribute is missing, the `decoder`
+    /// subgraph will be used for all decoding runs".
+    internal init_decoder: Option<Graph<Node>>,
+    /// `vocab_size`: "If not provided, it will be inferred from the decoder
+    /// subgraph's output shape".
+    internal vocabulary: Option<i64>,
+}
+
 impl Decoders {
     fn of(
-        decomposed: &mut Decomposed,
+        decomposed: &Decomposed,
         decoder: Graph<Node>,
         first: Graph<Node>,
         encoder: Option<Encoder>,
+        vocabulary: Option<i64>,
     ) -> Result<Decoders, String> {
-        // "If not provided, it will be inferred from the decoder subgraph's
-        // output shape".
-        let vocabulary = if decomposed.attr("vocab_size") matches { Some(_) } {
-            Option::Some(decomposed.int_attr("vocab_size")?);
-        } else {
-            null;
-        };
         let mut scoring = [first, decoder] as List<Graph<Node>>;
         if let Some(encoder) = encoder && encoder.starts {
             scoring.push(encoder.graph);
@@ -67,21 +73,14 @@ impl Decoders {
         return Result::Ok(Decoders { decoder, first, encoder, vocabulary });
     }
 
-    /// The decoder of `decomposed` where nothing comes before it.
-    internal fn alone(decomposed: &mut Decomposed) -> Result<Decoders, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        if decomposed.attr("encoder") matches { Some(_) } {
+    /// The decoder of `graphs` where nothing comes before it.
+    internal fn alone(decomposed: &Decomposed, graphs: Graphs) -> Result<Decoders, String> {
+        let site = decomposed.node.site();
+        let { decoder, encoder, init_decoder, vocabulary } = graphs;
+        if encoder matches { Some(_) } {
             return Result::Err(`${site}: an encoder is given, which a model_type of 0 has not`);
         }
-        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
-        // "If this attribute is missing, the `decoder` subgraph will be used for
-        // all decoding runs".
-        let first = if decomposed.attr("init_decoder") matches { Some(_) } {
-            decomposed.noted("init_decoder", node.graph_attr("init_decoder"))?;
-        } else {
-            decoder;
-        };
+        let first = init_decoder.unwrap_or(decoder);
         for let graph of [&first, &decoder] {
             let [takes, gives] = [
                 graph.inputs.len(),
@@ -98,23 +97,19 @@ impl Decoders {
                 `${site}: init_decoder has ${first.inputs.len() - LEADING} layers, and its decoder ${decoder.inputs.len() - LEADING}`,
             );
         }
-        // "The id of the token that indicates decoding starts", which only a
-        // decoder behind an encoder starts at.
-        decomposed.attr("decoder_start_token_id");
-        return Decoders::of(decomposed, decoder, first, null);
+        return Decoders::of(decomposed, decoder, first, null, vocabulary);
     }
 
-    /// The decoder of `decomposed` and the encoder before it, which read a mask
-    /// where `is_masked`.
-    internal fn behind_encoder(decomposed: &mut Decomposed, is_masked: bool) -> Result<Decoders, String> {
-        let node = decomposed.node;
-        let site = node.site();
+    /// The decoder of `graphs` and the encoder before it, which read a mask where
+    /// `is_masked`.
+    internal fn behind_encoder(decomposed: &Decomposed, graphs: Graphs, is_masked: bool) -> Result<Decoders, String> {
+        let site = decomposed.node.site();
+        let { decoder, encoder: given, init_decoder, vocabulary } = graphs;
         // "This is relevant only for the GPT2 model."
-        if decomposed.attr("init_decoder") matches { Some(_) } {
+        if init_decoder matches { Some(_) } {
             return Result::Err(`${site}: init_decoder is given, which only a decoder alone runs`);
         }
-        let encoder = decomposed.noted("encoder", node.graph_attr("encoder"))?;
-        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
+        let encoder = decomposed.needed("encoder", given)?;
         // The keys and the values of each layer, of the tokens so far, and as
         // many of what the encoder read.
         let kept = decoder.outputs.len() - 1;
@@ -150,12 +145,8 @@ impl Decoders {
                 `${site}: its decoder declares ${tokens.name} of no single token for each row, and must read one at a time`,
             );
         }
-        return Decoders::of(decomposed, decoder, decoder, Option::Some(Encoder {
-            graph: encoder,
-            is_masked,
-            shows_states: shown == 1,
-            starts,
-        }));
+        let heard = Encoder { graph: encoder, is_masked, shows_states: shown == 1, starts };
+        return Decoders::of(decomposed, decoder, decoder, Option::Some(heard), vocabulary);
     }
 
     internal fn has_encoder(&self) -> bool {

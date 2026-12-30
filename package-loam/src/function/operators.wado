@@ -13,7 +13,7 @@ impl Operator for AbsOp {
         return OnnxOp::Abs;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AbsOp, String> {
+    fn read(node: &Decomposed) -> Result<AbsOp, String> {
         return Result::Ok(AbsOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -34,7 +34,7 @@ impl Operator for AddOp {
         return OnnxOp::Add;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AddOp, String> {
+    fn read(node: &Decomposed) -> Result<AddOp, String> {
         return Result::Ok(AddOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -58,7 +58,7 @@ impl Operator for AndOp {
         return OnnxOp::And;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AndOp, String> {
+    fn read(node: &Decomposed) -> Result<AndOp, String> {
         return Result::Ok(AndOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -82,7 +82,7 @@ impl Operator for ArgMaxOp {
         return OnnxOp::ArgMax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ArgMaxOp, String> {
+    fn read(node: &Decomposed) -> Result<ArgMaxOp, String> {
         return Result::Ok(ArgMaxOp {
             data: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -106,7 +106,7 @@ impl Operator for ArgMinOp {
         return OnnxOp::ArgMin;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ArgMinOp, String> {
+    fn read(node: &Decomposed) -> Result<ArgMinOp, String> {
         return Result::Ok(ArgMinOp {
             data: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -134,7 +134,7 @@ impl Operator for AveragePoolOp {
         return OnnxOp::AveragePool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AveragePoolOp, String> {
+    fn read(node: &Decomposed) -> Result<AveragePoolOp, String> {
         return Result::Ok(AveragePoolOp {
             x: node.required(0)?,
             auto_pad: node.string_attr("auto_pad")?,
@@ -172,7 +172,7 @@ impl Operator for BatchNormalizationOp {
         return OnnxOp::BatchNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BatchNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<BatchNormalizationOp, String> {
         return Result::Ok(BatchNormalizationOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -206,7 +206,7 @@ impl Operator for CastOp {
         return OnnxOp::Cast;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CastOp, String> {
+    fn read(node: &Decomposed) -> Result<CastOp, String> {
         return Result::Ok(CastOp {
             input: node.required(0)?,
             round_mode: node.string_given("round_mode")?,
@@ -227,7 +227,7 @@ impl Operator for CeilOp {
         return OnnxOp::Ceil;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CeilOp, String> {
+    fn read(node: &Decomposed) -> Result<CeilOp, String> {
         return Result::Ok(CeilOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -249,7 +249,7 @@ impl Operator for ClipOp {
         return OnnxOp::Clip;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ClipOp, String> {
+    fn read(node: &Decomposed) -> Result<ClipOp, String> {
         return Result::Ok(ClipOp {
             input: node.required(0)?,
             min: node.optional(1),
@@ -272,7 +272,7 @@ impl Operator for ConcatOp {
         return OnnxOp::Concat;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConcatOp, String> {
+    fn read(node: &Decomposed) -> Result<ConcatOp, String> {
         return Result::Ok(ConcatOp {
             inputs: node.operands_from(0),
             axis: node.int_attr("axis")?,
@@ -298,7 +298,7 @@ impl Operator for ConstantOp {
         return OnnxOp::Constant;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConstantOp, String> {
+    fn read(node: &Decomposed) -> Result<ConstantOp, String> {
         return Result::Ok(ConstantOp {
             sparse_value: node.held_given("sparse_value"),
             value: node.held_given("value"),
@@ -331,7 +331,7 @@ impl Operator for ConvOp {
         return OnnxOp::Conv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConvOp, String> {
+    fn read(node: &Decomposed) -> Result<ConvOp, String> {
         return Result::Ok(ConvOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -367,7 +367,7 @@ impl Operator for ConvTransposeOp {
         return OnnxOp::ConvTranspose;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConvTransposeOp, String> {
+    fn read(node: &Decomposed) -> Result<ConvTransposeOp, String> {
         return Result::Ok(ConvTransposeOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -397,7 +397,7 @@ impl Operator for DepthToSpaceOp {
         return OnnxOp::DepthToSpace;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DepthToSpaceOp, String> {
+    fn read(node: &Decomposed) -> Result<DepthToSpaceOp, String> {
         return Result::Ok(DepthToSpaceOp {
             input: node.required(0)?,
             blocksize: node.int_attr("blocksize")?,
@@ -420,7 +420,7 @@ impl Operator for DivOp {
         return OnnxOp::Div;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DivOp, String> {
+    fn read(node: &Decomposed) -> Result<DivOp, String> {
         return Result::Ok(DivOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -447,7 +447,7 @@ impl Operator for DropoutOp {
         return OnnxOp::Dropout;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DropoutOp, String> {
+    fn read(node: &Decomposed) -> Result<DropoutOp, String> {
         return Result::Ok(DropoutOp {
             data: node.required(0)?,
             ratio: node.optional(1),
@@ -472,7 +472,7 @@ impl Operator for EluOp {
         return OnnxOp::Elu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<EluOp, String> {
+    fn read(node: &Decomposed) -> Result<EluOp, String> {
         return Result::Ok(EluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -494,7 +494,7 @@ impl Operator for EqualOp {
         return OnnxOp::Equal;
     }
 
-    fn read(node: &mut Decomposed) -> Result<EqualOp, String> {
+    fn read(node: &Decomposed) -> Result<EqualOp, String> {
         return Result::Ok(EqualOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -515,7 +515,7 @@ impl Operator for ExpOp {
         return OnnxOp::Exp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ExpOp, String> {
+    fn read(node: &Decomposed) -> Result<ExpOp, String> {
         return Result::Ok(ExpOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -534,7 +534,7 @@ impl Operator for FlattenOp {
         return OnnxOp::Flatten;
     }
 
-    fn read(node: &mut Decomposed) -> Result<FlattenOp, String> {
+    fn read(node: &Decomposed) -> Result<FlattenOp, String> {
         return Result::Ok(FlattenOp {
             input: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -553,7 +553,7 @@ impl Operator for FloorOp {
         return OnnxOp::Floor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<FloorOp, String> {
+    fn read(node: &Decomposed) -> Result<FloorOp, String> {
         return Result::Ok(FloorOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -586,7 +586,7 @@ impl Operator for GRUOp {
         return OnnxOp::GRU;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GRUOp, String> {
+    fn read(node: &Decomposed) -> Result<GRUOp, String> {
         return Result::Ok(GRUOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -621,7 +621,7 @@ impl Operator for GatherOp {
         return OnnxOp::Gather;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GatherOp, String> {
+    fn read(node: &Decomposed) -> Result<GatherOp, String> {
         return Result::Ok(GatherOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -648,7 +648,7 @@ impl Operator for GemmOp {
         return OnnxOp::Gemm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GemmOp, String> {
+    fn read(node: &Decomposed) -> Result<GemmOp, String> {
         return Result::Ok(GemmOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -673,7 +673,7 @@ impl Operator for GlobalAveragePoolOp {
         return OnnxOp::GlobalAveragePool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GlobalAveragePoolOp, String> {
+    fn read(node: &Decomposed) -> Result<GlobalAveragePoolOp, String> {
         return Result::Ok(GlobalAveragePoolOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -692,7 +692,7 @@ impl Operator for GlobalLpPoolOp {
         return OnnxOp::GlobalLpPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GlobalLpPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<GlobalLpPoolOp, String> {
         return Result::Ok(GlobalLpPoolOp {
             x: node.required(0)?,
             p: node.held_attr("p")?,
@@ -711,7 +711,7 @@ impl Operator for GlobalMaxPoolOp {
         return OnnxOp::GlobalMaxPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GlobalMaxPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<GlobalMaxPoolOp, String> {
         return Result::Ok(GlobalMaxPoolOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -732,7 +732,7 @@ impl Operator for GreaterOp {
         return OnnxOp::Greater;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GreaterOp, String> {
+    fn read(node: &Decomposed) -> Result<GreaterOp, String> {
         return Result::Ok(GreaterOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -755,7 +755,7 @@ impl Operator for HardSigmoidOp {
         return OnnxOp::HardSigmoid;
     }
 
-    fn read(node: &mut Decomposed) -> Result<HardSigmoidOp, String> {
+    fn read(node: &Decomposed) -> Result<HardSigmoidOp, String> {
         return Result::Ok(HardSigmoidOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -776,7 +776,7 @@ impl Operator for HardmaxOp {
         return OnnxOp::Hardmax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<HardmaxOp, String> {
+    fn read(node: &Decomposed) -> Result<HardmaxOp, String> {
         return Result::Ok(HardmaxOp {
             input: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -795,7 +795,7 @@ impl Operator for IdentityOp {
         return OnnxOp::Identity;
     }
 
-    fn read(node: &mut Decomposed) -> Result<IdentityOp, String> {
+    fn read(node: &Decomposed) -> Result<IdentityOp, String> {
         return Result::Ok(IdentityOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -815,7 +815,7 @@ impl Operator for IfOp {
         return OnnxOp::If;
     }
 
-    fn read(node: &mut Decomposed) -> Result<IfOp, String> {
+    fn read(node: &Decomposed) -> Result<IfOp, String> {
         return Result::Ok(IfOp {
             cond: node.required(0)?,
             else_branch: node.graph_attr("else_branch")?,
@@ -838,7 +838,7 @@ impl Operator for InstanceNormalizationOp {
         return OnnxOp::InstanceNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<InstanceNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<InstanceNormalizationOp, String> {
         return Result::Ok(InstanceNormalizationOp {
             input: node.required(0)?,
             scale: node.required(1)?,
@@ -863,7 +863,7 @@ impl Operator for LRNOp {
         return OnnxOp::LRN;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LRNOp, String> {
+    fn read(node: &Decomposed) -> Result<LRNOp, String> {
         return Result::Ok(LRNOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -903,7 +903,7 @@ impl Operator for LSTMOp {
         return OnnxOp::LSTM;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LSTMOp, String> {
+    fn read(node: &Decomposed) -> Result<LSTMOp, String> {
         return Result::Ok(LSTMOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -940,7 +940,7 @@ impl Operator for LeakyReluOp {
         return OnnxOp::LeakyRelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LeakyReluOp, String> {
+    fn read(node: &Decomposed) -> Result<LeakyReluOp, String> {
         return Result::Ok(LeakyReluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -962,7 +962,7 @@ impl Operator for LessOp {
         return OnnxOp::Less;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LessOp, String> {
+    fn read(node: &Decomposed) -> Result<LessOp, String> {
         return Result::Ok(LessOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -983,7 +983,7 @@ impl Operator for LogOp {
         return OnnxOp::Log;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LogOp, String> {
+    fn read(node: &Decomposed) -> Result<LogOp, String> {
         return Result::Ok(LogOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -1002,7 +1002,7 @@ impl Operator for LogSoftmaxOp {
         return OnnxOp::LogSoftmax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LogSoftmaxOp, String> {
+    fn read(node: &Decomposed) -> Result<LogSoftmaxOp, String> {
         return Result::Ok(LogSoftmaxOp {
             input: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -1024,7 +1024,7 @@ impl Operator for LoopOp {
         return OnnxOp::Loop;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LoopOp, String> {
+    fn read(node: &Decomposed) -> Result<LoopOp, String> {
         return Result::Ok(LoopOp {
             m: node.optional(0),
             cond: node.optional(1),
@@ -1047,7 +1047,7 @@ impl Operator for LpNormalizationOp {
         return OnnxOp::LpNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LpNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<LpNormalizationOp, String> {
         return Result::Ok(LpNormalizationOp {
             input: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -1074,7 +1074,7 @@ impl Operator for LpPoolOp {
         return OnnxOp::LpPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LpPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<LpPoolOp, String> {
         return Result::Ok(LpPoolOp {
             x: node.required(0)?,
             auto_pad: node.string_attr("auto_pad")?,
@@ -1100,7 +1100,7 @@ impl Operator for MatMulOp {
         return OnnxOp::MatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<MatMulOp, String> {
         return Result::Ok(MatMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -1119,7 +1119,7 @@ impl Operator for MaxOp {
         return OnnxOp::Max;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MaxOp, String> {
+    fn read(node: &Decomposed) -> Result<MaxOp, String> {
         return Result::Ok(MaxOp {
             data_0: node.operands_from(0),
             max: node.output(0),
@@ -1145,7 +1145,7 @@ impl Operator for MaxPoolOp {
         return OnnxOp::MaxPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MaxPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<MaxPoolOp, String> {
         return Result::Ok(MaxPoolOp {
             x: node.required(0)?,
             auto_pad: node.string_attr("auto_pad")?,
@@ -1174,7 +1174,7 @@ impl Operator for MaxRoiPoolOp {
         return OnnxOp::MaxRoiPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MaxRoiPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<MaxRoiPoolOp, String> {
         return Result::Ok(MaxRoiPoolOp {
             x: node.required(0)?,
             rois: node.required(1)?,
@@ -1195,7 +1195,7 @@ impl Operator for MeanOp {
         return OnnxOp::Mean;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MeanOp, String> {
+    fn read(node: &Decomposed) -> Result<MeanOp, String> {
         return Result::Ok(MeanOp {
             data_0: node.operands_from(0),
             mean: node.output(0),
@@ -1213,7 +1213,7 @@ impl Operator for MinOp {
         return OnnxOp::Min;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MinOp, String> {
+    fn read(node: &Decomposed) -> Result<MinOp, String> {
         return Result::Ok(MinOp {
             data_0: node.operands_from(0),
             min: node.output(0),
@@ -1234,7 +1234,7 @@ impl Operator for MulOp {
         return OnnxOp::Mul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MulOp, String> {
+    fn read(node: &Decomposed) -> Result<MulOp, String> {
         return Result::Ok(MulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -1255,7 +1255,7 @@ impl Operator for NegOp {
         return OnnxOp::Neg;
     }
 
-    fn read(node: &mut Decomposed) -> Result<NegOp, String> {
+    fn read(node: &Decomposed) -> Result<NegOp, String> {
         return Result::Ok(NegOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -1273,7 +1273,7 @@ impl Operator for NotOp {
         return OnnxOp::Not;
     }
 
-    fn read(node: &mut Decomposed) -> Result<NotOp, String> {
+    fn read(node: &Decomposed) -> Result<NotOp, String> {
         return Result::Ok(NotOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -1294,7 +1294,7 @@ impl Operator for OrOp {
         return OnnxOp::Or;
     }
 
-    fn read(node: &mut Decomposed) -> Result<OrOp, String> {
+    fn read(node: &Decomposed) -> Result<OrOp, String> {
         return Result::Ok(OrOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -1316,7 +1316,7 @@ impl Operator for PReluOp {
         return OnnxOp::PRelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<PReluOp, String> {
+    fn read(node: &Decomposed) -> Result<PReluOp, String> {
         return Result::Ok(PReluOp {
             x: node.required(0)?,
             slope: node.required(1)?,
@@ -1342,7 +1342,7 @@ impl Operator for PadOp {
         return OnnxOp::Pad;
     }
 
-    fn read(node: &mut Decomposed) -> Result<PadOp, String> {
+    fn read(node: &Decomposed) -> Result<PadOp, String> {
         return Result::Ok(PadOp {
             data: node.required(0)?,
             pads: node.optional(1),
@@ -1370,7 +1370,7 @@ impl Operator for PowOp {
         return OnnxOp::Pow;
     }
 
-    fn read(node: &mut Decomposed) -> Result<PowOp, String> {
+    fn read(node: &Decomposed) -> Result<PowOp, String> {
         return Result::Ok(PowOp {
             x: node.required(0)?,
             y: node.required(1)?,
@@ -1405,7 +1405,7 @@ impl Operator for RNNOp {
         return OnnxOp::RNN;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RNNOp, String> {
+    fn read(node: &Decomposed) -> Result<RNNOp, String> {
         return Result::Ok(RNNOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -1441,7 +1441,7 @@ impl Operator for RandomNormalOp {
         return OnnxOp::RandomNormal;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RandomNormalOp, String> {
+    fn read(node: &Decomposed) -> Result<RandomNormalOp, String> {
         return Result::Ok(RandomNormalOp {
             dtype: node.int_attr("dtype")?,
             mean: node.float_attr("mean")?,
@@ -1467,7 +1467,7 @@ impl Operator for RandomNormalLikeOp {
         return OnnxOp::RandomNormalLike;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RandomNormalLikeOp, String> {
+    fn read(node: &Decomposed) -> Result<RandomNormalLikeOp, String> {
         return Result::Ok(RandomNormalLikeOp {
             input: node.required(0)?,
             dtype: node.int_given("dtype")?,
@@ -1493,7 +1493,7 @@ impl Operator for RandomUniformOp {
         return OnnxOp::RandomUniform;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RandomUniformOp, String> {
+    fn read(node: &Decomposed) -> Result<RandomUniformOp, String> {
         return Result::Ok(RandomUniformOp {
             dtype: node.int_attr("dtype")?,
             high: node.float_attr("high")?,
@@ -1519,7 +1519,7 @@ impl Operator for RandomUniformLikeOp {
         return OnnxOp::RandomUniformLike;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RandomUniformLikeOp, String> {
+    fn read(node: &Decomposed) -> Result<RandomUniformLikeOp, String> {
         return Result::Ok(RandomUniformLikeOp {
             input: node.required(0)?,
             dtype: node.int_given("dtype")?,
@@ -1541,7 +1541,7 @@ impl Operator for ReciprocalOp {
         return OnnxOp::Reciprocal;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReciprocalOp, String> {
+    fn read(node: &Decomposed) -> Result<ReciprocalOp, String> {
         return Result::Ok(ReciprocalOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -1563,7 +1563,7 @@ impl Operator for ReduceL1Op {
         return OnnxOp::ReduceL1;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceL1Op, String> {
+    fn read(node: &Decomposed) -> Result<ReduceL1Op, String> {
         return Result::Ok(ReduceL1Op {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1589,7 +1589,7 @@ impl Operator for ReduceL2Op {
         return OnnxOp::ReduceL2;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceL2Op, String> {
+    fn read(node: &Decomposed) -> Result<ReduceL2Op, String> {
         return Result::Ok(ReduceL2Op {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1615,7 +1615,7 @@ impl Operator for ReduceLogSumOp {
         return OnnxOp::ReduceLogSum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceLogSumOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceLogSumOp, String> {
         return Result::Ok(ReduceLogSumOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1641,7 +1641,7 @@ impl Operator for ReduceLogSumExpOp {
         return OnnxOp::ReduceLogSumExp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceLogSumExpOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceLogSumExpOp, String> {
         return Result::Ok(ReduceLogSumExpOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1667,7 +1667,7 @@ impl Operator for ReduceMaxOp {
         return OnnxOp::ReduceMax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceMaxOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceMaxOp, String> {
         return Result::Ok(ReduceMaxOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1693,7 +1693,7 @@ impl Operator for ReduceMeanOp {
         return OnnxOp::ReduceMean;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceMeanOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceMeanOp, String> {
         return Result::Ok(ReduceMeanOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1719,7 +1719,7 @@ impl Operator for ReduceMinOp {
         return OnnxOp::ReduceMin;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceMinOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceMinOp, String> {
         return Result::Ok(ReduceMinOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1745,7 +1745,7 @@ impl Operator for ReduceProdOp {
         return OnnxOp::ReduceProd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceProdOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceProdOp, String> {
         return Result::Ok(ReduceProdOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1771,7 +1771,7 @@ impl Operator for ReduceSumOp {
         return OnnxOp::ReduceSum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceSumOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceSumOp, String> {
         return Result::Ok(ReduceSumOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1797,7 +1797,7 @@ impl Operator for ReduceSumSquareOp {
         return OnnxOp::ReduceSumSquare;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReduceSumSquareOp, String> {
+    fn read(node: &Decomposed) -> Result<ReduceSumSquareOp, String> {
         return Result::Ok(ReduceSumSquareOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -1819,7 +1819,7 @@ impl Operator for ReluOp {
         return OnnxOp::Relu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReluOp, String> {
+    fn read(node: &Decomposed) -> Result<ReluOp, String> {
         return Result::Ok(ReluOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -1840,7 +1840,7 @@ impl Operator for ReshapeOp {
         return OnnxOp::Reshape;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReshapeOp, String> {
+    fn read(node: &Decomposed) -> Result<ReshapeOp, String> {
         return Result::Ok(ReshapeOp {
             data: node.required(0)?,
             shape: node.optional(1),
@@ -1863,7 +1863,7 @@ impl Operator for SeluOp {
         return OnnxOp::Selu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SeluOp, String> {
+    fn read(node: &Decomposed) -> Result<SeluOp, String> {
         return Result::Ok(SeluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -1885,7 +1885,7 @@ impl Operator for ShapeOp {
         return OnnxOp::Shape;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ShapeOp, String> {
+    fn read(node: &Decomposed) -> Result<ShapeOp, String> {
         return Result::Ok(ShapeOp {
             data: node.required(0)?,
             end: node.int_given("end")?,
@@ -1905,7 +1905,7 @@ impl Operator for SigmoidOp {
         return OnnxOp::Sigmoid;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SigmoidOp, String> {
+    fn read(node: &Decomposed) -> Result<SigmoidOp, String> {
         return Result::Ok(SigmoidOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -1923,7 +1923,7 @@ impl Operator for SizeOp {
         return OnnxOp::Size;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SizeOp, String> {
+    fn read(node: &Decomposed) -> Result<SizeOp, String> {
         return Result::Ok(SizeOp {
             data: node.required(0)?,
             size: node.output(0),
@@ -1948,7 +1948,7 @@ impl Operator for SliceOp {
         return OnnxOp::Slice;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SliceOp, String> {
+    fn read(node: &Decomposed) -> Result<SliceOp, String> {
         return Result::Ok(SliceOp {
             data: node.required(0)?,
             starts: node.optional(1),
@@ -1974,7 +1974,7 @@ impl Operator for SoftmaxOp {
         return OnnxOp::Softmax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SoftmaxOp, String> {
+    fn read(node: &Decomposed) -> Result<SoftmaxOp, String> {
         return Result::Ok(SoftmaxOp {
             input: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -1993,7 +1993,7 @@ impl Operator for SoftplusOp {
         return OnnxOp::Softplus;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SoftplusOp, String> {
+    fn read(node: &Decomposed) -> Result<SoftplusOp, String> {
         return Result::Ok(SoftplusOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -2011,7 +2011,7 @@ impl Operator for SoftsignOp {
         return OnnxOp::Softsign;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SoftsignOp, String> {
+    fn read(node: &Decomposed) -> Result<SoftsignOp, String> {
         return Result::Ok(SoftsignOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2031,7 +2031,7 @@ impl Operator for SpaceToDepthOp {
         return OnnxOp::SpaceToDepth;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SpaceToDepthOp, String> {
+    fn read(node: &Decomposed) -> Result<SpaceToDepthOp, String> {
         return Result::Ok(SpaceToDepthOp {
             input: node.required(0)?,
             blocksize: node.int_attr("blocksize")?,
@@ -2055,7 +2055,7 @@ impl Operator for SplitOp {
         return OnnxOp::Split;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SplitOp, String> {
+    fn read(node: &Decomposed) -> Result<SplitOp, String> {
         return Result::Ok(SplitOp {
             input: node.required(0)?,
             split: node.optional(1),
@@ -2077,7 +2077,7 @@ impl Operator for SqrtOp {
         return OnnxOp::Sqrt;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SqrtOp, String> {
+    fn read(node: &Decomposed) -> Result<SqrtOp, String> {
         return Result::Ok(SqrtOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -2097,7 +2097,7 @@ impl Operator for SqueezeOp {
         return OnnxOp::Squeeze;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SqueezeOp, String> {
+    fn read(node: &Decomposed) -> Result<SqueezeOp, String> {
         return Result::Ok(SqueezeOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -2120,7 +2120,7 @@ impl Operator for SubOp {
         return OnnxOp::Sub;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SubOp, String> {
+    fn read(node: &Decomposed) -> Result<SubOp, String> {
         return Result::Ok(SubOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -2141,7 +2141,7 @@ impl Operator for SumOp {
         return OnnxOp::Sum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SumOp, String> {
+    fn read(node: &Decomposed) -> Result<SumOp, String> {
         return Result::Ok(SumOp {
             data_0: node.operands_from(0),
             sum: node.output(0),
@@ -2159,7 +2159,7 @@ impl Operator for TanhOp {
         return OnnxOp::Tanh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TanhOp, String> {
+    fn read(node: &Decomposed) -> Result<TanhOp, String> {
         return Result::Ok(TanhOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2180,7 +2180,7 @@ impl Operator for TileOp {
         return OnnxOp::Tile;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TileOp, String> {
+    fn read(node: &Decomposed) -> Result<TileOp, String> {
         return Result::Ok(TileOp {
             input: node.required(0)?,
             repeats: node.optional(node.placed([[1, -1], [6, 1]])),
@@ -2207,7 +2207,7 @@ impl Operator for TopKOp {
         return OnnxOp::TopK;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TopKOp, String> {
+    fn read(node: &Decomposed) -> Result<TopKOp, String> {
         return Result::Ok(TopKOp {
             x: node.required(0)?,
             k: node.optional(1),
@@ -2232,7 +2232,7 @@ impl Operator for TransposeOp {
         return OnnxOp::Transpose;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TransposeOp, String> {
+    fn read(node: &Decomposed) -> Result<TransposeOp, String> {
         return Result::Ok(TransposeOp {
             data: node.required(0)?,
             perm: node.ints_given("perm")?,
@@ -2253,7 +2253,7 @@ impl Operator for UnsqueezeOp {
         return OnnxOp::Unsqueeze;
     }
 
-    fn read(node: &mut Decomposed) -> Result<UnsqueezeOp, String> {
+    fn read(node: &Decomposed) -> Result<UnsqueezeOp, String> {
         return Result::Ok(UnsqueezeOp {
             data: node.required(0)?,
             axes: node.optional(1),
@@ -2278,7 +2278,7 @@ impl Operator for UpsampleOp {
         return OnnxOp::Upsample;
     }
 
-    fn read(node: &mut Decomposed) -> Result<UpsampleOp, String> {
+    fn read(node: &Decomposed) -> Result<UpsampleOp, String> {
         return Result::Ok(UpsampleOp {
             x: node.required(0)?,
             scales: node.optional(1),
@@ -2304,7 +2304,7 @@ impl Operator for XorOp {
         return OnnxOp::Xor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<XorOp, String> {
+    fn read(node: &Decomposed) -> Result<XorOp, String> {
         return Result::Ok(XorOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -2325,7 +2325,7 @@ impl Operator for AcosOp {
         return OnnxOp::Acos;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AcosOp, String> {
+    fn read(node: &Decomposed) -> Result<AcosOp, String> {
         return Result::Ok(AcosOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2343,7 +2343,7 @@ impl Operator for AsinOp {
         return OnnxOp::Asin;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AsinOp, String> {
+    fn read(node: &Decomposed) -> Result<AsinOp, String> {
         return Result::Ok(AsinOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2361,7 +2361,7 @@ impl Operator for AtanOp {
         return OnnxOp::Atan;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AtanOp, String> {
+    fn read(node: &Decomposed) -> Result<AtanOp, String> {
         return Result::Ok(AtanOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2379,7 +2379,7 @@ impl Operator for CosOp {
         return OnnxOp::Cos;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CosOp, String> {
+    fn read(node: &Decomposed) -> Result<CosOp, String> {
         return Result::Ok(CosOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2400,7 +2400,7 @@ impl Operator for MultinomialOp {
         return OnnxOp::Multinomial;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MultinomialOp, String> {
+    fn read(node: &Decomposed) -> Result<MultinomialOp, String> {
         return Result::Ok(MultinomialOp {
             input: node.required(0)?,
             dtype: node.int_attr("dtype")?,
@@ -2421,7 +2421,7 @@ impl Operator for SinOp {
         return OnnxOp::Sin;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SinOp, String> {
+    fn read(node: &Decomposed) -> Result<SinOp, String> {
         return Result::Ok(SinOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2439,7 +2439,7 @@ impl Operator for TanOp {
         return OnnxOp::Tan;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TanOp, String> {
+    fn read(node: &Decomposed) -> Result<TanOp, String> {
         return Result::Ok(TanOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2458,7 +2458,7 @@ impl Operator for ExpandOp {
         return OnnxOp::Expand;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ExpandOp, String> {
+    fn read(node: &Decomposed) -> Result<ExpandOp, String> {
         return Result::Ok(ExpandOp {
             input: node.required(0)?,
             shape: node.required(1)?,
@@ -2485,7 +2485,7 @@ impl Operator for ScanOp {
         return OnnxOp::Scan;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ScanOp, String> {
+    fn read(node: &Decomposed) -> Result<ScanOp, String> {
         return Result::Ok(ScanOp {
             initial_state_and_scan_inputs: node.operands_from(node.placed([[8, 1], [9, 0]])),
             sequence_lens: node.optional(node.placed([[8, 0], [9, -1]])),
@@ -2511,7 +2511,7 @@ impl Operator for AcoshOp {
         return OnnxOp::Acosh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AcoshOp, String> {
+    fn read(node: &Decomposed) -> Result<AcoshOp, String> {
         return Result::Ok(AcoshOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2529,7 +2529,7 @@ impl Operator for AsinhOp {
         return OnnxOp::Asinh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AsinhOp, String> {
+    fn read(node: &Decomposed) -> Result<AsinhOp, String> {
         return Result::Ok(AsinhOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2547,7 +2547,7 @@ impl Operator for AtanhOp {
         return OnnxOp::Atanh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AtanhOp, String> {
+    fn read(node: &Decomposed) -> Result<AtanhOp, String> {
         return Result::Ok(AtanhOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2567,7 +2567,7 @@ impl Operator for CompressOp {
         return OnnxOp::Compress;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CompressOp, String> {
+    fn read(node: &Decomposed) -> Result<CompressOp, String> {
         return Result::Ok(CompressOp {
             input: node.required(0)?,
             condition: node.required(1)?,
@@ -2588,7 +2588,7 @@ impl Operator for ConstantOfShapeOp {
         return OnnxOp::ConstantOfShape;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConstantOfShapeOp, String> {
+    fn read(node: &Decomposed) -> Result<ConstantOfShapeOp, String> {
         return Result::Ok(ConstantOfShapeOp {
             input: node.required(0)?,
             value: node.held_given("value"),
@@ -2607,7 +2607,7 @@ impl Operator for CoshOp {
         return OnnxOp::Cosh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CoshOp, String> {
+    fn read(node: &Decomposed) -> Result<CoshOp, String> {
         return Result::Ok(CoshOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2625,7 +2625,7 @@ impl Operator for ErfOp {
         return OnnxOp::Erf;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ErfOp, String> {
+    fn read(node: &Decomposed) -> Result<ErfOp, String> {
         return Result::Ok(ErfOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2645,7 +2645,7 @@ impl Operator for EyeLikeOp {
         return OnnxOp::EyeLike;
     }
 
-    fn read(node: &mut Decomposed) -> Result<EyeLikeOp, String> {
+    fn read(node: &Decomposed) -> Result<EyeLikeOp, String> {
         return Result::Ok(EyeLikeOp {
             input: node.required(0)?,
             dtype: node.int_given("dtype")?,
@@ -2665,7 +2665,7 @@ impl Operator for IsNaNOp {
         return OnnxOp::IsNaN;
     }
 
-    fn read(node: &mut Decomposed) -> Result<IsNaNOp, String> {
+    fn read(node: &Decomposed) -> Result<IsNaNOp, String> {
         return Result::Ok(IsNaNOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -2688,7 +2688,7 @@ impl Operator for MaxUnpoolOp {
         return OnnxOp::MaxUnpool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MaxUnpoolOp, String> {
+    fn read(node: &Decomposed) -> Result<MaxUnpoolOp, String> {
         return Result::Ok(MaxUnpoolOp {
             x: node.required(0)?,
             i: node.required(1)?,
@@ -2713,7 +2713,7 @@ impl Operator for MeanVarianceNormalizationOp {
         return OnnxOp::MeanVarianceNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MeanVarianceNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<MeanVarianceNormalizationOp, String> {
         return Result::Ok(MeanVarianceNormalizationOp {
             x: node.required(0)?,
             axes: node.ints_attr("axes")?,
@@ -2733,7 +2733,7 @@ impl Operator for NonZeroOp {
         return OnnxOp::NonZero;
     }
 
-    fn read(node: &mut Decomposed) -> Result<NonZeroOp, String> {
+    fn read(node: &Decomposed) -> Result<NonZeroOp, String> {
         return Result::Ok(NonZeroOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -2754,7 +2754,7 @@ impl Operator for OneHotOp {
         return OnnxOp::OneHot;
     }
 
-    fn read(node: &mut Decomposed) -> Result<OneHotOp, String> {
+    fn read(node: &Decomposed) -> Result<OneHotOp, String> {
         return Result::Ok(OneHotOp {
             indices: node.required(0)?,
             depth: node.required(1)?,
@@ -2778,7 +2778,7 @@ impl Operator for ScatterOp {
         return OnnxOp::Scatter;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ScatterOp, String> {
+    fn read(node: &Decomposed) -> Result<ScatterOp, String> {
         return Result::Ok(ScatterOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -2801,7 +2801,7 @@ impl Operator for ShrinkOp {
         return OnnxOp::Shrink;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ShrinkOp, String> {
+    fn read(node: &Decomposed) -> Result<ShrinkOp, String> {
         return Result::Ok(ShrinkOp {
             input: node.required(0)?,
             bias: node.float_attr("bias")?,
@@ -2821,7 +2821,7 @@ impl Operator for SignOp {
         return OnnxOp::Sign;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SignOp, String> {
+    fn read(node: &Decomposed) -> Result<SignOp, String> {
         return Result::Ok(SignOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2839,7 +2839,7 @@ impl Operator for SinhOp {
         return OnnxOp::Sinh;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SinhOp, String> {
+    fn read(node: &Decomposed) -> Result<SinhOp, String> {
         return Result::Ok(SinhOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -2866,7 +2866,7 @@ impl Operator for TfIdfVectorizerOp {
         return OnnxOp::TfIdfVectorizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TfIdfVectorizerOp, String> {
+    fn read(node: &Decomposed) -> Result<TfIdfVectorizerOp, String> {
         return Result::Ok(TfIdfVectorizerOp {
             x: node.required(0)?,
             max_gram_length: node.int_attr("max_gram_length")?,
@@ -2895,7 +2895,7 @@ impl Operator for WhereOp {
         return OnnxOp::Where;
     }
 
-    fn read(node: &mut Decomposed) -> Result<WhereOp, String> {
+    fn read(node: &Decomposed) -> Result<WhereOp, String> {
         return Result::Ok(WhereOp {
             condition: node.required(0)?,
             x: node.required(1)?,
@@ -2924,7 +2924,7 @@ impl Operator for ConvIntegerOp {
         return OnnxOp::ConvInteger;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConvIntegerOp, String> {
+    fn read(node: &Decomposed) -> Result<ConvIntegerOp, String> {
         return Result::Ok(ConvIntegerOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -2956,7 +2956,7 @@ impl Operator for DequantizeLinearOp {
         return OnnxOp::DequantizeLinear;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DequantizeLinearOp, String> {
+    fn read(node: &Decomposed) -> Result<DequantizeLinearOp, String> {
         return Result::Ok(DequantizeLinearOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -2981,7 +2981,7 @@ impl Operator for IsInfOp {
         return OnnxOp::IsInf;
     }
 
-    fn read(node: &mut Decomposed) -> Result<IsInfOp, String> {
+    fn read(node: &Decomposed) -> Result<IsInfOp, String> {
         return Result::Ok(IsInfOp {
             x: node.required(0)?,
             detect_negative: node.int_attr("detect_negative")?,
@@ -3004,7 +3004,7 @@ impl Operator for MatMulIntegerOp {
         return OnnxOp::MatMulInteger;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MatMulIntegerOp, String> {
+    fn read(node: &Decomposed) -> Result<MatMulIntegerOp, String> {
         return Result::Ok(MatMulIntegerOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -3027,7 +3027,7 @@ impl Operator for ModOp {
         return OnnxOp::Mod;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ModOp, String> {
+    fn read(node: &Decomposed) -> Result<ModOp, String> {
         return Result::Ok(ModOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -3052,7 +3052,7 @@ impl Operator for NonMaxSuppressionOp {
         return OnnxOp::NonMaxSuppression;
     }
 
-    fn read(node: &mut Decomposed) -> Result<NonMaxSuppressionOp, String> {
+    fn read(node: &Decomposed) -> Result<NonMaxSuppressionOp, String> {
         return Result::Ok(NonMaxSuppressionOp {
             boxes: node.required(0)?,
             scores: node.required(1)?,
@@ -3089,7 +3089,7 @@ impl Operator for QLinearConvOp {
         return OnnxOp::QLinearConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<QLinearConvOp, String> {
+    fn read(node: &Decomposed) -> Result<QLinearConvOp, String> {
         return Result::Ok(QLinearConvOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -3128,7 +3128,7 @@ impl Operator for QLinearMatMulOp {
         return OnnxOp::QLinearMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<QLinearMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<QLinearMatMulOp, String> {
         return Result::Ok(QLinearMatMulOp {
             a: node.required(0)?,
             a_scale: node.required(1)?,
@@ -3160,7 +3160,7 @@ impl Operator for QuantizeLinearOp {
         return OnnxOp::QuantizeLinear;
     }
 
-    fn read(node: &mut Decomposed) -> Result<QuantizeLinearOp, String> {
+    fn read(node: &Decomposed) -> Result<QuantizeLinearOp, String> {
         return Result::Ok(QuantizeLinearOp {
             x: node.required(0)?,
             y_scale: node.required(1)?,
@@ -3197,7 +3197,7 @@ impl Operator for ResizeOp {
         return OnnxOp::Resize;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ResizeOp, String> {
+    fn read(node: &Decomposed) -> Result<ResizeOp, String> {
         return Result::Ok(ResizeOp {
             x: node.required(0)?,
             roi: node.optional(node.placed([[10, -1], [11, 1]])),
@@ -3230,7 +3230,7 @@ impl Operator for ReverseSequenceOp {
         return OnnxOp::ReverseSequence;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ReverseSequenceOp, String> {
+    fn read(node: &Decomposed) -> Result<ReverseSequenceOp, String> {
         return Result::Ok(ReverseSequenceOp {
             input: node.required(0)?,
             sequence_lens: node.required(1)?,
@@ -3259,7 +3259,7 @@ impl Operator for RoiAlignOp {
         return OnnxOp::RoiAlign;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RoiAlignOp, String> {
+    fn read(node: &Decomposed) -> Result<RoiAlignOp, String> {
         return Result::Ok(RoiAlignOp {
             x: node.required(0)?,
             rois: node.required(1)?,
@@ -3289,7 +3289,7 @@ impl Operator for StringNormalizerOp {
         return OnnxOp::StringNormalizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<StringNormalizerOp, String> {
+    fn read(node: &Decomposed) -> Result<StringNormalizerOp, String> {
         return Result::Ok(StringNormalizerOp {
             x: node.required(0)?,
             case_change_action: node.string_attr("case_change_action")?,
@@ -3312,7 +3312,7 @@ impl Operator for ThresholdedReluOp {
         return OnnxOp::ThresholdedRelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ThresholdedReluOp, String> {
+    fn read(node: &Decomposed) -> Result<ThresholdedReluOp, String> {
         return Result::Ok(ThresholdedReluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -3333,7 +3333,7 @@ impl Operator for BitShiftOp {
         return OnnxOp::BitShift;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitShiftOp, String> {
+    fn read(node: &Decomposed) -> Result<BitShiftOp, String> {
         return Result::Ok(BitShiftOp {
             x: node.required(0)?,
             y: node.required(1)?,
@@ -3355,7 +3355,7 @@ impl Operator for ConcatFromSequenceOp {
         return OnnxOp::ConcatFromSequence;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ConcatFromSequenceOp, String> {
+    fn read(node: &Decomposed) -> Result<ConcatFromSequenceOp, String> {
         return Result::Ok(ConcatFromSequenceOp {
             input_sequence: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -3378,7 +3378,7 @@ impl Operator for CumSumOp {
         return OnnxOp::CumSum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CumSumOp, String> {
+    fn read(node: &Decomposed) -> Result<CumSumOp, String> {
         return Result::Ok(CumSumOp {
             x: node.required(0)?,
             axis: node.required(1)?,
@@ -3399,7 +3399,7 @@ impl Operator for DetOp {
         return OnnxOp::Det;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DetOp, String> {
+    fn read(node: &Decomposed) -> Result<DetOp, String> {
         return Result::Ok(DetOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -3419,7 +3419,7 @@ impl Operator for DynamicQuantizeLinearOp {
         return OnnxOp::DynamicQuantizeLinear;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DynamicQuantizeLinearOp, String> {
+    fn read(node: &Decomposed) -> Result<DynamicQuantizeLinearOp, String> {
         return Result::Ok(DynamicQuantizeLinearOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -3441,7 +3441,7 @@ impl Operator for GatherElementsOp {
         return OnnxOp::GatherElements;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GatherElementsOp, String> {
+    fn read(node: &Decomposed) -> Result<GatherElementsOp, String> {
         return Result::Ok(GatherElementsOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -3463,7 +3463,7 @@ impl Operator for GatherNDOp {
         return OnnxOp::GatherND;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GatherNDOp, String> {
+    fn read(node: &Decomposed) -> Result<GatherNDOp, String> {
         return Result::Ok(GatherNDOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -3486,7 +3486,7 @@ impl Operator for RangeOp {
         return OnnxOp::Range;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RangeOp, String> {
+    fn read(node: &Decomposed) -> Result<RangeOp, String> {
         return Result::Ok(RangeOp {
             start: node.required(0)?,
             limit: node.required(1)?,
@@ -3507,7 +3507,7 @@ impl Operator for RoundOp {
         return OnnxOp::Round;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RoundOp, String> {
+    fn read(node: &Decomposed) -> Result<RoundOp, String> {
         return Result::Ok(RoundOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -3529,7 +3529,7 @@ impl Operator for ScatterElementsOp {
         return OnnxOp::ScatterElements;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ScatterElementsOp, String> {
+    fn read(node: &Decomposed) -> Result<ScatterElementsOp, String> {
         return Result::Ok(ScatterElementsOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -3554,7 +3554,7 @@ impl Operator for ScatterNDOp {
         return OnnxOp::ScatterND;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ScatterNDOp, String> {
+    fn read(node: &Decomposed) -> Result<ScatterNDOp, String> {
         return Result::Ok(ScatterNDOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -3576,7 +3576,7 @@ impl Operator for SequenceAtOp {
         return OnnxOp::SequenceAt;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceAtOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceAtOp, String> {
         return Result::Ok(SequenceAtOp {
             input_sequence: node.required(0)?,
             position: node.required(1)?,
@@ -3595,7 +3595,7 @@ impl Operator for SequenceConstructOp {
         return OnnxOp::SequenceConstruct;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceConstructOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceConstructOp, String> {
         return Result::Ok(SequenceConstructOp {
             inputs: node.operands_from(0),
             output_sequence: node.output(0),
@@ -3613,7 +3613,7 @@ impl Operator for SequenceEmptyOp {
         return OnnxOp::SequenceEmpty;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceEmptyOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceEmptyOp, String> {
         return Result::Ok(SequenceEmptyOp {
             dtype: node.int_attr("dtype")?,
             output: node.output(0),
@@ -3632,7 +3632,7 @@ impl Operator for SequenceEraseOp {
         return OnnxOp::SequenceErase;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceEraseOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceEraseOp, String> {
         return Result::Ok(SequenceEraseOp {
             input_sequence: node.required(0)?,
             position: node.optional(1),
@@ -3653,7 +3653,7 @@ impl Operator for SequenceInsertOp {
         return OnnxOp::SequenceInsert;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceInsertOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceInsertOp, String> {
         return Result::Ok(SequenceInsertOp {
             input_sequence: node.required(0)?,
             tensor: node.required(1)?,
@@ -3673,7 +3673,7 @@ impl Operator for SequenceLengthOp {
         return OnnxOp::SequenceLength;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceLengthOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceLengthOp, String> {
         return Result::Ok(SequenceLengthOp {
             input_sequence: node.required(0)?,
             length: node.output(0),
@@ -3694,7 +3694,7 @@ impl Operator for SplitToSequenceOp {
         return OnnxOp::SplitToSequence;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SplitToSequenceOp, String> {
+    fn read(node: &Decomposed) -> Result<SplitToSequenceOp, String> {
         return Result::Ok(SplitToSequenceOp {
             input: node.required(0)?,
             split: node.optional(1),
@@ -3720,7 +3720,7 @@ impl Operator for UniqueOp {
         return OnnxOp::Unique;
     }
 
-    fn read(node: &mut Decomposed) -> Result<UniqueOp, String> {
+    fn read(node: &Decomposed) -> Result<UniqueOp, String> {
         return Result::Ok(UniqueOp {
             x: node.required(0)?,
             axis: node.int_given("axis")?,
@@ -3744,7 +3744,7 @@ impl Operator for CeluOp {
         return OnnxOp::Celu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CeluOp, String> {
+    fn read(node: &Decomposed) -> Result<CeluOp, String> {
         return Result::Ok(CeluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -3764,7 +3764,7 @@ impl Operator for EinsumOp {
         return OnnxOp::Einsum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<EinsumOp, String> {
+    fn read(node: &Decomposed) -> Result<EinsumOp, String> {
         return Result::Ok(EinsumOp {
             inputs: node.operands_from(0),
             equation: node.string_attr("equation")?,
@@ -3784,7 +3784,7 @@ impl Operator for GreaterOrEqualOp {
         return OnnxOp::GreaterOrEqual;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GreaterOrEqualOp, String> {
+    fn read(node: &Decomposed) -> Result<GreaterOrEqualOp, String> {
         return Result::Ok(GreaterOrEqualOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -3804,7 +3804,7 @@ impl Operator for LessOrEqualOp {
         return OnnxOp::LessOrEqual;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LessOrEqualOp, String> {
+    fn read(node: &Decomposed) -> Result<LessOrEqualOp, String> {
         return Result::Ok(LessOrEqualOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -3827,7 +3827,7 @@ impl Operator for NegativeLogLikelihoodLossOp {
         return OnnxOp::NegativeLogLikelihoodLoss;
     }
 
-    fn read(node: &mut Decomposed) -> Result<NegativeLogLikelihoodLossOp, String> {
+    fn read(node: &Decomposed) -> Result<NegativeLogLikelihoodLossOp, String> {
         return Result::Ok(NegativeLogLikelihoodLossOp {
             input: node.required(0)?,
             target: node.required(1)?,
@@ -3854,7 +3854,7 @@ impl Operator for SoftmaxCrossEntropyLossOp {
         return OnnxOp::SoftmaxCrossEntropyLoss;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SoftmaxCrossEntropyLossOp, String> {
+    fn read(node: &Decomposed) -> Result<SoftmaxCrossEntropyLossOp, String> {
         return Result::Ok(SoftmaxCrossEntropyLossOp {
             scores: node.required(0)?,
             labels: node.required(1)?,
@@ -3877,7 +3877,7 @@ impl Operator for HardSwishOp {
         return OnnxOp::HardSwish;
     }
 
-    fn read(node: &mut Decomposed) -> Result<HardSwishOp, String> {
+    fn read(node: &Decomposed) -> Result<HardSwishOp, String> {
         return Result::Ok(HardSwishOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -3897,7 +3897,7 @@ impl Operator for TriluOp {
         return OnnxOp::Trilu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TriluOp, String> {
+    fn read(node: &Decomposed) -> Result<TriluOp, String> {
         return Result::Ok(TriluOp {
             input: node.required(0)?,
             k: node.optional(1),
@@ -3919,7 +3919,7 @@ impl Operator for BernoulliOp {
         return OnnxOp::Bernoulli;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BernoulliOp, String> {
+    fn read(node: &Decomposed) -> Result<BernoulliOp, String> {
         return Result::Ok(BernoulliOp {
             input: node.required(0)?,
             dtype: node.int_given("dtype")?,
@@ -3942,7 +3942,7 @@ impl Operator for CastLikeOp {
         return OnnxOp::CastLike;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CastLikeOp, String> {
+    fn read(node: &Decomposed) -> Result<CastLikeOp, String> {
         return Result::Ok(CastLikeOp {
             input: node.required(0)?,
             target_type: node.required(1)?,
@@ -3964,7 +3964,7 @@ impl Operator for OptionalOp {
         return OnnxOp::Optional;
     }
 
-    fn read(node: &mut Decomposed) -> Result<OptionalOp, String> {
+    fn read(node: &Decomposed) -> Result<OptionalOp, String> {
         return Result::Ok(OptionalOp {
             input: node.optional(0),
             type: node.held_given("type"),
@@ -3983,7 +3983,7 @@ impl Operator for OptionalGetElementOp {
         return OnnxOp::OptionalGetElement;
     }
 
-    fn read(node: &mut Decomposed) -> Result<OptionalGetElementOp, String> {
+    fn read(node: &Decomposed) -> Result<OptionalGetElementOp, String> {
         return Result::Ok(OptionalGetElementOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -4001,7 +4001,7 @@ impl Operator for OptionalHasElementOp {
         return OnnxOp::OptionalHasElement;
     }
 
-    fn read(node: &mut Decomposed) -> Result<OptionalHasElementOp, String> {
+    fn read(node: &Decomposed) -> Result<OptionalHasElementOp, String> {
         return Result::Ok(OptionalHasElementOp {
             input: node.optional(0),
             output: node.output(0),
@@ -4023,7 +4023,7 @@ impl Operator for GridSampleOp {
         return OnnxOp::GridSample;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GridSampleOp, String> {
+    fn read(node: &Decomposed) -> Result<GridSampleOp, String> {
         return Result::Ok(GridSampleOp {
             x: node.required(0)?,
             grid: node.required(1)?,
@@ -4047,7 +4047,7 @@ impl Operator for BlackmanWindowOp {
         return OnnxOp::BlackmanWindow;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BlackmanWindowOp, String> {
+    fn read(node: &Decomposed) -> Result<BlackmanWindowOp, String> {
         return Result::Ok(BlackmanWindowOp {
             size: node.required(0)?,
             output_datatype: node.int_attr("output_datatype")?,
@@ -4072,7 +4072,7 @@ impl Operator for DFTOp {
         return OnnxOp::DFT;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DFTOp, String> {
+    fn read(node: &Decomposed) -> Result<DFTOp, String> {
         return Result::Ok(DFTOp {
             input: node.required(0)?,
             dft_length: node.optional(1),
@@ -4099,7 +4099,7 @@ impl Operator for HammingWindowOp {
         return OnnxOp::HammingWindow;
     }
 
-    fn read(node: &mut Decomposed) -> Result<HammingWindowOp, String> {
+    fn read(node: &Decomposed) -> Result<HammingWindowOp, String> {
         return Result::Ok(HammingWindowOp {
             size: node.required(0)?,
             alpha: node.float_given("alpha")?,
@@ -4123,7 +4123,7 @@ impl Operator for HannWindowOp {
         return OnnxOp::HannWindow;
     }
 
-    fn read(node: &mut Decomposed) -> Result<HannWindowOp, String> {
+    fn read(node: &Decomposed) -> Result<HannWindowOp, String> {
         return Result::Ok(HannWindowOp {
             size: node.required(0)?,
             output_datatype: node.int_attr("output_datatype")?,
@@ -4150,7 +4150,7 @@ impl Operator for LayerNormalizationOp {
         return OnnxOp::LayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<LayerNormalizationOp, String> {
         return Result::Ok(LayerNormalizationOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -4180,7 +4180,7 @@ impl Operator for MelWeightMatrixOp {
         return OnnxOp::MelWeightMatrix;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MelWeightMatrixOp, String> {
+    fn read(node: &Decomposed) -> Result<MelWeightMatrixOp, String> {
         return Result::Ok(MelWeightMatrixOp {
             num_mel_bins: node.required(0)?,
             dft_length: node.required(1)?,
@@ -4207,7 +4207,7 @@ impl Operator for STFTOp {
         return OnnxOp::STFT;
     }
 
-    fn read(node: &mut Decomposed) -> Result<STFTOp, String> {
+    fn read(node: &Decomposed) -> Result<STFTOp, String> {
         return Result::Ok(STFTOp {
             signal: node.required(0)?,
             frame_step: node.required(1)?,
@@ -4231,7 +4231,7 @@ impl Operator for SequenceMapOp {
         return OnnxOp::SequenceMap;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SequenceMapOp, String> {
+    fn read(node: &Decomposed) -> Result<SequenceMapOp, String> {
         return Result::Ok(SequenceMapOp {
             input_sequence: node.required(0)?,
             additional_inputs: node.operands_from(1),
@@ -4252,7 +4252,7 @@ impl Operator for BitwiseAndOp {
         return OnnxOp::BitwiseAnd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitwiseAndOp, String> {
+    fn read(node: &Decomposed) -> Result<BitwiseAndOp, String> {
         return Result::Ok(BitwiseAndOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -4271,7 +4271,7 @@ impl Operator for BitwiseNotOp {
         return OnnxOp::BitwiseNot;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitwiseNotOp, String> {
+    fn read(node: &Decomposed) -> Result<BitwiseNotOp, String> {
         return Result::Ok(BitwiseNotOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -4290,7 +4290,7 @@ impl Operator for BitwiseOrOp {
         return OnnxOp::BitwiseOr;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitwiseOrOp, String> {
+    fn read(node: &Decomposed) -> Result<BitwiseOrOp, String> {
         return Result::Ok(BitwiseOrOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -4310,7 +4310,7 @@ impl Operator for BitwiseXorOp {
         return OnnxOp::BitwiseXor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitwiseXorOp, String> {
+    fn read(node: &Decomposed) -> Result<BitwiseXorOp, String> {
         return Result::Ok(BitwiseXorOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -4331,7 +4331,7 @@ impl Operator for CenterCropPadOp {
         return OnnxOp::CenterCropPad;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CenterCropPadOp, String> {
+    fn read(node: &Decomposed) -> Result<CenterCropPadOp, String> {
         return Result::Ok(CenterCropPadOp {
             input_data: node.required(0)?,
             shape: node.required(1)?,
@@ -4356,7 +4356,7 @@ impl Operator for Col2ImOp {
         return OnnxOp::Col2Im;
     }
 
-    fn read(node: &mut Decomposed) -> Result<Col2ImOp, String> {
+    fn read(node: &Decomposed) -> Result<Col2ImOp, String> {
         return Result::Ok(Col2ImOp {
             input: node.required(0)?,
             image_shape: node.required(1)?,
@@ -4379,7 +4379,7 @@ impl Operator for MishOp {
         return OnnxOp::Mish;
     }
 
-    fn read(node: &mut Decomposed) -> Result<MishOp, String> {
+    fn read(node: &Decomposed) -> Result<MishOp, String> {
         return Result::Ok(MishOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -4407,7 +4407,7 @@ impl Operator for DeformConvOp {
         return OnnxOp::DeformConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DeformConvOp, String> {
+    fn read(node: &Decomposed) -> Result<DeformConvOp, String> {
         return Result::Ok(DeformConvOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -4437,7 +4437,7 @@ impl Operator for AffineGridOp {
         return OnnxOp::AffineGrid;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AffineGridOp, String> {
+    fn read(node: &Decomposed) -> Result<AffineGridOp, String> {
         return Result::Ok(AffineGridOp {
             theta: node.required(0)?,
             size: node.required(1)?,
@@ -4458,7 +4458,7 @@ impl Operator for GeluOp {
         return OnnxOp::Gelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GeluOp, String> {
+    fn read(node: &Decomposed) -> Result<GeluOp, String> {
         return Result::Ok(GeluOp {
             x: node.required(0)?,
             approximate: node.string_attr("approximate")?,
@@ -4478,7 +4478,7 @@ impl Operator for ImageDecoderOp {
         return OnnxOp::ImageDecoder;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ImageDecoderOp, String> {
+    fn read(node: &Decomposed) -> Result<ImageDecoderOp, String> {
         return Result::Ok(ImageDecoderOp {
             encoded_stream: node.required(0)?,
             pixel_format: node.string_attr("pixel_format")?,
@@ -4498,7 +4498,7 @@ impl Operator for RegexFullMatchOp {
         return OnnxOp::RegexFullMatch;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RegexFullMatchOp, String> {
+    fn read(node: &Decomposed) -> Result<RegexFullMatchOp, String> {
         return Result::Ok(RegexFullMatchOp {
             x: node.required(0)?,
             pattern: node.string_given("pattern")?,
@@ -4518,7 +4518,7 @@ impl Operator for StringConcatOp {
         return OnnxOp::StringConcat;
     }
 
-    fn read(node: &mut Decomposed) -> Result<StringConcatOp, String> {
+    fn read(node: &Decomposed) -> Result<StringConcatOp, String> {
         return Result::Ok(StringConcatOp {
             x: node.required(0)?,
             y: node.required(1)?,
@@ -4540,7 +4540,7 @@ impl Operator for StringSplitOp {
         return OnnxOp::StringSplit;
     }
 
-    fn read(node: &mut Decomposed) -> Result<StringSplitOp, String> {
+    fn read(node: &Decomposed) -> Result<StringSplitOp, String> {
         return Result::Ok(StringSplitOp {
             x: node.required(0)?,
             delimiter: node.string_given("delimiter")?,
@@ -4566,7 +4566,7 @@ impl Operator for GroupNormalizationOp {
         return OnnxOp::GroupNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GroupNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<GroupNormalizationOp, String> {
         return Result::Ok(GroupNormalizationOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -4607,7 +4607,7 @@ impl Operator for AttentionOp {
         return OnnxOp::Attention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<AttentionOp, String> {
         return Result::Ok(AttentionOp {
             q: node.required(0)?,
             k: node.required(1)?,
@@ -4647,7 +4647,7 @@ impl Operator for RMSNormalizationOp {
         return OnnxOp::RMSNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RMSNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<RMSNormalizationOp, String> {
         return Result::Ok(RMSNormalizationOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -4675,7 +4675,7 @@ impl Operator for RotaryEmbeddingOp {
         return OnnxOp::RotaryEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<RotaryEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<RotaryEmbeddingOp, String> {
         return Result::Ok(RotaryEmbeddingOp {
             x: node.required(0)?,
             cos_cache: node.required(1)?,
@@ -4700,7 +4700,7 @@ impl Operator for SwishOp {
         return OnnxOp::Swish;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SwishOp, String> {
+    fn read(node: &Decomposed) -> Result<SwishOp, String> {
         return Result::Ok(SwishOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -4723,7 +4723,7 @@ impl Operator for TensorScatterOp {
         return OnnxOp::TensorScatter;
     }
 
-    fn read(node: &mut Decomposed) -> Result<TensorScatterOp, String> {
+    fn read(node: &Decomposed) -> Result<TensorScatterOp, String> {
         return Result::Ok(TensorScatterOp {
             past_cache: node.required(0)?,
             update: node.required(1)?,
@@ -4746,7 +4746,7 @@ impl Operator for BitCastOp {
         return OnnxOp::BitCast;
     }
 
-    fn read(node: &mut Decomposed) -> Result<BitCastOp, String> {
+    fn read(node: &Decomposed) -> Result<BitCastOp, String> {
         return Result::Ok(BitCastOp {
             input: node.required(0)?,
             to: node.int_attr("to")?,
@@ -4768,7 +4768,7 @@ impl Operator for CumProdOp {
         return OnnxOp::CumProd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CumProdOp, String> {
+    fn read(node: &Decomposed) -> Result<CumProdOp, String> {
         return Result::Ok(CumProdOp {
             x: node.required(0)?,
             axis: node.required(1)?,
@@ -4795,7 +4795,7 @@ impl Operator for CausalConvWithStateOp {
         return OnnxOp::CausalConvWithState;
     }
 
-    fn read(node: &mut Decomposed) -> Result<CausalConvWithStateOp, String> {
+    fn read(node: &Decomposed) -> Result<CausalConvWithStateOp, String> {
         return Result::Ok(CausalConvWithStateOp {
             input: node.required(0)?,
             weight: node.required(1)?,
@@ -4832,7 +4832,7 @@ impl Operator for LinearAttentionOp {
         return OnnxOp::LinearAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LinearAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<LinearAttentionOp, String> {
         return Result::Ok(LinearAttentionOp {
             query: node.required(0)?,
             key: node.required(1)?,
@@ -4865,7 +4865,7 @@ impl Operator for SwiGLUOp {
         return OnnxOp::SwiGLU;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SwiGLUOp, String> {
+    fn read(node: &Decomposed) -> Result<SwiGLUOp, String> {
         return Result::Ok(SwiGLUOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -4888,7 +4888,7 @@ impl Operator for DequantizePackedOp {
         return OnnxOp::DequantizePacked;
     }
 
-    fn read(node: &mut Decomposed) -> Result<DequantizePackedOp, String> {
+    fn read(node: &Decomposed) -> Result<DequantizePackedOp, String> {
         return Result::Ok(DequantizePackedOp {
             x: node.required(0)?,
             format: node.string_attr("format")?,
@@ -4909,7 +4909,7 @@ impl Operator for Expm1Op {
         return OnnxOp::Expm1;
     }
 
-    fn read(node: &mut Decomposed) -> Result<Expm1Op, String> {
+    fn read(node: &Decomposed) -> Result<Expm1Op, String> {
         return Result::Ok(Expm1Op {
             input: node.required(0)?,
             output: node.output(0),
@@ -4929,7 +4929,7 @@ impl Operator for GeGLUOp {
         return OnnxOp::GeGLU;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GeGLUOp, String> {
+    fn read(node: &Decomposed) -> Result<GeGLUOp, String> {
         return Result::Ok(GeGLUOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -4953,7 +4953,7 @@ impl Operator for GroupedMatMulOp {
         return OnnxOp::GroupedMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<GroupedMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<GroupedMatMulOp, String> {
         return Result::Ok(GroupedMatMulOp {
             input: node.required(0)?,
             weights: node.required(1)?,
@@ -4975,7 +4975,7 @@ impl Operator for Log1pOp {
         return OnnxOp::Log1p;
     }
 
-    fn read(node: &mut Decomposed) -> Result<Log1pOp, String> {
+    fn read(node: &Decomposed) -> Result<Log1pOp, String> {
         return Result::Ok(Log1pOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -4994,7 +4994,7 @@ impl Operator for LogCumSumExpOp {
         return OnnxOp::LogCumSumExp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<LogCumSumExpOp, String> {
+    fn read(node: &Decomposed) -> Result<LogCumSumExpOp, String> {
         return Result::Ok(LogCumSumExpOp {
             x: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -5018,7 +5018,7 @@ impl Operator for PackOp {
         return OnnxOp::Pack;
     }
 
-    fn read(node: &mut Decomposed) -> Result<PackOp, String> {
+    fn read(node: &Decomposed) -> Result<PackOp, String> {
         return Result::Ok(PackOp {
             x: node.required(0)?,
             axis: node.int_attr("axis")?,
@@ -5046,7 +5046,7 @@ impl Operator for UnpackOp {
         return OnnxOp::Unpack;
     }
 
-    fn read(node: &mut Decomposed) -> Result<UnpackOp, String> {
+    fn read(node: &Decomposed) -> Result<UnpackOp, String> {
         return Result::Ok(UnpackOp {
             x: node.required(0)?,
             count: node.required(1)?,
@@ -5075,7 +5075,7 @@ impl Operator for AiOnnxPreviewFlexAttentionOp {
         return OnnxOp::AiOnnxPreviewFlexAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxPreviewFlexAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxPreviewFlexAttentionOp, String> {
         return Result::Ok(AiOnnxPreviewFlexAttentionOp {
             q: node.required(0)?,
             k: node.required(1)?,
@@ -5104,7 +5104,7 @@ impl Operator for AiOnnxPreviewTrainingAdagradOp {
         return OnnxOp::AiOnnxPreviewTrainingAdagrad;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxPreviewTrainingAdagradOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxPreviewTrainingAdagradOp, String> {
         return Result::Ok(AiOnnxPreviewTrainingAdagradOp {
             r: node.required(0)?,
             t: node.required(1)?,
@@ -5134,7 +5134,7 @@ impl Operator for AiOnnxPreviewTrainingAdamOp {
         return OnnxOp::AiOnnxPreviewTrainingAdam;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxPreviewTrainingAdamOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxPreviewTrainingAdamOp, String> {
         return Result::Ok(AiOnnxPreviewTrainingAdamOp {
             r: node.required(0)?,
             t: node.required(1)?,
@@ -5162,7 +5162,7 @@ impl Operator for AiOnnxPreviewTrainingGradientOp {
         return OnnxOp::AiOnnxPreviewTrainingGradient;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxPreviewTrainingGradientOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxPreviewTrainingGradientOp, String> {
         return Result::Ok(AiOnnxPreviewTrainingGradientOp {
             inputs: node.operands_from(0),
             xs: node.strings_attr("xs")?,
@@ -5189,7 +5189,7 @@ impl Operator for AiOnnxPreviewTrainingMomentumOp {
         return OnnxOp::AiOnnxPreviewTrainingMomentum;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxPreviewTrainingMomentumOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxPreviewTrainingMomentumOp, String> {
         return Result::Ok(AiOnnxPreviewTrainingMomentumOp {
             r: node.required(0)?,
             t: node.required(1)?,
@@ -5214,7 +5214,7 @@ impl Operator for AiOnnxMlArrayFeatureExtractorOp {
         return OnnxOp::AiOnnxMlArrayFeatureExtractor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlArrayFeatureExtractorOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlArrayFeatureExtractorOp, String> {
         return Result::Ok(AiOnnxMlArrayFeatureExtractorOp {
             x: node.required(0)?,
             y: node.required(1)?,
@@ -5234,7 +5234,7 @@ impl Operator for AiOnnxMlBinarizerOp {
         return OnnxOp::AiOnnxMlBinarizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlBinarizerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlBinarizerOp, String> {
         return Result::Ok(AiOnnxMlBinarizerOp {
             x: node.required(0)?,
             threshold: node.float_attr("threshold")?,
@@ -5256,7 +5256,7 @@ impl Operator for AiOnnxMlCastMapOp {
         return OnnxOp::AiOnnxMlCastMap;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlCastMapOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlCastMapOp, String> {
         return Result::Ok(AiOnnxMlCastMapOp {
             x: node.required(0)?,
             cast_to: node.string_attr("cast_to")?,
@@ -5281,7 +5281,7 @@ impl Operator for AiOnnxMlCategoryMapperOp {
         return OnnxOp::AiOnnxMlCategoryMapper;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlCategoryMapperOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlCategoryMapperOp, String> {
         return Result::Ok(AiOnnxMlCategoryMapperOp {
             x: node.required(0)?,
             cats_int64s: node.ints_given("cats_int64s")?,
@@ -5305,7 +5305,7 @@ impl Operator for AiOnnxMlDictVectorizerOp {
         return OnnxOp::AiOnnxMlDictVectorizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlDictVectorizerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlDictVectorizerOp, String> {
         return Result::Ok(AiOnnxMlDictVectorizerOp {
             x: node.required(0)?,
             int64_vocabulary: node.ints_given("int64_vocabulary")?,
@@ -5326,7 +5326,7 @@ impl Operator for AiOnnxMlFeatureVectorizerOp {
         return OnnxOp::AiOnnxMlFeatureVectorizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlFeatureVectorizerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlFeatureVectorizerOp, String> {
         return Result::Ok(AiOnnxMlFeatureVectorizerOp {
             x: node.operands_from(0),
             inputdimensions: node.ints_given("inputdimensions")?,
@@ -5349,7 +5349,7 @@ impl Operator for AiOnnxMlImputerOp {
         return OnnxOp::AiOnnxMlImputer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlImputerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlImputerOp, String> {
         return Result::Ok(AiOnnxMlImputerOp {
             x: node.required(0)?,
             imputed_value_floats: node.floats_given("imputed_value_floats")?,
@@ -5384,7 +5384,7 @@ impl Operator for AiOnnxMlLabelEncoderOp {
         return OnnxOp::AiOnnxMlLabelEncoder;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlLabelEncoderOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlLabelEncoderOp, String> {
         return Result::Ok(AiOnnxMlLabelEncoderOp {
             x: node.required(0)?,
             default_float: node.float_given("default_float")?,
@@ -5422,7 +5422,7 @@ impl Operator for AiOnnxMlLinearClassifierOp {
         return OnnxOp::AiOnnxMlLinearClassifier;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlLinearClassifierOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlLinearClassifierOp, String> {
         return Result::Ok(AiOnnxMlLinearClassifierOp {
             x: node.required(0)?,
             classlabels_ints: node.ints_given("classlabels_ints")?,
@@ -5451,7 +5451,7 @@ impl Operator for AiOnnxMlLinearRegressorOp {
         return OnnxOp::AiOnnxMlLinearRegressor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlLinearRegressorOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlLinearRegressorOp, String> {
         return Result::Ok(AiOnnxMlLinearRegressorOp {
             x: node.required(0)?,
             coefficients: node.floats_given("coefficients")?,
@@ -5474,7 +5474,7 @@ impl Operator for AiOnnxMlNormalizerOp {
         return OnnxOp::AiOnnxMlNormalizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlNormalizerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlNormalizerOp, String> {
         return Result::Ok(AiOnnxMlNormalizerOp {
             x: node.required(0)?,
             norm: node.string_attr("norm")?,
@@ -5496,7 +5496,7 @@ impl Operator for AiOnnxMlOneHotEncoderOp {
         return OnnxOp::AiOnnxMlOneHotEncoder;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlOneHotEncoderOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlOneHotEncoderOp, String> {
         return Result::Ok(AiOnnxMlOneHotEncoderOp {
             x: node.required(0)?,
             cats_int64s: node.ints_given("cats_int64s")?,
@@ -5529,7 +5529,7 @@ impl Operator for AiOnnxMlSVMClassifierOp {
         return OnnxOp::AiOnnxMlSVMClassifier;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlSVMClassifierOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlSVMClassifierOp, String> {
         return Result::Ok(AiOnnxMlSVMClassifierOp {
             x: node.required(0)?,
             classlabels_ints: node.ints_given("classlabels_ints")?,
@@ -5567,7 +5567,7 @@ impl Operator for AiOnnxMlSVMRegressorOp {
         return OnnxOp::AiOnnxMlSVMRegressor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlSVMRegressorOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlSVMRegressorOp, String> {
         return Result::Ok(AiOnnxMlSVMRegressorOp {
             x: node.required(0)?,
             coefficients: node.floats_given("coefficients")?,
@@ -5595,7 +5595,7 @@ impl Operator for AiOnnxMlScalerOp {
         return OnnxOp::AiOnnxMlScaler;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlScalerOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlScalerOp, String> {
         return Result::Ok(AiOnnxMlScalerOp {
             x: node.required(0)?,
             offset: node.floats_given("offset")?,
@@ -5637,7 +5637,7 @@ impl Operator for AiOnnxMlTreeEnsembleClassifierOp {
         return OnnxOp::AiOnnxMlTreeEnsembleClassifier;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlTreeEnsembleClassifierOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlTreeEnsembleClassifierOp, String> {
         return Result::Ok(AiOnnxMlTreeEnsembleClassifierOp {
             x: node.required(0)?,
             base_values: node.floats_given("base_values")?,
@@ -5698,7 +5698,7 @@ impl Operator for AiOnnxMlTreeEnsembleRegressorOp {
         return OnnxOp::AiOnnxMlTreeEnsembleRegressor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlTreeEnsembleRegressorOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlTreeEnsembleRegressorOp, String> {
         return Result::Ok(AiOnnxMlTreeEnsembleRegressorOp {
             x: node.required(0)?,
             aggregate_function: node.string_attr("aggregate_function")?,
@@ -5739,7 +5739,7 @@ impl Operator for AiOnnxMlZipMapOp {
         return OnnxOp::AiOnnxMlZipMap;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlZipMapOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlZipMapOp, String> {
         return Result::Ok(AiOnnxMlZipMapOp {
             x: node.required(0)?,
             classlabels_int64s: node.ints_given("classlabels_int64s")?,
@@ -5775,7 +5775,7 @@ impl Operator for AiOnnxMlTreeEnsembleOp {
         return OnnxOp::AiOnnxMlTreeEnsemble;
     }
 
-    fn read(node: &mut Decomposed) -> Result<AiOnnxMlTreeEnsembleOp, String> {
+    fn read(node: &Decomposed) -> Result<AiOnnxMlTreeEnsembleOp, String> {
         return Result::Ok(AiOnnxMlTreeEnsembleOp {
             x: node.required(0)?,
             aggregate_function: node.int_attr("aggregate_function")?,
@@ -5824,7 +5824,7 @@ impl Operator for ComMicrosoftAttentionOp {
         return OnnxOp::ComMicrosoftAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftAttentionOp, String> {
         return Result::Ok(ComMicrosoftAttentionOp {
             input: node.required(0)?,
             weights: node.required(1)?,
@@ -5864,7 +5864,7 @@ impl Operator for ComMicrosoftAttentionResidualOp {
         return OnnxOp::ComMicrosoftAttentionResidual;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftAttentionResidualOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftAttentionResidualOp, String> {
         return Result::Ok(ComMicrosoftAttentionResidualOp {
             query: node.required(0)?,
             output_norm_weight: node.optional(1),
@@ -5911,7 +5911,7 @@ impl Operator for ComMicrosoftAttnLSTMOp {
         return OnnxOp::ComMicrosoftAttnLSTM;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftAttnLSTMOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftAttnLSTMOp, String> {
         return Result::Ok(ComMicrosoftAttnLSTMOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -5974,7 +5974,7 @@ impl Operator for ComMicrosoftBeamSearchOp {
         return OnnxOp::ComMicrosoftBeamSearch;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBeamSearchOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBeamSearchOp, String> {
         return Result::Ok(ComMicrosoftBeamSearchOp {
             input_ids: node.required(0)?,
             max_length: node.required(1)?,
@@ -6017,7 +6017,7 @@ impl Operator for ComMicrosoftBiasAddOp {
         return OnnxOp::ComMicrosoftBiasAdd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBiasAddOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBiasAddOp, String> {
         return Result::Ok(ComMicrosoftBiasAddOp {
             x: node.required(0)?,
             bias: node.required(1)?,
@@ -6043,7 +6043,7 @@ impl Operator for ComMicrosoftBiasDropoutOp {
         return OnnxOp::ComMicrosoftBiasDropout;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBiasDropoutOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBiasDropoutOp, String> {
         return Result::Ok(ComMicrosoftBiasDropoutOp {
             data: node.required(0)?,
             bias: node.required(1)?,
@@ -6068,7 +6068,7 @@ impl Operator for ComMicrosoftBiasGeluOp {
         return OnnxOp::ComMicrosoftBiasGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBiasGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBiasGeluOp, String> {
         return Result::Ok(ComMicrosoftBiasGeluOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -6090,7 +6090,7 @@ impl Operator for ComMicrosoftBiasSoftmaxOp {
         return OnnxOp::ComMicrosoftBiasSoftmax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBiasSoftmaxOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBiasSoftmaxOp, String> {
         return Result::Ok(ComMicrosoftBiasSoftmaxOp {
             data: node.required(0)?,
             bias: node.required(1)?,
@@ -6112,7 +6112,7 @@ impl Operator for ComMicrosoftBiasSplitGeluOp {
         return OnnxOp::ComMicrosoftBiasSplitGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBiasSplitGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBiasSplitGeluOp, String> {
         return Result::Ok(ComMicrosoftBiasSplitGeluOp {
             x: node.required(0)?,
             bias: node.required(1)?,
@@ -6137,7 +6137,7 @@ impl Operator for ComMicrosoftBifurcationDetectorOp {
         return OnnxOp::ComMicrosoftBifurcationDetector;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBifurcationDetectorOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBifurcationDetectorOp, String> {
         return Result::Ok(ComMicrosoftBifurcationDetectorOp {
             src_tokens: node.required(0)?,
             cur_tokens: node.required(1)?,
@@ -6167,7 +6167,7 @@ impl Operator for ComMicrosoftBitmaskBiasDropoutOp {
         return OnnxOp::ComMicrosoftBitmaskBiasDropout;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBitmaskBiasDropoutOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBitmaskBiasDropoutOp, String> {
         return Result::Ok(ComMicrosoftBitmaskBiasDropoutOp {
             data: node.required(0)?,
             bias: node.required(1)?,
@@ -6195,7 +6195,7 @@ impl Operator for ComMicrosoftBitmaskDropoutOp {
         return OnnxOp::ComMicrosoftBitmaskDropout;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBitmaskDropoutOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBitmaskDropoutOp, String> {
         return Result::Ok(ComMicrosoftBitmaskDropoutOp {
             data: node.required(0)?,
             ratio: node.optional(1),
@@ -6220,7 +6220,7 @@ impl Operator for ComMicrosoftBranchwiseRMSNormOp {
         return OnnxOp::ComMicrosoftBranchwiseRMSNorm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftBranchwiseRMSNormOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftBranchwiseRMSNormOp, String> {
         return Result::Ok(ComMicrosoftBranchwiseRMSNormOp {
             x: node.required(0)?,
             scale: node.optional(1),
@@ -6243,7 +6243,7 @@ impl Operator for ComMicrosoftCDistOp {
         return OnnxOp::ComMicrosoftCDist;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftCDistOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftCDistOp, String> {
         return Result::Ok(ComMicrosoftCDistOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -6278,7 +6278,7 @@ impl Operator for ComMicrosoftCausalConvWithStateOp {
         return OnnxOp::ComMicrosoftCausalConvWithState;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftCausalConvWithStateOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftCausalConvWithStateOp, String> {
         return Result::Ok(ComMicrosoftCausalConvWithStateOp {
             input: node.required(0)?,
             weight: node.required(1)?,
@@ -6312,7 +6312,7 @@ impl Operator for ComMicrosoftComplexMulOp {
         return OnnxOp::ComMicrosoftComplexMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftComplexMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftComplexMulOp, String> {
         return Result::Ok(ComMicrosoftComplexMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -6332,7 +6332,7 @@ impl Operator for ComMicrosoftComplexMulConjOp {
         return OnnxOp::ComMicrosoftComplexMulConj;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftComplexMulConjOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftComplexMulConjOp, String> {
         return Result::Ok(ComMicrosoftComplexMulConjOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -6354,7 +6354,7 @@ impl Operator for ComMicrosoftConvStateReplayOp {
         return OnnxOp::ComMicrosoftConvStateReplay;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftConvStateReplayOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftConvStateReplayOp, String> {
         return Result::Ok(ComMicrosoftConvStateReplayOp {
             source_backing: node.required(0)?,
             capture_backing: node.required(1)?,
@@ -6384,7 +6384,7 @@ impl Operator for ComMicrosoftConvTransposeWithDynamicPadsOp {
         return OnnxOp::ComMicrosoftConvTransposeWithDynamicPads;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftConvTransposeWithDynamicPadsOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftConvTransposeWithDynamicPadsOp, String> {
         return Result::Ok(ComMicrosoftConvTransposeWithDynamicPadsOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -6416,7 +6416,7 @@ impl Operator for ComMicrosoftCropAndResizeOp {
         return OnnxOp::ComMicrosoftCropAndResize;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftCropAndResizeOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftCropAndResizeOp, String> {
         return Result::Ok(ComMicrosoftCropAndResizeOp {
             x: node.required(0)?,
             rois: node.required(1)?,
@@ -6454,7 +6454,7 @@ impl Operator for ComMicrosoftDecoderAttentionOp {
         return OnnxOp::ComMicrosoftDecoderAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDecoderAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDecoderAttentionOp, String> {
         return Result::Ok(ComMicrosoftDecoderAttentionOp {
             query: node.required(0)?,
             key: node.required(1)?,
@@ -6505,7 +6505,7 @@ impl Operator for ComMicrosoftDecoderMaskedMultiHeadAttentionOp {
         return OnnxOp::ComMicrosoftDecoderMaskedMultiHeadAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDecoderMaskedMultiHeadAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDecoderMaskedMultiHeadAttentionOp, String> {
         return Result::Ok(ComMicrosoftDecoderMaskedMultiHeadAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -6555,7 +6555,7 @@ impl Operator for ComMicrosoftDecoderMaskedSelfAttentionOp {
         return OnnxOp::ComMicrosoftDecoderMaskedSelfAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDecoderMaskedSelfAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDecoderMaskedSelfAttentionOp, String> {
         return Result::Ok(ComMicrosoftDecoderMaskedSelfAttentionOp {
             input: node.required(0)?,
             weights: node.required(1)?,
@@ -6592,7 +6592,7 @@ impl Operator for ComMicrosoftDequantizeBFPOp {
         return OnnxOp::ComMicrosoftDequantizeBFP;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDequantizeBFPOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDequantizeBFPOp, String> {
         return Result::Ok(ComMicrosoftDequantizeBFPOp {
             x: node.required(0)?,
             shape: node.required(1)?,
@@ -6618,7 +6618,7 @@ impl Operator for ComMicrosoftDequantizeLinearOp {
         return OnnxOp::ComMicrosoftDequantizeLinear;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDequantizeLinearOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDequantizeLinearOp, String> {
         return Result::Ok(ComMicrosoftDequantizeLinearOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -6643,7 +6643,7 @@ impl Operator for ComMicrosoftDequantizeWithOrderOp {
         return OnnxOp::ComMicrosoftDequantizeWithOrder;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDequantizeWithOrderOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDequantizeWithOrderOp, String> {
         return Result::Ok(ComMicrosoftDequantizeWithOrderOp {
             input: node.required(0)?,
             scale_input: node.required(1)?,
@@ -6685,7 +6685,7 @@ impl Operator for ComMicrosoftDynamicQuantizeLSTMOp {
         return OnnxOp::ComMicrosoftDynamicQuantizeLSTM;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDynamicQuantizeLSTMOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDynamicQuantizeLSTMOp, String> {
         return Result::Ok(ComMicrosoftDynamicQuantizeLSTMOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -6727,7 +6727,7 @@ impl Operator for ComMicrosoftDynamicQuantizeMatMulOp {
         return OnnxOp::ComMicrosoftDynamicQuantizeMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDynamicQuantizeMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDynamicQuantizeMatMulOp, String> {
         return Result::Ok(ComMicrosoftDynamicQuantizeMatMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -6785,7 +6785,7 @@ impl Operator for ComMicrosoftDynamicSparseAttentionOp {
         return OnnxOp::ComMicrosoftDynamicSparseAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDynamicSparseAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDynamicSparseAttentionOp, String> {
         return Result::Ok(ComMicrosoftDynamicSparseAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -6839,7 +6839,7 @@ impl Operator for ComMicrosoftDynamicTimeWarpingOp {
         return OnnxOp::ComMicrosoftDynamicTimeWarping;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftDynamicTimeWarpingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftDynamicTimeWarpingOp, String> {
         return Result::Ok(ComMicrosoftDynamicTimeWarpingOp {
             input: node.required(0)?,
             output: node.output(0),
@@ -6867,7 +6867,7 @@ impl Operator for ComMicrosoftEPContextOp {
         return OnnxOp::ComMicrosoftEPContext;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftEPContextOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftEPContextOp, String> {
         return Result::Ok(ComMicrosoftEPContextOp {
             inputs: node.operands_from(0),
             embed_mode: node.int_attr("embed_mode")?,
@@ -6907,7 +6907,7 @@ impl Operator for ComMicrosoftEmbedLayerNormalizationOp {
         return OnnxOp::ComMicrosoftEmbedLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftEmbedLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftEmbedLayerNormalizationOp, String> {
         return Result::Ok(ComMicrosoftEmbedLayerNormalizationOp {
             input_ids: node.required(0)?,
             segment_ids: node.optional(1),
@@ -6944,7 +6944,7 @@ impl Operator for ComMicrosoftEngramGateOp {
         return OnnxOp::ComMicrosoftEngramGate;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftEngramGateOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftEngramGateOp, String> {
         return Result::Ok(ComMicrosoftEngramGateOp {
             key: node.required(0)?,
             query: node.required(1)?,
@@ -6970,7 +6970,7 @@ impl Operator for ComMicrosoftExpandDimsOp {
         return OnnxOp::ComMicrosoftExpandDims;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftExpandDimsOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftExpandDimsOp, String> {
         return Result::Ok(ComMicrosoftExpandDimsOp {
             x: node.required(0)?,
             axis: node.required(1)?,
@@ -6990,7 +6990,7 @@ impl Operator for ComMicrosoftFastGeluOp {
         return OnnxOp::ComMicrosoftFastGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftFastGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftFastGeluOp, String> {
         return Result::Ok(ComMicrosoftFastGeluOp {
             x: node.required(0)?,
             bias: node.optional(1),
@@ -7020,7 +7020,7 @@ impl Operator for ComMicrosoftFusedConvOp {
         return OnnxOp::ComMicrosoftFusedConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftFusedConvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftFusedConvOp, String> {
         return Result::Ok(ComMicrosoftFusedConvOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -7059,7 +7059,7 @@ impl Operator for ComMicrosoftFusedGemmOp {
         return OnnxOp::ComMicrosoftFusedGemm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftFusedGemmOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftFusedGemmOp, String> {
         return Result::Ok(ComMicrosoftFusedGemmOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -7093,7 +7093,7 @@ impl Operator for ComMicrosoftFusedMatMulOp {
         return OnnxOp::ComMicrosoftFusedMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftFusedMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftFusedMatMulOp, String> {
         return Result::Ok(ComMicrosoftFusedMatMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -7128,7 +7128,7 @@ impl Operator for ComMicrosoftFusedMatMulActivationOp {
         return OnnxOp::ComMicrosoftFusedMatMulActivation;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftFusedMatMulActivationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftFusedMatMulActivationOp, String> {
         return Result::Ok(ComMicrosoftFusedMatMulActivationOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -7160,7 +7160,7 @@ impl Operator for ComMicrosoftGatedAddOp {
         return OnnxOp::ComMicrosoftGatedAdd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedAddOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedAddOp, String> {
         return Result::Ok(ComMicrosoftGatedAddOp {
             x: node.required(0)?,
             y: node.required(1)?,
@@ -7201,7 +7201,7 @@ impl Operator for ComMicrosoftGatedDeltaNetOp {
         return OnnxOp::ComMicrosoftGatedDeltaNet;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedDeltaNetOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedDeltaNetOp, String> {
         return Result::Ok(ComMicrosoftGatedDeltaNetOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -7260,7 +7260,7 @@ impl Operator for ComMicrosoftGatedDeltaNetMixerOp {
         return OnnxOp::ComMicrosoftGatedDeltaNetMixer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedDeltaNetMixerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedDeltaNetMixerOp, String> {
         return Result::Ok(ComMicrosoftGatedDeltaNetMixerOp {
             projected: node.required(0)?,
             z: node.optional(1),
@@ -7302,7 +7302,7 @@ impl Operator for ComMicrosoftGatedDeltaNetStateReplayOp {
         return OnnxOp::ComMicrosoftGatedDeltaNetStateReplay;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedDeltaNetStateReplayOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedDeltaNetStateReplayOp, String> {
         return Result::Ok(ComMicrosoftGatedDeltaNetStateReplayOp {
             source_backing: node.required(0)?,
             capsule_backing: node.required(1)?,
@@ -7329,7 +7329,7 @@ impl Operator for ComMicrosoftGatedLowRankUpdateOp {
         return OnnxOp::ComMicrosoftGatedLowRankUpdate;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedLowRankUpdateOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedLowRankUpdateOp, String> {
         return Result::Ok(ComMicrosoftGatedLowRankUpdateOp {
             cur: node.required(0)?,
             msg: node.required(1)?,
@@ -7357,7 +7357,7 @@ impl Operator for ComMicrosoftGatedRMSNormOp {
         return OnnxOp::ComMicrosoftGatedRMSNorm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedRMSNormOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedRMSNormOp, String> {
         return Result::Ok(ComMicrosoftGatedRMSNormOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -7386,7 +7386,7 @@ impl Operator for ComMicrosoftGatedRelativePositionBiasOp {
         return OnnxOp::ComMicrosoftGatedRelativePositionBias;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatedRelativePositionBiasOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatedRelativePositionBiasOp, String> {
         return Result::Ok(ComMicrosoftGatedRelativePositionBiasOp {
             query_layer: node.required(0)?,
             query_bias: node.required(1)?,
@@ -7418,7 +7418,7 @@ impl Operator for ComMicrosoftGatherBlockQuantizedOp {
         return OnnxOp::ComMicrosoftGatherBlockQuantized;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatherBlockQuantizedOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatherBlockQuantizedOp, String> {
         return Result::Ok(ComMicrosoftGatherBlockQuantizedOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -7444,7 +7444,7 @@ impl Operator for ComMicrosoftGatherNDOp {
         return OnnxOp::ComMicrosoftGatherND;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatherNDOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatherNDOp, String> {
         return Result::Ok(ComMicrosoftGatherNDOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -7467,7 +7467,7 @@ impl Operator for ComMicrosoftGatherPackedOp {
         return OnnxOp::ComMicrosoftGatherPacked;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGatherPackedOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGatherPackedOp, String> {
         return Result::Ok(ComMicrosoftGatherPackedOp {
             data: node.required(0)?,
             indices: node.required(1)?,
@@ -7489,7 +7489,7 @@ impl Operator for ComMicrosoftGeluOp {
         return OnnxOp::ComMicrosoftGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGeluOp, String> {
         return Result::Ok(ComMicrosoftGeluOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -7509,7 +7509,7 @@ impl Operator for ComMicrosoftGemmFastGeluOp {
         return OnnxOp::ComMicrosoftGemmFastGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGemmFastGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGemmFastGeluOp, String> {
         return Result::Ok(ComMicrosoftGemmFastGeluOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -7540,7 +7540,7 @@ impl Operator for ComMicrosoftGemmFloat8Op {
         return OnnxOp::ComMicrosoftGemmFloat8;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGemmFloat8Op, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGemmFloat8Op, String> {
         return Result::Ok(ComMicrosoftGemmFloat8Op {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -7574,7 +7574,7 @@ impl Operator for ComMicrosoftGemmaRotaryEmbeddingOp {
         return OnnxOp::ComMicrosoftGemmaRotaryEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGemmaRotaryEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGemmaRotaryEmbeddingOp, String> {
         return Result::Ok(ComMicrosoftGemmaRotaryEmbeddingOp {
             emb: node.required(0)?,
             q: node.required(1)?,
@@ -7612,7 +7612,7 @@ impl Operator for ComMicrosoftGreedySearchOp {
         return OnnxOp::ComMicrosoftGreedySearch;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGreedySearchOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGreedySearchOp, String> {
         return Result::Ok(ComMicrosoftGreedySearchOp {
             input_ids: node.required(0)?,
             max_length: node.required(1)?,
@@ -7649,7 +7649,7 @@ impl Operator for ComMicrosoftGridSampleOp {
         return OnnxOp::ComMicrosoftGridSample;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGridSampleOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGridSampleOp, String> {
         return Result::Ok(ComMicrosoftGridSampleOp {
             x: node.required(0)?,
             grid: node.required(1)?,
@@ -7677,7 +7677,7 @@ impl Operator for ComMicrosoftGroupNormOp {
         return OnnxOp::ComMicrosoftGroupNorm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGroupNormOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGroupNormOp, String> {
         return Result::Ok(ComMicrosoftGroupNormOp {
             x: node.required(0)?,
             gamma: node.required(1)?,
@@ -7737,7 +7737,7 @@ impl Operator for ComMicrosoftGroupQueryAttentionOp {
         return OnnxOp::ComMicrosoftGroupQueryAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftGroupQueryAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftGroupQueryAttentionOp, String> {
         return Result::Ok(ComMicrosoftGroupQueryAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -7805,7 +7805,7 @@ impl Operator for ComMicrosoftHyperConnectionLowRankMixOp {
         return OnnxOp::ComMicrosoftHyperConnectionLowRankMix;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftHyperConnectionLowRankMixOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftHyperConnectionLowRankMixOp, String> {
         return Result::Ok(ComMicrosoftHyperConnectionLowRankMixOp {
             streams: node.required(0)?,
             norm_scale: node.required(1)?,
@@ -7841,7 +7841,7 @@ impl Operator for ComMicrosoftHyperConnectionPostMixOp {
         return OnnxOp::ComMicrosoftHyperConnectionPostMix;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftHyperConnectionPostMixOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftHyperConnectionPostMixOp, String> {
         return Result::Ok(ComMicrosoftHyperConnectionPostMixOp {
             streams: node.required(0)?,
             block_output: node.required(1)?,
@@ -7866,7 +7866,7 @@ impl Operator for ComMicrosoftHyperConnectionPreMixOp {
         return OnnxOp::ComMicrosoftHyperConnectionPreMix;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftHyperConnectionPreMixOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftHyperConnectionPreMixOp, String> {
         return Result::Ok(ComMicrosoftHyperConnectionPreMixOp {
             streams: node.required(0)?,
             pre_mix: node.required(1)?,
@@ -7887,7 +7887,7 @@ impl Operator for ComMicrosoftInverseOp {
         return OnnxOp::ComMicrosoftInverse;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftInverseOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftInverseOp, String> {
         return Result::Ok(ComMicrosoftInverseOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -7908,7 +7908,7 @@ impl Operator for ComMicrosoftIrfftOp {
         return OnnxOp::ComMicrosoftIrfft;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftIrfftOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftIrfftOp, String> {
         return Result::Ok(ComMicrosoftIrfftOp {
             x: node.required(0)?,
             normalized: node.int_given("normalized")?,
@@ -7941,7 +7941,7 @@ impl Operator for ComMicrosoftLinearAttentionOp {
         return OnnxOp::ComMicrosoftLinearAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftLinearAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftLinearAttentionOp, String> {
         return Result::Ok(ComMicrosoftLinearAttentionOp {
             query: node.required(0)?,
             key: node.required(1)?,
@@ -7975,7 +7975,7 @@ impl Operator for ComMicrosoftLinearAttentionGateOp {
         return OnnxOp::ComMicrosoftLinearAttentionGate;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftLinearAttentionGateOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftLinearAttentionGateOp, String> {
         return Result::Ok(ComMicrosoftLinearAttentionGateOp {
             a: node.required(0)?,
             dt_bias: node.required(1)?,
@@ -8005,7 +8005,7 @@ impl Operator for ComMicrosoftLongformerAttentionOp {
         return OnnxOp::ComMicrosoftLongformerAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftLongformerAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftLongformerAttentionOp, String> {
         return Result::Ok(ComMicrosoftLongformerAttentionOp {
             input: node.required(0)?,
             weight: node.required(1)?,
@@ -8041,7 +8041,7 @@ impl Operator for ComMicrosoftMRotaryEmbeddingOp {
         return OnnxOp::ComMicrosoftMRotaryEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMRotaryEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMRotaryEmbeddingOp, String> {
         return Result::Ok(ComMicrosoftMRotaryEmbeddingOp {
             input: node.required(0)?,
             position_ids: node.required(1)?,
@@ -8088,7 +8088,7 @@ impl Operator for ComMicrosoftMamba2VerifyOp {
         return OnnxOp::ComMicrosoftMamba2Verify;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMamba2VerifyOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMamba2VerifyOp, String> {
         return Result::Ok(ComMicrosoftMamba2VerifyOp {
             projection: node.required(0)?,
             conv_state: node.required(1)?,
@@ -8131,7 +8131,7 @@ impl Operator for ComMicrosoftMatMulBlockQuantizedFp4WeightOp {
         return OnnxOp::ComMicrosoftMatMulBlockQuantizedFp4Weight;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulBlockQuantizedFp4WeightOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulBlockQuantizedFp4WeightOp, String> {
         return Result::Ok(ComMicrosoftMatMulBlockQuantizedFp4WeightOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8160,7 +8160,7 @@ impl Operator for ComMicrosoftMatMulBlockQuantizedFp8WeightOp {
         return OnnxOp::ComMicrosoftMatMulBlockQuantizedFp8Weight;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulBlockQuantizedFp8WeightOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulBlockQuantizedFp8WeightOp, String> {
         return Result::Ok(ComMicrosoftMatMulBlockQuantizedFp8WeightOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8191,7 +8191,7 @@ impl Operator for ComMicrosoftMatMulBnb4Op {
         return OnnxOp::ComMicrosoftMatMulBnb4;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulBnb4Op, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulBnb4Op, String> {
         return Result::Ok(ComMicrosoftMatMulBnb4Op {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8220,7 +8220,7 @@ impl Operator for ComMicrosoftMatMulFpQ4Op {
         return OnnxOp::ComMicrosoftMatMulFpQ4;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulFpQ4Op, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulFpQ4Op, String> {
         return Result::Ok(ComMicrosoftMatMulFpQ4Op {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8242,7 +8242,7 @@ impl Operator for ComMicrosoftMatMulInteger16Op {
         return OnnxOp::ComMicrosoftMatMulInteger16;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulInteger16Op, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulInteger16Op, String> {
         return Result::Ok(ComMicrosoftMatMulInteger16Op {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8267,7 +8267,7 @@ impl Operator for ComMicrosoftMatMulIntegerToFloatOp {
         return OnnxOp::ComMicrosoftMatMulIntegerToFloat;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulIntegerToFloatOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulIntegerToFloatOp, String> {
         return Result::Ok(ComMicrosoftMatMulIntegerToFloatOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8302,7 +8302,7 @@ impl Operator for ComMicrosoftMatMulNBitsOp {
         return OnnxOp::ComMicrosoftMatMulNBits;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8347,7 +8347,7 @@ impl Operator for ComMicrosoftMatMulNBitsMlpOp {
         return OnnxOp::ComMicrosoftMatMulNBitsMlp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsMlpOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsMlpOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsMlpOp {
             a: node.required(0)?,
             skip: node.optional(1),
@@ -8394,7 +8394,7 @@ impl Operator for ComMicrosoftMatMulNBitsQLoRAOp {
         return OnnxOp::ComMicrosoftMatMulNBitsQLoRA;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsQLoRAOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -8451,7 +8451,7 @@ impl Operator for ComMicrosoftMatMulNBitsQLoRAMlpOp {
         return OnnxOp::ComMicrosoftMatMulNBitsQLoRAMlp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAMlpOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAMlpOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsQLoRAMlpOp {
             a: node.required(0)?,
             skip: node.optional(1),
@@ -8530,7 +8530,7 @@ impl Operator for ComMicrosoftMatMulNBitsQLoRAQkvOp {
         return OnnxOp::ComMicrosoftMatMulNBitsQLoRAQkv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAQkvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsQLoRAQkvOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsQLoRAQkvOp {
             a: node.required(0)?,
             skip: node.optional(1),
@@ -8604,7 +8604,7 @@ impl Operator for ComMicrosoftMatMulNBitsQkvOp {
         return OnnxOp::ComMicrosoftMatMulNBitsQkv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulNBitsQkvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulNBitsQkvOp, String> {
         return Result::Ok(ComMicrosoftMatMulNBitsQkvOp {
             a: node.required(0)?,
             skip: node.optional(1),
@@ -8651,7 +8651,7 @@ impl Operator for ComMicrosoftMatMulPackedOp {
         return OnnxOp::ComMicrosoftMatMulPacked;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMatMulPackedOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMatMulPackedOp, String> {
         return Result::Ok(ComMicrosoftMatMulPackedOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -8683,7 +8683,7 @@ impl Operator for ComMicrosoftMaxpoolWithMaskOp {
         return OnnxOp::ComMicrosoftMaxpoolWithMask;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMaxpoolWithMaskOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMaxpoolWithMaskOp, String> {
         return Result::Ok(ComMicrosoftMaxpoolWithMaskOp {
             x: node.required(0)?,
             m: node.required(1)?,
@@ -8723,7 +8723,7 @@ impl Operator for ComMicrosoftMoEOp {
         return OnnxOp::ComMicrosoftMoE;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMoEOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMoEOp, String> {
         return Result::Ok(ComMicrosoftMoEOp {
             input: node.required(0)?,
             router_probs: node.required(1)?,
@@ -8766,7 +8766,7 @@ impl Operator for ComMicrosoftMoEGroupRouterOp {
         return OnnxOp::ComMicrosoftMoEGroupRouter;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMoEGroupRouterOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMoEGroupRouterOp, String> {
         return Result::Ok(ComMicrosoftMoEGroupRouterOp {
             logits: node.required(0)?,
             expert_bias: node.required(1)?,
@@ -8812,7 +8812,7 @@ impl Operator for ComMicrosoftMoEPackedOp {
         return OnnxOp::ComMicrosoftMoEPacked;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMoEPackedOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMoEPackedOp, String> {
         return Result::Ok(ComMicrosoftMoEPackedOp {
             input: node.required(0)?,
             router_probs: node.required(1)?,
@@ -8852,7 +8852,7 @@ impl Operator for ComMicrosoftMulIntegerOp {
         return OnnxOp::ComMicrosoftMulInteger;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMulIntegerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMulIntegerOp, String> {
         return Result::Ok(ComMicrosoftMulIntegerOp {
             a: node.required(0)?,
             a_zero_point: node.optional(1),
@@ -8889,7 +8889,7 @@ impl Operator for ComMicrosoftMultiHeadAttentionOp {
         return OnnxOp::ComMicrosoftMultiHeadAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMultiHeadAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMultiHeadAttentionOp, String> {
         return Result::Ok(ComMicrosoftMultiHeadAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -8932,7 +8932,7 @@ impl Operator for ComMicrosoftMultiHeadLatentAttentionOp {
         return OnnxOp::ComMicrosoftMultiHeadLatentAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMultiHeadLatentAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMultiHeadLatentAttentionOp, String> {
         return Result::Ok(ComMicrosoftMultiHeadLatentAttentionOp {
             query: node.required(0)?,
             key: node.required(1)?,
@@ -8961,7 +8961,7 @@ impl Operator for ComMicrosoftMurmurHash3Op {
         return OnnxOp::ComMicrosoftMurmurHash3;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftMurmurHash3Op, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftMurmurHash3Op, String> {
         return Result::Ok(ComMicrosoftMurmurHash3Op {
             x: node.required(0)?,
             positive: node.int_attr("positive")?,
@@ -8992,7 +8992,7 @@ impl Operator for ComMicrosoftNGramHashMappingOp {
         return OnnxOp::ComMicrosoftNGramHashMapping;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftNGramHashMappingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftNGramHashMappingOp, String> {
         return Result::Ok(ComMicrosoftNGramHashMappingOp {
             input_ids: node.required(0)?,
             multipliers: node.required(1)?,
@@ -9023,7 +9023,7 @@ impl Operator for ComMicrosoftNGramRepeatBlockOp {
         return OnnxOp::ComMicrosoftNGramRepeatBlock;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftNGramRepeatBlockOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftNGramRepeatBlockOp, String> {
         return Result::Ok(ComMicrosoftNGramRepeatBlockOp {
             input_ids: node.required(0)?,
             scores: node.required(1)?,
@@ -9051,7 +9051,7 @@ impl Operator for ComMicrosoftNhwcConvOp {
         return OnnxOp::ComMicrosoftNhwcConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftNhwcConvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftNhwcConvOp, String> {
         return Result::Ok(ComMicrosoftNhwcConvOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -9088,7 +9088,7 @@ impl Operator for ComMicrosoftNhwcFusedConvOp {
         return OnnxOp::ComMicrosoftNhwcFusedConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftNhwcFusedConvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftNhwcFusedConvOp, String> {
         return Result::Ok(ComMicrosoftNhwcFusedConvOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -9123,7 +9123,7 @@ impl Operator for ComMicrosoftNhwcMaxPoolOp {
         return OnnxOp::ComMicrosoftNhwcMaxPool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftNhwcMaxPoolOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftNhwcMaxPoolOp, String> {
         return Result::Ok(ComMicrosoftNhwcMaxPoolOp {
             x: node.required(0)?,
             auto_pad: node.string_given("auto_pad")?,
@@ -9155,7 +9155,7 @@ impl Operator for ComMicrosoftPackedAttentionOp {
         return OnnxOp::ComMicrosoftPackedAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPackedAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPackedAttentionOp, String> {
         return Result::Ok(ComMicrosoftPackedAttentionOp {
             input: node.required(0)?,
             weights: node.required(1)?,
@@ -9208,7 +9208,7 @@ impl Operator for ComMicrosoftPackedAttentionProjectionOp {
         return OnnxOp::ComMicrosoftPackedAttentionProjection;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPackedAttentionProjectionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPackedAttentionProjectionOp, String> {
         return Result::Ok(ComMicrosoftPackedAttentionProjectionOp {
             in_q: node.required(0)?,
             in_k: node.required(1)?,
@@ -9262,7 +9262,7 @@ impl Operator for ComMicrosoftPackedMultiHeadAttentionOp {
         return OnnxOp::ComMicrosoftPackedMultiHeadAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPackedMultiHeadAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPackedMultiHeadAttentionOp, String> {
         return Result::Ok(ComMicrosoftPackedMultiHeadAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -9329,7 +9329,7 @@ impl Operator for ComMicrosoftPackedSparseAttentionIndexerOp {
         return OnnxOp::ComMicrosoftPackedSparseAttentionIndexer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPackedSparseAttentionIndexerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPackedSparseAttentionIndexerOp, String> {
         return Result::Ok(ComMicrosoftPackedSparseAttentionIndexerOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -9397,7 +9397,7 @@ impl Operator for ComMicrosoftPackedSparseAttentionIndexerMergeOp {
         return OnnxOp::ComMicrosoftPackedSparseAttentionIndexerMerge;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPackedSparseAttentionIndexerMergeOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPackedSparseAttentionIndexerMergeOp, String> {
         return Result::Ok(ComMicrosoftPackedSparseAttentionIndexerMergeOp {
             base_indices: node.required(0)?,
             base_counts: node.required(1)?,
@@ -9428,7 +9428,7 @@ impl Operator for ComMicrosoftPadOp {
         return OnnxOp::ComMicrosoftPad;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPadOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPadOp, String> {
         return Result::Ok(ComMicrosoftPadOp {
             data: node.required(0)?,
             pads: node.required(1)?,
@@ -9495,7 +9495,7 @@ impl Operator for ComMicrosoftPagedAttentionOp {
         return OnnxOp::ComMicrosoftPagedAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftPagedAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftPagedAttentionOp, String> {
         return Result::Ok(ComMicrosoftPagedAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -9574,7 +9574,7 @@ impl Operator for ComMicrosoftQAttentionOp {
         return OnnxOp::ComMicrosoftQAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQAttentionOp, String> {
         return Result::Ok(ComMicrosoftQAttentionOp {
             input: node.required(0)?,
             weight: node.required(1)?,
@@ -9618,7 +9618,7 @@ impl Operator for ComMicrosoftQGemmOp {
         return OnnxOp::ComMicrosoftQGemm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQGemmOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQGemmOp, String> {
         return Result::Ok(ComMicrosoftQGemmOp {
             a: node.required(0)?,
             a_scale: node.required(1)?,
@@ -9654,7 +9654,7 @@ impl Operator for ComMicrosoftQLinearAddOp {
         return OnnxOp::ComMicrosoftQLinearAdd;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearAddOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearAddOp, String> {
         return Result::Ok(ComMicrosoftQLinearAddOp {
             a: node.required(0)?,
             a_scale: node.required(1)?,
@@ -9690,7 +9690,7 @@ impl Operator for ComMicrosoftQLinearAveragePoolOp {
         return OnnxOp::ComMicrosoftQLinearAveragePool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearAveragePoolOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearAveragePoolOp, String> {
         return Result::Ok(ComMicrosoftQLinearAveragePoolOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9722,7 +9722,7 @@ impl Operator for ComMicrosoftQLinearConcatOp {
         return OnnxOp::ComMicrosoftQLinearConcat;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearConcatOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearConcatOp, String> {
         return Result::Ok(ComMicrosoftQLinearConcatOp {
             y_scale: node.required(0)?,
             y_zero_point: node.required(1)?,
@@ -9758,7 +9758,7 @@ impl Operator for ComMicrosoftQLinearConvOp {
         return OnnxOp::ComMicrosoftQLinearConv;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearConvOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearConvOp, String> {
         return Result::Ok(ComMicrosoftQLinearConvOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9796,7 +9796,7 @@ impl Operator for ComMicrosoftQLinearGlobalAveragePoolOp {
         return OnnxOp::ComMicrosoftQLinearGlobalAveragePool;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearGlobalAveragePoolOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearGlobalAveragePoolOp, String> {
         return Result::Ok(ComMicrosoftQLinearGlobalAveragePoolOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9824,7 +9824,7 @@ impl Operator for ComMicrosoftQLinearLeakyReluOp {
         return OnnxOp::ComMicrosoftQLinearLeakyRelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearLeakyReluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearLeakyReluOp, String> {
         return Result::Ok(ComMicrosoftQLinearLeakyReluOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9854,7 +9854,7 @@ impl Operator for ComMicrosoftQLinearMulOp {
         return OnnxOp::ComMicrosoftQLinearMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearMulOp, String> {
         return Result::Ok(ComMicrosoftQLinearMulOp {
             a: node.required(0)?,
             a_scale: node.required(1)?,
@@ -9885,7 +9885,7 @@ impl Operator for ComMicrosoftQLinearReduceMeanOp {
         return OnnxOp::ComMicrosoftQLinearReduceMean;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearReduceMeanOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearReduceMeanOp, String> {
         return Result::Ok(ComMicrosoftQLinearReduceMeanOp {
             data: node.required(0)?,
             data_scale: node.required(1)?,
@@ -9913,7 +9913,7 @@ impl Operator for ComMicrosoftQLinearSigmoidOp {
         return OnnxOp::ComMicrosoftQLinearSigmoid;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearSigmoidOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearSigmoidOp, String> {
         return Result::Ok(ComMicrosoftQLinearSigmoidOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9941,7 +9941,7 @@ impl Operator for ComMicrosoftQLinearSoftmaxOp {
         return OnnxOp::ComMicrosoftQLinearSoftmax;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearSoftmaxOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearSoftmaxOp, String> {
         return Result::Ok(ComMicrosoftQLinearSoftmaxOp {
             x: node.required(0)?,
             x_scale: node.required(1)?,
@@ -9973,7 +9973,7 @@ impl Operator for ComMicrosoftQLinearWhereOp {
         return OnnxOp::ComMicrosoftQLinearWhere;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQLinearWhereOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQLinearWhereOp, String> {
         return Result::Ok(ComMicrosoftQLinearWhereOp {
             condition: node.required(0)?,
             x: node.required(1)?,
@@ -10038,7 +10038,7 @@ impl Operator for ComMicrosoftQMoEOp {
         return OnnxOp::ComMicrosoftQMoE;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQMoEOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQMoEOp, String> {
         return Result::Ok(ComMicrosoftQMoEOp {
             input: node.required(0)?,
             router_probs: node.required(1)?,
@@ -10120,7 +10120,7 @@ impl Operator for ComMicrosoftQOrderedAttentionOp {
         return OnnxOp::ComMicrosoftQOrderedAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQOrderedAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQOrderedAttentionOp, String> {
         return Result::Ok(ComMicrosoftQOrderedAttentionOp {
             input: node.required(0)?,
             scale_input: node.required(1)?,
@@ -10167,7 +10167,7 @@ impl Operator for ComMicrosoftQOrderedGeluOp {
         return OnnxOp::ComMicrosoftQOrderedGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQOrderedGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQOrderedGeluOp, String> {
         return Result::Ok(ComMicrosoftQOrderedGeluOp {
             x: node.required(0)?,
             scale_x: node.required(1)?,
@@ -10197,7 +10197,7 @@ impl Operator for ComMicrosoftQOrderedLayerNormalizationOp {
         return OnnxOp::ComMicrosoftQOrderedLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQOrderedLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQOrderedLayerNormalizationOp, String> {
         return Result::Ok(ComMicrosoftQOrderedLayerNormalizationOp {
             x: node.required(0)?,
             scale_x: node.required(1)?,
@@ -10242,7 +10242,7 @@ impl Operator for ComMicrosoftQOrderedLongformerAttentionOp {
         return OnnxOp::ComMicrosoftQOrderedLongformerAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQOrderedLongformerAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQOrderedLongformerAttentionOp, String> {
         return Result::Ok(ComMicrosoftQOrderedLongformerAttentionOp {
             input: node.required(0)?,
             scale_input: node.required(1)?,
@@ -10289,7 +10289,7 @@ impl Operator for ComMicrosoftQOrderedMatMulOp {
         return OnnxOp::ComMicrosoftQOrderedMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQOrderedMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQOrderedMatMulOp, String> {
         return Result::Ok(ComMicrosoftQOrderedMatMulOp {
             a: node.required(0)?,
             scale_a: node.required(1)?,
@@ -10321,7 +10321,7 @@ impl Operator for ComMicrosoftQuantizeBFPOp {
         return OnnxOp::ComMicrosoftQuantizeBFP;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQuantizeBFPOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQuantizeBFPOp, String> {
         return Result::Ok(ComMicrosoftQuantizeBFPOp {
             x: node.required(0)?,
             bfp_type: node.int_attr("bfp_type")?,
@@ -10346,7 +10346,7 @@ impl Operator for ComMicrosoftQuantizeLinearOp {
         return OnnxOp::ComMicrosoftQuantizeLinear;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQuantizeLinearOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQuantizeLinearOp, String> {
         return Result::Ok(ComMicrosoftQuantizeLinearOp {
             x: node.required(0)?,
             y_scale: node.required(1)?,
@@ -10370,7 +10370,7 @@ impl Operator for ComMicrosoftQuantizeWithOrderOp {
         return OnnxOp::ComMicrosoftQuantizeWithOrder;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQuantizeWithOrderOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQuantizeWithOrderOp, String> {
         return Result::Ok(ComMicrosoftQuantizeWithOrderOp {
             input: node.required(0)?,
             scale_input: node.required(1)?,
@@ -10392,7 +10392,7 @@ impl Operator for ComMicrosoftQuickGeluOp {
         return OnnxOp::ComMicrosoftQuickGelu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQuickGeluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQuickGeluOp, String> {
         return Result::Ok(ComMicrosoftQuickGeluOp {
             x: node.required(0)?,
             alpha: node.float_attr("alpha")?,
@@ -10424,7 +10424,7 @@ impl Operator for ComMicrosoftRMSNormRotaryOp {
         return OnnxOp::ComMicrosoftRMSNormRotary;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRMSNormRotaryOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRMSNormRotaryOp, String> {
         return Result::Ok(ComMicrosoftRMSNormRotaryOp {
             x: node.required(0)?,
             scale: node.required(1)?,
@@ -10457,7 +10457,7 @@ impl Operator for ComMicrosoftRangeOp {
         return OnnxOp::ComMicrosoftRange;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRangeOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRangeOp, String> {
         return Result::Ok(ComMicrosoftRangeOp {
             start: node.required(0)?,
             limit: node.required(1)?,
@@ -10479,7 +10479,7 @@ impl Operator for ComMicrosoftReduceSumIntegerOp {
         return OnnxOp::ComMicrosoftReduceSumInteger;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftReduceSumIntegerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftReduceSumIntegerOp, String> {
         return Result::Ok(ComMicrosoftReduceSumIntegerOp {
             data: node.required(0)?,
             axes: node.ints_attr("axes")?,
@@ -10503,7 +10503,7 @@ impl Operator for ComMicrosoftRelativePositionBiasOp {
         return OnnxOp::ComMicrosoftRelativePositionBias;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRelativePositionBiasOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRelativePositionBiasOp, String> {
         return Result::Ok(ComMicrosoftRelativePositionBiasOp {
             bias_table: node.required(0)?,
             query_length: node.required(1)?,
@@ -10529,7 +10529,7 @@ impl Operator for ComMicrosoftRemovePaddingOp {
         return OnnxOp::ComMicrosoftRemovePadding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRemovePaddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRemovePaddingOp, String> {
         return Result::Ok(ComMicrosoftRemovePaddingOp {
             input: node.required(0)?,
             sequence_token_count: node.required(1)?,
@@ -10552,7 +10552,7 @@ impl Operator for ComMicrosoftRestorePaddingOp {
         return OnnxOp::ComMicrosoftRestorePadding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRestorePaddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRestorePaddingOp, String> {
         return Result::Ok(ComMicrosoftRestorePaddingOp {
             input: node.required(0)?,
             token_offset: node.required(1)?,
@@ -10574,7 +10574,7 @@ impl Operator for ComMicrosoftRfftOp {
         return OnnxOp::ComMicrosoftRfft;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRfftOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRfftOp, String> {
         return Result::Ok(ComMicrosoftRfftOp {
             x: node.required(0)?,
             normalized: node.int_attr("normalized")?,
@@ -10603,7 +10603,7 @@ impl Operator for ComMicrosoftRotaryEmbeddingOp {
         return OnnxOp::ComMicrosoftRotaryEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRotaryEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRotaryEmbeddingOp, String> {
         return Result::Ok(ComMicrosoftRotaryEmbeddingOp {
             input: node.required(0)?,
             position_ids: node.required(1)?,
@@ -10636,7 +10636,7 @@ impl Operator for ComMicrosoftRouterGateUpProjOp {
         return OnnxOp::ComMicrosoftRouterGateUpProj;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftRouterGateUpProjOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftRouterGateUpProjOp, String> {
         return Result::Ok(ComMicrosoftRouterGateUpProjOp {
             x: node.required(0)?,
             w: node.required(1)?,
@@ -10661,7 +10661,7 @@ impl Operator for ComMicrosoftSampleOpOp {
         return OnnxOp::ComMicrosoftSampleOp;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSampleOpOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSampleOpOp, String> {
         return Result::Ok(ComMicrosoftSampleOpOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -10703,7 +10703,7 @@ impl Operator for ComMicrosoftSamplingOp {
         return OnnxOp::ComMicrosoftSampling;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSamplingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSamplingOp, String> {
         return Result::Ok(ComMicrosoftSamplingOp {
             input_ids: node.required(0)?,
             max_length: node.required(1)?,
@@ -10747,7 +10747,7 @@ impl Operator for ComMicrosoftScaledSiLUOp {
         return OnnxOp::ComMicrosoftScaledSiLU;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftScaledSiLUOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftScaledSiLUOp, String> {
         return Result::Ok(ComMicrosoftScaledSiLUOp {
             x: node.required(0)?,
             scale: node.optional(1),
@@ -10776,7 +10776,7 @@ impl Operator for ComMicrosoftSkipGroupNormOp {
         return OnnxOp::ComMicrosoftSkipGroupNorm;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSkipGroupNormOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSkipGroupNormOp, String> {
         return Result::Ok(ComMicrosoftSkipGroupNormOp {
             x: node.required(0)?,
             gamma: node.required(1)?,
@@ -10811,7 +10811,7 @@ impl Operator for ComMicrosoftSkipLayerNormalizationOp {
         return OnnxOp::ComMicrosoftSkipLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSkipLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSkipLayerNormalizationOp, String> {
         return Result::Ok(ComMicrosoftSkipLayerNormalizationOp {
             input: node.required(0)?,
             skip: node.required(1)?,
@@ -10844,7 +10844,7 @@ impl Operator for ComMicrosoftSkipSimplifiedLayerNormalizationOp {
         return OnnxOp::ComMicrosoftSkipSimplifiedLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSkipSimplifiedLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSkipSimplifiedLayerNormalizationOp, String> {
         return Result::Ok(ComMicrosoftSkipSimplifiedLayerNormalizationOp {
             input: node.required(0)?,
             skip: node.required(1)?,
@@ -10873,7 +10873,7 @@ impl Operator for ComMicrosoftSnpeOp {
         return OnnxOp::ComMicrosoftSnpe;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSnpeOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSnpeOp, String> {
         return Result::Ok(ComMicrosoftSnpeOp {
             inputs: node.operands_from(0),
             dlc: node.string_attr("DLC")?,
@@ -10913,7 +10913,7 @@ impl Operator for ComMicrosoftSparseAttentionOp {
         return OnnxOp::ComMicrosoftSparseAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSparseAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSparseAttentionOp, String> {
         return Result::Ok(ComMicrosoftSparseAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -10971,7 +10971,7 @@ impl Operator for ComMicrosoftSparseAttentionIndexerOp {
         return OnnxOp::ComMicrosoftSparseAttentionIndexer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSparseAttentionIndexerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSparseAttentionIndexerOp, String> {
         return Result::Ok(ComMicrosoftSparseAttentionIndexerOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -11050,7 +11050,7 @@ impl Operator for ComMicrosoftSparsePagedAttentionOp {
         return OnnxOp::ComMicrosoftSparsePagedAttention;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSparsePagedAttentionOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSparsePagedAttentionOp, String> {
         return Result::Ok(ComMicrosoftSparsePagedAttentionOp {
             query: node.required(0)?,
             key: node.optional(1),
@@ -11111,7 +11111,7 @@ impl Operator for ComMicrosoftSparseToDenseMatMulOp {
         return OnnxOp::ComMicrosoftSparseToDenseMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSparseToDenseMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSparseToDenseMatMulOp, String> {
         return Result::Ok(ComMicrosoftSparseToDenseMatMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -11143,7 +11143,7 @@ impl Operator for ComMicrosoftSpeculativePrefixCommitOp {
         return OnnxOp::ComMicrosoftSpeculativePrefixCommit;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSpeculativePrefixCommitOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSpeculativePrefixCommitOp, String> {
         return Result::Ok(ComMicrosoftSpeculativePrefixCommitOp {
             next_tokens: node.required(0)?,
             input_ids: node.required(1)?,
@@ -11176,7 +11176,7 @@ impl Operator for ComMicrosoftSwiGLUOp {
         return OnnxOp::ComMicrosoftSwiGLU;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftSwiGLUOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftSwiGLUOp, String> {
         return Result::Ok(ComMicrosoftSwiGLUOp {
             gate: node.required(0)?,
             up: node.optional(1),
@@ -11204,7 +11204,7 @@ impl Operator for ComMicrosoftTokenizerOp {
         return OnnxOp::ComMicrosoftTokenizer;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftTokenizerOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftTokenizerOp, String> {
         return Result::Ok(ComMicrosoftTokenizerOp {
             x: node.required(0)?,
             mark: node.int_attr("mark")?,
@@ -11230,7 +11230,7 @@ impl Operator for ComMicrosoftTorchEmbeddingOp {
         return OnnxOp::ComMicrosoftTorchEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftTorchEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftTorchEmbeddingOp, String> {
         return Result::Ok(ComMicrosoftTorchEmbeddingOp {
             weight: node.required(0)?,
             indices: node.required(1)?,
@@ -11255,7 +11255,7 @@ impl Operator for ComMicrosoftTransposeMatMulOp {
         return OnnxOp::ComMicrosoftTransposeMatMul;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftTransposeMatMulOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftTransposeMatMulOp, String> {
         return Result::Ok(ComMicrosoftTransposeMatMulOp {
             a: node.required(0)?,
             b: node.required(1)?,
@@ -11279,7 +11279,7 @@ impl Operator for ComMicrosoftTriluOp {
         return OnnxOp::ComMicrosoftTrilu;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftTriluOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftTriluOp, String> {
         return Result::Ok(ComMicrosoftTriluOp {
             x: node.required(0)?,
             k: node.optional(1),
@@ -11302,7 +11302,7 @@ impl Operator for ComMicrosoftUnfoldTensorOp {
         return OnnxOp::ComMicrosoftUnfoldTensor;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftUnfoldTensorOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftUnfoldTensorOp, String> {
         return Result::Ok(ComMicrosoftUnfoldTensorOp {
             input: node.required(0)?,
             dim: node.int_attr("dim")?,
@@ -11325,7 +11325,7 @@ impl Operator for ComMicrosoftUniqueOp {
         return OnnxOp::ComMicrosoftUnique;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftUniqueOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftUniqueOp, String> {
         return Result::Ok(ComMicrosoftUniqueOp {
             x: node.required(0)?,
             y: node.output(0),
@@ -11367,7 +11367,7 @@ impl Operator for ComMicrosoftVarlenCausalConvWithStateOp {
         return OnnxOp::ComMicrosoftVarlenCausalConvWithState;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftVarlenCausalConvWithStateOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftVarlenCausalConvWithStateOp, String> {
         return Result::Ok(ComMicrosoftVarlenCausalConvWithStateOp {
             input: node.required(0)?,
             weight: node.required(1)?,
@@ -11424,7 +11424,7 @@ impl Operator for ComMicrosoftVarlenNGramHashMappingOp {
         return OnnxOp::ComMicrosoftVarlenNGramHashMapping;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftVarlenNGramHashMappingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftVarlenNGramHashMappingOp, String> {
         return Result::Ok(ComMicrosoftVarlenNGramHashMappingOp {
             input_ids: node.required(0)?,
             multipliers: node.required(1)?,
@@ -11494,7 +11494,7 @@ impl Operator for ComMicrosoftWhisperBeamSearchOp {
         return OnnxOp::ComMicrosoftWhisperBeamSearch;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftWhisperBeamSearchOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftWhisperBeamSearchOp, String> {
         return Result::Ok(ComMicrosoftWhisperBeamSearchOp {
             input_ids: node.required(0)?,
             max_length: node.required(1)?,
@@ -11553,7 +11553,7 @@ impl Operator for ComMicrosoftWordConvEmbeddingOp {
         return OnnxOp::ComMicrosoftWordConvEmbedding;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftWordConvEmbeddingOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftWordConvEmbeddingOp, String> {
         return Result::Ok(ComMicrosoftWordConvEmbeddingOp {
             sequence: node.required(0)?,
             w: node.required(1)?,
@@ -11579,7 +11579,7 @@ impl Operator for ComMicrosoftIsAllFiniteOp {
         return OnnxOp::ComMicrosoftIsAllFinite;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftIsAllFiniteOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftIsAllFiniteOp, String> {
         return Result::Ok(ComMicrosoftIsAllFiniteOp {
             input: node.operands_from(0),
             isinf_only: node.int_attr("isinf_only")?,
@@ -11618,7 +11618,7 @@ impl Operator for ComMicrosoftQEmbedLayerNormalizationOp {
         return OnnxOp::ComMicrosoftQEmbedLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<ComMicrosoftQEmbedLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<ComMicrosoftQEmbedLayerNormalizationOp, String> {
         return Result::Ok(ComMicrosoftQEmbedLayerNormalizationOp {
             input_ids: node.required(0)?,
             segment_ids: node.optional(1),
@@ -11659,7 +11659,7 @@ impl Operator for SimplifiedLayerNormalizationOp {
         return OnnxOp::SimplifiedLayerNormalization;
     }
 
-    fn read(node: &mut Decomposed) -> Result<SimplifiedLayerNormalizationOp, String> {
+    fn read(node: &Decomposed) -> Result<SimplifiedLayerNormalizationOp, String> {
         return Result::Ok(SimplifiedLayerNormalizationOp {
             x: node.required(0)?,
             scale: node.required(1)?,
