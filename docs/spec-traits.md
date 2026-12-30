@@ -168,11 +168,15 @@ other types than the body passes or expects, and that instance is an error.
 
 A trait contributes candidates only where its declaration is in scope: declared
 in this module, imported by name or alias, or re-exported to it through
-`pub use`. The prelude's traits are the only ones in scope everywhere. Importing
+`pub use`. The prelude's traits are the only ones in scope without a `use`,
+where the module [imports the prelude](./spec-modules.md#the-prelude). Importing
 a type brings none of the traits its impls mention. A bound is a name like any
 other, so calling a supertrait's method through `T: Sub` needs `Base` imported
 too. This is what keeps a library's new blanket impl from changing what a call
 means in a module that never named it.
+
+Syntax a trait gives its meaning, such as an operator or a `for` loop, reads
+that trait's impls whether or not the trait is in scope.
 
 An impl is visible everywhere, so one in a module the caller never named still
 answers once its trait is in scope. Two same-named traits declared in different

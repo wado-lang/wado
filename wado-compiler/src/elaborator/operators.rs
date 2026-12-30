@@ -2045,8 +2045,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Report that `left` does not implement the trait `op` dispatches to, with
-    /// the reason chain saying why. Under `#![no_prelude]` the trait is absent,
-    /// and no chain explains its absence.
+    /// the reason chain saying why.
     fn operator_not_implemented(
         &mut self,
         op: BinaryOp,
@@ -2064,19 +2063,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .borrow()
             .compiler_trait_name(item)
             .to_string();
-        let reason = self
+        let trait_ = self
             .tysys
             .compiler_trait_def(item)
-            .map(|trait_| {
-                self.tysys.trait_unimpl_reason_chain(
-                    &self.annotate_ctx,
-                    &self.type_lookup(),
-                    left,
-                    trait_,
-                    &trait_name,
-                )
-            })
-            .unwrap_or_default();
+            .expect("the prelude, loaded in every compile, declares each operator's trait");
+        let reason = self.tysys.trait_unimpl_reason_chain(
+            &self.annotate_ctx,
+            &self.type_lookup(),
+            left,
+            trait_,
+            &trait_name,
+        );
         let type_name = self.tysys.type_table.borrow().name(left);
         let _ = self.emit(TypeError::OperatorNotApplicable {
             op: binary_op_str(op).to_string(),

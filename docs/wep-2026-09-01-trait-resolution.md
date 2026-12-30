@@ -171,6 +171,10 @@ top-level symbol a module names must be imported, and a trait is no different.
 carry no import burden and nothing else is auto-used. Importing a _type_ brings
 none of the traits its impls mention.
 
+Syntax a trait gives its meaning, such as an operator or a `for` loop, asks that
+trait alone and needs no import. Its candidates are that trait's impls whatever
+the module names, so it works under `#![no_prelude]` too.
+
 A bound is a name like any other, so `T: Sub` requires `Sub` imported and
 reaches `Sub`'s own methods. A supertrait is a second name: a body calling
 `Base`'s method through `T: Sub` imports `Base` as well, exactly as it would to

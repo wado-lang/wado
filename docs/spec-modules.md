@@ -943,8 +943,8 @@ implementation modules declares without `core:prelude` re-exporting it is not a
 prelude name and needs an import.
 
 A module may not declare a type with a prelude type's name (`struct Option` is
-an error). The builtin type names (`i32`, `bool`, ...) stay reserved under
-`#![no_prelude]` too.
+an error), unless it carries `#![no_prelude]`. The builtin type names (`i32`,
+`bool`, ...) stay reserved there too.
 
 ## The `builtin` Namespace
 
