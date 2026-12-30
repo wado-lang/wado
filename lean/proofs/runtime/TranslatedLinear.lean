@@ -1,4 +1,5 @@
 import TranslatedAllocatorRealloc
+import TranslatedInflateCopy
 import TranslatedStep
 
 /-!
@@ -9,7 +10,7 @@ heap: hand out a block filled with one word, read an element, view the array,
 and give the block back.
 -/
 
-open Wado Translated TranslatedAllocator
+open Wado Translated TranslatedAllocator TranslatedInflateCopy
 
 namespace TranslatedLinear
 
@@ -284,5 +285,40 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
   · have hq' := hap q m hq
     rw [(ht.2.2.2.2.2 j (by omega)).1, (ht.2.2.2.2.2 j (by omega)).2]
     exact hko q m hq hqQ j hj1 hj2
+
+
+/-! ## Writes -/
+
+/-- `write_bytes` of `len` bytes of a view from `start`, to `at` in an array
+of `n` bytes at `P`, within both: the view's bytes copied to memory. -/
+theorem write_bytes_eq (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofNat P) (hl : lin.len = Int32.ofNat n)
+    (r : Array UInt8) (a b «at» start len : Nat) (hab : a ≤ b) (hb : b < 2 ^ 31) (hs : start + len ≤ b - a)
+    (ha : «at» + len ≤ n) (hn : n < 2 ^ 31) :
+    «core:linear/core:linear/LinearArray<u8>::write_bytes» lin (Int32.ofNat «at»)
+        { repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } (Int32.ofNat start) (Int32.ofNat len) =
+      («core:rt/gc_array_to_memory» r (Int32.ofNat (a + start)) (Int32.ofNat (P + «at»)) (Int32.ofNat len) >>=
+        fun _ => pure ((), lin)) := by
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::write_bytes»,
+    «core:linear/core:linear/LinearArray<u8>::write_bytes$unchecked»,
+    «core:linear/core:linear/LinearArray<u8>::len», TranslatedStep.slice_len,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start», hp, hl, i32_add, i32_sub,
+    show (0 : Int32) = Int32.ofNat 0 from rfl, i32_le, Nat.zero_le, decide_true, Bool.true_and,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, bind_assoc, show len ≤ b - a - start by omega,
+    show «at» ≤ n - len by omega]
+
+/-- `write_bytes` of a view's `d.size` bytes from `start`, which hold `d`, to
+`at` in an array of `n` bytes at `P`: `d` copied there. -/
+theorem write_bytes_runs (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofNat P)
+    (hl : lin.len = Int32.ofNat n) (r : Array UInt8) (a b «at» start : Nat) (d : ByteArray) (F : Nat) (mem0 : Mem)
+    (hd : ∀ k, k < d.size → r[a + start + k]! = d[k]!) (hab : a ≤ b) (hb : b < 2 ^ 30)
+    (hs : start + d.size ≤ b - a) (hr : b ≤ r.size) (ha : «at» + d.size ≤ n) (hn : n < 2 ^ 31)
+    (hP : P + «at» + d.size < 2 ^ 32) (hF : d.size < F) :
+    Runs F («core:linear/core:linear/LinearArray<u8>::write_bytes» lin (Int32.ofNat «at»)
+        { repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } (Int32.ofNat start) (Int32.ofNat d.size))
+      ((), lin) (Copied (P + «at») d 0 d.size mem0) (Copied (P + «at») d d.size d.size mem0) := by
+  rw [write_bytes_eq lin P n hp hl r a b «at» start d.size hab (by omega) hs ha hn]
+  exact Runs.bind (to_memory_runs r d (a + start) (P + «at») F mem0 hd (by omega) (by omega) hP hF)
+    (Runs.pure _ _ _)
 
 end TranslatedLinear
