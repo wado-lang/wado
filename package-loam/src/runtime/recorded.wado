@@ -1870,17 +1870,34 @@ pub fn run<affine G: Graph>(g: &mut G, recorded: &Recorded, arguments: &List<Any
 /// The value of each node of `recorded` that reads no argument, computed on
 /// `cpu`: what a program computes once, when it is compiled.
 pub fn constants(cpu: &mut CpuBackend, recorded: &Recorded) -> HashMap<i32, Any<CpuBackend>> {
+<<<<<<< HEAD
     let mut state = Run::<CpuBackend>::new(&recorded, &[], &[], Shared::new(HashMap::new()));
     let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
+||||||| e09ed941970
+    let mut state = Run::<CpuBackend>::new(recorded, &[], &[], Shared::new(HashMap::new()));
+    let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
+=======
+    let mut state = Run::<CpuBackend>::new(recorded, &[], &[], Shared::new(HashMap::new()));
+>>>>>>> origin/main
     for let id of 0..<recorded.nodes.len() {
         let reads_none = match &recorded.nodes[id].op {
             Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
-            _ => recorded.nodes[id].operands.into_iter().all(&|o| state.values.holds(o)),
+            _ => state.values.holds_all(&recorded.nodes[id].operands),
         };
         if reads_none {
+<<<<<<< HEAD
             let value = state.computed(&mut cpu, id, &recorded.nodes[id]);
+||||||| e09ed941970
+            let value = state.computed(cpu, id, &recorded.nodes[id]);
+=======
+            state.values[id] = state.computed(cpu, id, &recorded.nodes[id]);
+        }
+    }
+    let mut folded = HashMap::<i32, Any<CpuBackend>>::new();
+    for let id of 0..<recorded.nodes.len() {
+        if let Some(value) = state.values.at[id].take() {
+>>>>>>> origin/main
             folded[id] = value;
-            state.values[id] = value;
         }
     }
     return folded;
@@ -1909,6 +1926,10 @@ impl<affine G: Graph> Values<G> {
     /// Whether node `id` has a value that reads no argument.
     internal fn holds(&self, id: i32) -> bool {
         return self.at[id] matches { Some(_) } || self.constants.value.contains_key(id);
+    }
+
+    internal fn holds_all(&self, ids: &List<i32>) -> bool {
+        return ids.into_iter().all(&|id| self.holds(id));
     }
 }
 
