@@ -32,6 +32,20 @@ structure HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop 
 structure Rep (input : Bytes) (data : ByteArray) : Prop extends HoldsBytes input.repr input.used data where
   h30 : data.size < 2 ^ 30
 
+/-- The slice `as_byte_slice` makes of a list. -/
+def byteSlice (input : Bytes) : «core:prelude/slice.wado/Slice<u8>» :=
+  { repr := input.repr, start := 0, «end» := input.used }
+
+theorem input_slice (input : Bytes) :
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»
+      input = pure (byteSlice input) := rfl
+
+theorem byteSlice_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (byteSlice input) =
+      pure (Int32.ofNat data.size) := by
+  rw [byteSlice, hr.hu]
+  exact TranslatedStep.slice_len _ 0 _ (Nat.zero_le _) (by have := hr.h30; omega)
+
 /-! ## Blocks -/
 
 /-- An array's block: one handed out, or none, at address 0 with 0 bytes. -/
