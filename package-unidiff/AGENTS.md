@@ -5,9 +5,10 @@ files a change touches, and the lines it adds or replaces. It computes no
 diff. The `wado-package-standard` skill says where each kind of file goes.
 
 - [`README.md`](./README.md) — the user manual.
-- [`tests/spec_test.wado`](./tests/spec_test.wado) — what the package answers for
-  every change, stated by writing the change as a diff. A change of behaviour
-  starts there, from what `git` or `diff` prints.
+
+A change of behaviour starts in the specification among the tests, from what
+`git` or `diff` prints. It states what the package answers for every change, by
+writing the change as a diff.
 
 ## Architecture
 

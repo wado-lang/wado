@@ -70,12 +70,8 @@ to plain Wado: lists, matches and pure functions.
 | A type or `contract` | what a caller owes, or a value always holds        | `String` is UTF-8                      |
 | An outside standard  | an RFC, or a published test suite, settles it      | test262 for `package-re`               |
 
-A state transition is one function, from a state and an input to the next state
-and the answer:
-
-```wado
-pub fn step(state: &State, input: &Input) -> [State, Answer]
-```
+A state transition is one function, `step`. It takes a state and an input, and
+gives the next state and the answer.
 
 ### What a specification states
 

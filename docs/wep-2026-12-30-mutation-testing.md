@@ -79,7 +79,8 @@ active mutant, which the runner sets before a test starts. The optimizer cannot
 know that number, so it folds no choice away.
 
 The runner starts a fresh component for every test already, so a mutant leaves
-nothing behind for the next.
+nothing in memory for the next. A file it wrote stays, as one does after a
+failing test today, so a test that writes files clears them before it starts.
 
 ### The compiler makes the mutants
 
