@@ -453,6 +453,13 @@ toolchain that the libraries the task builds import, those included.
   `decode_parts_raw_resumes` runs a raw stream on from such a stop: past the
   stream's end where the blocks end, at another `Stop` where the input runs out
   first, and on any other error as `decode_body_resumes` leaves it (`RawFrom`).
+- `TranslatedInflatePiece.decode_piece_raw`: the translated
+  `InflateStream::decode_piece`, on a raw stream paused in its body with the
+  bytes from its stop kept unread (`Paused`), copies those bytes and the next
+  piece into a fresh block and decodes on from the stop. It pauses again on all
+  the input so far, ends where the spec's run through the piece ends, or fails
+  with an error that run allows (`PieceOut`). Each way, the block is given
+  back.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

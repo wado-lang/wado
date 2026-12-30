@@ -13,6 +13,13 @@ open Wado Translated Zlib TranslatedAllocator TranslatedLinear TranslatedInflate
 
 namespace TranslatedInflatePiece
 
+/-- A frame on the table block alone holds where that block keeps its bytes. -/
+theorem Supported.tabs {Fr : Mem → Prop} {Q : Nat} {mem mem' : Mem} (hFr : Supported Fr [(Q, 5800)])
+    (h : Fr mem) (hsz : mem.bytes.size ≤ mem'.bytes.size)
+    (hQ : ∀ j, Q ≤ j → j < Q + 5800 → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!) :
+    Fr mem' :=
+  hFr mem mem' h hsz fun x hx j h1 h2 => by rw [List.mem_singleton] at hx; subst hx; exact hQ j h1 h2
+
 /-- A block handed out beside the output keeps it, with the new block among
 those the frame may read and the frontier past `base` by the new block's
 footprint. -/
@@ -53,8 +60,7 @@ theorem OutG.alloc {base s Q : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {F
   have hw := hh.hwsz
   have hw' := hh'.hwsz
   refine ⟨mem', p, hu, ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨by omega, by omega, b3,
-    hFr mem mem' hF0 hsz fun x hx j hj1 hj2 => by
-      rw [List.mem_singleton] at hx; subst hx; exact hQk j hj1 hj2,
+    Supported.tabs hFr hF0 hsz hQk,
     Holds.kept hpr (by have := hpr.1; omega) (Nat.le_refl P) (by omega) hown hPk,
     by unfold Owns; rw [hbl]; rcases hown with h' | h'; exact .inl (List.mem_cons_of_mem _ h'); exact .inr h',
     fun x hx => ?_, fun x hx => ?_, bs', bins', fr', k, hh', by omega, hk⟩,
@@ -93,8 +99,7 @@ theorem OutG.drop {base s Q p n : Nat} {pre : ByteArray} {E : List (Nat × Nat)}
   have hw := hh.hwsz
   have hw' := hh'.hwsz
   refine ⟨mem', hd, ⟨P, B, cap, e1, e2, e3, e4, e5, e6, e7, ⟨by omega, by omega, b3,
-    hFr mem mem' hF0 (by omega) fun x hx j hj1 hj2 => by
-      rw [List.mem_singleton] at hx; subst hx; exact hQk j hj1 hj2,
+    Supported.tabs hFr hF0 (by omega) hQk,
     Holds.kept hpr (by have := hpr.1; omega) (Nat.le_refl P) (by omega) hown hPk,
     by rcases hown with h' | h'; exact .inl (hin _ h' (Ne.symm hp.2)); exact .inr h',
     fun x hx => ?_, fun x hx => ?_, bs', bins', fr, k, hh', hfr, hk⟩,
@@ -156,8 +161,7 @@ theorem piece_fill {base s Q : Nat} {pre : ByteArray} {E : List (Nat × Nat)} {F
   have hQt : ∀ {m m' : Mem}, Touched p (u.size + piece.size) m m' → ∀ j, Q ≤ j → j < Q + 5800 →
       m'.bytes[j]! = m.bytes[j]! ∧ m'.written[j]! = m.written[j]! := fun ht j h1 h2 => ht.2.2.2.2.2 j (by omega)
   have hFt : ∀ {m m' : Mem}, Touched p (u.size + piece.size) m m' → Fr m → Fr m' := fun ht hm =>
-    hFr _ _ hm (Nat.le_of_eq ht.1.symm) fun x hx j h1 h2 => by
-      rw [List.mem_singleton] at hx; subst hx; exact hQt ht j h1 h2
+    Supported.tabs hFr hm (Nat.le_of_eq ht.1.symm) (hQt ht)
   have hpin : (p, u.size + piece.size) ∈ blks p (u.size + piece.size) Q := by simp [blks]
   have hO3 := OutG.touched hpre (OutG.touched hpre hO1 ht2' hpin (Nat.le_refl _) (Nat.le_refl _) (hFt ht2'))
     ht3' hpin (Nat.le_refl _) (Nat.le_refl _) (hFt ht3')
@@ -193,9 +197,6 @@ def Paused (data : ByteArray) (c Q : Nat) (o : Output) (base s mx w : Nat) (pre 
     z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧ z.total = t ∧
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
-
-abbrev RI := «core:prelude/option.wado/Result<i32,core:deflate/DeflateError>»
-
 /-- How `decode_piece` leaves a stream `Paused` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
 past the stream's end where the spec ends, or failed with an error `ErrOk`
@@ -236,9 +237,8 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
   rw [hnn] at e1 e2 e3 hO3 hap hp32
   rw [husz] at e2 e3
   rw [← extract_tail_append data piece c hcd] at hH3
-  have hS3 := Stop.supported (S := [(Q, 5800)]) (List.mem_singleton_self _) _ _
-    (Stop.reanchor piece c hStop hnext hac hcd (by omega)) hsz3 (fun x hx j h1 h2 => by
-      rw [List.mem_singleton] at hx; subst hx; exact hQ3 j h1 h2)
+  have hS3 := Supported.tabs (Stop.supported (List.mem_singleton_self _))
+    (Stop.reanchor piece c hStop hnext hac hcd (by omega)) hsz3 hQ3
   obtain ⟨pos, b, k, hseek, hB, hT, hf, hlo, hb, hk, hrun⟩ := hS3
   simp only [«core:deflate/core:deflate/InflateStream::decode_piece»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::len», hU.hu, husz, pure_bind, input_slice, i32_add,
@@ -284,8 +284,7 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
     · subst he
       obtain ⟨hS4, hs4⟩ := hT4 rfl
       rw [hkr] at hS4
-      have hS5 := Stop.supported (S := [(Q, 5800)]) (List.mem_singleton_self _) _ _ hS4 (Nat.le_of_eq hsz5.symm)
-        (fun x hx j h1 h2 => by rw [List.mem_singleton] at hx; subst hx; exact hQ5 j h1 h2)
+      have hS5 := Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS4 (Nat.le_of_eq hsz5.symm) hQ5
       obtain ⟨pos3, b3, k3, hseek3, hB3, -, hf3, hlo3, -, -, -⟩ := hS4
       have hnx : st2.next = Int32.ofNat ((pos3 + b3) / 8 - c) := by rw [hseek3]; rfl
       have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
