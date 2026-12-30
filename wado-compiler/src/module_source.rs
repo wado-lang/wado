@@ -1498,6 +1498,14 @@ impl ModuleSource {
         matches!(self, Self::EntryPoint { .. })
     }
 
+    /// Whether this is an entry whose `module` writes nothing, as a snapshot's
+    /// own does. Every entry has one source, so a layer enters nothing for a
+    /// blank one: the program above enters its own under the same key.
+    #[must_use]
+    pub fn is_blank_entry(&self, module: &Module) -> bool {
+        self.is_entry_point() && module.items.is_empty() && module.inner_attributes().is_empty()
+    }
+
     /// The namespace of an operation of `effect`.
     #[must_use]
     pub fn effect(effect: &DeclaredHead) -> Self {

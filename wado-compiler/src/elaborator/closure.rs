@@ -401,6 +401,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let facts = WalkInProgress {
             types: &types,
             sem: &self.sem,
+            resolutions: &self.tysys.resolutions,
             cm_registry: &self.tysys.cm_interface_registry,
         };
         Some(walk(

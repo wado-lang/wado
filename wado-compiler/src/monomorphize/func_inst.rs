@@ -799,7 +799,7 @@ impl Monomorphizer {
             .and_then(|block| trait_env.blanket_of_block(block))
             .filter(|blanket| blanket.receiver == BlanketReceiver::Value);
         if let Some(blanket) = blanket {
-            return blanket_impl_args(trait_env, blanket, receiver, trait_args, type_table)
+            return blanket_impl_args(blanket, receiver, trait_args, type_table)
                 .unwrap_or_else(|| vec![receiver]);
         }
         self.trait_bound_slots(template, receiver, trait_args, type_table)

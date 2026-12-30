@@ -4351,7 +4351,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         choice: SigChoice,
     ) -> Option<MethodSig> {
-        let mut inheriting = (self.tysys.trait_env.impl_index.get(key)?.iter())
+        let mut inheriting = (self.tysys.trait_env.impl_index.gathered(key))
             .filter_map(|&block| self.tysys.inherited_default_sig(block, method_name));
         let sig = inheriting.next()?;
         if matches!(choice, SigChoice::Unique) && inheriting.next().is_some() {

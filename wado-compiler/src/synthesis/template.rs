@@ -800,7 +800,10 @@ pub(crate) fn written_impl_reaches_by(
     reaches: impl Fn(DefId) -> bool,
 ) -> bool {
     if matches!(tt.get(receiver), ResolvedType::Function { .. }) {
-        return trait_env.methodful_function_impls(trait_).any(reaches);
+        return trait_env
+            .methodful_function_impls(trait_)
+            .into_iter()
+            .any(reaches);
     }
     trait_env
         .methodful_impls_by_receiver(&tt.impl_receiver_key(receiver), trait_)
@@ -988,7 +991,7 @@ pub(crate) fn blanket_dispatch_for(
         method_name.to_string(),
     )
     .to_mangled_name();
-    let impl_type_args = blanket_impl_args(trait_env, blanket, type_id, &[], tt)?;
+    let impl_type_args = blanket_impl_args(blanket, type_id, &[], tt)?;
     let template = trait_env
         .method_template(blanket.def, method)
         .unwrap_or_else(|| panic!("a blanket of `{trait_name}` provides no `{method_name}`"));
@@ -1009,7 +1012,6 @@ pub(crate) fn blanket_dispatch_for(
 /// slots only they name (`T` in `impl<S, T> Put<T> for S`); a call that has
 /// none to give leaves such a blanket unresolved.
 pub(crate) fn blanket_impl_args(
-    trait_env: &TraitEnv,
     blanket: &BlanketImpl,
     receiver: TypeId,
     trait_args: &[TypeId],
@@ -1017,7 +1019,7 @@ pub(crate) fn blanket_impl_args(
 ) -> Option<Vec<TypeId>> {
     let slots = blanket_settled_slots(blanket, receiver, trait_args, tt);
     (0..)
-        .take(trait_env.blanket_param_sources(blanket).len())
+        .take(blanket.param_sources.len())
         .map(|index| {
             let slot = TypeParamId {
                 owner: blanket.def,

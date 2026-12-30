@@ -15,6 +15,7 @@ use crate::ast::{AstId, AttrArg, InnerAttribute, Item, Module, PathScope, StrLit
 use crate::attribute::INTERNAL;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::IndexMap;
+use crate::layered::LayeredMap;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
 use crate::token::Span;
 
@@ -98,9 +99,9 @@ impl Reach {
 /// and `#![internal(…)]` resolved to.
 #[derive(Debug, Default)]
 pub struct Reaches {
-    paths: IndexMap<ModuleSource, Subpath>,
-    scopes: IndexMap<AstId, Arc<PathSet>>,
-    bounds: IndexMap<ModuleSource, Arc<PathSet>>,
+    paths: LayeredMap<ModuleSource, Subpath>,
+    scopes: LayeredMap<AstId, Arc<PathSet>>,
+    bounds: LayeredMap<ModuleSource, Arc<PathSet>>,
     /// Each comparison of sets already made: every item's signature asks the
     /// same few again. Keyed by the sets' addresses; an entry holds the sets,
     /// so no address is reused while it is a key.
@@ -108,15 +109,25 @@ pub struct Reaches {
 }
 
 impl Reaches {
-    /// Resolve every module's `internal(…)` paths and bound, with a
-    /// diagnostic for each one that names no module in a package.
+    /// Resolve the `internal(…)` paths and bound of each of `modules`, over
+    /// what `beneath` resolved for the rest, with a diagnostic for each one
+    /// that names no module in a package.
     pub fn build(
-        modules: &IndexMap<ModuleSource, Module>,
+        beneath: &Self,
+        modules: &[(&ModuleSource, &Module)],
         interner: &ModuleSourceInterner,
     ) -> (Self, Vec<(ModuleSource, Diagnostic)>) {
-        let mut reaches = Self::default();
+        let mut reaches = Self {
+            paths: LayeredMap::over(&beneath.paths),
+            scopes: LayeredMap::over(&beneath.scopes),
+            bounds: LayeredMap::over(&beneath.bounds),
+            within: Mutex::default(),
+        };
         let mut diagnostics = Vec::new();
-        for source in modules.keys() {
+        for &(source, module) in modules {
+            if source.is_blank_entry(module) {
+                continue;
+            }
             if let Some(path) = interner.package_path(source) {
                 reaches.paths.insert(source.clone(), path);
             }
@@ -124,7 +135,7 @@ impl Reaches {
         // Each written reach whose paths all resolved. Whether it admits more
         // than its own file is known only once every bound is.
         let mut sound: Vec<(ModuleSource, Visibility, Span)> = Vec::new();
-        for (source, module) in modules {
+        for &(source, module) in modules {
             let path = reaches.paths.get(source).cloned();
             let mut report = |diagnostic| diagnostics.push((source.clone(), diagnostic));
             for (id, scope) in module.path_scopes() {
@@ -191,7 +202,13 @@ impl Reaches {
     /// What the `internal(…)` keyed `id` resolved to.
     #[must_use]
     pub fn scope(&self, id: AstId) -> &PathSet {
-        &self.scopes[&id]
+        self.written_scope(id)
+    }
+
+    fn written_scope(&self, id: AstId) -> &Arc<PathSet> {
+        self.scopes
+            .get(&id)
+            .expect("every `internal(…)` is resolved")
     }
 
     /// What `module`'s `#![internal(…)]` resolved to, if it has one.
@@ -208,7 +225,7 @@ impl Reaches {
             Visibility::Private => return Reach::File(declaring.clone()),
             Visibility::Within(id) => Reach::Within {
                 package: package.clone(),
-                sets: vec![Arc::clone(&self.scopes[&id])],
+                sets: vec![Arc::clone(self.written_scope(id))],
             },
             Visibility::Internal => Reach::Within {
                 package: package.clone(),

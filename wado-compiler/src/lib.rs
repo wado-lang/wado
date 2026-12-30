@@ -50,6 +50,7 @@ pub mod hex_suffix_lookalike;
 pub mod intern;
 pub mod intrinsic;
 pub mod kiln;
+pub mod layered;
 pub mod lean;
 pub mod lexer;
 pub mod link;

@@ -223,15 +223,6 @@ pub struct TypeTable {
     /// Each shape substitution recorded, in order, by the shape and its index
     /// among the shape's substitutions: what monomorphization instantiates.
     shape_substitution_log: Vec<(AnonStructId, usize)>,
-    /// `(WIT name, generated module)` of each type declaration, for
-    /// [`Self::cm_decl_in`]. Built with [`Self::attach_defs`], so it answers at
-    /// any point in the pipeline rather than only after a declaration's type is
-    /// interned.
-    decl_index: IndexMap<(String, ModuleSource), DefId>,
-    /// [`Self::decl_index`] addressed by the module's CM coordinate instead, for
-    /// [`Self::cm_decl_in_module_named`]: a caller holding an interface FQ can
-    /// spell that without an interner.
-    cm_decl_index: IndexMap<(String, Option<CmNamespace>, String), DefId>,
     /// Resources declared `#[cm(..., linearity = "unrestricted")]`, with the
     /// classes their handles carry where they declare them.
     unrestricted_resources: IndexMap<DefId, Option<HandleClasses>>,
@@ -384,8 +375,6 @@ impl TypeTable {
             anon_struct_index: IndexMap::default(),
             anon_struct_mangles: IndexSet::default(),
             shape_substitution_log: Vec::new(),
-            decl_index: IndexMap::default(),
-            cm_decl_index: IndexMap::default(),
             unrestricted_resources: IndexMap::default(),
             hostless_resources: IndexSet::default(),
             resource_releases: IndexMap::default(),
@@ -1120,22 +1109,6 @@ impl TypeTable {
     /// Attach the program's declarations, so a nominal type can render its
     /// head once it carries one instead of a spelling.
     pub fn attach_defs(&mut self, defs: std::sync::Arc<DefTable>) {
-        // A module-level declaration is entered first and kept: a
-        // function-local item shares its module, and a spelling that reaches
-        // both means the module-level one everywhere this index is consulted.
-        self.decl_index = IndexMap::default();
-        self.cm_decl_index = IndexMap::default();
-        for def in defs.iter() {
-            if !defs.kind(def).is_type() {
-                continue;
-            }
-            let name = defs.name(def).to_string();
-            let module = defs.module(def);
-            if let Some(key) = cm_module_key(&name, module) {
-                self.cm_decl_index.entry(key).or_insert(def);
-            }
-            self.decl_index.entry((name, module.clone())).or_insert(def);
-        }
         self.defs = defs;
     }
 
@@ -3390,9 +3363,7 @@ impl TypeTable {
     /// through [`Self::compiler_item_def`].
     #[must_use]
     pub(crate) fn cm_decl_in(&self, name: &str, module: &ModuleSource) -> Option<DefId> {
-        self.decl_index
-            .get(&(name.to_string(), module.clone()))
-            .copied()
+        self.defs.type_named(name, module)
     }
 
     /// The type `def` declares, of any nominal kind.
@@ -3419,9 +3390,7 @@ impl TypeTable {
         module_name: &str,
         namespace: Option<CmNamespace>,
     ) -> Option<DefId> {
-        self.cm_decl_index
-            .get(&(name.to_string(), namespace, module_name.to_string()))
-            .copied()
+        self.defs.type_at_cm_name(name, namespace, module_name)
     }
 
     /// The interned instance of `def` at `type_args`, if one exists: what
@@ -8662,28 +8631,6 @@ pub enum DeclaredAsk<T, B> {
 pub struct DeclaredParam {
     pub bounds: Vec<DeclaredBound>,
     pub affine: bool,
-}
-
-/// The Component Model coordinate `module` is addressed by, or `None` where it
-/// declares nothing at that boundary. A `core:` module carries no namespace.
-fn cm_module_key(
-    name: &str,
-    module: &ModuleSource,
-) -> Option<(String, Option<CmNamespace>, String)> {
-    match module {
-        ModuleSource::Binding {
-            namespace,
-            interface,
-        } => Some((
-            name.to_string(),
-            Some(*namespace),
-            interface.as_str().to_string(),
-        )),
-        ModuleSource::Core { name: cm_name } => {
-            Some((name.to_string(), None, cm_name.as_str().to_string()))
-        }
-        _ => None,
-    }
 }
 
 /// Whether a slot search descends into a projection's base or stops there.
