@@ -170,7 +170,7 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
         have := congrArg ByteArray.size hx
         rw [ByteArray.size_append] at this
         unfold specOut; omega
-      exact hE'.rebound (by omega) (by omega)
+      exact hE'.rebound (by omega)
 
 /-- `update` called on each piece in turn, each allowed its `more`, until one
 fails or ends the stream; the results it returned, and the stream. -/

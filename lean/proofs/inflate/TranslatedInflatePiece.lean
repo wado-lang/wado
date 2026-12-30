@@ -199,10 +199,10 @@ never for want of input: it pauses there instead. -/
 def Fails (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
   e ≠ .TruncatedDeflateData ∧ ErrOk R s mx e
 
-/-- A bound the run's output stays within counts for nothing: a failure under
-one such bound is a failure under any other. -/
+/-- A failure under a bound the run's output stays within is one the bound
+plays no part in, so it is a failure under any bound. -/
 theorem Fails.rebound {R : Zlib.Result Unit} {s m m' : Nat} {e : «core:deflate/DeflateError»}
-    (h : Fails R s m e) (hm : s + R.state.out.size ≤ m) (hm' : s + R.state.out.size ≤ m') : Fails R s m' e := by
+    (h : Fails R s m e) (hm : s + R.state.out.size ≤ m) : Fails R s m' e := by
   obtain ⟨hne, h⟩ := h
   refine ⟨hne, ?_⟩
   cases R with
