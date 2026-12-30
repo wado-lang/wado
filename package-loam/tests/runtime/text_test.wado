@@ -1,4 +1,4 @@
-use { Tensor, places_among } from "../../src/lib.wado";
+use { RunError, Tensor, places_among } from "../../src/lib.wado";
 
 struct X {
 }
@@ -6,20 +6,19 @@ struct X {
 struct Y {
 }
 
-fn placed(texts: List<String>) -> List<i64> {
+fn placed(texts: List<String>) -> Result<List<i64>, RunError> {
     let count = texts.len();
     let places: Tensor<i64, Y> = places_among(&Tensor::<String, X> {
         data: texts,
         extents: [count],
-    }, ["dog", "cat"]);
-    return places.data;
+    }, ["dog", "cat"])?;
+    return Result::Ok(places.data);
 }
 
 test "a category is placed where the model lists it" {
-    assert placed(["cat", "dog", "cat"]) == [1, 0, 1] as List<i64>;
+    assert placed(["cat", "dog", "cat"]).unwrap() == [1, 0, 1] as List<i64>;
 }
 
-#[expect_trap]
-test "a category the model does not list ends the run" {
-    placed(["cat", "ox"]);
+test "a category the model does not list is refused" {
+    assert placed(["cat", "ox"]) matches { Err(Operator(_)) };
 }

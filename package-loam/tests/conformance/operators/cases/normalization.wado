@@ -31,7 +31,7 @@ impl OperatorCase for LayerNormalizationCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -72,7 +72,7 @@ impl OperatorCase for LayerNormalizationLastCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -109,7 +109,7 @@ impl OperatorCase for RMSNormalizationCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -152,7 +152,7 @@ impl OperatorCase for LayerNormalizationFrontCase {
             &inputs.floats(1),
             &inputs.floats(2),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -189,7 +189,7 @@ impl OperatorCase for RMSNormalizationFrontCase {
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -221,7 +221,7 @@ impl OperatorCase for InstanceNormalizationCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = InstanceNormalizationGraph::Model::new(InstanceNormalizationGraph::Params::embedded(backend));
-        return Computed::floats(InstanceNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(InstanceNormalizationGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -253,7 +253,7 @@ impl OperatorCase for InstanceNormalization1dCase {
         let mut model = InstanceNormalization1dGraph::Model::new(
             InstanceNormalization1dGraph::Params::embedded(backend),
         );
-        return Computed::floats(InstanceNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(InstanceNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -283,7 +283,7 @@ impl OperatorCase for GroupNormalizationCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GroupNormalizationGraph::Model::new(GroupNormalizationGraph::Params::embedded(backend));
-        return Computed::floats(GroupNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(GroupNormalizationGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -313,7 +313,7 @@ impl OperatorCase for GroupNormalization1dCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GroupNormalization1dGraph::Model::new(GroupNormalization1dGraph::Params::embedded(backend));
-        return Computed::floats(GroupNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(GroupNormalization1dGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -343,7 +343,7 @@ impl OperatorCase for GroupNormalizationHalfCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = GroupNormalizationHalfGraph::Model::new(GroupNormalizationHalfGraph::Params::embedded(backend));
-        return Computed::floats(GroupNormalizationHalfGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(GroupNormalizationHalfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -373,7 +373,7 @@ impl OperatorCase for BatchNormalizationCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BatchNormalizationGraph::Model::new(BatchNormalizationGraph::Params::embedded(backend));
-        return Computed::floats(BatchNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BatchNormalizationGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -405,7 +405,7 @@ impl OperatorCase for BatchNormalizationMatrixCase {
         let mut model = BatchNormalizationMatrixGraph::Model::new(BatchNormalizationMatrixGraph::Params::embedded(
             backend,
         ));
-        return Computed::floats(BatchNormalizationMatrixGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BatchNormalizationMatrixGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -437,7 +437,7 @@ impl OperatorCase for BatchNormalizationVectorCase {
         let mut model = BatchNormalizationVectorGraph::Model::new(BatchNormalizationVectorGraph::Params::embedded(
             backend,
         ));
-        return Computed::floats(BatchNormalizationVectorGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BatchNormalizationVectorGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -469,7 +469,9 @@ impl OperatorCase for BatchNormalizationPerElementCase {
         let mut model = BatchNormalizationPerElementGraph::Model::new(
             BatchNormalizationPerElementGraph::Params::embedded(backend),
         );
-        return Computed::floats(BatchNormalizationPerElementGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(
+            BatchNormalizationPerElementGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -499,7 +501,7 @@ impl OperatorCase for BatchNormalization6Case {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = BatchNormalization6Graph::Model::new(BatchNormalization6Graph::Params::embedded(backend));
-        return Computed::floats(BatchNormalization6Graph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(BatchNormalization6Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -529,7 +531,7 @@ impl OperatorCase for LRNEvenCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LRNEvenGraph::Model::new(LRNEvenGraph::Params::embedded(backend));
-        return Computed::floats(LRNEvenGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(LRNEvenGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -559,7 +561,7 @@ impl OperatorCase for LRNCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LRNGraph::Model::new(LRNGraph::Params::embedded(backend));
-        return Computed::floats(LRNGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(LRNGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -589,7 +591,7 @@ impl OperatorCase for LRNOfHalvesCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = LRNOfHalvesGraph::Model::new(LRNOfHalvesGraph::Params::embedded(backend));
-        return Computed::floats(LRNOfHalvesGraph::compute(backend, &inputs.floats(0), &mut model));
+        return Computed::floats(LRNOfHalvesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

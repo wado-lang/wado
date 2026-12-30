@@ -22,6 +22,7 @@ use {
     names_bound,
     push_markers,
     refuse_unmapped_dtype,
+    run_result,
 } from "./emit.wado";
 use { Carrier, Names, Symbols, symbol_carriers, symbol_key } from "./emit_symbols.wado";
 use { Graph } from "./graph.wado";
@@ -52,7 +53,7 @@ struct Part {
 impl Part {
     /// The run of the module over the arguments `given`.
     fn call(&self, given: &List<String>) -> String {
-        return `${self.module}::compute(${given.join(", ")}, &mut model.${self.module})`;
+        return `${self.module}::compute(${given.join(", ")}, &mut model.${self.module})?`;
     }
 
     /// A reference to `value` of what the module returned as the local `passed`.
@@ -340,7 +341,7 @@ fn emit_run(
 
     let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;
     let carriers = length_carriers(graph, checked, stages);
-    let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), extent_of);
+    let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), caller, extent_of);
     let mut pending: List<Check> = checks.spelled.into_iter().map(|axis| Check::Spelled(axis)).collect();
     pending.extend(&owed_between(checked, stages).into_iter().map(|c| Check::Owed(c)).collect());
     opening.extend(&checks.host);
@@ -349,11 +350,12 @@ fn emit_run(
         carriers,
         lengths: Symbols::of(&carriers, names, checked.counts, extent_of),
         pending,
+        caller,
     };
     body.lines.extend(&checks.agreements);
     for let vi of &graph.inputs {
         if let Some(h) = checked.holders.get(vi.name) {
-            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
+            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name], &caller));
         }
         body.holds(&vi.name)?;
     }
@@ -408,7 +410,7 @@ fn emit_run(
     for let vi of &returned {
         if let Some(h) = checked.holders.get(vi.name)
             && h.extents.unwrap_or([]).into_iter().any(&|e| e matches { Some(Static(_)) }) {
-            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name]));
+            body.lines.extend(&holder_checks(&h, &vi.name, &held[vi.name], &Caller::Entry));
         }
     }
     if returned.len() > 1 {
@@ -416,11 +418,11 @@ fn emit_run(
             .into_iter()
             .map(|vi| `${names.get(&vi.name)}: ${output(&vi.name)}`)
             .collect();
-        body.lines.push(`return ${OUTPUTS} { ${fields.join(", ")} };`);
-        compute.set_return_type(OUTPUTS);
+        body.lines.push(`return Result::Ok(${OUTPUTS} { ${fields.join(", ")} });`);
+        compute.set_return_type(run_result(&OUTPUTS));
     } else {
-        body.lines.push(`return ${output(&returned[0].name)};`);
-        compute.set_return_type(host_type(checked, &returned[0].name));
+        body.lines.push(`return Result::Ok(${output(&returned[0].name)});`);
+        compute.set_return_type(run_result(&host_type(checked, &returned[0].name)));
     }
     w.blank();
     compute.emit(w, &mut |w| {
@@ -461,7 +463,7 @@ fn mapped_lines(
         let is_holder = checked.holders.contains_key(operand);
         if is_holder && vi.form matches { _::Tensor } {
             if i > 0 {
-                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
+                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count})?;`);
             }
             given.push(`&renamed(&(${held[operand]})[${run.number()}])`);
         } else {
@@ -495,10 +497,10 @@ impl Check {
         };
     }
 
-    fn line(&self, lengths: &mut Symbols) -> Result<String, EmitError> {
+    fn line(&self, lengths: &mut Symbols, caller: &Caller) -> Result<String, EmitError> {
         return match self {
-            Spelled(axis) => axis.check(lengths),
-            Owed(c) => check_of(c, lengths),
+            Spelled(axis) => axis.check(lengths, caller),
+            Owed(c) => check_of(c, lengths, caller),
         };
     }
 }
@@ -510,6 +512,7 @@ struct Body {
     carriers: List<Carrier>,
     lengths: Symbols,
     pending: List<Check>,
+    caller: Caller,
     at_hand: HashSet<String> = HashSet::new(),
     bound: HashSet<String> = HashSet::new(),
 }
@@ -527,7 +530,7 @@ impl Body {
         let mut waiting: List<Check> = [];
         for let check of self.pending {
             if check.symbols().into_iter().all(&|s| self.at_hand.contains(s)) {
-                due.push(check.line(&mut self.lengths)?);
+                due.push(check.line(&mut self.lengths, &self.caller)?);
             } else {
                 waiting.push(check);
             }
@@ -634,7 +637,7 @@ impl Body {
             self.lines.push(
                 `let ${names.get(&result)}: ${host_type(checked, &result)} = tensors_gathered(&${run.slices(i)}, [${extents.join(
                     ", ",
-                )}]);`,
+                )}])?;`,
             );
         }
         return Result::Ok(());
@@ -643,7 +646,7 @@ impl Body {
     /// Refused where a check reads a length no tensor at hand carries.
     fn settled(&mut self) -> Result<(), EmitError> {
         for let check of self.pending {
-            check.line(&mut self.lengths)?;
+            check.line(&mut self.lengths, &self.caller)?;
         }
         return Result::Ok(());
     }
@@ -652,7 +655,7 @@ impl Body {
 /// The lines checking that each tensor of `h`, which `spelled` refers to and the
 /// graph names `value`, has the rank and the lengths the graph states. A map
 /// holds no tensor.
-fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
+fn holder_checks(h: &Holder, value: &String, spelled: &String, caller: &Caller) -> List<String> {
     let mut axes: List<String> = [];
     let mut stated: List<i32> = [];
     for let [i, e] of h.extents.unwrap().into_iter().enumerate() {
@@ -663,7 +666,9 @@ fn holder_checks(h: &Holder, value: &String, spelled: &String) -> List<String> {
             -1;
         });
     }
-    let check = `refuse(input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated}));`;
+    let check = caller.shape_line(
+        `input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated})`,
+    );
     return match h.form {
         _::Tensor => unreachable(),
         _::Sequence => [`for let held of ${*spelled} { ${check} }`],
@@ -686,10 +691,10 @@ fn host_call(operation: &CoreNode, checked: &Checked, held: &HashMap<String, Str
     let operand = |index: i32| held[operation.operands[index]];
     return match op {
         Kept(axis) => `first_kept(${operand(0)}, ${axis}, ${operand(1)})`,
-        Length(at) => `counted_length(${operand(0)}, ${at})`,
+        Length(at) => `counted_length(${operand(0)}, ${at})?`,
         Ranged(element) => {
             let of = if element == ElementKind::I64 { "ranged_i64" } else { "ranged_f32" };
-            `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})`;
+            `${of}(${operand(0)}, ${operand(1)}, ${operand(2)})?`;
         },
         Image(format) => `image_decoded(${operand(0)}, PixelFormat::${format})`,
         Texts(text) => text_call(&text, operation.operands.len(), operand),
@@ -710,10 +715,10 @@ fn key_list(keys: &MapKeys) -> String {
 /// The call that computes `op` over the operand `x` spells.
 fn map_call(op: &MapOp, x: &String) -> String {
     return match op {
-        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})`,
+        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})?`,
         Vectorized(keys) => `map_vectorized(${*x}, ${key_list(keys)})`,
-        Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})`,
-        Values({ length: null, .. }) => `map_values(${*x})`,
+        Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})?`,
+        Values({ length: null, .. }) => `map_values(${*x})?`,
     };
 }
 
@@ -734,20 +739,20 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
         },
         Empty(h) => if h.form matches { _::Sequence } { "[]" } else { "null" },
         Pieces(axis) => if operation.has_operand(1) && checked.shapes[operation.operands[1]].rank() == 1 {
-            `tensors_split(${operand(0)}, ${axis}, ${operand(1)})`;
+            `tensors_split(${operand(0)}, ${axis}, ${operand(1)})?`;
         } else {
-            `tensors_chunked(${operand(0)}, ${axis}, ${position(1, "1")})`;
+            `tensors_chunked(${operand(0)}, ${axis}, ${position(1, "1")})?`;
         },
         Slices(axis) => `tensors_unstacked(${operand(0)}, ${axis})`,
-        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})`,
-        _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})`,
-        At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))`,
+        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})?`,
+        _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})?`,
+        At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))?`,
         _::Count => `tensor_count(${operand(0)})`,
-        Joined({ axis, is_new, .. }) => `${if *is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})`,
+        Joined({ axis, is_new, .. }) => `${if *is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})?`,
         _::Present => `Option::Some(${value(0)})`,
         _::IsPresent => `optional_is_held(${operand(0)})`,
         Value(_) => {
-            let taken = `optional_value(${operand(0)})`;
+            let taken = `optional_value(${operand(0)})?`;
             let is_tensor = checked.holders[operation.operands[0]].form matches { _::Optional };
             if is_tensor {
                 `renamed(&${taken})`;
@@ -769,7 +774,7 @@ fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
         Held(_) => unreachable(),
         _::Join => `texts_joined(${x}, ${operand(1)})`,
         _::Equal => `texts_equal(${x}, ${operand(1)})`,
-        Place(keys) => `places_among(${x}, ${key_list(keys)})`,
+        Place(keys) => `places_among(${x}, ${key_list(keys)})?`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(
@@ -794,7 +799,7 @@ fn text_call(op: &TextOp, count: i32, operand: fn(i32) -> String) -> String {
         _::Rank => `texts_ranked(${x})`,
         Hash(seed) => `texts_hashed(${x}, ${seed})`,
         Write(from) => if from.is_float() { `floats_written(${x})` } else { `integers_written(${x})` },
-        Read(to) => if to.is_float() { `floats_read(${x})` } else { `integers_read(${x})` },
+        Read(to) => if to.is_float() { `floats_read(${x})?` } else { `integers_read(${x})?` },
     };
 }
 

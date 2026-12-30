@@ -73,7 +73,7 @@ impl<affine Bk: Backend> Q4Model<Bk> {
             &gemma::Cache::empty(&mut self.on),
             steps - 1,
             &mut self.model,
-        );
+        ).unwrap();
         let first = greedy.first_tokens(&passed.logits, ids.len() as i64)[0];
         if steps == 1 {
             return [
@@ -89,7 +89,7 @@ impl<affine Bk: Backend> Q4Model<Bk> {
             steps - 1,
             &greedy,
             &mut self.model,
-        );
+        ).unwrap();
         let mut generated: List<i32> = [first as i32];
         generated.extend(&decoded.tokens.data.into_iter().map(|id| id as i32).collect());
         return [generated, passed.logits.data];

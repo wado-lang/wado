@@ -66,12 +66,12 @@ export fn run() with (Stdout, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter
     let x = tensor::<[Batch, In]>([BATCH, 1024], 7, 1.0);
 
     let t0 = MonotonicClock::now();
-    let on_cpu = compute(&mut host, &x, &mut on_host);
+    let on_cpu = compute(&mut host, &x, &mut on_host).unwrap();
     let t1 = MonotonicClock::now();
     // The first call compiles the program, which the second replays.
-    let _ = compute(&mut gpu, &x, &mut on_device);
+    let _ = compute(&mut gpu, &x, &mut on_device).unwrap();
     let t2 = MonotonicClock::now();
-    let on_gpu = compute(&mut gpu, &x, &mut on_device);
+    let on_gpu = compute(&mut gpu, &x, &mut on_device).unwrap();
     let t3 = MonotonicClock::now();
 
     println(`logits ${on_gpu.extents:?}, largest deviation from the CPU ${deviation(&on_gpu.data, &on_cpu.data)}`);

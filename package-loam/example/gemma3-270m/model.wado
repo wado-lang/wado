@@ -99,7 +99,7 @@ impl<affine Bk: Backend> Model<Bk> {
             &self.cache,
             count - 1 + room,
             &mut self.model,
-        );
+        ).unwrap();
         self.cache = passed.cache;
         self.seen = seen;
         let first = sampling.first_tokens(&passed.logits, ids.len() as i64)[0];
@@ -122,7 +122,7 @@ impl<affine Bk: Backend> Model<Bk> {
             count,
             sampling,
             &mut self.model,
-        );
+        ).unwrap();
         let tokens: List<i32> = decoded.tokens.data.into_iter().map(|id| id as i32).collect();
         self.cache = decoded.cache;
         self.seen = *ids;
