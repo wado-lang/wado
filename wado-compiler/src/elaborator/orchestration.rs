@@ -2208,10 +2208,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
         Self::publish_data_decls(&mut round, &sources);
         let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
-        (
-            Arc::new(SolverBridge::build(&round.tysys, &sources)),
-            asked_none,
-        )
+        let beneath = (snapshot.and_then(|snap| snap.state.as_ref()))
+            .map(|state| state.tysys.type_table.borrow().solver());
+        // Every program's entry has one source, so an empty one, a snapshot's
+        // own, is left out of its layer.
+        let own: Vec<ModuleSource> = sources
+            .into_iter()
+            .filter(|source| {
+                !is_snapshot_hit(snapshot, source)
+                    && !(source.is_entry_point() && modules[source].items.is_empty())
+            })
+            .collect();
+        let solver = SolverBridge::build(beneath.as_deref(), &round.tysys, &own);
+        (Arc::new(solver), asked_none)
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
@@ -2453,8 +2462,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         let walks_bodies_of =
             |module_source: &ModuleSource| !is_snapshot_hit(snapshot, module_source);
         state.transpositions = Rc::new(transposition::transpositions(modules, walks_bodies_of));
+        let own_modules: Vec<_> = modules
+            .iter()
+            .filter(|(source, _)| walks_bodies_of(source))
+            .collect();
         let effect_decls = OwnedEffectData::build(
-            modules,
+            (snapshot.and_then(|snap| snap.state.as_ref()))
+                .and_then(|state| state.effect_decls.as_deref()),
+            &own_modules,
             &state.tysys.type_table.borrow(),
             state,
             provided_import_fqs.clone(),

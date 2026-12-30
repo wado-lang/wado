@@ -11,20 +11,27 @@ use std::hash::Hash;
 use std::ops::Index;
 use std::sync::Arc;
 
+use indexmap::map::Entry;
+
 use crate::hashmap::IndexMap;
+
+/// The most layers an index has: the stdlib snapshot, the dependency snapshot,
+/// and the compile.
+pub const MAX_LAYERS: usize = 3;
 
 /// Why a write finds its layer unshared.
 const STILL_BUILDING: &str = "a layer is written before another is put over it";
 
-/// A map whose entries are spread over the layers.
-#[derive(Debug, Clone)]
-pub struct LayeredMap<K, V> {
+/// A map whose entries are spread over the layers. A clone shares every layer,
+/// so it is taken only once the map is built.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayeredMap<K: Hash + Eq, V> {
     /// From the bottom.
     beneath: Vec<Arc<IndexMap<K, V>>>,
     own: Arc<IndexMap<K, V>>,
 }
 
-impl<K, V> Default for LayeredMap<K, V> {
+impl<K: Hash + Eq, V> Default for LayeredMap<K, V> {
     fn default() -> Self {
         Self {
             beneath: Vec::new(),
@@ -37,7 +44,10 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
     /// An empty layer over `map`.
     pub fn over(map: &Self) -> Self {
         let mut beneath = map.beneath.clone();
-        beneath.push(Arc::clone(&map.own));
+        if !map.own.is_empty() {
+            beneath.push(Arc::clone(&map.own));
+        }
+        assert!(beneath.len() < MAX_LAYERS, "a fourth layer");
         Self {
             beneath,
             own: Arc::default(),
@@ -66,7 +76,8 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
         self.get(key).is_some()
     }
 
-    fn lies_beneath<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> bool
+    /// Whether a layer beneath the top one holds `key`.
+    pub fn lies_beneath<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
     {
@@ -76,21 +87,13 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
     /// Enter `key` in the top layer.
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         assert!(!self.lies_beneath(&key), "a layer changes none beneath it");
-        Arc::get_mut(&mut self.own)
-            .expect(STILL_BUILDING)
-            .insert(key, value)
+        self.own_mut().insert(key, value)
     }
 
-    /// The top layer's value at `key`, entered as `V::default()` if absent.
-    pub fn own_or_default(&mut self, key: K) -> &mut V
-    where
-        V: Default,
-    {
+    /// The top layer's entry at `key`.
+    pub fn entry(&mut self, key: K) -> Entry<'_, K, V> {
         assert!(!self.lies_beneath(&key), "a layer changes none beneath it");
-        Arc::get_mut(&mut self.own)
-            .expect(STILL_BUILDING)
-            .entry(key)
-            .or_default()
+        self.own_mut().entry(key)
     }
 
     /// The entries of the top layer, in the order they were entered.
@@ -98,11 +101,56 @@ impl<K: Hash + Eq, V> LayeredMap<K, V> {
         &self.own
     }
 
+    /// The entries of the top layer, to write. A key entered through it lies in
+    /// no layer beneath.
+    pub fn own_mut(&mut self) -> &mut IndexMap<K, V> {
+        Arc::get_mut(&mut self.own).expect(STILL_BUILDING)
+    }
+
+    /// Every entry beneath the top layer, from the bottom.
+    pub fn beneath(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.beneath.iter().flat_map(|layer| layer.iter())
+    }
+
+    /// How many entries lie beneath the top layer: the position of its first.
+    pub fn first_own(&self) -> usize {
+        self.beneath.iter().map(|layer| layer.len()).sum()
+    }
+
+    pub fn len(&self) -> usize {
+        self.first_own() + self.own.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The entry at `position` of [`Self::iter`].
+    pub fn get_index(&self, mut position: usize) -> Option<(&K, &V)> {
+        for layer in self.layers() {
+            if position < layer.len() {
+                return layer.get_index(position);
+            }
+            position -= layer.len();
+        }
+        None
+    }
+
+    /// The last entry of [`Self::iter`].
+    pub fn last(&self) -> Option<(&K, &V)> {
+        self.layers().rev().find_map(|layer| layer.last())
+    }
+
     /// Every entry, from the bottom layer. Modules are laid out by layer
     /// whichever snapshots serve them, so a map entered in module order is
     /// walked in it.
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.layers().flatten()
+    }
+
+    /// The keys of [`Self::iter`].
+    pub fn keys(&self) -> impl Iterator<Item = &K> {
+        self.iter().map(|(key, _)| key)
     }
 
     /// The values of [`Self::iter`].
@@ -119,29 +167,63 @@ impl<K: Hash + Eq, V> Index<&K> for LayeredMap<K, V> {
     }
 }
 
+/// A set whose members are spread over the layers.
+pub type LayeredSet<K> = LayeredMap<K, ()>;
+
+impl<K: Hash + Eq> LayeredSet<K> {
+    pub fn contains<Q: Hash + Eq + ?Sized>(&self, member: &Q) -> bool
+    where
+        K: Borrow<Q>,
+    {
+        self.contains_key(member)
+    }
+
+    /// Enter `member` in the top layer.
+    pub fn add(&mut self, member: K) {
+        self.insert(member, ());
+    }
+}
+
 /// A map whose key gathers a list: each layer adds to what those beneath hold.
 impl<K: Hash + Eq, T> LayeredMap<K, Vec<T>> {
     /// Add `item` to the top layer's list at `key`.
     pub fn gather(&mut self, key: K, item: T) {
-        Arc::get_mut(&mut self.own)
-            .expect(STILL_BUILDING)
-            .entry(key)
-            .or_default()
-            .push(item);
+        self.gather_all(key, std::iter::once(item));
     }
 
-    /// What every layer holds at `key`, from the bottom.
-    pub fn gathered<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> impl Iterator<Item = &T>
+    /// Add `items` to the top layer's list at `key`, which holds it from then
+    /// on even if they are none.
+    pub fn gather_all(&mut self, key: K, items: impl IntoIterator<Item = T>) {
+        self.own_mut().entry(key).or_default().extend(items);
+    }
+
+    /// What each layer holds at `key`, from the bottom.
+    pub fn lists<'a, Q: Hash + Eq + ?Sized>(&'a self, key: &Q) -> [&'a [T]; MAX_LAYERS]
     where
         K: Borrow<Q>,
     {
-        self.layers().filter_map(|layer| layer.get(key)).flatten()
+        let mut lists: [&[T]; MAX_LAYERS] = [&[]; MAX_LAYERS];
+        for (list, layer) in lists.iter_mut().zip(self.layers()) {
+            *list = layer.get(key).map_or(&[], Vec::as_slice);
+        }
+        lists
+    }
+
+    /// What every layer holds at `key`, from the bottom.
+    pub fn gathered<'a, Q: Hash + Eq + ?Sized>(
+        &'a self,
+        key: &Q,
+    ) -> impl Iterator<Item = &'a T> + use<'a, K, T, Q>
+    where
+        K: Borrow<Q>,
+    {
+        self.lists(key).into_iter().flatten()
     }
 }
 
 /// A table indexed by a dense id, which the top layer numbers on from the ones
 /// beneath.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct LayeredTable<T> {
     /// From the bottom, each with the id its first row takes.
     beneath: Vec<(usize, Arc<Vec<T>>)>,
@@ -163,7 +245,10 @@ impl<T> LayeredTable<T> {
     /// An empty layer over `table`.
     pub fn over(table: &Self) -> Self {
         let mut beneath = table.beneath.clone();
-        beneath.push((table.first, Arc::clone(&table.own)));
+        if !table.own.is_empty() {
+            beneath.push((table.first, Arc::clone(&table.own)));
+        }
+        assert!(beneath.len() < MAX_LAYERS, "a fourth layer");
         Self {
             beneath,
             first: table.len(),
@@ -173,6 +258,10 @@ impl<T> LayeredTable<T> {
 
     pub fn len(&self) -> usize {
         self.first + self.own.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// The id the top layer's first row takes.

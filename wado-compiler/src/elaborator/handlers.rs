@@ -317,8 +317,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut seen: hashmap::IndexSet<(DefId, Vec<TypeId>)> = hashmap::IndexSet::default();
 
         let trait_env = &self.tysys.trait_env;
-        let target = self.impl_target_of(handler_type);
-        let written = trait_env.impl_index.gathered(&target).copied();
+        let written = (trait_env.impl_index)
+            .gathered(&self.impl_target_of(handler_type))
+            .copied();
         let blankets = trait_env.blankets().map(|blanket| blanket.def);
         for impl_def in written.chain(blankets) {
             // Everything the block says about itself it says in its own frame:

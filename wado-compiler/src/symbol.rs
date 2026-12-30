@@ -386,7 +386,7 @@ impl SymbolTable {
         }
         self.symbols.insert(ast_id, symbol);
 
-        let module = self.modules.own_or_default(module_source.clone());
+        let module = self.modules.entry(module_source.clone()).or_default();
         module.insert(name.to_string(), ast_id);
 
         ast_id
@@ -405,7 +405,8 @@ impl SymbolTable {
         alias: Option<AstId>,
     ) {
         self.imports
-            .own_or_default(importing_module.clone())
+            .entry(importing_module.clone())
+            .or_default()
             .insert(name.to_string(), Import { key, alias });
     }
 
@@ -468,7 +469,7 @@ impl SymbolTable {
         visibility: Visibility,
         alias: Option<AstId>,
     ) {
-        let module_reexports = self.reexports.own_or_default(module_source.clone());
+        let module_reexports = self.reexports.entry(module_source.clone()).or_default();
         module_reexports.insert(
             export_name.to_string(),
             ReExportTarget {

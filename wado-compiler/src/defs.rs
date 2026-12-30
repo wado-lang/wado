@@ -283,7 +283,7 @@ fn cm_coordinate(name: &str, module: &ModuleSource) -> Option<CmCoordinate> {
 /// Every declaration in the program, by [`DefId`]. Hands back what a declaration
 /// *is*; what a *name* means needs a module scope, which only
 /// [`crate::resolve`] runs.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default)]
 pub struct DefTable {
     defs: LayeredTable<Def>,
     by_ast_id: LayeredMap<AstId, DefId>,
@@ -482,7 +482,7 @@ impl DefTable {
             "analyze rejects an `export use` publishing a type under a second name"
         );
         if *module == declared_in {
-            let (publisher, _) = (self.publishers.own_or_default(def).iter_mut())
+            let (publisher, _) = (self.publishers.entry(def).or_default().iter_mut())
                 .find(|(m, _)| m.same_package(module))
                 .expect("a type is published after it is declared");
             *publisher = declared_in;
@@ -826,6 +826,11 @@ impl DefTable {
     /// Every declaration, in collect order.
     pub fn iter(&self) -> impl Iterator<Item = DefId> + '_ {
         (0..self.defs.len()).map(|i| DefId(i as u32))
+    }
+
+    /// Every declaration of the top layer, in collect order.
+    pub fn own(&self) -> impl Iterator<Item = DefId> + '_ {
+        (self.defs.first_own()..self.defs.len()).map(|i| DefId(i as u32))
     }
 }
 

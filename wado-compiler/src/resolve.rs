@@ -723,15 +723,12 @@ impl Resolutions {
         }
     }
 
-    /// Every effect parameter the program declares.
-    pub fn effect_params(&self) -> impl Iterator<Item = EffectParam> + '_ {
-        self.walked
-            .iter()
-            .flat_map(|w| &w.effect_binders)
-            .map(|(&binder, name)| EffectParam {
-                binder,
-                name: name.clone(),
-            })
+    /// Every effect parameter the modules this compile walked declare.
+    pub fn own_effect_params(&self) -> impl Iterator<Item = EffectParam> + '_ {
+        (self.walked[0].effect_binders.iter()).map(|(&binder, name)| EffectParam {
+            binder,
+            name: name.clone(),
+        })
     }
 
     /// The effect a `with`-clause name written in `module` refers to. Elaboration
@@ -2215,14 +2212,12 @@ mod tests {
         );
         let defs = Arc::new(DefTable::build(&modules, &symbols));
         let whole = Resolutions::build(&modules, &symbols, defs.clone());
-        let served_by = |seed: &Resolutions, served: &ModuleSource| {
+        let walk = |seed: Option<&Resolutions>, served: &ModuleSource| {
             let served = std::iter::once(served.clone()).collect();
-            Resolutions::build_seeded(Some(seed), &served, &modules, &symbols, defs.clone())
+            Resolutions::build_seeded(seed, &served, &modules, &symbols, defs.clone())
         };
-        // What is left without `whole` is the walk of `other` alone.
-        let mut seed = served_by(&whole, &entry);
-        seed.walked.truncate(1);
-        let seeded = served_by(&seed, &other);
+        let seed = walk(None, &entry);
+        let seeded = walk(Some(&seed), &other);
 
         let walked_here: Vec<_> = seeded.walked[0].used_imports.keys().collect();
         assert_eq!(walked_here, [&entry]);

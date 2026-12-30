@@ -8,12 +8,14 @@
 use std::cell::RefCell;
 use std::iter;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::{Lints, demanded_imports};
 
 use crate::component_model::{CmInterfaceRegistry, Demand};
 use crate::graph::Reachability;
+use crate::layered::{LayeredMap, LayeredSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FqTraitName, FqTypeName, RefKind, TypeHead, is_wasi_fq, mangle_local_method,
@@ -29,7 +31,7 @@ use crate::type_table::{TypeSet, TypeTable};
 
 use crate::ast::{
     self, AstId, AstVisitor, Attribute, Block, CmImport, EffectHandlerBinding, Expr, Function,
-    ImplBlock, Item, Pattern, RestClause, Stmt, TestDecl, ambient_names, cm_import_of,
+    ImplBlock, Item, Module, Pattern, RestClause, Stmt, TestDecl, ambient_names, cm_import_of,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::defs::{DefId, DefKind};
@@ -482,13 +484,18 @@ impl From<PurityError> for Diagnostic {
 /// Every declaration's members, by the declaration: a struct's fields, a
 /// variant's case payloads.
 #[derive(Default)]
-struct MemberTables(IndexMap<DefId, Vec<TypeId>>);
+struct MemberTables(LayeredMap<DefId, Vec<TypeId>>);
 
 impl MemberTables {
-    fn collect(modules: &Modules, state: &AnnotateState) -> Self {
+    /// Those of `modules`, over `beneath`.
+    fn collect(
+        beneath: &Self,
+        modules: &[(&ModuleSource, &Module)],
+        state: &AnnotateState,
+    ) -> Self {
         let defs = state.tysys.resolutions.defs();
-        let mut tables = Self::default();
-        for (src, module) in modules {
+        let mut tables = Self(LayeredMap::over(&beneath.0));
+        for &(src, module) in modules {
             let annotations = state.module_semantics.get(src).map(|m| &m.types);
             for item in &module.items {
                 if let Item::Struct(struct_decl) = item
@@ -501,10 +508,12 @@ impl MemberTables {
                 }
             }
         }
-        for (&def, info) in &state.tysys.data.variant_cases {
-            tables
-                .0
-                .insert(def, info.cases.iter().map(|case| case.payload).collect());
+        for def in defs.own() {
+            if let Some(info) = state.tysys.data.variant_cases.get(&def) {
+                tables
+                    .0
+                    .insert(def, info.cases.iter().map(|case| case.payload).collect());
+            }
         }
         tables
     }
@@ -905,9 +914,6 @@ fn reach_summaries<'a>(log: &ReachLog, checked: &'a ReachedEffects) -> Summaries
     }
 }
 
-/// Every loaded module's syntax, by its source.
-type Modules = IndexMap<ModuleSource, ast::Module>;
-
 /// The head of the type a trait impl targets, and the trait it implements.
 type ImplKey = (FqTypeName, DefId);
 
@@ -919,7 +925,7 @@ struct ImplEffects {
     declared: Vec<EffectRef>,
     target_args: Vec<FqTypeName>,
     /// The impl's bounded parameters, whose impls fill its effect parameter.
-    bounds: Rc<[ReceiverBound]>,
+    bounds: Arc<[ReceiverBound]>,
 }
 
 /// Impl block `def`'s target arguments as written, rows included. A function
@@ -1122,27 +1128,22 @@ fn receiver_bounds(block: &ImplBlock, resolutions: &Resolutions) -> Vec<Receiver
     out
 }
 
-/// Every declared method that takes `self`, wherever methods are declared.
-fn receiver_methods(modules: &Modules) -> IndexSet<AstId> {
-    let mut out = IndexSet::default();
-    for module in modules.values() {
-        for item in &module.items {
-            let ast::ItemBodies::Functions(methods) = item.bodies() else {
-                continue;
-            };
-            out.extend(
-                methods
-                    .iter()
-                    .filter(|m| {
-                        m.params
-                            .first()
-                            .is_some_and(|p| p.self_kind != ast::SelfKind::None)
-                    })
-                    .map(|m| m.id),
-            );
-        }
-    }
-    out
+/// Every method of `module` that takes `self`, wherever methods are declared.
+fn methods_on_self(module: &Module) -> impl Iterator<Item = AstId> {
+    module
+        .items
+        .iter()
+        .filter_map(|item| match item.bodies() {
+            ast::ItemBodies::Functions(methods) => Some(methods),
+            _ => None,
+        })
+        .flatten()
+        .filter(|m| {
+            m.params
+                .first()
+                .is_some_and(|p| p.self_kind != ast::SelfKind::None)
+        })
+        .map(|m| m.id)
 }
 
 /// The impl's type parameters, by binder, and the traits bounding each.
@@ -1223,72 +1224,84 @@ struct Brought {
 
 /// What the effect and purity checks read of the declarations, assembled once
 /// every module's resolve. An [`EffectIndex`] is a view over it.
+#[derive(Default)]
 pub(crate) struct OwnedEffectData {
-    fn_effects: IndexMap<AstId, Vec<EffectRef>>,
-    fn_params: IndexMap<AstId, Vec<TypeId>>,
+    fn_effects: LayeredMap<AstId, Vec<EffectRef>>,
+    fn_params: LayeredMap<AstId, Vec<TypeId>>,
     /// Each function's declared return type, by declaration: where a call's
     /// type shows which variable each of the callee's effect parameters became.
-    fn_returns: IndexMap<AstId, TypeId>,
-    mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>>,
-    mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>>,
+    fn_returns: LayeredMap<AstId, TypeId>,
+    mangled_index: LayeredMap<(ModuleSource, String), Vec<EffectRef>>,
+    mangled_params: LayeredMap<(ModuleSource, String), Vec<TypeId>>,
     /// The trait methods whose `#[ambient(_)]` every impl inherits.
-    ambient_trait_methods: IndexSet<DefId>,
+    ambient_trait_methods: LayeredSet<DefId>,
     /// The traits that leave their effects to the impl — a `with _` head, or a
     /// bare one, which reads as the same.
-    open_traits: IndexSet<DefId>,
+    open_traits: LayeredSet<DefId>,
+    /// The trait methods that write no clause of their own, so the head's
+    /// effects are theirs. An impl of one of these alone brings what the
+    /// head resolves to; a method's own clause overrides the head.
+    head_methods: LayeredSet<DefId>,
     /// Each trait's transitive supertraits, whose methods a bound on it reaches.
-    supertraits: IndexMap<DefId, Vec<DefId>>,
+    supertraits: LayeredMap<DefId, Vec<DefId>>,
     /// Per type-parameter slot of a function declaration, the traits bounding
     /// it, so a call site can read what its type arguments implement.
-    fn_bound_traits: IndexMap<AstId, Vec<Vec<DefId>>>,
+    fn_bound_traits: LayeredMap<AstId, Vec<Vec<DefId>>>,
     /// The bounded parameters a generic impl's target names, by each method of
     /// the impl, which share one list.
-    receiver_bounds: IndexMap<AstId, Rc<[ReceiverBound]>>,
+    receiver_bounds: LayeredMap<AstId, Arc<[ReceiverBound]>>,
     /// The methods declaring `self`, of an `impl`, a `trait`, a `resource` or
     /// an `interface`. A call's arguments line up with another's parameters
     /// from the first.
-    receiver_methods: IndexSet<AstId>,
+    receiver_methods: LayeredSet<AstId>,
     /// What each impl of a declared type performs, for resolving a trait head's
     /// effect hole against the type a call instantiates it with.
-    impl_effects: IndexMap<ImplKey, Vec<ImplEffects>>,
+    impl_effects: LayeredMap<ImplKey, Vec<ImplEffects>>,
     /// Each trait's blanket impls.
-    blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
+    blanket_impls: LayeredMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block. What a
     /// handler binding performs when it installs the block.
-    block_effects: IndexMap<DefId, IndexSet<EffectRef>>,
+    block_effects: LayeredMap<DefId, IndexSet<EffectRef>>,
     /// The `impl` blocks ending in `..forward`, whose left-out operations reach
     /// the next handler out.
-    forwarding_blocks: IndexSet<DefId>,
-    resources: IndexSet<EffectRef>,
-    releases: IndexSet<DefId>,
+    forwarding_blocks: LayeredSet<DefId>,
+    resources: LayeredSet<EffectRef>,
+    releases: LayeredSet<DefId>,
+    members: MemberTables,
     closure: Propagation,
     handler_held: Propagation,
     /// Each interface and resource declaration's effect and `#[cm]` FQ.
-    interfaces: IndexMap<DefId, (EffectRef, Option<String>)>,
-    effect_by_cm_fq: IndexMap<String, EffectRef>,
+    interfaces: LayeredMap<DefId, (EffectRef, Option<String>)>,
+    effect_by_cm_fq: LayeredMap<String, EffectRef>,
     /// CM interface FQs the consumer satisfies with a provider component, which
     /// discharge a reconstructed host-leaf import.
     provided_import_fqs: IndexSet<String>,
-    resolutions: Rc<Resolutions>,
 }
 
 impl OwnedEffectData {
+    /// What `modules` declare, over `beneath`, which holds the rest of the
+    /// program.
     pub(crate) fn build(
-        modules: &Modules,
+        beneath: Option<&Self>,
+        modules: &[(&ModuleSource, &Module)],
         types: &TypeTable,
         state: &AnnotateState,
         provided_import_fqs: IndexSet<String>,
     ) -> Self {
+        let bottom = Self::default();
+        let beneath = beneath.unwrap_or(&bottom);
         // Resolved effect lists, indexed two ways: by the function's
         // declaration key (free calls resolve through `references`) and by
         // `(module, mangled name)` (method dispatch carries a `FunctionRef`).
-        let mut fn_effects: IndexMap<AstId, Vec<EffectRef>> = IndexMap::default();
-        let mut fn_params: IndexMap<AstId, Vec<TypeId>> = IndexMap::default();
-        let mut fn_returns: IndexMap<AstId, TypeId> = IndexMap::default();
-        let mut mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>> =
-            IndexMap::default();
-        let mut mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>> = IndexMap::default();
-        for (src, module_sem) in &state.module_semantics {
+        let mut fn_effects = LayeredMap::over(&beneath.fn_effects);
+        let mut fn_params = LayeredMap::over(&beneath.fn_params);
+        let mut fn_returns = LayeredMap::over(&beneath.fn_returns);
+        let mut mangled_index = LayeredMap::over(&beneath.mangled_index);
+        let mut mangled_params = LayeredMap::over(&beneath.mangled_params);
+        for &(src, _) in modules {
+            let Some(module_sem) = state.module_semantics.get(src) else {
+                continue;
+            };
             let facts = &module_sem.types;
             for (key, effects) in &facts.function_effects {
                 fn_effects.insert(*key, effects.clone());
@@ -1296,7 +1309,9 @@ impl OwnedEffectData {
             for (key, params) in &facts.fn_param_types {
                 fn_params.insert(*key, params.clone());
             }
-            fn_returns.extend(facts.fn_return_types.iter().map(|(&k, &t)| (k, t)));
+            for (&key, &returned) in &facts.fn_return_types {
+                fn_returns.insert(key, returned);
+            }
             for (key, names) in &facts.method_names {
                 if let Some(effects) = facts.function_effects.get(key) {
                     mangled_index.insert((src.clone(), names.mangled.clone()), effects.clone());
@@ -1309,47 +1324,39 @@ impl OwnedEffectData {
 
         let resolutions = &*state.tysys.resolutions;
         let defs = resolutions.defs();
-        let resource_decls: Vec<_> = modules
-            .values()
-            .flat_map(|module| &module.items)
-            .filter_map(|item| match item {
-                Item::Resource(resource) => Some(resource),
-                _ => None,
-            })
-            .collect();
-        let resources: IndexSet<EffectRef> = resource_decls
-            .iter()
-            .map(|resource| resource_effect(resolutions, defs.def_at(resource.id)))
-            .collect();
-        let releases: IndexSet<DefId> = resource_decls
-            .iter()
-            .filter_map(|resource| resource.release_operation())
-            .map(|release| defs.def_at(release.id))
-            .collect();
+        let mut resources = LayeredMap::over(&beneath.resources);
+        let mut releases = LayeredMap::over(&beneath.releases);
+        for item in modules.iter().flat_map(|(_, module)| &module.items) {
+            let Item::Resource(resource) = item else {
+                continue;
+            };
+            resources.add(resource_effect(resolutions, defs.def_at(resource.id)));
+            if let Some(release) = resource.release_operation() {
+                releases.add(defs.def_at(release.id));
+            }
+        }
 
         // Effect / resource propagation closure: holding effect `E` admits the
         // resources `E`'s operations reference (e.g. `Stdout` → `Stream`).
-        let members = MemberTables::collect(modules, state);
-        let closure =
-            build_propagation_closure_sem(modules, types, state, &members, Holder::Function);
-        let handler_held =
-            build_propagation_closure_sem(modules, types, state, &members, Holder::Handler);
+        let members = MemberTables::collect(&beneath.members, modules, state);
+        let propagation = |beneath, holder| {
+            build_propagation_closure_sem(beneath, modules, types, state, &members, holder)
+        };
+        let closure = propagation(&beneath.closure, Holder::Function);
+        let handler_held = propagation(&beneath.handler_held, Holder::Handler);
 
-        let mut open_traits: IndexSet<DefId> = IndexSet::default();
-        let mut supertraits: IndexMap<DefId, Vec<DefId>> = IndexMap::default();
-        // The trait methods that write no clause of their own, so the head's
-        // effects are theirs. An impl of one of these alone brings what the
-        // head resolves to; a method's own clause overrides the head.
-        let mut head_methods: IndexSet<DefId> = IndexSet::default();
-        let mut ambient_trait_methods: IndexSet<DefId> = IndexSet::default();
-        for module in modules.values() {
+        let mut open_traits = LayeredMap::over(&beneath.open_traits);
+        let mut supertraits = LayeredMap::over(&beneath.supertraits);
+        let mut head_methods = LayeredMap::over(&beneath.head_methods);
+        let mut ambient_trait_methods = LayeredMap::over(&beneath.ambient_trait_methods);
+        for (_, module) in modules {
             for item in &module.items {
                 let Item::Trait(trait_decl) = item else {
                     continue;
                 };
                 let def = defs.def_at(trait_decl.id);
                 if trait_decl.head.is_open() {
-                    open_traits.insert(def);
+                    open_traits.add(def);
                 }
                 let supers: Vec<DefId> = state.tysys.trait_env.supertrait_decls(&def).collect();
                 if !supers.is_empty() {
@@ -1358,24 +1365,26 @@ impl OwnedEffectData {
                 for method in &trait_decl.methods {
                     let declared = defs.def_at(method.id);
                     if ambient_admits_every(&method.attrs) {
-                        ambient_trait_methods.insert(declared);
+                        ambient_trait_methods.add(declared);
                     }
                     if method.effects_source == ast::EffectsSource::Inherited {
-                        head_methods.insert(declared);
+                        head_methods.add(declared);
                     }
                 }
             }
         }
 
-        let mut fn_bound_traits: IndexMap<AstId, Vec<Vec<DefId>>> = IndexMap::default();
-        let mut receiver_bounds_by_method: IndexMap<AstId, Rc<[ReceiverBound]>> =
-            IndexMap::default();
-        let receiver_methods = receiver_methods(modules);
-        let mut impl_effects: IndexMap<ImplKey, Vec<ImplEffects>> = IndexMap::default();
-        let mut blanket_impls: IndexMap<DefId, Vec<BlanketImpl>> = IndexMap::default();
-        let mut block_effects: IndexMap<DefId, IndexSet<EffectRef>> = IndexMap::default();
-        let mut forwarding_blocks: IndexSet<DefId> = IndexSet::default();
-        for (src, module) in modules {
+        let mut fn_bound_traits = LayeredMap::over(&beneath.fn_bound_traits);
+        let mut receiver_bounds_by_method = LayeredMap::over(&beneath.receiver_bounds);
+        let mut receiver_methods = LayeredMap::over(&beneath.receiver_methods);
+        let mut impl_effects = LayeredMap::over(&beneath.impl_effects);
+        let mut blanket_impls = LayeredMap::over(&beneath.blanket_impls);
+        let mut block_effects = LayeredMap::over(&beneath.block_effects);
+        let mut forwarding_blocks = LayeredMap::over(&beneath.forwarding_blocks);
+        for &(src, module) in modules {
+            for method in methods_on_self(module) {
+                receiver_methods.add(method);
+            }
             let annotations = state.module_semantics.get(src).map(|m| &m.types);
             for item in &module.items {
                 match item {
@@ -1386,11 +1395,11 @@ impl OwnedEffectData {
                         );
                     }
                     Item::Impl(block) => {
-                        let bounds: Rc<[ReceiverBound]> =
+                        let bounds: Arc<[ReceiverBound]> =
                             receiver_bounds(block, resolutions).into();
                         if !bounds.is_empty() {
                             for method in &block.methods {
-                                receiver_bounds_by_method.insert(method.id, Rc::clone(&bounds));
+                                receiver_bounds_by_method.insert(method.id, Arc::clone(&bounds));
                             }
                         }
                         for method in &block.methods {
@@ -1457,20 +1466,22 @@ impl OwnedEffectData {
                                     .filter(|_| is_parameter)
                                     .flat_map(|bound| bound.traits.iter().copied())
                                     .collect();
-                                blanket_impls.entry(key.1).or_default().push(BlanketImpl {
+                                let blanket = BlanketImpl {
                                     precedence,
                                     references: target.references().to_vec(),
                                     function,
                                     declared,
                                     bounds,
-                                });
+                                };
+                                blanket_impls.gather(key.1, blanket);
                             } else {
-                                impl_effects.entry(key).or_default().push(ImplEffects {
+                                let effects = ImplEffects {
                                     precedence,
                                     declared,
                                     target_args: spelled_target_args(types, def),
-                                    bounds: Rc::clone(&bounds),
-                                });
+                                    bounds: Arc::clone(&bounds),
+                                };
+                                impl_effects.gather(key, effects);
                             }
                         }
                         let def = defs.def_at(block.id);
@@ -1478,7 +1489,7 @@ impl OwnedEffectData {
                             .rest
                             .is_some_and(|rest| rest.kind == RestClause::Forward)
                         {
-                            forwarding_blocks.insert(def);
+                            forwarding_blocks.add(def);
                         }
                         block_effects.insert(def, declared);
                     }
@@ -1487,12 +1498,12 @@ impl OwnedEffectData {
             }
         }
 
-        let mut interfaces: IndexMap<DefId, (EffectRef, Option<String>)> = IndexMap::default();
+        let mut interfaces = LayeredMap::over(&beneath.interfaces);
         // Restricted to closure keys, so a host-leaf import resolves to an
         // effect while a type-only interface (`wasi:cli/types`) resolves to
         // nothing.
-        let mut effect_by_cm_fq: IndexMap<String, EffectRef> = IndexMap::default();
-        for module in modules.values() {
+        let mut effect_by_cm_fq = LayeredMap::over(&beneath.effect_by_cm_fq);
+        for (_, module) in modules {
             for item in &module.items {
                 // A resource's `#[cm]` FQ names the interface declaring it, so
                 // only the interface's effect answers for that FQ.
@@ -1509,8 +1520,9 @@ impl OwnedEffectData {
                 if answers_cm_fq
                     && closure.declares(&key)
                     && let Some(fq) = &cm_fq
+                    && !effect_by_cm_fq.contains_key(fq)
                 {
-                    effect_by_cm_fq.entry(fq.clone()).or_insert(key.clone());
+                    effect_by_cm_fq.insert(fq.clone(), key.clone());
                 }
                 interfaces.insert(def, (key, cm_fq));
             }
@@ -1524,6 +1536,7 @@ impl OwnedEffectData {
             mangled_params,
             ambient_trait_methods,
             open_traits,
+            head_methods,
             supertraits,
             fn_bound_traits,
             receiver_bounds: receiver_bounds_by_method,
@@ -1534,12 +1547,12 @@ impl OwnedEffectData {
             forwarding_blocks,
             resources,
             releases,
+            members,
             closure,
             handler_held,
             interfaces,
             effect_by_cm_fq,
             provided_import_fqs,
-            resolutions: Rc::clone(&state.tysys.resolutions),
         }
     }
 
@@ -1549,6 +1562,7 @@ impl OwnedEffectData {
     fn index<'a>(
         &'a self,
         types: &'a TypeTable,
+        resolutions: &'a Resolutions,
         cm_registry: &'a CmInterfaceRegistry,
     ) -> EffectIndex<'a> {
         EffectIndex {
@@ -1575,7 +1589,7 @@ impl OwnedEffectData {
             interfaces: &self.interfaces,
             effect_by_cm_fq: &self.effect_by_cm_fq,
             provided_import_fqs: &self.provided_import_fqs,
-            resolutions: &self.resolutions,
+            resolutions,
             cm_registry,
         }
     }
@@ -1588,7 +1602,11 @@ fn checked_index<'a>(sem: &'a Semantics, state: &'a AnnotateState) -> EffectInde
         .effect_decls
         .as_ref()
         .expect("a semantics with a state had its declarations resolved")
-        .index(&sem.types, &state.tysys.cm_interface_registry)
+        .index(
+            &sem.types,
+            &state.tysys.resolutions,
+            &state.tysys.cm_interface_registry,
+        )
 }
 
 /// The cross-module effect data the body walk consults, assembled once.
@@ -1596,46 +1614,46 @@ struct EffectIndex<'a> {
     /// The program's types, which a static call's impl type arguments name.
     types: &'a TypeTable,
     /// Declaration key → resolved effects (free calls resolve via `references`).
-    fn_effects: &'a IndexMap<AstId, Vec<EffectRef>>,
+    fn_effects: &'a LayeredMap<AstId, Vec<EffectRef>>,
     /// Declaration key → parameter type ids (for effect-parameter resolution).
-    fn_params: &'a IndexMap<AstId, Vec<TypeId>>,
-    fn_returns: &'a IndexMap<AstId, TypeId>,
+    fn_params: &'a LayeredMap<AstId, Vec<TypeId>>,
+    fn_returns: &'a LayeredMap<AstId, TypeId>,
     /// `(module, mangled name)` → effects (method / static dispatch).
-    mangled_index: &'a IndexMap<(ModuleSource, String), Vec<EffectRef>>,
+    mangled_index: &'a LayeredMap<(ModuleSource, String), Vec<EffectRef>>,
     /// `(module, mangled name)` → parameter type ids.
-    mangled_params: &'a IndexMap<(ModuleSource, String), Vec<TypeId>>,
-    ambient_trait_methods: &'a IndexSet<DefId>,
+    mangled_params: &'a LayeredMap<(ModuleSource, String), Vec<TypeId>>,
+    ambient_trait_methods: &'a LayeredSet<DefId>,
     /// The traits that leave their effects to the impl.
-    open_traits: &'a IndexSet<DefId>,
+    open_traits: &'a LayeredSet<DefId>,
     /// Each trait's transitive supertraits.
-    supertraits: &'a IndexMap<DefId, Vec<DefId>>,
+    supertraits: &'a LayeredMap<DefId, Vec<DefId>>,
     /// Per type-parameter slot of a function or method declaration, the traits
     /// bounding it.
-    fn_bound_traits: &'a IndexMap<AstId, Vec<Vec<DefId>>>,
+    fn_bound_traits: &'a LayeredMap<AstId, Vec<Vec<DefId>>>,
     /// The bounded parameters a generic impl's target names, by method.
-    receiver_bounds: &'a IndexMap<AstId, Rc<[ReceiverBound]>>,
+    receiver_bounds: &'a LayeredMap<AstId, Arc<[ReceiverBound]>>,
     /// The methods declaring `self`.
-    receiver_methods: &'a IndexSet<AstId>,
+    receiver_methods: &'a LayeredSet<AstId>,
     /// What each impl of a declared type performs.
-    impl_effects: &'a IndexMap<ImplKey, Vec<ImplEffects>>,
-    blanket_impls: &'a IndexMap<DefId, Vec<BlanketImpl>>,
+    impl_effects: &'a LayeredMap<ImplKey, Vec<ImplEffects>>,
+    blanket_impls: &'a LayeredMap<DefId, Vec<BlanketImpl>>,
     /// Every effect one `impl` block's methods declare, by the block.
-    block_effects: &'a IndexMap<DefId, IndexSet<EffectRef>>,
+    block_effects: &'a LayeredMap<DefId, IndexSet<EffectRef>>,
     /// The `impl` blocks ending in `..forward`.
-    forwarding_blocks: &'a IndexSet<DefId>,
+    forwarding_blocks: &'a LayeredSet<DefId>,
     /// Declared resources, for classifying a missing effect.
-    resources: &'a IndexSet<EffectRef>,
+    resources: &'a LayeredSet<EffectRef>,
     /// Every resource's release operation, where it declares one.
-    releases: &'a IndexSet<DefId>,
+    releases: &'a LayeredSet<DefId>,
     /// Effect → implied resources propagation closure.
     closure: &'a Propagation,
     /// What a handler of each effect holds ([`Holder::Handler`]).
     handler_held: &'a Propagation,
     /// Interface or resource declaration → its effect and `#[cm]` FQ.
-    interfaces: &'a IndexMap<DefId, (EffectRef, Option<String>)>,
+    interfaces: &'a LayeredMap<DefId, (EffectRef, Option<String>)>,
     /// CM interface FQ → the effect it declares, for reconstructing a
     /// component's host-leaf imports into effects.
-    effect_by_cm_fq: &'a IndexMap<String, EffectRef>,
+    effect_by_cm_fq: &'a LayeredMap<String, EffectRef>,
     /// CM interface FQs the consumer provides (discharged in reconstruction).
     provided_import_fqs: &'a IndexSet<String>,
     resolutions: &'a Resolutions,
@@ -2047,6 +2065,7 @@ struct BodyWalk<'a> {
 pub(crate) struct WalkInProgress<'a> {
     pub(crate) types: &'a TypeTable,
     pub(crate) sem: &'a ModuleSemantics,
+    pub(crate) resolutions: &'a Resolutions,
     pub(crate) cm_registry: &'a CmInterfaceRegistry,
 }
 
@@ -2131,7 +2150,7 @@ fn walk_early<R>(
     solved: &EffectRows,
     walk: impl FnOnce(&mut SemEffectWalker<'_>) -> R,
 ) -> Option<R> {
-    let index = decls.index(facts.types, facts.cm_registry);
+    let index = decls.index(facts.types, facts.resolutions, facts.cm_registry);
     let mut found = Vec::new();
     let mut walker = SemEffectWalker {
         sem: facts,
@@ -2234,9 +2253,12 @@ enum Holder {
 /// return types reference, and for a resource its family under `extends`
 /// where `holder` joins them, transitively closed. Reads the resolved
 /// operation signatures from the `effect_ops` facts; `members` lets resource
-/// detection descend into an operation type's own members.
+/// detection descend into an operation type's own members. The edges of
+/// `modules` join those of `beneath`: a resource extending one beneath joins
+/// its family, so the closure is worked out over them all.
 fn build_propagation_closure_sem(
-    modules: &Modules,
+    beneath: &Propagation,
+    modules: &[(&ModuleSource, &Module)],
     types: &TypeTable,
     state: &AnnotateState,
     members: &MemberTables,
@@ -2248,25 +2270,23 @@ fn build_propagation_closure_sem(
         resolutions,
         members,
     };
-    let mut direct: IndexMap<EffectRef, IndexSet<EffectRef>> = IndexMap::default();
+    let mut direct = LayeredMap::over(&beneath.direct);
     // A resource whose `#[cm]` names an interface is one a host implements;
     // `Stream<T>` and its kin bind canonical built-ins on their operations
     // alone.
-    let host_resources: IndexSet<EffectRef> = match holder {
-        Holder::Function => IndexSet::default(),
-        Holder::Handler => modules
-            .values()
-            .flat_map(|module| &module.items)
-            .filter_map(|item| match item {
-                Item::Resource(decl) if cm_import_of(&decl.attrs).is_some() => Some(
-                    resource_effect(resolutions, resolutions.defs().def_at(decl.id)),
-                ),
-                _ => None,
-            })
-            .collect(),
-    };
+    let mut host_resources = LayeredMap::over(&beneath.withheld);
+    if holder == Holder::Handler {
+        for item in modules.iter().flat_map(|(_, module)| &module.items) {
+            if let Item::Resource(decl) = item
+                && cm_import_of(&decl.attrs).is_some()
+            {
+                let def = resolutions.defs().def_at(decl.id);
+                host_resources.add(resource_effect(resolutions, def));
+            }
+        }
+    }
 
-    for (src, module) in modules {
+    for &(src, module) in modules {
         let Some(annotations) = state.module_semantics.get(src).map(|m| &m.types) else {
             continue;
         };
@@ -2286,11 +2306,8 @@ fn build_propagation_closure_sem(
                 // every member.
                 if let Some(parent) = scan.tt.resource_chain(def).nth(1) {
                     let parent = resource_effect(resolutions, parent);
-                    direct
-                        .entry(parent.clone())
-                        .or_default()
-                        .insert(key.clone());
-                    direct.entry(key.clone()).or_default().insert(parent);
+                    direct.gather(parent.clone(), key.clone());
+                    direct.gather(key.clone(), parent);
                 }
             }
             let Some(ops) = annotations.effect_ops.get(&decl_id) else {
@@ -2307,31 +2324,42 @@ fn build_propagation_closure_sem(
                 // Holding `with R` already implies `R` — drop the self-reference.
                 refs.shift_remove(&key);
             }
-            direct.entry(key).or_default().extend(refs);
+            direct.gather_all(key, refs);
         }
     }
 
-    Propagation::closing(&direct, host_resources)
+    Propagation::closing(beneath, direct, host_resources)
 }
 
-/// What each effect implies, transitively. An `extends` family is a cycle whose
+/// What each effect implies, transitively.
+#[derive(Default)]
+struct Propagation {
+    /// What each declaration implies of itself.
+    direct: LayeredMap<EffectRef, Vec<EffectRef>>,
+    /// What is reached but never implied. What it alone leads to still is.
+    withheld: LayeredSet<EffectRef>,
+    closure: Rc<ImpliedClosure>,
+}
+
+/// The closure of [`Propagation::direct`]. An `extends` family is a cycle whose
 /// every member implies every other, so the sets are held per component of the
 /// graph and never one per effect.
-struct Propagation {
+struct ImpliedClosure {
     /// The declarations that imply, then what only they imply.
     effects: IndexSet<EffectRef>,
     /// How many of `effects` are declarations.
     declared: usize,
     reach: Reachability,
-    /// What is reached but never implied. What it alone leads to still is.
-    withheld: IndexSet<EffectRef>,
 }
 
-impl Propagation {
-    fn closing(
-        direct: &IndexMap<EffectRef, IndexSet<EffectRef>>,
-        withheld: IndexSet<EffectRef>,
-    ) -> Self {
+impl Default for ImpliedClosure {
+    fn default() -> Self {
+        Self::of(&LayeredMap::default())
+    }
+}
+
+impl ImpliedClosure {
+    fn of(direct: &LayeredMap<EffectRef, Vec<EffectRef>>) -> Self {
         assert!(
             direct
                 .keys()
@@ -2339,39 +2367,60 @@ impl Propagation {
             "a declaration's effect is concrete"
         );
         let mut effects: IndexSet<EffectRef> = direct.keys().cloned().collect();
-        let mut successors: Vec<Vec<usize>> = direct
-            .values()
-            .map(|implied| {
-                let nodes = implied
-                    .iter()
-                    .map(|effect| effects.insert_full(effect.clone()).0);
-                nodes.collect()
-            })
-            .collect();
+        let declared = effects.len();
+        let mut successors: Vec<Vec<usize>> = Vec::with_capacity(declared);
+        for at in 0..declared {
+            let implied: Vec<&EffectRef> = direct.gathered(&effects[at]).collect();
+            successors.push(
+                implied
+                    .into_iter()
+                    .map(|effect| effects.insert_full(effect.clone()).0)
+                    .collect(),
+            );
+        }
         successors.resize(effects.len(), Vec::new());
         Self {
-            declared: direct.len(),
+            declared,
             reach: Reachability::new(&successors),
             effects,
+        }
+    }
+}
+
+impl Propagation {
+    /// The closure of `direct`, a layer over `beneath`'s.
+    fn closing(
+        beneath: &Self,
+        direct: LayeredMap<EffectRef, Vec<EffectRef>>,
+        withheld: LayeredSet<EffectRef>,
+    ) -> Self {
+        let closure = if direct.own().is_empty() {
+            Rc::clone(&beneath.closure)
+        } else {
+            Rc::new(ImpliedClosure::of(&direct))
+        };
+        Self {
+            direct,
             withheld,
+            closure,
         }
     }
 
     /// Whether `effect` is a declaration this closure was built over.
     fn declares(&self, effect: &EffectRef) -> bool {
-        self.effects
-            .get_index_of(effect)
-            .is_some_and(|node| node < self.declared)
+        let closure = &self.closure;
+        (closure.effects.get_index_of(effect)).is_some_and(|node| node < closure.declared)
     }
 
     /// What holding `effect` implies. A family's cycle leads each member back
     /// to itself, and what an effect implies is what it is not.
     fn implied<'a>(&'a self, effect: &EffectRef) -> impl Iterator<Item = &'a EffectRef> + use<'a> {
-        let node = self.effects.get_index_of(effect);
+        let closure = &*self.closure;
+        let node = closure.effects.get_index_of(effect);
         node.into_iter().flat_map(move |node| {
-            let reached = self.reach.reached_from(node).filter(move |&n| n != node);
+            let reached = closure.reach.reached_from(node).filter(move |&n| n != node);
             reached
-                .map(|n| &self.effects[n])
+                .map(|n| &closure.effects[n])
                 .filter(|effect| !self.withheld.contains(*effect))
         })
     }
@@ -2984,8 +3033,7 @@ impl EffectIndex<'_> {
                 let held = head.clone().with_args(args.to_vec());
                 let found: Vec<&ImplEffects> = self
                     .impl_effects
-                    .get(&(head.clone(), trait_key))?
-                    .iter()
+                    .gathered(&(head.clone(), trait_key))
                     .filter(|entry| {
                         let target = head.clone().with_args(entry.target_args.clone());
                         target.unifies_with(&held)
@@ -3018,7 +3066,7 @@ impl EffectIndex<'_> {
         if !asked.insert(trait_key) {
             return Vec::new();
         }
-        let blankets = self.blanket_impls.get(&trait_key).into_iter().flatten();
+        let blankets = self.blanket_impls.gathered(&trait_key);
         let mut answers: Vec<BlanketAnswer<'b>> = blankets
             .filter_map(|blanket| {
                 let depth = blanket.references.len();
@@ -3225,8 +3273,8 @@ impl EffectIndex<'_> {
     fn callee_entry<V: Clone + Default>(
         &self,
         func_ref: &FunctionRef,
-        by_decl: &IndexMap<AstId, V>,
-        by_name: &IndexMap<(ModuleSource, String), V>,
+        by_decl: &LayeredMap<AstId, V>,
+        by_name: &LayeredMap<(ModuleSource, String), V>,
     ) -> V {
         let template = func_ref.template.as_ref();
         if template.and_then(TemplateId::operation).is_some() {

@@ -222,7 +222,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 .borrow_mut()
                 .take_solver()
                 .expect("the table holds the built solver");
-            Arc::make_mut(&mut solver).state_local(&self.tysys, &self.sem.decls.local, &defs);
+            Arc::get_mut(&mut solver)
+                .expect("the table held the only solver")
+                .state_local(&self.tysys, &self.sem.decls.local, &defs);
             self.tysys.type_table.borrow_mut().set_solver(solver);
         }
         self.release_bounds(held);

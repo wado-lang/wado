@@ -175,29 +175,28 @@ enum Variables<'a> {
 
 /// The interning both directions share, so an impl lowered from its header
 /// and a receiver lowered from the type table name one declaration by one id.
-#[derive(Clone)]
 struct Lowering {
-    decls: IndexMap<DeclKey, u32>,
+    decls: LayeredMap<DeclKey, u32>,
     /// Each declared effect's head, by the reference a function type carries
     /// it by.
-    effects: IndexMap<EffectRef, TypeDeclId>,
-    modules: IndexMap<ModuleSource, u32>,
+    effects: LayeredMap<EffectRef, TypeDeclId>,
+    modules: LayeredMap<ModuleSource, u32>,
     /// The tuple family's declaration, which every tuple's methods are declared
     /// on.
     tuple: Option<DefId>,
     /// A trait's associated types, by the trait and the name.
-    assocs: IndexMap<(TraitDeclId, String), u32>,
+    assocs: LayeredMap<(TraitDeclId, String), u32>,
     /// Method names, interned across traits: two traits declaring `describe`
     /// share one id, which is what makes their collision one question.
-    methods: IndexMap<String, u32>,
+    methods: LayeredMap<String, u32>,
     /// The impl block each lowered impl came from, so a selection the compiler
     /// made and one the solver made name the same thing. A derived impl names
     /// the blanket its body comes from; a primitive's impl, or a body the
     /// compiler supplies with no blanket, is written by no block and is absent.
-    impl_defs: IndexMap<ImplId, DefId>,
+    impl_defs: LayeredMap<ImplId, DefId>,
     /// The impl each written block lowered to: [`Self::impl_defs`] the other
     /// way, for a written block alone.
-    written_impls: IndexMap<DefId, ImplId>,
+    written_impls: LayeredMap<DefId, ImplId>,
     /// The `Reflect*`-bounded blanket a derived body comes from, by the trait
     /// and the reflection kind it bounds on. Lookup collects that block for a
     /// derived body, so a `Derived` impl is named to it.
@@ -208,7 +207,7 @@ struct Lowering {
     source_impls: IndexMap<DefId, ImplDef>,
     /// The slot each of an impl block's parameters fills, in the order the
     /// lowered impl numbers them; `None` for one no slot holds.
-    param_slots: IndexMap<DefId, Vec<Option<u32>>>,
+    param_slots: LayeredMap<DefId, Vec<Option<u32>>>,
     /// Heads the program names before it knows their members: a struct or
     /// newtype declared in a body, until annotate resolves its block
     /// ([`SolverBridge::state_local`]). Only the compiler answers for one.
@@ -216,28 +215,48 @@ struct Lowering {
 }
 
 /// The id `key` has in `map`, minted at the next index when it has none.
-fn intern<K: std::hash::Hash + Eq>(map: &mut IndexMap<K, u32>, key: K) -> u32 {
+fn intern<K: std::hash::Hash + Eq>(map: &mut LayeredMap<K, u32>, key: K) -> u32 {
+    if let Some(&id) = map.get(&key) {
+        return id;
+    }
     let next = u32::try_from(map.len()).expect("a program declares fewer than 2^32 items");
-    *map.entry(key).or_insert(next)
+    map.insert(key, next);
+    next
 }
 
 impl Lowering {
-    /// A lowering with the heads every function type lowers under interned:
-    /// an impl header and a resolved type alike name them, and coherence
-    /// lowers headers alone.
-    pub(super) fn new() -> Self {
+    /// An empty layer over `beneath`, or one with the heads every function type
+    /// lowers under interned: an impl header and a resolved type alike name
+    /// them.
+    fn new(beneath: Option<&Self>) -> Self {
+        if let Some(beneath) = beneath {
+            return Self {
+                decls: LayeredMap::over(&beneath.decls),
+                effects: LayeredMap::over(&beneath.effects),
+                modules: LayeredMap::over(&beneath.modules),
+                tuple: beneath.tuple,
+                assocs: LayeredMap::over(&beneath.assocs),
+                methods: LayeredMap::over(&beneath.methods),
+                impl_defs: LayeredMap::over(&beneath.impl_defs),
+                written_impls: LayeredMap::over(&beneath.written_impls),
+                derivation_source: beneath.derivation_source.clone(),
+                source_impls: beneath.source_impls.clone(),
+                param_slots: LayeredMap::over(&beneath.param_slots),
+                unstated: beneath.unstated.clone(),
+            };
+        }
         let mut lowering = Self {
-            decls: IndexMap::default(),
-            effects: IndexMap::default(),
-            modules: IndexMap::default(),
+            decls: LayeredMap::default(),
+            effects: LayeredMap::default(),
+            modules: LayeredMap::default(),
             tuple: None,
-            assocs: IndexMap::default(),
-            methods: IndexMap::default(),
-            impl_defs: IndexMap::default(),
-            written_impls: IndexMap::default(),
+            assocs: LayeredMap::default(),
+            methods: LayeredMap::default(),
+            impl_defs: LayeredMap::default(),
+            written_impls: LayeredMap::default(),
             derivation_source: IndexMap::default(),
             source_impls: IndexMap::default(),
-            param_slots: IndexMap::default(),
+            param_slots: LayeredMap::default(),
             unstated: IndexSet::default(),
         };
         for key in [DeclKey::FnShape, DeclKey::UndeclaredEffect] {
@@ -246,12 +265,13 @@ impl Lowering {
         lowering
     }
 
-    /// A lowering with every head a resolved type can stand under interned:
-    /// each type, trait and effect declaration, and each builtin shape.
-    fn over(resolutions: &Resolutions) -> Self {
-        let mut lowering = Self::new();
+    /// A layer over `beneath` with every head a resolved type can stand under
+    /// interned: each type, trait and effect its modules declare, and each
+    /// builtin shape.
+    fn over(beneath: Option<&Self>, resolutions: &Resolutions) -> Self {
+        let mut lowering = Self::new(beneath);
         let defs = resolutions.defs();
-        for def in defs.iter() {
+        for def in defs.own() {
             match defs.kind(def) {
                 DefKind::Struct
                 | DefKind::Enum
@@ -298,7 +318,7 @@ impl Lowering {
         {
             lowering.builtin(name);
         }
-        for param in resolutions.effect_params() {
+        for param in resolutions.own_effect_params() {
             let head = TypeDeclId(intern(
                 &mut lowering.decls,
                 DeclKey::EffectParam(param.binder),
@@ -318,8 +338,8 @@ impl Lowering {
 
     /// Every trait's associated types, which a projection reads by the
     /// declaring trait.
-    fn intern_assocs(&mut self, trait_headers: &LayeredMap<DefId, TraitDeclHeader>) {
-        for (&trait_, header) in trait_headers.iter() {
+    fn intern_assocs(&mut self, trait_headers: &IndexMap<DefId, TraitDeclHeader>) {
+        for (&trait_, header) in trait_headers {
             let id = self.trait_decl(trait_);
             for assoc in &header.assoc_types {
                 self.assoc(id, &assoc.name);
@@ -594,6 +614,12 @@ impl Lowering {
             panic!("trait {id:?} was not minted from a declaration");
         };
         *def
+    }
+
+    /// Each head the top layer interned.
+    fn own_heads(&self) -> impl Iterator<Item = TypeDeclId> + use<> {
+        let id = |at| u32::try_from(at).expect("fewer than 2^32 declarations");
+        (id(self.decls.first_own())..id(self.decls.len())).map(TypeDeclId)
     }
 
     fn decl_key(&self, head: TypeDeclId) -> &DeclKey {
@@ -1119,7 +1145,6 @@ fn newtype_decls<'a>(
 type TraitTypes = (Vec<Option<ArgDefault>>, IndexMap<AssocId, Vec<ParamBound>>);
 
 /// The solver's view of the whole program.
-#[derive(Clone)]
 pub(crate) struct SolverBridge {
     program: Program,
     lowering: Lowering,
@@ -1171,34 +1196,50 @@ impl SolverBridge {
         self.program == other.program && self.lowering.source_impls == other.lowering.source_impls
     }
 
-    /// The solver over every declaration, as the type table resolved them.
-    pub(crate) fn build(tysys: &TypeSystem, modules: &[ModuleSource]) -> Self {
-        let mut lowering = Lowering::over(&tysys.resolutions);
-        let mut program = Program::default();
+    /// The solver over every declaration, as the type table resolved them: a
+    /// layer over `beneath`, which states what the modules a snapshot serves
+    /// declare. `modules` are the rest.
+    pub(crate) fn build(
+        beneath: Option<&Self>,
+        tysys: &TypeSystem,
+        modules: &[ModuleSource],
+    ) -> Self {
+        let mut lowering =
+            Lowering::over(beneath.map(|beneath| &beneath.lowering), &tysys.resolutions);
+        let mut program =
+            beneath.map_or_else(Program::default, |beneath| Program::over(&beneath.program));
         let table = tysys.type_table.borrow();
-        lowering.tuple = table.compiler_item_def(CompilerItem::Tuple);
-        program.tuple = lowering.tuple.map(|def| lowering.type_decl(def));
-        Self::intern_declarations(tysys, modules, &mut lowering);
-        program.copyable = Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
-        program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
-        program.held_by_ref = Some(lowering.hole_by_ref_head());
-        program.literal_types = Self::literal_types(&table, &mut lowering);
-        lowering.param_slots = tysys
-            .trait_env
-            .impl_headers
-            .iter()
-            .map(|(&def, header)| {
-                let slots = ImplParamSlots::of(&header.ty, &header.type_params);
-                let params = header.type_params.iter();
-                (def, params.map(|p| slots.of_name(&p.name)).collect())
-            })
-            .collect();
+        match beneath {
+            Some(beneath) => beneath.assert_states_builtin_traits(tysys),
+            None => {
+                lowering.tuple = table.compiler_item_def(CompilerItem::Tuple);
+                program.tuple = lowering.tuple.map(|def| lowering.type_decl(def));
+                lowering.anonymous_struct();
+                lowering.template_shape();
+                lowering.hole_by_ref();
+                program.copyable =
+                    Self::derived_trait(tysys, &mut lowering, CompilerItem::Copyable);
+                program.never = Some(lowering.builtin(NEVER_TYPE_NAME));
+                program.held_by_ref = Some(lowering.hole_by_ref_head());
+                program.literal_types = Self::literal_types(&table, &mut lowering);
+            }
+        }
+        let own_defs: Vec<DefId> = tysys.resolutions.defs().own().collect();
+        let own = tysys.data.restricted_to(&own_defs);
+        Self::intern_declarations(tysys, &own, modules, &mut lowering);
+        let headers = tysys.trait_env.impl_headers.own();
+        for (&def, header) in headers {
+            let slots = ImplParamSlots::of(&header.ty, &header.type_params);
+            let params = header.type_params.iter();
+            let slots = params.map(|p| slots.of_name(&p.name)).collect();
+            lowering.param_slots.insert(def, slots);
+        }
         // Before the impls, which drop the arguments they write as the
         // trait's defaults.
         Self::state_traits(tysys, &table, &mut lowering, &mut program);
         let derivation_sources = Self::derivation_sources(tysys);
         for (&def, &kind) in &derivation_sources {
-            let header = &tysys.trait_env.impl_headers[&def];
+            let header = &headers[&def];
             if let Some(trait_) = header.trait_def() {
                 let trait_ = lowering.trait_decl(trait_);
                 lowering.derivation_source.insert((trait_, kind), def);
@@ -1214,23 +1255,21 @@ impl SolverBridge {
         lower_impls(
             &mut lowering,
             &mut program,
-            tysys
-                .trait_env
-                .impl_headers
+            headers
                 .iter()
                 .filter(|(def, _)| !derivation_sources.contains_key(*def)),
             tysys,
         );
-        Self::state_primitive_impls(tysys, &mut lowering, &mut program);
+        if beneath.is_none() {
+            Self::state_primitive_impls(tysys, &mut lowering, &mut program);
+        }
         mark_rejected(&mut program);
         // Stated past coherence: they overlap the derived impls they stand
         // for, and answer only where those cannot.
         lower_impls(
             &mut lowering,
             &mut program,
-            derivation_sources
-                .keys()
-                .map(|def| (def, &tysys.trait_env.impl_headers[def])),
+            derivation_sources.keys().map(|def| (def, &headers[def])),
             tysys,
         );
         for def in derivation_sources.keys() {
@@ -1238,9 +1277,11 @@ impl SolverBridge {
                 program.undeclared_only.insert(id);
             }
         }
-        // Stated past coherence: as a blanket with no bound it would be
-        // rejected, and the source cannot write it.
-        Self::state_reflexive_from(tysys, &mut lowering, &mut program);
+        if beneath.is_none() {
+            // Stated past coherence: as a blanket with no bound it would be
+            // rejected, and the source cannot write it.
+            Self::state_reflexive_from(tysys, &mut lowering, &mut program);
+        }
         Self::state_scopes(tysys, modules, &mut lowering, &mut program);
         if let (Some(eq), Some(ord)) = (
             Self::derived_trait(tysys, &mut lowering, CompilerItem::Eq),
@@ -1253,13 +1294,48 @@ impl SolverBridge {
         // Before the declarations, whose derived `Copyable` reads them.
         bridge.state_copyable_facts();
         bridge.state_any_bits_facts(tysys);
-        let shapes = bridge.shapes();
-        bridge.state_declarations(tysys, &tysys.data, &table, shapes, ImplId(0));
-        let heads: Vec<TypeDeclId> = (0..bridge.lowering.decls.len())
-            .map(|id| TypeDeclId(u32::try_from(id).expect("fewer than 2^32 declarations")))
-            .collect();
+        let shapes = match beneath {
+            None => bridge.shapes(),
+            Some(_) => Vec::new(),
+        };
+        let first = ImplId(beneath.map_or(0, |beneath| beneath.program.next_impl_id().0));
+        bridge.state_declarations(tysys, &own, &table, shapes, first);
+        let heads: Vec<TypeDeclId> = bridge.lowering.own_heads().collect();
         bridge.state_ref_facts(tysys, &table, &heads);
         bridge
+    }
+
+    /// Assert that this layer declares the traits the compiler states of a type
+    /// without an impl: a layer above one of them would owe every type beneath
+    /// it. A structural trait may lie above ([`Self::derive_all`]).
+    fn assert_states_builtin_traits(&self, tysys: &TypeSystem) {
+        let stated = CompilerItem::REFLECT_KINDS
+            .into_iter()
+            .chain(CompilerItem::OPERATORS)
+            .chain([
+                CompilerItem::AffineResource,
+                CompilerItem::AnyBits,
+                CompilerItem::Copyable,
+                CompilerItem::Default,
+                CompilerItem::Display,
+                CompilerItem::Eq,
+                CompilerItem::ExternHandle,
+                CompilerItem::From,
+                CompilerItem::Hash,
+                CompilerItem::Inspect,
+                CompilerItem::Ord,
+                CompilerItem::Ref,
+                CompilerItem::RefMut,
+                CompilerItem::Resource,
+            ]);
+        for item in stated {
+            assert!(
+                tysys
+                    .compiler_trait_def(item)
+                    .is_none_or(|def| self.lowering.known_trait(def).is_some()),
+                "{item:?} lies above the types it is stated of"
+            );
+        }
     }
 
     /// A primitive and a function value copy. An `Array` copies where its
@@ -1269,8 +1345,7 @@ impl SolverBridge {
         let Some(copyable) = self.program.copyable else {
             return;
         };
-        for index in 0..self.lowering.decls.len() {
-            let head = TypeDeclId(u32::try_from(index).expect("fewer than 2^32 declarations"));
+        for head in self.lowering.own_heads() {
             let copies = match self.lowering.decl_key(head) {
                 DeclKey::Builtin(name) => name != ARRAY_TYPE_NAME,
                 DeclKey::FnShape => true,
@@ -1296,8 +1371,7 @@ impl SolverBridge {
         else {
             return;
         };
-        for index in 0..self.lowering.decls.len() {
-            let head = TypeDeclId(u32::try_from(index).expect("fewer than 2^32 declarations"));
+        for head in self.lowering.own_heads() {
             if let DeclKey::Builtin(name) = self.lowering.decl_key(head)
                 && PrimitiveType::from_name(name).is_some_and(|p| p.any_bits_width().is_some())
             {
@@ -1400,27 +1474,31 @@ impl SolverBridge {
         // Before the derivations, whose sources ask them.
         Self::state_reflect_facts(tysys, data, &shape_kinds, table, lowering, program);
         Self::derive_all(tysys, data, table, lowering, program, members, handles);
-        Self::name_derived_impls(data, lowering, program, named_from);
+        Self::name_derived_impls(tysys, data, lowering, program, named_from);
         Self::state_type_facts(tysys, data, table, lowering, program);
         stated
     }
 
     /// The `Reflect*`-bounded value blankets of the structural traits, each
     /// with the reflection kind it bounds on: each is the derived body's source,
-    /// which [`derive`] answers for per declaration.
+    /// which [`derive`] answers for per declaration. The top layer's alone.
     fn derivation_sources(tysys: &TypeSystem) -> IndexMap<DefId, CompilerItem> {
         let reflect: IndexMap<DefId, CompilerItem> = CompilerItem::REFLECT_KINDS
             .into_iter()
             .filter_map(|item| Some((tysys.compiler_trait_def(item)?, item)))
             .collect();
-        let derived: Vec<DefId> = Self::DERIVED
+        Self::DERIVED
             .into_iter()
             .filter_map(|item| tysys.compiler_trait_def(item))
-            .collect();
-        derived
-            .iter()
             .flat_map(|trait_| tysys.trait_env.blankets_of(trait_))
-            .filter(|blanket| blanket.receiver == BlanketReceiver::Value)
+            .filter(|blanket| {
+                blanket.receiver == BlanketReceiver::Value
+                    && tysys
+                        .trait_env
+                        .impl_headers
+                        .own()
+                        .contains_key(&blanket.def)
+            })
             .filter_map(|blanket| {
                 let kind =
                     (blanket.bound_traits.iter()).find_map(|bound| reflect.get(bound).copied())?;
@@ -1461,27 +1539,35 @@ impl SolverBridge {
     /// lookup collects for its body: the source of its trait at the
     /// declaration's reflection kind. A marker block declares no method, so
     /// lookup never collects it. A trait the compiler derives without a blanket
-    /// (`Eq`, `Ord`) stays unnamed. Only the impls from `first` on are `data`'s.
+    /// (`Eq`, `Ord`) stays unnamed. Only the impls from `first` on are this
+    /// round's, each on a declaration of `data` or one beneath.
     fn name_derived_impls(
+        tysys: &TypeSystem,
         data: &DataDecls,
         lowering: &mut Lowering,
         program: &Program,
         first: ImplId,
     ) {
+        let declared_kind = |def: &DefId| {
+            let kind_in = |data: &DataDecls| {
+                if data.struct_fields.contains_key(def) {
+                    Some(CompilerItem::ReflectStruct)
+                } else if data.variant_cases.contains_key(def) {
+                    Some(CompilerItem::ReflectVariant)
+                } else if data.enum_cases.contains_key(def) {
+                    Some(CompilerItem::ReflectEnum)
+                } else if data.flags_cases.contains_key(def) {
+                    Some(CompilerItem::ReflectFlags)
+                } else {
+                    None
+                }
+            };
+            kind_in(data)
+                .or_else(|| kind_in(&tysys.data))
+                .unwrap_or(CompilerItem::ReflectNewtype)
+        };
         let kind_of = |key: &DeclKey| match key {
-            DeclKey::Def(def) if data.struct_fields.contains_key(def) => {
-                Some(CompilerItem::ReflectStruct)
-            }
-            DeclKey::Def(def) if data.variant_cases.contains_key(def) => {
-                Some(CompilerItem::ReflectVariant)
-            }
-            DeclKey::Def(def) if data.enum_cases.contains_key(def) => {
-                Some(CompilerItem::ReflectEnum)
-            }
-            DeclKey::Def(def) if data.flags_cases.contains_key(def) => {
-                Some(CompilerItem::ReflectFlags)
-            }
-            DeclKey::Def(_) => Some(CompilerItem::ReflectNewtype),
+            DeclKey::Def(def) => Some(declared_kind(def)),
             DeclKey::AnonymousStruct => Some(CompilerItem::ReflectStruct),
             DeclKey::TemplateShape => Some(CompilerItem::ReflectTemplate),
             DeclKey::Builtin(_)
@@ -1490,7 +1576,7 @@ impl SolverBridge {
             | DeclKey::UndeclaredEffect
             | DeclKey::EffectParam(_) => None,
         };
-        for (&id, def) in program.impls().iter().filter(|(id, _)| **id >= first) {
+        for (&id, def) in program.impls().own().iter().filter(|(id, _)| **id >= first) {
             if !matches!(def.origin, ImplOrigin::Derived | ImplOrigin::Marker) {
                 continue;
             }
@@ -1506,19 +1592,22 @@ impl SolverBridge {
     }
 
     /// Intern every declaration and module up front, so a query lowers without
-    /// interning and a shape nothing lowered is unknown to it.
-    fn intern_declarations(tysys: &TypeSystem, modules: &[ModuleSource], lowering: &mut Lowering) {
-        for def in tysys.data.declarations() {
+    /// interning and a shape nothing lowered is unknown to it. `own` holds the
+    /// top layer's declarations.
+    fn intern_declarations(
+        tysys: &TypeSystem,
+        own: &DataDecls,
+        modules: &[ModuleSource],
+        lowering: &mut Lowering,
+    ) {
+        for def in own.declarations() {
             lowering.type_decl(def);
         }
-        lowering.anonymous_struct();
-        lowering.template_shape();
-        lowering.hole_by_ref();
         let defs = tysys.resolutions.defs();
-        lowering.intern_assocs(&tysys.trait_env.trait_decl_headers);
+        lowering.intern_assocs(tysys.trait_env.trait_decl_headers.own());
         // A struct or newtype declared in a body has its identity here and its
         // members only once annotate reaches the body.
-        for def in defs.iter().filter(|&def| {
+        for def in defs.own().filter(|&def| {
             matches!(defs.kind(def), DefKind::Struct | DefKind::Newtype)
                 && defs.is_function_local(def)
         }) {
@@ -1591,7 +1680,7 @@ impl SolverBridge {
             params: vec![ParamDef::default()],
             origin: ImplOrigin::Written,
         });
-        program.not_inherited.insert(id);
+        program.not_inherited.add(id);
     }
 
     /// Each trait's supertraits as the type table resolved them. An edge whose
@@ -1603,9 +1692,7 @@ impl SolverBridge {
         lowering: &mut Lowering,
         program: &mut Program,
     ) {
-        for &trait_ in tysys.signatures.trait_sigs.keys() {
-            let header = (tysys.trait_env.decl_header_of(&trait_))
-                .expect("a trait with a signature has a header");
+        for (&trait_, header) in tysys.trait_env.trait_decl_headers.own() {
             let slot = slot_of(trait_);
             // `Self` takes the trait's first slot, and is the bounded type, as
             // `Program::clause_at` reads it.
@@ -1695,7 +1782,10 @@ impl SolverBridge {
         program: &mut Program,
     ) {
         Self::state_supertraits(tysys, table, lowering, program);
-        if let Some(inspect) = tysys.compiler_trait_def(CompilerItem::Inspect) {
+        let headers = tysys.trait_env.trait_decl_headers.own();
+        if let Some(inspect) = tysys.compiler_trait_def(CompilerItem::Inspect)
+            && headers.contains_key(&inspect)
+        {
             let id = lowering.trait_decl(inspect);
             program.traits.entry(id).or_default().holds_for_all = true;
         }
@@ -1707,7 +1797,7 @@ impl SolverBridge {
             .filter_map(|item| tysys.compiler_trait_def(item))
             .collect();
         let ref_mut = tysys.compiler_trait_def(CompilerItem::RefMut);
-        for (&trait_, header) in tysys.trait_env.trait_decl_headers.iter() {
+        for (&trait_, header) in headers {
             let id = lowering.trait_decl(trait_);
             let own = tysys.trait_env.trait_type_params(trait_);
             let (defaults, mut assoc_bounds) =
@@ -1856,7 +1946,7 @@ impl SolverBridge {
                     params: vec![ParamDef::default(); params],
                     origin: ImplOrigin::Written,
                 });
-                program.not_inherited.insert(id);
+                program.not_inherited.add(id);
             }
             seen.push(base.clone());
             level = base;
@@ -1869,6 +1959,9 @@ impl SolverBridge {
     /// and `Ord` derive from each other before from the members, by the impls
     /// `pair_comparisons` stated: a written `cmp` gives `Eq`, and a written
     /// `eq` gives no `Ord` (spec-traits.md §Derivation Policy).
+    ///
+    /// A structural trait the top layer declares is derived for the
+    /// declarations beneath too, whose layers could not.
     fn derive_all(
         tysys: &TypeSystem,
         data: &DataDecls,
@@ -1893,14 +1986,16 @@ impl SolverBridge {
         }
         // Two `Shared` compare as neither what they hold nor whether they are
         // one: the program says which.
-        declarations.retain(|decl| {
-            !matches!(
-                lowering.decl_key(decl.id),
-                DeclKey::Def(def)
-                    if table.is_compiler_struct(StructDef::Decl(*def), CompilerItem::Shared)
-            )
-        });
+        let shared = (table.compiler_item_def(CompilerItem::Shared))
+            .and_then(|def| lowering.known_type(&DeclKey::Def(def)));
+        let is_shared = |decl: &Declaration| Some(decl.id) == shared;
+        declarations.retain(|decl| !is_shared(decl));
         let handles_from = declarations.len() - handle_count;
+        let beneath: Vec<Declaration> = (program.declarations.beneath())
+            .map(|(_, decl)| decl)
+            .filter(|decl| !is_shared(decl))
+            .cloned()
+            .collect();
         let traits: Vec<(CompilerItem, TraitDeclId)> = Self::DERIVED
             .into_iter()
             .filter_map(|item| Some((item, Self::derived_trait(tysys, lowering, item)?)))
@@ -1917,14 +2012,18 @@ impl SolverBridge {
                 | CompilerItem::Deserialize => &declarations[..],
                 other => unreachable!("{other:?} is not derived"),
             };
-            derive(program, trait_, eligible);
+            if program.traits.lies_beneath(&trait_) {
+                derive(program, trait_, eligible);
+            } else {
+                derive(program, trait_, &[&beneath, eligible].concat());
+            }
         }
         if let Some(&(_, deserialize)) = traits
             .iter()
             .find(|(item, _)| *item == CompilerItem::Deserialize)
             && let Some(schema) = Self::derived_trait(tysys, lowering, CompilerItem::FieldSchema)
         {
-            Self::derive_field_schemas(data, lowering, program, deserialize, schema, first);
+            Self::derive_field_schemas(tysys, data, lowering, program, deserialize, schema, first);
         }
     }
 
@@ -1933,6 +2032,7 @@ impl SolverBridge {
     /// one holds exactly where the other does. Only the impls from `first` on
     /// are this round's.
     fn derive_field_schemas(
+        tysys: &TypeSystem,
         data: &DataDecls,
         lowering: &Lowering,
         program: &mut Program,
@@ -1950,6 +2050,7 @@ impl SolverBridge {
                         SolverType::Decl(head, _) if matches!(
                             lowering.decl_key(*head),
                             DeclKey::Def(def) if data.struct_fields.contains_key(def)
+                                || tysys.data.struct_fields.contains_key(def)
                         )
                     )
             })
@@ -1995,6 +2096,7 @@ impl SolverBridge {
         );
         let bases: IndexMap<TypeDeclId, SolverType> = program
             .types
+            .own()
             .iter()
             .filter_map(|(&head, def)| Some((head, def.newtype_base.clone()?)))
             .collect();

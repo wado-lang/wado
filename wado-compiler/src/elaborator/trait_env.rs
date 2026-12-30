@@ -1419,9 +1419,9 @@ impl TraitEnv {
     }
 
     /// Every blanket impl of `trait_`, in registration order.
-    pub(super) fn blankets_of(&self, trait_: &DefId) -> impl Iterator<Item = &BlanketImpl> {
+    pub(super) fn blankets_of(&self, trait_: DefId) -> impl Iterator<Item = &BlanketImpl> {
         self.blankets_by_trait
-            .gathered(trait_)
+            .gathered(&trait_)
             .map(|block| &self.blankets[block])
     }
 
