@@ -1,4 +1,5 @@
 import TranslatedInflateGzip
+import Zlib.Shift
 
 /-!
 # `InflateStream::decode_piece` decodes a piece of input on from where it stopped
@@ -193,10 +194,15 @@ def Paused (data : ByteArray) (c Q : Nat) (o : Output) (base s mx w : Nat) (pre 
     z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧ z.total = t ∧
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
+/-- A streaming decoder fails with `e` only where the run `R` allows it, and
+never for want of input: it pauses there instead. -/
+def Fails (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
+  e ≠ .TruncatedDeflateData ∧ ErrOk R s mx e
+
 /-- How `decode_piece` leaves a stream `Paused` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
-past the stream's end where the spec ends, or failed with an error `ErrOk`
-allows. The output's frontier moves past `base'`. -/
+past the stream's end where the spec ends, or failed as `Fails` allows. The
+output's frontier moves past `base'`. -/
 def PieceOut (data piece : ByteArray) (c Q : Nat) (o : Output) (base' s mx w : Nat) (pre : ByteArray)
     (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) : RI × IS → Mem → Prop
   | (.Ok m, z'), mem => (m = Int32.ofNat piece.size ∧ ∃ c' y, Paused (data ++ piece) c' Q o base' s mx w pre E
@@ -205,7 +211,7 @@ def PieceOut (data piece : ByteArray) (c Q : Nat) (o : Output) (base' s mx w : N
         z'.output = outWith o bytes (s + (out ++ y).size) ∧
         m = Int32.ofNat ((pos + 7) / 8 - c) - Int32.ofNat (data.size - c) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
-  | (.Err e, z'), mem => ErrOk (run0 piece) s mx e ∧ z'.failed = true ∧ ∃ bytes y,
+  | (.Err e, z'), mem => Fails (run0 piece) s mx e ∧ z'.failed = true ∧ ∃ bytes y,
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
 
@@ -286,8 +292,8 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
       have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
       have hf31 := hf3.2.2.1
       have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
-        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs])
-        (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
+        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
+        (by omega) (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
       simp only [withB, hnx, hB3.he]
       rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
       have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
@@ -304,24 +310,24 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
         rfl, rfl, hs4, hS5, hO5⟩⟩
     · cases e <;> first
         | exact absurd rfl he
-        | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, hE, rfl, bytes2, y, rfl, hO5⟩)
+        | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, ⟨he, hE⟩, rfl, bytes2, y, rfl, hO5⟩)
 
-/-- What a stop goes on with runs alike from an output that lost its first
-bytes, where what is left holds a window. -/
-theorem Cont.keeps {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
-    (h : Cont st Q mem pos b blk lb k) : Zlib.Window.Keeps k := by
-  have hb : ∀ lb, Zlib.Window.Keeps (afterB lb) := fun lb => by
+/-- What a stop goes on with is a run of the spec's steps, so it has any
+property the steps have and `bind` keeps. -/
+theorem Cont.closed {P : {α : Type} → Zlib.Dec α → Prop} (hP : Zlib.Steps.Closed P) {st : St} {Q : Nat} {mem : Mem}
+    {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit} (h : Cont st Q mem pos b blk lb k) : P k := by
+  have hb : ∀ lb, P (afterB lb) := fun lb => by
     cases lb
-    · exact Zlib.Window.keeps.rest
-    · exact Zlib.Window.keeps.pure _
+    · exact hP.rest
+    · exact hP.pure _
   cases blk with
-  | None => exact h ▸ Zlib.Window.keeps.rest
+  | None => exact h ▸ hP.rest
   | Stored len =>
     obtain ⟨r, -, -, -, -, rfl⟩ := h
-    exact Zlib.Window.keeps.bind (Zlib.Window.keeps.copy r) fun _ => hb lb
+    exact hP.bind (hP.copy r) fun _ => hb lb
   | Coded =>
     obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
-    exact Zlib.Window.keeps.bind (Zlib.Window.keeps.codesRest _ _) fun _ => hb lb
+    exact hP.bind (hP.codesRest _ _) fun _ => hb lb
 
 /-- A stop on an output whose first bytes `D` are dropped, where what is left
 holds a window: the spec's run from it is the run from the whole output, with
@@ -333,7 +339,39 @@ theorem Stop.drop {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk :
       Stop data a w run1 Q st blk lb out mem := by
   obtain ⟨pos, b, k, hst, hB, hT, hf, hlo, hb, hk, hrun⟩ := h
   exact ⟨fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩,
-    fun more => (hrun more).trans ((Cont.keeps hk).prepend _ D out w pos hw),
+    fun more => (hrun more).trans ((Cont.closed Zlib.Window.keeps hk).prepend _ D out w pos hw),
     pos, b, k, hst, hB, hT, hf, hlo, hb, hk, fun _ => rfl⟩
+
+/-- A stop on input that lost bytes before where its piece starts: the same
+stop, `d` bytes earlier, where the spec's run is the run on the whole input
+with the position moved past the bytes lost. -/
+theorem Stop.shift {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (d : Nat) (h : Stop data a w run0 Q st blk lb out mem) (hd : d < a) :
+    ∃ run1 : Run, (∀ more, run0 more = Zlib.Shift.Result.unshift (data.extract 0 d) (run1 more)) ∧
+      Stop (data.extract d data.size) (a - d) w run1 Q st blk lb out mem := by
+  obtain ⟨pos, b, k, hst, hB, hT, hf, hlo, hb, hk, hrun⟩ := h
+  obtain ⟨f1, f2, f3, f4⟩ := hf
+  have hP : (data.extract 0 d).size = d := by simp; omega
+  have hD : (data.extract d data.size).size = data.size - d := by simp
+  have hpos : pos - 8 * d + 8 * d = pos := by omega
+  refine ⟨fun more => k ⟨data.extract d data.size ++ more, w⟩ ⟨pos - 8 * d, out⟩, fun more => ?_,
+    pos - 8 * d, b, k, ?_, ⟨hB.hc, hB.hm, by rw [hB.he, hD]; congr 1; omega, hB.ha⟩, hT,
+    ⟨by rw [hD]; omega, by omega, by rw [hD]; omega, f4⟩, by omega, hb, ?_, fun _ => rfl⟩
+  · have hsplit : data ++ more = data.extract 0 d ++ (data.extract d data.size ++ more) := by
+      rw [← ByteArray.append_assoc, Zlib.Shift.extract_split _ (by omega)]
+    have e := (Cont.closed Zlib.Shift.shifts hk).unshift (data.extract 0 d) (data.extract d data.size ++ more) out w
+      (pos - 8 * d)
+    rw [hP, hpos] at e
+    rw [hrun, hsplit, e]
+  · conv => lhs; rw [hst]
+    simp only [seekIn, seek, lsb_drop, hpos]
+    congr 2
+    omega
+  · cases blk with
+    | None => exact hk
+    | Coded => exact hk
+    | Stored _ =>
+      obtain ⟨r, h1, h2, h3, h4, h5⟩ := hk
+      exact ⟨r, h1, h2, by omega, h4, h5⟩
 
 end TranslatedInflatePiece

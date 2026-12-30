@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::{Pin, pin};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,9 +13,9 @@ use futures::Stream;
 use futures::StreamExt as _;
 use futures::future::{Either, poll_fn, select};
 use futures::stream::FuturesUnordered;
-use http::Version;
-use http::header::HOST;
+use http::header::{HOST, HeaderName, HeaderValue};
 use http::uri::{Authority, Scheme};
+use http::{HeaderMap, Version};
 use http_body::{Body as _, Frame};
 use http_body_util::BodyExt as _;
 use http_body_util::Full;
@@ -213,7 +213,10 @@ fn format_usage() -> String {
          and no upgrade handshake. An h2c client always receives response trailers;\n\
          an HTTP/1.1 client receives only the fields the response names in its\n\
          `Trailer` header, and only when the request sent `TE: trailers`. TLS is\n\
-         not terminated here; put a reverse proxy in front for HTTPS."
+         not terminated here; put a reverse proxy in front for HTTPS.\n\
+         \n\
+         The address each request came from is appended to its `X-Forwarded-For`.\n\
+         Only that last address is certain: a client may send the ones before it."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -691,19 +694,38 @@ fn target_authority(parts: &http::request::Parts) -> Result<Option<Authority>, &
     Ok(parts.uri.authority().cloned().or(host))
 }
 
+const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
+
+/// Append `client` to the request's `X-Forwarded-For`, on one line. A proxy in
+/// front or the client itself wrote what precedes it.
+fn append_forwarded_for(headers: &mut HeaderMap, client: IpAddr) {
+    // A dual-stack listener reports an IPv4 client as an IPv4-mapped address.
+    let client = client.to_canonical().to_string();
+    let mut value = Vec::new();
+    for earlier in headers.get_all(X_FORWARDED_FOR) {
+        value.extend_from_slice(earlier.as_bytes());
+        value.extend_from_slice(b", ");
+    }
+    value.extend_from_slice(client.as_bytes());
+    let value = HeaderValue::from_bytes(&value).expect("header values joined by a comma are one");
+    headers.insert(X_FORWARDED_FOR, value);
+}
+
 /// Convert a hyper request into a job, run it on a worker, and render the
 /// outcome. One deadline covers the whole path to the response head, and
 /// leaving here drops `resp_rx`, which ends a handler still producing it.
 async fn dispatch_request(
     dispatch: &Dispatch,
     timeout: Duration,
+    client: IpAddr,
     req: HyperRequest<hyper::body::Incoming>,
 ) -> Result<HyperResponse<StreamingBody>> {
-    let (parts, body) = req.into_parts();
+    let (mut parts, body) = req.into_parts();
     let authority = match target_authority(&parts) {
         Ok(authority) => authority,
         Err(reason) => return Ok(error_response(400, reason.to_string())),
     };
+    append_forwarded_for(&mut parts.headers, client);
     let body = body.map_err(HttpError::from);
     let http_req = http::Request::from_parts(parts, body);
     // The hooks decide header policy only, and the Wado hooks change nothing
@@ -1243,7 +1265,9 @@ async fn run_http_server(
                 connections.spawn(async move {
                     let svc = service_fn(move |req| {
                         let dispatch = Arc::clone(&dispatch);
-                        async move { dispatch_request(&dispatch, timeout, req).await }
+                        async move {
+                            dispatch_request(&dispatch, timeout, remote_addr.ip(), req).await
+                        }
                     });
 
                     // Auto-detect HTTP/1.1 vs h2c by sniffing the connection

@@ -3,20 +3,55 @@
 //! `BITMAPINFOHEADER` or a later header that begins as that one does, then the
 //! colors and the pixels.
 
+use { Budget, Canvas } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, to_sample } from "./image.wado";
-use { Area, ByteOrder, packed_number } from "./numbers.wado";
+use { Area, packed_number } from "./numbers.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 
-global FILE_HEADER: i32 = 14;
-global CORE_HEADER: i32 = 12;
-global INFO_HEADER: i32 = 40;
-global V4_HEADER: i32 = 108;
+global FILE_HEADER: i64 = 14;
+global CORE_HEADER: i64 = 12;
+global INFO_HEADER: i64 = 40;
+global V4_HEADER: i64 = 108;
 
-/// Where the red, green and blue masks are. A `BITMAPINFOHEADER` is followed by
-/// them, and a `BITMAPV4HEADER` holds them at the same place, then the mask of
-/// the alpha.
-global MASKS: i32 = FILE_HEADER + INFO_HEADER;
+/// The image of a file that begins with `BM`.
+internal fn read_bmp<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+    let mut file = Reader::of(bytes, ByteOrder::LeastFirst);
+    file.take(10)?;
+    let pixels_at = file.long(4)?;
+    let header = BmpHeader::read(&mut file)?;
+    let area = Area::of(header.width, i64::abs(header.height))?;
+    // Pixels that are places in a color table have no masks.
+    let masks: List<i64> = if header.depth > 8 { header.masks(&mut file)? } else { [] };
+    let form = PixelForm {
+        canvas: budget.canvas(area, Color::of(false, masks.len() == 4))?,
+        depth: header.depth,
+        is_top_down: header.height < 0,
+    };
+    let colors_at = FILE_HEADER + header.size;
+    if pixels_at < colors_at {
+        return malformed();
+    }
+    let mut pixels = file.from(pixels_at)?;
+    if header.depth > 8 {
+        return direct::<S>(&pixels.rest(), &form, &masks).ok_or(ImageError::Malformed);
+    }
+    let size = if header.size == CORE_HEADER { 3 } else { 4 };
+    let count = if header.used == 0 { 1 << header.depth as i64 } else { header.used };
+    let colors = Colors { bytes: file.from(colors_at)?.take(count * size as i64)?, size };
+    let places = match header.compression {
+        _::Rgb => indexed(&pixels.rest(), &form).ok_or(ImageError::Malformed)?,
+        // "Top-down DIBs cannot be compressed."
+        _::Rle8 && form.depth == 8 && !form.is_top_down => run_lengths(&mut pixels, &form)?,
+        _::Rle4 && form.depth == 4 && !form.is_top_down => run_lengths(&mut pixels, &form)?,
+        _ => {
+            return malformed();
+        },
+    };
+    return colored::<S>(&places, &form, &colors).ok_or(ImageError::Malformed);
+}
 
 /// What `biCompression` names.
+<<<<<<< HEAD
 global RGB: i64 = 0;
 global RLE8: i64 = 1;
 global RLE4: i64 = 2;
@@ -60,14 +95,75 @@ internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
     };
     form.area.check(color_of(&masks).channels(), most)?;
     return read_pixels::<S>(&bytes, header_size as i32, &form, &masks).ok_or(ImageError::Malformed);
+||||||| 4f03a3b80e4
+global RGB: i64 = 0;
+global RLE8: i64 = 1;
+global RLE4: i64 = 2;
+global BITFIELDS: i64 = 3;
+
+/// The image of a file that begins with `BM`, of `most` samples at most.
+internal fn read_bmp<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+    if bytes.len() < FILE_HEADER + CORE_HEADER {
+        return malformed();
+    }
+    let header_size = unsigned(bytes, FILE_HEADER, 4);
+    let is_core = header_size == CORE_HEADER as i64;
+    if !is_core && header_size < INFO_HEADER as i64 || header_size > (bytes.len() - FILE_HEADER) as i64 {
+        return malformed();
+    }
+    // "If the height of the bitmap is positive, the bitmap is a bottom-up DIB
+    // and its origin is the lower-left corner. If the height is negative, the
+    // bitmap is a top-down DIB".
+    let [width, height, depth] = if is_core {
+        [
+            unsigned(bytes, 18, 2),
+            unsigned(bytes, 20, 2),
+            unsigned(bytes, 24, 2),
+        ];
+    } else {
+        [
+            unsigned(bytes, 18, 4),
+            signed(bytes, 22),
+            unsigned(bytes, 28, 2),
+        ];
+    };
+    let form = PixelForm {
+        area: Area::of(width, i64::abs(height))?,
+        depth: depth as i32,
+        is_top_down: height < 0,
+    };
+    let masks: List<i64> = if form.depth > 8 {
+        masks_of(bytes, header_size as i32, form.depth).ok_or(ImageError::Malformed)?;
+    } else {
+        [];
+    };
+    form.area.check(color_of(&masks).channels(), most)?;
+    return read_pixels::<S>(bytes, header_size as i32, &form, &masks).ok_or(ImageError::Malformed);
+=======
+enum Compression {
+    Rgb,
+    Rle8,
+    Rle4,
+    Bitfields,
+>>>>>>> origin/main
 }
 
-/// The color of the pixels that `masks` take apart, or of those that are places
-/// in a color table, which have none.
-fn color_of(masks: &List<i64>) -> Color {
-    return Color::of(false, masks.len() == 4);
+struct BmpHeader {
+    /// How many bytes it takes.
+    size: i64,
+    width: i64,
+    /// "If the height of the bitmap is positive, the bitmap is a bottom-up DIB
+    /// and its origin is the lower-left corner. If the height is negative, the
+    /// bitmap is a top-down DIB".
+    height: i64,
+    /// Bits a pixel.
+    depth: i32,
+    compression: Compression,
+    /// How many colors its table has, or 0 for all that `depth` bits name.
+    used: i64,
 }
 
+<<<<<<< HEAD
 /// "biCompression", which a `BITMAPCOREHEADER` lacks.
 fn compression_of(bytes: &ByteSlice, header_size: i32) -> i64 {
     return if header_size == CORE_HEADER { RGB } else { unsigned(&bytes, 30, 4) };
@@ -114,7 +210,70 @@ fn masks_of(bytes: &ByteSlice, header_size: i32, depth: i32) -> Option<List<i64>
     if compression == BITFIELDS && (depth == 16 || depth == 32) {
         if bytes.len() < MASKS + 12 {
             return null;
+||||||| 4f03a3b80e4
+/// "biCompression", which a `BITMAPCOREHEADER` lacks.
+fn compression_of(bytes: &ByteSlice, header_size: i32) -> i64 {
+    return if header_size == CORE_HEADER { RGB } else { unsigned(bytes, 30, 4) };
+}
+
+/// The image whose pixels are as `form` says, or null where the file breaks its
+/// format.
+fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm, masks: &List<i64>) -> Option<Image<S>> {
+    let colors_at = FILE_HEADER + header_size;
+    let pixels_at = unsigned(bytes, 10, 4);
+    if !(colors_at as i64 <= pixels_at <= bytes.len() as i64) {
+        return null;
+    }
+    let pixels = bytes.slice(pixels_at as i32, bytes.len());
+    let depth = form.depth;
+    if depth > 8 {
+        return direct::<S>(&pixels, form, masks);
+    }
+    let is_core = header_size == CORE_HEADER;
+    let used = if is_core { 0 } else { unsigned(bytes, 46, 4) };
+    let colors = Colors {
+        bytes: *bytes,
+        at: colors_at,
+        size: if is_core { 3 } else { 4 },
+        count: if used == 0 { 1 << depth as i64 } else { used },
+    };
+    let compression = compression_of(bytes, header_size);
+    if compression == RGB {
+        return indexed::<S>(&pixels, form, &colors);
+    }
+    // "Top-down DIBs cannot be compressed."
+    if !(compression == RLE8 && depth == 8 || compression == RLE4 && depth == 4) || form.is_top_down {
+        return null;
+    }
+    return colored::<S>(&run_lengths(&pixels, form)?, form, &colors);
+}
+
+/// The masks of a bitmap of `depth` bits a pixel. One that states none has five
+/// bits a color for 16, "the value for blue is in the least significant five
+/// bits, followed by five bits each for green and red", and a byte each, blue
+/// first, for 24 and 32.
+fn masks_of(bytes: &ByteSlice, header_size: i32, depth: i32) -> Option<List<i64>> {
+    let compression = compression_of(bytes, header_size);
+    if compression == BITFIELDS && (depth == 16 || depth == 32) {
+        if bytes.len() < MASKS + 12 {
+            return null;
+=======
+impl BmpHeader {
+    /// Read as many bytes as a `BITMAPCOREHEADER` or a `BITMAPINFOHEADER` has, as
+    /// which any later header begins.
+    fn read(file: &mut Reader) -> Result<BmpHeader, ImageError> {
+        let size = file.long(4)?;
+        if size == CORE_HEADER {
+            let [width, height] = [
+                file.long(2)?,
+                file.long(2)?,
+            ];
+            file.take(2)?;
+            let depth = file.number(2)?;
+            return Result::Ok(BmpHeader { size, width, height, depth, compression: Compression::Rgb, used: 0 });
+>>>>>>> origin/main
         }
+<<<<<<< HEAD
         let mut stated: List<i64> = [
             unsigned(&bytes, MASKS, 4),
             unsigned(&bytes, MASKS + 4, 4),
@@ -123,22 +282,79 @@ fn masks_of(bytes: &ByteSlice, header_size: i32, depth: i32) -> Option<List<i64>
         // An empty mask says that there is no alpha.
         if header_size >= V4_HEADER && unsigned(&bytes, MASKS + 12, 4) != 0 {
             stated.push(unsigned(&bytes, MASKS + 12, 4));
+||||||| 4f03a3b80e4
+        let mut stated: List<i64> = [
+            unsigned(bytes, MASKS, 4),
+            unsigned(bytes, MASKS + 4, 4),
+            unsigned(bytes, MASKS + 8, 4),
+        ];
+        // An empty mask says that there is no alpha.
+        if header_size >= V4_HEADER && unsigned(bytes, MASKS + 12, 4) != 0 {
+            stated.push(unsigned(bytes, MASKS + 12, 4));
+=======
+        if size < INFO_HEADER {
+            return malformed();
+>>>>>>> origin/main
         }
-        return Option::Some(stated);
+        // The height is a `LONG`, which is signed.
+        let [width, height] = [
+            file.long(4)?,
+            file.long(4)? as i32 as i64,
+        ];
+        file.take(2)?;
+        let depth = file.number(2)?;
+        let compression = match file.long(4)? {
+            0 => Compression::Rgb,
+            1 => Compression::Rle8,
+            2 => Compression::Rle4,
+            3 => Compression::Bitfields,
+            _ => {
+                return malformed();
+            },
+        };
+        // "biSizeImage", then how many pixels a meter has.
+        file.take(12)?;
+        let used = file.long(4)?;
+        file.take(4)?;
+        return Result::Ok(BmpHeader { size, width, height, depth, compression, used });
     }
-    if compression != RGB {
-        return null;
+
+    /// The masks of a bitmap whose pixels are colors. A `BITMAPINFOHEADER` is
+    /// followed by those it states, and a `BITMAPV4HEADER` holds them at the same
+    /// place, then the mask of the alpha. One that states none has five bits a
+    /// color for 16, "the value for blue is in the least significant five bits,
+    /// followed by five bits each for green and red", and a byte each, blue first,
+    /// for 24 and 32.
+    fn masks(&self, after: &mut Reader) -> Result<List<i64>, ImageError> {
+        if self.compression == Compression::Bitfields && (self.depth == 16 || self.depth == 32) {
+            let mut stated: List<i64> = [
+                after.long(4)?,
+                after.long(4)?,
+                after.long(4)?,
+            ];
+            if self.size >= V4_HEADER {
+                let alpha = after.long(4)?;
+                // An empty mask says that there is no alpha.
+                if alpha != 0 {
+                    stated.push(alpha);
+                }
+            }
+            return Result::Ok(stated);
+        }
+        if self.compression != Compression::Rgb {
+            return malformed();
+        }
+        return match self.depth {
+            16 => Result::Ok([0x7C00, 0x03E0, 0x001F]),
+            24 | 32 => Result::Ok([0xFF0000, 0xFF00, 0xFF]),
+            _ => malformed(),
+        };
     }
-    return match depth {
-        16 => Option::Some([0x7C00, 0x03E0, 0x001F]),
-        24 | 32 => Option::Some([0xFF0000, 0xFF00, 0xFF]),
-        _ => null,
-    };
 }
 
 /// How a header says its pixels are stored.
 struct PixelForm {
-    area: Area,
+    canvas: Canvas,
     /// Bits a pixel.
     depth: i32,
     is_top_down: bool,
@@ -149,8 +365,9 @@ impl PixelForm {
     /// or null where it does not hold them all.
     fn rows(&self, pixels: &ByteSlice) -> Option<List<i32>> {
         // "stride = ((((biWidth * biBitCount) + 31) & ~31) >> 3)"
-        let stride = (self.area.width() as i64 * self.depth as i64 + 31 & ~31) >> 3;
-        let height = self.area.height();
+        let area = self.canvas.area();
+        let stride = (area.width() as i64 * self.depth as i64 + 31 & ~31) >> 3;
+        let height = area.height();
         if stride * height as i64 > pixels.len() as i64 {
             return null;
         }
@@ -167,24 +384,52 @@ impl PixelForm {
 fn direct<S: Sample>(pixels: &ByteSlice, form: &PixelForm, stated: &List<i64>) -> Option<Image<S>>
     contract form.depth % 8 == 0
 {
+<<<<<<< HEAD
     let rows = form.rows(&pixels)?;
     let mut samples = List::<S>::with_capacity(form.area.pixels() * stated.len());
+||||||| 4f03a3b80e4
+    let rows = form.rows(pixels)?;
+    let mut samples = List::<S>::with_capacity(form.area.pixels() * stated.len());
+=======
+    let rows = form.rows(pixels)?;
+    let area = form.canvas.area();
+    let mut samples = List::<S>::with_capacity(area.pixels() * stated.len());
+>>>>>>> origin/main
     let masks: List<Mask> = stated.into_iter().map(|bits| Mask::of(bits)).collect();
     let pixel_bytes = form.depth / 8;
     for let row of rows {
+<<<<<<< HEAD
         for let x of 0..<form.area.width() {
             let pixel = unsigned(&pixels, row + x * pixel_bytes, pixel_bytes);
+||||||| 4f03a3b80e4
+        for let x of 0..<form.area.width() {
+            let pixel = unsigned(pixels, row + x * pixel_bytes, pixel_bytes);
+=======
+        for let x of 0..<area.width() {
+            let pixel = ByteOrder::LeastFirst.number(pixels, row + x * pixel_bytes, pixel_bytes);
+>>>>>>> origin/main
             for let mask of &masks {
                 samples.push(mask.sample::<S>(pixel));
             }
         }
     }
+<<<<<<< HEAD
     return Option::Some(Image::<S> {
         width: form.area.width(),
         height: form.area.height(),
         color: color_of(&stated),
         samples,
     });
+||||||| 4f03a3b80e4
+    return Option::Some(Image::<S> {
+        width: form.area.width(),
+        height: form.area.height(),
+        color: color_of(stated),
+        samples,
+    });
+=======
+    return Option::Some(Image::<S>::of_samples(form.canvas, move samples));
+>>>>>>> origin/main
 }
 
 struct Mask {
@@ -206,40 +451,54 @@ impl Mask {
     }
 }
 
-/// The color table: `count` colors of `size` bytes, blue, green and red first.
+/// The color table: colors of `size` bytes, blue, green and red first.
 struct Colors {
     bytes: ByteSlice,
-    at: i32,
     size: i32,
-    count: i64,
 }
 
-/// An image whose pixels are places in `colors`.
-fn indexed<S: Sample>(pixels: &ByteSlice, form: &PixelForm, colors: &Colors) -> Option<Image<S>> {
+/// The places in the color table that pixels are, one after another.
+fn indexed(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
     if !form.depth matches { 1 | 4 | 8 } {
         return null;
     }
+<<<<<<< HEAD
     let mut places = ByteList::with_capacity(form.area.pixels());
     for let row of form.rows(&pixels)? {
         for let x of 0..<form.area.width() {
             places.push(packed_number(&pixels, row, x, form.depth) as u8);
+||||||| 4f03a3b80e4
+    let mut places = ByteList::with_capacity(form.area.pixels());
+    for let row of form.rows(pixels)? {
+        for let x of 0..<form.area.width() {
+            places.push(packed_number(pixels, row, x, form.depth) as u8);
+=======
+    let area = form.canvas.area();
+    let mut places = ByteList::with_capacity(area.pixels());
+    for let row of form.rows(pixels)? {
+        for let x of 0..<area.width() {
+            places.push(packed_number(pixels, row, x, form.depth) as u8);
+>>>>>>> origin/main
         }
     }
+<<<<<<< HEAD
     return colored::<S>(&places, &form, &colors);
+||||||| 4f03a3b80e4
+    return colored::<S>(&places, form, colors);
+=======
+    return Option::Some(places);
+>>>>>>> origin/main
 }
 
 /// The image whose pixels are at `places` in `colors`, or null where `colors`
 /// has no such place.
 fn colored<S: Sample>(places: &ByteList, form: &PixelForm, colors: &Colors) -> Option<Image<S>> {
-    if colors.count > ((colors.bytes.len() - colors.at) / colors.size) as i64 {
-        return null;
-    }
-    let mut image = Image::<S>::over(form.area, Color::Rgb);
+    let mut image = Image::<S>::over(form.canvas);
     for let [i, place] of places.into_iter().enumerate() {
-        if place as i64 >= colors.count {
+        let color = place as i32 * colors.size;
+        if color >= colors.bytes.len() {
             return null;
         }
-        let color = colors.at + place as i32 * colors.size;
         for let channel of 0..<3 {
             image.samples[i * 3 + channel] = to_sample::<S>(colors.bytes[color + 2 - channel] as i64, 255);
         }
@@ -249,22 +508,20 @@ fn colored<S: Sample>(places: &ByteList, form: &PixelForm, colors: &Colors) -> O
 
 /// The places in the color table that run lengths spell, rows from the bottom.
 /// A pixel no run draws is at place 0, which the format leaves open.
-fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
+fn run_lengths(pixels: &mut Reader, form: &PixelForm) -> Result<ByteList, ImageError> {
+    let area = form.canvas.area();
     let [width, height] = [
-        form.area.width(),
-        form.area.height(),
+        area.width(),
+        area.height(),
     ];
     let depth = form.depth;
-    let mut places = ByteList::filled(form.area.pixels(), 0);
-    let mut at = 0;
+    let mut places = ByteList::filled(area.pixels(), 0);
     let mut x = 0;
     let mut up = 0;
     loop {
-        if at + 2 > pixels.len() {
-            return null;
-        }
-        let [count, value] = [pixels[at] as i32, pixels[at + 1] as i32];
-        at += 2;
+        let count = pixels.number(1)?;
+        let repeated = pixels.take(1)?;
+        let value = repeated[0] as i32;
         if count == 0 && value <= 2 {
             match value {
                 0 => {
@@ -272,18 +529,14 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
                     up += 1;
                 },
                 1 => {
-                    return Option::Some(places);
+                    return Result::Ok(places);
                 },
                 _ => {
                     // "the offset to the right and up of the next pixel"
-                    if at + 2 > pixels.len() {
-                        return null;
-                    }
-                    x += pixels[at] as i32;
-                    up += pixels[at + 1] as i32;
-                    at += 2;
+                    x += pixels.number(1)?;
+                    up += pixels.number(1)?;
                     if x > width || up > height {
-                        return null;
+                        return malformed();
                     }
                 },
             }
@@ -294,22 +547,32 @@ fn run_lengths(pixels: &ByteSlice, form: &PixelForm) -> Option<ByteList> {
         // 16-bit word boundary".
         let is_encoded = count > 0;
         let drawn = if is_encoded { count } else { value };
-        let held = if is_encoded { 0 } else { (drawn * depth).div_ceil(16) * 2 };
-        if up >= height || drawn > width - x || held > pixels.len() - at {
-            return null;
+        if up >= height || drawn > width - x {
+            return malformed();
         }
+        let held = if is_encoded { repeated } else { pixels.take(((drawn * depth).div_ceil(16) * 2) as i64)? };
         for let i of 0..<drawn {
+<<<<<<< HEAD
             let place = if is_encoded {
                 packed_number(&pixels, at - 1, i % (8 / depth), depth);
             } else {
                 packed_number(&pixels, at, i, depth);
             };
+||||||| 4f03a3b80e4
+            let place = if is_encoded {
+                packed_number(pixels, at - 1, i % (8 / depth), depth);
+            } else {
+                packed_number(pixels, at, i, depth);
+            };
+=======
+            let place = packed_number(&held, 0, if is_encoded { i % (8 / depth) } else { i }, depth);
+>>>>>>> origin/main
             places[(height - 1 - up) * width + x + i] = place as u8;
         }
         x += drawn;
-        at += held;
     }
 }
+<<<<<<< HEAD
 
 fn unsigned(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
     return ByteOrder::LeastFirst.number(&bytes, at, count);
@@ -319,3 +582,15 @@ fn unsigned(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
 fn signed(bytes: &ByteSlice, at: i32) -> i64 {
     return unsigned(&bytes, at, 4) as i32 as i64;
 }
+||||||| 4f03a3b80e4
+
+fn unsigned(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
+    return ByteOrder::LeastFirst.number(bytes, at, count);
+}
+
+/// A `LONG`.
+fn signed(bytes: &ByteSlice, at: i32) -> i64 {
+    return unsigned(bytes, at, 4) as i32 as i64;
+}
+=======
+>>>>>>> origin/main

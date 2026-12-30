@@ -37,8 +37,8 @@ use {
 } from "wasi:http";
 use { HashMap } from "core:collections";
 use { decode } from "core:base64";
-use { Serialize } from "core:serde";
-use { Url } from "core:url";
+use { Serialize, SerializeError, Serializer } from "core:serde";
+use { Url, parse_query } from "core:url";
 use log from "core:log";
 use { MonotonicClock } from "wasi:clocks";
 use { Router, PathParams } from "core:router";
@@ -49,14 +49,30 @@ use { field_list, request_accepts_gzip, worth_gzip } from "./http_gzip.wado";
 struct RequestInfo {
     method: String,
     path: String,
-    args: HashMap<String, String>,
+    args: HashMap<String, QueryValue>,
     headers: HashMap<String, String>,
-    origin: String,
+    origin: Option<String>,
     url: Url,
     body: Option<String>,
 }
 
 impl Serialize for RequestInfo;
+
+/// What a query parameter holds. Its name decides the case, never how often it
+/// was given: `x[]` is a list, and `x` the last value given.
+variant QueryValue {
+    One(String),
+    Many(List<String>),
+}
+
+impl Serialize for QueryValue {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return match self {
+            One(value) => value.serialize(s),
+            Many(values) => values.serialize(s),
+        };
+    }
+}
 
 struct ErrorResponse {
     error: String,
@@ -80,7 +96,7 @@ struct GzipResponse {
     gzipped: bool,
     method: String,
     headers: HashMap<String, String>,
-    origin: String,
+    origin: Option<String>,
 }
 
 impl Serialize for GzipResponse;
@@ -155,12 +171,43 @@ fn method_name(m: Method) -> String {
     };
 }
 
+/// The headers by name, the values of a repeated one joined (RFC 9110 §5.3).
 fn headers_to_map(headers: &Headers) -> HashMap<String, String> with Fields {
     let mut map: HashMap<String, String> = {};
-    for let [name, value] of headers.copy_all() {
-        map[name as String] = String::from_utf8_lossy(value);
+    for let [field, value] of headers.copy_all() {
+        let name = field as String;
+        let text = String::from_utf8_lossy(value);
+        // HTTP/2 may split a `cookie`, which joins with a semicolon (RFC 9113 §8.2.3).
+        let separator = if name == "cookie" { "; " } else { ", " };
+        map[name] = match map.get(name) {
+            Some(earlier) => `${earlier}${separator}${text}`,
+            null => text,
+        };
     }
     return map;
+}
+
+fn query_args(url: &Url) -> HashMap<String, QueryValue> {
+    let mut args: HashMap<String, QueryValue> = {};
+    let Some(query) = url.query else {
+        return args;
+    };
+    // Each part alone, so a repeated name is not yet folded into its last value.
+    for let part of query.split("&") {
+        for let [name, value] of parse_query(part).entries() {
+            if name.ends_with("[]") {
+                args.update(name, QueryValue::Many([]), &|list| {
+                    let Many(values) = list else {
+                        unreachable();
+                    };
+                    values.push(value);
+                });
+            } else {
+                args[name] = QueryValue::One(value);
+            }
+        }
+    }
+    return args;
 }
 
 /// Returns the first value for `name`, or None if the header is not set.
@@ -244,16 +291,34 @@ fn parse_status_code(s: String) -> Option<u16> {
 }
 
 fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<String>) -> ByteList with Fields {
+<<<<<<< HEAD
     let origin = match get_header(&headers, "x-forwarded-for") {
         Some(s) => s,
         null => "",
     };
+||||||| 4f03a3b80e4
+    let origin = match get_header(headers, "x-forwarded-for") {
+        Some(s) => s,
+        null => "",
+    };
+=======
+>>>>>>> origin/main
     return json_line(&RequestInfo {
         method: method_name(method),
         path: url.path,
+<<<<<<< HEAD
         args: url.query_params(),
         headers: headers_to_map(&headers),
         origin,
+||||||| 4f03a3b80e4
+        args: url.query_params(),
+        headers: headers_to_map(headers),
+        origin,
+=======
+        args: query_args(&url),
+        headers: headers_to_map(headers),
+        origin: get_header(headers, "x-forwarded-for"),
+>>>>>>> origin/main
         url,
         body,
     });
@@ -292,12 +357,18 @@ fn echo(request: Request, read_body: bool) -> RouteResponse with Request {
     return json_response(200, build_request_json(method, url, &h, body));
 }
 
-fn respond_home() -> RouteResponse {
+fn respond_home(request: Request) -> RouteResponse with Request {
     return RouteResponse {
         status: 200,
         content_type: "text/html; charset=utf-8",
-        body: HOMEPAGE,
+        body: homepage(&parse_url(&request).origin()).bytes().collect(),
     };
+}
+
+/// The homepage, its example commands addressed to `origin`.
+fn homepage(origin: &String) -> String {
+    let escaped = origin.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    return HOMEPAGE.replace("{{origin}}", escaped);
 }
 
 fn respond_headers(request: Request) -> RouteResponse with Request {
@@ -352,7 +423,7 @@ fn respond_gzip(request: Request) -> RouteResponse with Request {
         gzipped: true,
         method: method_name(request.get_method()),
         headers: headers_to_map(&h),
-        origin: get_header(&h, "x-forwarded-for").unwrap_or(""),
+        origin: get_header(&h, "x-forwarded-for"),
     });
     return RouteResponse { ..json_response(200, body), gzip: true };
 }
@@ -369,7 +440,7 @@ fn format_allow(methods: &List<Method>) -> String {
 
 fn build_router() -> Router<Handler> {
     let mut r = Router::<Handler>::new();
-    r.get("/", |_req, _p| respond_home());
+    r.get("/", |req, _p| respond_home(move req));
     r.get("/get", |req, _p| echo(move req, false));
     r.post("/post", |req, _p| echo(move req, true));
     r.put("/put", |req, _p| echo(move req, true));
@@ -386,7 +457,7 @@ fn build_router() -> Router<Handler> {
     return r;
 }
 
-global HOMEPAGE: ByteList = #include_bytes("./http-bin-index.html");
+global HOMEPAGE: String = #include_str("./http-bin-index.html");
 global ROUTER: Router<Handler> = build_router();
 
 export async fn handle(request: Request) -> Result<Response, ErrorCode> with (MonotonicClock, Request, Response) {
@@ -497,4 +568,56 @@ test "the limit is on the decoded body, not on its coded form" {
     let data: ByteList = b"wado";
     assert compress(&data, Format::Gzip).len() > data.len();
     assert decode_content(&"gzip", compress(&data, Format::Gzip), 4) matches { Ok(d) && d == data };
+}
+
+test "the homepage's commands name the origin it was asked at" {
+    let page = homepage(&"https://bin.example:8443");
+    assert page.contains("curl -v 'https://bin.example:8443/get?name=wado'");
+    assert !page.contains("{{");
+}
+
+test "every command quotes its URL, so a shell takes `http://[::1]:8080` as text" {
+    assert HOMEPAGE.split("{{origin}}").count() == HOMEPAGE.split("'{{origin}}/").count();
+}
+
+test "the homepage escapes the origin, which the Host header supplies" {
+    let page = homepage(&"http://<script>&");
+    assert page.contains("http://&lt;script&gt;&amp;/get");
+    assert !page.contains("<script>");
+}
+
+test "a repeated header keeps every value" {
+    let headers = Headers::new();
+    for let [name, value] of [
+        ["x-dup", "1"],
+        ["x-one", "a"],
+        ["x-dup", "2"],
+        ["cookie", "a=1"],
+        ["cookie", "b=2"],
+    ] as List<[String, String]> {
+        headers.append(name as FieldName, value.bytes().collect() as FieldValue).unwrap();
+    }
+    let map = headers_to_map(&headers);
+    assert map["x-dup"] == "1, 2";
+    assert map["x-one"] == "a";
+    assert map["cookie"] == "a=1; b=2";
+}
+
+test "a query parameter's name says whether it is a list" {
+    let url = Url::from_str("http://a/get?x=1&x=2&one[]=a%20b&t%5B%5D=1&t[]=2&e=").unwrap();
+    assert json::to_string(&query_args(&url)).unwrap() == `{"x":"2","one[]":["a b"],"t[]":["1","2"],"e":""}`;
+}
+
+test "an unknown origin is null in every reply" {
+    let info = build_request_json(Method::Get, Url::from_str("http://a/get").unwrap(), &Headers::new(), null);
+    assert String::from_utf8_lossy(info).contains(`"origin": null`);
+}
+
+test "a query of many distinct lists is read in one pass" {
+    let mut query = "";
+    for let i of 0..<20000 {
+        query.push_str(&`${i:x}[]&`);
+    }
+    // Reading the whole query again for each list would outlast the test's time limit.
+    assert query_args(&Url::from_str(`http://a/get?${query}`).unwrap()).len() == 20000;
 }

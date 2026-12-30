@@ -2,7 +2,8 @@
 
 use { LinearArray } from "core:linear";
 use { f32x4, i32x4 } from "core:simd";
-use { ImageError, check_beside } from "./image.wado";
+use { Budget } from "./budget.wado";
+use { ImageError } from "./image.wado";
 use { Area } from "./numbers.wado";
 use { turned } from "./vectors.wado";
 
@@ -95,12 +96,17 @@ impl Coefficient for Irreversible {
 }
 
 impl Line {
-    /// Of `places`, beside an image of `most` samples at most. It may be larger
-    /// than the image, which may have fewer than `LANES` signals.
-    fn of(places: i32, most: i64) -> Result<Line, ImageError> {
+    /// Of `places`. It may be larger than the image, which may have fewer than
+    /// `LANES` signals.
+    fn of(places: i32, budget: &mut Budget) -> Result<Line, ImageError> {
         let held = Area::of(places as i64, LANES as i64)?.pixels();
-        check_beside(held as i64, most)?;
+        budget.hold(held as i64)?;
         return Result::Ok(Line { vectors: LinearArray::<i32x4>::filled(held / 4, i32x4::splat(0)) });
+    }
+
+    /// Hold it no longer.
+    fn end(self, budget: &mut Budget) {
+        budget.release(self.vectors.len() as i64 * 4);
     }
 
     /// Change every second coefficient from `first` to `last` by the sum of both
@@ -207,16 +213,24 @@ pub struct LevelAxis {
 
 /// Rebuild a resolution level in place, the "2D_SR procedure": the rows of
 /// `values` are `stride` apart, and those of its sub-bands LL and HL are above
-/// those of LH and HH, left and right. The image has `most` samples at most.
+/// those of LH and HH, left and right.
 internal fn rebuild<N: Coefficient>(
     values: &mut Table,
     stride: i32,
     across: LevelAxis,
     down: LevelAxis,
-    most: i64,
+    budget: &mut Budget,
 ) -> Result<(), ImageError> {
+<<<<<<< HEAD
     rebuild_along::<N>(&mut values, 1, across, stride, down.length, most)?;
     return rebuild_along::<N>(&mut values, stride, down, 1, across.length, most);
+||||||| 4f03a3b80e4
+    rebuild_along::<N>(values, 1, across, stride, down.length, most)?;
+    return rebuild_along::<N>(values, stride, down, 1, across.length, most);
+=======
+    rebuild_along::<N>(values, 1, across, stride, down.length, budget)?;
+    return rebuild_along::<N>(values, stride, down, 1, across.length, budget);
+>>>>>>> origin/main
 }
 
 /// "1D_SR", over `count` signals `apart` from each other, whose coefficients
@@ -227,7 +241,7 @@ fn rebuild_along<N: Coefficient>(
     extent: LevelAxis,
     apart: i32,
     count: i32,
-    most: i64,
+    budget: &mut Budget,
 ) -> Result<(), ImageError> {
     let { length, is_odd } = extent;
     if length == 1 {
@@ -240,7 +254,7 @@ fn rebuild_along<N: Coefficient>(
     // A place of the line is odd where the coefficient's is.
     let first = MARGIN + is_odd as i32;
     let last = first + length;
-    let mut line = Line::of(last + MARGIN, most)?;
+    let mut line = Line::of(last + MARGIN, budget)?;
     let lows = (length + 1 - is_odd as i32) / 2;
     for let mut top = 0; top < count; top += LANES {
         let signals = Signals { from: top * apart, step, apart, count: i32::min(LANES, count - top) };
@@ -253,6 +267,7 @@ fn rebuild_along<N: Coefficient>(
         N::synthesize(&mut line, first, last);
         signals.scatter(&line, &mut values, length, first);
     }
+    (move line).end(budget);
     return Result::Ok(());
 }
 

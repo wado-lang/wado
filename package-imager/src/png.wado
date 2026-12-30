@@ -3,21 +3,33 @@
 //! "Ancillary chunks may be ignored by a decoder."
 
 use { BEST_COMPRESSION, Format, compress, crc32, crc32_init, decode } from "core:deflate";
+use { Budget } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, sample_bytes, to_sample } from "./image.wado";
-use { Area, ByteOrder, packed_number } from "./numbers.wado";
+use { Area, packed_number } from "./numbers.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 
 internal global PNG_SIGNATURE: ByteList = b"\x89PNG\r\n\x1a\n";
 
+<<<<<<< HEAD
 /// The image of a file that begins with `PNG_SIGNATURE`, of `most` samples at
 /// most.
 internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
     let chunks = Chunks::of(&bytes).ok_or(ImageError::Malformed)?;
+||||||| 4f03a3b80e4
+/// The image of a file that begins with `PNG_SIGNATURE`, of `most` samples at
+/// most.
+internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>, ImageError> {
+    let chunks = Chunks::of(bytes).ok_or(ImageError::Malformed)?;
+=======
+/// The image of a file that begins with `PNG_SIGNATURE`.
+internal fn read_png<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+    let chunks = Chunks::of(bytes)?;
+>>>>>>> origin/main
     let header = PngHeader::of(&chunks.header)?;
-    let transparency = Transparency::of(&chunks, &header).ok_or(ImageError::Malformed)?;
+    let transparency = Transparency::of(&chunks, &header)?;
     let is_gray = header.color matches { _::Gray | _::GrayAlpha };
     let has_alpha = header.color.has_alpha() || transparency != Transparency::Opaque;
-    let color = Color::of(is_gray, has_alpha);
-    header.area.check(color.channels(), most)?;
+    let canvas = budget.canvas(header.area, Color::of(is_gray, has_alpha))?;
     let passes = header.passes();
     let mut held = 0 as i64;
     for let pass of &passes {
@@ -33,7 +45,7 @@ internal fn read_png<S: Sample>(bytes: &ByteSlice, most: i64) -> Result<Image<S>
     if lines.len() as i64 != held {
         return malformed();
     }
-    let mut image = Image::<S>::over(header.area, color);
+    let mut image = Image::<S>::over(canvas);
     let mut at = 0;
     for let pass of &passes {
         let stride = header.line_bytes(pass.width);
@@ -61,12 +73,15 @@ struct Chunks {
 impl Chunks {
     /// "A valid PNG datastream shall begin with a PNG signature, immediately
     /// followed by an IHDR chunk, then one or more IDAT chunks, and shall end
-    /// with an IEND chunk." Null where a chunk's CRC says it is damaged.
-    fn of(bytes: &ByteSlice) -> Option<Chunks> {
+    /// with an IEND chunk."
+    fn of(bytes: &ByteSlice) -> Result<Chunks, ImageError> {
         let none = bytes.slice(0, 0);
         let mut chunks = Chunks { header: none, palette: none, transparency: null, image: [] };
-        let mut at = PNG_SIGNATURE.len();
+        let mut file = Reader::of(bytes, ByteOrder::MostFirst);
+        file.take(PNG_SIGNATURE.len() as i64)?;
+        let mut is_first = true;
         loop {
+<<<<<<< HEAD
             // A length, a type and a CRC, of four bytes each.
             let left = bytes.len() - at - 12;
             if left < 0 {
@@ -78,19 +93,44 @@ impl Chunks {
             }
             let data_at = at + 8;
             let end = data_at + length as i32;
+||||||| 4f03a3b80e4
+            // A length, a type and a CRC, of four bytes each.
+            let left = bytes.len() - at - 12;
+            if left < 0 {
+                return null;
+            }
+            let length = big_endian(bytes, at, 4);
+            if length > left as i64 {
+                return null;
+            }
+            let data_at = at + 8;
+            let end = data_at + length as i32;
+=======
+            let length = file.long(4)?;
+>>>>>>> origin/main
             // "a CRC calculated on the preceding bytes in the chunk, including
             // the chunk type field and chunk data fields, but not including the
             // length field"
+<<<<<<< HEAD
             let own_crc = crc32(crc32_init(), bytes.slice(at + 4, end), 0, end - at - 4);
             if own_crc as i64 != big_endian(&bytes, end, 4) {
                 return null;
-            }
-            let data = bytes.slice(data_at, end);
-            let kind = bytes.slice(at + 4, data_at).to_list() as ByteList;
-            let is_first = at == PNG_SIGNATURE.len();
-            if is_first != (kind == b"IHDR") {
+||||||| 4f03a3b80e4
+            let own_crc = crc32(crc32_init(), bytes.slice(at + 4, end), 0, end - at - 4);
+            if own_crc as i64 != big_endian(bytes, end, 4) {
                 return null;
+=======
+            let checked = file.take(4 + length)?;
+            if crc32(crc32_init(), checked, 0, checked.len()) as i64 != file.long(4)? {
+                return malformed();
+>>>>>>> origin/main
             }
+            let kind = checked.slice(0, 4).to_list() as ByteList;
+            let data = checked.slice(4, checked.len());
+            if is_first != (kind == b"IHDR") {
+                return malformed();
+            }
+            is_first = false;
             if kind == b"IHDR" {
                 chunks.header = data;
             } else if kind == b"PLTE" {
@@ -100,11 +140,10 @@ impl Chunks {
             } else if kind == b"IDAT" {
                 chunks.image.extend(&(data.to_list() as ByteList));
             } else if kind == b"IEND" {
-                return Option::Some(chunks);
+                return Result::Ok(chunks);
             } else if is_critical(&kind) {
-                return null;
+                return malformed();
             }
-            at = end + 4;
         }
     }
 }
@@ -139,11 +178,13 @@ struct PngHeader {
 
 impl PngHeader {
     fn of(data: &ByteSlice) -> Result<PngHeader, ImageError> {
-        if data.len() != 13 {
-            return malformed();
-        }
-        let depth = data[8] as i32;
-        let color = match data[9] {
+        let mut fields = Reader::of(data, ByteOrder::MostFirst);
+        let [width, height] = [
+            fields.long(4)?,
+            fields.long(4)?,
+        ];
+        let depth = fields.number(1)?;
+        let color = match fields.number(1)? {
             0 => ColorType::Gray,
             2 => ColorType::Truecolor,
             3 => ColorType::Indexed,
@@ -159,16 +200,32 @@ impl PngHeader {
             _::Indexed => depth matches { 1 | 2 | 4 | 8 },
             _::Truecolor | _::GrayAlpha | _::TruecolorAlpha => depth matches { 8 | 16 },
         };
-        let is_known = data[10] == 0 && data[11] == 0 && data[12] <= 1;
-        if !is_allowed || !is_known {
+        let [compression, filter, interlace] = [
+            fields.number(1)?,
+            fields.number(1)?,
+            fields.number(1)?,
+        ];
+        let is_known = compression == 0 && filter == 0 && interlace <= 1;
+        if !is_allowed || !is_known || fields.left() > 0 {
             return malformed();
         }
+<<<<<<< HEAD
         return Result::Ok(PngHeader {
             area: Area::of(big_endian(&data, 0, 4), big_endian(&data, 4, 4))?,
             depth,
             color,
             is_interlaced: data[12] == 1,
         });
+||||||| 4f03a3b80e4
+        return Result::Ok(PngHeader {
+            area: Area::of(big_endian(data, 0, 4), big_endian(data, 4, 4))?,
+            depth,
+            color,
+            is_interlaced: data[12] == 1,
+        });
+=======
+        return Result::Ok(PngHeader { area: Area::of(width, height)?, depth, color, is_interlaced: interlace == 1 });
+>>>>>>> origin/main
     }
 
     /// Samples a pixel, its alpha included.
@@ -221,32 +278,35 @@ variant Transparency {
 }
 
 impl Transparency {
-    /// Null where the palette or the `tRNS` chunk does not fit the color type.
-    fn of(chunks: &Chunks, header: &PngHeader) -> Option<Transparency> {
+    /// The palette and the `tRNS` chunk are to fit the color type.
+    fn of(chunks: &Chunks, header: &PngHeader) -> Result<Transparency, ImageError> {
         let entries = chunks.palette.len() / 3;
         if header.color == ColorType::Indexed && (entries == 0 || chunks.palette.len() % 3 != 0) {
-            return null;
+            return malformed();
         }
         let Some(data) = chunks.transparency else {
-            return Option::Some(Transparency::Opaque);
+            return Result::Ok(Transparency::Opaque);
         };
         if header.color == ColorType::Indexed {
             // "The tRNS chunk shall not contain more alpha values than there are
             // palette entries".
             if data.len() > entries {
-                return null;
+                return malformed();
             }
-            return Option::Some(Transparency::Palette(data.to_list() as ByteList));
+            return Result::Ok(Transparency::Palette(data.to_list() as ByteList));
         }
         // "A tRNS chunk shall not appear for color types 4 and 6".
         if header.color.has_alpha() || data.len() != 2 * header.channels() {
-            return null;
+            return malformed();
         }
         // "decoders must mask the other bits to 0 before the value is used".
         let mask = (1 << header.depth) as i64 - 1;
-        return Option::Some(
-            Transparency::Key((0..<header.channels()).into_iter().map(|i| big_endian(&data, i * 2, 2) & mask).collect()),
-        );
+        let mut samples = Reader::of(&data, ByteOrder::MostFirst);
+        let mut key: List<i64> = [];
+        while samples.left() > 0 {
+            key.push(samples.long(2)? & mask);
+        }
+        return Result::Ok(Transparency::Key(key));
     }
 }
 
@@ -362,7 +422,13 @@ fn draw<S: Sample>(
         for let channel of 0..<channels {
             let place = i * channels + channel;
             let number = if header.depth == 16 {
+<<<<<<< HEAD
                 big_endian(&line, place * 2, 2);
+||||||| 4f03a3b80e4
+                big_endian(line, place * 2, 2);
+=======
+                ByteOrder::MostFirst.number(line, place * 2, 2);
+>>>>>>> origin/main
             } else {
                 packed_number(&line, 0, place, header.depth) as i64;
             };
@@ -378,12 +444,22 @@ fn draw<S: Sample>(
     return Option::Some(());
 }
 
+<<<<<<< HEAD
 /// "All integers that require more than one byte shall be in network byte
 /// order".
 fn big_endian(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
     return ByteOrder::MostFirst.number(&bytes, at, count);
 }
 
+||||||| 4f03a3b80e4
+/// "All integers that require more than one byte shall be in network byte
+/// order".
+fn big_endian(bytes: &ByteSlice, at: i32, count: i32) -> i64 {
+    return ByteOrder::MostFirst.number(bytes, at, count);
+}
+
+=======
+>>>>>>> origin/main
 /// `image` as a PNG file, which holds every sample as it is.
 pub fn encode_png<S: Sample>(image: &Image<S>) -> ByteList
     contract image.width > 0 && image.height > 0

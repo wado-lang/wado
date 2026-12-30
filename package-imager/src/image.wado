@@ -1,6 +1,6 @@
 //! An image in memory, and what keeps a file from becoming one.
 
-use { Area } from "./numbers.wado";
+use { Canvas } from "./budget.wado";
 
 /// What the samples of a pixel are, in order.
 pub enum Color {
@@ -84,39 +84,6 @@ impl Sample for u16 {
     }
 }
 
-/// Whether a decoder may make what counts as `samples` beside the image, where it
-/// may make `most` for the image. `FREE_SAMPLES` are always allowed: a limit that
-/// an ordinary image just fits is not to refuse it for its tiles.
-internal fn check_beside(samples: i64, most: i64) -> Result<(), ImageError> {
-    return Work::of(most).spend(samples);
-}
-
-global FREE_SAMPLES: i64 = 1 << 24;
-
-/// What a decoder may still do where a file, by a few bytes, makes it go over the
-/// image again or build what it then does not use. It is counted in samples, each
-/// about the time of decoding one, so the limit a caller states for the image is
-/// one on the time too.
-pub struct Work {
-    left: i64,
-}
-
-impl Work {
-    /// For an image of `most` samples at most.
-    internal fn of(most: i64) -> Work {
-        return Work { left: i64::max(most, FREE_SAMPLES) };
-    }
-
-    /// Count what takes the time of `samples`, before doing it.
-    internal fn spend(&mut self, samples: i64) -> Result<(), ImageError> {
-        if samples > self.left {
-            return Result::Err(ImageError::TooLarge);
-        }
-        self.left -= samples;
-        return Result::Ok(());
-    }
-}
-
 /// How many bytes an image stores a sample in.
 internal fn sample_bytes<S: Sample>() -> i32 {
     return if S::most() == 255 { 1 } else { 2 };
@@ -170,8 +137,23 @@ impl<S: Sample> Image<S> {
         return Image::<T> { width: self.width, height: self.height, color: self.color, samples };
     }
 
-    internal fn over(area: Area, color: Color) -> Image<S> {
-        return Image::<S>::new(area.width(), area.height(), color);
+    /// The image over `canvas` with every sample 0.
+    internal fn over(canvas: Canvas) -> Image<S> {
+        let area = canvas.area();
+        return Image::<S>::new(area.width(), area.height(), canvas.color());
+    }
+
+    /// The image over `canvas` of `samples`.
+    internal fn of_samples(canvas: Canvas, samples: List<S>) -> Image<S>
+        contract samples.len() == canvas.area().pixels() * canvas.color().channels()
+    {
+        let area = canvas.area();
+        return Image::<S> {
+            width: area.width(),
+            height: area.height(),
+            color: canvas.color(),
+            samples: move samples,
+        };
     }
 
     /// Divide the colors by the opacity they are multiplied by. The color of a

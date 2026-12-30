@@ -1,0 +1,18 @@
+use { Request, Response, ErrorCode, Fields, Headers, Trailers } from "wasi:http";
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Fields, Request, Response) {
+    let lines = request.get_headers().get("x-forwarded-for");
+    let forwarded: List<String> = lines.iter_value().map(|v| String::from_utf8_lossy(v)).collect();
+    let [trailers_future, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [body_rx, body_tx] = Stream::<u8>::new();
+    let [response, _tx_future] = Response::new(
+        Headers::new(),
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_future,
+    );
+    response.set_status_code(200);
+    task return Result::<Response, ErrorCode>::Ok(move response);
+    body_tx.write_all(forwarded.join("\n").bytes().collect());
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}

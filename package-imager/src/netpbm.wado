@@ -2,26 +2,47 @@
 //! https://netpbm.sourceforge.net/doc/pbm.html, `pgm.html` and `ppm.html`
 //! define them.
 
+use { Budget, Canvas } from "./budget.wado";
 use { Color, Image, ImageError, Sample, to_sample } from "./image.wado";
-use { Area, ByteOrder, packed_number } from "./numbers.wado";
+use { Area, packed_number } from "./numbers.wado";
+use { ByteOrder } from "./reader.wado";
 
+<<<<<<< HEAD
 /// The first image of a file whose magic number is `P1` to `P6`, of `limit`
 /// samples at most.
 internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, limit: i64) -> Result<Image<S>, ImageError> {
     let mut text = Reader { bytes: bytes, at: 2 };
+||||||| 4f03a3b80e4
+/// The first image of a file whose magic number is `P1` to `P6`, of `limit`
+/// samples at most.
+internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, limit: i64) -> Result<Image<S>, ImageError> {
+    let mut text = Reader { bytes: *bytes, at: 2 };
+=======
+/// The first image of a file whose magic number is `P1` to `P6`.
+internal fn read_netpbm<S: Sample>(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<S>, ImageError> {
+    let mut text = TextReader { bytes: *bytes, at: 2 };
+>>>>>>> origin/main
     let [width, height] = [
         text.number().ok_or(ImageError::Malformed)?,
         text.number().ok_or(ImageError::Malformed)?,
     ];
     let area = Area::of(width, height)?;
     let color = if bytes[1] == b'3' || bytes[1] == b'6' { Color::Rgb } else { Color::Gray };
+<<<<<<< HEAD
     area.check(color.channels(), limit)?;
     return read_raster(&bytes, text, area, color).ok_or(ImageError::Malformed);
+||||||| 4f03a3b80e4
+    area.check(color.channels(), limit)?;
+    return read_raster(bytes, text, area, color).ok_or(ImageError::Malformed);
+=======
+    return read_raster(bytes, text, budget.canvas(area, color)?).ok_or(ImageError::Malformed);
+>>>>>>> origin/main
 }
 
-/// The image of `area` whose Maxval and samples follow in `header`, or null where
-/// the file breaks its format.
-fn read_raster<S: Sample>(bytes: &ByteSlice, header: Reader, area: Area, color: Color) -> Option<Image<S>> {
+/// The image over `canvas` whose Maxval and samples follow in `header`, or null
+/// where the file breaks its format.
+fn read_raster<S: Sample>(bytes: &ByteSlice, header: TextReader, canvas: Canvas) -> Option<Image<S>> {
+    let area = canvas.area();
     let mut text = header;
     let magic = bytes[1] - b'0';
     let is_plain = magic <= 3;
@@ -32,13 +53,13 @@ fn read_raster<S: Sample>(bytes: &ByteSlice, header: Reader, area: Area, color: 
         return null;
     }
     text.end_header()?;
-    let channels = color.channels();
+    let channels = canvas.color().channels();
     if is_plain {
         // Each sample takes a character at least.
         if area.pixels() * channels > bytes.len() {
             return null;
         }
-        let mut image = Image::<S>::over(area, color);
+        let mut image = Image::<S>::over(canvas);
         for let i of 0..<image.samples.len() {
             let sample = if is_bitmap { 1 - text.bit()? } else { text.number()? };
             if sample > most {
@@ -53,7 +74,7 @@ fn read_raster<S: Sample>(bytes: &ByteSlice, header: Reader, area: Area, color: 
     if stride as i64 * area.height() as i64 > (bytes.len() - text.at) as i64 {
         return null;
     }
-    let mut image = Image::<S>::over(area, color);
+    let mut image = Image::<S>::over(canvas);
     for let i of 0..<image.samples.len() {
         let sample = if is_bitmap {
             let row = text.at + i / area.width() * stride;
@@ -70,12 +91,12 @@ fn read_raster<S: Sample>(bytes: &ByteSlice, header: Reader, area: Area, color: 
 }
 
 /// Reads the characters of a header or of a plain raster.
-struct Reader {
+struct TextReader {
     bytes: ByteSlice,
     at: i32,
 }
 
-impl Reader {
+impl TextReader {
     fn next(&self) -> Option<u8> {
         return self.bytes.get(self.at);
     }

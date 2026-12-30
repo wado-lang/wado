@@ -13,14 +13,18 @@ Imager decodes image files into memory, and encodes PNG. The
 - Imager accepts malicious input. It answers with an `ImageError`, never with a
   panic or a hang. An assertion or a contract states only what the package's own
   code owes.
-- A few bytes may ask for any amount of memory. Check what a file states against
-  the caller's limit before allocating it, the image and everything else whose
-  size the file sets, and give `TooLarge` past it. The limit is a guide to what a
-  decoder holds, not an exact count. After a change to what a decoder holds in
-  memory, decode an image of `DEFAULT_MAX_BYTES` and see that it fits.
+- Read each field of a file through `Reader`, which checks that it is there.
+  Take bytes by their place only from what is already known to be long enough,
+  such as a row of samples.
+- A few bytes may ask for any amount of memory. Decoding one file has one
+  `Budget`, which sums what is held at a time. Count in it everything whose size
+  the file sets, before allocating it: the image as a `Canvas`, and what is beside
+  it with `hold`. The limit is a guide to what a decoder holds, not an exact
+  count. After a change to what a decoder holds in memory, decode an image of
+  `DEFAULT_MAX_BYTES` and see that it fits.
 - A few bytes may ask for any amount of time. A step costs what it reads of the
-  file or writes of the image. Where a step may cost more, count it in `Work`
-  first, and take a view where a copy would be of all the file.
+  file or writes of the image. Where a step may cost more, `spend` it from the
+  `Budget` first, and take a view where a copy would be of all the file.
 - A decoder writes each sample through `to_sample`, so it answers in 8 and in 16
   bits.
 - The rules come from the specification each module names, and a comment quotes
@@ -33,8 +37,9 @@ Each format has a module, and the larger ones a few beside it. `lib` tells the
 formats apart and calls one. They share the image itself, the numbers a file
 stores, and the planes a chroma is widened from.
 
-A reader answers `Option` where the file can only be damaged, and `Result` where
-it can also be too large, or of a kind that is not supported.
+What reads through a `Reader` or draws on the `Budget` answers `Result`. The
+decoders of bits and of compressed data answer `Option`, as their input can only
+be damaged.
 
 `tests/limit_test.wado` and `tests/time_test.wado` hold the files made to use up
 memory and time. `tests/damage_test.wado` decodes files damaged at random. After

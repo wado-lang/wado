@@ -4,7 +4,7 @@ use { LinearArray } from "core:linear";
 use { f32x4, i16x8, i32x4, i64x2, i8x16 } from "core:simd";
 use { zigzag } from "./numbers.wado";
 use { PLANE_MARGIN, Plane, PlaneAxis } from "./plane.wado";
-use { transposed } from "./vectors.wado";
+use { turned_floats } from "./vectors.wado";
 
 /// A component of the image: samples of its own at a size of its own.
 pub affine struct Component {
@@ -91,10 +91,10 @@ fn invert(
         lower(6),
         lower(7),
     ]);
-    let [l0, l1, l2, l3] = turned(a.0, a.1, a.2, a.3);
-    let [l4, l5, l6, l7] = turned(b.0, b.1, b.2, b.3);
-    let [r0, r1, r2, r3] = turned(a.4, a.5, a.6, a.7);
-    let [r4, r5, r6, r7] = turned(b.4, b.5, b.6, b.7);
+    let [l0, l1, l2, l3] = turned_floats([a.0, a.1, a.2, a.3]);
+    let [l4, l5, l6, l7] = turned_floats([b.0, b.1, b.2, b.3]);
+    let [r0, r1, r2, r3] = turned_floats([a.4, a.5, a.6, a.7]);
+    let [r4, r5, r6, r7] = turned_floats([b.4, b.5, b.6, b.7]);
     let l = inverse([l0, l1, l2, l3, l4, l5, l6, l7]);
     let r = inverse([r0, r1, r2, r3, r4, r5, r6, r7]);
     put(&mut samples, at, stride, row_of(l.0, r.0), row_of(l.1, r.1));
@@ -150,10 +150,4 @@ fn inverse(c: Eight) -> Eight {
     let o2 = by(c.1, C5) - by(c.3, C1) + by(c.5, C7) + by(c.7, C3);
     let o3 = by(c.1, C7) - by(c.3, C5) + by(c.5, C3) - by(c.7, C1);
     return [e0 + o0, e1 + o1, e2 + o2, e3 + o3, e3 - o3, e2 - o2, e1 - o1, e0 - o0];
-}
-
-/// Four rows of four, as columns.
-fn turned(a: f32x4, b: f32x4, c: f32x4, d: f32x4) -> [f32x4, f32x4, f32x4, f32x4] {
-    let columns = transposed([a as v128, b as v128, c as v128, d as v128]);
-    return [columns.0 as f32x4, columns.1 as f32x4, columns.2 as f32x4, columns.3 as f32x4];
 }

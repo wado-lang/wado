@@ -8,11 +8,12 @@
 //! `max_bytes` bounds the memory and the time a file may take.
 
 use { read_bmp } from "./bmp.wado";
+use { Budget } from "./budget.wado";
 use { Image, ImageError, Sample, given, sample_bytes } from "./image.wado";
 use { read_jpeg } from "./jpeg.wado";
 use { read_j2k, read_jp2 } from "./jpeg2000.wado";
 use { read_netpbm } from "./netpbm.wado";
-use { ByteOrder } from "./numbers.wado";
+use { ByteOrder } from "./reader.wado";
 use { PNG_SIGNATURE, read_png } from "./png.wado";
 use { read_tiff } from "./tiff.wado";
 use { read_webp } from "./webp.wado";
@@ -99,47 +100,109 @@ fn expect(file: &ByteList, format: Format) -> Result<(), ImageError> {
     };
 }
 
-/// How many samples `max_bytes` hold.
-fn samples_in<S: Sample>(max_bytes: i64) -> i64 {
-    return max_bytes / sample_bytes::<S>() as i64;
+/// The budget of an image that takes `max_bytes` at most.
+fn budget_of<S: Sample>(max_bytes: i64) -> Budget {
+    return Budget::of(max_bytes / sample_bytes::<S>() as i64);
 }
 
 pub fn decode_bmp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::Bmp)?;
     return read_bmp::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+||||||| 4f03a3b80e4
+    expect(file, Format::Bmp)?;
+    return read_bmp::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+=======
+    expect(file, Format::Bmp)?;
+    return read_bmp::<S>(&file.as_byte_slice(), &mut budget_of::<S>(max_bytes));
+>>>>>>> origin/main
 }
 
 pub fn decode_jpeg<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::Jpeg)?;
     return Result::Ok(given::<S>(read_jpeg(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
+||||||| 4f03a3b80e4
+    expect(file, Format::Jpeg)?;
+    return Result::Ok(given::<S>(read_jpeg(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
+=======
+    expect(file, Format::Jpeg)?;
+    return Result::Ok(given::<S>(read_jpeg(&file.as_byte_slice(), &mut budget_of::<S>(max_bytes))?));
+>>>>>>> origin/main
 }
 
 pub fn decode_jpeg2000<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
     expect(&file, Format::Jpeg2000)?;
     let bytes = file.as_byte_slice();
+<<<<<<< HEAD
     let most = samples_in::<S>(max_bytes);
     return if is_marked(&file, 0, &JP2_SIGNATURE) { read_jp2::<S>(&bytes, most) } else { read_j2k::<S>(&bytes, most) };
+||||||| 4f03a3b80e4
+    let most = samples_in::<S>(max_bytes);
+    return if is_marked(file, 0, &JP2_SIGNATURE) { read_jp2::<S>(&bytes, most) } else { read_j2k::<S>(&bytes, most) };
+=======
+    let mut budget = budget_of::<S>(max_bytes);
+    return if is_marked(file, 0, &JP2_SIGNATURE) {
+        read_jp2::<S>(&bytes, &mut budget);
+    } else {
+        read_j2k::<S>(&bytes, &mut budget);
+    };
+>>>>>>> origin/main
 }
 
 /// The first image of a PBM, PGM or PPM file, raw or plain.
 pub fn decode_netpbm<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::Netpbm)?;
     return read_netpbm::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+||||||| 4f03a3b80e4
+    expect(file, Format::Netpbm)?;
+    return read_netpbm::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+=======
+    expect(file, Format::Netpbm)?;
+    return read_netpbm::<S>(&file.as_byte_slice(), &mut budget_of::<S>(max_bytes));
+>>>>>>> origin/main
 }
 
 pub fn decode_png<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::Png)?;
     return read_png::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+||||||| 4f03a3b80e4
+    expect(file, Format::Png)?;
+    return read_png::<S>(&file.as_byte_slice(), samples_in::<S>(max_bytes));
+=======
+    expect(file, Format::Png)?;
+    return read_png::<S>(&file.as_byte_slice(), &mut budget_of::<S>(max_bytes));
+>>>>>>> origin/main
 }
 
 /// The first image of a TIFF file.
 pub fn decode_tiff<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::Tiff)?;
     let order = if is_marked(&file, 0, &TIFF_LEAST_FIRST) { ByteOrder::LeastFirst } else { ByteOrder::MostFirst };
     return read_tiff::<S>(&file.as_byte_slice(), order, samples_in::<S>(max_bytes));
+||||||| 4f03a3b80e4
+    expect(file, Format::Tiff)?;
+    let order = if is_marked(file, 0, &TIFF_LEAST_FIRST) { ByteOrder::LeastFirst } else { ByteOrder::MostFirst };
+    return read_tiff::<S>(&file.as_byte_slice(), order, samples_in::<S>(max_bytes));
+=======
+    expect(file, Format::Tiff)?;
+    let order = if is_marked(file, 0, &TIFF_LEAST_FIRST) { ByteOrder::LeastFirst } else { ByteOrder::MostFirst };
+    return read_tiff::<S>(&file.as_byte_slice(), order, &mut budget_of::<S>(max_bytes));
+>>>>>>> origin/main
 }
 
 pub fn decode_webp<S: Sample>(file: &ByteList, max_bytes: i64 = DEFAULT_MAX_BYTES) -> Result<Image<S>, ImageError> {
+<<<<<<< HEAD
     expect(&file, Format::WebP)?;
     return Result::Ok(given::<S>(read_webp(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
+||||||| 4f03a3b80e4
+    expect(file, Format::WebP)?;
+    return Result::Ok(given::<S>(read_webp(&file.as_byte_slice(), samples_in::<S>(max_bytes))?));
+=======
+    expect(file, Format::WebP)?;
+    return Result::Ok(given::<S>(read_webp(&file.as_byte_slice(), &mut budget_of::<S>(max_bytes))?));
+>>>>>>> origin/main
 }

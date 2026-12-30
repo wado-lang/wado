@@ -15,26 +15,112 @@ pub affine struct Rebuilt {
     pub stride: i32,
 }
 
-/// How a block is predicted as a whole: "intra_mbmode", numbered as its trees
-/// number it.
-internal global DC_PRED: i32 = 0;
-internal global V_PRED: i32 = 1;
-internal global H_PRED: i32 = 2;
-internal global TM_PRED: i32 = 3;
-/// "each Y subblock is independently predicted"
-internal global B_PRED: i32 = 4;
+/// How a block is predicted as a whole: "intra_mbmode", in its order, each
+/// without its "_PRED".
+pub enum BlockMode {
+    Dc,
+    V,
+    H,
+    Tm,
+    /// "each Y subblock is independently predicted"
+    B,
+}
 
-/// How a subblock of 4 by 4 is: "intra_bmode", numbered the same way.
-internal global B_DC_PRED: i32 = 0;
-internal global B_TM_PRED: i32 = 1;
-internal global B_VE_PRED: i32 = 2;
-internal global B_HE_PRED: i32 = 3;
-internal global B_LD_PRED: i32 = 4;
-internal global B_RD_PRED: i32 = 5;
-internal global B_VR_PRED: i32 = 6;
-internal global B_VL_PRED: i32 = 7;
-internal global B_HD_PRED: i32 = 8;
-internal global B_HU_PRED: i32 = 9;
+/// How a subblock of 4 by 4 is: "intra_bmode", in its order, each without its
+/// "B_" and "_PRED".
+pub enum SubblockMode {
+    Dc,
+    Tm,
+    Ve,
+    He,
+    Ld,
+    Rd,
+    Vr,
+    Vl,
+    Hd,
+    Hu,
+}
+
+/// The samples around a subblock, from the lowest on the left to the last one
+/// above: `E` of the specification, which `A` continues.
+struct Edge {
+    samples: List<i32>,
+    /// Of the four on the left and the four above.
+    mean: i32,
+}
+
+impl Edge {
+    /// The average of the sample at `i` and the one after it.
+    fn two(&self, i: i32) -> i32 {
+        return self.samples[i] + self.samples[i + 1] + 1 >> 1;
+    }
+
+    /// The average of the sample at `i`, twice, and of those beside it.
+    fn three(&self, i: i32) -> i32 {
+        return self.samples[i - 1] + 2 * self.samples[i] + self.samples[i + 1] + 2 >> 2;
+    }
+
+    /// The same at the lowest sample, which stands below itself.
+    fn lowest(&self) -> i32 {
+        return self.samples[0] * 3 + self.samples[1] + 2 >> 2;
+    }
+
+    /// The sample of the subblock at row `r` and column `c`.
+    fn predicted(&self, mode: SubblockMode, r: i32, c: i32) -> i32 {
+        let e = &self.samples;
+        return match mode {
+            _::Dc => self.mean,
+            _::Tm => i32::clamp(e[3 - r] + e[5 + c] - e[4], 0, 255),
+            _::Ve => self.three(5 + c),
+            _::He => if r == 3 { self.lowest() } else { self.three(3 - r) },
+            _::Ld => if r + c == 6 { e[11] + 3 * e[12] + 2 >> 2 } else { self.three(6 + r + c) },
+            _::Rd => self.three(4 - r + c),
+            _::Vr => {
+                // Two rows to a column of slope.
+                let along = 2 * c - r;
+                if along < -1 {
+                    self.three(5 - r);
+                } else if along % 2 == 0 {
+                    self.two(4 + along / 2);
+                } else {
+                    self.three(4 + (along + 1) / 2);
+                }
+            },
+            _::Vl => {
+                if c == 3 && r >= 2 {
+                    // "Last two values do not strictly follow the pattern."
+                    self.three(8 + r);
+                } else if r % 2 == 0 {
+                    self.two(5 + c + r / 2);
+                } else {
+                    self.three(6 + c + r / 2);
+                }
+            },
+            _::Hd => {
+                let along = 2 * r - c;
+                if along < -1 {
+                    self.three(3 + c);
+                } else if along % 2 == 0 {
+                    self.two(3 - along / 2);
+                } else {
+                    self.three(4 - (along + 1) / 2);
+                }
+            },
+            _::Hu => {
+                let along = 2 * r + c;
+                if along > 5 {
+                    e[0];
+                } else if along == 5 {
+                    self.lowest();
+                } else if along % 2 == 0 {
+                    self.two(2 - along / 2);
+                } else {
+                    self.three(2 - along / 2);
+                }
+            },
+        };
+    }
+}
 
 impl Rebuilt {
     internal fn of(width: i32, height: i32) -> Rebuilt {
@@ -52,10 +138,12 @@ impl Rebuilt {
     }
 
     /// Predict the block of `size` by `size` at `x` and `y`.
-    internal fn predict(&mut self, x: i32, y: i32, size: i32, mode: i32) {
+    internal fn predict(&mut self, x: i32, y: i32, size: i32, mode: BlockMode)
+        contract mode != BlockMode::B
+    {
         let at = self.place(x, y);
         let above = at - self.stride;
-        let flat = if mode == DC_PRED { self.mean_around(x, y, size) } else { 0 };
+        let flat = if mode == BlockMode::Dc { self.mean_around(x, y, size) } else { 0 };
         let corner = self.samples[above - 1] as i32;
         for let row of 0..<size {
             let start = at + row * self.stride;
@@ -63,10 +151,11 @@ impl Rebuilt {
             for let mut i = 0; i < size; i += 8 {
                 let over = self.samples.load_at::<i64>(above + i);
                 let predicted = match mode {
-                    == DC_PRED => i8x16::splat(flat) as i64x2,
-                    == V_PRED => i64x2::splat(over),
-                    == H_PRED => i8x16::splat(left) as i64x2,
-                    _ => clamped(widened(over) + i16x8::splat(left - corner)),
+                    _::Dc => i8x16::splat(flat) as i64x2,
+                    _::V => i64x2::splat(over),
+                    _::H => i8x16::splat(left) as i64x2,
+                    _::Tm => clamped(widened(over) + i16x8::splat(left - corner)),
+                    _::B => unreachable(),
                 };
                 self.samples.store_at(start + i, predicted.extract_lane(0));
             }
@@ -108,9 +197,17 @@ impl Rebuilt {
 
     /// Predict the subblock of 4 by 4 at `at`. `beyond` are the four samples
     /// that follow those above it.
-    internal fn predict_subblock(&mut self, at: i32, mode: i32, beyond: &List<i32>) {
-        // The edge from the lowest sample on the left to the last one above:
-        // `E` of the specification, which `A` continues.
+    internal fn predict_subblock(&mut self, at: i32, mode: SubblockMode, beyond: &List<i32>) {
+        let edge = self.edge(at, beyond);
+        for let row of 0..<4 {
+            for let column of 0..<4 {
+                self.samples[at + row * self.stride + column] = edge.predicted(mode, row, column) as u8;
+            }
+        }
+    }
+
+    /// The edge of the subblock at `at`, which `beyond` continues.
+    fn edge(&self, at: i32, beyond: &List<i32>) -> Edge {
         let mut e = List::<i32>::with_capacity(13);
         for let i of 0..<4 {
             e.push(self.samples[at + (3 - i) * self.stride - 1] as i32);
@@ -121,73 +218,11 @@ impl Rebuilt {
         for let sample of &beyond {
             e.push(sample);
         }
-        // The averages of two and of three, by where the edge has the first of
-        // two and the middle of three.
-        let two = |i: i32| e[i] + e[i + 1] + 1 >> 1;
-        let three = |i: i32| e[i - 1] + 2 * e[i] + e[i + 1] + 2 >> 2;
-        let lowest = e[0] * 3 + e[1] + 2 >> 2;
-        let mut mean = 4;
+        let mut sum = 4;
         for let i of 0..<4 {
-            mean += e[i] + e[5 + i];
+            sum += e[i] + e[5 + i];
         }
-        mean >>= 3;
-        for let r of 0..<4 {
-            for let c of 0..<4 {
-                let value = match mode {
-                    == B_DC_PRED => mean,
-                    == B_TM_PRED => i32::clamp(e[3 - r] + e[5 + c] - e[4], 0, 255),
-                    == B_VE_PRED => three(5 + c),
-                    == B_HE_PRED => if r == 3 { lowest } else { three(3 - r) },
-                    == B_LD_PRED => if r + c == 6 { e[11] + 3 * e[12] + 2 >> 2 } else { three(6 + r + c) },
-                    == B_RD_PRED => three(4 - r + c),
-                    == B_VR_PRED => {
-                        // Two rows to a column of slope.
-                        let along = 2 * c - r;
-                        if along < -1 {
-                            three(5 - r);
-                        } else if along % 2 == 0 {
-                            two(4 + along / 2);
-                        } else {
-                            three(4 + (along + 1) / 2);
-                        }
-                    },
-                    == B_VL_PRED => {
-                        if c == 3 && r >= 2 {
-                            // "Last two values do not strictly follow the
-                            // pattern."
-                            three(8 + r);
-                        } else if r % 2 == 0 {
-                            two(5 + c + r / 2);
-                        } else {
-                            three(6 + c + r / 2);
-                        }
-                    },
-                    == B_HD_PRED => {
-                        let along = 2 * r - c;
-                        if along < -1 {
-                            three(3 + c);
-                        } else if along % 2 == 0 {
-                            two(3 - along / 2);
-                        } else {
-                            three(4 - (along + 1) / 2);
-                        }
-                    },
-                    _ => {
-                        let along = 2 * r + c;
-                        if along > 5 {
-                            e[0];
-                        } else if along == 5 {
-                            lowest;
-                        } else if along % 2 == 0 {
-                            two(2 - along / 2);
-                        } else {
-                            three(2 - along / 2);
-                        }
-                    },
-                };
-                self.samples[at + r * self.stride + c] = value as u8;
-            }
-        }
+        return Edge { samples: e, mean: sum >> 3 };
     }
 
     /// Add to the subblock at `at` the inverse DCT of block `block`.
