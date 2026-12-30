@@ -474,7 +474,12 @@ toolchain that the libraries the task builds import, those included.
   its output at 0, lets the output grow by `max_output`, decodes the input in
   pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the window
   (`CallOut`). It pauses on all the input, ends where the spec ends on a prefix
-  of it, or fails with an error `ErrOk` allows.
+  of it, or fails with an error `ErrOk` allows. Its heap grows with the fewer
+  of the bytes `max_output` allows and the bytes the spec writes from all the
+  input.
+- `Zlib.Prefix.inflateRun_prefix`: what the spec writes from an input, it
+  writes as the start of what it writes from that input followed by more,
+  however either run ends.
 - `TranslatedInflateOpen.new_raw_ok`: `InflateStream::new` opens a raw stream
   paused on no input, the spec's run from its first bit still to come.
 - `TranslatedInflateFeed.update_split`: from a raw stream `InflateStream::new`
@@ -486,9 +491,9 @@ toolchain that the libraries the task builds import, those included.
   allows, and never with `TruncatedDeflateData` (`Fails`). It needs every piece
   nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
   to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
-  a call's `max_output` allows rather than each byte the spec writes, so it
-  covers no call allowed 2^29 bytes or more, `update`'s default of `i32::MAX`
-  among them.
+  a call may write, the fewer of what its `max_output` allows and what the spec
+  writes from all the input so far, so it covers any `max_output`, the default
+  of `i32::MAX` included.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

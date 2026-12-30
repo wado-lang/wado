@@ -207,7 +207,7 @@ test "a pass of several stages takes no cache" {
 
 test "Compress takes a list no longer than what it cuts" {
     let along = refusal("Compress<axis = 1>(X, X)");
-    assert along.ends_with("operand 1 has rank 2 and the operator reads rank 1"), along;
+    assert along.ends_with("X has rank 2 and the operator reads rank 1"), along;
     let long = checked("g (float[2, 3] X, bool[4] C) => (float[2, ?] Y) { Y = Compress<axis = 1>(X, C) }").unwrap_err();
     assert long.contains("axis 0 of C must be at most axis 1 of X"), long;
     let flat = checked("g (float[2, 3] X, bool[7] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap_err();

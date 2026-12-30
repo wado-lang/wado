@@ -2,13 +2,20 @@
 //! through a scale and a zero point.
 
 use { integer_range } from "../element.wado";
-use { OnnxOp } from "../onnx_op.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, Operand, int_holder } from "./body.wado";
+use {
+    ComMicrosoftDequantizeLinearOp,
+    ComMicrosoftQuantizeLinearOp,
+    DequantizeLinearOp,
+    DynamicQuantizeLinearOp,
+    QuantizeLinearOp,
+} from "./operators.wado";
 
 /// `QuantizeLinear`, "`y = saturate((x / y_scale) + y_zero_point)`", where "For
 /// `(x / y_scale)`, it rounds to the nearest even".
+<<<<<<< HEAD
 internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -16,32 +23,118 @@ internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody
     let zero_point = if node.has_operand(2) { Option::Some(integer_of(&decomposed, 2, &NARROW)?) } else { null };
     if let Some(n) = named && let Some(z) = zero_point && n != z {
         return Result::Err(`${site}: output_dtype is ${n}, and the zero point ${node.inputs[2]} is ${z}`);
+||||||| 997066bb66b
+internal fn quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let named = element_named(decomposed, "output_dtype", 21)?;
+    let zero_point = if node.has_operand(2) { Option::Some(integer_of(decomposed, 2, &NARROW)?) } else { null };
+    if let Some(n) = named && let Some(z) = zero_point && n != z {
+        return Result::Err(`${site}: output_dtype is ${n}, and the zero point ${node.inputs[2]} is ${z}`);
+=======
+internal fn quantize_linear(
+    op: QuantizeLinearOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        y_scale: scale,
+        y_zero_point: zero_point,
+        axis,
+        block_size,
+        output_dtype,
+        precision,
+        // "It only applies for float 8 quantization".
+        saturate: _,
+        y,
+    } = op;
+    let placed = Placed::of(decomposed, x, axis, block_size)?;
+    return quantized_linearly(decomposed, body, &placed, &Scaling { scale, zero_point }, [output_dtype, precision], &y);
+}
+
+/// onnxruntime's `QuantizeLinear`, whose zero point alone says what it
+/// quantizes to.
+internal fn contrib_quantize_linear(
+    op: ComMicrosoftQuantizeLinearOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, y_scale: scale, y_zero_point: zero_point, axis, y } = op;
+    let placed = Placed::of(decomposed, x, axis, null)?;
+    return quantized_linearly(decomposed, body, &placed, &Scaling { scale, zero_point }, [null, null], &y);
+}
+
+/// The tensor `placed` is against, quantized by `by`. `asked` numbers the
+/// element of the output and the one the division is computed in, where the node
+/// says either.
+fn quantized_linearly(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    placed: &Placed,
+    by: &Scaling,
+    asked: [Option<i64>, Option<i64>],
+    y: &Option<String>,
+) -> Result<(), String> {
+    let site = decomposed.node.site();
+    let named = element_named(decomposed, "output_dtype", asked.0)?;
+    let given = if let Some(z) = by.zero_point {
+        Option::Some(integer_of(decomposed, z, &NARROW)?);
+    } else {
+        null;
+    };
+    if let Some(n) = named && let Some(z) = given && n != z {
+        return Result::Err(`${site}: output_dtype is ${n}, and the zero point ${by.zero_point.unwrap()} is ${z}`);
+>>>>>>> origin/main
     }
-    let target = named.unwrap_or(zero_point.unwrap_or(ElementKind::U8));
+    let target = named.unwrap_or(given.unwrap_or(ElementKind::U8));
     if !NARROW.contains(&target) {
         return Result::Err(`${site}: output_dtype is ${target}, and Loam quantizes to ${NARROW.join(", ")}`);
     }
-    if decomposed.since >= 19 {
-        // "It only applies for float 8 quantization".
-        decomposed.int_attr("saturate")?;
-    }
     // "The type of `y_scale` determines the precision of the division operation
     // between `x` and `y_scale`, unless the `precision` attribute is specified."
+<<<<<<< HEAD
     let precision = real_element(&mut decomposed, "precision")?;
+||||||| 997066bb66b
+    let precision = real_element(decomposed, "precision")?;
+=======
+    let precision = real_element(decomposed, "precision", asked.1, &by.scale)?;
+>>>>>>> origin/main
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let placed = Placed::of(&mut decomposed)?;
     let scale = placed.parameter(&mut decomposed, &mut body, 1)?;
+||||||| 997066bb66b
+    let placed = Placed::of(decomposed)?;
+    let scale = placed.parameter(decomposed, body, 1)?;
+=======
+    let scale = placed.parameter(decomposed, body, &by.scale)?;
+>>>>>>> origin/main
     let quotient = body.binary(
         _::Div,
-        &body.cast_to(node.inputs[0], precision),
+        &body.cast_to(placed.x, precision),
         &body.cast_to(scale, precision),
     );
+<<<<<<< HEAD
     let zero = if node.has_operand(2) { Option::Some(placed.parameter(&mut decomposed, &mut body, 2)?) } else { null };
     let y = quantized(&mut body, &quotient, zero, target);
     body.output(y, &node);
+||||||| 997066bb66b
+    let zero = if node.has_operand(2) { Option::Some(placed.parameter(decomposed, body, 2)?) } else { null };
+    let y = quantized(body, &quotient, zero, target);
+    body.output(y, &node);
+=======
+    let zero = if let Some(z) = by.zero_point {
+        Option::Some(placed.parameter(decomposed, body, &z)?);
+    } else {
+        null;
+    };
+    body.output_as(quantized(body, &quotient, zero, target), y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
+<<<<<<< HEAD
 /// `DequantizeLinear`, "`y = (x - x_zero_point) * x_scale`", where "The output
 /// type also determines the precision of the multiplication operation." The
 /// product is of the exact difference, so it is taken in f32 and rounded once: a
@@ -51,38 +144,126 @@ internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBo
     let to = real_element(&mut decomposed, "output_dtype")?;
     let from = decomposed.element_of(0)?;
     let whole = from matches { _::I32 };
+||||||| 997066bb66b
+/// `DequantizeLinear`, "`y = (x - x_zero_point) * x_scale`", where "The output
+/// type also determines the precision of the multiplication operation." The
+/// product is of the exact difference, so it is taken in f32 and rounded once: a
+/// half does not hold every 16-bit one.
+internal fn dequantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let to = real_element(decomposed, "output_dtype")?;
+    let from = decomposed.element_of(0)?;
+    let whole = from matches { _::I32 };
+=======
+/// `DequantizeLinear`, "`y = (x - x_zero_point) * x_scale`", where "In the case
+/// of dequantizing `int32`, there's no zero point (zero point is supposed to be
+/// 0)."
+internal fn dequantize_linear(
+    op: DequantizeLinearOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, x_scale: scale, x_zero_point, axis, block_size, output_dtype, y } = op;
+    let zero_point = if decomposed.holds(x, ElementKind::I32) { null } else { x_zero_point };
+    let placed = Placed::of(decomposed, x, axis, block_size)?;
+    return dequantized_linearly(decomposed, body, &placed, &Scaling { scale, zero_point }, output_dtype, &y);
+}
+
+/// onnxruntime's `DequantizeLinear`, which subtracts an int32's zero point too.
+internal fn contrib_dequantize_linear(
+    op: ComMicrosoftDequantizeLinearOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, x_scale: scale, x_zero_point: zero_point, axis, y } = op;
+    let placed = Placed::of(decomposed, x, axis, null)?;
+    return dequantized_linearly(decomposed, body, &placed, &Scaling { scale, zero_point }, null, &y);
+}
+
+/// The reals the codes `placed` is against stand for by `by`. "The output type
+/// also determines the precision of the multiplication operation." The product
+/// is of the exact difference, so it is taken in f32 and rounded once: a half
+/// does not hold every 16-bit one.
+fn dequantized_linearly(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    placed: &Placed,
+    by: &Scaling,
+    output_dtype: Option<i64>,
+    y: &Option<String>,
+) -> Result<(), String> {
+    let to = real_element(decomposed, "output_dtype", output_dtype, &by.scale)?;
+    let codes = placed.x;
+    let whole = decomposed.element_of(codes)? matches { _::I32 };
+>>>>>>> origin/main
     if !whole {
+<<<<<<< HEAD
         integer_of(&decomposed, 0, &NARROW)?;
+||||||| 997066bb66b
+        integer_of(decomposed, 0, &NARROW)?;
+=======
+        integer_of(decomposed, codes, &NARROW)?;
+>>>>>>> origin/main
     }
-    // ONNX's: "In the case of dequantizing `int32`, there's no zero point (zero
-    // point is supposed to be 0)." onnxruntime's own subtracts one.
-    let moves = node.has_operand(2) && !(whole && node.op == OnnxOp::DequantizeLinear);
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let placed = Placed::of(&mut decomposed)?;
     let scale = placed.parameter(&mut decomposed, &mut body, 1)?;
     let mut x = if whole { node.inputs[0] } else { body.cast(node.inputs[0]) };
     if moves {
         zero_point_checked(&decomposed, 0, 2)?;
         let zero = placed.parameter(&mut decomposed, &mut body, 2)?;
+||||||| 997066bb66b
+    let placed = Placed::of(decomposed)?;
+    let scale = placed.parameter(decomposed, body, 1)?;
+    let mut x = if whole { node.inputs[0] } else { body.cast(node.inputs[0]) };
+    if moves {
+        zero_point_checked(decomposed, 0, 2)?;
+        let zero = placed.parameter(decomposed, body, 2)?;
+=======
+    let scale = placed.parameter(decomposed, body, &by.scale)?;
+    let mut x = if whole { codes } else { body.cast(codes) };
+    if let Some(zero_point) = by.zero_point {
+        zero_point_checked(decomposed, &codes, &zero_point)?;
+        let zero = placed.parameter(decomposed, body, &zero_point)?;
+>>>>>>> origin/main
         // An int32's difference is exact only in int32.
         x = body.binary(_::Sub, &x, &if whole { zero } else { body.cast(zero) });
     }
-    let y = body.binary(_::Mul, &body.cast(x), &body.cast(scale));
-    body.output(body.cast_to(y, to), &node);
+    let product = body.binary(_::Mul, &body.cast(x), &body.cast(scale));
+    body.output_as(body.cast_to(product, to), y);
     return Result::Ok(());
 }
 
 /// `DynamicQuantizeLinear`, whose scale and zero point cover the range of `x`,
 /// which "is adjusted to include 0".
-internal fn dynamic_quantize_linear(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
+internal fn dynamic_quantize_linear(
+    op: DynamicQuantizeLinearOp,
+    _decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, y, y_scale, y_zero_point } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let [scale, zero_point] = covering(&mut body, &x);
     body.outputs_after(&node, [scale, zero_point]);
     if node.has_output(0) {
         let y = quantized(&mut body, &body.binary(_::Div, &x, &scale), Option::Some(zero_point), ElementKind::U8);
         body.output(y, &node);
+||||||| 997066bb66b
+    let [scale, zero_point] = covering(body, &x);
+    body.outputs_after(&node, [scale, zero_point]);
+    if node.has_output(0) {
+        let y = quantized(body, &body.binary(_::Div, &x, &scale), Option::Some(zero_point), ElementKind::U8);
+        body.output(y, &node);
+=======
+    let [scale, zero_point] = covering(body, &x);
+    body.kept_as(&scale, &y_scale);
+    body.kept_as(&zero_point, &y_zero_point);
+    if y matches { Some(_) } {
+        let codes = quantized(body, &body.binary(_::Div, &x, &scale), Option::Some(zero_point), ElementKind::U8);
+        body.output_as(codes, &y);
+>>>>>>> origin/main
     }
     return Result::Ok(());
 }
@@ -106,62 +287,76 @@ internal fn covering(body: &mut FunctionBody, x: &String) -> [String, String] {
 }
 
 /// Where the scale and the zero point of a `QuantizeLinear` or a
-/// `DequantizeLinear` lie against operand 0.
+/// `DequantizeLinear` lie against `x`.
 struct Placed {
-    /// Whether each may be more than one element, along `axis`: from opset 13
-    /// on, and for onnxruntime's own operators where the node gives an `axis`:
-    /// "If it's not specified, it means per-tensor quantization".
-    listed: bool,
+    x: String,
+    /// The axis along which each may be more than one element: the one opset 13
+    /// and later give, or onnxruntime's own operators where the node does: "If
+    /// it's not specified, it means per-tensor quantization".
+    axis: Option<i64>,
     /// How many elements along the axis one scale is for, or 0 where the
     /// quantization is not blocked.
     block: i64,
 }
 
 impl Placed {
-    fn of(decomposed: &mut Decomposed) -> Result<Placed, String> {
-        let listed = match decomposed.node.op {
-            _::ComMicrosoftQuantizeLinear | _::ComMicrosoftDequantizeLinear => decomposed.attr("axis") matches { Some(_) },
-            _ => decomposed.since >= 13,
-        };
-        if listed {
-            decomposed.int_attr("axis")?;
-        }
-        let block = if decomposed.since < 21 { 0 as i64 } else { decomposed.int_attr("block_size")? };
+    fn of(decomposed: &Decomposed, x: String, axis: Option<i64>, block_size: Option<i64>) -> Result<Placed, String> {
+        let block = block_size.unwrap_or(0);
         if block < 0 {
             return Result::Err(`${decomposed.node.site()}: block_size ${block} is negative`);
         }
-        return Result::Ok(Placed { listed, block });
+        return Result::Ok(Placed { x, axis, block });
     }
 
-    /// Operand `index`, a scale or a zero point, broadcast against operand 0:
-    /// "a scalar for per-tensor/per-layer quantization, a 1-D tensor for per-axis
+    /// `operand`, a scale or a zero point, broadcast against `x`: "a scalar for
+    /// per-tensor/per-layer quantization, a 1-D tensor for per-axis
     /// quantization, or have a rank identical to the input for blocked
     /// quantization".
-    fn parameter(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-        let x = decomposed.extents_of(0)?;
+    fn parameter(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        operand: &String,
+    ) -> Result<String, String> {
+        let x = decomposed.extents_of(self.x)?;
+        let Some(given) = self.axis else {
+            return single(decomposed, body, *operand);
+        };
         // A scale of the whole needs no axis, which the default may put past `x`.
+<<<<<<< HEAD
         if !self.listed || self.block == 0 && (x.is_empty() || decomposed.extents_of(index)?.is_empty()) {
             return single(&mut decomposed, &mut body, index);
+||||||| 997066bb66b
+        if !self.listed || self.block == 0 && (x.is_empty() || decomposed.extents_of(index)?.is_empty()) {
+            return single(decomposed, body, index);
+=======
+        if self.block == 0 && (x.is_empty() || decomposed.extents_of(*operand)?.is_empty()) {
+            return single(decomposed, body, *operand);
+>>>>>>> origin/main
         }
         // "When the rank of the input is 1, per-tensor quantization is applied,
         // rendering the axis unnecessary in this scenario."
-        let axis = if x.len() == 1 { 0 } else { decomposed.axis_attr("axis", x.len())? };
+        let axis = if x.len() == 1 { 0 } else { decomposed.axis_of(given, x.len())? };
         if self.block == 0 {
+<<<<<<< HEAD
             return listed_along(&mut decomposed, &mut body, index, [0, axis], x.len() - axis - 1);
+||||||| 997066bb66b
+            return listed_along(decomposed, body, index, [0, axis], x.len() - axis - 1);
+=======
+            return listed_along(decomposed, body, operand, [self.x, axis], x.len() - axis - 1);
+>>>>>>> origin/main
         }
-        decomposed.ranked(index, x.len())?;
+        decomposed.ranked(*operand, x.len())?;
         for let i of 0..<x.len() {
             if i != axis {
-                decomposed.fitted([index, i], [0, i], _::Equal)?;
+                decomposed.fitted([*operand, i], [self.x, i], _::Equal)?;
             }
         }
         let blocks = Poly::ceil_div(&x[axis].poly(), &Poly::constant(self.block), &decomposed.node.site());
-        decomposed.extent_is([index, axis], &blocks)?;
-        let along = body.extents(&decomposed.node.inputs[0], axis as i64, Option::Some(axis as i64 + 1));
+        decomposed.extent_is([*operand, axis], &blocks)?;
+        let along = body.extents(&self.x, axis as i64, Option::Some(axis as i64 + 1));
         let block = body.binary(_::Div, &body.counted_to(0, &along), &body.whole(self.block));
-        return Result::Ok(
-            body.node(_::Gather, [decomposed.node.inputs[index], block], [int_holder("axis", axis as i64)]),
-        );
+        return Result::Ok(body.node(_::Gather, [*operand, block], [int_holder("axis", axis as i64)]));
     }
 }
 
@@ -175,42 +370,58 @@ internal fn single<O: Operand>(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(body.binary(_::Squeeze, &name, &body.ints([0])));
 }
 
-/// Operand `index`: a `single`, or a list of one element for each position
-/// along `along`, an operand and an axis of it, followed by `after` axes of 1.
+/// `operand`: a `single`, or a list of one element for each position along
+/// `along`, an operand and an axis of it, followed by `after` axes of 1.
 internal fn listed_along(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    index: i32,
-    along: [i32, i32],
+    operand: &String,
+    along: [String, i32],
     after: i32,
 ) -> Result<String, String> {
-    let given = decomposed.extents_of(index)?;
+    let given = decomposed.extents_of(*operand)?;
     if given.is_empty() || given[0].is_one() {
+<<<<<<< HEAD
         return single(&mut decomposed, &mut body, index);
+||||||| 997066bb66b
+        return single(decomposed, body, index);
+=======
+        return single(decomposed, body, *operand);
+>>>>>>> origin/main
     }
-    let name = decomposed.node.inputs[index];
-    decomposed.ranked(index, 1)?;
-    decomposed.fitted([index, 0], along, _::Equal)?;
+    decomposed.ranked(*operand, 1)?;
+    decomposed.fitted([*operand, 0], along, _::Equal)?;
     if after == 0 {
-        return Result::Ok(name);
+        return Result::Ok(*operand);
     }
-    return Result::Ok(body.binary(_::Unsqueeze, &name, &body.ints((1..=after as i64).into_iter().collect())));
+    return Result::Ok(body.binary(_::Unsqueeze, operand, &body.ints((1..=after as i64).into_iter().collect())));
 }
 
-/// Refuses a zero point, operand `zero_point`, of another element than the
-/// operand `index` it is subtracted from.
-fn zero_point_checked<A: Operand, B: Operand>(decomposed: &Decomposed, index: A, zero_point: B) -> Result<(), String> {
-    let element = decomposed.element_of(index)?;
-    let given = decomposed.element_of(zero_point)?;
+/// Refuses `zero_point` of another element than `codes`, which it is subtracted
+/// from.
+fn zero_point_checked(decomposed: &Decomposed, codes: &String, zero_point: &String) -> Result<(), String> {
+    let element = decomposed.element_of(*codes)?;
+    let given = decomposed.element_of(*zero_point)?;
     if given != element {
         let site = decomposed.node.site();
-        let [x, zero] = [
-            decomposed.tensor_of(index),
-            decomposed.tensor_of(zero_point),
-        ];
-        return Result::Err(`${site}: the zero point ${zero} is ${given}, and ${x} is ${element}`);
+        return Result::Err(`${site}: the zero point ${*zero_point} is ${given}, and ${*codes} is ${element}`);
     }
     return Result::Ok(());
+}
+
+/// An operand of codes, and the operands that say which reals they are. No zero
+/// point is one of 0.
+internal struct ScaledCodes {
+    internal codes: String,
+    internal scale: String,
+    internal zero_point: Option<String>,
+}
+
+/// The operands that say which codes stand for the reals an output is of. No
+/// zero point is one of 0.
+internal struct Scaling {
+    internal scale: String,
+    internal zero_point: Option<String>,
 }
 
 /// An operand of a sum of products less its zero point, in f32, which holds it
@@ -222,14 +433,16 @@ internal struct Centered {
 }
 
 impl Centered {
-    /// Operand `pair.0` less operand `pair.1`, its zero point, which `placed`
-    /// broadcasts against it, where the node gives one.
+    /// `codes` less `zero_point`, which `placed` broadcasts against it, where the
+    /// node gives one.
     internal fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
-        pair: [i32, i32],
-        placed: fn(&mut Decomposed, &mut FunctionBody) -> Result<String, String>,
+        codes: &String,
+        zero_point: &Option<String>,
+        placed: fn(&mut Decomposed, &mut FunctionBody, &String) -> Result<String, String>,
     ) -> Result<Centered, String> {
+<<<<<<< HEAD
         let node = decomposed.node;
         let [index, zero_point] = pair;
         let element = byte_of(&decomposed, index)?;
@@ -239,7 +452,36 @@ impl Centered {
         let x = body.cast(node.inputs[index]);
         zero_point_checked(&decomposed, index, zero_point)?;
         let zero = body.cast(placed(&mut decomposed, &mut body)?);
+||||||| 997066bb66b
+        let node = decomposed.node;
+        let [index, zero_point] = pair;
+        let element = byte_of(decomposed, index)?;
+        if !node.has_operand(zero_point) {
+            return Result::Ok(Centered::whole(body, &node.inputs[index], element));
+        }
+        let x = body.cast(node.inputs[index]);
+        zero_point_checked(decomposed, index, zero_point)?;
+        let zero = body.cast(placed(decomposed, body)?);
+=======
+        let element = byte_of(decomposed, *codes)?;
+        let Some(z) = zero_point else {
+            return Result::Ok(Centered::whole(body, codes, element));
+        };
+        let x = body.cast(*codes);
+        zero_point_checked(decomposed, codes, z)?;
+        let zero = body.cast(placed(decomposed, body, z)?);
+>>>>>>> origin/main
         return Result::Ok(Centered { tensor: body.binary(_::Sub, &x, &zero), bound: 255 });
+    }
+
+    /// `of`, whose zero point is a `single`.
+    internal fn by_one(
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        codes: &String,
+        zero_point: &Option<String>,
+    ) -> Result<Centered, String> {
+        return Centered::of(decomposed, body, codes, zero_point, |d, b, z| single(d, b, *z));
     }
 
     /// `x`, an `element`, whose zero point is 0.
@@ -252,6 +494,7 @@ impl Centered {
     }
 }
 
+<<<<<<< HEAD
 /// Operand `at`, of bytes, as the reals it stands for in f32, by its scale, the
 /// operand after it, and its zero point, the one after that, or 0.
 internal fn dequantized(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
@@ -269,6 +512,33 @@ internal struct ScaledCodes {
     internal codes: String,
     internal scale: String,
     internal zero_point: Option<String>,
+||||||| 997066bb66b
+/// Operand `at`, of bytes, as the reals it stands for in f32, by its scale, the
+/// operand after it, and its zero point, the one after that, or 0.
+internal fn dequantized(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
+    let codes = decomposed.node.inputs[at];
+    return dequantized_part(decomposed, body, body.cast(codes), &ScaledCodes {
+        codes,
+        scale: decomposed.node.inputs[at + 1],
+        zero_point: decomposed.optional(at + 2),
+    });
+}
+
+/// An operand of codes, and the operands that say which reals they are. No zero
+/// point is one of 0.
+internal struct ScaledCodes {
+    internal codes: String,
+    internal scale: String,
+    internal zero_point: Option<String>,
+=======
+/// `of`, bytes, as the reals they stand for in f32.
+internal fn dequantized(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    of: &ScaledCodes,
+) -> Result<String, String> {
+    return dequantized_part(decomposed, body, body.cast(of.codes), of);
+>>>>>>> origin/main
 }
 
 /// `part`, read of the codes of `of`, which are bytes, and cast to f32, as the
@@ -282,12 +552,21 @@ internal fn dequantized_part(
     byte_of(&decomposed, of.codes)?;
     let mut x = part;
     if let Some(zero_point) = of.zero_point {
+<<<<<<< HEAD
         zero_point_checked(&decomposed, of.codes, zero_point)?;
         x = body.binary(_::Sub, &x, &body.cast(single(&mut decomposed, &mut body, zero_point)?));
+||||||| 997066bb66b
+        zero_point_checked(decomposed, of.codes, zero_point)?;
+        x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
+=======
+        zero_point_checked(decomposed, &of.codes, &zero_point)?;
+        x = body.binary(_::Sub, &x, &body.cast(single(decomposed, body, zero_point)?));
+>>>>>>> origin/main
     }
     return Result::Ok(body.binary(_::Mul, &x, &body.cast(single(&mut decomposed, &mut body, of.scale)?)));
 }
 
+<<<<<<< HEAD
 /// Operand `at` less its zero point, the second operand after it, in f32.
 fn centered_by_one(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
     return Result::Ok(
@@ -297,74 +576,161 @@ fn centered_by_one(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32
 
 /// The reals `y` in operand `like`'s element, by the scale operand `into` and
 /// the zero point after it, or 0.
+||||||| 997066bb66b
+/// Operand `at` less its zero point, the second operand after it, in f32.
+fn centered_by_one(decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
+    return Result::Ok(Centered::of(decomposed, body, [at, at + 2], |d, b| single(d, b, at + 2))?.tensor);
+}
+
+/// The reals `y` in operand `like`'s element, by the scale operand `into` and
+/// the zero point after it, or 0.
+=======
+/// The reals `y` in the element of the operand `like`, by `into`.
+>>>>>>> origin/main
 internal fn quantized_like(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     y: &String,
-    into: i32,
-    like: i32,
+    into: &Scaling,
+    like: &String,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let target = output_element(&decomposed, like, into + 1)?;
     let scale = single(&mut decomposed, &mut body, into)?;
     let quotient = body.binary(_::Div, &y, &body.cast(scale));
     return quantized_by(&mut decomposed, &mut body, &quotient, into + 1, target);
+||||||| 997066bb66b
+    let target = output_element(decomposed, like, into + 1)?;
+    let scale = single(decomposed, body, into)?;
+    let quotient = body.binary(_::Div, y, &body.cast(scale));
+    return quantized_by(decomposed, body, &quotient, into + 1, target);
+=======
+    let target = output_element(decomposed, like, into)?;
+    let scale = single(decomposed, body, into.scale)?;
+    let quotient = body.binary(_::Div, y, &body.cast(scale));
+    return quantized_by(decomposed, body, &quotient, &into.zero_point, target);
+>>>>>>> origin/main
 }
 
-/// The product of the two operands `of`, each of bytes with its scale and zero
-/// point after it, in the first one's element, by the scale operand `into` and
-/// the zero point after it, or 0.
+/// The product of `a` and `b`, each of bytes, in the element of `a`, by `into`.
 internal fn scaled_product(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    of: [i32, i32],
-    into: i32,
+    a: &ScaledCodes,
+    b: &ScaledCodes,
+    into: &Scaling,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let target = output_element(&decomposed, of.0, into + 1)?;
     let a = centered_by_one(&mut decomposed, &mut body, of.0)?;
     let b = centered_by_one(&mut decomposed, &mut body, of.1)?;
+||||||| 997066bb66b
+    let target = output_element(decomposed, of.0, into + 1)?;
+    let a = centered_by_one(decomposed, body, of.0)?;
+    let b = centered_by_one(decomposed, body, of.1)?;
+=======
+    let target = output_element(decomposed, &a.codes, into)?;
+    let x = Centered::by_one(decomposed, body, &a.codes, &a.zero_point)?.tensor;
+    let y = Centered::by_one(decomposed, body, &b.codes, &b.zero_point)?.tensor;
+>>>>>>> origin/main
     let scales = [
+<<<<<<< HEAD
         single(&mut decomposed, &mut body, of.0 + 1)?,
         single(&mut decomposed, &mut body, of.1 + 1)?,
+||||||| 997066bb66b
+        single(decomposed, body, of.0 + 1)?,
+        single(decomposed, body, of.1 + 1)?,
+=======
+        single(decomposed, body, a.scale)?,
+        single(decomposed, body, b.scale)?,
+>>>>>>> origin/main
     ];
+<<<<<<< HEAD
     return rescaled(&mut decomposed, &mut body, &body.binary(_::Mul, &a, &b), scales, into, target);
+||||||| 997066bb66b
+    return rescaled(decomposed, body, &body.binary(_::Mul, &a, &b), scales, into, target);
+=======
+    return rescaled(decomposed, body, &body.binary(_::Mul, &x, &y), scales, into, target);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 /// Operand `like`'s byte, which the zero point an output is moved by has too,
 /// where the node gives one.
 fn output_element(decomposed: &Decomposed, like: i32, zero_point: i32) -> Result<ElementKind, String> {
     if decomposed.node.has_operand(zero_point) {
         zero_point_checked(&decomposed, like, zero_point)?;
+||||||| 997066bb66b
+/// Operand `like`'s byte, which the zero point an output is moved by has too,
+/// where the node gives one.
+fn output_element(decomposed: &Decomposed, like: i32, zero_point: i32) -> Result<ElementKind, String> {
+    if decomposed.node.has_operand(zero_point) {
+        zero_point_checked(decomposed, like, zero_point)?;
+=======
+/// The byte of the operand `like`, which the zero point of `into` has too, where
+/// it has one.
+fn output_element(decomposed: &Decomposed, like: &String, into: &Scaling) -> Result<ElementKind, String> {
+    if let Some(zero_point) = into.zero_point {
+        zero_point_checked(decomposed, like, &zero_point)?;
+>>>>>>> origin/main
     }
+<<<<<<< HEAD
     return byte_of(&decomposed, like);
+||||||| 997066bb66b
+    return byte_of(decomposed, like);
+=======
+    return byte_of(decomposed, *like);
+>>>>>>> origin/main
 }
 
-/// `sums`, whose unit is the product of `scales`, in the quantization whose
-/// scale is operand `into` and whose zero point is the one after it.
+/// `sums`, whose unit is the product of `scales`, in the quantization `into`.
 internal fn rescaled(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     sums: &String,
     scales: [String, String],
-    into: i32,
+    into: &Scaling,
     target: ElementKind,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let scale = single(&mut decomposed, &mut body, into)?;
+||||||| 997066bb66b
+    let scale = single(decomposed, body, into)?;
+=======
+    let scale = single(decomposed, body, into.scale)?;
+>>>>>>> origin/main
     let unit = body.binary(_::Mul, &body.cast(scales.0), &body.cast(scales.1));
     let factor = body.binary(_::Div, &unit, &body.cast(scale));
+<<<<<<< HEAD
     let y = body.binary(_::Mul, &body.cast(sums), &factor);
     return quantized_by(&mut decomposed, &mut body, &y, into + 1, target);
+||||||| 997066bb66b
+    let y = body.binary(_::Mul, &body.cast(*sums), &factor);
+    return quantized_by(decomposed, body, &y, into + 1, target);
+=======
+    let y = body.binary(_::Mul, &body.cast(*sums), &factor);
+    return quantized_by(decomposed, body, &y, &into.zero_point, target);
+>>>>>>> origin/main
 }
 
-/// `quantized` by operand `zero_point`, a `single` the node may leave out.
+/// `quantized` by `zero_point`, a `single` the node may leave out.
 fn quantized_by(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     y: &String,
-    zero_point: i32,
+    zero_point: &Option<String>,
     target: ElementKind,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let zero = if decomposed.node.has_operand(zero_point) {
         Option::Some(single(&mut decomposed, &mut body, zero_point)?);
+||||||| 997066bb66b
+    let zero = if decomposed.node.has_operand(zero_point) {
+        Option::Some(single(decomposed, body, zero_point)?);
+=======
+    let zero = if let Some(z) = zero_point {
+        Option::Some(single(decomposed, body, *z)?);
+>>>>>>> origin/main
     } else {
         null;
     };
@@ -418,12 +784,29 @@ internal fn integer_of<O: Operand>(
     return Result::Ok(element);
 }
 
+<<<<<<< HEAD
 /// The float a real value is computed in: the one the attribute `name` numbers,
 /// from opset 23 on, or the scale's where none does.
 fn real_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind, String> {
     let element = match element_named(&mut decomposed, name, 23)? {
+||||||| 997066bb66b
+/// The float a real value is computed in: the one the attribute `name` numbers,
+/// from opset 23 on, or the scale's where none does.
+fn real_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind, String> {
+    let element = match element_named(decomposed, name, 23)? {
+=======
+/// The float a real value is computed in: the one `number`, the attribute
+/// `name`, numbers, or that of `scale` where none does.
+fn real_element(
+    decomposed: &Decomposed,
+    name: String,
+    number: Option<i64>,
+    scale: &String,
+) -> Result<ElementKind, String> {
+    let element = match element_named(decomposed, name, number)? {
+>>>>>>> origin/main
         Some(e) => e,
-        null => decomposed.element_of(1)?,
+        null => decomposed.element_of(*scale)?,
     };
     if !element.is_float() {
         return Result::Err(`${decomposed.node.site()}: it computes in ${element}, which is no float`);
@@ -431,11 +814,12 @@ fn real_element(decomposed: &mut Decomposed, name: String) -> Result<ElementKind
     return Result::Ok(element);
 }
 
-/// The element the attribute `name` numbers, which the operator has from opset
-/// `from` on, or `None` where it is left at 0.
-fn element_named(decomposed: &mut Decomposed, name: String, from: i64) -> Result<Option<ElementKind>, String> {
-    if decomposed.since < from || decomposed.int_attr(name)? == 0 {
-        return Result::Ok(null);
-    }
-    return Result::Ok(Option::Some(decomposed.element_attr(name)?));
+/// The element `number`, the attribute `name`, is of, or `None` where it is left
+/// at 0.
+fn element_named(decomposed: &Decomposed, name: String, number: Option<i64>) -> Result<Option<ElementKind>, String> {
+    return if let Some(n) = number && n != 0 {
+        Result::Ok(Option::Some(decomposed.element_numbered(name, n)?));
+    } else {
+        Result::Ok(null);
+    };
 }

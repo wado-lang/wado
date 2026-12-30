@@ -3,6 +3,7 @@ import TranslatedInflateCodesRun
 import TranslatedInflateStored
 import TranslatedInflateNew
 import Zlib.Fuel
+import Zlib.Prefix
 
 /-!
 # `InflateStream::decode_blocks` runs the spec's `blocks`
@@ -478,6 +479,77 @@ def Stop (data : ByteArray) (a w : Nat) (run0 : Run) (Q : Nat) (st : St) (blk : 
     FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ Cont st Q mem pos b blk lb k ∧
     ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
 
+<<<<<<< HEAD
+||||||| 997066bb66b
+/-- A stop reads no cell. -/
+theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
+    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
+  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
+  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
+
+=======
+theorem afterB_grows (lb : Bool) : Zlib.Window.Grows (afterB lb) := by
+  unfold afterB; split
+  · exact Zlib.Window.grows.pure _
+  · exact Zlib.Window.grows.rest
+
+/-- What follows a stop only appends. -/
+theorem Cont.grows {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
+    (h : Cont st Q mem pos b blk lb k) : Zlib.Window.Grows k := by
+  cases blk with
+  | None => rw [show k = Zlib.Resume.rest from h]; exact Zlib.Window.grows.rest
+  | Stored =>
+    obtain ⟨r, -, -, -, -, rfl⟩ := h
+    exact Zlib.Window.grows.bind (Zlib.Window.grows.copy r) fun _ => afterB_grows lb
+  | Coded =>
+    obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
+    exact Zlib.Window.grows.bind (Zlib.Window.grows.codesRest _ _) fun _ => afterB_grows lb
+
+/-- What follows a stop writes, from more input, what it writes from less and
+more. -/
+theorem Cont.prefixes {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
+    (h : Cont st Q mem pos b blk lb k) : Zlib.Prefix.Prefixes k k := by
+  have hA : Zlib.Prefix.Prefixes (afterB lb) (afterB lb) := by
+    unfold afterB; split
+    · exact Zlib.Prefix.pure_pre _
+    · exact Zlib.Prefix.rest_pre
+  have hG := afterB_grows lb
+  cases blk with
+  | None => rw [show k = Zlib.Resume.rest from h]; exact Zlib.Prefix.rest_pre
+  | Stored =>
+    obtain ⟨r, -, -, -, -, rfl⟩ := h
+    exact .bind (Zlib.Extend.copy_ext r) (Zlib.Prefix.copy_pre r) (fun _ => hA) fun _ => hG
+  | Coded =>
+    obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
+    exact .bind (Zlib.Resume.codesRest_ext _ _) (Zlib.Prefix.codesRest_pre _ _) (fun _ => hA) fun _ => hG
+
+/-- From a stop, the run on more input writes what the run on less writes, and
+more. -/
+theorem Stop.prefix {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (h : Stop data a w run0 Q st blk lb out mem) (x y : ByteArray) :
+    ∃ z, (Zlib.Result.state (run0 (x ++ y))).out = (Zlib.Result.state (run0 x)).out ++ z := by
+  obtain ⟨pos, b, k, -, -, -, -, -, -, hk, hr⟩ := h
+  rw [hr, hr, ← ByteArray.append_assoc]
+  exact hk.prefixes (data ++ x) y w ⟨pos, out⟩
+
+/-- From a stop, the run writes what was written before it, and more. -/
+theorem Stop.out_le {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (h : Stop data a w run0 Q st blk lb out mem) (x : ByteArray) :
+    out.size ≤ (Zlib.Result.state (run0 x)).out.size := by
+  obtain ⟨pos, b, k, -, -, -, -, -, -, hk, hr⟩ := h
+  obtain ⟨y, hy⟩ := hk.grows ⟨data ++ x, w⟩ ⟨pos, out⟩
+  rw [hr, hy, ByteArray.size_append]
+  exact Nat.le_add_right _ _
+
+/-- A stop reads no cell. -/
+theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
+    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
+  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
+  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
+
+>>>>>>> origin/main
 /-- What is left of a block reads only the table block. -/
 theorem Cont.supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (pos b : Nat) (blk : OB) (lb : Bool)
     (k : Dec Unit) (hQ : (Q, 5800) ∈ S) : Supported (fun mem => Cont st Q mem pos b blk lb k) S := by

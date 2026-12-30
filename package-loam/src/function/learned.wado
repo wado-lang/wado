@@ -4,13 +4,21 @@
 use { Attr } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, Operand, int_holder } from "./body.wado";
 use { nan_in } from "./elementwise.wado";
 
 /// Operand `index`, rows of features, as floats: "of shape [N,C] or [C]. In the
 /// latter case, it will be treated as [1,C]".
+<<<<<<< HEAD
 internal fn rows(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
     return Result::Ok(body.cast(decomposed.batched(&mut body, index, 2)?));
+||||||| 997066bb66b
+internal fn rows(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
+    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
+=======
+internal fn rows<O: Operand>(decomposed: &Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
+    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
+>>>>>>> origin/main
 }
 
 /// The numbers an attribute lists.
@@ -82,22 +90,32 @@ impl Numbers {
         return Result::Ok(body.binary(_::Squeeze, &self.list(&mut body), &body.ints([0])));
     }
 
-    /// The ones of the attribute `name`, one for all the features or one for
-    /// each.
+    /// The ones of the attribute `name`, one for all the features of `x` or one
+    /// for each.
     internal fn per_feature(
         &self,
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
+        x: &String,
         name: String,
     ) -> Result<String, String> {
         if self.len() <= 1 {
             return self.scalar(&decomposed, &mut body, name);
         }
+<<<<<<< HEAD
         decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
         return Result::Ok(self.list(&mut body));
+||||||| 997066bb66b
+        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
+        return Result::Ok(self.list(body));
+=======
+        decomposed.extent_is([*x, decomposed.last_axis(*x)?], &Poly::constant(self.len() as i64))?;
+        return Result::Ok(self.list(body));
+>>>>>>> origin/main
     }
 }
 
+<<<<<<< HEAD
 /// The floats of the attribute `name`, or none where the node leaves it out.
 /// From `ai.onnx.ml` 3 on a tensor may take its place, as `<name>_as_tensor`.
 internal fn floats_or_none(decomposed: &mut Decomposed, name: String) -> Result<List<f32>, String> {
@@ -105,19 +123,33 @@ internal fn floats_or_none(decomposed: &mut Decomposed, name: String) -> Result<
         return floats_of(&decomposed, &a);
     }
     return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
+||||||| 997066bb66b
+/// The floats of the attribute `name`, or none where the node leaves it out.
+/// From `ai.onnx.ml` 3 on a tensor may take its place, as `<name>_as_tensor`.
+internal fn floats_or_none(decomposed: &mut Decomposed, name: String) -> Result<List<f32>, String> {
+    if let Some(a) = decomposed.attr(`${name}_as_tensor`) {
+        return floats_of(decomposed, &a);
+    }
+    return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
+=======
+/// The floats `tensor` holds, which from `ai.onnx.ml` 3 on may take the place of
+/// `listed`, or none where the node gives neither.
+internal fn floats_given(
+    decomposed: &Decomposed,
+    listed: Option<List<f32>>,
+    tensor: &Option<Attr>,
+) -> Result<List<f32>, String> {
+    return if let Some(a) = tensor {
+        floats_of(decomposed, a);
+    } else {
+        Result::Ok(listed.unwrap_or([]));
+    };
+>>>>>>> origin/main
 }
 
 /// The floats that `a`, a tensor, holds.
 internal fn floats_of(decomposed: &Decomposed, a: &Attr) -> Result<List<f32>, String> {
     return Numbers::of(&decomposed, &a)?.0.floats(&decomposed, a.name);
-}
-
-/// The strings of the attribute `name`, or `None` where the node leaves it out.
-internal fn strings_or_none(decomposed: &mut Decomposed, name: String) -> Result<Option<List<String>>, String> {
-    if decomposed.attr(name) matches { null } {
-        return Result::Ok(null);
-    }
-    return Result::Ok(Option::Some(decomposed.strings_attr(name)?));
 }
 
 /// The labels a node lists, by one of two attributes.
@@ -127,11 +159,27 @@ internal variant Labels {
 }
 
 impl Labels {
+<<<<<<< HEAD
     internal fn of(decomposed: &mut Decomposed, integers: String, strings: String) -> Result<Labels, String> {
         if let Some(texts) = strings_or_none(&mut decomposed, strings)? {
             return Result::Ok(Labels::Texts(texts));
+||||||| 997066bb66b
+    internal fn of(decomposed: &mut Decomposed, integers: String, strings: String) -> Result<Labels, String> {
+        if let Some(texts) = strings_or_none(decomposed, strings)? {
+            return Result::Ok(Labels::Texts(texts));
+=======
+    /// `texts`, or else `integers`, the attribute `name`.
+    internal fn of(
+        decomposed: &Decomposed,
+        texts: Option<List<String>>,
+        name: String,
+        integers: Option<List<i64>>,
+    ) -> Result<Labels, String> {
+        if let Some(own) = texts {
+            return Result::Ok(Labels::Texts(own));
+>>>>>>> origin/main
         }
-        return Result::Ok(Labels::Integers(decomposed.ints_attr(integers)?));
+        return Result::Ok(Labels::Integers(decomposed.needed(name, integers)?));
     }
 
     internal fn len(&self) -> i32 {
@@ -236,7 +284,7 @@ internal fn mapped(
     return Result::Ok(y);
 }
 
-/// What `post_transform` makes of the scores of a row.
+/// What a `post_transform` makes of the scores of a row.
 internal enum Transform {
     None,
     Softmax,
@@ -246,8 +294,9 @@ internal enum Transform {
 }
 
 impl Transform {
-    internal fn of(decomposed: &mut Decomposed) -> Result<Transform, String> {
-        return match decomposed.string_attr("post_transform")? {
+    /// The one `name` gives.
+    internal fn of(decomposed: &Decomposed, name: String) -> Result<Transform, String> {
+        return match name {
             "NONE" => Result::Ok(_::None),
             "LOGISTIC" => Result::Ok(_::Logistic),
             "SOFTMAX" => Result::Ok(_::Softmax),
@@ -261,8 +310,8 @@ impl Transform {
 
     /// The one a `TreeEnsemble` numbers: "One of 'NONE' (0), 'SOFTMAX' (1),
     /// 'LOGISTIC' (2), 'SOFTMAX_ZERO' (3) or 'PROBIT' (4)".
-    internal fn numbered(decomposed: &mut Decomposed) -> Result<Transform, String> {
-        return match decomposed.int_attr("post_transform")? {
+    internal fn numbered(decomposed: &Decomposed, number: i64) -> Result<Transform, String> {
+        return match number {
             0 => Result::Ok(_::None),
             1 => Result::Ok(_::Softmax),
             2 => Result::Ok(_::Logistic),
@@ -366,6 +415,7 @@ internal fn above(body: &mut FunctionBody, own: &String, limit: f32) -> String {
     return body.cast_to(body.binary(_::Squeeze, &is_above, &body.ints([1])), ElementKind::I64);
 }
 
+<<<<<<< HEAD
 /// The outputs of a classifier: the one of `labels` at `best` for each example,
 /// and `scores`.
 internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels: Labels, best: &String, scores: String) {
@@ -374,4 +424,27 @@ internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels:
     if node.has_output(0) {
         body.output(labels.chosen(&mut body, &best), &node);
     }
+||||||| 997066bb66b
+/// The outputs of a classifier: the one of `labels` at `best` for each example,
+/// and `scores`.
+internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels: Labels, best: &String, scores: String) {
+    let node = decomposed.node;
+    body.outputs_after(&node, [scores]);
+    if node.has_output(0) {
+        body.output(labels.chosen(body, best), &node);
+    }
+=======
+/// Names the outputs of a classifier, `y` the one of `labels` at `best` for each
+/// example and `z` its `scores`.
+internal fn classified(
+    body: &mut FunctionBody,
+    labels: Labels,
+    best: &String,
+    scores: String,
+    outputs: [Option<String>, Option<String>],
+) {
+    let [y, z] = outputs;
+    body.kept_as(&scores, &z);
+    body.output_as(labels.chosen(body, best), &y);
+>>>>>>> origin/main
 }

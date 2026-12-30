@@ -682,16 +682,6 @@ impl Node {
         return self.attr_at(name, null)?.float();
     }
 
-    /// The `scale` an operator of `com.microsoft` is given, of which onnxruntime
-    /// reads 0 as none.
-    pub fn asked_scale(&self) -> Result<Option<f32>, AttrError> {
-        if self.attr("scale") matches { null } {
-            return Result::Ok(null);
-        }
-        let scale = self.float_attr("scale")?;
-        return Result::Ok(if scale == 0.0 { null } else { Option::Some(scale) });
-    }
-
     /// `int_attr` for a string attribute.
     pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
         return self.attr_at(name, null)?.string();
@@ -1022,9 +1012,9 @@ pub fn operands_short(needed: i32, given: i32) -> String {
     return `reads ${counted(needed, "operand")} and was given ${given}`;
 }
 
-/// Why operand `index`, of `rank`, cannot be one read at rank `needed`.
-internal fn rank_apart(index: i32, rank: i32, needed: i32) -> String {
-    return `operand ${index} has rank ${rank} and the operator reads rank ${needed}`;
+/// Why `operand`, of `rank`, cannot be one read at rank `needed`.
+internal fn rank_apart(operand: String, rank: i32, needed: i32) -> String {
+    return `${operand} has rank ${rank} and the operator reads rank ${needed}`;
 }
 
 /// An attribute `node` cannot read as written, said at the node.

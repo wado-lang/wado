@@ -5,6 +5,14 @@
 use { ElementKind } from "../runtime/tensor.wado";
 use { DRAW, SAMPLING_SEED, SEED, drawn_after } from "../random.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use {
+    BernoulliOp,
+    MultinomialOp,
+    RandomNormalLikeOp,
+    RandomNormalOp,
+    RandomUniformLikeOp,
+    RandomUniformOp,
+} from "./operators.wado";
 
 /// SplitMix64's step from one state to the next.
 global STEP: i64 = 0x9E37_79B9_7F4A_7C15 as u64 as i64;
@@ -45,17 +53,28 @@ internal struct Draw {
 }
 
 impl Draw {
-    /// The draw of `decomposed`, which `seeded` gave its operands. A node that
-    /// states its seed draws by that alone, so two that state one seed draw
-    /// alike. Any other draws by the seed of the run and by which node it is.
-    internal fn of(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<Draw, String> {
+    /// The draw of `decomposed`, which `seeded` gave its operands. A node whose
+    /// attribute states its `stated` seed draws by that alone, so two that state
+    /// one seed draw alike. Any other draws by the seed of the run and by which
+    /// node it is.
+    internal fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, stated: Option<f32>) -> Result<Draw, String> {
         let node = decomposed.node;
         let from = drawn_after(&node).unwrap();
         let number = decomposed.int_attr(DRAW)?;
         let mut key = if node.inputs[from] == SEED {
+<<<<<<< HEAD
             split(&mut body, &node.inputs[from], &body.whole(number));
         } else if let Some(seed) = decomposed.float_given("seed")? {
             mixed(&mut body, body.whole(seed.to_bits() as i64));
+||||||| 997066bb66b
+            split(body, &node.inputs[from], &body.whole(number));
+        } else if let Some(seed) = decomposed.float_given("seed")? {
+            mixed(body, body.whole(seed.to_bits() as i64));
+=======
+            split(body, &node.inputs[from], &body.whole(number));
+        } else if let Some(seed) = stated {
+            mixed(body, body.whole(seed.to_bits() as i64));
+>>>>>>> origin/main
         } else {
             mixed(&mut body, body.element(&body.listed(node.inputs[SAMPLING_SEED]), 0));
         };
@@ -135,41 +154,111 @@ fn between(body: &mut FunctionBody, words: &String, from: i64) -> String {
     return body.binary(_::Mul, &middle, &body.constant(1.0 / 8388608.0));
 }
 
-/// What `RandomNormal` and its kin draw.
-enum Law {
-    Normal,
-    Uniform,
+internal fn random_normal(
+    op: RandomNormalOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { dtype, mean, scale, seed, shape, output } = op;
+    let extents = extents_listed(decomposed, body, shape)?;
+    let to = decomposed.element_numbered("dtype", dtype)?;
+    return Drawn { law: Law::Normal([mean, scale]), extents, to, seed }.written(decomposed, body, &output);
 }
 
+<<<<<<< HEAD
 internal fn random_normal(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return stated(&mut decomposed, &mut body, _::Normal);
+||||||| 997066bb66b
+internal fn random_normal(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return stated(decomposed, body, _::Normal);
+=======
+internal fn random_uniform(
+    op: RandomUniformOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { dtype, high, low, seed, shape, output } = op;
+    let extents = extents_listed(decomposed, body, shape)?;
+    let to = decomposed.element_numbered("dtype", dtype)?;
+    return Drawn { law: Law::Uniform([low, high]), extents, to, seed }.written(decomposed, body, &output);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 internal fn random_uniform(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return stated(&mut decomposed, &mut body, _::Uniform);
+||||||| 997066bb66b
+internal fn random_uniform(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return stated(decomposed, body, _::Uniform);
+=======
+internal fn random_normal_like(
+    op: RandomNormalLikeOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { input, dtype, mean, scale, seed, output } = op;
+    let extents = extents_alike(decomposed, body, &input)?;
+    let to = element_alike(decomposed, dtype, input)?;
+    return Drawn { law: Law::Normal([mean, scale]), extents, to, seed }.written(decomposed, body, &output);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 internal fn random_normal_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return alike(&mut decomposed, &mut body, _::Normal);
+||||||| 997066bb66b
+internal fn random_normal_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return alike(decomposed, body, _::Normal);
+=======
+internal fn random_uniform_like(
+    op: RandomUniformLikeOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { input, dtype, high, low, seed, output } = op;
+    let extents = extents_alike(decomposed, body, &input)?;
+    let to = element_alike(decomposed, dtype, input)?;
+    return Drawn { law: Law::Uniform([low, high]), extents, to, seed }.written(decomposed, body, &output);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 internal fn random_uniform_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return alike(&mut decomposed, &mut body, _::Uniform);
 }
 
 /// A tensor of the extents the node's `shape` lists.
 fn stated(decomposed: &mut Decomposed, body: &mut FunctionBody, law: Law) -> Result<(), String> {
+||||||| 997066bb66b
+internal fn random_uniform_like(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return alike(decomposed, body, _::Uniform);
+}
+
+/// A tensor of the extents the node's `shape` lists.
+fn stated(decomposed: &mut Decomposed, body: &mut FunctionBody, law: Law) -> Result<(), String> {
+=======
+/// The extents `shape` lists, each a list of one.
+fn extents_listed(decomposed: &Decomposed, body: &mut FunctionBody, shape: List<i64>) -> Result<List<String>, String> {
+>>>>>>> origin/main
     let mut extents: List<String> = [];
-    for let extent of decomposed.ints_attr("shape")? {
+    for let extent of shape {
         if extent < 0 {
             return Result::Err(`${decomposed.node.site()}: shape holds ${extent}, which is no length`);
         }
         extents.push(body.ints([extent]));
     }
+<<<<<<< HEAD
     let to = decomposed.element_attr("dtype")?;
     return drawn(&mut decomposed, &mut body, law, extents, to);
+||||||| 997066bb66b
+    let to = decomposed.element_attr("dtype")?;
+    return drawn(decomposed, body, law, extents, to);
+=======
+    return Result::Ok(extents);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 /// A tensor of the extents of the node's operand, and of its element where the
 /// node states no `dtype`.
 fn alike(decomposed: &mut Decomposed, body: &mut FunctionBody, law: Law) -> Result<(), String> {
@@ -180,33 +269,75 @@ fn alike(decomposed: &mut Decomposed, body: &mut FunctionBody, law: Law) -> Resu
 
 /// The extents of the node's operand, each a list of one.
 fn extents_alike(decomposed: &Decomposed, body: &mut FunctionBody) -> Result<List<String>, String> {
+||||||| 997066bb66b
+/// A tensor of the extents of the node's operand, and of its element where the
+/// node states no `dtype`.
+fn alike(decomposed: &mut Decomposed, body: &mut FunctionBody, law: Law) -> Result<(), String> {
+    let extents = extents_alike(decomposed, body)?;
+    let to = element_alike(decomposed)?;
+    return drawn(decomposed, body, law, extents, to);
+}
+
+/// The extents of the node's operand, each a list of one.
+fn extents_alike(decomposed: &Decomposed, body: &mut FunctionBody) -> Result<List<String>, String> {
+=======
+/// The extents of `x`, each a list of one.
+fn extents_alike(decomposed: &Decomposed, body: &mut FunctionBody, x: &String) -> Result<List<String>, String> {
+>>>>>>> origin/main
     let mut extents: List<String> = [];
-    for let axis of 0..<decomposed.extents_of(0)?.len() as i64 {
-        extents.push(body.extents(&decomposed.node.inputs[0], axis, Option::Some(axis + 1)));
+    for let axis of 0..<decomposed.extents_of(*x)?.len() as i64 {
+        extents.push(body.extents(x, axis, Option::Some(axis + 1)));
     }
     return Result::Ok(extents);
 }
 
-/// The element `dtype` states, or else that of the node's operand.
-fn element_alike(decomposed: &mut Decomposed) -> Result<ElementKind, String> {
-    if decomposed.attr("dtype") matches { Some(_) } {
-        return decomposed.element_attr("dtype");
-    }
-    return decomposed.element_of(0);
+/// The element `dtype` states, or else that of `x`.
+fn element_alike(decomposed: &Decomposed, dtype: Option<i64>, x: String) -> Result<ElementKind, String> {
+    return if let Some(number) = dtype {
+        decomposed.element_numbered("dtype", number);
+    } else {
+        decomposed.element_of(x);
+    };
 }
 
-/// Numbers of `extents` in `to`, normal about `mean` or uniform from `low` up
-/// to `high`.
-fn drawn(
-    decomposed: &mut Decomposed,
-    body: &mut FunctionBody,
+/// What `RandomNormal` and its kin draw by.
+variant Law {
+    /// The mean and the standard deviation.
+    Normal([f32, f32]),
+    /// From the first up to the second.
+    Uniform([f32, f32]),
+}
+
+/// A tensor of random numbers.
+struct Drawn {
     law: Law,
     extents: List<String>,
     to: ElementKind,
-) -> Result<(), String> {
-    if !to.is_float() {
-        return Result::Err(`${decomposed.node.site()}: dtype is ${to}, and must be a float`);
+    seed: Option<f32>,
+}
+
+impl Drawn {
+    fn written(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        output: &Option<String>,
+    ) -> Result<(), String> {
+        let { law, extents, to, seed } = *self;
+        if !to.is_float() {
+            return Result::Err(`${decomposed.node.site()}: dtype is ${to}, and must be a float`);
+        }
+        body.computes_in(ElementKind::F32);
+        let draw = Draw::of(decomposed, body, seed)?;
+        let [from, width, numbers] = match law {
+            Normal([mean, scale]) => [mean, scale, draw.normal(body, extents)],
+            Uniform([low, high]) => [low, high - low, draw.uniform(body, extents)],
+        };
+        let y = body.binary(_::Add, &body.binary(_::Mul, &numbers, &body.constant(width)), &body.constant(from));
+        body.output_as(body.cast_to(y, to), output);
+        return Result::Ok(());
     }
+<<<<<<< HEAD
     body.computes_in(ElementKind::F32);
     let draw = Draw::of(&mut decomposed, &mut body)?;
     let [from, width, numbers] = match law {
@@ -227,39 +358,96 @@ fn drawn(
     let y = body.binary(_::Add, &body.binary(_::Mul, &numbers, &body.constant(width)), &body.constant(from));
     body.output(body.cast_to(y, to), &decomposed.node);
     return Result::Ok(());
+||||||| 997066bb66b
+    body.computes_in(ElementKind::F32);
+    let draw = Draw::of(decomposed, body)?;
+    let [from, width, numbers] = match law {
+        _::Normal => [
+            decomposed.float_attr("mean")?,
+            decomposed.float_attr("scale")?,
+            draw.normal(body, extents),
+        ],
+        _::Uniform => {
+            let low = decomposed.float_attr("low")?;
+            [
+                low,
+                decomposed.float_attr("high")? - low,
+                draw.uniform(body, extents),
+            ];
+        },
+    };
+    let y = body.binary(_::Add, &body.binary(_::Mul, &numbers, &body.constant(width)), &body.constant(from));
+    body.output(body.cast_to(y, to), &decomposed.node);
+    return Result::Ok(());
+=======
+>>>>>>> origin/main
 }
 
 /// `Bernoulli`: 1 where a uniform number is below the chance, which 1 always is
 /// above and 0 never.
+<<<<<<< HEAD
 internal fn bernoulli(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let extents = extents_alike(&decomposed, &mut body)?;
     let to = element_alike(&mut decomposed)?;
+||||||| 997066bb66b
+internal fn bernoulli(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let extents = extents_alike(decomposed, body)?;
+    let to = element_alike(decomposed)?;
+=======
+internal fn bernoulli(op: BernoulliOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { input, dtype, seed, output } = op;
+    let extents = extents_alike(decomposed, body, &input)?;
+    let to = element_alike(decomposed, dtype, input)?;
+>>>>>>> origin/main
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let draw = Draw::of(&mut decomposed, &mut body)?;
     let chances = body.cast(decomposed.node.inputs[0]);
     let below = body.binary(_::Less, &draw.uniform(&mut body, extents), &chances);
     body.output(body.cast_to(below, to), &decomposed.node);
+||||||| 997066bb66b
+    let draw = Draw::of(decomposed, body)?;
+    let chances = body.cast(decomposed.node.inputs[0]);
+    let below = body.binary(_::Less, &draw.uniform(body, extents), &chances);
+    body.output(body.cast_to(below, to), &decomposed.node);
+=======
+    let draw = Draw::of(decomposed, body, seed)?;
+    let below = body.binary(_::Less, &draw.uniform(body, extents), &body.cast(input));
+    body.output_as(body.cast_to(below, to), &output);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `Multinomial`: `sample_size` classes for each row of "unnormalized
 /// log-probability".
-internal fn multinomial(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    decomposed.ranked(0, 2)?;
-    let to = decomposed.element_attr("dtype")?;
+internal fn multinomial(op: MultinomialOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { input, dtype, sample_size, seed, output } = op;
+    decomposed.ranked(input, 2)?;
+    let to = decomposed.element_numbered("dtype", dtype)?;
     if !to matches { _::I32 | _::I64 } {
-        return Result::Err(`${node.site()}: dtype is ${to}, and must be int32 or int64`);
+        return Result::Err(`${decomposed.node.site()}: dtype is ${to}, and must be int32 or int64`);
     }
-    let samples = decomposed.count_attr("sample_size")?;
+    let samples = decomposed.positive("sample_size", sample_size)?;
     let [rows, classes] = [
-        body.extents(&node.inputs[0], 0, Option::Some(1)),
-        body.extents(&node.inputs[0], 1, null),
+        body.extents(&input, 0, Option::Some(1)),
+        body.extents(&input, 1, null),
     ];
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let draw = Draw::of(&mut decomposed, &mut body)?;
     let chances = body.binary(_::Unsqueeze, &body.cast(node.inputs[0]), &body.ints([1]));
     let picked = draw.picked(&mut body, &chances, [rows, body.ints([samples])], classes);
     body.output(body.cast_to(picked, to), &node);
+||||||| 997066bb66b
+    let draw = Draw::of(decomposed, body)?;
+    let chances = body.binary(_::Unsqueeze, &body.cast(node.inputs[0]), &body.ints([1]));
+    let picked = draw.picked(body, &chances, [rows, body.ints([samples])], classes);
+    body.output(body.cast_to(picked, to), &node);
+=======
+    let draw = Draw::of(decomposed, body, seed)?;
+    let chances = body.binary(_::Unsqueeze, &body.cast(input), &body.ints([1]));
+    let picked = draw.picked(body, &chances, [rows, body.ints([samples])], classes);
+    body.output_as(body.cast_to(picked, to), &output);
+>>>>>>> origin/main
     return Result::Ok(());
 }

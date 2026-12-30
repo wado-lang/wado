@@ -6,8 +6,10 @@ use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { inverted } from "./algebra.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Labels, Rest, Transform, classified, floats_or_none, highest, rows } from "./learned.wado";
+use { Labels, Rest, Transform, classified, highest, rows } from "./learned.wado";
+use { AiOnnxMlSVMClassifierOp, AiOnnxMlSVMRegressorOp } from "./operators.wado";
 
+<<<<<<< HEAD
 /// The kernel of each example, a row of operand 0, and each of `count` vectors:
 /// `[examples, count]`.
 fn kernel(
@@ -54,34 +56,148 @@ fn kernel(
         },
         other => Result::Err(`${site}: kernel_type ${other} is not LINEAR, POLY, RBF or SIGMOID`),
     };
-}
-
-/// The products of the examples, rows of operand 0, by `weights`, a row for each
-/// of `models` models without support vectors: `[examples, models]`.
-fn linear(
+||||||| 997066bb66b
+/// The kernel of each example, a row of operand 0, and each of `count` vectors:
+/// `[examples, count]`.
+fn kernel(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    weights: List<f32>,
-    models: i32,
+    vectors: List<f32>,
+    count: i32,
 ) -> Result<String, String> {
-    let form = decomposed.string_attr("kernel_type")?;
-    if form != "LINEAR" {
-        return Result::Err(`${decomposed.node.site()}: the kernel ${form} is given no support vectors`);
+    let site = decomposed.node.site();
+    if count == 0 || vectors.is_empty() || vectors.len() % count != 0 {
+        return Result::Err(`${site}: ${vectors.len()} numbers are not ${count} vectors`);
     }
+    let width = vectors.len() / count;
+    decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(width as i64))?;
+    let form = decomposed.string_attr("kernel_type")?;
+    let params = floats_or_none(decomposed, "kernel_params")?;
+    let x = rows(decomposed, body, 0)?;
+    let table = body.shaped(&body.floats(vectors), [body.ints([count as i64, width as i64])]);
+    let product = |inner: &mut FunctionBody| inner.binary(_::MatMul, &x, &inner.permuted(&table, [1, 0]));
+    if form == "LINEAR" {
+        return Result::Ok(product(body));
+    }
+    // "List of 3 elements containing gamma, coef0, and degree, in that order."
+    if params.len() != 3 {
+        return Result::Err(`${site}: kernel_params holds ${params.len()} numbers rather than 3`);
+    }
+    let gamma = body.constant(params[0]);
+    let shifted = |inner: &mut FunctionBody| {
+        let scaled = inner.binary(_::Mul, &product(inner), &gamma);
+        return inner.binary(_::Add, &scaled, &inner.constant(params[1]));
+    };
+    return match form {
+        "POLY" => {
+            let base = shifted(body);
+            Result::Ok(body.binary(_::Pow, &base, &body.constant(params[2])));
+        },
+        "SIGMOID" => {
+            let angle = shifted(body);
+            Result::Ok(body.unary(_::Tanh, &angle));
+        },
+        "RBF" => {
+            let far = body.binary(_::Mul, &body.squared_distances(&x, &table), &gamma);
+            Result::Ok(body.unary(_::Exp, &body.unary(_::Neg, &far)));
+        },
+        other => Result::Err(`${site}: kernel_type ${other} is not LINEAR, POLY, RBF or SIGMOID`),
+    };
+=======
+/// What a machine holds an example against a vector by.
+struct Kernel {
+    /// `kernel_type`.
+    form: String,
+    /// `kernel_params`.
+    params: List<f32>,
+>>>>>>> origin/main
+}
+
+impl Kernel {
+    /// Of each example, a row of the operand `x`, and each of `count` vectors:
+    /// `[examples, count]`.
+    fn of(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        x: String,
+        vectors: List<f32>,
+        count: i32,
+    ) -> Result<String, String> {
+        let site = decomposed.node.site();
+        if count == 0 || vectors.is_empty() || vectors.len() % count != 0 {
+            return Result::Err(`${site}: ${vectors.len()} numbers are not ${count} vectors`);
+        }
+        let width = vectors.len() / count;
+        decomposed.extent_is([x, decomposed.last_axis(x)?], &Poly::constant(width as i64))?;
+        let given = rows(decomposed, body, x)?;
+        let table = body.shaped(&body.floats(vectors), [body.ints([count as i64, width as i64])]);
+        let product = |inner: &mut FunctionBody| inner.binary(_::MatMul, &given, &inner.permuted(&table, [1, 0]));
+        if self.form == "LINEAR" {
+            return Result::Ok(product(body));
+        }
+        // "List of 3 elements containing gamma, coef0, and degree, in that order."
+        if self.params.len() != 3 {
+            return Result::Err(`${site}: kernel_params holds ${self.params.len()} numbers rather than 3`);
+        }
+        let gamma = body.constant(self.params[0]);
+        let shifted = |inner: &mut FunctionBody| {
+            let scaled = inner.binary(_::Mul, &product(inner), &gamma);
+            return inner.binary(_::Add, &scaled, &inner.constant(self.params[1]));
+        };
+        return match self.form {
+            "POLY" => {
+                let base = shifted(body);
+                Result::Ok(body.binary(_::Pow, &base, &body.constant(self.params[2])));
+            },
+            "SIGMOID" => {
+                let angle = shifted(body);
+                Result::Ok(body.unary(_::Tanh, &angle));
+            },
+            "RBF" => {
+                let far = body.binary(_::Mul, &body.squared_distances(&given, &table), &gamma);
+                Result::Ok(body.unary(_::Exp, &body.unary(_::Neg, &far)));
+            },
+            other => Result::Err(`${site}: kernel_type ${other} is not LINEAR, POLY, RBF or SIGMOID`),
+        };
+    }
+
+    /// The products of the examples, rows of the operand `x`, by `weights`, a row
+    /// for each of `models` models without support vectors: `[examples,
+    /// models]`.
+    fn linear(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        x: String,
+        weights: List<f32>,
+        models: i32,
+    ) -> Result<String, String> {
+        if self.form != "LINEAR" {
+            return Result::Err(`${decomposed.node.site()}: the kernel ${self.form} is given no support vectors`);
+        }
+        return self.of(decomposed, body, x, weights, models);
+    }
+<<<<<<< HEAD
     return kernel(&mut decomposed, &mut body, weights, models);
+||||||| 997066bb66b
+    return kernel(decomposed, body, weights, models);
+=======
+>>>>>>> origin/main
 }
 
 /// `rho`, of which a model needs `count`.
-fn offsets(decomposed: &mut Decomposed, count: i32) -> Result<List<f32>, String> {
-    let rho = decomposed.floats_attr("rho")?;
-    if rho.len() != count {
-        return Result::Err(`${decomposed.node.site()}: rho holds ${rho.len()} numbers rather than ${count}`);
+fn offsets(decomposed: &Decomposed, rho: Option<List<f32>>, count: i32) -> Result<List<f32>, String> {
+    let own = decomposed.needed("rho", rho)?;
+    if own.len() != count {
+        return Result::Err(`${decomposed.node.site()}: rho holds ${own.len()} numbers rather than ${count}`);
     }
-    return Result::Ok(rho);
+    return Result::Ok(own);
 }
 
 /// `SVMRegressor`: "regression prediction and one-class SVM anomaly detection",
 /// which gives 1 for an example above 0, and -1 for any other.
+<<<<<<< HEAD
 internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let supports = decomposed.int_attr("n_supports")?;
@@ -89,17 +205,66 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let weights = decomposed.floats_attr("coefficients")?;
     let rho = offsets(&mut decomposed, 1)?;
     let transform = Transform::of(&mut decomposed)?;
+||||||| 997066bb66b
+internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let supports = decomposed.int_attr("n_supports")?;
+    let vectors = floats_or_none(decomposed, "support_vectors")?;
+    let weights = decomposed.floats_attr("coefficients")?;
+    let rho = offsets(decomposed, 1)?;
+    let transform = Transform::of(decomposed)?;
+=======
+internal fn svm_regressor(
+    op: AiOnnxMlSVMRegressorOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        coefficients,
+        kernel_params,
+        kernel_type,
+        n_supports,
+        one_class,
+        post_transform,
+        rho,
+        support_vectors,
+        y,
+    } = op;
+    let site = decomposed.node.site();
+    let weights = decomposed.needed("coefficients", coefficients)?;
+    let shifts = offsets(decomposed, rho, 1)?;
+    let transform = Transform::of(decomposed, post_transform)?;
+    let kernel = Kernel { form: kernel_type, params: kernel_params.unwrap_or([]) };
+>>>>>>> origin/main
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let products = if supports == 0 {
         linear(&mut decomposed, &mut body, weights, 1)?;
+||||||| 997066bb66b
+    let products = if supports == 0 {
+        linear(decomposed, body, weights, 1)?;
+=======
+    let products = if n_supports == 0 {
+        kernel.linear(decomposed, body, x, weights, 1)?;
+>>>>>>> origin/main
     } else {
-        if weights.len() as i64 != supports {
-            return Result::Err(`${node.site()}: ${weights.len()} coefficients for ${supports} support vectors`);
+        if weights.len() as i64 != n_supports {
+            return Result::Err(`${site}: ${weights.len()} coefficients for ${n_supports} support vectors`);
         }
+<<<<<<< HEAD
         let of_vectors = kernel(&mut decomposed, &mut body, vectors, weights.len())?;
         let column = body.shaped(&body.floats(weights), [body.ints([supports, 1])]);
+||||||| 997066bb66b
+        let of_vectors = kernel(decomposed, body, vectors, weights.len())?;
+        let column = body.shaped(&body.floats(weights), [body.ints([supports, 1])]);
+=======
+        let of_vectors = kernel.of(decomposed, body, x, support_vectors.unwrap_or([]), weights.len())?;
+        let column = body.shaped(&body.floats(weights), [body.ints([n_supports, 1])]);
+>>>>>>> origin/main
         body.binary(_::MatMul, &of_vectors, &column);
     };
+<<<<<<< HEAD
     let mut y = body.binary(_::Add, &products, &body.floats(rho));
     if decomposed.int_attr("one_class")? == 0 {
         y = transform.applied(&mut body, &y);
@@ -113,8 +278,37 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
             body.constant(1.0),
             body.constant(-1.0),
         ], []);
+||||||| 997066bb66b
+    let mut y = body.binary(_::Add, &products, &body.floats(rho));
+    if decomposed.int_attr("one_class")? == 0 {
+        y = transform.applied(body, &y);
+    } else {
+        if transform != Transform::None {
+            return Result::Err(`${node.site()}: a one-class machine is given a post_transform`);
+        }
+        let is_inside = body.binary(_::Greater, &y, &body.constant(0.0));
+        y = body.node(_::Where, [
+            is_inside,
+            body.constant(1.0),
+            body.constant(-1.0),
+        ], []);
+=======
+    let score = body.binary(_::Add, &products, &body.floats(shifts));
+    if one_class == 0 {
+        body.output_as(transform.applied(body, &score), &y);
+        return Result::Ok(());
+>>>>>>> origin/main
     }
-    body.output(y, &node);
+    if transform != Transform::None {
+        return Result::Err(`${site}: a one-class machine is given a post_transform`);
+    }
+    let is_inside = body.binary(_::Greater, &score, &body.constant(0.0));
+    let side = body.node(_::Where, [
+        is_inside,
+        body.constant(1.0),
+        body.constant(-1.0),
+    ], []);
+    body.output_as(side, &y);
     return Result::Ok(());
 }
 
@@ -127,6 +321,7 @@ internal fn svm_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 /// class per example". onnxruntime outputs a column for each machine past two
 /// classes, so six for four of them. For two it puts the only score under the
 /// second class, although a score above 0 puts the first on top.
+<<<<<<< HEAD
 internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let site = node.site();
@@ -141,24 +336,100 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
     } else {
         [];
     };
+||||||| 997066bb66b
+internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let site = node.site();
+    let labels = Labels::of(decomposed, "classlabels_ints", "classlabels_strings")?;
+    let transform = Transform::of(decomposed)?;
+    let weights = decomposed.floats_attr("coefficients")?;
+    let vectors = floats_or_none(decomposed, "support_vectors")?;
+    let slopes = floats_or_none(decomposed, "prob_a")?;
+    let shifts = floats_or_none(decomposed, "prob_b")?;
+    let counts: List<i64> = if decomposed.attr("vectors_per_class") matches { Some(_) } {
+        decomposed.ints_attr("vectors_per_class")?;
+    } else {
+        [];
+    };
+=======
+internal fn svm_classifier(
+    op: AiOnnxMlSVMClassifierOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        classlabels_ints,
+        classlabels_strings,
+        coefficients,
+        kernel_params,
+        kernel_type,
+        post_transform,
+        prob_a,
+        prob_b,
+        rho,
+        support_vectors,
+        vectors_per_class,
+        y,
+        z,
+    } = op;
+    let site = decomposed.node.site();
+    let labels = Labels::of(decomposed, classlabels_strings, "classlabels_ints", classlabels_ints)?;
+    let transform = Transform::of(decomposed, post_transform)?;
+    let weights = decomposed.needed("coefficients", coefficients)?;
+    let kernel = Kernel { form: kernel_type, params: kernel_params.unwrap_or([]) };
+    let [slopes, shifts]: [List<f32>, List<f32>] = [
+        prob_a.unwrap_or([]),
+        prob_b.unwrap_or([]),
+    ];
+    let counts = vectors_per_class.unwrap_or([]);
+>>>>>>> origin/main
     body.computes_in(ElementKind::F32);
     if counts.is_empty() {
         if !slopes.is_empty() {
             return Result::Err(`${site}: prob_a is given to a machine without support vectors`);
         }
+<<<<<<< HEAD
         let rho = offsets(&mut decomposed, 1)?;
         let products = linear(&mut decomposed, &mut body, weights, labels.len())?;
         let scores = body.binary(_::Add, &products, &body.floats(rho));
         classified(&decomposed, &mut body, labels, &highest(&mut body, &scores), transform.applied(&mut body, &scores));
+||||||| 997066bb66b
+        let rho = offsets(decomposed, 1)?;
+        let products = linear(decomposed, body, weights, labels.len())?;
+        let scores = body.binary(_::Add, &products, &body.floats(rho));
+        classified(decomposed, body, labels, &highest(body, &scores), transform.applied(body, &scores));
+=======
+        let offset = offsets(decomposed, rho, 1)?;
+        let products = kernel.linear(decomposed, body, x, weights, labels.len())?;
+        let sums = body.binary(_::Add, &products, &body.floats(offset));
+        classified(body, labels, &highest(body, &sums), transform.applied(body, &sums), [y, z]);
+>>>>>>> origin/main
         return Result::Ok(());
     }
 
+<<<<<<< HEAD
     let machines = Machines::of(&decomposed, &counts, labels.len(), &weights)?;
     let rho = offsets(&mut decomposed, machines.pairs.len())?;
     let of_vectors = kernel(&mut decomposed, &mut body, vectors, machines.vectors)?;
     let products = machines.weighed(&mut body, &of_vectors, &counts, &weights);
     let margins = body.binary(_::Add, &products, &body.floats(rho));
     let best = highest(&mut body, &machines.votes(&mut body, &margins));
+||||||| 997066bb66b
+    let machines = Machines::of(decomposed, &counts, labels.len(), &weights)?;
+    let rho = offsets(decomposed, machines.pairs.len())?;
+    let of_vectors = kernel(decomposed, body, vectors, machines.vectors)?;
+    let products = machines.weighed(body, &of_vectors, &counts, &weights);
+    let margins = body.binary(_::Add, &products, &body.floats(rho));
+    let best = highest(body, &machines.votes(body, &margins));
+=======
+    let machines = Machines::of(decomposed, &counts, labels.len(), &weights)?;
+    let each = offsets(decomposed, rho, machines.pairs.len())?;
+    let of_vectors = kernel.of(decomposed, body, x, support_vectors.unwrap_or([]), machines.vectors)?;
+    let products = machines.weighed(body, &of_vectors, &counts, &weights);
+    let margins = body.binary(_::Add, &products, &body.floats(each));
+    let best = highest(body, &machines.votes(body, &margins));
+>>>>>>> origin/main
     let scores = if !slopes.is_empty() {
         for let given of [
             slopes.len(),
@@ -177,7 +448,13 @@ internal fn svm_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody)
     } else {
         transform.applied(&mut body, &margins);
     };
+<<<<<<< HEAD
     classified(&decomposed, &mut body, labels, &best, scores);
+||||||| 997066bb66b
+    classified(decomposed, body, labels, &best, scores);
+=======
+    classified(body, labels, &best, scores, [y, z]);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 

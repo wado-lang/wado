@@ -3,19 +3,25 @@
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody } from "./body.wado";
+use { AbsOp, GemmOp, MatMulOp, NegOp, PowOp, ReduceMeanOp, ReluOp } from "./operators.wado";
+use { Reduced } from "./reduction.wado";
 
-/// `Abs`, `Neg` and `Relu`, whose `y = max(0, x)` is of an integer.
-internal fn integer_unary(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let zero = body.constant(0.0);
-    let y = match node.op {
-        _::Abs => body.integer_magnitude(&x),
-        _::Neg => body.binary(_::Sub, &zero, &x),
-        _::Relu => body.binary(_::Max, &x, &zero),
-        _ => unreachable(),
-    };
-    body.output(y, &node);
+internal fn integer_abs(op: AbsOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, y } = op;
+    body.output_as(body.integer_magnitude(&x), &y);
+    return Result::Ok(());
+}
+
+internal fn integer_neg(op: NegOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, y } = op;
+    body.output_as(body.binary(_::Sub, &body.constant(0.0), &x), &y);
+    return Result::Ok(());
+}
+
+/// `Relu`, whose `y = max(0, x)` is of an integer.
+internal fn integer_relu(op: ReluOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, y } = op;
+    body.output_as(body.binary(_::Max, &x, &body.constant(0.0)), &y);
     return Result::Ok(());
 }
 
@@ -24,17 +30,22 @@ internal fn integer_unary(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 /// elementwise". A float base takes its exponent in f32. An integer one is
 /// multiplied, so its power stays exact, and a float exponent of it is refused.
 /// A power below 0 of a number other than 1 and -1 is 0, as truncated.
-internal fn integer_power(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [x, exponent] = [node.inputs[0], node.inputs[1]];
-    if !decomposed.is_integer_operand(0) {
+internal fn integer_power(op: PowOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    // An exponent aligned at the last axes stretches as it does at every version,
+    // so only one aligned at another, which has an `axis`, is read otherwise.
+    let { x, y: exponent, axis, broadcast: _, z } = op;
+    if let Some(at) = axis {
+        return Result::Err(`${decomposed.node.site()}: an integer power aligned at axis ${at} is not compiled`);
+    }
+    if !decomposed.is_integer_operand(x) {
         body.computes_in(ElementKind::F32);
-        let y = body.binary(_::Pow, &body.cast(x), &body.cast(exponent));
-        body.output(body.binary(_::CastLike, &y, &x), &node);
+        body.output_like(&body.binary(_::Pow, &body.cast(x), &body.cast(exponent)), &x, &z);
         return Result::Ok(());
     }
-    if !decomposed.is_integer_operand(1) {
-        return Result::Err(`${node.site()}: ${x} is an integer, whose exponent ${exponent} is a float`);
+    if !decomposed.is_integer_operand(exponent) {
+        return Result::Err(
+            `${decomposed.node.site()}: ${x} is an integer, whose exponent ${exponent} is a float`,
+        );
     }
     let n = body.cast_to(exponent, ElementKind::I64);
     let below = body.binary(_::Less, &n, &body.whole(0));
@@ -48,45 +59,68 @@ internal fn integer_power(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let is_unit = body.binary(_::Equal, &body.integer_magnitude(&x), &one);
     let whole = body.node(_::Where, [is_unit, x, body.constant(0.0)], []);
     let mut square = body.node(_::Where, [below, whole, x], []);
-    let mut y = one;
+    let mut power = one;
     for let mut place: i64 = 1; place < 64; place *= 2 {
         if place > 1 {
             square = body.binary(_::Mul, &square, &square);
         }
         let digit = body.digits(&count, &body.whole(place), 2);
         let taken = body.binary(_::Equal, &digit, &body.whole(1));
-        y = body.node(_::Where, [taken, body.binary(_::Mul, &y, &square), y], []);
+        power = body.node(_::Where, [taken, body.binary(_::Mul, &power, &square), power], []);
     }
-    body.output(y, &node);
+    body.output_as(power, &z);
     return Result::Ok(());
 }
 
 /// `ReduceMean`, whose mean truncates toward zero as onnxruntime's does. The sum
 /// is in i64, so it is exact. An axis of 0 it keeps leaves no mean to divide, and
 /// the count is still one number, divided by 1.
+<<<<<<< HEAD
 internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let mut inputs = node.inputs;
     inputs[0] = body.widened(&decomposed, 0);
     let sum = body.node(_::ReduceSum, inputs, node.attrs);
     let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, &x), [0]);
+||||||| 997066bb66b
+internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let mut inputs = node.inputs;
+    inputs[0] = body.widened(decomposed, 0);
+    let sum = body.node(_::ReduceSum, inputs, node.attrs);
+    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
+=======
+internal fn integer_mean(op: ReduceMeanOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
+    let wide = body.widened(decomposed, data);
+    let sum = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes }.sum(body, wide);
+    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
+>>>>>>> origin/main
     let means = body.binary(_::Max, &elements(&sum), &body.whole(1));
-    let count = body.binary(_::Div, &elements(&inputs[0]), &means);
-    let y = body.binary(_::Div, &sum, &count);
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+    let count = body.binary(_::Div, &elements(&wide), &means);
+    body.output_like(&body.binary(_::Div, &sum, &count), &data, &reduced);
     return Result::Ok(());
 }
 
 /// `MatMul`, as `summed_products` computes it.
-internal fn integer_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn integer_mat_mul(op: MatMulOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { a, b, y } = op;
     let [left, right] = [
-        decomposed.last_axis(0)?,
-        decomposed.last_axis(1)?,
+        decomposed.last_axis(a)?,
+        decomposed.last_axis(b)?,
     ];
+<<<<<<< HEAD
     decomposed.fitted([1, i32::max(right - 1, 0)], [0, left], _::Equal)?;
     let y = summed_products(&mut body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
     body.output(y, &node);
+||||||| 997066bb66b
+    decomposed.fitted([1, i32::max(right - 1, 0)], [0, left], _::Equal)?;
+    let y = summed_products(body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
+    body.output(y, &node);
+=======
+    decomposed.fitted([b, i32::max(right - 1, 0)], [a, left], _::Equal)?;
+    body.output_as(summed_products(body, &a, &b, [left + 1, right + 1]), &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -94,52 +128,79 @@ internal fn integer_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody
 /// an `A` that is no matrix, which opset 29 admits: "If A' has shape (..., K) and
 /// B' has shape (K, N), Y has shape (..., N)". A float is computed in f32 and
 /// rounded once.
-internal fn stacked_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn stacked_gemm(op: GemmOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        a: given_a,
+        b: given_b,
+        c,
+        alpha,
+        beta,
+        trans_a,
+        trans_b,
+        // `C` stretches to the product at every version.
+        broadcast: _,
+        y,
+    } = op;
     if decomposed.since < 29 {
-        decomposed.ranked(0, 2)?;
+        decomposed.ranked(given_a, 2)?;
     }
-    decomposed.ranked(1, 2)?;
-    let rank = decomposed.last_axis(0)? + 1;
+    decomposed.ranked(given_b, 2)?;
+    let rank = decomposed.last_axis(given_a)? + 1;
     // "for rank-1 A, transA has no effect".
-    let flips_a = decomposed.int_attr("transA")? != 0 && rank > 1;
-    let flips_b = decomposed.int_attr("transB")? != 0;
+    let flips_a = trans_a != 0 && rank > 1;
+    let flips_b = trans_b != 0;
     let summed = if flips_a { rank - 2 } else { rank - 1 };
     let columns = if flips_b { 0 } else { 1 };
-    decomposed.fitted([1, 1 - columns], [0, summed], _::Equal)?;
-    let alpha = decomposed.float_attr("alpha")?;
-    let beta = decomposed.float_attr("beta")?;
+    decomposed.fitted([given_b, 1 - columns], [given_a, summed], _::Equal)?;
 
-    let integers = decomposed.is_integer_operand(0);
+    let integers = decomposed.is_integer_operand(given_a);
     if !integers {
         body.computes_in(ElementKind::F32);
     }
-    let mut read = |i: i32| if integers { node.inputs[i] } else { body.cast(node.inputs[i]) };
-    let mut a = read(0);
+    let mut read = |given: String| if integers { given } else { body.cast(given) };
+    let mut a = read(given_a);
     if flips_a {
         a = body.moved(&a, rank, rank - 2, rank - 1);
     }
-    let mut b = read(1);
+    let mut b = read(given_b);
     if flips_b {
         b = body.permuted(&b, [1, 0]);
     }
+<<<<<<< HEAD
     let product = if integers { summed_products(&mut body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
     let mut y = scaled(&decomposed, &mut body, product, ["alpha", alpha])?;
     if node.has_operand(2) {
         let mut into: List<[i32, i32]> = [];
+||||||| 997066bb66b
+    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
+    let mut y = scaled(decomposed, body, product, ["alpha", alpha])?;
+    if node.has_operand(2) {
+        let mut into: List<[i32, i32]> = [];
+=======
+    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
+    let mut sum = scaled(decomposed, body, product, ["alpha", alpha])?;
+    if let Some(added) = c {
+        let mut into: List<[String, i32]> = [];
+>>>>>>> origin/main
         for let axis of 0..<rank {
             if axis != summed {
-                into.push([0, axis]);
+                into.push([given_a, axis]);
             }
         }
-        into.push([1, columns]);
-        decomposed.stretches(2, into)?;
+        into.push([given_b, columns]);
+        decomposed.stretches(added, into)?;
         // "When beta is zero, C does not contribute to the result."
         if beta != 0.0 {
+<<<<<<< HEAD
             y = body.binary(_::Add, &y, &scaled(&decomposed, &mut body, read(2), ["beta", beta])?);
+||||||| 997066bb66b
+            y = body.binary(_::Add, &y, &scaled(decomposed, body, read(2), ["beta", beta])?);
+=======
+            sum = body.binary(_::Add, &sum, &scaled(decomposed, body, read(added), ["beta", beta])?);
+>>>>>>> origin/main
         }
     }
-    body.output(if integers { y } else { body.binary(_::CastLike, &y, &node.inputs[0]) }, &node);
+    body.output_as(if integers { sum } else { body.binary(_::CastLike, &sum, &given_a) }, &y);
     return Result::Ok(());
 }
 

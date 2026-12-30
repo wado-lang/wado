@@ -1,17 +1,64 @@
 //! `RNN`, `GRU` and `LSTM`, and onnxruntime's layers of an LSTM: each a layer
 //! whose state each step of a sequence computes from the state before it.
 
-use { Node } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
 use { given_or_default, named_activation } from "./elementwise.wado";
 use { Factor, dynamic_factor, dynamic_product, summable } from "./integer_product.wado";
-use { Centered } from "./quantization.wado";
+use { ComMicrosoftAttnLSTMOp, ComMicrosoftDynamicQuantizeLSTMOp, GRUOp, LSTMOp, RNNOp } from "./operators.wado";
+use { Centered, Scaling } from "./quantization.wado";
 
 /// `RNN`: "Ht = f(Xt*(Wi^T) + Ht-1*(Ri^T) + Wbi + Rbi)".
+<<<<<<< HEAD
 internal fn rnn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let layer = Layer::of(&mut decomposed, {
+||||||| 997066bb66b
+internal fn rnn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let layer = Layer::of(decomposed, {
+=======
+internal fn rnn(op: RNNOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x,
+        w,
+        r,
+        b,
+        sequence_lens: lengths,
+        initial_h,
+        activation_alpha: alphas,
+        activation_beta: betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout,
+        // It says whether `Y` may be left out, which its name says too.
+        output_sequence: _,
+        y,
+        y_h,
+    } = op;
+    // ONNX states the default as `['Tanh', 'Tanh']` in one direction too, which
+    // applies the first.
+    let defaulted = activations.len() == 2 && direction != "bidirectional";
+    let named: List<String> = if defaulted { [activations[0]] } else { activations };
+    let layer = Layer::of(decomposed, Given {
+        x,
+        w,
+        r,
+        b,
+        lengths,
+        initial: [initial_h],
+        peepholes: null,
+        alphas,
+        betas,
+        activations: Option::Some(named),
+        clip,
+        direction,
+        hidden_size,
+        layout,
+        outputs: [y, y_h],
+    }, {
+>>>>>>> origin/main
         gates: 1,
         activations: ["Tanh"],
     })?;
@@ -27,9 +74,55 @@ internal fn rnn(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 /// - "ht = g(Xt*(Wh^T) + (rt (.) Ht-1)*(Rh^T) + Rbh + Wbh)", or where
 ///   `linear_before_reset`, "g(Xt*(Wh^T) + (rt (.) (Ht-1*(Rh^T) + Rbh)) + Wbh)"
 /// - "Ht = (1 - zt) (.) ht + zt (.) Ht-1"
+<<<<<<< HEAD
 internal fn gru(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let linear = decomposed.int_attr("linear_before_reset")? != 0;
     let layer = Layer::of(&mut decomposed, {
+||||||| 997066bb66b
+internal fn gru(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let linear = decomposed.int_attr("linear_before_reset")? != 0;
+    let layer = Layer::of(decomposed, {
+=======
+internal fn gru(op: GRUOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x,
+        w,
+        r,
+        b,
+        sequence_lens: lengths,
+        initial_h,
+        activation_alpha: alphas,
+        activation_beta: betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout,
+        linear_before_reset,
+        // It says whether `Y` may be left out, which its name says too.
+        output_sequence: _,
+        y,
+        y_h,
+    } = op;
+    let linear = linear_before_reset.unwrap_or(0) != 0;
+    let layer = Layer::of(decomposed, Given {
+        x,
+        w,
+        r,
+        b,
+        lengths,
+        initial: [initial_h],
+        peepholes: null,
+        alphas,
+        betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout,
+        outputs: [y, y_h],
+    }, {
+>>>>>>> origin/main
         gates: 3,
         activations: ["Sigmoid", "Tanh"],
         hidden_apart: true,
@@ -62,19 +155,122 @@ internal fn gru(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 /// - "Ct = ft (.) Ct-1 + it (.) ct"
 /// - "ot = f(Xt*(Wo^T) + Ht-1*(Ro^T) + Po (.) Ct + Wbo + Rbo)"
 /// - "Ht = ot (.) h(Ct)"
+<<<<<<< HEAD
 internal fn lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return lstm_reading(&mut decomposed, &mut body, _::Plain);
+||||||| 997066bb66b
+internal fn lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return lstm_reading(decomposed, body, _::Plain);
+=======
+internal fn lstm(op: LSTMOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x,
+        w,
+        r,
+        b,
+        sequence_lens: lengths,
+        initial_h,
+        initial_c,
+        p: peepholes,
+        activation_alpha: alphas,
+        activation_beta: betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        input_forget,
+        layout,
+        // It says whether `Y` may be left out, which its name says too.
+        output_sequence: _,
+        y,
+        y_h,
+        y_c,
+    } = op;
+    return lstm_reading(decomposed, body, Given {
+        x,
+        w,
+        r,
+        b,
+        lengths,
+        initial: [initial_h, initial_c],
+        peepholes,
+        alphas,
+        betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout,
+        outputs: [y, y_h, y_c],
+    }, input_forget != 0, _::Plain);
+>>>>>>> origin/main
 }
 
 /// `DynamicQuantizeLSTM`: an `LSTM` whose weights are bytes, "[num_directions,
 /// input_size, 4*hidden_size]", and whose input and state are each quantized as
 /// `DynamicQuantizeLinear` does where a weight multiplies them.
+<<<<<<< HEAD
 internal fn dynamic_quantize_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     return lstm_reading(&mut decomposed, &mut body, _::Quantized);
+||||||| 997066bb66b
+internal fn dynamic_quantize_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    return lstm_reading(decomposed, body, _::Quantized);
+=======
+internal fn dynamic_quantize_lstm(
+    op: ComMicrosoftDynamicQuantizeLSTMOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        w,
+        r,
+        b,
+        sequence_lens: lengths,
+        initial_h,
+        initial_c,
+        p: peepholes,
+        w_scale,
+        w_zero_point,
+        r_scale,
+        r_zero_point,
+        activation_alpha: alphas,
+        activation_beta: betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        input_forget,
+        y,
+        y_h,
+        y_c,
+    } = op;
+    return lstm_reading(decomposed, body, Given {
+        x,
+        w,
+        r,
+        b,
+        lengths,
+        initial: [initial_h, initial_c],
+        peepholes,
+        alphas,
+        betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout: null,
+        outputs: [y, y_h, y_c],
+    }, input_forget != 0, _::Quantized([
+        Scaling { scale: w_scale, zero_point: Option::Some(w_zero_point) },
+        Scaling { scale: r_scale, zero_point: Option::Some(r_zero_point) },
+    ]));
+>>>>>>> origin/main
 }
 
 /// `AttnLSTM`: an `LSTM` whose input each step joins what attention read of a
 /// memory the step before: "Ht, Ct = lstm(concat(Xt, ATTNt-1), Ct-1)".
+<<<<<<< HEAD
 internal fn attn_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     // The memory comes after operands the node may leave out.
     for let index of [QUERY_WEIGHT, MEMORY_WEIGHT, SCORE_WEIGHT, MEMORY] as List<i32> {
@@ -83,14 +279,98 @@ internal fn attn_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let source = if decomposed.node.has_operand(ATTENTION_WEIGHT) { ATTENTION_WEIGHT } else { MEMORY };
     decomposed.ranked(source, 3)?;
     return lstm_reading(&mut decomposed, &mut body, _::Attending(decomposed.known_extent(source, 2)?));
+||||||| 997066bb66b
+internal fn attn_lstm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    // The memory comes after operands the node may leave out.
+    for let index of [QUERY_WEIGHT, MEMORY_WEIGHT, SCORE_WEIGHT, MEMORY] as List<i32> {
+        decomposed.required(index)?;
+    }
+    let source = if decomposed.node.has_operand(ATTENTION_WEIGHT) { ATTENTION_WEIGHT } else { MEMORY };
+    decomposed.ranked(source, 3)?;
+    return lstm_reading(decomposed, body, _::Attending(decomposed.known_extent(source, 2)?));
+=======
+internal fn attn_lstm(
+    op: ComMicrosoftAttnLSTMOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        w,
+        r,
+        b,
+        sequence_lens: lengths,
+        initial_h,
+        initial_c,
+        p: peepholes,
+        qw,
+        mw,
+        v,
+        m,
+        memory_seq_lens,
+        aw: layer,
+        activation_alpha: alphas,
+        activation_beta: betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        input_forget,
+        y,
+        y_h,
+        y_c,
+    } = op;
+    let values = decomposed.given("M", m)?;
+    let memory = Memory {
+        query: decomposed.given("QW", qw)?,
+        weight: decomposed.given("MW", mw)?,
+        scores: decomposed.given("V", v)?,
+        values,
+        lengths: memory_seq_lens,
+        layer,
+    };
+    return lstm_reading(decomposed, body, Given {
+        x,
+        w,
+        r,
+        b,
+        lengths,
+        initial: [initial_h, initial_c],
+        peepholes,
+        alphas,
+        betas,
+        activations,
+        clip,
+        direction,
+        hidden_size,
+        layout: null,
+        outputs: [y, y_h, y_c],
+    }, input_forget != 0, _::Attending(memory));
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 fn lstm_reading(decomposed: &mut Decomposed, body: &mut FunctionBody, reading: Reading) -> Result<(), String> {
     let coupled = decomposed.int_attr("input_forget")? != 0;
     let layer = Layer::of(&mut decomposed, {
+||||||| 997066bb66b
+fn lstm_reading(decomposed: &mut Decomposed, body: &mut FunctionBody, reading: Reading) -> Result<(), String> {
+    let coupled = decomposed.int_attr("input_forget")? != 0;
+    let layer = Layer::of(decomposed, {
+=======
+/// An LSTM that reads its input as `reading` says. Its forget gate is `coupled`
+/// with its input gate where that says so.
+fn lstm_reading(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    given: Given,
+    coupled: bool,
+    reading: Reading,
+) -> Result<(), String> {
+    let layer = Layer::of(decomposed, given, {
+>>>>>>> origin/main
         gates: 4,
         activations: ["Sigmoid", "Tanh", "Tanh"],
-        states: 2,
         reading,
     })?;
     return layer.written(&mut decomposed, &mut body, &|step, cell, x, states| {
@@ -121,13 +401,61 @@ fn lstm_reading(decomposed: &mut Decomposed, body: &mut FunctionBody, reading: R
     });
 }
 
+/// What a recurrence's node gives, whichever recurrence it is.
+struct Given {
+    x: String,
+    /// Every direction's input weights, and its recurrence weights.
+    w: String,
+    r: String,
+    b: Option<String>,
+    /// Each row's length.
+    lengths: Option<String>,
+    /// The states before the first step, each handed to the next.
+    initial: List<Option<String>>,
+    peepholes: Option<String>,
+    alphas: Option<List<f32>>,
+    betas: Option<List<f32>>,
+    activations: Option<List<String>>,
+    clip: Option<f32>,
+    direction: String,
+    hidden_size: Option<i64>,
+    layout: Option<i64>,
+    /// The outputs at every step, and then each last state.
+    outputs: List<Option<String>>,
+}
+
 /// How an LSTM reads its input.
 variant Reading {
     Plain,
-    /// Quantized, by weights of bytes.
-    Quantized,
-    /// Beside an attention state of this many elements.
-    Attending(i64),
+    /// Quantized, by weights of bytes: the input's and the recurrence's.
+    Quantized([Scaling, Scaling]),
+    /// Beside an attention state.
+    Attending(Memory),
+}
+
+/// What `AttnLSTM` attends with.
+struct Memory {
+    /// "`QW` - Query layer weight".
+    query: String,
+    /// `MW`, by which the memory is its keys.
+    weight: String,
+    /// `V`, by which a step of the memory is scored.
+    scores: String,
+    /// The memory itself, `[batch, steps, depth]`.
+    values: String,
+    /// How many steps of each row of it are real.
+    lengths: Option<String>,
+    /// "`AW` - attention layer weights, optional."
+    layer: Option<String>,
+}
+
+impl Memory {
+    /// How many elements the attention state holds.
+    fn width(&self, decomposed: &Decomposed) -> Result<i64, String> {
+        let source = self.layer.unwrap_or(self.values);
+        decomposed.ranked(source, 3)?;
+        return decomposed.known_extent(source, 2);
+    }
 }
 
 /// What tells one recurrence from another.
@@ -136,8 +464,6 @@ struct Kind {
     gates: i32,
     /// The activation each of f, g and h is where the node names none.
     activations: List<String>,
-    /// How many states the node gives and takes, each handed to the next step.
-    states: i32 = 1,
     reading: Reading = Reading::Plain,
     /// Whether the last gate reads a state of its own through its recurrence
     /// weight.
@@ -149,13 +475,15 @@ struct Kind {
 
 /// A recurrence as its node's attributes state it.
 struct Layer {
+    given: Given,
     kind: Kind,
     hidden: i64,
+    /// How many elements an attention state holds, where there is one.
+    attended: i64,
     /// Whether each direction reads the sequence from its end.
     backward: List<bool>,
     /// Each direction's, in turn.
     activations: List<Activation>,
-    clip: Option<f32>,
     /// Whether the batch leads the sequence in what the node reads and gives.
     batchwise: bool,
 }
@@ -210,36 +538,48 @@ struct Attention {
 }
 
 impl Layer {
-    fn of(decomposed: &mut Decomposed, kind: Kind) -> Result<Layer, String> {
-        let site = decomposed.node.site();
-        let backward: List<bool> = match decomposed.string_attr("direction")? {
+    fn of(decomposed: &mut Decomposed, given: Given, kind: Kind) -> Result<Layer, String> {
+        let backward: List<bool> = match given.direction {
             // `GRU`'s form at opset 1 spells its default without the first `r`.
             "forward" | "foward" => [false],
             "reverse" => [true],
             "bidirectional" => [false, true],
             other => {
-                return Result::Err(`${site}: direction ${other} is not forward, reverse or bidirectional`);
+                return Result::Err(
+                    `${decomposed.node.site()}: direction ${other} is not forward, reverse or bidirectional`,
+                );
             },
         };
-        for let index of 0..<3 {
-            decomposed.ranked(index, 3)?;
+        for let operand of [given.x, given.w, given.r] {
+            decomposed.ranked(operand, 3)?;
         }
-        let hidden = if decomposed.attr("hidden_size") matches { Some(_) } {
-            decomposed.count_attr("hidden_size")?;
+        let hidden = if let Some(size) = given.hidden_size {
+            decomposed.positive("hidden_size", size)?;
         } else {
-            decomposed.known_extent(2, if kind.reading matches { _::Quantized } { 1 } else { 2 })?;
+            decomposed.known_extent(given.r, if kind.reading matches { Quantized(_) } { 1 } else { 2 })?;
         };
-        let clip = decomposed.float_given("clip")?;
-        let batchwise = decomposed.since >= 14 && decomposed.int_attr("layout")? != 0;
-        // It says whether `Y` may be left out, which its name says too.
-        decomposed.attr("output_sequence");
         let layer = Layer {
+            given,
             kind,
             hidden,
+            attended: if let Attending(memory) = kind.reading {
+                memory.width(decomposed)?;
+            } else {
+                0;
+            },
             backward,
+<<<<<<< HEAD
             activations: activations(&mut decomposed, &kind.activations, backward.len())?,
             clip,
             batchwise,
+||||||| 997066bb66b
+            activations: activations(decomposed, &kind.activations, backward.len())?,
+            clip,
+            batchwise,
+=======
+            activations: activations_of(decomposed, &given, &kind.activations, backward.len())?,
+            batchwise: given.layout.unwrap_or(0) != 0,
+>>>>>>> origin/main
         };
         layer.shaped(&mut decomposed)?;
         return Result::Ok(layer);
@@ -248,85 +588,96 @@ impl Layer {
     /// Owes that each operand has the shape the node's hidden size, directions
     /// and gates say.
     fn shaped(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+        let { x, w, r, b, lengths, initial, peepholes, .. } = self.given;
         let directions = Poly::constant(self.backward.len() as i64);
         let of_hidden = |times: i32| Poly::constant(self.hidden * times as i64);
         let batch = if self.batchwise { 0 } else { 1 };
         // Where a weight's gates and what multiplies them lie.
-        let [gates, read] = if self.kind.reading matches { _::Quantized } { [2, 1] } else { [1, 2] };
-        for let index of [1, 2] as List<i32> {
-            decomposed.extent_is([index, 0], &directions)?;
-            decomposed.extent_is([index, gates], &of_hidden(self.kind.gates))?;
+        let [gates, read] = if self.kind.reading matches { Quantized(_) } { [2, 1] } else { [1, 2] };
+        for let weight of [w, r] {
+            decomposed.extent_is([weight, 0], &directions)?;
+            decomposed.extent_is([weight, gates], &of_hidden(self.kind.gates))?;
         }
-        decomposed.extent_is([2, read], &of_hidden(1))?;
+        decomposed.extent_is([r, read], &of_hidden(1))?;
         match self.kind.reading {
-            Attending(width) => {
-                let joined = decomposed.extent_of(0, 2)?
+            Attending(memory) => {
+                let joined = decomposed.extent_of(x, 2)?
                     .poly()
-                    .try_add(&Poly::constant(width))
+                    .try_add(&Poly::constant(self.attended))
                     .ok_or(`${decomposed.node.site()}: the input's extent leaves i64`)?;
+<<<<<<< HEAD
                 decomposed.extent_is([1, read], &joined)?;
                 self.memory_shaped(&mut decomposed)?;
+||||||| 997066bb66b
+                decomposed.extent_is([1, read], &joined)?;
+                self.memory_shaped(decomposed)?;
+=======
+                decomposed.extent_is([w, read], &joined)?;
+                self.memory_shaped(decomposed, &memory)?;
+>>>>>>> origin/main
             },
-            _ => decomposed.fitted([1, read], [0, 2], _::Equal)?,
+            _ => decomposed.fitted([w, read], [x, 2], _::Equal)?,
         }
-        for let [index, times] of [
-            [3, 2 * self.kind.gates],
-            [PEEPHOLES, 3],
-        ] as List<[i32, i32]> {
-            if decomposed.node.has_operand(index) {
-                decomposed.ranked(index, 2)?;
-                decomposed.extent_is([index, 0], &directions)?;
-                decomposed.extent_is([index, 1], &of_hidden(times))?;
+        for let [operand, times] of [
+            [b, 2 * self.kind.gates],
+            [peepholes, 3],
+        ] as List<[Option<String>, i32]> {
+            if let Some(one) = operand {
+                decomposed.ranked(one, 2)?;
+                decomposed.extent_is([one, 0], &directions)?;
+                decomposed.extent_is([one, 1], &of_hidden(times))?;
             }
         }
-        if decomposed.node.has_operand(LENGTHS) {
-            decomposed.ranked(LENGTHS, 1)?;
-            decomposed.fitted([LENGTHS, 0], [0, batch], _::Equal)?;
+        if let Some(counts) = lengths {
+            decomposed.ranked(counts, 1)?;
+            decomposed.fitted([counts, 0], [x, batch], _::Equal)?;
         }
-        for let index of INITIAL..<INITIAL + self.kind.states {
-            if decomposed.node.has_operand(index) {
-                decomposed.ranked(index, 3)?;
-                decomposed.extent_is([index, 1 - batch], &directions)?;
-                decomposed.fitted([index, batch], [0, batch], _::Equal)?;
-                decomposed.extent_is([index, 2], &of_hidden(1))?;
+        for let state of initial {
+            if let Some(first) = state {
+                decomposed.ranked(first, 3)?;
+                decomposed.extent_is([first, 1 - batch], &directions)?;
+                decomposed.fitted([first, batch], [x, batch], _::Equal)?;
+                decomposed.extent_is([first, 2], &of_hidden(1))?;
             }
         }
         return Result::Ok(());
     }
 
     /// `shaped` of the operands `AttnLSTM` attends with.
-    fn memory_shaped(&self, decomposed: &mut Decomposed) -> Result<(), String> {
+    fn memory_shaped(&self, decomposed: &mut Decomposed, memory: &Memory) -> Result<(), String> {
+        let { query, weight, scores, values, lengths, layer } = *memory;
         let directions = Poly::constant(self.backward.len() as i64);
         let hidden = Poly::constant(self.hidden);
-        for let [index, rank] of [
-            [QUERY_WEIGHT, 3],
-            [MEMORY_WEIGHT, 3],
-            [SCORE_WEIGHT, 2],
-        ] as List<[i32, i32]> {
-            decomposed.ranked(index, rank)?;
-            decomposed.extent_is([index, 0], &directions)?;
-            decomposed.fitted([index, rank - 1], [QUERY_WEIGHT, 2], _::Equal)?;
+        for let [operand, rank] of [
+            [query, 3],
+            [weight, 3],
+            [scores, 2],
+        ] as List<[String, i32]> {
+            decomposed.ranked(operand, rank)?;
+            decomposed.extent_is([operand, 0], &directions)?;
+            decomposed.fitted([operand, rank - 1], [query, 2], _::Equal)?;
         }
-        decomposed.extent_is([QUERY_WEIGHT, 1], &hidden)?;
-        decomposed.ranked(MEMORY, 3)?;
-        decomposed.fitted([MEMORY, 0], [0, 1], _::Equal)?;
-        decomposed.fitted([MEMORY_WEIGHT, 1], [MEMORY, 2], _::Equal)?;
-        if decomposed.node.has_operand(MEMORY_LENGTHS) {
-            decomposed.spans(MEMORY_LENGTHS, MEMORY, [0])?;
+        decomposed.extent_is([query, 1], &hidden)?;
+        decomposed.ranked(values, 3)?;
+        decomposed.fitted([values, 0], [self.given.x, 1], _::Equal)?;
+        decomposed.fitted([weight, 1], [values, 2], _::Equal)?;
+        if let Some(counts) = lengths {
+            decomposed.spans(counts, values, [0])?;
         }
-        if decomposed.node.has_operand(ATTENTION_WEIGHT) {
+        if let Some(own) = layer {
             let read = hidden
-                .try_add(&decomposed.extent_of(MEMORY, 2)?.poly())
+                .try_add(&decomposed.extent_of(values, 2)?.poly())
                 .ok_or(
                     `${decomposed.node.site()}: the memory's depth leaves i64`,
                 )?;
-            decomposed.ranked(ATTENTION_WEIGHT, 3)?;
-            decomposed.extent_is([ATTENTION_WEIGHT, 0], &directions)?;
-            decomposed.extent_is([ATTENTION_WEIGHT, 1], &read)?;
+            decomposed.ranked(own, 3)?;
+            decomposed.extent_is([own, 0], &directions)?;
+            decomposed.extent_is([own, 1], &read)?;
         }
         return Result::Ok(());
     }
 
+<<<<<<< HEAD
     /// Operand `index`, every direction's weights, as each step multiplies by
     /// them, their scale past their directions' axis.
     fn weights(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<Weight, String> {
@@ -346,6 +697,38 @@ impl Layer {
             dynamic_factor(&mut body, &whole, most),
             per_gate(&mut decomposed, &mut body, scale, index)?,
         ]));
+||||||| 997066bb66b
+    /// Operand `index`, every direction's weights, as each step multiplies by
+    /// them, their scale past their directions' axis.
+    fn weights(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32) -> Result<Weight, String> {
+        if !self.kind.reading matches { _::Quantized } {
+            return Result::Ok(Weight::Real(body.permuted(&body.cast(decomposed.node.inputs[index]), [0, 2, 1])));
+        }
+        let scale = SCALES + 2 * (index - 1);
+        let count = if index == 1 { decomposed.extent_of(0, 2)?.poly() } else { Poly::constant(self.hidden) };
+        let most = summable(decomposed, &count)?;
+        let whole = Centered::of(decomposed, body, [index, scale + 1], |d, b| per_gate(d, b, scale + 1, index))?;
+        return Result::Ok(Weight::Bytes([
+            dynamic_factor(body, &whole, most),
+            per_gate(decomposed, body, scale, index)?,
+        ]));
+=======
+    /// Every direction's input weights and recurrence weights, as each step
+    /// multiplies by them, a scale past its directions' axis.
+    fn weights(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Weight, Weight], String> {
+        let { x, w, r, .. } = self.given;
+        let Quantized([of_input, of_state]) = self.kind.reading else {
+            let mut real = |weight: String| Weight::Real(body.permuted(&body.cast(weight), [0, 2, 1]));
+            return Result::Ok([
+                real(w),
+                real(r),
+            ]);
+        };
+        return Result::Ok([
+            byte_weights(decomposed, body, &w, &of_input, &decomposed.extent_of(x, 2)?.poly())?,
+            byte_weights(decomposed, body, &r, &of_state, &Poly::constant(self.hidden))?,
+        ]);
+>>>>>>> origin/main
     }
 
     /// The body: each direction a scan of the sequence, whose step `step`
@@ -358,9 +741,9 @@ impl Layer {
         body: &mut FunctionBody,
         step: &fn(&mut FunctionBody, &Cell, String, List<String>) -> List<String>,
     ) -> Result<(), String> {
-        let mut node = decomposed.node;
-        let element = decomposed.element_of(0)?;
+        let element = decomposed.element_of(self.given.x)?;
         body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
         let [input, recurrence] = [
             self.weights(&mut decomposed, &mut body, 1)?,
             self.weights(&mut decomposed, &mut body, 2)?,
@@ -371,11 +754,28 @@ impl Layer {
                 node.inputs[i] = body.cast(node.inputs[i]);
             }
         }
+||||||| 997066bb66b
+        let [input, recurrence] = [
+            self.weights(decomposed, body, 1)?,
+            self.weights(decomposed, body, 2)?,
+        ];
+        for let i of 0..<node.inputs.len() {
+            let whole = [LENGTHS, MEMORY_LENGTHS, 1, 2] as List<i32>;
+            if !whole.contains(&i) && node.has_operand(i) {
+                node.inputs[i] = body.cast(node.inputs[i]);
+            }
+        }
+=======
+        let [input, recurrence] = self.weights(decomposed, body)?;
+        let layer = self.cast(body);
+        let { x: input_name, lengths: counts, outputs, .. } = layer.given;
+        let held = self.given.initial.len();
+>>>>>>> origin/main
         // Where the directions lie in the sequence of outputs and in a state.
         let [stacked, last]: [i64, i64] = if self.batchwise { [2, 1] } else { [1, 0] };
-        let x = if self.batchwise { body.moved(&node.inputs[0], 3, 1, 0) } else { node.inputs[0] };
-        let lengths: Option<String> = if node.has_operand(LENGTHS) {
-            Option::Some(body.cast_to(node.inputs[LENGTHS], ElementKind::I64));
+        let x = if self.batchwise { body.moved(&input_name, 3, 1, 0) } else { input_name };
+        let lengths: Option<String> = if let Some(own) = counts {
+            Option::Some(body.cast_to(own, ElementKind::I64));
         } else {
             null;
         };
@@ -388,21 +788,35 @@ impl Layer {
             Some(l) => body.reversed_within(&x, &l, [1, 0]),
             null => body.reversed(&x, 0),
         };
-        let stacks = if node.has_output(0) { 1 } else { 0 };
+        let stacks = if outputs[0] matches { Some(_) } { 1 } else { 0 };
         // Each output's directions.
-        let mut given = List::<List<String>>::filled(1 + self.kind.states, []);
+        let mut given = List::<List<String>>::filled(1 + held, []);
         for let [d, backward] of self.backward.into_iter().enumerate() {
             let weights = [
                 input.along(&mut body, d),
                 recurrence.along(&mut body, d),
             ];
+<<<<<<< HEAD
             let [cell, sums] = self.cell(&node, &mut body, d, &x, weights);
             let mut sequences: List<String> = [if backward { turned(&mut body, &sums) } else { sums }];
+||||||| 997066bb66b
+            let [cell, sums] = self.cell(&node, body, d, &x, weights);
+            let mut sequences: List<String> = [if backward { turned(body, &sums) } else { sums }];
+=======
+            let [cell, sums] = layer.cell(body, d, &x, weights);
+            let mut sequences: List<String> = [if backward { turned(body, &sums) } else { sums }];
+>>>>>>> origin/main
             sequences.extend(&masks);
+<<<<<<< HEAD
             let initial = self.initial(&node, &mut body, d, &x);
+||||||| 997066bb66b
+            let initial = self.initial(&node, body, d, &x);
+=======
+            let initial = layer.initial(body, d, &x);
+>>>>>>> origin/main
             let scanned = body.scanned(initial, sequences, stacks, &|inner, states, slices| {
                 let mut read = states;
-                if self.kind.reading matches { _::Quantized } {
+                if self.kind.reading matches { Quantized(_) } {
                     // A row past its length adds nothing to the range the
                     // others are quantized over.
                     read[0] = masked(&mut inner, &slices, &states[0], &inner.constant(0.0));
@@ -417,46 +831,83 @@ impl Layer {
                 }
                 return returned;
             });
-            for let s of 0..<self.kind.states {
+            for let s of 0..<held {
                 given[1 + s].push(body.binary(_::Unsqueeze, &scanned[s], &body.ints([last])));
             }
             if stacks > 0 {
-                let mut outputs = scanned[initial.len()];
+                let mut steps = scanned[initial.len()];
                 if backward {
+<<<<<<< HEAD
                     outputs = turned(&mut body, &outputs);
+||||||| 997066bb66b
+                    outputs = turned(body, &outputs);
+=======
+                    steps = turned(body, &steps);
+>>>>>>> origin/main
                 }
                 if self.batchwise {
-                    outputs = body.moved(&outputs, 3, 1, 0);
+                    steps = body.moved(&steps, 3, 1, 0);
                 }
-                given[0].push(body.binary(_::Unsqueeze, &outputs, &body.ints([stacked])));
+                given[0].push(body.binary(_::Unsqueeze, &steps, &body.ints([stacked])));
             }
         }
         for let [i, directions] of given.into_iter().enumerate() {
-            if node.has_output(i) {
+            if outputs[i] matches { Some(_) } {
                 let joined = body.node(_::Concat, directions, [int_holder("axis", if i == 0 { stacked } else { last })]);
-                body.output_to(_::Identity, [body.cast_to(joined, element)], node.outputs[i]);
+                body.kept_as(&body.cast_to(joined, element), &outputs[i]);
             }
         }
         return Result::Ok(());
     }
 
+    /// It, with each real it reads but the weights in f32.
+    fn cast(&self, body: &mut FunctionBody) -> Layer {
+        let mut optional = |given: Option<String>| if let Some(one) = given {
+            Option::Some(body.cast(one));
+        } else {
+            null;
+        };
+        let mut layer = *self;
+        layer.given.b = optional(self.given.b);
+        layer.given.peepholes = optional(self.given.peepholes);
+        for let [s, state] of self.given.initial.into_iter().enumerate() {
+            layer.given.initial[s] = optional(state);
+        }
+        if let Attending(memory) = self.kind.reading {
+            let own = optional(memory.layer);
+            layer.kind.reading = Reading::Attending(Memory {
+                query: body.cast(memory.query),
+                weight: body.cast(memory.weight),
+                scores: body.cast(memory.scores),
+                values: body.cast(memory.values),
+                lengths: memory.lengths,
+                layer: own,
+            });
+        }
+        layer.given.x = body.cast(self.given.x);
+        return layer;
+    }
+
     /// Direction `d`'s weights as a step reads them, and what the input adds to
     /// each gate at every step: `x` by the input weights, and the biases.
     /// `weights` are the direction's input and recurrence weights.
-    fn cell(
-        &self,
-        node: &Node,
-        body: &mut FunctionBody,
-        d: i32,
-        x: &String,
-        weights: [Weight, Weight],
-    ) -> [Cell, String] {
-        let of_direction = |body: &mut FunctionBody, index: i32| body.element(&node.inputs[index], d);
+    fn cell(&self, body: &mut FunctionBody, d: i32, x: &String, weights: [Weight, Weight]) -> [Cell, String] {
         let [mut input, recurrence] = weights;
         let mut attention: Option<Attention> = null;
+<<<<<<< HEAD
         if let Attending(width) = self.kind.reading {
             attention = Option::Some(Attention::of(&node, &mut body, d, input.sliced(&mut body, 0, -width, i64::MAX)));
             input = input.sliced(&mut body, 0, 0, -width);
+||||||| 997066bb66b
+        if let Attending(width) = self.kind.reading {
+            attention = Option::Some(Attention::of(node, body, d, input.sliced(body, 0, -width, i64::MAX)));
+            input = input.sliced(body, 0, 0, -width);
+=======
+        if let Attending(memory) = self.kind.reading {
+            let own = input.sliced(body, 0, -self.attended, i64::MAX);
+            attention = Option::Some(Attention::of(body, &memory, d, own));
+            input = input.sliced(body, 0, 0, -self.attended);
+>>>>>>> origin/main
         }
         let mut cell = Cell {
             hidden: self.hidden,
@@ -464,7 +915,7 @@ impl Layer {
             bias: null,
             peepholes: [],
             activations: self.activations[d * self.kind.activations.len()..<(d + 1) * self.kind.activations.len()].to_list(),
-            clip: self.clip,
+            clip: self.given.clip,
             attention,
         };
         let gates = self.kind.gates;
@@ -474,11 +925,21 @@ impl Layer {
                 recurrence.sliced(&mut body, 1, -self.hidden, i64::MAX),
             ];
         }
+<<<<<<< HEAD
         let mut sums = input.by(&mut body, &x);
         if node.has_operand(3) {
             let biases = body.binary(_::Reshape, &of_direction(&mut body, 3), &body.ints(
                 [2, gates as i64 * self.hidden],
             ));
+||||||| 997066bb66b
+        let mut sums = input.by(body, x);
+        if node.has_operand(3) {
+            let biases = body.binary(_::Reshape, &of_direction(body, 3), &body.ints([2, gates as i64 * self.hidden]));
+=======
+        let mut sums = input.by(body, x);
+        if let Some(b) = self.given.b {
+            let biases = body.binary(_::Reshape, &body.element(&b, d), &body.ints([2, gates as i64 * self.hidden]));
+>>>>>>> origin/main
             sums = body.binary(_::Add, &sums, &body.element(&biases, 0));
             let own = body.element(&biases, 1);
             if self.kind.bias_apart {
@@ -490,8 +951,16 @@ impl Layer {
                 sums = body.binary(_::Add, &sums, &own);
             }
         }
+<<<<<<< HEAD
         if node.has_operand(PEEPHOLES) {
             let peepholes = body.binary(_::Reshape, &of_direction(&mut body, PEEPHOLES), &body.ints([3, self.hidden]));
+||||||| 997066bb66b
+        if node.has_operand(PEEPHOLES) {
+            let peepholes = body.binary(_::Reshape, &of_direction(body, PEEPHOLES), &body.ints([3, self.hidden]));
+=======
+        if let Some(p) = self.given.peepholes {
+            let peepholes = body.binary(_::Reshape, &body.element(&p, d), &body.ints([3, self.hidden]));
+>>>>>>> origin/main
             for let gate of 0..<3 {
                 cell.peepholes.push(body.element(&peepholes, gate));
             }
@@ -501,7 +970,7 @@ impl Layer {
 
     /// Direction `d`'s states before the first step, 0 where the node gives
     /// none, and an attention state's, whose "initial is zero".
-    fn initial(&self, node: &Node, body: &mut FunctionBody, d: i32, x: &String) -> List<String> {
+    fn initial(&self, body: &mut FunctionBody, d: i32, x: &String) -> List<String> {
         let mut states: List<String> = [];
         let zeros = |body: &mut FunctionBody, width: i64| {
             let extents = body.joined([
@@ -510,33 +979,61 @@ impl Layer {
             ]);
             return body.binary(_::Expand, &body.constant(0.0), &extents);
         };
-        for let s of 0..<self.kind.states {
-            let index = INITIAL + s;
-            states.push(if node.has_operand(index) {
+        for let state of self.given.initial {
+            states.push(if let Some(first) = state {
                 let axis: i64 = if self.batchwise { 1 } else { 0 };
-                body.node(_::Gather, [node.inputs[index], body.whole(d as i64)], [int_holder("axis", axis)]);
+                body.node(_::Gather, [first, body.whole(d as i64)], [int_holder("axis", axis)]);
             } else {
                 zeros(&mut body, self.hidden);
             });
         }
+<<<<<<< HEAD
         if let Attending(width) = self.kind.reading {
             states.push(zeros(&mut body, width));
+||||||| 997066bb66b
+        if let Attending(width) = self.kind.reading {
+            states.push(zeros(body, width));
+=======
+        if self.kind.reading matches { Attending(_) } {
+            states.push(zeros(body, self.attended));
+>>>>>>> origin/main
         }
         return states;
     }
 }
 
-/// Operand `index` of `DynamicQuantizeLSTM`, a parameter of the weights operand
-/// `of`: "[num_directions] for per-tensor/layer quantization, or
-/// [num_directions, 4*hidden_size] for per-channel", with an axis for the rows.
-fn per_gate(decomposed: &mut Decomposed, body: &mut FunctionBody, index: i32, of: i32) -> Result<String, String> {
-    let name = decomposed.required(index)?;
-    if decomposed.extents_of(index)?.len() == 1 {
-        decomposed.spans(index, of, [0])?;
-        return Result::Ok(body.binary(_::Unsqueeze, &name, &body.ints([1, 2])));
+/// `weight`, every direction's bytes, by `scaling`, each step of which sums
+/// `count` products.
+fn byte_weights(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    weight: &String,
+    scaling: &Scaling,
+    count: &Poly,
+) -> Result<Weight, String> {
+    let most = summable(decomposed, count)?;
+    let whole = Centered::of(decomposed, body, weight, &scaling.zero_point, |d, body, z| per_gate(d, body, z, weight))?;
+    return Result::Ok(Weight::Bytes([
+        dynamic_factor(body, &whole, most),
+        per_gate(decomposed, body, &scaling.scale, weight)?,
+    ]));
+}
+
+/// `parameter`, of the weights `of` of a `DynamicQuantizeLSTM`:
+/// "[num_directions] for per-tensor/layer quantization, or [num_directions,
+/// 4*hidden_size] for per-channel", with an axis for the rows.
+fn per_gate(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    parameter: &String,
+    of: &String,
+) -> Result<String, String> {
+    if decomposed.extents_of(*parameter)?.len() == 1 {
+        decomposed.spans(*parameter, *of, [0])?;
+        return Result::Ok(body.binary(_::Unsqueeze, parameter, &body.ints([1, 2])));
     }
-    decomposed.spans(index, of, [0, 2])?;
-    return Result::Ok(body.binary(_::Unsqueeze, &name, &body.ints([1])));
+    decomposed.spans(*parameter, *of, [0, 2])?;
+    return Result::Ok(body.binary(_::Unsqueeze, parameter, &body.ints([1])));
 }
 
 impl Weight {
@@ -570,27 +1067,26 @@ impl Weight {
 }
 
 impl Attention {
-    /// Direction `d`'s, whose state joins the gates through `input`.
-    fn of(node: &Node, body: &mut FunctionBody, d: i32, input: Weight) -> Attention {
-        let memory = node.inputs[MEMORY];
+    /// Direction `d`'s of `memory`, whose state joins the gates through `input`.
+    fn of(body: &mut FunctionBody, memory: &Memory, d: i32, input: Weight) -> Attention {
         let mut within: Option<String> = null;
-        let mut values = memory;
-        if node.has_operand(MEMORY_LENGTHS) {
-            let lengths = body.cast_to(node.inputs[MEMORY_LENGTHS], ElementKind::I64);
-            let steps = body.positions_along(&memory, 1, 3);
+        let mut values = memory.values;
+        if let Some(counts) = memory.lengths {
+            let lengths = body.cast_to(counts, ElementKind::I64);
+            let steps = body.positions_along(&memory.values, 1, 3);
             let real = body.binary(_::Less, &steps, &body.binary(_::Unsqueeze, &lengths, &body.ints([1, 2])));
-            values = body.node(_::Where, [real, memory, body.constant(0.0)], []);
+            values = body.node(_::Where, [real, memory.values, body.constant(0.0)], []);
             within = Option::Some(real);
         }
         return Attention {
             input,
-            query: body.element(&node.inputs[QUERY_WEIGHT], d),
-            keys: body.binary(_::MatMul, &values, &body.element(&node.inputs[MEMORY_WEIGHT], d)),
+            query: body.element(&memory.query, d),
+            keys: body.binary(_::MatMul, &values, &body.element(&memory.weight, d)),
             values,
-            scores: body.binary(_::Unsqueeze, &body.element(&node.inputs[SCORE_WEIGHT], d), &body.ints([1])),
+            scores: body.binary(_::Unsqueeze, &body.element(&memory.scores, d), &body.ints([1])),
             within,
-            layer: if node.has_operand(ATTENTION_WEIGHT) {
-                Option::Some(body.element(&node.inputs[ATTENTION_WEIGHT], d));
+            layer: if let Some(own) = memory.layer {
+                Option::Some(body.element(&own, d));
             } else {
                 null;
             },
@@ -705,23 +1201,19 @@ global ACTIVATIONS: List<[String, bool, bool]> = [
     ["Softplus", false, false],
 ];
 
-/// The activations the node names for each of `directions`, or `defaults` for
+/// The activations `given` names for each of `directions`, or `defaults` for
 /// each. "The values are consumed in the order of activation functions": each
 /// takes the next alpha and the next beta where it reads one.
-fn activations(
-    decomposed: &mut Decomposed,
+fn activations_of(
+    decomposed: &Decomposed,
+    given: &Given,
     defaults: &List<String>,
     directions: i32,
 ) -> Result<List<Activation>, String> {
     let site = decomposed.node.site();
     let mut names: List<String> = [];
-    if decomposed.attr("activations") matches { Some(_) } {
-        names = decomposed.strings_attr("activations")?;
-        // ONNX states `RNN`'s default as `['Tanh', 'Tanh']` in one direction
-        // too, which applies the first.
-        if decomposed.node.op matches { _::RNN } && names.len() == 2 {
-            names = names[0..<directions].to_list();
-        }
+    if let Some(named) = given.activations {
+        names = named;
         if names.len() != defaults.len() * directions {
             return Result::Err(
                 `${site}: activations names ${names.len()}, and the node applies ${defaults.len() * directions}`,
@@ -732,11 +1224,8 @@ fn activations(
             names.extend(&defaults);
         }
     }
-    let mut listed = |name: String| -> Result<List<f32>, String> {
-        return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
-    };
-    let mut alphas = listed("activation_alpha")?.into_iter();
-    let mut betas = listed("activation_beta")?.into_iter();
+    let mut alphas = given.alphas.unwrap_or([]).into_iter();
+    let mut betas = given.betas.unwrap_or([]).into_iter();
     let mut applied: List<Activation> = [];
     for let name of names {
         let Some([_, alpha, beta]) = ACTIVATIONS.into_iter().find(&|a| a.0 == name) else {
@@ -764,21 +1253,3 @@ fn masked(step: &mut FunctionBody, slices: &List<String>, value: &String, held: 
     }
     return step.node(_::Where, [slices[1], value, held], []);
 }
-
-/// Where the node gives each row's length, the first of its initial states, and
-/// `LSTM`'s peepholes.
-global LENGTHS: i32 = 4;
-global INITIAL: i32 = 5;
-global PEEPHOLES: i32 = 7;
-
-/// `DynamicQuantizeLSTM`'s scale of its input weights, followed by their zero
-/// point and the same two of its recurrence weights.
-global SCALES: i32 = 8;
-
-/// What `AttnLSTM` attends with.
-global QUERY_WEIGHT: i32 = 8;
-global MEMORY_WEIGHT: i32 = 9;
-global SCORE_WEIGHT: i32 = 10;
-global MEMORY: i32 = 11;
-global MEMORY_LENGTHS: i32 = 12;
-global ATTENTION_WEIGHT: i32 = 13;

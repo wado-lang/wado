@@ -847,7 +847,7 @@ test "a Gemm operand that is not a matrix stops the build before opset 29" {
     let source = `<ir_version: 9, opset_import: ["" : 13]> agraph (float[3] A, float[3, 4] B) => (float[4] Y) {
         Y = Gemm(A, B)
     }`;
-    assert refused(source) == "Y = Gemm: operand 0 has rank 1 and the operator reads rank 2";
+    assert refused(source) == "Y = Gemm: A has rank 1 and the operator reads rank 2";
 }
 
 test "Transpose reorders the axes its perm names" {
@@ -995,7 +995,7 @@ test "a reduction axis outside the operand stops the build" {
 }
 
 test "a function short of the operands its body reads stops the build" {
-    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
+    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: is given no operand 0, which it needs";
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: is given no operand 1, which it needs";
 }
 
@@ -1014,14 +1014,14 @@ test "a skip or a bias broadcasts to the input, and not the input to it" {
     ] as List<[String, String, i32]> {
         assert refused(source(`${op}(${operands})`)) == `Y = com.microsoft.${op}: operand ${widening} would widen what it is broadcast to, which takes its shape`;
     }
-    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused(source("BiasGelu(X, S)")) == "Y = com.microsoft.BiasGelu: S has rank 2 and the operator reads rank 1";
 }
 
 test "a fused activation Loam does not compute, or a parameter none reads, names itself" {
     let source = |attrs: String| `agraph (float[2, 3] A, float[3, 4] B) => (float[2, 4] Y) { Y = com.microsoft.FusedGemm <${attrs}> (A, B) }`;
     infer(read(source(`alpha = 2.0`)).unwrap()).unwrap();
     assert refused(source(`activation = "Selu"`)) == "Y = com.microsoft.FusedGemm: activation Selu is not one Loam computes";
-    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: attribute activation_gamma is not read by its decomposition";
+    assert refused(source(`activation = "Relu", activation_gamma = 1.0`)) == "Y = com.microsoft.FusedGemm: activation_gamma is not compiled";
 }
 
 test "a FusedGemm over integers, which it does not take, is refused and not rounded through f32" {
@@ -1186,7 +1186,7 @@ test "a Pad, a Tile or a gather its operands do not fit stops the build" {
         ["Pad(X, Three)", "3 pads are given for 2 axes"],
         ["Pad <mode = \"mirror\"> (X, Four)", "mode mirror is none of constant, reflect, edge and wrap"],
         ["Tile(X, Three)", "3 repeats are given for rank 2"],
-        ["GatherElements(X, I)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["GatherElements(X, I)", "I has rank 1 and the operator reads rank 2"],
         ["GatherElements <axis = 2> (X, J)", "axis 2 is outside rank 2"],
         ["GatherND(X, J)", "a tuple indexes 3 axes, and 2 are there to index"],
         ["GatherND <batch_dims = 1> (X, I)", "batch_dims 1 is not below both ranks, 2 and 1"],
@@ -1286,16 +1286,16 @@ test "a scatter, a ReverseSequence or a CumSum its operands do not fit stops the
         ["ScatterND(X, U, U)", "a tuple indexes 3 axes"],
         ["ScatterND(X, V, U)", "a tuple indexes 4 axes"],
         ["ScatterND <reduction = \"sum\"> (X, I, U)", "is sum, which is not supported"],
-        ["ScatterElements(X, V, V)", "operand 1 has rank 1 and the operator reads rank 2"],
+        ["ScatterElements(X, V, V)", "V has rank 1 and the operator reads rank 2"],
         ["ScatterElements(X, I, V)", "operand 2 has rank 1 and the operator reads rank 2"],
-        ["TensorScatter(X, V)", "operand 1 has rank 1 and the operator reads rank 2"],
-        ["TensorScatter <axis = 1> (X, X, X)", "operand 2 has rank 2 and the operator reads rank 1"],
+        ["TensorScatter(X, V)", "V has rank 1 and the operator reads rank 2"],
+        ["TensorScatter <axis = 1> (X, X, X)", "X has rank 2 and the operator reads rank 1"],
         ["TensorScatter <axis = 1> (X, U)", "axis 0 of U must be axis 0 of X, and it is not"],
         ["TensorScatter <axis = 0> (X, X)", "axis 0 is the batch, which no sequence runs along"],
         ["TensorScatter <axis = 1, mode = \"ring\"> (X, X)", "mode ring is neither linear nor circular"],
         ["TensorScatter <axis = 1> (X, X, Lens)", "axis 0 of Lens must be axis 0 of X, and it is not"],
         ["ReverseSequence(X, Lens)", "axis 0 of Lens must be axis 1 of X, and it is not"],
-        ["ReverseSequence(X, Z)", "operand 1 has rank 2 and the operator reads rank 1"],
+        ["ReverseSequence(X, Z)", "Z has rank 2 and the operator reads rank 1"],
         ["ReverseSequence(V, Lens)", "V has no axis 1"],
         ["ReverseSequence <batch_axis = 1, time_axis = 1> (X, Lens)", "batch_axis 1 and time_axis 1 are not 0 and 1"],
         ["CumSum(X, A)", "operand A is computed at run time, and the build reads it"],
@@ -1335,7 +1335,7 @@ test "an operator filling by position stops the build over operands it does not 
         ["OneHot <axis = 2> (I, Four, OffOn)", "axis 2 is outside rank 2"],
         ["OneHot(I, Four, V)", "axis 0 of V must be 2, and it is not"],
         ["Trilu(V)", "V has rank 1, which holds no matrix"],
-        ["EyeLike(Z)", "operand 0 has rank 3 and the operator reads rank 2"],
+        ["EyeLike(Z)", "Z has rank 3 and the operator reads rank 2"],
         ["EyeLike <dtype = 8> (X)", "dtype 8 is not an element type Loam holds"],
         ["LRN <size = 0> (X)", "size 0 is not positive"],
     ] as List<[String, String]> {
@@ -2049,7 +2049,7 @@ test "a MaxUnpool refuses a window it was not given and indices of another shape
     );
     assert refused("strides = [2, 2]", "1, 2, 2, 3") == "Y = MaxUnpool: attribute kernel_shape is absent and the operator reads it";
     assert refused("kernel_shape = [2, 2]", "1, 2, 3, 2") == "Y = MaxUnpool: axis 2 of I must be axis 2 of X, and it is not";
-    assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: operand 1 has rank 3 and the operator reads rank 4";
+    assert refused("kernel_shape = [2, 2]", "1, 2, 6") == "Y = MaxUnpool: I has rank 3 and the operator reads rank 4";
 }
 
 /// `node` over an image `X` that the run sizes, with `S` a float initializer of
@@ -2114,7 +2114,7 @@ test "a GridSample refuses a grid of another batch or rank" {
     );
     assert refused("1, 4, 4, 2") == "Y = GridSample: axis 0 of G must be axis 0 of X, and it is not";
     assert refused("2, 4, 4, 3") == "Y = GridSample: axis 3 of G must be 2, and it is not";
-    assert refused("2, 4, 2") == "Y = GridSample: operand 1 has rank 3 and the operator reads rank 4";
+    assert refused("2, 4, 2") == "Y = GridSample: G has rank 3 and the operator reads rank 4";
 }
 
 test "a RoiAlign refuses regions the build cannot lay out" {
@@ -2597,7 +2597,7 @@ test "an AttnLSTM's memory is refused at another rank" {
     let source = `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]> g (float[S, B, 3] X, float[1, 8, 6] W, float[1, 8, 2] R, float[1, 2, 4] QW, float[1, 3, 4] MW, float[1, 4] V, float[B, 3] M) => (float[?, ?, ?, ?] Y) {
         Y = com.microsoft.AttnLSTM(X, W, R, "", "", "", "", "", QW, MW, V, M)
     }`;
-    assert refused(source) == "Y = com.microsoft.AttnLSTM: operand 11 has rank 2 and the operator reads rank 3";
+    assert refused(source) == "Y = com.microsoft.AttnLSTM: M has rank 2 and the operator reads rank 3";
 }
 
 test "a step of a DynamicQuantizeLSTM splits no weight into digits" {
@@ -2762,7 +2762,7 @@ test "a loss refuses labels its scores do not fit" {
     let refused = |labels: String, attrs: String| refused(
         `<ir_version: 9, opset_import: ["" : 13]> g (float[2, 3, 5] X, int64[${labels}] L) => (float Y) { Y = NegativeLogLikelihoodLoss ${attrs} (X, L) }`,
     );
-    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: operand 1 has rank 1 and the operator reads rank 2";
+    assert refused("2", "") == "Y = NegativeLogLikelihoodLoss: L has rank 1 and the operator reads rank 2";
     assert refused("2, 4", "") == "Y = NegativeLogLikelihoodLoss: axis 1 of L must be axis 2 of X, and it is not";
     assert refused("2, 5", "<reduction = \"max\">") == "Y = NegativeLogLikelihoodLoss: reduction max is none of none, sum and mean";
 }
@@ -2842,11 +2842,11 @@ test "an Attention and a RotaryEmbedding refuse operands of another shape" {
     );
     assert attended("Q, Q, V") == "Y = Attention: 4 key heads read 1 value heads";
     assert attended("Q, E, E") == "Y = Attention: reads E by 0 heads";
-    assert attended("Q, Q, Q, \"\", P, P") == "Y = Attention: operand 4 has rank 2 and the operator reads rank 4";
+    assert attended("Q, Q, Q, \"\", P, P") == "Y = Attention: P has rank 2 and the operator reads rank 4";
     let turned = |table: String| refused(
         `<ir_version: 11, opset_import: ["" : 23]> g (float[4, 4, 4, 8] X, float[${table}] C) => (float[?, ?, ?, ?] Y) { Y = RotaryEmbedding (X, C, C) }`,
     );
-    assert turned("4, 4") == "Y = RotaryEmbedding: operand 1 has rank 2 and the operator reads rank 3";
+    assert turned("4, 4") == "Y = RotaryEmbedding: C has rank 2 and the operator reads rank 3";
     assert turned("4, 4, 1") == "Y = RotaryEmbedding: axis 2 of C must be 4, and it is not";
 }
 
@@ -2854,7 +2854,7 @@ test "a GroupedMatMul refuses a bias not given per group" {
     let refused = |bias: String| refused(
         `<ir_version: 11, opset_import: ["" : 29]> g (float[1, 5] X, float[4, 5, 2] W, int64[1, 3] I, float[${bias}] B) => (float[?, ?, ?] Y) { Y = GroupedMatMul (X, W, I, B) }`,
     );
-    assert refused("2") == "Y = GroupedMatMul: operand 3 has rank 1 and the operator reads rank 2";
+    assert refused("2") == "Y = GroupedMatMul: B has rank 1 and the operator reads rank 2";
     assert refused("1, 2") == "Y = GroupedMatMul: axis 0 of B must be axis 0 of W, and it is not";
 }
 
@@ -2863,7 +2863,7 @@ test "a QuantizeLinear refuses a scale that does not fit its operand" {
         `<ir_version: 10, opset_import: ["" : 21]> g (float[2, 5] X, float[${scale}] S) => (uint8[?, ?] Y) { Y = QuantizeLinear ${attrs} (X, S) }`,
     );
     assert refused("4", "") == "Y = QuantizeLinear: axis 0 of S must be axis 1 of X, and it is not";
-    assert refused("2, 5", "") == "Y = QuantizeLinear: operand 1 has rank 2 and the operator reads rank 1";
+    assert refused("2, 5", "") == "Y = QuantizeLinear: S has rank 2 and the operator reads rank 1";
     assert refused("2, 2", "<block_size = 2>") == "Y = QuantizeLinear: axis 1 of S must be 3, and it is not";
     assert refused("1, 3", "<block_size = 2>") == "Y = QuantizeLinear: axis 0 of S must be axis 0 of X, and it is not";
     assert refused("5", "<output_dtype = 21>") == "Y = QuantizeLinear: output_dtype 21 is not an element type Loam holds";
@@ -3784,7 +3784,7 @@ test "a MoE takes tokens the run counts, and refuses a router of others" {
 test "a MoE refuses a form no expert has" {
     let expert = |operands: String, attrs: String| refused(mixture("6", "6, 4", operands, attrs));
     let apart = expert(`U, "", D`, `activation_type = "swiglu"`);
-    assert apart == "Y = com.microsoft.MoE: is given no operand 6, which it needs", apart;
+    assert apart == "Y = com.microsoft.MoE: is given no fc3_experts_weights, which it needs", apart;
     let geglu = expert(`U, "", D`, `activation_type = "geglu"`);
     assert geglu == "Y = com.microsoft.MoE: geglu requires its gate fused, by a swiglu_fusion of 1 or 2", geglu;
     let third = expert(`U, "", D, "", U`, `activation_type = "relu"`);
@@ -3806,9 +3806,9 @@ test "a PackedSparseAttentionIndexerMerge takes the operands of its policy" {
     let indices = merged("append_indices", `"", "", T, S`);
     assert indices matches { Ok(_) }, `${indices:?}`;
     let both = merged("append_range", "S, S, T, S");
-    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given operand 5, which it does not read") }, `${both:?}`;
+    assert both matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: append_range is given additional_indices, which it does not read") }, `${both:?}`;
     let missing = merged("append_range", "S");
-    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no operand 4, which it needs") }, `${missing:?}`;
+    assert missing matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: is given no range_ends, which it needs") }, `${missing:?}`;
     let policy = merged("append", "S, S");
     assert policy matches { Err("Y = com.microsoft.PackedSparseAttentionIndexerMerge: policy_mode append is neither append_range nor append_indices") }, `${policy:?}`;
 }
@@ -3859,12 +3859,18 @@ test "a product of bytes refuses a bias that would widen it" {
     }
     let rows = gemm("2, 3");
     assert rows matches { Err("Y = com.microsoft.QGemm: axis 0 of C must be axis 0 of A, and it is not") }, `${rows:?}`;
+    let half = refused(
+        `g (uint8[1, 4] A, float S, uint8 Z, uint8[4, 3] B) => (float[?, ?] Y) {
+            Y = com.microsoft.QGemm (A, S, Z, B, S, Z, "", S)
+        }`,
+    );
+    assert half == "Y = com.microsoft.QGemm: y_scale without y_zero_point is not compiled", half;
     let real = refused(
         `g (uint8[1, 4] A, uint8[4, 3] B, float S, float[2, 3] C) => (float[?, ?] Y) {
             Y = com.microsoft.MatMulIntegerToFloat (A, B, S, S, "", "", C)
         }`,
     );
-    assert real == "Y = com.microsoft.MatMulIntegerToFloat: operand 6 has rank 2 and the operator reads rank 1", real;
+    assert real == "Y = com.microsoft.MatMulIntegerToFloat: C has rank 2 and the operator reads rank 1", real;
 }
 
 test "a ConvStateReplay takes allocations and metadata the run holds" {
@@ -3924,7 +3930,7 @@ test "a packed attention refuses tokens and layouts that do not fit" {
     let absent = refused(
         "g (float[7, 6] Q, int32[3, 4] O, int32[4] C) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, \"\", \"\", O, C) }",
     );
-    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no operand 2, which it needs", absent;
+    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no value, which it needs", absent;
 }
 
 test "a convolution of packed sequences refuses what it does not compute" {
@@ -3936,7 +3942,7 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
     assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: channels 1 to 3 are not among the 2 of its state", cut_state;
     let bare = convolved("state_slice_offset = 1, total_state_channels = 3", "3, 3, 2", "Y, S");
-    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no operand 9, which it needs", bare;
+    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no base_final_state, which it needs", bare;
     let own = convolved("total_state_channels = 3", "3, 2, 2", "Y, S");
     assert own == "Y = com.microsoft.VarlenCausalConvWithState: axis 1 of P must be 3, and it is not", own;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
@@ -4099,7 +4105,7 @@ test "a LinearAttention refuses heads that do not share, and what its rule lacks
     let rule = of(`${even}, update_rule = "sum"`, "\"\", D, D");
     assert rule == "Y = LinearAttention: update_rule sum is none of linear, gated, delta and gated_delta", rule;
     let bare = of(`${even}, update_rule = "gated"`, "\"\", \"\", D");
-    assert bare == "Y = LinearAttention: is given no operand 4, which it needs", bare;
+    assert bare == "Y = LinearAttention: is given no decay, which it needs", bare;
     let rate = of(even, "\"\", D, R");
     assert rate == "Y = LinearAttention: axis 2 of R must be 4, and it is not", rate;
     let inverse = of("q_num_heads = 2, kv_num_heads = 4", "\"\", D, D");
@@ -4136,7 +4142,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
     let one = of(unit, "Q, Q, \"\", \"\", D, D, S");
     assert one == "Y = com.microsoft.GatedDeltaNet: is given one of the key and the value without the other", one;
     let stateless = of(unit, "Q, Q, V, \"\", D, D");
-    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no operand 6, which it needs", stateless;
+    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no initial_state, which it needs", stateless;
     let shared = of(unit, "V, V, Q, \"\", D, D, S");
     assert shared == "Y = com.microsoft.GatedDeltaNet: 2 value heads of 2 do not share 4 query heads of 3", shared;
     let counted = of(unit, "Q, Q, V, \"\", D, D, S, \"\", \"\", N");
@@ -4219,7 +4225,7 @@ test "a DynamicSparseAttention refuses a mode that does not read its source" {
     let bare = of(`${local}, local_window_size = 0`);
     assert bare == "Y = com.microsoft.DynamicSparseAttention: local_window_size 0 is not positive", bare;
     let missing = of(`${local}, local_window_size = 2`);
-    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no operand 5, which it needs", missing;
+    assert missing == "Y = com.microsoft.DynamicSparseAttention: is given no auxiliary_key, which it needs", missing;
 }
 
 test "a DynamicSparseAttention refuses operands that do not go together" {
@@ -4366,7 +4372,7 @@ test "a PagedAttention refuses a cache and operands that do not go together" {
     let capped = of(every, `${two}, softcap = 1.0`, relative);
     assert capped == "relative positions beside a rotation, a softcap or a norm are not compiled", capped;
     let warm = of(every, `${two}, log_scale_alpha = 1.0`, relative);
-    assert warm == "is given no operand 22, which it needs", warm;
+    assert warm == "is given no position_ids, which it needs", warm;
 }
 
 test "a SparsePagedAttention refuses a mode that does not read its source" {
@@ -4378,7 +4384,7 @@ test "a SparsePagedAttention refuses a mode that does not read its source" {
     let apart = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"main\"");
     assert apart == "attention_mode local_plus_selected does not read the selected_kv_source main", apart;
     let missing = of("attention_mode = \"local_plus_selected\", selected_kv_source = \"auxiliary\"");
-    assert missing == "is given no operand 11, which it needs", missing;
+    assert missing == "is given no auxiliary_key, which it needs", missing;
 }
 
 /// A `PackedSparseAttentionIndexer` of N tokens of 3 requests, blocks of 2 and a
@@ -4409,7 +4415,7 @@ test "a PackedSparseAttentionIndexer refuses what only the policy csa and IndexS
     let empty = of(`${every}, U`, "state_capacity = 5", "");
     assert empty == "names state_update, which a state_update_capacity of 0 leaves empty", empty;
     let captured = of(`${every}, U`, "state_capacity = 5, state_update_capacity = 2", "");
-    assert captured == "is given no operand 16, which it needs", captured;
+    assert captured == "is given no state_update_capture_count, which it needs", captured;
     let many = of(every, "state_capacity = 5, state_update_capacity = 9", "");
     assert many == "state_update_capacity 9 is not in [0, 8]", many;
 }

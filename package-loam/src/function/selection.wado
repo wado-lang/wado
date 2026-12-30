@@ -3,43 +3,68 @@
 
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { ComMicrosoftPackedSparseAttentionIndexerMergeOp } from "./operators.wado";
 
 /// `PackedSparseAttentionIndexerMerge`: the "stable union of a mapped base
 /// selection and either [range_start, range_end) or an additional selection
 /// prefix", which "preserve[s] first-occurrence order" and is "padded with -1".
-internal fn merged_selections(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let most = decomposed.count_attr("max_output_entries")?;
-    let policy = decomposed.string_attr("policy_mode")?;
-    let ranged = match policy {
-        "append_range" => true,
-        "append_indices" => false,
+internal fn merged_selections(
+    op: ComMicrosoftPackedSparseAttentionIndexerMergeOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        base_indices,
+        base_counts,
+        base_row_indices,
+        range_starts,
+        range_ends,
+        additional_indices,
+        additional_counts,
+        max_output_entries,
+        policy_mode,
+        selected_indices,
+        selected_counts,
+        status: status_given,
+    } = op;
+    let site = decomposed.node.site();
+    let most = decomposed.positive("max_output_entries", max_output_entries)?;
+    let range: List<[String, Option<String>]> = [
+        ["range_starts", range_starts],
+        ["range_ends", range_ends],
+    ];
+    let listed: List<[String, Option<String>]> = [
+        ["additional_indices", additional_indices],
+        ["additional_counts", additional_counts],
+    ];
+    let [ranged, read, unread] = match policy_mode {
+        "append_range" => [true, range, listed],
+        "append_indices" => [false, listed, range],
         other => {
             return Result::Err(`${site}: policy_mode ${other} is neither append_range nor append_indices`);
         },
     };
-    let after: [i32, i32] = if ranged { [3, 4] } else { [5, 6] };
-    for let index of 3..<7 {
-        let read = index == after.0 || index == after.1;
-        if read {
-            decomposed.required(index)?;
-        } else if node.has_operand(index) {
-            return Result::Err(`${site}: ${policy} is given operand ${index}, which it does not read`);
+    for let [name, given] of unread {
+        if given matches { Some(_) } {
+            return Result::Err(`${site}: ${policy_mode} is given ${name}, which it does not read`);
         }
     }
-    decomposed.ranked(0, 2)?;
-    decomposed.spans(1, 0, [0])?;
-    decomposed.ranked(2, 1)?;
+    let after = [
+        decomposed.given(read[0][0], read[0][1])?,
+        decomposed.given(read[1][0], read[1][1])?,
+    ];
+    decomposed.ranked(base_indices, 2)?;
+    decomposed.spans(base_counts, base_indices, [0])?;
+    decomposed.ranked(base_row_indices, 1)?;
     decomposed.ranked(after.0, if ranged { 1 } else { 2 })?;
-    decomposed.fitted([after.0, 0], [2, 0], _::Equal)?;
-    decomposed.spans(after.1, 2, [0])?;
+    decomposed.fitted([after.0, 0], [base_row_indices, 0], _::Equal)?;
+    decomposed.spans(after.1, base_row_indices, [0])?;
 
-    let mut whole = |index: i32| body.cast_to(node.inputs[index], ElementKind::I64);
+    let mut whole = |given: String| body.cast_to(given, ElementKind::I64);
     let [table, counts, rows, first, second] = [
-        whole(0),
-        whole(1),
-        whole(2),
+        whole(base_indices),
+        whole(base_counts),
+        whole(base_row_indices),
         whole(after.0),
         whole(after.1),
     ];
@@ -76,14 +101,12 @@ internal fn merged_selections(decomposed: &mut Decomposed, body: &mut FunctionBo
 
     let succeeded = body.binary(_::Equal, &status, &zero);
     let column = body.binary(_::Unsqueeze, &succeeded, &body.ints([1]));
-    let mut written = |value: String| body.cast_to(value, ElementKind::I32);
-    body.outputs_after(&node, [
-        written(body.node(_::Where, [succeeded, total, zero], [])),
-        written(status),
-    ]);
-    if node.has_output(0) {
-        body.output(written(body.node(_::Where, [column, merged, none], [])), &node);
-    }
+    let mut written = |value: String, name: &Option<String>| {
+        body.output_as(body.cast_to(value, ElementKind::I32), name);
+    };
+    written(body.node(_::Where, [succeeded, total, zero], []), &selected_counts);
+    written(status, &status_given);
+    written(body.node(_::Where, [column, merged, none], []), &selected_indices);
     return Result::Ok(());
 }
 

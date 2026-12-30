@@ -5,50 +5,137 @@ use { Attr } from "../graph.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
-use { Centered, byte_of, covering, integer_of, listed_along, quantized, rescaled, single } from "./quantization.wado";
-use { channels_last, spatial_axes, weight_extents } from "./window.wado";
+use {
+    ComMicrosoftDynamicQuantizeMatMulOp,
+    ComMicrosoftMatMulInteger16Op,
+    ComMicrosoftMatMulIntegerToFloatOp,
+    ComMicrosoftMulIntegerOp,
+    ComMicrosoftQGemmOp,
+    ComMicrosoftQLinearConvOp,
+    ComMicrosoftReduceSumIntegerOp,
+    ConvIntegerOp,
+    MatMulIntegerOp,
+    QLinearConvOp,
+    QLinearMatMulOp,
+} from "./operators.wado";
+use {
+    Centered,
+    ScaledCodes,
+    Scaling,
+    byte_of,
+    covering,
+    integer_of,
+    listed_along,
+    quantized,
+    rescaled,
+    single,
+} from "./quantization.wado";
+use { Sliding, spatial_axes, weight_extents } from "./window.wado";
 
 /// `MatMulInteger`: the product of `A` and `B`, each less its zero point, in
 /// int32.
-internal fn mat_mul_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+internal fn mat_mul_integer(
+    op: MatMulIntegerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, a_zero_point, b_zero_point, y } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let a = left_matrix(&mut decomposed, &mut body, 2, 2)?;
     let sums = matrix_sums(&mut decomposed, &mut body, &a, [1, 3])?;
     body.output(body.cast_to(sums, ElementKind::I32), &decomposed.node);
+||||||| 997066bb66b
+    let a = left_matrix(decomposed, body, 2, 2)?;
+    let sums = matrix_sums(decomposed, body, &a, [1, 3])?;
+    body.output(body.cast_to(sums, ElementKind::I32), &decomposed.node);
+=======
+    let left = left_matrix(decomposed, body, &a, &a_zero_point, 2)?;
+    let sums = matrix_sums(decomposed, body, [&left, &a], &b, &b_zero_point)?;
+    body.output_as(body.cast_to(sums, ElementKind::I32), &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `MatMulInteger16`: the product of 16-bit `A` and `B`. The output "must be
 /// tensor(uint32) when both T1 and T2 are tensor(uint16),or must be
 /// tensor(int32) when either T1 or T2 is tensor(int16)".
-internal fn mat_mul_integer16(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn mat_mul_integer16(
+    op: ComMicrosoftMatMulInteger16Op,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, y } = op;
     let words = [ElementKind::U16, ElementKind::I16] as List<ElementKind>;
+<<<<<<< HEAD
     let left = integer_of(&decomposed, 0, &words)?;
     let right = integer_of(&decomposed, 1, &words)?;
+||||||| 997066bb66b
+    let left = integer_of(decomposed, 0, &words)?;
+    let right = integer_of(decomposed, 1, &words)?;
+=======
+    let left = integer_of(decomposed, a, &words)?;
+    let right = integer_of(decomposed, b, &words)?;
+>>>>>>> origin/main
     let to = if left matches { _::U16 } && right matches { _::U16 } { ElementKind::U32 } else { ElementKind::I32 };
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let count = products_summed(&mut decomposed)?;
     let a = Centered::whole(&mut body, &node.inputs[0], left);
     let b = Centered::whole(&mut body, &node.inputs[1], right);
     let sums = exact_sums(&mut body, &a, &b, count, |body, x, y| body.binary(_::MatMul, &x, &y));
     body.output(body.cast_to(sums, to), &node);
+||||||| 997066bb66b
+    let count = products_summed(decomposed)?;
+    let a = Centered::whole(body, &node.inputs[0], left);
+    let b = Centered::whole(body, &node.inputs[1], right);
+    let sums = exact_sums(body, &a, &b, count, |body, x, y| body.binary(_::MatMul, x, y));
+    body.output(body.cast_to(sums, to), &node);
+=======
+    let count = products_summed(decomposed, &a)?;
+    let sums = exact_sums(
+        body,
+        &Centered::whole(body, &a, left),
+        &Centered::whole(body, &b, right),
+        count,
+        |body, x, y| body.binary(_::MatMul, x, y),
+    );
+    body.output_as(body.cast_to(sums, to), &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `MulInteger`: "C (int32) = (A - A_zero_point) * (B - B_zero_point)", whose
 /// zero points each are "a scalar". The product of two bytes is exact in f32.
-internal fn mul_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+internal fn mul_integer(
+    op: ComMicrosoftMulIntegerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, a_zero_point, b, b_zero_point, c } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let a = Centered::of(&mut decomposed, &mut body, [0, 1], |d, b| single(&mut d, &mut b, 1))?;
     let b = Centered::of(&mut decomposed, &mut body, [2, 3], |d, b| single(&mut d, &mut b, 3))?;
     let y = body.binary(_::Mul, &a.tensor, &b.tensor);
     body.output(body.cast_to(y, ElementKind::I32), &decomposed.node);
+||||||| 997066bb66b
+    let a = Centered::of(decomposed, body, [0, 1], |d, b| single(d, b, 1))?;
+    let b = Centered::of(decomposed, body, [2, 3], |d, b| single(d, b, 3))?;
+    let y = body.binary(_::Mul, &a.tensor, &b.tensor);
+    body.output(body.cast_to(y, ElementKind::I32), &decomposed.node);
+=======
+    let left = Centered::by_one(decomposed, body, &a, &a_zero_point)?;
+    let right = Centered::by_one(decomposed, body, &b, &b_zero_point)?;
+    let product = body.binary(_::Mul, &left.tensor, &right.tensor);
+    body.output_as(body.cast_to(product, ElementKind::I32), &c);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `ReduceSumInteger`: "the sum of the low-precision input tensor's element along
 /// the provided axes", in int32 of int8 and in uint32 of uint8.
+<<<<<<< HEAD
 internal fn reduce_sum_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let axes = decomposed.ints_attr("axes")?;
@@ -56,64 +143,188 @@ internal fn reduce_sum_integer(decomposed: &mut Decomposed, body: &mut FunctionB
     let to = if byte_of(&decomposed, 0)? matches { _::U8 } { ElementKind::U32 } else { ElementKind::I32 };
     let wide = body.cast_to(node.inputs[0], to);
     body.output(body.node(_::ReduceSum, [wide, body.ints(axes)], [int_holder("keepdims", keepdims)]), &node);
+||||||| 997066bb66b
+internal fn reduce_sum_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let axes = decomposed.ints_attr("axes")?;
+    let keepdims = decomposed.int_attr("keepdims")?;
+    let to = if byte_of(decomposed, 0)? matches { _::U8 } { ElementKind::U32 } else { ElementKind::I32 };
+    let wide = body.cast_to(node.inputs[0], to);
+    body.output(body.node(_::ReduceSum, [wide, body.ints(axes)], [int_holder("keepdims", keepdims)]), &node);
+=======
+internal fn reduce_sum_integer(
+    op: ComMicrosoftReduceSumIntegerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { data, axes, keepdims, reduced } = op;
+    let to = if byte_of(decomposed, data)? matches { _::U8 } { ElementKind::U32 } else { ElementKind::I32 };
+    let wide = body.cast_to(data, to);
+    let sums = body.node(_::ReduceSum, [wide, body.ints(axes)], [int_holder("keepdims", keepdims)]);
+    body.output_as(sums, &reduced);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `QLinearMatMul`: `MatMulInteger`, scaled to the output's quantization.
+<<<<<<< HEAD
 internal fn q_linear_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let target = byte_of(&decomposed, 7)?;
+||||||| 997066bb66b
+internal fn q_linear_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let target = byte_of(decomposed, 7)?;
+=======
+internal fn q_linear_mat_mul(
+    op: QLinearMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, a_scale, a_zero_point, b, b_scale, b_zero_point, y_scale: scale, y_zero_point, y } = op;
+    let target = byte_of(decomposed, y_zero_point)?;
+>>>>>>> origin/main
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let a = left_matrix(&mut decomposed, &mut body, 2, 2)?;
     let sums = matrix_sums(&mut decomposed, &mut body, &a, [3, 5])?;
+||||||| 997066bb66b
+    let a = left_matrix(decomposed, body, 2, 2)?;
+    let sums = matrix_sums(decomposed, body, &a, [3, 5])?;
+=======
+    let left = left_matrix(decomposed, body, &a, &Option::Some(a_zero_point), 2)?;
+    let sums = matrix_sums(decomposed, body, [&left, &a], &b, &Option::Some(b_zero_point))?;
+>>>>>>> origin/main
     let scales = [
+<<<<<<< HEAD
         matrix_parameter(&mut decomposed, &mut body, 1, [0, 2], Option::Some(3))?,
         matrix_parameter(&mut decomposed, &mut body, 4, [3, 1], Option::Some(0))?,
+||||||| 997066bb66b
+        matrix_parameter(decomposed, body, 1, [0, 2], Option::Some(3))?,
+        matrix_parameter(decomposed, body, 4, [3, 1], Option::Some(0))?,
+=======
+        matrix_parameter(decomposed, body, &a_scale, [a, 2], Option::Some(b))?,
+        matrix_parameter(decomposed, body, &b_scale, [b, 1], Option::Some(a))?,
+>>>>>>> origin/main
     ];
+<<<<<<< HEAD
     let y = rescaled(&mut decomposed, &mut body, &sums, scales, 6, target)?;
     body.output(y, &node);
+||||||| 997066bb66b
+    let y = rescaled(decomposed, body, &sums, scales, 6, target)?;
+    body.output(y, &node);
+=======
+    let into = Scaling { scale, zero_point: Option::Some(y_zero_point) };
+    body.output_as(rescaled(decomposed, body, &sums, scales, &into, target)?, &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `MatMulIntegerToFloat`: `MatMulInteger` as the reals it stands for, and a
 /// bias. Each scale and zero point is "a scalar or a 1-D tensor, which means a
 /// per-tensor or per-column quantization".
-internal fn mat_mul_integer_to_float(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn mat_mul_integer_to_float(
+    op: ComMicrosoftMatMulIntegerToFloatOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, a_scale, b_scale, a_zero_point, b_zero_point, bias, y } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let a = left_matrix(&mut decomposed, &mut body, 4, 1)?;
     let given = decomposed.extents_of(2)?;
     let y = if given.is_empty() || given[0].is_one() {
         let scale = single(&mut decomposed, &mut body, 2)?;
         real_product(&mut decomposed, &mut body, &a, &scale, [3, 5], 6)?;
+||||||| 997066bb66b
+    let a = left_matrix(decomposed, body, 4, 1)?;
+    let given = decomposed.extents_of(2)?;
+    let y = if given.is_empty() || given[0].is_one() {
+        let scale = single(decomposed, body, 2)?;
+        real_product(decomposed, body, &a, &scale, [3, 5], 6)?;
+=======
+    let left = left_matrix(decomposed, body, &a, &a_zero_point, 1)?;
+    let given = decomposed.extents_of(a_scale)?;
+    let product = if given.is_empty() || given[0].is_one() {
+        let scale = single(decomposed, body, a_scale)?;
+        let right = ScaledCodes { codes: b, scale: b_scale, zero_point: b_zero_point };
+        real_product(decomposed, body, [&left, &a], &scale, &right, &bias)?;
+>>>>>>> origin/main
     } else {
         // A sum of products of several units has none, so it is of reals.
+<<<<<<< HEAD
         let units = matrix_parameter(&mut decomposed, &mut body, 2, [0, 1], null)?;
         let rows = body.binary(_::Mul, &a.tensor, &body.cast(units));
         let b = right_matrix(&mut decomposed, &mut body, [1, 5])?;
         let by_column = matrix_parameter(&mut decomposed, &mut body, 3, [1, 1], Option::Some(0))?;
         let sums = body.binary(_::MatMul, &rows, &b.tensor);
         biased(&mut decomposed, &mut body, &body.binary(_::Mul, &sums, &body.cast(by_column)), 6)?;
+||||||| 997066bb66b
+        let units = matrix_parameter(decomposed, body, 2, [0, 1], null)?;
+        let rows = body.binary(_::Mul, &a.tensor, &body.cast(units));
+        let b = right_matrix(decomposed, body, [1, 5])?;
+        let by_column = matrix_parameter(decomposed, body, 3, [1, 1], Option::Some(0))?;
+        let sums = body.binary(_::MatMul, &rows, &b.tensor);
+        biased(decomposed, body, &body.binary(_::Mul, &sums, &body.cast(by_column)), 6)?;
+=======
+        let units = matrix_parameter(decomposed, body, &a_scale, [a, 1], null)?;
+        let rows = body.binary(_::Mul, &left.tensor, &body.cast(units));
+        let columns = right_matrix(decomposed, body, &b, &b_zero_point)?;
+        let by_column = matrix_parameter(decomposed, body, &b_scale, [b, 1], Option::Some(a))?;
+        let sums = body.binary(_::MatMul, &rows, &columns.tensor);
+        biased(decomposed, body, &body.binary(_::Mul, &sums, &body.cast(by_column)), &b, &bias)?;
+>>>>>>> origin/main
     };
-    body.output(body.binary(_::CastLike, &y, &node.inputs[2]), &node);
+    body.output_like(&product, &a_scale, &y);
     return Result::Ok(());
 }
 
 /// The product a `QAttention` projects its input by, in f32, with its bias. The
 /// input's scale and zero point are each "a scalar".
+<<<<<<< HEAD
 internal fn real_projection(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
     let a = Centered::of(&mut decomposed, &mut body, [0, 6], |d, b| single(&mut d, &mut b, 6))?;
     let scale = single(&mut decomposed, &mut body, 3)?;
     return real_product(&mut decomposed, &mut body, &a, &scale, [4, 7], 2);
+||||||| 997066bb66b
+internal fn real_projection(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+    let a = Centered::of(decomposed, body, [0, 6], |d, b| single(d, b, 6))?;
+    let scale = single(decomposed, body, 3)?;
+    return real_product(decomposed, body, &a, &scale, [4, 7], 2);
+=======
+internal fn real_projection(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    input: &ScaledCodes,
+    weight: &ScaledCodes,
+    bias: &Option<String>,
+) -> Result<String, String> {
+    let left = Centered::by_one(decomposed, body, &input.codes, &input.zero_point)?;
+    let scale = single(decomposed, body, input.scale)?;
+    return real_product(decomposed, body, [&left, &input.codes], &scale, weight, bias);
+>>>>>>> origin/main
 }
 
 /// `DynamicQuantizeMatMul`: `A` quantized as `DynamicQuantizeLinear` does, and
 /// `MatMulIntegerToFloat` of it.
-internal fn dynamic_quantize_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn dynamic_quantize_mat_mul(
+    op: ComMicrosoftDynamicQuantizeMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b: codes, b_scale: scale, b_zero_point: zero_point, bias, y } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let [a, scale] = dynamically_quantized(&mut body, &node.inputs[0]);
     body.output(real_product(&mut decomposed, &mut body, &a, &scale, [2, 3], 4)?, &node);
+||||||| 997066bb66b
+    let [a, scale] = dynamically_quantized(body, &node.inputs[0]);
+    body.output(real_product(decomposed, body, &a, &scale, [2, 3], 4)?, &node);
+=======
+    let [left, own] = dynamically_quantized(body, &a);
+    let right = ScaledCodes { codes, scale, zero_point };
+    body.output_as(real_product(decomposed, body, [&left, &a], &own, &right, &bias)?, &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -140,31 +351,69 @@ internal fn dynamic_product(body: &mut FunctionBody, x: &String, weight: &Factor
     return in_units(&mut body, &sums, [own, scale]);
 }
 
-/// The product of `a`, whose unit is `scale`, by operand 1, whose scale and zero
-/// point are the operands `right`, in f32, plus the operand `bias` where the
-/// node gives one.
+/// The product of `left`, as `matrix_sums` takes it and whose unit is `scale`,
+/// by `right`, in f32, plus `bias` where the node gives one.
 fn real_product(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    a: &Centered,
+    left: [&Centered, &String],
     scale: &String,
-    right: [i32, i32],
-    bias: i32,
+    right: &ScaledCodes,
+    bias: &Option<String>,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let sums = matrix_sums(&mut decomposed, &mut body, &a, [1, right.1])?;
     let by_column = matrix_parameter(&mut decomposed, &mut body, right.0, [1, 1], Option::Some(0))?;
     return biased(&mut decomposed, &mut body, &in_units(&mut body, &sums, [scale, by_column]), bias);
+||||||| 997066bb66b
+    let sums = matrix_sums(decomposed, body, a, [1, right.1])?;
+    let by_column = matrix_parameter(decomposed, body, right.0, [1, 1], Option::Some(0))?;
+    return biased(decomposed, body, &in_units(body, &sums, [*scale, by_column]), bias);
+=======
+    let sums = matrix_sums(decomposed, body, left, &right.codes, &right.zero_point)?;
+    let by_column = matrix_parameter(decomposed, body, &right.scale, [right.codes, 1], Option::Some(*left.1))?;
+    return biased(decomposed, body, &in_units(body, &sums, [*scale, by_column]), &right.codes, bias);
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 /// `y`, a product by operand 1, plus the operand `bias` where the node gives
 /// one.
 fn biased(decomposed: &mut Decomposed, body: &mut FunctionBody, y: &String, bias: i32) -> Result<String, String> {
     if !decomposed.node.has_operand(bias) {
         return Result::Ok(y);
     }
+||||||| 997066bb66b
+/// `y`, a product by operand 1, plus the operand `bias` where the node gives
+/// one.
+fn biased(decomposed: &mut Decomposed, body: &mut FunctionBody, y: &String, bias: i32) -> Result<String, String> {
+    if !decomposed.node.has_operand(bias) {
+        return Result::Ok(*y);
+    }
+=======
+/// `y`, a product by the operand `b`, plus `bias` where the node gives one.
+fn biased(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    y: &String,
+    b: &String,
+    bias: &Option<String>,
+) -> Result<String, String> {
+    let Some(added) = bias else {
+        return Result::Ok(*y);
+    };
+>>>>>>> origin/main
     // "1D input tensor, whose dimension is same as B's last dimension".
+<<<<<<< HEAD
     decomposed.spans(bias, 1, [decomposed.last_axis(1)?])?;
     return Result::Ok(body.binary(_::Add, &y, &body.cast(decomposed.node.inputs[bias])));
+||||||| 997066bb66b
+    decomposed.spans(bias, 1, [decomposed.last_axis(1)?])?;
+    return Result::Ok(body.binary(_::Add, y, &body.cast(decomposed.node.inputs[bias])));
+=======
+    decomposed.spans(*added, *b, [decomposed.last_axis(*b)?])?;
+    return Result::Ok(body.binary(_::Add, y, &body.cast(*added)));
+>>>>>>> origin/main
 }
 
 /// `sums`, whose unit is the product of `scales`, as reals.
@@ -177,14 +426,28 @@ fn in_units(body: &mut FunctionBody, sums: &String, scales: [String, String]) ->
 /// says so, plus an int32 `C`, whose "scale = alpha / beta * a_scale * b_scale"
 /// is the product's own once `alpha` scales it. "The output is full
 /// precision(float32)" where the node gives the output no quantization.
-internal fn q_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
+internal fn q_gemm(op: ComMicrosoftQGemmOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        a,
+        a_scale,
+        a_zero_point,
+        b,
+        b_scale,
+        b_zero_point,
+        c,
+        y_scale,
+        y_zero_point,
+        alpha,
+        trans_a,
+        trans_b,
+        y,
+    } = op;
     body.computes_in(ElementKind::F32);
-    decomposed.ranked(0, 2)?;
-    decomposed.ranked(3, 2)?;
-    let flips_a = decomposed.int_attr("transA")? != 0;
-    let flips_b = decomposed.int_attr("transB")? != 0;
+    decomposed.ranked(a, 2)?;
+    decomposed.ranked(b, 2)?;
+    let [flips_a, flips_b] = [trans_a != 0, trans_b != 0];
     let columns = if flips_b { 0 } else { 1 };
+<<<<<<< HEAD
     let given_a = Centered::of(&mut decomposed, &mut body, [0, 2], |d, b| single(&mut d, &mut b, 2))?;
     let given_b = Centered::of(&mut decomposed, &mut body, [3, 5], |d, b| listed_along(
         &mut d,
@@ -199,25 +462,78 @@ internal fn q_gemm(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     let count = summable(&mut decomposed, &summed)?;
     let mut sums = exact_sums(&mut body, &a, &b, count, |body, x, y| body.binary(_::MatMul, &x, &y));
     if node.has_operand(6) {
+||||||| 997066bb66b
+    let given_a = Centered::of(decomposed, body, [0, 2], |d, b| single(d, b, 2))?;
+    let given_b = Centered::of(decomposed, body, [3, 5], |d, b| listed_along(d, b, 5, [3, columns], 1 - columns))?;
+    let a = if flips_a { flipped(body, &given_a) } else { given_a };
+    let b = if flips_b { flipped(body, &given_b) } else { given_b };
+    let summed = decomposed.extent_of(0, if flips_a { 0 } else { 1 })?.poly();
+    let count = summable(decomposed, &summed)?;
+    let mut sums = exact_sums(body, &a, &b, count, |body, x, y| body.binary(_::MatMul, x, y));
+    if node.has_operand(6) {
+=======
+    let given_a = Centered::by_one(decomposed, body, &a, &Option::Some(a_zero_point))?;
+    let given_b = Centered::of(
+        decomposed,
+        body,
+        &b,
+        &Option::Some(b_zero_point),
+        |d, body, z| listed_along(d, body, z, [b, columns], 1 - columns),
+    )?;
+    let left = if flips_a { flipped(body, &given_a) } else { given_a };
+    let right = if flips_b { flipped(body, &given_b) } else { given_b };
+    let summed = decomposed.extent_of(a, if flips_a { 0 } else { 1 })?.poly();
+    let count = summable(decomposed, &summed)?;
+    let mut sums = exact_sums(body, &left, &right, count, |body, x, y| body.binary(_::MatMul, x, y));
+    if let Some(added) = c {
+>>>>>>> origin/main
         // "The shape of C should be unidirectional broadcastable to (M, N)."
-        decomposed.stretches(6, [
-            [0, if flips_a { 1 } else { 0 }],
-            [3, columns],
+        decomposed.stretches(added, [
+            [a, if flips_a { 1 } else { 0 }],
+            [b, columns],
         ])?;
-        sums = body.binary(_::Add, &body.cast_to(sums, ElementKind::I32), &node.inputs[6]);
+        sums = body.binary(_::Add, &body.cast_to(sums, ElementKind::I32), &added);
     }
-    let alpha = body.constant(decomposed.float_attr("alpha")?);
+    let scaled = body.constant(alpha);
     let scales = [
+<<<<<<< HEAD
         body.binary(_::Mul, &single(&mut decomposed, &mut body, 1)?, &alpha),
         listed_along(&mut decomposed, &mut body, 4, [3, columns], 0)?,
+||||||| 997066bb66b
+        body.binary(_::Mul, &single(decomposed, body, 1)?, &alpha),
+        listed_along(decomposed, body, 4, [3, columns], 0)?,
+=======
+        body.binary(_::Mul, &single(decomposed, body, a_scale)?, &scaled),
+        listed_along(decomposed, body, &b_scale, [b, columns], 0)?,
+>>>>>>> origin/main
     ];
+<<<<<<< HEAD
     let y = if node.has_operand(8) {
         let target = byte_of(&decomposed, 8)?;
         rescaled(&mut decomposed, &mut body, &sums, scales, 7, target)?;
+||||||| 997066bb66b
+    let y = if node.has_operand(8) {
+        let target = byte_of(decomposed, 8)?;
+        rescaled(decomposed, body, &sums, scales, 7, target)?;
+=======
+    let product = if let Some(zero_point) = y_zero_point {
+        let target = byte_of(decomposed, zero_point)?;
+        let scale = decomposed.given("y_scale", y_scale)?;
+        rescaled(decomposed, body, &sums, scales, &Scaling { scale, zero_point: y_zero_point }, target)?;
+>>>>>>> origin/main
     } else {
+<<<<<<< HEAD
         in_units(&mut body, &sums, scales);
+||||||| 997066bb66b
+        in_units(body, &sums, scales);
+=======
+        decomposed.refused([
+            ["y_scale without y_zero_point", y_scale],
+        ])?;
+        in_units(body, &sums, scales);
+>>>>>>> origin/main
     };
-    body.output(y, &node);
+    body.output_as(product, &y);
     return Result::Ok(());
 }
 
@@ -228,16 +544,26 @@ fn flipped(body: &mut FunctionBody, x: &Centered) -> Centered {
 
 /// `ConvInteger`: the convolution of `x` by `w`, each less its zero point, in
 /// int32.
-internal fn conv_integer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.handed_on();
+internal fn conv_integer(op: ConvIntegerOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, w, x_zero_point, w_zero_point, auto_pad, dilations, group, kernel_shape, pads, strides, y } = op;
+    let attrs = Sliding { auto_pad, dilations, kernel_shape, pads, strides }.grouped(group);
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let sums = window_sums(&mut decomposed, &mut body, [0, 2], [1, 3], false)?;
     body.output(body.cast_to(sums, ElementKind::I32), &node);
+||||||| 997066bb66b
+    let sums = window_sums(decomposed, body, [0, 2], [1, 3], false)?;
+    body.output(body.cast_to(sums, ElementKind::I32), &node);
+=======
+    let sums = window_sums(decomposed, body, [x, w], [x_zero_point, w_zero_point], attrs, false)?;
+    body.output_as(body.cast_to(sums, ElementKind::I32), &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
 /// `QLinearConv`: `ConvInteger` and a bias, "quantized using scale = input scale
 /// * weight scale and zero point as 0", scaled to the output's quantization.
+<<<<<<< HEAD
 /// onnxruntime's own may hold the channels of `x` and `y` last.
 internal fn q_linear_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
@@ -258,9 +584,140 @@ internal fn q_linear_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     let rank = past_channels + 2;
     body.output(if last { body.moved(&y, rank, 1, rank - 1) } else { y }, &node);
     return Result::Ok(());
+||||||| 997066bb66b
+/// onnxruntime's own may hold the channels of `x` and `y` last.
+internal fn q_linear_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let target = byte_of(decomposed, 7)?;
+    let last = channels_last(decomposed)?;
+    body.computes_in(ElementKind::F32);
+    let mut sums = window_sums(decomposed, body, [0, 2], [3, 5], last)?;
+    let past_channels = spatial_axes(decomposed)?;
+    if node.has_operand(8) {
+        let bias = listed_along(decomposed, body, 8, [3, 0], past_channels)?;
+        sums = body.binary(_::Add, &body.cast_to(sums, ElementKind::I32), &bias);
+    }
+    let scales = [
+        single(decomposed, body, 1)?,
+        listed_along(decomposed, body, 4, [3, 0], past_channels)?,
+    ];
+    let y = rescaled(decomposed, body, &sums, scales, 6, target)?;
+    let rank = past_channels + 2;
+    body.output(if last { body.moved(&y, rank, 1, rank - 1) } else { y }, &node);
+    return Result::Ok(());
+=======
+internal fn q_linear_conv(op: QLinearConvOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x,
+        x_scale,
+        x_zero_point,
+        w,
+        w_scale,
+        w_zero_point,
+        y_scale,
+        y_zero_point,
+        b: bias,
+        auto_pad,
+        dilations,
+        group,
+        kernel_shape,
+        pads,
+        strides,
+        y,
+    } = op;
+    return ScaledConv {
+        x: ScaledCodes { codes: x, scale: x_scale, zero_point: Option::Some(x_zero_point) },
+        w: ScaledCodes { codes: w, scale: w_scale, zero_point: Option::Some(w_zero_point) },
+        bias,
+        into: Scaling { scale: y_scale, zero_point: Option::Some(y_zero_point) },
+        target: byte_of(decomposed, y_zero_point)?,
+        attrs: Sliding { auto_pad, dilations, kernel_shape, pads, strides }.grouped(group),
+        last: false,
+    }.written(decomposed, body, &y);
+>>>>>>> origin/main
 }
 
-/// Operand `index`, a scale or a zero point of the matrices `of.0`, broadcast
+/// onnxruntime's `QLinearConv`, `q_linear_conv` that may hold the channels of
+/// `x` and `y` last.
+internal fn contrib_q_linear_conv(
+    op: ComMicrosoftQLinearConvOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        x,
+        x_scale,
+        x_zero_point,
+        w,
+        w_scale,
+        w_zero_point,
+        y_scale,
+        y_zero_point,
+        b: bias,
+        auto_pad,
+        channels_last,
+        dilations,
+        group,
+        kernel_shape,
+        pads,
+        strides,
+        y,
+    } = op;
+    let window = Sliding { auto_pad: auto_pad.unwrap_or("NOTSET"), dilations, kernel_shape, pads, strides };
+    return ScaledConv {
+        x: ScaledCodes { codes: x, scale: x_scale, zero_point: Option::Some(x_zero_point) },
+        w: ScaledCodes { codes: w, scale: w_scale, zero_point: Option::Some(w_zero_point) },
+        bias,
+        into: Scaling { scale: y_scale, zero_point: Option::Some(y_zero_point) },
+        target: byte_of(decomposed, y_zero_point)?,
+        attrs: window.grouped(group.unwrap_or(1)),
+        last: channels_last != 0,
+    }.written(decomposed, body, &y);
+}
+
+/// The convolution of `x` by `w`, of bytes, in the quantization `into` of
+/// `target`.
+struct ScaledConv {
+    x: ScaledCodes,
+    w: ScaledCodes,
+    bias: Option<String>,
+    into: Scaling,
+    target: ElementKind,
+    /// The attributes of the `Conv` it is.
+    attrs: List<Attr>,
+    /// Whether the channels of `x` and of the output are last.
+    last: bool,
+}
+
+impl ScaledConv {
+    fn written(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, y: &Option<String>) -> Result<(), String> {
+        let { x, w, bias, into, target, attrs, last } = *self;
+        body.computes_in(ElementKind::F32);
+        let mut sums = window_sums(
+            decomposed,
+            body,
+            [x.codes, w.codes],
+            [x.zero_point, w.zero_point],
+            attrs,
+            last,
+        )?;
+        let past_channels = spatial_axes(decomposed, x.codes)?;
+        if let Some(added) = bias {
+            let shift = listed_along(decomposed, body, &added, [w.codes, 0], past_channels)?;
+            sums = body.binary(_::Add, &body.cast_to(sums, ElementKind::I32), &shift);
+        }
+        let scales = [
+            single(decomposed, body, x.scale)?,
+            listed_along(decomposed, body, &w.scale, [w.codes, 0], past_channels)?,
+        ];
+        let codes = rescaled(decomposed, body, &sums, scales, &into, target)?;
+        let rank = past_channels + 2;
+        body.output_as(if last { body.moved(&codes, rank, 1, rank - 1) } else { codes }, y);
+        return Result::Ok(());
+    }
+}
+
+/// `parameter`, a scale or a zero point of the matrices `of.0`, broadcast
 /// against them: a scalar, a list along the axis `of.1` counts from the end, or a
 /// tensor of their rank, "per row quantization [...] shape [D1, D2, M, 1]" and
 /// per column "[D1, D2, 1, N]". With `by`, the operand that multiplies them, it
@@ -268,9 +725,9 @@ internal fn q_linear_conv(decomposed: &mut Decomposed, body: &mut FunctionBody) 
 fn matrix_parameter(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    index: i32,
-    of: [i32, i32],
-    by: Option<i32>,
+    parameter: &String,
+    of: [String, i32],
+    by: Option<String>,
 ) -> Result<String, String> {
     let [operand, from_end] = of;
     let by_vector = if let Some(other) = by {
@@ -279,26 +736,41 @@ fn matrix_parameter(
         false;
     };
     let rank = decomposed.extents_of(operand)?.len();
-    let given = decomposed.extents_of(index)?;
+    let given = decomposed.extents_of(*parameter)?;
     // A vector is one row or one column.
     if rank < 2 {
+<<<<<<< HEAD
         return single(&mut decomposed, &mut body, index);
+||||||| 997066bb66b
+        return single(decomposed, body, index);
+=======
+        return single(decomposed, body, *parameter);
+>>>>>>> origin/main
     }
     if given.len() < 2 {
         let after = if by_vector { 0 } else { from_end - 1 };
+<<<<<<< HEAD
         return listed_along(&mut decomposed, &mut body, index, [operand, rank - from_end], after);
+||||||| 997066bb66b
+        return listed_along(decomposed, body, index, [operand, rank - from_end], after);
+=======
+        return listed_along(decomposed, body, parameter, [operand, rank - from_end], after);
+>>>>>>> origin/main
     }
-    decomposed.ranked(index, rank)?;
+    decomposed.ranked(*parameter, rank)?;
     let summed = rank - 3 + from_end;
     for let i of 0..<rank {
         if i == summed {
-            decomposed.extent_is([index, i], &Poly::constant(1))?;
+            decomposed.extent_is([*parameter, i], &Poly::constant(1))?;
         } else if !given[i].is_one() {
-            decomposed.fitted([index, i], [operand, i], _::Equal)?;
+            decomposed.fitted([*parameter, i], [operand, i], _::Equal)?;
         }
     }
-    let name = decomposed.node.inputs[index];
-    return Result::Ok(if by_vector { body.binary(_::Squeeze, &name, &body.ints([summed as i64])) } else { name });
+    return Result::Ok(if by_vector {
+        body.binary(_::Squeeze, parameter, &body.ints([summed as i64]));
+    } else {
+        *parameter;
+    });
 }
 
 /// What `Centered` counts in, digit by digit, each of at most this magnitude.
@@ -404,15 +876,16 @@ fn factored_sums(
     return body.folded(_::Add, parts);
 }
 
-/// Operand 0, the left side of a matrix product, less its zero point, operand
-/// `zero_point`, a list of which lies along the axis `from_end` counts from the
-/// end.
+/// `a`, the left side of a matrix product, less `zero_point`, a list of which
+/// lies along the axis `from_end` counts from the end.
 fn left_matrix(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    zero_point: i32,
+    a: &String,
+    zero_point: &Option<String>,
     from_end: i32,
 ) -> Result<Centered, String> {
+<<<<<<< HEAD
     return Centered::of(&mut decomposed, &mut body, [0, zero_point], |d, b| matrix_parameter(
         &mut d,
         &mut b,
@@ -420,21 +893,46 @@ fn left_matrix(
         [0, from_end],
         null,
     ));
+||||||| 997066bb66b
+    return Centered::of(decomposed, body, [0, zero_point], |d, b| matrix_parameter(
+        d,
+        b,
+        zero_point,
+        [0, from_end],
+        null,
+    ));
+=======
+    let of = [*a, from_end];
+    return Centered::of(decomposed, body, a, zero_point, |d, body, z| matrix_parameter(d, body, z, of, null));
+>>>>>>> origin/main
 }
 
-/// The matrix product of `a`, which has operand 0's shape, by operand `right.0`
-/// less its zero point, operand `right.1`, as `exact_sums` computes it.
+/// The matrix product of `left`, an operand less its zero point and that
+/// operand, by `b` less `zero_point`, as `exact_sums` computes it.
 fn matrix_sums(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    a: &Centered,
-    right: [i32, i32],
+    left: [&Centered, &String],
+    b: &String,
+    zero_point: &Option<String>,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let count = products_summed(&mut decomposed)?;
     let b = right_matrix(&mut decomposed, &mut body, right)?;
     return Result::Ok(exact_sums(&mut body, &a, &b, count, |body, x, y| body.binary(_::MatMul, &x, &y)));
+||||||| 997066bb66b
+    let count = products_summed(decomposed)?;
+    let b = right_matrix(decomposed, body, right)?;
+    return Result::Ok(exact_sums(body, a, &b, count, |body, x, y| body.binary(_::MatMul, x, y)));
+=======
+    let [a, whole] = left;
+    let count = products_summed(decomposed, whole)?;
+    let right = right_matrix(decomposed, body, b, zero_point)?;
+    return Result::Ok(exact_sums(body, a, &right, count, |body, x, y| body.binary(_::MatMul, x, y)));
+>>>>>>> origin/main
 }
 
+<<<<<<< HEAD
 /// Operand `right.0`, the right side of a matrix product, less its zero point,
 /// operand `right.1`.
 fn right_matrix(decomposed: &mut Decomposed, body: &mut FunctionBody, right: [i32, i32]) -> Result<Centered, String> {
@@ -445,13 +943,29 @@ fn right_matrix(decomposed: &mut Decomposed, body: &mut FunctionBody, right: [i3
         [right.0, 1],
         null,
     ));
+||||||| 997066bb66b
+/// Operand `right.0`, the right side of a matrix product, less its zero point,
+/// operand `right.1`.
+fn right_matrix(decomposed: &mut Decomposed, body: &mut FunctionBody, right: [i32, i32]) -> Result<Centered, String> {
+    return Centered::of(decomposed, body, right, |d, b| matrix_parameter(d, b, right.1, [right.0, 1], null));
+=======
+/// `b`, the right side of a matrix product, less `zero_point`.
+fn right_matrix(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    b: &String,
+    zero_point: &Option<String>,
+) -> Result<Centered, String> {
+    let of = [*b, 1];
+    return Centered::of(decomposed, body, b, zero_point, |d, body, z| matrix_parameter(d, body, z, of, null));
+>>>>>>> origin/main
 }
 
-/// The most products each element of a matrix product by operand 0 sums.
-fn products_summed(decomposed: &mut Decomposed) -> Result<i64, String> {
-    let along = decomposed.extents_of(0)?;
+/// The most products each element of a matrix product by the operand `a` sums.
+fn products_summed(decomposed: &mut Decomposed, a: &String) -> Result<i64, String> {
+    let along = decomposed.extents_of(*a)?;
     if along.is_empty() {
-        return Result::Err(`${decomposed.node.site()}: operand ${decomposed.node.inputs[0]} is a scalar`);
+        return Result::Err(`${decomposed.node.site()}: operand ${*a} is a scalar`);
     }
     return summable(&mut decomposed, &along[along.len() - 1].poly());
 }
@@ -464,26 +978,40 @@ internal fn summable(decomposed: &mut Decomposed, count: &Poly) -> Result<i64, S
     return Result::Ok(count.as_constant().unwrap_or(LONGEST_SUM));
 }
 
-/// The convolution of operand `input.0` by operand `weight.0`, each less its
-/// zero point, the operand paired with it, as `exact_sums` computes it, its
-/// channels second. The node's attributes are the convolution's. The input's
-/// channels are `last` where that says so.
+/// The convolution of `codes.0` by `codes.1`, each less the one of `zero_points`
+/// beside it, as `exact_sums` computes it, its channels second. `attrs` are the
+/// convolution's. The input's channels are `last` where that says so.
 fn window_sums(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    input: [i32, i32],
-    weight: [i32, i32],
+    codes: [String, String],
+    zero_points: [Option<String>, Option<String>],
+    attrs: List<Attr>,
     last: bool,
 ) -> Result<String, String> {
+<<<<<<< HEAD
     let spatial = spatial_axes(&decomposed)?;
     let extents = weight_extents(&mut decomposed, weight.0, spatial)?;
     let count = summable(&mut decomposed, &Poly::constant(extents.into_iter().skip(1).product().unwrap()))?;
     let given = Centered::of(&mut decomposed, &mut body, input, |d, b| single(&mut d, &mut b, input.1))?;
+||||||| 997066bb66b
+    let spatial = spatial_axes(decomposed)?;
+    let extents = weight_extents(decomposed, weight.0, spatial)?;
+    let count = summable(decomposed, &Poly::constant(extents.into_iter().skip(1).product().unwrap()))?;
+    let given = Centered::of(decomposed, body, input, |d, b| single(d, b, input.1))?;
+=======
+    let [input, weight] = codes;
+    let spatial = spatial_axes(decomposed, input)?;
+    let extents = weight_extents(decomposed, weight, spatial)?;
+    let count = summable(decomposed, &Poly::constant(extents.into_iter().skip(1).product().unwrap()))?;
+    let given = Centered::by_one(decomposed, body, &input, &zero_points.0)?;
+>>>>>>> origin/main
     let x = if last {
         Centered { tensor: body.moved(&given.tensor, spatial + 2, spatial + 1, 1), bound: given.bound };
     } else {
         given;
     };
+<<<<<<< HEAD
     let w = Centered::of(&mut decomposed, &mut body, weight, |d, b| listed_along(
         &mut d,
         &mut b,
@@ -493,4 +1021,24 @@ fn window_sums(
     ))?;
     let attrs: List<Attr> = decomposed.node.attrs.into_iter().filter(|a| a.name != "channels_last").collect();
     return Result::Ok(exact_sums(&mut body, &x, &w, count, |body, x, w| body.node(_::Conv, [x, w], attrs)));
+||||||| 997066bb66b
+    let w = Centered::of(decomposed, body, weight, |d, b| listed_along(
+        d,
+        b,
+        weight.1,
+        [weight.0, 0],
+        spatial + 1,
+    ))?;
+    let attrs: List<Attr> = decomposed.node.attrs.into_iter().filter(|a| a.name != "channels_last").collect();
+    return Result::Ok(exact_sums(body, &x, &w, count, |body, x, w| body.node(_::Conv, [*x, *w], attrs)));
+=======
+    let w = Centered::of(
+        decomposed,
+        body,
+        &weight,
+        &zero_points.1,
+        |d, body, z| listed_along(d, body, z, [weight, 0], spatial + 1),
+    )?;
+    return Result::Ok(exact_sums(body, &x, &w, count, |body, x, w| body.node(_::Conv, [*x, *w], attrs)));
+>>>>>>> origin/main
 }

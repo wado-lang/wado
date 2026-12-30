@@ -3,6 +3,7 @@
 use { HashMap } from "core:collections";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { ComMicrosoftCDistOp, ComMicrosoftInverseOp, DetOp, EinsumOp, GroupedMatMulOp } from "./operators.wado";
 
 /// A tensor whose axes are named, a letter each or an axis an ellipsis stands
 /// for.
@@ -20,25 +21,43 @@ struct Equation {
 /// `Einsum`, "output[output-term] = reduce-sum( input1[term1] * input2[term2]
 /// )": the operands multiplied two at a time, each axis summed as soon as neither
 /// a later operand nor the output names it. The result is rounded once.
-internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
+internal fn einsum(op: EinsumOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { inputs, equation: written, output } = op;
     let mut ranks: List<i32> = [];
-    for let i of 0..<node.inputs.len() {
-        ranks.push(decomposed.extents_of(i)?.len());
+    for let x of inputs {
+        ranks.push(decomposed.extents_of(x)?.len());
     }
+<<<<<<< HEAD
     let written = decomposed.string_attr("equation")?;
     let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${site}: ${reason}`)?;
     equation.fitted(&mut decomposed)?;
     let integers = decomposed.is_integer_operand(0);
     body.computes_widened(&decomposed, 0);
+||||||| 997066bb66b
+    let written = decomposed.string_attr("equation")?;
+    let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${site}: ${reason}`)?;
+    equation.fitted(decomposed)?;
+    let integers = decomposed.is_integer_operand(0);
+    body.computes_widened(decomposed, 0);
+=======
+    let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${decomposed.node.site()}: ${reason}`)?;
+    equation.fitted(decomposed, &inputs)?;
+    let integers = decomposed.is_integer_operand(inputs[0]);
+    body.computes_widened(decomposed, inputs[0]);
+>>>>>>> origin/main
     let mut product: Option<Named> = null;
     for let [i, axes] of equation.operands.into_iter().enumerate() {
         let mut read = equation.output;
         for let later of equation.operands.into_iter().skip(i + 1) {
             read.extend(&later);
         }
+<<<<<<< HEAD
         let factor = diagonal(&mut body, Named { tensor: body.cast(node.inputs[i]), axes });
+||||||| 997066bb66b
+        let factor = diagonal(body, Named { tensor: body.cast(node.inputs[i]), axes });
+=======
+        let factor = diagonal(body, Named { tensor: body.cast(inputs[i]), axes });
+>>>>>>> origin/main
         product = Option::Some(match &product {
             null => factor.summed(&mut body, &read),
             Some(so_far) => {
@@ -48,8 +67,16 @@ internal fn einsum(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
             },
         });
     }
+<<<<<<< HEAD
     let y = product.unwrap().ordered(&mut body, &equation.output);
     body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+||||||| 997066bb66b
+    let y = product.unwrap().ordered(body, &equation.output);
+    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
+=======
+    let y = product.unwrap().ordered(body, &equation.output);
+    body.output_like(&y, &inputs[0], &output);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -118,19 +145,19 @@ impl Equation {
         return Result::Ok(Equation { operands, output });
     }
 
-    /// Owes that a letter is one length wherever it is written. Only an ellipsis
-    /// is there "to enable broadcasting".
-    fn fitted(&self, decomposed: &mut Decomposed) -> Result<(), String> {
-        let mut seen: HashMap<String, [i32, i32]> = {};
+    /// Owes that a letter is one length wherever it is written, over `inputs`.
+    /// Only an ellipsis is there "to enable broadcasting".
+    fn fitted(&self, decomposed: &mut Decomposed, inputs: &List<String>) -> Result<(), String> {
+        let mut seen: HashMap<String, [String, i32]> = {};
         for let [i, axes] of self.operands.into_iter().enumerate() {
             for let [j, name] of axes.into_iter().enumerate() {
                 if is_elided(&name) {
                     continue;
                 }
                 if let Some(first) = seen.get(name) {
-                    decomposed.fitted([i, j], first, _::Equal)?;
+                    decomposed.fitted([inputs[i], j], first, _::Equal)?;
                 } else {
-                    seen[name] = [i, j];
+                    seen[name] = [inputs[i], j];
                 }
             }
         }
@@ -307,56 +334,55 @@ fn merged(body: &mut FunctionBody, x: &String, counts: [i32, i32, i32]) -> Strin
 /// every row by every group's weight, then the groups each row selects. The
 /// weights each row selects, gathered, would be as many copies as there are
 /// rows.
-internal fn grouped_mat_mul(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
-    for let [index, rank] of [
-        [0, 2],
-        [1, 3],
-        [2, 2],
-    ] as List<[i32, i32]> {
-        decomposed.ranked(index, rank)?;
-    }
-    decomposed.fitted([2, 0], [0, 0], _::Equal)?;
-    let transposed = decomposed.int_attr("transB")? != 0;
-    if node.has_operand(3) {
-        decomposed.ranked(3, 2)?;
-        decomposed.fitted([3, 0], [1, 0], _::Equal)?;
-        decomposed.fitted([3, 1], [1, if transposed { 1 } else { 2 }], _::Equal)?;
-    }
+internal fn grouped_mat_mul(
+    op: GroupedMatMulOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { input, weights: given, group_indices, bias, trans_b, output } = op;
+    decomposed.ranked(input, 2)?;
+    decomposed.ranked(given, 3)?;
+    decomposed.ranked(group_indices, 2)?;
+    decomposed.fitted([group_indices, 0], [input, 0], _::Equal)?;
+    let transposed = trans_b != 0;
     body.computes_in(ElementKind::F32);
-    let mut weights = body.cast(node.inputs[1]);
+    let mut weights = body.cast(given);
     if transposed {
         weights = body.permuted(&weights, [0, 2, 1]);
     }
-    let mut products = body.binary(_::MatMul, &body.cast(given), &weights);
-    if node.has_operand(3) {
-        let bias = body.binary(_::Unsqueeze, &body.cast(node.inputs[3]), &body.ints([1]));
-        products = body.binary(_::Add, &products, &bias);
+    let mut products = body.binary(_::MatMul, &body.cast(input), &weights);
+    if let Some(added) = bias {
+        decomposed.spans(added, given, [0, if transposed { 1 } else { 2 }])?;
+        products = body.binary(_::Add, &products, &body.binary(_::Unsqueeze, &body.cast(added), &body.ints([1])));
     }
-    let groups = body.cast_to(node.inputs[2], ElementKind::I64);
+    let groups = body.cast_to(group_indices, ElementKind::I64);
     let y = body.gathered_at(&products, [groups, body.positions_along(&groups, 0, 2)], []);
-    body.output(body.binary(_::CastLike, &y, &given), &node);
+    body.output_like(&y, &input, &output);
     return Result::Ok(());
 }
 
 /// onnxruntime's `CDist`: "the distance between each pair of the two collections
 /// of inputs", each a row. onnxruntime computes two of the metrics its
 /// documentation names, and reads an absent one as `sqeuclidean`.
-internal fn pair_distances(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    decomposed.ranked(0, 2)?;
-    decomposed.ranked(1, 2)?;
-    decomposed.fitted([0, 1], [1, 1], _::Equal)?;
-    let metric = decomposed.string_attr("metric")?;
-    let squares = body.squared_distances(&node.inputs[0], &node.inputs[1]);
-    body.output(match metric {
+internal fn pair_distances(
+    op: ComMicrosoftCDistOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { a, b, metric, c } = op;
+    decomposed.ranked(a, 2)?;
+    decomposed.ranked(b, 2)?;
+    decomposed.fitted([a, 1], [b, 1], _::Equal)?;
+    let squares = body.squared_distances(&a, &b);
+    body.output_as(match metric {
         "sqeuclidean" => squares,
         "euclidean" => body.unary(_::Sqrt, &squares),
         other => {
-            return Result::Err(`${node.site()}: metric ${other} is neither euclidean nor sqeuclidean`);
+            return Result::Err(
+                `${decomposed.node.site()}: metric ${other} is neither euclidean nor sqeuclidean`,
+            );
         },
-    }, &node);
+    }, &c);
     return Result::Ok(());
 }
 
@@ -384,17 +410,16 @@ struct Pivot {
 }
 
 impl Matrices {
-    /// Operand 0, whose matrices are square, of an extent the build knows.
-    fn square(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<Matrices, String> {
+    /// `given`, whose matrices are square, of an extent the build knows.
+    fn square(decomposed: &mut Decomposed, body: &mut FunctionBody, given: String) -> Result<Matrices, String> {
         let site = decomposed.node.site();
-        let given = decomposed.node.inputs[0];
-        let extents = decomposed.extents_of(0)?;
+        let extents = decomposed.extents_of(given)?;
         let rank = extents.len();
         if rank < 2 {
             return Result::Err(`${site}: ${given} has rank ${rank}, which holds no matrix`);
         }
         let size = extents[rank - 1].poly();
-        decomposed.extent_is([0, rank - 2], &size)?;
+        decomposed.extent_is([given, rank - 2], &size)?;
         let size = size.as_constant().ok_or(`${site}: only the run knows ${size}, the extent of a matrix`)?;
         if !(1 <= size <= LARGEST_MATRIX) {
             return Result::Err(`${site}: a matrix of extent ${size} is outside 1 to ${LARGEST_MATRIX}`);
@@ -436,11 +461,16 @@ impl Matrices {
 /// `Det`, by elimination with partial pivoting: "`[*, M, M]`" becomes one
 /// smaller at each column, and the determinant is the product of the pivots,
 /// negated where one was not the first row.
-internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
+internal fn det(op: DetOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x: given, y: output } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let mut x = Matrices::square(&mut decomposed, &mut body)?;
+||||||| 997066bb66b
+    let mut x = Matrices::square(decomposed, body)?;
+=======
+    let mut x = Matrices::square(decomposed, body, given)?;
+>>>>>>> origin/main
     let one = body.constant(1.0);
     let mut product = one;
     loop {
@@ -457,7 +487,7 @@ internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
         x = Matrices { ..x, tensor: x.eliminated(&mut body, &pivot, &divisor), rows: left, columns: left };
     }
     let y = body.shaped(&product, [body.extents(&given, 0, Option::Some(x.rank as i64 - 2))]);
-    body.output(body.binary(_::CastLike, &y, &given), &node);
+    body.output_like(&y, &given, &output);
     return Result::Ok(());
 }
 
@@ -465,12 +495,23 @@ internal fn det(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<
 /// with the identity beside it: "Every matrix in the batch must be invertible."
 /// A row that was a pivot is divided by its element and goes last, so the rows
 /// end in the order of the columns they were pivots of.
-internal fn inverse(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
+internal fn inverse(
+    op: ComMicrosoftInverseOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x: given, y } = op;
     body.computes_in(ElementKind::F32);
+<<<<<<< HEAD
     let x = Matrices::square(&mut decomposed, &mut body)?;
     body.output(body.binary(_::CastLike, &inverted(&mut body, &x.tensor, x.rank, x.rows), &given), &node);
+||||||| 997066bb66b
+    let x = Matrices::square(decomposed, body)?;
+    body.output(body.binary(_::CastLike, &inverted(body, &x.tensor, x.rank, x.rows), &given), &node);
+=======
+    let x = Matrices::square(decomposed, body, given)?;
+    body.output_like(&inverted(body, &x.tensor, x.rank, x.rows), &given, &y);
+>>>>>>> origin/main
     return Result::Ok(());
 }
 
