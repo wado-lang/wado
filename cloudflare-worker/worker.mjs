@@ -37,14 +37,14 @@ const HOST_HEADERS = new Set(["host", "connection", "content-length"]);
 
 function toWasiRequest(request, url) {
   const entries = [];
-  for (const [name, value] of request.headers) {
+  const sent = new Headers(request.headers);
+  // Cloudflare names the client here. A client may write `x-forwarded-for`
+  // itself, so its address goes last, where `wado serve` puts it too.
+  const client = sent.get("cf-connecting-ip");
+  if (client) sent.append("x-forwarded-for", client);
+  for (const [name, value] of sent) {
     const lower = name.toLowerCase();
     if (!HOST_HEADERS.has(lower)) entries.push([lower, new TextEncoder().encode(value)]);
-  }
-  // Cloudflare names the client here, and hands a Worker no `x-forwarded-for`.
-  const client = request.headers.get("cf-connecting-ip");
-  if (client && !request.headers.has("x-forwarded-for")) {
-    entries.push(["x-forwarded-for", new TextEncoder().encode(client)]);
   }
   return [Fields.fromList(entries), url];
 }
