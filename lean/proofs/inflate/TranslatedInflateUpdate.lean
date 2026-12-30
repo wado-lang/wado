@@ -125,21 +125,23 @@ theorem pass_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx w F
   have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
   have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
   have hmx : s + out.size ≤ mx := hm.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1
-  obtain ⟨⟨ri, z'⟩, mem', e, hpo⟩ := decode_piece_raw (Lc := s + (run0 (input.extract k (k + pieceLen k input.size))).state.out.size)
-    r a0 (a0 + input.size) k (fun j hj => by
+  have hLc := Nat.min_le_left mx (s + (run0 (input.extract k (k + pieceLen k input.size))).state.out.size)
+  obtain ⟨⟨ri, z'⟩, mem', e, hpo⟩ :=
+    decode_piece_raw (Lc := s + (run0 (input.extract k (k + pieceLen k input.size))).state.out.size) r a0 (a0 + input.size) k (fun j hj => by
       have hj' := hj
       rw [hps] at hj'
       rw [Nat.add_assoc, hd (k + j) (by omega), extract_get! _ _ _ _ hj])
     (by omega) (by omega) (by rw [hps]; omega) hr (by rw [hps]; exact hL.1) hn hpre oq
     (Nat.lt_of_le_of_lt (by omega) hroom)
-    (Nat.lt_of_le_of_lt (by have := Nat.min_le_left mx (s + (run0 (input.extract k (k + pieceLen k input.size))).state.out.size); omega) hroom)
+    (Nat.lt_of_le_of_lt (by omega) hroom)
     hFd hFo (CapOk.run _ _) mem hm
   rw [hps] at e
   simp only [«core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»,
     «core:deflate/FIRST_PIECE», «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», pure_bind,
     i32_sub _ _ (Nat.le_add_right a0 input.size), Nat.add_sub_cancel_left, i32_sub _ _ (Nat.le_of_lt hk),
     show (1024 : Int32) = Int32.ofNat 1024 from rfl, TranslatedStep.i32_max k 1024 (by omega) (by decide),
-    TranslatedStep.i32_min (max k 1024) (input.size - k) (by omega) (by omega), show min (max k 1024) (input.size - k) = pieceLen k input.size from rfl]
+    TranslatedStep.i32_min (max k 1024) (input.size - k) (by omega) (by omega),
+    show min (max k 1024) (input.size - k) = pieceLen k input.size from rfl]
   rw [bind_ok _ _ _ _ _ _ e]
   cases ri with
   | Ok m =>
@@ -329,9 +331,8 @@ theorem Paused.keep {data : ByteArray} {c Q : Nat} {o : Output} {base mx w F : N
   obtain ⟨bytes', mem', e, hO, hcells, hsz, hQ⟩ := TranslatedInflateWindow.keep_window_ok oq hw15
     (fun _ _ _ _ _ => trivial) h12 hroom hF
   have hsplit : out = out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size) ++
-      out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size := by
-    rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right (Nat.sub_le _ _),
-      ByteArray.extract_zero_size]
+      out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size :=
+    (Zlib.Shift.extract_split out (Nat.sub_le _ _)).symm
   have hxs : (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size).size =
       TranslatedInflateWindow.keptOf w out.size := by simp; omega
   rw [hsplit] at h11

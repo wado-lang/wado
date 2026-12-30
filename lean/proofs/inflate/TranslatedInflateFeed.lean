@@ -15,7 +15,7 @@ open Wado Translated Zlib TranslatedAllocator TranslatedLinear TranslatedInflate
 
 namespace TranslatedInflateFeed
 
-open Zlib.Shift (Result.unshift)
+open Zlib.Shift (Result.unshift extract_split)
 open Zlib.Window (Result.prepend)
 
 theorem unshift_prepend (D O : ByteArray) (r : Zlib.Result Unit) :
@@ -70,10 +70,7 @@ theorem errOk_shift {R : Zlib.Result Unit} {mx : Nat} {e : «core:deflate/Deflat
     · exact .inl h
     · exact .inr ⟨by omega, h2⟩
 
-theorem extract_split (x : ByteArray) {d : Nat} (h : d ≤ x.size) : x.extract 0 d ++ x.extract d x.size = x := by
-  rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right h, ByteArray.extract_zero_size]
-
-theorem room_le' {a b b' c c' q : Nat} (hb : b ≤ b') (hc : c ≤ c') :
+theorem frontier_mono {a b b' c c' q : Nat} (hb : b ≤ b') (hc : c ≤ c') :
     a + b + 8 * (c + 273) + 1024 + q ≤ a + b' + 8 * (c' + 273) + 1024 + q := by
   omega
 
@@ -116,7 +113,7 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
   have hal : allowed kept.size more ≤ 2 * w + more := by unfold allowed; omega
   have hle : fb + input.size * wide (data ++ input).size + 8 * (allowed kept.size more + 273) + 1024 +
       wide (3 * w + 273) ≤ nextFb fb w more P input :=
-    room_le' (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
+    frontier_mono (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
   obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore
     (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
   refine ⟨res, mem', e, ?_⟩
@@ -188,8 +185,8 @@ theorem feedAll_ok {w : Nat} {E : List (Nat × Nat)} {Q F : Nat} (hw15 : w ≤ 2
   | [], _, _, _, _, _, h, _ => ⟨([], _), _, rfl, rfl, h⟩
   | (p, m) :: ps, fb, P, Y, z, mem, h, ⟨hn0, hT, hm, hroom, hFd, hfits⟩ => by
     have hsz : p.size ≤ (P ++ p).size := by simp only [ByteArray.size_append]; omega
-    obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) h hw15 p.data (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl)
-      (by omega) (by simp) hn0 hT hm hroom hFd hFo (by omega)
+    obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) h hw15 p.data
+      (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl) (by omega) (by simp) hn0 hT hm hroom hFd hFo (by omega)
     rw [Nat.zero_add] at e
     simp only [feedAll]
     rw [bind_ok _ _ _ _ _ _ e]
@@ -260,7 +257,8 @@ theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk
     ∃ Q z mem1 fb rs z' mem2, «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
         .ok (z, mem1) ∧ feedAll z ps mem1 F = .ok ((rs, z'), mem2) ∧
       FeedOut (2 ^ wb) E Q fb .empty .empty ps (rs, z') mem2 ∧
-      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) → ∃ n, inflateAt (joined ps) 0 (2 ^ wb) = .ok (returned rs, n)) := by
+      (z'.part = .End → (∀ r ∈ rs, ∃ o, r = .Ok o) →
+        ∃ n, inflateAt (joined ps) 0 (2 ^ wb) = .ok (returned rs, n)) := by
   obtain ⟨mem1, Q, fb, hfb, e, hFed⟩ := new_fed wb h8 h15 mem F h hF (by omega) hroom hall
   obtain ⟨⟨rs, z'⟩, mem2, e', hfo⟩ := feedAll_ok (Nat.pow_le_pow_right (by decide) h15) hFo ps hFed
     (Fits.mono ps hfb hfits)

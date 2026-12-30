@@ -353,8 +353,7 @@ theorem Stop.shift {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk 
     pos - 8 * d, b, k, ?_, ⟨hB.hc, hB.hm, by rw [hB.he, hD]; congr 1; omega, hB.ha⟩, hT,
     ⟨by rw [hD]; omega, by omega, by rw [hD]; omega, f4⟩, by omega, hb, ?_, fun _ => rfl⟩
   · have hsplit : data ++ more = data.extract 0 d ++ (data.extract d data.size ++ more) := by
-      rw [← ByteArray.append_assoc, ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right (by omega),
-        ByteArray.extract_zero_size]
+      rw [← ByteArray.append_assoc, Zlib.Shift.extract_split _ (by omega)]
     have e := (Cont.closed Zlib.Shift.shifts hk).unshift (data.extract 0 d) (data.extract d data.size ++ more) out w
       (pos - 8 * d)
     rw [hP, hpos] at e

@@ -47,16 +47,16 @@ theorem new_raw_ok (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} 
     ∃ mem' Q fr', fr' ≤ fr + wide 5800 ∧
       «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
         .ok (newStream .Raw Q (winOut wb), mem') ∧
-      Paused .empty 0 Q (winOut wb) fr' 0 0 (2 ^ wb) .empty E (fun more => Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩)
-        .empty 0 .empty (newStream .Raw Q (winOut wb)) mem' := by
+      Paused .empty 0 Q (winOut wb) fr' 0 0 (2 ^ wb) .empty E
+        (fun more => Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩) .empty 0 .empty (newStream .Raw Q (winOut wb)) mem' := by
   obtain ⟨mem', Q, bs', bins', fr', hn, r1, r2, r3, -, -, -, -, -, -⟩ :=
     new_ok mem F (Int32.ofNat 0) (Int32.ofNat 0) h hF hF2 hroom
   have hQ3 : (Q, 5800) ∈ mem'.blocks := by rw [r3]; exact List.mem_cons_self
   have hbQ := r1.block hQ3
   refine ⟨mem', Q, fr', r2, new_raw_eq wb h8 h15 mem F h Q mem' hn, 0, (winOut wb).bytes, Nat.le_refl _,
     Nat.le_refl _, rfl, ⟨by simp [newStream], by simp, by simp⟩, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _,
-    ⟨0, 0, Zlib.Resume.rest, ?_, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩, (fun h => by cases h),
-      by simp [FitsIn], Nat.le_refl _, by decide, rfl, fun more => by rw [ByteArray.empty_append]⟩,
+    ⟨0, 0, Zlib.Resume.rest, ?_, ⟨rfl, rfl, rfl, ⟨⟨_, rfl, by simp⟩, ⟨_, rfl, by simp⟩⟩⟩,
+      (fun h => by cases h), by simp [FitsIn], Nat.le_refl _, by decide, rfl, fun more => by rw [ByteArray.empty_append]⟩,
     0, 0, 0, rfl, rfl, Nat.le_refl _, rfl, by decide, Nat.zero_le _, rfl,
     ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, trivial, Holds.empty (Nat.zero_le _) (Nat.zero_le _),
       Or.inr ⟨rfl, rfl⟩, fun x hx => ?_, fun x hx => ?_, bs', bins', fr', 0, r1, by omega, Or.inl ⟨rfl, rfl⟩⟩,

@@ -93,6 +93,9 @@ theorem extract_append_right (P x : ByteArray) (a b : Nat) :
   rw [ByteArray.extract_append, ByteArray.extract_eq_empty_iff.mpr (by omega), ByteArray.empty_append]
   congr 1 <;> omega
 
+theorem extract_split (x : ByteArray) {d : Nat} (h : d ≤ x.size) : x.extract 0 d ++ x.extract d x.size = x := by
+  rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right h, ByteArray.extract_zero_size]
+
 /-- A stored block's bytes come from the input at the position, past `P`. -/
 theorem copy_shifts (len : Nat) : Shifts (copy len) := fun P input _ ⟨sp, so⟩ ⟨tp, tout⟩ ⟨hp, ho⟩ => by
   dsimp only at hp ho
