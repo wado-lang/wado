@@ -1,6 +1,6 @@
 # WEP: Layered Indexes
 
-Status: proposed, not adopted.
+Status: adopted, not implemented yet.
 
 ## Context
 
