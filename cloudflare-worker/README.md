@@ -23,12 +23,12 @@ curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 `npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
 builds and serves the Worker with the `wrangler` installed beside it.
 
-`--mode bluesky-mcp`, given to `cf dev` and `cf deploy`, serves
-[`bluesky-mcp`](../bluesky-mcp/README.md) as a Worker of its own:
+`--mode skein`, given to `cf dev` and `cf deploy`, serves
+[Skein](../package-skein/README.md) as a Worker of its own:
 
 ```sh
-./build.sh ../bluesky-mcp/src/service.wado
-npx cf dev --mode bluesky-mcp
+./build.sh ../package-skein/src/service.wado
+npx cf dev --mode skein
 ```
 
 It allows each client address 60 requests a minute, through the `RATE_LIMITER`

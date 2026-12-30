@@ -68,7 +68,7 @@ fn called(api: &mut Canned, name: String, arguments: String) -> [bool, String] {
 
 global POST: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","cid":"c","likeCount":3,"author":{"did":"did:plc:a","handle":"a.example","displayName":""},"record":{"text":"hi","createdAt":"2026-12-30T00:00:00Z","embed":{"$type":"app.bsky.embed.recordWithMedia","record":{"record":{"uri":"at://q"}},"media":{"images":[{"alt":"a cat"},{"alt":""}]}}}}`;
 
-global POST_CUT: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","author":"a.example","text":"hi","created_at":"2026-12-30T00:00:00Z"}`;
+global POST_CUT: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","author":"a.example","text":"hi","createdAt":"2026-12-30T00:00:00Z"}`;
 
 test "server/discover names the one version, and may be cached" {
     let reply = send(
@@ -86,11 +86,13 @@ test "server/discover names the one version, and may be cached" {
 test "tools/list states the fields a tool offers and those it returns unasked" {
     let reply = send(headers("tools/list"), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{${META}}}`);
     assert reply.status == 200;
-    for let name of ["search_posts", "get_post_thread", "get_author_feed", "search_actors", "get_profile"] as List<String> {
+    for let name of [
+        "feed.searchPosts", "feed.getPostThread", "feed.getAuthorFeed", "actor.searchActors", "actor.getProfile",
+    ] as List<String> {
         assert reply.body.contains(`"name":"${name}"`);
     }
-    assert reply.body.contains(`"default":["uri","author","text","created_at"]`);
-    assert reply.body.contains(`"required":["query"],"additionalProperties":false`);
+    assert reply.body.contains(`"default":["uri","author","text","createdAt"]`);
+    assert reply.body.contains(`"required":["q"],"additionalProperties":false`);
 }
 
 test "an initialize handshake is told which version to speak" {
@@ -152,10 +154,10 @@ test "what is no request gets the JSON-RPC error for it" {
 }
 
 test "Mcp-Name is compared once unwrapped, and must be there" {
-    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_profile","arguments":{"actor":"a"},${META}}}`;
-    assert send(headers("tools/call", Option::<String>::Some("=?base64?Z2V0X3Byb2ZpbGU=?=")), body).status == 200;
+    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"actor.getProfile","arguments":{"actor":"a"},${META}}}`;
+    assert send(headers("tools/call", Option::<String>::Some("=?base64?YWN0b3IuZ2V0UHJvZmlsZQ==?=")), body).status == 200;
     assert send(headers("tools/call"), body).status == 400;
-    assert send(headers("tools/call", Option::<String>::Some("search_posts")), body).status == 400;
+    assert send(headers("tools/call", Option::<String>::Some("feed.searchPosts")), body).status == 400;
 }
 
 test "an answer carries the id as sent" {
@@ -172,7 +174,7 @@ test "links are those of the text and of the card, each once" {
     let mut api = Canned {
         body: `{"posts":[{"record":{"facets":[{"features":[{"uri":"a"},{"tag":"t"}]},{"features":[{"uri":"b"}]}],"embed":{"external":{"uri":"b"},"media":{"external":{"uri":"c"}}}}}]}`,
     };
-    let [failed, text] = called(&mut api, "search_posts", `{"query":"x","fields":["links"]}`);
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"q":"x","fields":["links"]}`);
     assert !failed;
     assert text == `{"items":[{"links":["a","b","c"]}]}`;
 }
@@ -184,7 +186,7 @@ test "an unknown tool is a protocol error" {
 
 test "a search returns the default fields, and no cursor it could not take back" {
     let mut api = Canned { body: `{"posts":[${POST}],"cursor":"next"}` };
-    let [failed, text] = called(&mut api, "search_posts", `{"query":"x","since":"2026-01-01"}`);
+    let [failed, text] = called(&mut api, "feed.searchPosts", `{"q":"x","since":"2026-01-01"}`);
     assert !failed;
     assert text == `{"items":[${POST_CUT}]}`;
     assert api.asked[0] == "app.bsky.feed.searchPosts?q=x&since=2026-01-01&limit=10";
@@ -194,11 +196,11 @@ test "named fields replace the defaults, and an absent one is left out" {
     let mut api = Canned { body: `{"feed":[{"post":${POST}}],"cursor":"next"}` };
     let [failed, text] = called(
         &mut api,
-        "get_author_feed",
-        `{"actor":"a.example","fields":["like_count","author_name","quoted_uri","image_alts"]}`,
+        "feed.getAuthorFeed",
+        `{"actor":"a.example","fields":["likeCount","authorName","quotedUri","imageAlts"]}`,
     );
     assert !failed;
-    assert text == `{"items":[{"like_count":3,"quoted_uri":"at://q","image_alts":["a cat"]}],"cursor":"next"}`;
+    assert text == `{"items":[{"likeCount":3,"quotedUri":"at://q","imageAlts":["a cat"]}],"cursor":"next"}`;
 }
 
 test "a thread runs from the root down, its replies cut to the limit" {
@@ -207,29 +209,29 @@ test "a thread runs from the root down, its replies cut to the limit" {
     };
     let [failed, text] = called(
         &mut api,
-        "get_post_thread",
+        "feed.getPostThread",
         `{"uri":"https://bsky.app/profile/a.example/post/1","limit":1,"fields":["uri"]}`,
     );
     assert !failed;
-    assert text == `{"parents":[{"uri":"p0"},{"uri":"p1"}],"post":{"uri":"at://did:plc:a/app.bsky.feed.post/1"},"replies":[{"uri":"r1"}],"replies_omitted":2}`;
+    assert text == `{"parents":[{"uri":"p0"},{"uri":"p1"}],"post":{"uri":"at://did:plc:a/app.bsky.feed.post/1"},"replies":[{"uri":"r1"}],"repliesOmitted":2}`;
     assert api.asked[0] == "app.bsky.feed.getPostThread?depth=1&parentHeight=20&uri=at://a.example/app.bsky.feed.post/1";
 }
 
 test "a bad argument is a tool error saying what would do, and asks nothing" {
     let mut api = Canned {};
     for let [arguments, reason] of [
-        [`{}`, "`query` is required"],
-        [`{"query":""}`, "`query` must be a non-empty string"],
-        [`{"query":"x","limit":101}`, "`limit` must be an integer from 1 to 100"],
-        [`{"query":"x","limit":1.5}`, "`limit` must be an integer from 1 to 100"],
-        [`{"query":"x","sort":"new"}`, "`sort` must be one of latest, top"],
-        [`{"query":"x","count":5}`, "unknown argument `count`; this tool takes query, sort"],
-        [`{"query":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
-        [`{"query":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
-        [`{"query":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
-        [`{"query":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
+        [`{}`, "`q` is required"],
+        [`{"q":""}`, "`q` must be a non-empty string"],
+        [`{"q":"x","limit":101}`, "`limit` must be an integer from 1 to 100"],
+        [`{"q":"x","limit":1.5}`, "`limit` must be an integer from 1 to 100"],
+        [`{"q":"x","sort":"new"}`, "`sort` must be one of latest, top"],
+        [`{"q":"x","count":5}`, "unknown argument `count`; this tool takes q, sort"],
+        [`{"q":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
+        [`{"q":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
+        [`{"q":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
+        [`{"q":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
     ] as List<[String, String]> {
-        let [failed, text] = called(&mut api, "search_posts", arguments);
+        let [failed, text] = called(&mut api, "feed.searchPosts", arguments);
         assert failed;
         assert text.starts_with(reason);
     }

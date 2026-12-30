@@ -12,6 +12,9 @@ use { find_tool, TOOLS } from "./tools.wado";
 
 global VERSION: String = "2026-07-28";
 
+/// Moves when the tools change what they take or return, not with a release.
+global SERVER_VERSION: String = "1";
+
 /// The tools change only with a deployment.
 global TTL_MS: i64 = 3_600_000;
 
@@ -211,7 +214,7 @@ fn complete(result: HashMap<String, Value>) -> Value {
     let mut out = result;
     out["resultType"] = "complete";
     out["_meta"] = {
-        "io.modelcontextprotocol/serverInfo": { name: "wado-bluesky-mcp", version: "0.1.0" },
+        "io.modelcontextprotocol/serverInfo": { name: "skein", version: Value::String(SERVER_VERSION) },
     };
     return Value::Object(out);
 }

@@ -33,7 +33,7 @@ struct ApiError {
 
 fn fetch(nsid: &String, params: List<[String, String]>) -> Result<Value, String> with Client {
     let client = HttpClient::new(ORIGIN, {
-        headers: { accept: "application/json", "user-agent": "wado-bluesky-mcp" },
+        headers: { accept: "application/json", "user-agent": "skein" },
     }).unwrap();
     let mut response = match client.request(`/xrpc/${nsid}`, { query: params }) {
         Ok(response) => move response,

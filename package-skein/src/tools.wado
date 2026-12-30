@@ -29,12 +29,13 @@ struct IntegerRange {
 }
 
 struct Param {
+    /// The query parameter it is sent as.
     name: String,
-    /// The query parameter it becomes; empty where the API takes none.
-    query: String,
     kind: ParamKind,
     description: String,
     required: bool = false,
+    /// Read here and not sent: the API has no such parameter.
+    is_local: bool = false,
 }
 
 /// Where a tool's items are in the API's answer.
@@ -49,9 +50,9 @@ variant Shape {
 }
 
 pub struct Tool {
-    pub name: String,
     title: String,
     description: String,
+    /// The API query it runs, which names the tool, `app.bsky.` left out.
     nsid: String,
     fixed: List<[String, String]> = [],
     params: List<Param>,
@@ -76,40 +77,40 @@ global POST_FIELDS: List<Field> = [
         is_default: true,
     },
     Field {
-        name: "created_at",
+        name: "createdAt",
         paths: ["record.createdAt"],
         is_default: true,
     },
     Field {
-        name: "author_name",
+        name: "authorName",
         paths: ["author.displayName"],
     },
     Field {
-        name: "author_did",
+        name: "authorDid",
         paths: ["author.did"],
     },
     Field {
-        name: "like_count",
+        name: "likeCount",
         paths: ["likeCount"],
     },
     Field {
-        name: "repost_count",
+        name: "repostCount",
         paths: ["repostCount"],
     },
     Field {
-        name: "reply_count",
+        name: "replyCount",
         paths: ["replyCount"],
     },
     Field {
-        name: "quote_count",
+        name: "quoteCount",
         paths: ["quoteCount"],
     },
     Field {
-        name: "reply_to",
+        name: "replyTo",
         paths: ["record.reply.parent.uri"],
     },
     Field {
-        name: "quoted_uri",
+        name: "quotedUri",
         paths: ["record.embed.record.uri", "record.embed.record.record.uri"],
     },
     Field {
@@ -118,7 +119,7 @@ global POST_FIELDS: List<Field> = [
         is_list: true,
     },
     Field {
-        name: "image_alts",
+        name: "imageAlts",
         paths: ["record.embed.images.*.alt", "record.embed.media.images.*.alt"],
         is_list: true,
     },
@@ -136,7 +137,7 @@ global ACTOR_FIELDS: List<Field> = [
         is_default: true,
     },
     Field {
-        name: "display_name",
+        name: "displayName",
         paths: ["displayName"],
         is_default: true,
     },
@@ -150,7 +151,7 @@ global ACTOR_FIELDS: List<Field> = [
         paths: ["did"],
     },
     Field {
-        name: "created_at",
+        name: "createdAt",
         paths: ["createdAt"],
     },
     Field {
@@ -161,19 +162,19 @@ global ACTOR_FIELDS: List<Field> = [
 
 global PROFILE_FIELDS: List<Field> = joined(ACTOR_FIELDS, [
     Field {
-        name: "followers_count",
+        name: "followersCount",
         paths: ["followersCount"],
     },
     Field {
-        name: "follows_count",
+        name: "followsCount",
         paths: ["followsCount"],
     },
     Field {
-        name: "posts_count",
+        name: "postsCount",
         paths: ["postsCount"],
     },
     Field {
-        name: "pinned_post",
+        name: "pinnedPost",
         paths: ["pinnedPost.uri"],
     },
 ]);
@@ -188,14 +189,12 @@ fn joined(first: List<Field>, second: List<Field>) -> List<Field> {
 
 global CURSOR: Param = Param {
     name: "cursor",
-    query: "cursor",
     kind: ParamKind::Text,
     description: "The `cursor` of the previous page, to read the next one.",
 };
 
 global LIMIT: Param = Param {
     name: "limit",
-    query: "limit",
     kind: ParamKind::Integer(IntegerRange { min: 1, max: 50, default: 10 }),
     description: "How many to return.",
 };
@@ -203,45 +202,38 @@ global LIMIT: Param = Param {
 /// Every tool, in the order `tools/list` gives them.
 pub global TOOLS: List<Tool> = [
     Tool {
-        name: "search_posts",
         title: "Search Bluesky posts",
-        description: "Search public posts. All words must match; quote a phrase, and write a hashtag as `#tag`. " + "For older hits, search again with `until` set to the last `created_at`. " + "Read the replies of a hit by passing its `uri` to get_post_thread.",
+        description: "Search public Bluesky posts. All words must match; quote a phrase, and write a hashtag as `#tag`. " + "For older hits, search again with `until` set to the last `createdAt`. " + "Read the replies of a hit by passing its `uri` to feed.getPostThread.",
         nsid: "app.bsky.feed.searchPosts",
         params: [
             Param {
-                name: "query",
-                query: "q",
+                name: "q",
                 kind: ParamKind::Text,
                 description: "What to search for.",
                 required: true,
             },
             Param {
                 name: "sort",
-                query: "sort",
                 kind: ParamKind::OneOf(["latest", "top"]),
                 description: "Default `latest`.",
             },
             Param {
                 name: "author",
-                query: "author",
                 kind: ParamKind::Text,
                 description: "Only posts by this handle or DID.",
             },
             Param {
                 name: "lang",
-                query: "lang",
                 kind: ParamKind::Text,
                 description: "Only posts in this language, such as `ja`.",
             },
             Param {
                 name: "since",
-                query: "since",
                 kind: ParamKind::Date,
                 description: "Earliest date or timestamp, such as `2026-07-28`.",
             },
             Param {
                 name: "until",
-                query: "until",
                 kind: ParamKind::Date,
                 description: "Date or timestamp to stop at.",
             },
@@ -254,9 +246,8 @@ pub global TOOLS: List<Tool> = [
         fields: POST_FIELDS,
     },
     Tool {
-        name: "get_post_thread",
         title: "Read a Bluesky thread",
-        description: "Read a post, the posts it replies to (oldest first), and its direct replies. " + "For the replies to a reply, call again with that reply's `uri`.",
+        description: "Read a Bluesky post, the posts it replies to (oldest first), and its direct replies. " + "For the replies to a reply, call again with that reply's `uri`.",
         nsid: "app.bsky.feed.getPostThread",
         fixed: [
             ["depth", "1"],
@@ -265,14 +256,13 @@ pub global TOOLS: List<Tool> = [
         params: [
             Param {
                 name: "uri",
-                query: "uri",
                 kind: ParamKind::PostUri,
                 description: "The post's `at://` URI, or its https://bsky.app link.",
                 required: true,
             },
             Param {
                 name: "limit",
-                query: "",
+                is_local: true,
                 kind: ParamKind::Integer(IntegerRange { min: 0, max: 100, default: 10 }),
                 description: "How many replies to return.",
             },
@@ -281,21 +271,18 @@ pub global TOOLS: List<Tool> = [
         fields: POST_FIELDS,
     },
     Tool {
-        name: "get_author_feed",
         title: "Read a Bluesky account's posts",
-        description: "List an account's posts, newest first. A repost is listed too, under its original `author`.",
+        description: "List a Bluesky account's posts, newest first. A repost is listed too, under its original `author`.",
         nsid: "app.bsky.feed.getAuthorFeed",
         params: [
             Param {
                 name: "actor",
-                query: "actor",
                 kind: ParamKind::Text,
                 description: "Handle such as `bsky.app`, or DID.",
                 required: true,
             },
             Param {
                 name: "filter",
-                query: "filter",
                 kind: ParamKind::OneOf(["posts_with_replies", "posts_no_replies", "posts_with_media"]),
                 description: "Default `posts_with_replies`.",
             },
@@ -306,14 +293,12 @@ pub global TOOLS: List<Tool> = [
         fields: POST_FIELDS,
     },
     Tool {
-        name: "search_actors",
         title: "Search Bluesky accounts",
-        description: "Find accounts by name, handle or profile text. Follower counts are in get_profile.",
+        description: "Find Bluesky accounts by name, handle or profile text. Follower counts are in actor.getProfile.",
         nsid: "app.bsky.actor.searchActors",
         params: [
             Param {
-                name: "query",
-                query: "q",
+                name: "q",
                 kind: ParamKind::Text,
                 description: "What to search for.",
                 required: true,
@@ -325,14 +310,12 @@ pub global TOOLS: List<Tool> = [
         fields: ACTOR_FIELDS,
     },
     Tool {
-        name: "get_profile",
         title: "Read a Bluesky profile",
-        description: "Read one account's profile.",
+        description: "Read one Bluesky account's profile.",
         nsid: "app.bsky.actor.getProfile",
         params: [
             Param {
                 name: "actor",
-                query: "actor",
                 kind: ParamKind::Text,
                 description: "Handle such as `bsky.app`, or DID.",
                 required: true,
@@ -344,7 +327,7 @@ pub global TOOLS: List<Tool> = [
 ];
 
 pub fn find_tool(name: &String) -> Option<Tool> {
-    return TOOLS.iter_value().find(&|t| t.name == *name);
+    return TOOLS.iter_value().find(&|t| t.name() == *name);
 }
 
 fn strings(items: &List<String>) -> Value {
@@ -437,6 +420,10 @@ pub fn post_uri(text: &String) -> Option<String> {
 }
 
 impl Tool {
+    fn name(&self) -> String {
+        return self.nsid.trim_prefix("app.bsky.").to_string();
+    }
+
     /// The tool as `tools/list` describes it.
     pub fn definition(&self) -> Value {
         let mut properties = HashMap::<String, Value>::new();
@@ -454,7 +441,7 @@ impl Tool {
             description: "Exactly the fields to return. Ask for no more than you need.",
         };
         return {
-            name: Value::String(self.name),
+            name: Value::String(self.name()),
             title: Value::String(self.title),
             description: Value::String(self.description),
             inputSchema: {
@@ -499,8 +486,8 @@ impl Tool {
             if param.kind matches { Integer(_) } {
                 limit = i32::from_str(text).unwrap();
             }
-            if !param.query.is_empty() {
-                query.push([param.query, text]);
+            if !param.is_local {
+                query.push([param.name, text]);
             }
         }
         let answer = Bluesky::query(self.nsid, query)?;
@@ -548,7 +535,7 @@ fn elements(source: &Value, key: &String) -> List<Value> {
 }
 
 /// The items of a page. Its cursor goes only to a tool that takes one back:
-/// signed out, `searchPosts` hands a cursor out and then refuses it.
+/// signed out, `feed.searchPosts` hands a cursor out and then refuses it.
 fn page(answer: &Value, key: &String, item: &String, takes_cursor: bool, cut: &fn(&Value) -> Value) -> Value {
     let mut items: List<Value> = [];
     for let element of &elements(answer, key) {
@@ -599,7 +586,7 @@ fn thread(answer: &Value, limit: i32, cut: &fn(&Value) -> Value) -> Result<Value
     out["post"] = cut(&post);
     out["replies"] = Value::List(replies);
     if omitted > 0 {
-        out["replies_omitted"] = Value::Int(omitted as i64);
+        out["repliesOmitted"] = Value::Int(omitted as i64);
     }
     return Result::Ok(Value::Object(out));
 }
