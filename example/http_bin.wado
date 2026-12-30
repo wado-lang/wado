@@ -38,7 +38,7 @@ use {
 use { HashMap } from "core:collections";
 use { decode } from "core:base64";
 use { Serialize, SerializeError, Serializer } from "core:serde";
-use { Url } from "core:url";
+use { Url, parse_query } from "core:url";
 use log from "core:log";
 use { MonotonicClock } from "wasi:clocks";
 use { Router, PathParams } from "core:router";
@@ -189,12 +189,23 @@ fn headers_to_map(headers: &Headers) -> HashMap<String, String> with Fields {
 
 fn query_args(url: &Url) -> HashMap<String, QueryValue> {
     let mut args: HashMap<String, QueryValue> = {};
-    for let [name, value] of url.query_params().entries() {
-        args[name] = if name.ends_with("[]") {
-            QueryValue::Many(url.query_get_all(name));
-        } else {
-            QueryValue::One(value);
-        };
+    let Some(query) = url.query else {
+        return args;
+    };
+    // Each part alone, so a repeated name is not yet folded into its last value.
+    for let part of query.split("&") {
+        for let [name, value] of parse_query(part).entries() {
+            if name.ends_with("[]") {
+                args.update(name, QueryValue::Many([]), &|list| {
+                    let Many(values) = list else {
+                        unreachable();
+                    };
+                    values.push(value);
+                });
+            } else {
+                args[name] = QueryValue::One(value);
+            }
+        }
     }
     return args;
 }
@@ -574,4 +585,13 @@ test "a query parameter's name says whether it is a list" {
 test "an unknown origin is null in every reply" {
     let info = build_request_json(Method::Get, Url::from_str("http://a/get").unwrap(), &Headers::new(), null);
     assert String::from_utf8_lossy(info).contains(`"origin": null`);
+}
+
+test "a query of many distinct lists is read in one pass" {
+    let mut query = "";
+    for let i of 0..<20000 {
+        query.push_str(&`${i:x}[]&`);
+    }
+    // Reading the whole query again for each list would outlast the test's time limit.
+    assert query_args(&Url::from_str(`http://a/get?${query}`).unwrap()).len() == 20000;
 }
