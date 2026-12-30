@@ -19,8 +19,8 @@ use crate::type_table::TypeTable;
 use crate::synthesis::common::{
     affine_handle, alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, cast,
     deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
-    handle_in_memory, i32_const, i64_const, if_stmt, internal_call, is_extern_handle, let_mut_stmt,
-    let_stmt, linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, split_packed_ptr_len,
+    handle_in_memory, i32_const, i64_const, if_stmt, is_extern_handle, let_mut_stmt, let_stmt,
+    linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, rt_call, split_packed_ptr_len,
     synth_span, variant_test,
 };
 
@@ -87,10 +87,12 @@ pub fn synthesize_lower(
             let packed_local = *next_local;
             locals.push(TirLocal::synth(*next_local, TypeTable::I64, false));
             *next_local += 1;
-            let packed = internal_call(
-                CompilerItem::CmLowerString.attr_name(),
+            let packed = rt_call(
+                &ctx.type_table.borrow(),
+                CompilerItem::CmLowerString,
                 vec![value],
                 TypeTable::I64,
+                synth_span(),
             );
             let mut stmts = vec![let_stmt("$packed", packed_local, TypeTable::I64, packed)];
 
@@ -578,13 +580,25 @@ pub(super) fn synthesize_lower_result_to_memory(
     synthesize_lower_variant_to_memory(value, addr, cases, disc_of, next_local, stmts, locals, ctx);
 }
 
+/// Linear memory for `count` elements, each `elem_size` bytes at `elem_align`.
+pub(super) fn alloc_buffer(
+    count: TirExpr,
+    elem_size: i32,
+    elem_align: i32,
+    tt: &TypeTable,
+) -> TirExpr {
+    linear_alloc(i32_const(elem_align), buffer_bytes(count, elem_size, tt))
+}
+
 /// `cm_buffer_bytes(count, elem_size)`: a buffer's size, trapping where an `i32`
 /// cannot count it.
-pub(super) fn buffer_bytes(count: TirExpr, elem_size: i32) -> TirExpr {
-    internal_call(
-        "cm_buffer_bytes",
+pub(super) fn buffer_bytes(count: TirExpr, elem_size: i32, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::CmBufferBytes,
         vec![count, i32_const(elem_size)],
         TypeTable::I32,
+        synth_span(),
     )
 }
 
@@ -699,9 +713,11 @@ pub(super) fn synthesize_lower_list_to_buffer(
         "$list_base",
         base_local,
         TypeTable::I32,
-        linear_alloc(
-            i32_const(elem_align),
-            buffer_bytes(local_ref(len_local, "$list_len", TypeTable::I32), elem_size),
+        alloc_buffer(
+            local_ref(len_local, "$list_len", TypeTable::I32),
+            elem_size,
+            elem_align,
+            &ctx.type_table.borrow(),
         ),
     ));
 
@@ -921,9 +937,11 @@ pub(super) fn synthesize_lower_map_to_buffer(
         "$base",
         base_local,
         TypeTable::I32,
-        linear_alloc(
-            i32_const(pair_align),
-            buffer_bytes(local_ref(len_local, "$len", TypeTable::I32), pair_size),
+        alloc_buffer(
+            local_ref(len_local, "$len", TypeTable::I32),
+            pair_size,
+            pair_align,
+            &ctx.type_table.borrow(),
         ),
     ));
 
@@ -1088,10 +1106,12 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 &packed_name,
                 packed_local,
                 TypeTable::I64,
-                internal_call(
-                    CompilerItem::CmLowerString.attr_name(),
+                rt_call(
+                    &ctx.type_table.borrow(),
+                    CompilerItem::CmLowerString,
                     vec![value],
                     TypeTable::I64,
+                    synth_span(),
                 ),
             ));
             let (ptr, len) =

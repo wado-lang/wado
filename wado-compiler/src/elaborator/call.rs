@@ -41,7 +41,7 @@ use super::util::{integer_digits, parse_i128_literal};
 use super::{Elaborator, InstanceImpl, InstanceOrder};
 use crate::ast::{AstId, GenericParam};
 use crate::compiler_item::CompilerItem;
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::elaborator::SelfBinding;
 use crate::elaborator::sem::types::DesugarKind;
 use crate::elaborator::trait_env::ImplMethodEntry;
@@ -2154,7 +2154,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let bare_callee = if effective_name.contains("::") {
             None
         } else {
-            match self.find_callee_function_by_bare_name(ident, effective_name, effect_op) {
+            match self.find_callee_function_by_bare_name(ident, effect_op) {
                 ControlFlow::Continue(Some(callee)) => Some(callee),
                 ControlFlow::Continue(None) => {
                     self.report_unknown_callee(site, ctx);
@@ -2683,7 +2683,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     fn find_callee_function_by_bare_name(
         &mut self,
         ident: &ast::IdentExpr,
-        name: &str,
         effect_op: Option<&EffectOperation>,
     ) -> ControlFlow<TypeId, Option<CalleeRef>> {
         if let Some(op) = effect_op {
@@ -2695,21 +2694,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The call's own reference site, answered by the module that wrote it
         // (WEP 2026-08-12) — not by the module the walk is standing in, which
         // for a parameter default is the caller's.
-        if let Some(callee) = self
-            .tysys
-            .resolutions
-            .declared_if_walked(ident.id)
-            .filter(|def| self.tysys.resolutions.defs().kind(*def) == DefKind::Function)
-        {
+        if let Some(callee) = self.tysys.free_function_at(ident.id) {
             if self.record_reference_to_decl(ident.id, callee, ident.span) {
                 return ControlFlow::Break(TypeTable::ERROR);
             }
             return ControlFlow::Continue(Some(self.tysys.callee_of(callee)));
-        }
-        // `panic` / `unreachable` where no site answered — a synthesised call.
-        // A module declaring either name of its own is answered above.
-        if matches!(name, "panic" | "unreachable") {
-            return ControlFlow::Continue(self.callee_in_module(&ModuleSource::rt(), name));
         }
         ControlFlow::Continue(None)
     }

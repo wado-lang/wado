@@ -918,7 +918,10 @@ impl WriteBack<'_> {
             // An `externref` has no `ref.eq`: its identity is the host's to
             // answer, unless a guest value backs it.
             let replaced = if self.type_table.is_externref(temp.type_id) {
-                not_expr(handle_identical(moved.read(), before.read()), span)
+                not_expr(
+                    handle_identical(moved.read(), before.read(), self.type_table),
+                    span,
+                )
             } else {
                 TirExpr::new(
                     TirExprKind::Binary {

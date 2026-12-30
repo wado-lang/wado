@@ -14,7 +14,7 @@ use crate::name::{
 };
 use crate::package::Package;
 use crate::synthesis::common::{
-    block, builtin_call, expr_stmt, internal_call, local_ref, locals_from_params, return_stmt,
+    block, builtin_call, expr_stmt, local_ref, locals_from_params, return_stmt, rt_call,
     synth_param, synth_span,
 };
 use crate::tir::{ResolvedType, TirExpr, TirExprKind, TirFunction, TypeId};
@@ -110,7 +110,13 @@ pub(super) fn synthesize_extern_slot_exports(project: &mut Package) {
     ];
     for (access, item, param, result) in accessors {
         let params = vec![synth_param("a0", 0, param)];
-        let call = internal_call(item.attr_name(), vec![local_ref(0, "a0", param)], result);
+        let call = rt_call(
+            &entry_type_table(project).borrow(),
+            item,
+            vec![local_ref(0, "a0", param)],
+            result,
+            synth_span(),
+        );
         let locals = locals_from_params(&params);
         let function = make_binding_function(
             access.export_name(),

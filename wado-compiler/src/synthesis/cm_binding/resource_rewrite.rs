@@ -32,8 +32,8 @@ use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload, RESOURCE_DRO
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
     cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
-    internal_call, is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free,
-    local_ref, loop_stmt, option_none, option_some, return_stmt, struct_literal, synth_span,
+    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
+    option_none, option_some, return_stmt, rt_call, struct_literal, synth_span,
 };
 
 use super::synthesize_lift;
@@ -63,8 +63,14 @@ const CM_BLOCKED: i32 = -1;
 const CM_DROPPED: i32 = 1;
 
 /// `cm_copy_count(count)`: the part of `count` one CM copy may move.
-fn copy_count(count: TirExpr) -> TirExpr {
-    internal_call("cm_copy_count", vec![count], TypeTable::I32)
+fn copy_count(count: TirExpr, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::CmCopyCount,
+        vec![count],
+        TypeTable::I32,
+        synth_span(),
+    )
 }
 
 /// `result & 0xF`: the status bits of a packed CM async result.
@@ -83,10 +89,12 @@ fn future_write_result_of(packed: TirExpr, type_table: &RefCell<TypeTable>) -> T
     let result = type_table
         .borrow_mut()
         .make_compiler_enum(CompilerItem::FutureWriteResult);
-    internal_call(
-        CompilerItem::CmFutureWriteResult.attr_name(),
+    rt_call(
+        &type_table.borrow(),
+        CompilerItem::CmFutureWriteResult,
         vec![packed],
         result,
+        synth_span(),
     )
 }
 
@@ -576,7 +584,7 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
         vec![
             local_ref(handle_idx, "handle", TypeTable::I32),
             local_ref(ptr_local, "$list_base", TypeTable::I32),
-            copy_count(count()),
+            copy_count(count(), &type_table.borrow()),
         ],
         TypeTable::I32,
     );
@@ -615,11 +623,13 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
 
 /// `cm_await_blocked(handle, <copy>)`: the packed result of `copy`, awaited
 /// first if it answered BLOCKED.
-fn settled(copy: TirExpr, handle_idx: u32) -> TirExpr {
-    internal_call(
-        CompilerItem::CmAwaitBlocked.attr_name(),
+fn settled(copy: TirExpr, handle_idx: u32, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::CmAwaitBlocked,
         vec![local_ref(handle_idx, "handle", TypeTable::I32), copy],
         TypeTable::I32,
+        synth_span(),
     )
 }
 
@@ -719,7 +729,7 @@ fn synthesize_future_write_func(payload_type_id: TypeId, ctx: &SynthCtx) -> TirF
         written_idx,
         TypeTable::I32,
         if awaits_reader {
-            settled(write, handle_idx)
+            settled(write, handle_idx, &type_table.borrow())
         } else {
             write
         },
@@ -898,6 +908,7 @@ fn synthesize_future_read_func(
                 TypeTable::I32,
             ),
             handle_idx,
+            &type_table.borrow(),
         ),
     ));
 
@@ -1154,7 +1165,10 @@ fn synthesize_stream_read_funcs(
         "count",
         count_idx,
         TypeTable::I32,
-        copy_count(local_ref(max_idx, "max", TypeTable::I32)),
+        copy_count(
+            local_ref(max_idx, "max", TypeTable::I32),
+            &type_table.borrow(),
+        ),
     ));
     let count = || local_ref(count_idx, "count", TypeTable::I32);
     let byte_count_idx = alloc_named_local(
@@ -1168,7 +1182,7 @@ fn synthesize_stream_read_funcs(
         "byte_count",
         byte_count_idx,
         TypeTable::I32,
-        buffer_bytes(count(), elem_size),
+        buffer_bytes(count(), elem_size, &type_table.borrow()),
     ));
     let byte_count = || local_ref(byte_count_idx, "byte_count", TypeTable::I32);
     let ptr_idx = alloc_named_local(
@@ -1424,10 +1438,12 @@ fn copy_buffer(
     type_table: &RefCell<TypeTable>,
 ) -> TirExpr {
     let buffer_type = type_table.borrow_mut().make_copy_buffer();
-    internal_call(
-        CompilerItem::CmCopyBuffer.attr_name(),
+    rt_call(
+        &type_table.borrow(),
+        CompilerItem::CmCopyBuffer,
         vec![handle, packed, ptr, size, i32_const(align)],
         buffer_type,
+        synth_span(),
     )
 }
 
@@ -1816,11 +1832,11 @@ impl CmMethodRewriter<'_> {
             // A `core:rt` binding returns a resource as its bare handle.
             BindingTarget::Internal(item) if is_affine_resource(self.tt, expr.type_id) => cast(
                 self.tt,
-                internal_call(item.attr_name(), taken_args, TypeTable::I32),
+                rt_call(self.tt, item, taken_args, TypeTable::I32, synth_span()),
                 expr.type_id,
             ),
             BindingTarget::Internal(item) => {
-                internal_call(item.attr_name(), taken_args, expr.type_id)
+                rt_call(self.tt, item, taken_args, expr.type_id, synth_span())
             }
             BindingTarget::Entry(name) => {
                 entry_call(&name, taken_args, expr.type_id, self.entry_source.clone())
