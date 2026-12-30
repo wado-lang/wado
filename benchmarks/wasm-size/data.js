@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798631696746,
+  "lastUpdate": 1798633238318,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107109,6 +107109,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/25edeaf10effac008ba018075a6ab9f130c4919c"
         },
         "date": 1798631696197,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f03a3b80e4e4a66fee3184aa682c8c1a119cf4f",
+          "message": "Merge pull request #3412 from wado-lang/gfx/youthful-heisenberg-02peev\n\nfix(compiler): let one program use Headers, Trailers and Fields constructors together",
+          "timestamp": "2026-12-30T10:29:30Z",
+          "tree_id": "bb0aa29e329dd11f810d4143049a58b2bb8ab72c",
+          "url": "https://github.com/wado-lang/wado/commit/4f03a3b80e4e4a66fee3184aa682c8c1a119cf4f"
+        },
+        "date": 1798633237436,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
