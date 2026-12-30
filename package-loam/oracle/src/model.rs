@@ -3,20 +3,25 @@
 use prost::Message;
 
 use crate::onnx::tensor_shape_proto::{Dimension, dimension};
-use crate::onnx::type_proto::{self, Tensor};
+use crate::onnx::type_proto::{self, Sequence, Tensor};
 use crate::onnx::{
-    AttributeProto, GraphProto, ModelProto, NodeProto, OperatorSetIdProto, TensorProto,
-    TensorShapeProto, TypeProto, ValueInfoProto,
+    AttributeProto, GraphProto, ModelProto, NodeProto, OperatorSetIdProto, SparseTensorProto,
+    TensorProto, TensorShapeProto, TypeProto, ValueInfoProto,
 };
 
 pub const FLOAT: i32 = 1;
+pub const STRING: i32 = 8;
 pub const UINT8: i32 = 2;
 pub const INT8: i32 = 3;
+pub const UINT16: i32 = 4;
+pub const INT16: i32 = 5;
 pub const INT32: i32 = 6;
 pub const INT64: i32 = 7;
 pub const BOOL: i32 = 9;
 pub const FLOAT16: i32 = 10;
+pub const UINT32: i32 = 12;
 pub const BFLOAT16: i32 = 16;
+pub const FLOAT8E4M3FN: i32 = 17;
 
 /// An attribute's value, by the field `AttributeProto` holds it in. A float is
 /// held as written, and rounded to the f32 the model stores where it is encoded,
@@ -31,6 +36,7 @@ pub enum Attr {
     Strs(Vec<String>),
     Tensor(Box<TensorProto>),
     Graph(Box<GraphProto>),
+    Type(Box<TypeProto>),
 }
 
 /// A node: an operator outside the default domain is named with its domain, as
@@ -79,6 +85,18 @@ pub fn tensor_attr(name: &str, data_type: i32, dims: &[i64], raw: Vec<u8>) -> At
     Attr::Tensor(Box::new(tensor_proto(name, data_type, dims, raw)))
 }
 
+/// A tensor attribute of strings.
+#[must_use]
+pub fn text_tensor(name: &str, dims: &[i64], texts: &[&str]) -> Attr {
+    Attr::Tensor(Box::new(TensorProto {
+        dims: dims.to_vec(),
+        data_type: Some(STRING),
+        name: Some(name.to_string()),
+        string_data: texts.iter().map(|t| t.as_bytes().to_vec()).collect(),
+        ..TensorProto::default()
+    }))
+}
+
 /// A float tensor attribute.
 #[must_use]
 pub fn f32_tensor(name: &str, dims: &[i64], values: &[f32]) -> Attr {
@@ -97,9 +115,9 @@ pub enum Dim {
     Param(&'static str),
 }
 
-/// A tensor's name and element type, and its shape where `dims` states one.
+/// The type of a tensor of `elem_type`, and its shape where `dims` states one.
 #[must_use]
-pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfoProto {
+pub fn tensor_type(elem_type: i32, dims: Option<&[Dim]>) -> TypeProto {
     let shape = dims.map(|dims| TensorShapeProto {
         dim: dims
             .iter()
@@ -112,15 +130,32 @@ pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfo
             })
             .collect(),
     });
+    TypeProto {
+        value: Some(type_proto::Value::TensorType(Tensor {
+            elem_type: Some(elem_type),
+            shape,
+        })),
+        ..TypeProto::default()
+    }
+}
+
+/// The type of a sequence of values of type `held`.
+#[must_use]
+pub fn sequence_type(held: TypeProto) -> TypeProto {
+    TypeProto {
+        value: Some(type_proto::Value::SequenceType(Box::new(Sequence {
+            elem_type: Some(Box::new(held)),
+        }))),
+        ..TypeProto::default()
+    }
+}
+
+/// A tensor's name and type, as `tensor_type` gives it.
+#[must_use]
+pub fn value_info(name: &str, elem_type: i32, dims: Option<&[Dim]>) -> ValueInfoProto {
     ValueInfoProto {
         name: Some(name.to_string()),
-        r#type: Some(TypeProto {
-            value: Some(type_proto::Value::TensorType(Tensor {
-                elem_type: Some(elem_type),
-                shape,
-            })),
-            ..TypeProto::default()
-        }),
+        r#type: Some(tensor_type(elem_type, dims)),
         ..ValueInfoProto::default()
     }
 }
@@ -168,6 +203,10 @@ fn attribute(name: &str, value: &Attr) -> AttributeProto {
             a.strings.extend(s.iter().map(|s| s.as_bytes().to_vec()));
             8
         }
+        Attr::Type(t) => {
+            a.tp = Some(t.as_ref().clone());
+            13
+        }
     };
     a.r#type = Some(kind);
     a
@@ -212,6 +251,49 @@ pub fn graph_proto(graph: Graph) -> GraphProto {
         output: graph.outputs,
         ..GraphProto::default()
     }
+}
+
+/// The model `bytes` with its initializer `name` held as a sparse tensor, which
+/// lists each element but 0 by its index along each axis.
+///
+/// # Panics
+///
+/// Where `bytes` hold no model of such an initializer.
+#[must_use]
+pub fn held_sparse(bytes: &[u8], name: &str) -> Vec<u8> {
+    let mut model = ModelProto::decode(bytes).expect("a model");
+    let graph = model.graph.as_mut().expect("a graph");
+    let at = graph
+        .initializer
+        .iter()
+        .position(|t| t.name.as_deref() == Some(name))
+        .expect("the initializer");
+    let whole = graph.initializer.remove(at);
+    let raw = whole.raw_data.expect("raw data");
+    let count: i64 = whole.dims.iter().product();
+    let width = raw.len() / usize::try_from(count).expect("a count");
+    let (mut listed, mut indices) = (Vec::new(), Vec::new());
+    let mut nonzero = 0;
+    for (place, element) in (0..count).zip(raw.chunks(width)) {
+        if element.iter().all(|b| *b == 0) {
+            continue;
+        }
+        nonzero += 1;
+        listed.extend_from_slice(element);
+        let mut below = count;
+        for extent in &whole.dims {
+            below /= extent;
+            indices.extend((place / below % extent).to_le_bytes());
+        }
+    }
+    let rank = i64::try_from(whole.dims.len()).expect("a rank");
+    let element = whole.data_type.expect("an element type");
+    graph.sparse_initializer.push(SparseTensorProto {
+        values: Some(tensor_proto(name, element, &[nonzero], listed)),
+        indices: Some(tensor_proto("", INT64, &[nonzero, rank], indices)),
+        dims: whole.dims,
+    });
+    model.encode_to_vec()
 }
 
 /// The model of IR version 8 over `graph`, importing `opset` of the default

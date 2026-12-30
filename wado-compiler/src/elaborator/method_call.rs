@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::trait_env::ImplTargetKey;
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
-use crate::defs::DefId;
+use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -1700,11 +1700,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 self.tysys
                     .resource_chain_of(def)
                     .into_iter()
-                    .find_map(|resource| {
-                        self.tysys
-                            .signatures
-                            .resource_method_sig(resource, method_name)
-                    })
+                    .find_map(|resource| self.tysys.operation_sig(resource, method_name))
                     .is_some_and(|sig| (sig.self_kind != ast::SelfKind::None) == takes_receiver)
             });
             if inherent || resource {
@@ -1937,7 +1933,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         reach: Reach,
     ) -> Option<(u32, Vec<DefId>)> {
-        let bridge = self.tysys.built_solver()?;
+        let bridge = self.tysys.selection_solver()?;
         let module = self.frame_module();
         nearest_link(
             [None, Some(false), Some(true)]
@@ -2023,11 +2019,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.tysys.signatures.method_sig(method.def)?.self_kind
         } else {
             let trait_decl = self.tysys.signatures.impl_trait(block)?;
-            let declared = self
-                .tysys
-                .signatures
-                .trait_sig(trait_decl)?
-                .method(method_name)?;
+            let declared = self.tysys.trait_method_named(trait_decl, method_name)?;
             declared.sig.self_kind
         };
         Some(self_kind != ast::SelfKind::None)
@@ -2172,7 +2164,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         trait_: Option<DefId>,
     ) -> Option<u32> {
-        self.tysys.built_solver()?.answering_link(
+        self.tysys.selection_solver()?.answering_link(
             &self.tysys,
             &self.annotate_ctx,
             self.frame_module(),
@@ -2812,7 +2804,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ImplTargetKey,
         method_name: &str,
     ) -> Option<(StaticMethodRef, TypeId)> {
-        if method_name == "default"
+        if (self.tysys).names_method_of(method_name, CompilerItem::Default)
             && let ImplTargetKey::Decl(def) = key
             && let Some(struct_type) = self
                 .tysys
@@ -2891,7 +2883,14 @@ impl TypeSystem {
             );
             return Some(TemplateId::derived(selected.module.clone(), &info));
         };
-        Some(TemplateId::in_block(def, self.block_of(selected)?))
+        if let Some(block) = self.block_of(selected) {
+            return Some(TemplateId::in_block(def, block));
+        }
+        // No block holds a resource's own operation. A trait's declaration has
+        // none either, and the instance's dispatch picks the body.
+        let defs = self.resolutions.defs();
+        let owner = defs.parent(def)?;
+        (defs.kind(owner) == DefKind::Resource).then(|| self.signatures.declared_template(def))
     }
 
     /// The impl block a static selection's body is emitted for: the one
@@ -2944,8 +2943,7 @@ impl TypeSystem {
         trait_key.is_some_and(|key| {
             self.trait_env.declares_trait(&key)
                 && self
-                    .trait_sig_of(&key)
-                    .and_then(|sig| sig.method(method_name))
+                    .trait_method_named(key, method_name)
                     .is_some_and(|m| of_kind(m.sig.self_kind))
         })
     }

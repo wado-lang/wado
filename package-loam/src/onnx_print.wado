@@ -1,7 +1,7 @@
 //! A graph in the ONNX textual format, spelled so `onnx_text.wado` reads the
 //! same graph back.
 
-use { Named, kind_of_dtype } from "./element.wado";
+use { Named, TEXT_DTYPE, payload_kind } from "./element.wado";
 use { Attr, Graph, Known, Node, Rank, Stored, ValueInfo, is_float_word } from "./graph.wado";
 use { Refusal } from "./infer.wado";
 
@@ -26,8 +26,10 @@ fn fail<T>(reason: String) -> Result<T, PrintError> {
 /// `graph` in the textual format.
 pub fn print(graph: &Graph<Node>) -> Result<String, PrintError> {
     let mut out = String::with_capacity(4096);
-    if let Some(version) = graph.opset {
-        out.push_str(`<opset_import: ["" : ${version}]>\n`);
+    let imports = graph.opsets.entries();
+    if !imports.is_empty() {
+        let pairs: List<String> = imports.into_iter().map(|i| `"${i.0}" : ${i.1}`).collect();
+        out.push_str(`<opset_import: [${pairs.join(", ")}]>\n`);
     }
     out.push_str(&graph_text(graph, "")?);
     out.push_str("\n");
@@ -44,7 +46,7 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
         declared.push(initializer(vi)?);
     }
     for let [tensor, known] of graph.constants.entries() {
-        declared.push(`${known_type(known)} ${name(tensor)?} = ${known_values(tensor, known)?}`);
+        declared.push(`${known_type(&known)} ${name(&tensor)?} = ${known_values(&tensor, &known)?}`);
     }
     out.push_str(`${indent}<${declared.join(", ")}>\n${indent}{\n`);
     for let node of &graph.nodes {
@@ -57,7 +59,7 @@ fn graph_text(graph: &Graph<Node>, indent: String) -> Result<String, PrintError>
 fn value_infos(list: &List<ValueInfo>) -> Result<String, PrintError> {
     let mut spelled: List<String> = [];
     for let vi of *list {
-        spelled.push(`${tensor_type(&vi.dtype, &vi.rank)?} ${name(&vi.name)?}`);
+        spelled.push(`${vi.form.typed(tensor_type(&vi.dtype, &vi.rank)?)} ${name(&vi.name)?}`);
     }
     return Result::Ok(spelled.join(", "));
 }
@@ -74,6 +76,7 @@ fn tensor_type(dtype: &String, rank: &Rank) -> Result<String, PrintError> {
                     Bound([_, n]) => `${n}`,
                     Symbol(s) => name(&s)?,
                     _::Unknown => "?",
+                    Computed(_) => unreachable(),
                 });
             }
             Result::Ok(`${dtype}[${spelled.join(", ")}]`);
@@ -85,41 +88,48 @@ fn tensor_type(dtype: &String, rank: &Rank) -> Result<String, PrintError> {
 /// written as its bit pattern, as ONNX's parser reads one.
 fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
     let declared = `${tensor_type(&vi.dtype, &vi.rank)?} ${name(&vi.name)?}`;
-    let Some(data) = &vi.data else {
+    let Some(data) = vi.data else {
         return Result::Ok(declared);
     };
     let mut elements: List<String> = [];
-    let element = kind_of_dtype(&vi.dtype).unwrap();
+    let element = payload_kind(&vi.dtype).unwrap();
     match element {
         _::F32 => {
-            for let v of List::<f32>::from_le_bytes(data) {
+            for let v of List::<f32>::from_le_bytes(&data) {
                 elements.push(float_text(&vi.name, v)?);
             }
         },
         _::F16 | _::BF16 => {
-            for let bits of List::<u16>::from_le_bytes(data) {
+            for let bits of List::<u16>::from_le_bytes(&data) {
                 elements.push(`${bits}`);
             }
         },
         _::U8 | _::I8 => {
             let stored = Stored::of(element);
-            for let b of *data {
+            for let b of data {
                 elements.push(`${stored.wrapped(b as i64)}`);
             }
         },
+        _::U16 | _::I16 => {
+            let stored = Stored::of(element);
+            for let v of List::<u16>::from_le_bytes(data) {
+                elements.push(`${stored.wrapped(v as i64)}`);
+            }
+        },
         // The build reads these, so the graph holds them as constants.
-        _::I64 | _::I32 | _::Bool => unreachable(),
+        _::U32 | _::I64 | _::I32 | _::Bool => unreachable(),
     }
     return Result::Ok(`${declared} = {${elements.join(", ")}}`);
 }
 
 /// A graph constant's type.
 fn known_type(known: &Known) -> String {
-    let dtype = known.element().dtype();
-    if known.extents.is_empty() {
-        return dtype;
-    }
-    return `${dtype}[${known.extents.join(", ")}]`;
+    return static_type(known.element().dtype(), &known.extents);
+}
+
+/// The type of a tensor of `dtype` and `extents`.
+fn static_type(dtype: String, extents: &List<i32>) -> String {
+    return if extents.is_empty() { dtype } else { `${dtype}[${extents.join(", ")}]` };
 }
 
 fn known_values(tensor: &String, known: &Known) -> Result<String, PrintError> {
@@ -180,6 +190,18 @@ fn node_line(node: &Node, indent: String) -> Result<String, PrintError> {
 
 fn attr_value(node: &Node, a: &Attr, indent: &String) -> Result<String, PrintError> {
     let refused = |reason: String| PrintError { reason: `${Refusal::of(node, reason)}` };
+    let quoted = |v: String| if v.contains("\"") {
+        Result::Err(refused(`attribute ${a.name} holds a quote, which the grammar cannot spell`));
+    } else {
+        Result::<String, PrintError>::Ok(`"${v}"`);
+    };
+    if let Some(held) = &a.text_tensor {
+        let mut elements: List<String> = [];
+        for let text of held.texts {
+            elements.push(quoted(text)?);
+        }
+        return Result::Ok(`${static_type(TEXT_DTYPE, &held.extents)} {${elements.join(", ")}}`);
+    }
     if let Some(known) = &a.tensor {
         return Result::Ok(`${known_type(known)} ${known_values(&a.name, known)?}`);
     }
@@ -188,14 +210,8 @@ fn attr_value(node: &Node, a: &Attr, indent: &String) -> Result<String, PrintErr
     }
     let mut values: List<String> = [];
     for let v of a.values {
-        if !a.is_string {
-            assert is_number(&v) || is_float_word(&v);
-            values.push(v);
-        } else if v.contains("\"") {
-            return Result::Err(refused(`attribute ${a.name} holds a quote, which the grammar cannot spell`));
-        } else {
-            values.push(`"${v}"`);
-        }
+        assert a.is_string || is_number(&v) || is_float_word(&v);
+        values.push(if a.is_string { quoted(v)? } else { v });
     }
     if a.is_list {
         return Result::Ok(`[${values.join(", ")}]`);

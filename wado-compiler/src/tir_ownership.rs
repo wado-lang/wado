@@ -4,6 +4,7 @@
 //! a temporary a `let` keeps borrowed is marked `extended`.
 
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
 use crate::tir_place::{Step, field_root, past_deref, past_deref_mut, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
@@ -557,7 +558,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             | TirExprKind::VariantPayload { expr: operand, .. } => self.expr(operand, mode),
             // `is_moved` asks whether its place still holds a value.
             TirExprKind::Call { func, args, .. } => {
-                let asks = func.is_builtin_named("is_moved");
+                let asks = func.is_intrinsic(Intrinsic::IsMoved);
                 for arg in args.iter_mut() {
                     let mode = if asks {
                         Mode::Borrow
@@ -679,6 +680,9 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 };
                 self.valued_block(body, mode);
             }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after ownership is marked")
+            }
         }
     }
 }
@@ -748,11 +752,9 @@ mod tests {
     }
 
     fn field(base: TirExpr, field_index: u32, type_id: TypeId) -> TirExpr {
-        let field_name = field_index.to_string();
         let kind = TirExprKind::FieldAccess {
             expr: Box::new(base),
             field_index,
-            field_name,
         };
         TirExpr::new(kind, type_id, Span::default())
     }

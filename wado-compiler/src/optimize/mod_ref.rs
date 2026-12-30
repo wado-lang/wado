@@ -1162,7 +1162,6 @@ mod tests {
             ExprKind::FieldAccess {
                 expr: expr.into(),
                 field_index: 0,
-                field_name: "value".to_string(),
             },
         )
     }
@@ -1171,7 +1170,6 @@ mod tests {
             .into_iter()
             .enumerate()
             .map(|(i, value)| ArenaStructField {
-                name: format!("f{i}"),
                 value,
                 field_index: i as u32,
             })
@@ -1180,7 +1178,6 @@ mod tests {
             body,
             ExprKind::StructLiteral {
                 struct_type: ty(),
-                struct_name: "T".to_string(),
                 fields,
             },
         )

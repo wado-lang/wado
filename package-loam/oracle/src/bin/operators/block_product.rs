@@ -4,16 +4,86 @@
 
 use std::slice::from_ref;
 
-use loam_oracle::model::{Attr, BOOL, INT32, Node, UINT8, node};
+use loam_oracle::model::{
+    Attr, BFLOAT16, BOOL, FLOAT, FLOAT8E4M3FN, FLOAT16, INT32, Node, UINT8, node,
+};
 
-use super::{Spec, T, bytes, f, float, floats, i, int64, integers, ints, one, s, scales, to};
+use super::{
+    Spec, T, bytes, f, float, floats, held_in, i, int64, integers, ints, one, over_halves, s,
+    scales, to,
+};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
+    unpacked_zeros(add);
+    omitted(add);
     four_bit_floats(add);
     adapted(add);
     fused(add);
     routed(add);
     latent(add);
+    fp4_weights(add);
+    fp8_weights(add);
+    gathered_tables(add);
+}
+
+/// `MatMulNBits` of 40 columns into 3 rows by blocks of 32, whose operands after
+/// `A` are `given` by their places.
+fn nbits(bits: i64, given: &[(usize, &'static str, T)]) -> Spec {
+    let mut operands = vec!["A"];
+    for (at, name, _) in given {
+        operands.resize(*at, "");
+        operands.push(name);
+    }
+    let attrs = [
+        ("K", i(40)),
+        ("N", i(3)),
+        ("bits", i(bits)),
+        ("block_size", i(32)),
+    ];
+    let inits: Vec<(&str, T)> = given.iter().map(|(_, n, t)| (*n, t.clone())).collect();
+    Spec::new(
+        &[("A", float(&[1, 2, 40]))],
+        one("com.microsoft.MatMulNBits", &operands, &attrs),
+    )
+    .inits(&inits)
+    .microsoft()
+}
+
+/// A zero point for each block, in the element of `A`.
+fn unpacked_zeros(add: &mut impl FnMut(&str, Spec)) {
+    let zeros = floats(&[3, 2], &[7.0, 8.0, 3.0, 0.0, 15.0, 9.0]);
+    let given = |bits: i64| {
+        [
+            (1, "B", bytes(&[3, 2, 4 * bits], 1)),
+            (2, "S", scales(&[3, 2])),
+            (3, "Z", zeros.clone()),
+            (5, "C", floats(&[3], &[0.5, -1.0, 2.0])),
+        ]
+    };
+    add("NBitsFloatZeros", nbits(4, &given(4)[..3]));
+    // onnxruntime takes such zero points of 2 and 4 bits alone.
+    add("NBits2FloatZerosBias", nbits(2, &given(2)));
+}
+
+/// "B may represent an omitted projection by replacing one or more dimensions of
+/// its packed shape (N, `k_blocks`, `blob_size`) with 0", and "Y is filled with
+/// zeros (or the broadcast bias, if provided)". The onnxruntime the oracle runs
+/// refuses one, so the product by a weight of zeros judges it.
+fn omitted(add: &mut impl FnMut(&str, Spec)) {
+    let given = [
+        (1, "B", bytes(&[3, 0, 16], 1)),
+        (2, "S", scales(&[3, 0])),
+        (5, "C", floats(&[3], &[0.5, -1.0, 2.0])),
+    ];
+    let nothing = [("Nothing", floats(&[40, 3], &[0.0; 120]))];
+    let by_nothing = one("MatMul", &["A", "Nothing"], &[]);
+    add(
+        "NBitsOmitted",
+        nbits(4, &given[..2]).by(&nothing, by_nothing),
+    );
+    let mut biased = vec![node("MatMul", &["A", "Nothing"], &["Product"], &[])];
+    biased.extend(one("Add", &["Product", "C"], &[]));
+    add("NBitsOmittedBias", nbits(4, &given).by(&nothing, biased));
 }
 
 /// `MatMulBnb4` by a weight of `n` rows of `k`, whose codes are of the type
@@ -491,20 +561,27 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         ("v_head_size", i(3)),
         ("v_offset", i(1)),
     ];
-    for (name, rows, past, short, offset, checked) in [
-        ("", 3, 0, 0, 1, 0),
-        ("Padded", 3, 0, 1, 1, 0),
-        ("Present", 3, 0, 0, 1, 1),
-        ("Past", 1, 2, 0, 1, 0),
-        ("PastRows", 2, 2, 0, 0, 0),
-        ("PastPresent", 2, 2, 0, 0, 1),
-        ("PastPadded", 2, 2, 1, 1, 0),
-        ("PastPaddedPresent", 2, 2, 1, 1, 1),
+    // Each cache holds `past` rows, of which the total leaves `spare` out: one
+    // that spares the rows is a buffer the new ones are written in.
+    for (name, rows, past, spare, short, offset, checked) in [
+        ("", 3, 0, 0, 0, 1, 0),
+        ("Padded", 3, 0, 0, 1, 1, 0),
+        ("Present", 3, 0, 0, 0, 1, 1),
+        ("Past", 1, 2, 0, 0, 1, 0),
+        ("PastRows", 2, 2, 0, 0, 0, 0),
+        ("PastPresent", 2, 2, 0, 0, 0, 1),
+        ("PastPadded", 2, 2, 0, 1, 1, 0),
+        ("PastPaddedPresent", 2, 2, 0, 1, 1, 1),
+        ("Shared", 2, 5, 3, 0, 1, 0),
+        ("SharedPresent", 2, 5, 3, 0, 1, 1),
+        ("SharedPadded", 2, 5, 3, 1, 1, 0),
+        ("SharedPaddedPresent", 2, 5, 3, 1, 1, 1),
     ] {
         let mut inputs = vec![("Q", float(&[2, rows, 8])), ("K", float(&[2, rows, 4]))];
-        let total = rows + past;
-        // The last batch entry is `short` of the total. Only lengths the run
-        // computes may part from it.
+        let total = rows + past - spare;
+        let held = if spare > 0 { past } else { total };
+        // The last batch entry is `short` of the total. The run computes the
+        // lengths of the one cache, and the build knows those of the other.
         let last = [total - 1, total - 1 - short];
         // "the new rows in 'key' are written at rows [seqlens_k + 1 -
         // sequence_length, seqlens_k + 1) of each batch entry", and a first
@@ -512,7 +589,7 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         let first = last.map(|l| (l + 1 - rows).max(0));
         let mut inits = vec![("T", integers(INT32, &[], &[total]))];
         let mut only = Vec::new();
-        if short > 0 {
+        if short > 0 && spare == 0 {
             inputs.push(("LI", int64(&[2], &last)));
             only.push(node("Cast", &["LI"], &["L"], &[to(INT32)]));
         } else {
@@ -529,23 +606,28 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
         nodes.extend(latent_nodes());
         nodes.push(node("Identity", &[["O", "C"][checked]], &["Y"], &[]));
         // A row attends to the filled ones up to itself.
-        let mask: Vec<f64> = (0..2 * rows * total)
+        let mask: Vec<f64> = (0..2 * rows * held)
             .map(|at| {
-                let [batch, row, column] = [at / (rows * total), at / total % rows, at % total];
+                let [batch, row, column] = [at / (rows * held), at / held % rows, at % held];
                 let [first, last] = [first, last].map(|of| of[batch as usize]);
                 let filled = column <= first + row && column <= last;
                 if filled { 0.0 } else { -1e9 }
             })
             .collect();
         // Where among the past and the new rows each cached row comes from. The
-        // documentation leaves the ones after an entry's last open, and they
-        // hold the newest row here.
-        let places: Vec<i64> = (0..2 * total)
+        // documentation leaves the ones after an entry's last open: they hold the
+        // newest row here, and a buffer's what it held.
+        let places: Vec<i64> = (0..2 * held)
             .flat_map(|at| {
-                let [batch, row] = [at / total, at % total];
-                let first = first[batch as usize];
-                let from = if row < first { row } else { row - first + past };
-                [batch, 0, from.min(total - 1)]
+                let [batch, row] = [at / held, at % held];
+                let new = row - first[batch as usize];
+                let is_kept = new < 0 || spare > 0 && new >= rows;
+                let from = if is_kept {
+                    row
+                } else {
+                    past + new.min(rows - 1)
+                };
+                [batch, 0, from]
             })
             .collect();
         only.push(node(
@@ -559,13 +641,240 @@ fn latent(add: &mut impl FnMut(&str, Spec)) {
             ("ONE", int64(&[1], &[1])),
             ("HEADS", int64(&[4], &[2, rows, 2, 4])),
             ("SCALE", floats(&[], &[0.3])),
-            ("MASK", floats(&[2, 1, rows, total], &mask)),
+            ("MASK", floats(&[2, 1, rows, held], &mask)),
             ("FROM", int64(&[1], &[offset])),
             ("UNTIL", int64(&[1], &[offset + 3])),
             ("AXIS", int64(&[1], &[3])),
             ("MERGED", int64(&[3], &[2, rows, 6])),
-            ("PLACES", int64(&[2, 1, total, 3], &places)),
+            ("PLACES", int64(&[2, 1, held, 3], &places)),
         ];
         add(&format!("LatentAttention{name}"), case.by(&inits, nodes));
     }
+}
+
+/// The float of `code` in E4M3.
+fn e4m3(code: u8) -> f64 {
+    let exponent = i32::from(code >> 3 & 15);
+    let mantissa = f64::from(code & 7);
+    let size = if exponent == 0 {
+        mantissa / 8.0 * 2f64.powi(-6)
+    } else {
+        (1.0 + mantissa / 8.0) * 2f64.powi(exponent - 7)
+    };
+    if code < 128 { size } else { -size }
+}
+
+/// `MatMulBlockQuantizedFp4Weight` by a weight of `n` rows of `k` codes, in
+/// blocks of `block`, over floats held in `element`. onnxruntime computes it on
+/// CUDA alone, so it runs the product by the weight the documentation gives.
+fn fp4(a: T, [k, n, block]: [i64; 3], element: i32, bias: bool, attrs: &[(&str, Attr)]) -> Spec {
+    const E2M1: [f64; 8] = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
+    // Of either sign, the least and the largest exponent, and no exponent.
+    const SCALES: [u8; 7] = [0x38, 0xba, 0x03, 0x45, 0x0c, 0xb0, 0x41];
+    let packed = bytes(&[n, k / 2], 5);
+    let codes = packed.values.clone().expect("the codes are given");
+    let blocks = (k + block - 1) / block;
+    let scales: Vec<u8> = (0..(n * blocks) as usize)
+        .map(|at| SCALES[at % 7])
+        .collect();
+    let mut weight = vec![0.0; (k * n) as usize];
+    for row in 0..n {
+        for column in 0..k {
+            let byte = codes.ints()[(row * (k / 2) + column / 2) as usize];
+            let code = (byte >> (4 * (column % 2)) & 15) as usize;
+            let given = if code < 8 {
+                E2M1[code]
+            } else {
+                -E2M1[code - 8]
+            };
+            let scale = e4m3(scales[(row * blocks + column / block) as usize]);
+            weight[(column * n + row) as usize] = given * 0.375 * scale;
+        }
+    }
+    let mut inputs = vec![("A", a)];
+    let mut operands = vec!["A", "B", "L", "T"];
+    if bias {
+        inputs.push(("C", float(&[n])));
+        operands.extend(["U", "C"]);
+    }
+    let spelled: Vec<i64> = scales.iter().map(|code| i64::from(*code)).collect();
+    let case = Spec::new(
+        &inputs,
+        one(
+            "com.microsoft.MatMulBlockQuantizedFp4Weight",
+            &operands,
+            attrs,
+        ),
+    )
+    .inits(&[
+        ("B", packed),
+        ("L", integers(UINT8, &[n, blocks], &spelled)),
+        ("T", floats(&[], &[0.375])),
+        ("U", floats(&[], &[7.0])),
+    ])
+    .microsoft();
+    let mut nodes = vec![
+        node("Cast", &["W"], &["WN"], &[to(element)]),
+        node("Cast", &["WN"], &["WW"], &[to(FLOAT)]),
+        node("MatMul", &["WA", "WW"], &["P"], &[]),
+    ];
+    let mut last = "P";
+    if bias {
+        nodes.push(node("Add", &["P", "WC"], &["Q"], &[]));
+        last = "Q";
+    }
+    nodes.push(node("Cast", &[last], &["R"], &[to(element)]));
+    nodes.push(node("Cast", &["R"], &["Y"], &[to(FLOAT)]));
+    held_in(
+        case,
+        |_| element,
+        &[("W", floats(&[k, n], &weight))],
+        &nodes,
+    )
+}
+
+fn fp4_weights(add: &mut impl FnMut(&str, Spec)) {
+    let blocks_of_4 = [("block_size", i(4))];
+    // The last block of a row holds two of its ten codes.
+    let sizes = [10, 3, 4];
+    add(
+        "Fp4Weight",
+        fp4(float(&[2, 10]), sizes, FLOAT16, false, &blocks_of_4),
+    );
+    add(
+        "Fp4WeightBias",
+        fp4(float(&[2, 2, 10]), sizes, BFLOAT16, true, &blocks_of_4),
+    );
+    add(
+        "Fp4WeightDefaultBlock",
+        fp4(float(&[1, 20]), [20, 2, 16], FLOAT16, false, &[]),
+    );
+}
+
+/// `MatMulBlockQuantizedFp8Weight` by a weight of `n` rows of `k` codes, in
+/// blocks of `block`, over floats held in `element`, rounded to E4M3 in units of
+/// `unit` where it is given. onnxruntime computes it on CUDA alone, so it runs
+/// the product by the weight the documentation gives.
+fn fp8(
+    a: T,
+    [k, n, block]: [i64; 3],
+    element: i32,
+    unit: Option<f64>,
+    bias: bool,
+    attrs: &[(&str, Attr)],
+) -> Spec {
+    // Every exponent, of either sign, and no NaN.
+    let codes: Vec<u8> = (0..(k * n) as usize)
+        .map(|at| (at * 37 % 256) as u8)
+        .map(|code| if code & 127 > 96 { code - 48 } else { code })
+        .collect();
+    let blocks = (k + block - 1) / block;
+    let units = scales(&[n, blocks]);
+    let of_block = units.values.clone().expect("the scales are given");
+    let mut weight = vec![0.0; codes.len()];
+    for (at, code) in codes.iter().enumerate() {
+        let (row, column) = (at as i64 / k, at as i64 % k);
+        let unit = of_block.floats()[(row * blocks + column / block) as usize];
+        weight[(column * n + row) as usize] = e4m3(*code) * unit;
+    }
+    let spelled: Vec<i64> = codes.iter().map(|code| i64::from(*code)).collect();
+    let mut inits = vec![
+        ("B", integers(FLOAT8E4M3FN, &[n, k], &spelled)),
+        ("L", units),
+    ];
+    let mut held = vec![("W", floats(&[k, n], &weight))];
+    let mut inputs = vec![("A", a)];
+    let mut nodes = Vec::new();
+    let mut last = "WA";
+    if let Some(unit) = unit {
+        inits.push(("U", floats(&[], &[unit])));
+        held.push(("U", floats(&[], &[unit])));
+        nodes.extend([
+            node("Div", &["WA", "U"], &["D"], &[]),
+            node("Cast", &["D"], &["E"], &[to(FLOAT8E4M3FN)]),
+            node("Cast", &["E"], &["F"], &[to(FLOAT)]),
+            node("Mul", &["F", "U"], &["G"], &[]),
+        ]);
+        last = "G";
+    }
+    nodes.push(node("MatMul", &[last, "W"], &["P"], &[]));
+    last = "P";
+    if bias {
+        inputs.push(("C", float(&[n])));
+        nodes.push(node("Add", &["P", "WC"], &["Q"], &[]));
+        last = "Q";
+    }
+    nodes.push(node("Cast", &[last], &["R"], &[to(element)]));
+    nodes.push(node("Cast", &["R"], &["Y"], &[to(FLOAT)]));
+    let rounds = if unit.is_some() { "U" } else { "" };
+    let operands = ["A", "B", "L", rounds, if bias { "C" } else { "" }];
+    let given = operands.iter().rposition(|n| !n.is_empty()).unwrap_or(0) + 1;
+    let op = "com.microsoft.MatMulBlockQuantizedFp8Weight";
+    let case = Spec::new(&inputs, one(op, &operands[..given], attrs))
+        .inits(&inits)
+        // The first that casts a float 8.
+        .opset(19)
+        .microsoft();
+    held_in(case, |_| element, &held, &nodes)
+}
+
+fn fp8_weights(add: &mut impl FnMut(&str, Spec)) {
+    let blocks_of_4 = [("block_size", i(4))];
+    let sizes = [10, 3, 4];
+    let mut of = |name: &str, dims: &[i64], element, unit, bias| {
+        let case = fp8(float(dims), sizes, element, unit, bias, &blocks_of_4);
+        add(name, case);
+    };
+    of("Fp8Weight", &[2, 10], FLOAT16, None, false);
+    of("Fp8WeightBias", &[2, 2, 10], BFLOAT16, None, true);
+    // Past the greatest float of E4M3, and below its least normal one.
+    of("Fp8WeightRounded", &[2, 10], FLOAT16, Some(0.005), false);
+    of(
+        "Fp8WeightRoundedSmall",
+        &[2, 10],
+        FLOAT16,
+        Some(100.0),
+        true,
+    );
+    add(
+        "Fp8WeightDefaultBlock",
+        fp8(float(&[1, 130]), [130, 2, 128], FLOAT16, None, false, &[]),
+    );
+}
+
+/// `GatherBlockQuantized` of a table of the bytes `table`, codes of `bits` in
+/// blocks of `block`, by the scales `steps` and the packed zero points `zeros`,
+/// an empty shape for none, at indices counting from the end and past it. The
+/// node takes the attributes `more` too.
+pub(super) fn gathered(
+    table: &[i64],
+    [bits, block]: [i64; 2],
+    steps: &[i64],
+    zeros: &[i64],
+    more: &[(&str, Attr)],
+) -> Spec {
+    let mut inits = vec![("D", bytes(table, 3)), ("W", scales(steps))];
+    let mut operands = vec!["D", "I", "W"];
+    if !zeros.is_empty() {
+        inits.push(("Z", bytes(zeros, 4)));
+        operands.push("Z");
+    }
+    let mut attrs = vec![("bits", i(bits)), ("block_size", i(block))];
+    attrs.extend(more.iter().cloned());
+    Spec::new(
+        &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
+        one("com.microsoft.GatherBlockQuantized", &operands, &attrs),
+    )
+    .inits(&inits)
+    .microsoft()
+}
+
+fn gathered_tables(add: &mut impl FnMut(&str, Spec)) {
+    let last = [("quantize_axis", i(-1))];
+    let nibbles = gathered(&[5, 3, 20], [4, 32], &[5, 3, 2], &[5, 3, 1], &last);
+    add("GatherBlocksOfThreeAxes", nibbles);
+    let crumbs = gathered(&[5, 2, 2, 5], [2, 16], &[5, 2, 2, 2], &[], &last);
+    add("GatherBlocksOfFourAxes", crumbs);
+    let bytes = gathered(&[5, 2, 20], [8, 16], &[5, 2, 2], &[5, 2, 2], &last);
+    add("GatherBlocksOfHalfScales", over_halves(bytes, &["W"]));
 }

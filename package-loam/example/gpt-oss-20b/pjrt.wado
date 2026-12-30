@@ -20,6 +20,9 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Pjr
     let Some(mut model) = checked(PjrtBackend::new(), budget, steps) else {
         return;
     };
-    let on = &mut model.backend_mut();
-    println(`${on.executions()} programs ran, ${on.read_backs()} tensors read back`);
+    let [ran, read] = [
+        model.backend_mut().executions(),
+        model.backend_mut().read_backs(),
+    ];
+    println(`${ran} programs ran, ${read} tensors read back`);
 }

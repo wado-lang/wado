@@ -10,6 +10,7 @@ use std::sync::RwLockReadGuard;
 
 use crate::call_args::CallArgs;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::nir::{FuncRef, NirFunction, NirGlobal, NirUnaryOp};
 use crate::nir_arena::{
@@ -27,8 +28,9 @@ use super::arena_query::{
     promoted_reads_at, reachable_nodes, strip_refs,
 };
 use crate::ast::Visibility;
-use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULE_INIT_FUNCTION, MODULES_INIT_FUNCTION};
-use crate::nir::aggregate_field_info;
+use crate::compiler_trace;
+use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULES_INIT_FUNCTION, is_module_init_function};
+use crate::nir::aggregate_fields;
 use crate::nir::{FuncId, StructDecls};
 use crate::nir_arena::ArenaCallArg;
 use crate::nir_value_graph::builder::is_const_value;
@@ -41,11 +43,10 @@ use crate::optimize::mod_ref::compute_fn_effects;
 use crate::optimize::shared_escape::SharedEscape;
 use crate::primitive::PrimitiveType;
 use crate::rarity::Rarity;
-use crate::tir::{GlobalInit, GlobalRole};
+use crate::tir::GlobalInit;
 use crate::token::Span;
 use crate::wir_build::packed_array_is_eager;
 use crate::wir_optimize::array::{ARRAY_NEW_FIXED_LIMIT, ConstOperand, data_promotion_pays};
-use crate::{compiler_trace, nir};
 
 /// A hoisting candidate, identified by its owning function. Resolved in an
 /// immutable analysis phase, applied in a later mutation phase to avoid
@@ -140,13 +141,7 @@ pub fn globalize_const_objects(
     // object is built when its path runs, rarely, so it stays where it is.
     let markers = MarkerBuiltins::of(project);
     let cold_functions = cold_functions_of(project, entries, markers);
-    // One id serves every instantiation — the hoisted type rides the call node.
-    let is_uninitialized = project.intern_extern(&nir::FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "is_uninitialized".to_string(),
-        monomorph_info: None,
-        method_info: None,
-    });
+    let is_uninitialized = project.intern_intrinsic(Intrinsic::IsUninitialized);
 
     // Phase 1 — analysis (all immutable borrows).
     let fn_effects = compute_fn_effects(project, exec);
@@ -287,7 +282,6 @@ pub fn globalize_const_objects(
             prefer_fixed_string_repr: true,
             // Synthesized storage for a hoisted literal, not a user parameter.
             param_name: None,
-            role: GlobalRole::Persistent,
         });
     }
     true
@@ -701,13 +695,23 @@ fn in_place_value_candidates(
         ExprKind::Call { func_id, args, .. } => {
             call_arg_candidates(body, *func_id, args, gate, siblings)
         }
-        ExprKind::StructLiteral { fields, .. } => fields
+        ExprKind::StructLiteral {
+            struct_type,
+            fields,
+            ..
+        } => fields
             .iter()
-            .filter_map(|f| field_value_candidate(body, &f.name, f.value, gate, siblings))
+            .filter_map(|f| {
+                let field = (*struct_type, f.field_index);
+                field_value_candidate(body, field, f.value, gate, siblings)
+            })
             .collect(),
         ExprKind::Assign { target, value } => match &body.exprs[*target].kind {
-            ExprKind::FieldAccess { field_name, .. } => {
-                field_value_candidate(body, field_name, *value, gate, siblings)
+            ExprKind::FieldAccess {
+                expr, field_index, ..
+            } => {
+                let field = (body.operand_type(*expr), *field_index);
+                field_value_candidate(body, field, *value, gate, siblings)
                     .into_iter()
                     .collect()
             }
@@ -726,7 +730,7 @@ fn in_place_value_candidates(
 /// constant pays only if it owns storage.
 fn field_value_candidate(
     body: &Body,
-    field: &str,
+    (holder, index): (TypeId, u32),
     value: Operand,
     gate: &Gate<'_>,
     siblings: &SiblingConsts,
@@ -734,7 +738,7 @@ fn field_value_candidate(
     let value = value.as_expr()?;
     (is_closed_const_aggregate(body, value, gate, siblings)
         && worth_hoisting(body, value, gate, Reach::Transient)
-        && gate.shared_escape.field_shareable(field))
+        && gate.shared_escape.field_shareable(holder, index))
     .then_some(value)
 }
 
@@ -938,10 +942,10 @@ fn hoist_inline_ref(
     *expr = Operand::Expr(block_expr);
 }
 
-/// Skip synthesized init functions and [glue](NirFunction::is_glue).
+/// Skip synthesized init functions and [ABI bridges](NirFunction::is_abi_bridge).
 fn skip_function(f: &NirFunction) -> bool {
-    f.is_glue()
-        || f.name == MODULE_INIT_FUNCTION
+    f.is_abi_bridge()
+        || is_module_init_function(&f.name)
         || f.name == MODULES_INIT_FUNCTION
         || f.value_copy_type().is_some()
         // `wir_build::register_globals` asserts no `NirGlobal` has a WASI
@@ -1665,11 +1669,10 @@ impl Gate<'_> {
         if let Some(inner) = inner {
             return self.owns_heap_storage_inner(inner, seen);
         }
-        let fields = aggregate_field_info(ty, tt, self.structs);
-        match fields {
-            Some((field_types, _, _)) => field_types
+        match aggregate_fields(ty, tt, self.structs) {
+            Some((fields, _)) => fields
                 .into_iter()
-                .any(|f| self.owns_heap_storage_inner(f, seen)),
+                .any(|f| self.owns_heap_storage_inner(f.type_id, seen)),
             None => true,
         }
     }

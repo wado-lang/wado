@@ -8,7 +8,9 @@ use { Kernel, Place, beyond, cropped_position, positions, sampled, taps } from "
 
 /// `RoiAlign`: each region of `rois` cut into bins, and each bin the mean or the
 /// greatest over `sampling_ratio` samples along each of its sides, "computed
-/// directly through bilinear interpolation". Opset 16 adds
+/// directly through bilinear interpolation". "If == 0, then an adaptive number
+/// of grid points are used (computed as ceil(roi_width / output_width), and
+/// likewise for height)". Opset 16 adds
 /// `coordinate_transformation_mode`, before which no sample shifts by a half.
 internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
@@ -18,10 +20,8 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     decomposed.ranked(2, 1)?;
     decomposed.fitted([2, 0], [1, 0], _::Equal)?;
     let ratio = decomposed.int_attr("sampling_ratio")?;
-    if ratio <= 0 {
-        return Result::Err(
-            `${site}: sampling_ratio ${ratio} takes as many samples as each region is long, which only the run knows`,
-        );
+    if ratio < 0 {
+        return Result::Err(`${site}: sampling_ratio ${ratio} is negative`);
     }
     let counts = [
         decomposed.int_attr("output_height")?,
@@ -54,7 +54,10 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let scale = body.constant(decomposed.float_attr("spatial_scale")?);
     let corners = body.binary(_::Sub, &body.binary(_::Mul, &body.cast(rois), &scale), &body.constant(shift));
 
+    let averages = pooling matches { _::ReduceMean };
     let mut read: List<Place> = [];
+    let mut grids: List<String> = [];
+    let mut samples_taken: List<String> = [];
     for let [i, count] of counts.into_iter().enumerate() {
         let [start, end] = sides(body, &corners, 0, i);
         let mut long = body.binary(_::Sub, &end, &start);
@@ -62,22 +65,44 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
             // onnxruntime takes an unshifted region as a pixel long at least.
             long = body.binary(_::Max, &long, &body.constant(1.0));
         }
-        let steps = body.ints([count * ratio]);
-        let along = body.binary(
-            _::Div,
-            &body.binary(_::Add, &positions(body, &steps), &half),
-            &body.cast(steps),
-        );
+        // Which of its bin's samples each is, of the ones a bin of its region
+        // calls for. A region of no length calls for none.
+        let mut grid = body.ints([ratio]);
+        let mut called = body.cast(grid);
+        let mut taken = called;
+        if ratio == 0 {
+            called = body.unary(_::Ceil, &body.binary(_::Div, &long, &body.constant(count as f32)));
+            taken = body.binary(_::Max, &called, &body.constant(1.0));
+            let longest = body.reduced_away(_::ReduceMax, &body.cast_to(taken, ElementKind::I64), [0]);
+            // No region at all leaves the least integer.
+            grid = body.length(&body.binary(_::Max, &longest, &body.ints([1])));
+        }
+        grids.push(grid);
+        samples_taken.push(taken);
+        let steps = body.counted_to(0, &body.binary(_::Mul, &body.ints([count]), &grid));
+        let bin = body.cast(body.binary(_::Div, &steps, &grid));
+        let sample = body.cast(body.binary(_::Mod, &steps, &grid));
+        // A region of fewer samples than the longest repeats its last, which
+        // the greatest is the same of, and a mean does not count.
+        let own = body.binary(_::Min, &sample, &body.binary(_::Sub, &taken, &body.constant(1.0)));
+        // Divided once, so that a sample on the edge lands on it.
+        let place = body.binary(_::Add, &body.binary(_::Mul, &bin, &taken), &body.binary(_::Add, &own, &half));
+        let along = body.binary(_::Div, &place, &body.binary(_::Mul, &taken, &body.constant(count as f32)));
         let x = body.binary(_::Add, &start, &body.binary(_::Mul, &long, &along));
         // `[regions, rows, columns]`, of which each side varies along one.
         let x = body.binary(_::Unsqueeze, &x, &body.ints([2 - i as i64]));
         let length = body.extent(&given, i + 2);
         // onnxruntime reads the edge up to a pixel past it, and 0 beyond.
-        let reaches = body.binary(
+        let mut reaches = body.binary(
             _::And,
             &body.binary(_::LessOrEqual, &body.constant(-1.0), &x),
             &body.binary(_::LessOrEqual, &x, &body.cast(length)),
         );
+        if ratio == 0 {
+            // onnxruntime gives 0 where a bin takes no sample.
+            let is_called = body.binary(_::Less, &if averages { sample } else { body.constant(0.0) }, &called);
+            reaches = body.binary(_::And, &reaches, &body.binary(_::Unsqueeze, &is_called, &body.ints([2 - i as i64])));
+        }
         let last = body.cast(body.binary(_::Sub, &length, &body.whole(1)));
         let held = body.binary(_::Min, &body.unary(_::Relu, &x), &last);
         let tapped = taps(body, &held, &Kernel::Linear, 1.0);
@@ -92,10 +117,20 @@ internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let samples = sampled(body, &image, [batch], 3, read, sampling);
     let binned = body.shaped(&samples, [
         body.extents(&samples, 0, Option::Some(1)),
-        body.ints([counts[0], ratio, counts[1], ratio]),
+        body.ints([counts[0]]),
+        grids[0],
+        body.ints([counts[1]]),
+        grids[1],
         body.extents(&given, 1, Option::Some(2)),
     ]);
-    let pooled = body.reduced_away(pooling, &binned, [2, 4]);
+    let mut pooled = body.reduced_away(pooling, &binned, [2, 4]);
+    if ratio == 0 && averages {
+        // The mean over the longest region's samples, of which each region holds
+        // its own.
+        let most = body.cast(body.binary(_::Mul, &grids[0], &grids[1]));
+        let share = body.binary(_::Div, &most, &body.binary(_::Mul, &samples_taken[0], &samples_taken[1]));
+        pooled = body.binary(_::Mul, &pooled, &body.binary(_::Unsqueeze, &share, &body.ints([2, 3])));
+    }
     let y = body.moved(&pooled, 4, 3, 1);
     body.output(body.binary(_::CastLike, &y, &given), &node);
     return Result::Ok(());

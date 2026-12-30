@@ -3,6 +3,11 @@
 What a sequence iterator yields — values, shared references, or mutable ones —
 and which of the three a given syntax or method selects.
 
+> Superseded by
+> [WEP: Second-Class References](./wep-2026-12-22-second-class-references.md#iterators-and-slices-are-values):
+> an iterator yields values. `for let x of &xs` and `for let x of &mut xs` lend
+> each element, and no method gives a reference iterator.
+
 ## Context
 
 `List::iter()` returned `Item = T`, copying every element, so

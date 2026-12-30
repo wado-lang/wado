@@ -14,7 +14,7 @@ use crate::synthesis::common::{
     block, entry_call, local_ref, locals_from_params, ref_expr, return_stmt, synth_span,
 };
 use crate::synthesis::traits::trait_call_on_type;
-use crate::tir::{TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
+use crate::tir::{FunctionKind, TirExpr, TirExprKind, TirFunction, TirModule, TypeId};
 use crate::tir_visitor::{TirOptVisitor, opt_walk_expr};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -79,13 +79,11 @@ fn list_view_ref(
         .list_view_ref_element(view_ref)
         .expect("a conversion is typed as the `&ListView<T>` it meets");
     let view = tt.make_list_view(element);
-    let list_arg = tt.compiler_trait_fq(CompilerItem::ListArg);
     let lowered = trait_call_on_type(
         value,
         answering,
-        &list_arg,
+        CompilerItem::ListArg,
         &[element],
-        "lowered",
         view,
         vec![],
         false,
@@ -143,7 +141,7 @@ pub fn lending_function(
         local_count: params.len() as u32,
         params,
         body: Some(block(vec![return_stmt(Some(call))])),
-        is_dispatch_wrapper: false,
+        kind: FunctionKind::Regular,
         ..callee.clone()
     })
 }

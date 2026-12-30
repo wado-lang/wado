@@ -1,0 +1,68 @@
+//! What the host computes for `ImageDecoder`: the image a file holds.
+
+use { Image, decode } from "wado-lang:imager";
+use { Tensor } from "./tensor.wado";
+
+/// What the samples of a pixel are, in order.
+pub enum PixelFormat {
+    Rgb,
+    Bgr,
+    Grayscale,
+}
+
+impl PixelFormat {
+    pub fn channels(&self) -> i32 {
+        return if *self == PixelFormat::Grayscale { 1 } else { 3 };
+    }
+}
+
+/// The image `file` holds, its pixels in `format`: "If it can't decode for any
+/// reason [...] it will return an empty matrix". A kind or a size that Imager does
+/// not decode is such a reason too, since a damaged file may state either: no
+/// file stops the run.
+pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Tensor<u8, Out> {
+    let channels = format.channels();
+    return match decode::<u8>(&(file.data as ByteList)) {
+        Ok(image) => Tensor {
+            data: samples_in(&image, format),
+            extents: [image.height, image.width, channels],
+        },
+        Err(_) => Tensor {
+            data: [],
+            extents: [0, 0, channels],
+        },
+    };
+}
+
+/// The samples of `image` in `format`, its opacity left out, as the output has no
+/// channel for it. A color is the pixel's own, also where the file holds it
+/// multiplied by the opacity.
+fn samples_in(image: &Image<u8>, format: PixelFormat) -> List<u8> {
+    let stride = image.color.channels();
+    let is_gray = image.color matches { _::Gray | _::GrayAlpha };
+    let mut samples = List::<u8>::with_capacity(image.width * image.height * format.channels());
+    for let mut pixel = 0; pixel < image.samples.len(); pixel += stride {
+        let color = |channel: i32| image.samples[pixel + if is_gray { 0 } else { channel }];
+        let [red, green, blue] = [
+            color(0),
+            color(1),
+            color(2),
+        ];
+        if format == PixelFormat::Grayscale {
+            samples.push(luma(red, green, blue));
+            continue;
+        }
+        let is_red_first = format == PixelFormat::Rgb;
+        samples.push(if is_red_first { red } else { blue });
+        samples.push(green);
+        samples.push(if is_red_first { blue } else { red });
+    }
+    return samples;
+}
+
+/// The luma of ITU-R BT.601, `0.299 R + 0.587 G + 0.114 B`, to the nearest. The
+/// specification names no conversion, and the images of ONNX's own tests have
+/// this one.
+fn luma(red: u8, green: u8, blue: u8) -> u8 {
+    return ((red as i32 * 299 + green as i32 * 587 + blue as i32 * 114 + 500) / 1000) as u8;
+}

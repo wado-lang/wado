@@ -1,6 +1,20 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use { Attr, AttrError, Dim, Elements, Graph, Known, Node, Rank, ReadError, Stored } from "../src/graph.wado";
+use {
+    Attr,
+    AttrError,
+    Dim,
+    Elements,
+    Form,
+    MapKey,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    ReadError,
+    Stored,
+    ValueInfo,
+} from "../src/graph.wado";
 use { Decomposed } from "../src/function/body.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
@@ -47,9 +61,23 @@ test "the graph carries its name" {
     assert mlp().name == "mlp";
 }
 
-test "the default domain's opset comes off the model's metadata" {
-    assert mlp().opset == Option::Some(10);
-    assert read("g (float[1] X) => (float[1] Y) { Y = Relu(X) }").unwrap().opset == null;
+test "each domain's opset comes off the model's metadata" {
+    assert mlp().opsets.of_domain("") == Option::Some(10);
+    let body = "g (float[1] X) => (float[1] Y) { Y = Relu(X) }";
+    assert read(body).unwrap().opsets.of_domain("") == null;
+    let g = read(`<ir_version: 8, opset_import: ["ai.onnx.ml" : 3, "ai.onnx" : 17]> ${body}`).unwrap();
+    assert g.opsets.of_domain("ai.onnx.ml") == Option::Some(3);
+    assert g.opsets.of_domain("") == Option::Some(17);
+}
+
+test "an operator is read at the opset of its own domain" {
+    let encoder = |version: i32| read(
+        `<ir_version: 8, opset_import: ["" : 21, "ai.onnx.ml" : ${version}]> g (int64[2] X) => (float[2] Y) {
+            Y = ai.onnx.ml.LabelEncoder <keys_int64s = [1], values_tensor = float[1] {0.5}> (X)
+        }`,
+    );
+    assert encoder(2).unwrap_err().reason == "Y = ai.onnx.ml.LabelEncoder: attribute values_tensor is not one ai.onnx.ml.LabelEncoder-2 takes";
+    assert encoder(4).unwrap().nodes.len() == 1;
 }
 
 test "a Concat before opset 4 without an axis reads as the axis 1 it defaulted to" {
@@ -197,7 +225,7 @@ test "an attribute is read as the text the operator's schema types" {
             Y = com.microsoft.Snpe <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X)
         }`,
     ).unwrap();
-    let a = &g.nodes[0].attrs;
+    let a = g.nodes[0].attrs;
     assert a.len() == 3;
     assert a[0].name == "kernel_shape";
     assert a[0].values == ["3", "3"];
@@ -290,7 +318,7 @@ test "an attribute after the input list reads as the same attribute" {
             Y = Transpose(X) <perm = [1, 0]>
         }`,
     ).unwrap();
-    let a = &g.nodes[0].attrs;
+    let a = g.nodes[0].attrs;
     assert a.len() == 1;
     assert a[0].name == "perm";
     assert a[0].values == ["1", "0"];
@@ -689,11 +717,53 @@ test "an int32 initializer past int32 names itself rather than being read wide" 
     assert e == "A: 4294967298 is not an int32";
 }
 
-test "a sequence type names itself rather than being read as a tensor" {
-    let e = read(
-        `agraph (seq(float[2]) X) => (float[2] Y) {
-            Y = Relu(X)
-        }`,
+/// The value `X`, declared of type `type`.
+fn declared(type: String) -> Result<ValueInfo, String> {
+    return read(&`agraph (${type} X) => (float[2] Y) { Y = Relu(X) }`)
+        .map(&|g| g.inputs[0])
+        .map_err(&|e| e.reason);
+}
+
+test "a sequence or an optional is read as its form and the tensors it holds" {
+    let of = |type: String| {
+        let vi = declared(type).unwrap();
+        assert vi.dtype == "float";
+        assert dims(&vi.rank) == [Dim::Static(2)] as List<Dim>;
+        return vi.form;
+    };
+    assert of("float[2]") == Form::Tensor;
+    assert of("seq(float[2])") == Form::Sequence;
+    assert of("optional(float[2])") == Form::Optional;
+    assert of("optional(seq(float[2]))") == Form::OptionalSequence;
+    assert of("map(int64, float[2])") == Form::Map(MapKey::Int64);
+    assert of("seq(map(string, float[2]))") == Form::Maps(MapKey::Text);
+}
+
+test "a type Loam does not read names itself" {
+    let of = |type: String| declared(type).unwrap_err();
+    let opaque = of("opaque(float[2])");
+    assert opaque == "X: type opaque is not read, only a tensor, a sequence, an optional or a map", opaque;
+    let nested = of("seq(seq(float[2]))");
+    assert nested == "X: seq of seq(tensor) is not read", nested;
+    let keyed = of("map(int32, float)");
+    assert keyed == "X: a map of int32 keys is not read, only of int64 or string", keyed;
+    let mapped = of("map(int64, seq(float))");
+    assert mapped == "X: map of seq(tensor) is not read", mapped;
+}
+
+test "a sequence and an optional are of one type" {
+    assert declared("seq(float[2], int64[2])") matches { Err(_) };
+    assert declared("optional(float[2], int64[2])") matches { Err(_) };
+}
+
+test "a sequence is no initializer, and is given no elements" {
+    let of = |initializer: String| read(
+        &`agraph (float[2] X) => (float[2] Y) <${initializer}> { Y = Relu(X) }`,
     ).unwrap_err().reason;
-    assert e == "X: only a tensor type is read, not a sequence or a map";
+    let given = of("seq(float[2]) S = {1.0, 2.0}");
+    assert given == "S: only a tensor is given elements", given;
+    let counted = of("seq(int64[2]) S = {1, 2}");
+    assert counted == "S: only a tensor is given elements", counted;
+    let bare = of("seq(float[2]) S");
+    assert bare == "S: an initializer is a tensor", bare;
 }

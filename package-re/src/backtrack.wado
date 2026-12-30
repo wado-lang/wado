@@ -2,15 +2,17 @@
 //! threads one at a time, the preferred first, and never enters a state at a
 //! position twice, so it takes time linear in the span as the Pike VM does. It
 //! holds one set of slots where the Pike VM copies one for each thread, and
-//! pays for that with a bit for each state at each position, which is why it
-//! reads short spans only.
+//! pays for that with a bit for each state at each position, which is why the
+//! spans it reads are bounded.
 
-use { Cache, holds } from "./pike.wado";
+use { Cache } from "./pike.wado";
 use { Direction, Program } from "./program.wado";
 
 /// How many bits a search may mark: the program's states times the span's
-/// positions. The Pike VM reads what would take more.
-global MAX_VISITED_BITS: i32 = 1 << 18;
+/// positions. The Pike VM reads what would take more. It is many times slower
+/// at any length, so this bounds memory alone: the bits, and the stack, which
+/// may hold some entries for each position.
+global MAX_VISITED_BITS: i32 = 1 << 22;
 
 /// Whether `backtrack` reads the span between `start` and `end`.
 internal fn fits(program: &Program, start: i32, end: i32) -> bool {
@@ -18,11 +20,13 @@ internal fn fits(program: &Program, start: i32, end: i32) -> bool {
 }
 
 /// The capture slots of the leftmost-first match starting at `start`, which
-/// is known to end at `end`, the way the program reads; an unset slot is -1.
-/// `cache.oracle` is that of `text` where the program holds a lookaround.
-internal fn backtrack(program: &Program, cache: &mut Cache, text: StrSlice, start: i32, end: i32) -> List<i32>
+/// is known to end at `end`, the way the program reads, in the text of
+/// `cache.oracle`; an unset slot is -1.
+internal fn backtrack(program: &Program, cache: &mut Cache, start: i32, end: i32) -> List<i32>
     contract fits(program, start, end)
 {
+    cache.fill_oracle(program, start, end);
+    let text = cache.oracle.text();
     let step = if program.direction == Direction::Forward { 1 } else { -1 };
     let positions = i32::abs(end - start) + 1;
     let words = (program.states() * positions + 31) / 32;
@@ -73,7 +77,6 @@ internal fn backtrack(program: &Program, cache: &mut Cache, text: StrSlice, star
                 },
                 _::Match => {
                     assert pos == end;
-                    slots.truncate(program.captures);
                     return slots;
                 },
                 Jump(target) => pc = target,
@@ -88,10 +91,6 @@ internal fn backtrack(program: &Program, cache: &mut Cache, text: StrSlice, star
                     cache.stack.push(slots[slot]);
                     cache.stack.push(0);
                     slots[slot] = pos;
-                    // A `Progress` slot opens an optional iteration.
-                    if slot >= program.captures {
-                        entered += 1;
-                    }
                     pc += 1;
                 },
                 Clear([from, until]) => {
@@ -106,13 +105,17 @@ internal fn backtrack(program: &Program, cache: &mut Cache, text: StrSlice, star
                     pc += 1;
                 },
                 Assert(look) => {
-                    if !holds(look, text, pos) {
+                    if !look.holds(text, pos) {
                         break;
                     }
                     pc += 1;
                 },
-                Progress(slot) => {
-                    if slots[slot] == pos {
+                _::Enter => {
+                    entered += 1;
+                    pc += 1;
+                },
+                _::Progress => {
+                    if entered != 0 {
                         break;
                     }
                     pc += 1;
@@ -121,7 +124,7 @@ internal fn backtrack(program: &Program, cache: &mut Cache, text: StrSlice, star
                     break;
                 },
                 Lookaround([index, mark]) => {
-                    if !cache.oracle.passes(index, pos) {
+                    if !vouched cache.oracle.table.passes(index, pos) {
                         break;
                     }
                     if mark >= 0 {

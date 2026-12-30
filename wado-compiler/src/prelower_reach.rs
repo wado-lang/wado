@@ -8,17 +8,19 @@ use std::rc::Rc;
 
 use crate::compiler_item::CompilerItem;
 use crate::compiler_trace;
-use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_effect_default,
-    is_type_bridge, is_variant_tag_helper,
+    FunctionId, LocalMethodName, Receiver, TypeHead, global_init_function, is_type_bridge,
+    is_variant_tag_helper,
 };
 use crate::nir_package::NirPackage;
 use crate::reflect_marker::{bridge_callee, is_marker_bridge};
-use crate::tir::{ResolvedType, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TypeId};
+use crate::tir::{
+    ContextInstall, ResolvedType, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TypeId,
+};
 use crate::tir_visitor::TirRefVisitor;
 use crate::trace;
 use crate::type_table::TypeTable;
@@ -43,17 +45,31 @@ const COMPARISONS: &[CompilerItem] = &[CompilerItem::Eq, CompilerItem::Ord];
 /// comparison in TIR.
 const COMPARED: &[CompilerItem] = &[CompilerItem::String, CompilerItem::I128, CompilerItem::U128];
 
+/// Whether `lower` or `optimize` may write a call of `func` that no TIR body
+/// names.
+pub(crate) fn minted_callee(func: &TirFunction) -> bool {
+    func.compiler_item
+        .is_some_and(CompilerItem::minted_after_tir)
+        || func
+            .optimizer_callee
+            .as_ref()
+            .is_some_and(|from| !from.is_empty())
+}
+
+/// Whether `func` is what an operation's own body emits: what it does with no
+/// handler installed.
+fn is_operation_default(func: &TirFunction, type_table: &TypeTable) -> bool {
+    let defs = type_table.defs();
+    (func.def_id)
+        .and_then(|def| defs.parent(def))
+        .is_some_and(|owner| defs.kind(owner).is_effect())
+}
+
 /// The functions a phase calls with no TIR body naming them.
 pub(crate) struct Roots {
     wasm_modules: IndexSet<ModuleSource>,
-    /// [`COMPARISONS`] as the set an impl's trait is tested against.
-    comparisons: IndexSet<DefId>,
     /// [`COMPARED`] as the set an impl's receiver is tested against.
     compared: IndexSet<TypeHead>,
-    /// `ReflectVariant`, whose impls read a variant's tag.
-    reflect_variant: Option<DefId>,
-    /// `Drop`, whose impls the drop glue an instance's elaboration adds calls.
-    drop: Option<DefId>,
     /// The entry module's functions a caller roots by name, as `wado lean` does.
     named: IndexSet<FunctionId>,
     /// The modules `LivenessScope::judges_whole` answers for.
@@ -67,7 +83,6 @@ impl Roots {
         judged_whole: IndexSet<ModuleSource>,
     ) -> Self {
         let type_table = flat.type_table.borrow();
-        let items = type_table.compiler_items();
         Self {
             judged_whole,
             named: named
@@ -75,23 +90,11 @@ impl Roots {
                 .map(|name| FunctionId::from_module_source(&flat.entry_module_source, name))
                 .collect(),
             wasm_modules: flat.wasm_module_sources.keys().cloned().collect(),
-            comparisons: COMPARISONS
-                .iter()
-                .filter_map(|item| items.trait_def(*item))
-                .collect(),
             compared: COMPARED
                 .iter()
                 .map(|item| type_table.compiler_struct_fq_name(*item).head().clone())
                 .collect(),
-            reflect_variant: items.trait_def(CompilerItem::ReflectVariant),
-            drop: items.trait_def(CompilerItem::Drop),
         }
-    }
-
-    fn impl_trait(func: &TirFunction) -> Option<DefId> {
-        func.method_info
-            .as_ref()
-            .and_then(LocalMethodName::trait_decl)
     }
 
     /// Whether the host or what `lower` mints calls `func`.
@@ -99,13 +102,7 @@ impl Roots {
         func.is_cm_export
             || self.named.contains(&function_key(func))
             || (func.is_export && self.wasm_modules.contains(&func.module_source))
-            || func
-                .compiler_item
-                .is_some_and(CompilerItem::minted_after_tir)
-            || func
-                .optimizer_callee
-                .as_ref()
-                .is_some_and(|from| !from.is_empty())
+            || minted_callee(func)
     }
 
     /// How the prune before `lower` reaches `func` when no body it walks names
@@ -114,14 +111,16 @@ impl Roots {
         if is_variant_tag_helper(&func.name) {
             return Entry::on_type(bridged_head(func, type_table));
         }
-        let trait_ = Self::impl_trait(func);
+        let implemented = implemented_item(func, type_table);
         let receiver = || receiver_head(func.method_info.as_ref());
-        if trait_.is_some() && trait_ == self.reflect_variant {
+        // An impl of it reads a variant's tag.
+        if implemented == Some(CompilerItem::ReflectVariant) {
             return Entry::on_type(receiver());
         }
         let root = self.entry_point(func)
+            || self.judged_whole.contains(&func.module_source)
             || (is_type_bridge(&func.name) && !is_marker_bridge(&func.name))
-            || (trait_.is_some_and(|def| self.comparisons.contains(&def))
+            || (implemented.is_some_and(|item| COMPARISONS.contains(&item))
                 && receiver().is_some_and(|head| self.compared.contains(&head)));
         if root { Entry::Root } else { Entry::Called }
     }
@@ -139,8 +138,8 @@ impl Roots {
         let root = self.entry_point(func)
             || self.judged_whole.contains(&func.module_source)
             || (func.compiler_item.is_some() && func.method_info.is_none())
-            || is_effect_default(&func.name)
-            || func.is_dispatch_wrapper
+            || is_operation_default(func, type_table)
+            || func.dispatched_slot().is_some()
             || func.module_source.is_core_builtin();
         if root {
             return Entry::Root;
@@ -153,16 +152,20 @@ impl Roots {
         if is_type_bridge(&func.name) {
             return Entry::on_type(bridged_head(func, type_table));
         }
-        let minted_impl = Self::impl_trait(func).is_some_and(|def| {
-            self.comparisons.contains(&def)
-                || Some(def) == self.reflect_variant
-                || Some(def) == self.drop
+        let minted_impl = implemented_item(func, type_table).is_some_and(|item| {
+            COMPARISONS.contains(&item)
+                || matches!(item, CompilerItem::ReflectVariant | CompilerItem::Drop)
         });
         if minted_impl {
             return Entry::on_type(receiver_head(func.method_info.as_ref()));
         }
         Entry::Called
     }
+}
+
+/// [`TypeTable::implemented_item`] of the method `func` is.
+fn implemented_item(func: &TirFunction, type_table: &TypeTable) -> Option<CompilerItem> {
+    type_table.implemented_item(func.method_info.as_ref()?)
 }
 
 /// How a walk reaches a function.
@@ -268,11 +271,12 @@ pub(crate) struct Reached {
 }
 
 /// Every function the program reaches from its roots. Walks only the bodies it
-/// reaches, which is the work [`prune`] saves.
-fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
+/// reaches, which is the work [`prune`] saves. Each function of `judged_whole`
+/// is a root.
+fn reach(flat: &FlatPackage, judged_whole: IndexSet<ModuleSource>) -> IndexSet<FunctionId> {
     // A function rooted by name is translated before this prune, and nothing
     // after it calls one that only its name rooted.
-    let roots = Roots::new(flat, &[], IndexSet::default());
+    let roots = Roots::new(flat, &[], judged_whole);
     let type_table = flat.type_table.borrow();
     let mut bodies: IndexMap<FunctionId, &Rc<RefCell<TirFunction>>> = IndexMap::default();
     let mut work: Vec<FunctionId> = Vec::new();
@@ -288,6 +292,10 @@ fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
         bodies.insert(key, func_rc);
     }
     let mut reached: IndexSet<FunctionId> = IndexSet::default();
+    // An installed handler runs only through an operation that reads its slot,
+    // so what it names waits for one.
+    let mut installed: IndexMap<u32, Vec<FunctionId>> = IndexMap::default();
+    let mut performed: IndexSet<u32> = IndexSet::default();
     while let Some(key) = work.pop() {
         if !reached.insert(key.clone()) {
             continue;
@@ -295,9 +303,23 @@ fn reach(flat: &FlatPackage) -> IndexSet<FunctionId> {
         let Some(func_rc) = bodies.get(&key) else {
             continue;
         };
+        if let Some(slot) = func_rc.borrow().dispatched_slot()
+            && performed.insert(slot)
+        {
+            work.extend(installed.swap_remove(&slot).into_iter().flatten());
+        }
         if let Some(body) = &func_rc.borrow().body {
-            let named = Callees::collect(&type_table, |collector| collector.walk_block(body));
+            let mut named = Callees::new(&type_table);
+            named.installed = Some(Vec::new());
+            named.walk_block(body);
             work.extend(named.callees.into_iter().map(|c| c.key));
+            for (slot, callee) in named.installed.into_iter().flatten() {
+                if performed.contains(&slot) {
+                    work.push(callee.key);
+                } else {
+                    installed.entry(slot).or_default().push(callee.key);
+                }
+            }
             for head in named.tags_read {
                 work.extend(tag_readers.swap_remove(&head).into_iter().flatten());
             }
@@ -321,7 +343,7 @@ fn reachable(flat: &FlatPackage) -> Reached {
         }
     }
     Reached {
-        reached: reach(flat),
+        reached: reach(flat, IndexSet::default()),
         present,
         named,
         bodied,
@@ -375,14 +397,21 @@ pub(crate) fn audit(found: Option<&Reached>, package: &NirPackage) {
 /// point, because `compile` and `dump` lower separately.
 pub(crate) fn before_lower(flat: &mut FlatPackage) -> Option<Reached> {
     let found = enabled().then(|| reachable(flat));
-    prune(flat);
+    prune(flat, IndexSet::default());
     found
+}
+
+/// Drop what [`before_lower`] would, but for the functions of `judged_whole`,
+/// which `lower::check` judges though nothing reaches them. What that check
+/// adds to a body calls only what the body reached already.
+pub(crate) fn before_check(flat: &mut FlatPackage, judged_whole: IndexSet<ModuleSource>) {
+    prune(flat, judged_whole);
 }
 
 /// Drop what no root reaches, and record the drop for the assert in `lower`'s
 /// `Interner::resolve`.
-fn prune(flat: &mut FlatPackage) {
-    let reached = reach(flat);
+fn prune(flat: &mut FlatPackage, judged_whole: IndexSet<ModuleSource>) {
+    let reached = reach(flat, judged_whole);
     let before = flat.functions.len();
     let pruned = &mut flat.pruned;
     flat.functions.retain(|func_rc| {
@@ -422,17 +451,37 @@ struct Callees<'a> {
     /// The types a `builtin::variant_tag` marker reads the tag of. `lower`
     /// rewrites one into a call it names only after boxing.
     tags_read: Vec<TypeHead>,
+    /// What each handler a `with` installs names, by its slot, where the caller
+    /// asks for it apart from `callees`.
+    installed: Option<Vec<(u32, Callee)>>,
 }
 
 impl<'a> Callees<'a> {
-    fn collect(type_table: &'a TypeTable, walk: impl FnOnce(&mut Self)) -> Self {
-        let mut collector = Self {
+    fn new(type_table: &'a TypeTable) -> Self {
+        Self {
             type_table,
             callees: Vec::new(),
             tags_read: Vec::new(),
-        };
+            installed: None,
+        }
+    }
+
+    fn collect(type_table: &'a TypeTable, walk: impl FnOnce(&mut Self)) -> Self {
+        let mut collector = Self::new(type_table);
         walk(&mut collector);
         collector
+    }
+
+    /// What `install` names, apart from what is named around it.
+    fn visit_install(&mut self, install: &ContextInstall) {
+        let around = std::mem::take(&mut self.callees);
+        self.visit_expr(&install.record);
+        let named = std::mem::replace(&mut self.callees, around);
+        let installed = self
+            .installed
+            .as_mut()
+            .expect("the caller tells them apart");
+        installed.extend(named.into_iter().map(|callee| (install.slot, callee)));
     }
 
     fn push(&mut self, module_source: &ModuleSource, name: &str, template: Option<&TemplateId>) {
@@ -451,7 +500,7 @@ impl TirRefVisitor for Callees<'_> {
                 type_args,
                 args,
             } => {
-                if func.is_builtin_named("variant_tag") {
+                if func.is_intrinsic(Intrinsic::VariantTag) {
                     self.tags_read
                         .extend(type_head(self.type_table, args[0].expr.type_id));
                 }
@@ -480,6 +529,13 @@ impl TirRefVisitor for Callees<'_> {
                 name,
                 ..
             } => self.push(module_source, &global_init_function(name), None),
+            TirExprKind::WithContext { installs, body } if self.installed.is_some() => {
+                for install in installs {
+                    self.visit_install(install);
+                }
+                self.visit_block(body);
+                return;
+            }
             _ => {}
         }
         self.walk_expr(expr);

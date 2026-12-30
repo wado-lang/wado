@@ -7,16 +7,20 @@ use crate::ast::{ImportAttributes, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
-    ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing, disagreement,
+    ClauseFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
+    disagreement,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation};
-use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
+use crate::loader::{
+    LoadError, refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs,
+};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, relative_from, resolve_import_with_entry,
+    canonicalize_entry_point, decl_file_of, entry_dir_of, relative_from, resolve_import_with_entry,
     resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
+    leaves_package,
 };
 use crate::name::packaged_module_name;
 use crate::parse;
@@ -134,11 +138,12 @@ impl Harvest {
     /// The inline invocations of every module reached, collected package by
     /// package: each package's clauses name their files from its root, and a
     /// clause resolves its generator through its own package's manifest.
-    /// `manifest_root` is as [`collect_inline_invocations`] takes it,
-    /// `manifest_dir` is where the manifest root lies, absolute, and `host`
-    /// names a package by its coordinate.
+    /// `manifest_root` and `manifest_dir` are as
+    /// [`collect_inline_invocations`] takes them, and `host` names a package
+    /// by its coordinate. `own` is the walk's own package, which is not the
+    /// build's where the walk is of another package's generator.
     ///
-    /// The walk's own package and the modules in no package share the build's
+    /// The build's own package and the modules in no package share the build's
     /// root, so two of their clauses naming one `from` must agree, though each
     /// resolves its generator apart.
     pub fn collect_invocations(
@@ -146,34 +151,43 @@ impl Harvest {
         host: &impl PackageHost,
         manifest_root: &str,
         manifest_dir: &str,
+        own: &ClausePackage,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
         let exported = |module: &str, package: &str, file: &str| {
             self.exported_file(host, module, package, file)
         };
+        let own_file = |module: &str, path: &str| self.check_own_file(host, module, path);
         // Keyed by the manifest too: a clause resolves its generator through
         // it, even where it names its files from the build's root.
         let mut by_package = IndexMap::<_, Vec<_>>::default();
         for (key, module) in &self.modules {
             let manifest = self.packages.get(key);
-            let (root, name) = match manifest {
+            let package = match manifest {
                 Some(Some(_)) => self.package_of(host, key, manifest_root),
-                Some(None) | None => (String::new(), String::new()),
+                // A generated module lies in the build's tree.
+                None if !matches!(self.sources[key], ModuleSource::Redirected { .. }) => {
+                    own.clone()
+                }
+                Some(None) | None => ClausePackage::default(),
             };
             by_package
-                .entry((manifest, root, name))
+                .entry((manifest, package))
                 .or_default()
                 .push((key.as_str(), module));
         }
         let mut invocations = Vec::new();
         let mut diagnostics = Vec::new();
-        for ((_, root, name), modules) in by_package {
-            let package = ClausePackage {
-                root: &root,
+        for ((_, package), modules) in by_package {
+            let (collected, mut reported) = collect_inline_invocations(
+                modules,
+                ClauseFiles {
+                    exported: &exported,
+                    own: &own_file,
+                },
+                manifest_root,
                 manifest_dir,
-                name: &name,
-            };
-            let (collected, mut reported) =
-                collect_inline_invocations(modules, &exported, manifest_root, package);
+                &package,
+            );
             diagnostics.append(&mut reported);
             for invocation in collected {
                 if let Some(other) = disagreeing(&invocations, &invocation) {
@@ -186,22 +200,16 @@ impl Harvest {
         (invocations, diagnostics)
     }
 
-    /// The [`ClausePackage`] root and name of the module keyed `key`, which
-    /// resolves through another package's manifest. The root is spelled from
-    /// `manifest_root`: `key` with the module's path inside the package taken
-    /// off its end, since the manifest the walk recorded is spelled as the host
-    /// names files, not as keys are. A module the host places in no package, a
-    /// remote one or one whose manifest is gone since, names its files from
-    /// the build's root.
-    fn package_of(
-        &self,
-        host: &impl PackageHost,
-        key: &str,
-        manifest_root: &str,
-    ) -> (String, String) {
+    /// The package of the module keyed `key`, which resolves through another
+    /// package's manifest. The root is spelled from `manifest_root`: `key` with
+    /// the module's path inside the package taken off its end, since the
+    /// manifest the walk recorded is spelled as the host names files, not as
+    /// keys are. A module the host places in no package, a remote one or one
+    /// whose manifest is gone since, names its files from the build's root.
+    fn package_of(&self, host: &impl PackageHost, key: &str, manifest_root: &str) -> ClausePackage {
         let identity = decl_file_of(&self.sources[key]);
         let Some(package) = host.module_dir(identity).package else {
-            return (String::new(), String::new());
+            return ClausePackage::default();
         };
         let file = identity.rsplit('/').next().expect("split yields one part");
         let inside = if package.dir.is_empty() {
@@ -213,9 +221,33 @@ impl Harvest {
             .strip_suffix(&inside)
             .expect("a module's key ends in its path inside its package")
             .trim_end_matches('/');
-        let root = relative_from(manifest_root, root);
-        let name = package.coordinate.unwrap_or_else(|| root.clone());
-        (root, name)
+        ClausePackage::new(relative_from(manifest_root, root), package.coordinate)
+    }
+
+    /// Hold the relative `path` the module keyed `module` names in a clause to
+    /// that module's package, as the loader holds an import. The path may name a
+    /// directory, so it lies in the package an entry of it would.
+    ///
+    /// # Errors
+    /// The loader's wording of a path that leaves the package.
+    fn check_own_file(
+        &self,
+        host: &impl PackageHost,
+        module: &str,
+        path: &str,
+    ) -> Result<(), String> {
+        let source = &self.sources[module];
+        let entry_dir = entry_dir_of(self.sources.get(&self.entry_key));
+        let file = resolve_relative_file(source, path, &entry_dir).map_err(|e| e.to_string())?;
+        let root_of = |file: &str| host.module_dir(file).package.map(|package| package.root);
+        let entry = format!("{}/entry", file.trim_end_matches('/'));
+        if leaves_package(source, &entry, root_of) {
+            return Err(LoadError::OutsidePackage {
+                path: path.to_string(),
+            }
+            .to_string());
+        }
+        Ok(())
     }
 
     /// The file `file` of the package `package` that the module keyed `module`
@@ -398,6 +430,16 @@ where
             else {
                 continue;
             };
+            // So is one that leaves the package.
+            if is_cwd_relative(import)
+                && child.file().is_some_and(|file| {
+                    interner
+                        .check_in_package(&source, import, &file, host)
+                        .is_err()
+                })
+            {
+                continue;
+            }
             let (child, child_key) = match child {
                 // A remote module is keyed by its URL, which is also how a
                 // clause path relative to it is spelled.

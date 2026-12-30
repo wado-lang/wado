@@ -21,6 +21,7 @@ use crate::defs::DefId;
 use crate::elaborator::trait_env::TraitEnv;
 use crate::hashmap;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::loader::{DEFAULT_PAGE_SIZE_LOG2, WasmAsset};
 use crate::lower::plan::value_copy::ValueCopyHelpers;
 use crate::module_source::ModuleSource;
@@ -79,17 +80,17 @@ impl AmbientStream {
     }
 
     /// `core:builtin`'s `call_indirect_std{out,err}_write_via_stream`.
-    pub fn write_builtin(self) -> &'static str {
+    pub fn write_intrinsic(self) -> Intrinsic {
         match self {
-            Self::Stdout => "call_indirect_stdout_write_via_stream",
-            Self::Stderr => "call_indirect_stderr_write_via_stream",
+            Self::Stdout => Intrinsic::CallIndirectStdoutWriteViaStream,
+            Self::Stderr => Intrinsic::CallIndirectStderrWriteViaStream,
         }
     }
 
-    pub fn of_write_builtin(name: &str) -> Option<Self> {
+    pub fn of_write_intrinsic(intrinsic: Intrinsic) -> Option<Self> {
         Self::ALL
             .into_iter()
-            .find(|stream| stream.write_builtin() == name)
+            .find(|stream| stream.write_intrinsic() == intrinsic)
     }
 }
 
@@ -542,7 +543,7 @@ impl NirPackage {
     pub fn nested_dependencies(&self) -> Vec<NestedDependency<'_>> {
         let answered = self.component_plan.answered_interfaces();
         let registry = &self.cm_interface_registry;
-        let used_interfaces: IndexSet<String> = registry
+        let used_interfaces: IndexSet<&str> = registry
             .interfaces()
             .filter(|interface| {
                 interface
@@ -558,7 +559,7 @@ impl NirPackage {
                 let used = asset
                     .component_interfaces
                     .iter()
-                    .find(|exported| used_interfaces.contains(&exported.import))?;
+                    .find(|exported| used_interfaces.contains(exported.import.as_str()))?;
                 let provides: Vec<(&str, &str)> = asset
                     .component_interfaces
                     .iter()
@@ -575,20 +576,6 @@ impl NirPackage {
                     })
             })
             .collect()
-    }
-
-    /// Whether a dependency may call a handler of the program while the program
-    /// waits: only a call of an `async` function leaves it running then.
-    pub fn answers_while_waiting(&self) -> bool {
-        self.nested_dependencies().iter().any(|dependency| {
-            self.cm_interface_registry
-                .interfaces()
-                .filter(|interface| {
-                    (dependency.provides.iter()).any(|(_, import)| *import == interface.path)
-                })
-                .flat_map(|interface| interface.functions)
-                .any(|func| func.is_async && self.emits_cm_function(&func))
-        })
     }
 
     /// The program's imports a nested dependency supplies instead.
@@ -626,18 +613,13 @@ impl NirPackage {
             .expect("the loader bounds an asset's memory below 2 GiB")
     }
 
-    /// The [`FuncId`] of a `builtin::<name>` callee, or `None` if no such call is
-    /// interned in this package. Resolved once (e.g. at a pass's top) so an
-    /// optimizer recognizer can identify a builtin call by integer id comparison
-    /// against the call node's `func_id` — no per-call name materialization, and
-    /// no `store[id]` deref (which a self-recursive callee would double-borrow).
-    pub fn builtin_func_id(&self, name: &str) -> Option<FuncId> {
-        self.func_id_of(&FunctionRef {
-            module_source: ModuleSource::builtin(),
-            name: name.to_string(),
-            monomorph_info: None,
-            method_info: None,
-        })
+    /// The [`FuncId`] of `intrinsic`, or `None` if no call of it is interned in
+    /// this package. Resolved once (e.g. at a pass's top) so an optimizer
+    /// recognizer can identify a builtin call by integer id comparison against
+    /// the call node's `func_id`, with no `store[id]` deref (which a
+    /// self-recursive callee would double-borrow).
+    pub fn intrinsic_func_id(&self, intrinsic: Intrinsic) -> Option<FuncId> {
+        self.func_id_of(&FunctionRef::of_intrinsic(intrinsic))
     }
 
     /// Resolve a callee `FunctionRef` to its [`FuncId`] via the reverse index.
@@ -721,12 +703,11 @@ impl NirPackage {
     /// synthesizes a builtin call stamp the call "born resolved" at the synthesis
     /// site, keeping `func_id` total across the loop without a re-scan.
     pub fn intern_extern(&mut self, func_ref: &FunctionRef) -> FuncId {
-        use cranelift_entity::EntityRef;
         let key = func_ref.function_id();
         if let Some(&id) = self.func_index.get(&key) {
             return id;
         }
-        let id = FuncId::new(self.functions.len());
+        let id = self.next_func_id();
         let mut stub = NirFunction::extern_stub(func_ref);
         stub.id = Some(id);
         self.functions.push(FuncCell::new(stub));
@@ -734,21 +715,25 @@ impl NirPackage {
         id
     }
 
-    /// The next free [`FuncId`] (one past the current maximum). Optimizer passes
-    /// that synthesize functions (`value_copy_demote`'s shallow-copy twins,
-    /// container SROA's per-field accessors) mint fresh ids from here so a new
-    /// function never collides with an existing id. `FuncId` stays monotonic and
-    /// intrinsic — independent of `dce` compaction.
+    /// The [`FuncId`] of `intrinsic`, interned as [`Self::intern_extern`] does.
+    /// One id serves every instantiation: type arguments ride the call node.
+    pub fn intern_intrinsic(&mut self, intrinsic: Intrinsic) -> FuncId {
+        self.intern_extern(&FunctionRef::of_intrinsic(intrinsic))
+    }
+
+    /// The id of the next function appended. A [`FuncId`] is its function's
+    /// position, which holds for good: `dce` marks a function dead in place.
     pub fn next_func_id(&self) -> FuncId {
         use cranelift_entity::EntityRef;
-        let next = self
-            .functions
-            .iter()
-            .filter_map(|f| f.borrow().id)
-            .map(|id| id.index() + 1)
-            .max()
-            .unwrap_or(0);
-        FuncId::new(next)
+        let next = FuncId::new(self.functions.len());
+        if let Some(last) = self.functions.last() {
+            assert_eq!(
+                last.borrow().id.map(|id| id.index() + 1),
+                Some(next.index()),
+                "a FuncId is its position"
+            );
+        }
+        next
     }
 
     /// Give each function its new name, and a method its new method name,
@@ -1007,8 +992,9 @@ impl NirPackage {
     /// program uses and the registry can lower. Declaring a supported but unused
     /// one would drag in resource types the world never imports.
     pub fn emits_cm_function(&self, func: &CmFunctionInfo) -> bool {
-        self.cm_interface_registry.is_component_import(func)
-            && self.used_wasi_functions.contains(&func.cm_identifier())
+        // The set first: it leaves few functions to ask the registry about.
+        self.used_wasi_functions.contains(&func.cm_identifier())
+            && self.cm_interface_registry.is_component_import(func)
     }
 
     /// The functions the import of the resource-defining `interface` declares,
@@ -1021,7 +1007,7 @@ impl NirPackage {
     ) -> Vec<&'a CmFunctionInfo> {
         let resources: IndexSet<&str> = self
             .cm_interface_registry
-            .resources_for_interface(&interface.path)
+            .resources_for_interface(interface.path)
             .map(|(wado_name, _)| wado_name)
             .collect();
         let of_resource = |func: &CmFunctionInfo| {

@@ -14,6 +14,13 @@ its own or the node that makes the rows share them. The device compiler's
 fusion is decided when it runs, so no dump reports it. `--format json` prints the same for a test to
 read.
 
+A graph whose pass takes several stages ([design.md](./design.md#lengths-the-run-counts))
+becomes several files, so `loam gen` then takes `--output <file>` and writes the
+stages beside it: `--output a.wado` writes `a.stage_0.wado` too, and
+`a.body_0_1.wado` for the body of a `SequenceMap` or a `Loop`. `loam dump` lists what the
+host computes in each stage, a body as the graph is, and what the stage's
+program makes, with the padding and the rows of each program.
+
 ```sh
 wado run package-loam gen --type onnx --options options.json --checkpoint model.safetensors model.onnx
 wado run package-loam dump --type onnx --options options.json model.onnx
@@ -33,6 +40,10 @@ defaults, and how many operands and outputs it takes. The task reads ONNX's
 `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
 `tools/onnx_schema.wado` writes both files.
+
+The task also regenerates `assets/codebooks/`, the tables the IQ formats of
+`DequantizePacked` read, and their license, from ONNX's
+`docs/DequantizePacked.md`. `tools/onnx_codebooks.wado` writes them.
 
 The reader stops at an operator `OnnxOp` lacks. It checks each node of an
 operator Loam lowers against its form at the model's opset, and stops at an
@@ -84,7 +95,8 @@ settles them. The oracle groups them in families of like operators, each with
 files of its own, since the memory a file takes to compile grows faster than its
 cases do. `loam-oracle-operators` also writes `operators/cases/<family>.wado`,
 which holds the family's imports. `operators/<family>_test.wado` runs
-`CpuBackend`, is written by hand, and gives each case a title.
+`CpuBackend`, is written by hand, and gives each case a title. The task fails,
+naming the cases that file leaves out, once it has written the rest.
 `semantics_test.wado` is written by hand too, its imports included.
 
 The task writes the devices' tests too, `operators/<family>_pjrt_test.wado` and

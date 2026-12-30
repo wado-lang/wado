@@ -12,6 +12,7 @@ use crate::compiler_item::CompilerItem;
 use crate::component_model::{
     CmInterfaceRegistry, EMPTY_TUPLE_AT_BOUNDARY, cm_layout_with_registry,
 };
+use crate::intrinsic::Intrinsic;
 use crate::tir::{TirBinaryOp, TirExpr, TirLocal, TirStmt};
 use crate::type_table::TypeTable;
 
@@ -136,11 +137,10 @@ fn named_shape(named: &NamedType, registry: &CmInterfaceRegistry) -> CmShape {
     let Some(source) = registry.source_interface(named) else {
         return CmShape::Scalar;
     };
-    if let Some(fields) = registry.get_struct_fields_with_wado_names_by_source(&source, &named.name)
-    {
+    if let Some(fields) = registry.get_struct_fields_by_source(&source, &named.name) {
         let field_types: Vec<Type> = fields
             .iter()
-            .map(|(_, _, ty)| registry.value_type(ty))
+            .map(|(_, ty)| registry.value_type(ty))
             .collect();
         return CmShape::Record(field_list(&field_types, registry));
     }
@@ -364,12 +364,12 @@ fn free_extern_slot(index: TirExpr) -> TirStmt {
 
 /// The `i32` at `addr`: a buffer's pointer, or a slot's index.
 fn load_ptr(addr: &TirExpr) -> TirExpr {
-    builtin_call("i32_load", vec![addr.clone()], TypeTable::I32)
+    builtin_call(Intrinsic::I32Load, vec![addr.clone()], TypeTable::I32)
 }
 
 fn load_len(addr: &TirExpr) -> TirExpr {
     builtin_call(
-        "i32_load",
+        Intrinsic::I32Load,
         vec![binary_add(addr.clone(), i32_const(4))],
         TypeTable::I32,
     )

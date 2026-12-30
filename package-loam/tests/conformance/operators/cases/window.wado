@@ -907,6 +907,284 @@ impl OperatorCase for LpPoolThreeCase {
     }
 }
 
+use MaxPoolIndicesGraph from "../MaxPoolIndices.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesCase {
+}
+
+impl OperatorCase for MaxPoolIndicesCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndices.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesGraph::Model::new(MaxPoolIndicesGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesDilatedGraph from "../MaxPoolIndicesDilated.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesDilatedCase {
+}
+
+impl OperatorCase for MaxPoolIndicesDilatedCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesDilated.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesDilatedGraph::Model::new(MaxPoolIndicesDilatedGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesDilatedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesDilatedGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesDilatedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesByColumnsGraph from "../MaxPoolIndicesByColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesByColumnsCase {
+}
+
+impl OperatorCase for MaxPoolIndicesByColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesByColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesByColumnsGraph::Model::new(
+            MaxPoolIndicesByColumnsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesByColumnsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesByColumnsGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesByColumnsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesSameUpperGraph from "../MaxPoolIndicesSameUpper.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesSameUpperCase {
+}
+
+impl OperatorCase for MaxPoolIndicesSameUpperCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesSameUpper.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesSameUpperGraph::Model::new(
+            MaxPoolIndicesSameUpperGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesSameUpperGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesSameUpperGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesSameUpperGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesSameLowerGraph from "../MaxPoolIndicesSameLower.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesSameLowerCase {
+}
+
+impl OperatorCase for MaxPoolIndicesSameLowerCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesSameLower.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesSameLowerGraph::Model::new(
+            MaxPoolIndicesSameLowerGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesSameLowerGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesSameLowerGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesSameLowerGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesCeilGraph from "../MaxPoolIndicesCeil.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesCeilCase {
+}
+
+impl OperatorCase for MaxPoolIndicesCeilCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesCeil.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesCeilGraph::Model::new(MaxPoolIndicesCeilGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesCeilGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesCeilGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesCeilGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfRowGraph from "../MaxPoolIndicesOfRow.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfRowCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfRowCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfRow.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfRowGraph::Model::new(MaxPoolIndicesOfRowGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesOfRowGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfRowGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfRowGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfVolumeGraph from "../MaxPoolIndicesOfVolume.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfVolumeCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfVolumeCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfVolume.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfVolumeGraph::Model::new(MaxPoolIndicesOfVolumeGraph::Params::embedded(backend));
+        return Computed::ints(MaxPoolIndicesOfVolumeGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfVolumeGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfVolumeGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
+use MaxPoolIndicesOfVolumeByColumnsGraph from "../MaxPoolIndicesOfVolumeByColumns.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxPoolIndicesOfVolumeByColumnsCase {
+}
+
+impl OperatorCase for MaxPoolIndicesOfVolumeByColumnsCase {
+    fn oracle() -> String {
+        return #include_str("../MaxPoolIndicesOfVolumeByColumns.txt");
+    }
+
+    fn exact() -> bool {
+        return true;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxPoolIndicesOfVolumeByColumnsGraph::Model::new(
+            MaxPoolIndicesOfVolumeByColumnsGraph::Params::embedded(backend),
+        );
+        return Computed::ints(MaxPoolIndicesOfVolumeByColumnsGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = MaxPoolIndicesOfVolumeByColumnsGraph::Params::embedded(cpu);
+        let output = MaxPoolIndicesOfVolumeByColumnsGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::ints(cpu.download(&output));
+    }
+}
+
 use ConvTransposeGraph from "../ConvTranspose.onnx"
     with {
         type: "onnx",
@@ -1618,6 +1896,40 @@ impl OperatorCase for MaxUnpoolOutputShapeCase {
     }
 }
 
+use MaxUnpoolFedGraph from "../MaxUnpoolFed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct MaxUnpoolFedCase {
+}
+
+impl OperatorCase for MaxUnpoolFedCase {
+    fn oracle() -> String {
+        return #include_str("../MaxUnpoolFed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = MaxUnpoolFedGraph::Model::new(MaxUnpoolFedGraph::Params::embedded(backend));
+        return Computed::floats(MaxUnpoolFedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.ints(1),
+            &inputs.ints(2),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return MaxUnpoolFedCase::computed(cpu, inputs);
+    }
+}
+
 use CausalConvWithStateGraph from "../CausalConvWithState.onnx"
     with {
         type: "onnx",
@@ -2177,6 +2489,285 @@ impl OperatorCase for ContribCausalConvWindowLastCase {
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         let params = ContribCausalConvWindowLastGraph::Params::embedded(cpu);
         let output = ContribCausalConvWindowLastGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvWindowGivenGraph from "../ContribCausalConvWindowGiven.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvWindowGivenCase {
+}
+
+impl OperatorCase for ContribCausalConvWindowGivenCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvWindowGiven.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvWindowGivenGraph::Model::new(
+            ContribCausalConvWindowGivenGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvWindowGivenGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.ints(4),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ContribCausalConvWindowGivenCase::computed(cpu, inputs);
+    }
+}
+
+use ContribCausalConvSlicedGraph from "../ContribCausalConvSliced.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvSlicedCase {
+}
+
+impl OperatorCase for ContribCausalConvSlicedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvSliced.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvSlicedGraph::Model::new(
+            ContribCausalConvSlicedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvSlicedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvSlicedGraph::Params::embedded(cpu);
+        let output = ContribCausalConvSlicedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvSlicedStateGraph from "../ContribCausalConvSlicedState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvSlicedStateCase {
+}
+
+impl OperatorCase for ContribCausalConvSlicedStateCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvSlicedState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvSlicedStateGraph::Model::new(
+            ContribCausalConvSlicedStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvSlicedStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvSlicedStateGraph::Params::embedded(cpu);
+        let output = ContribCausalConvSlicedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvSlicedUpdateGraph from "../ContribCausalConvSlicedUpdate.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvSlicedUpdateCase {
+}
+
+impl OperatorCase for ContribCausalConvSlicedUpdateCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvSlicedUpdate.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvSlicedUpdateGraph::Model::new(
+            ContribCausalConvSlicedUpdateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvSlicedUpdateGraph::compute(backend, &inputs.floats(0), &inputs.floats(
+            1,
+        ), &inputs.floats(2), &inputs.floats(3), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvSlicedUpdateGraph::Params::embedded(cpu);
+        let output = ContribCausalConvSlicedUpdateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvSlicedUpdateShortGraph from "../ContribCausalConvSlicedUpdateShort.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvSlicedUpdateShortCase {
+}
+
+impl OperatorCase for ContribCausalConvSlicedUpdateShortCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvSlicedUpdateShort.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvSlicedUpdateShortGraph::Model::new(
+            ContribCausalConvSlicedUpdateShortGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvSlicedUpdateShortGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvSlicedUpdateShortGraph::Params::embedded(cpu);
+        let output = ContribCausalConvSlicedUpdateShortGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvStateTurnedGraph from "../ContribCausalConvStateTurned.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvStateTurnedCase {
+}
+
+impl OperatorCase for ContribCausalConvStateTurnedCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvStateTurned.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvStateTurnedGraph::Model::new(
+            ContribCausalConvStateTurnedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvStateTurnedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvStateTurnedGraph::Params::embedded(cpu);
+        let output = ContribCausalConvStateTurnedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use ContribCausalConvStateTurnedStateGraph from "../ContribCausalConvStateTurnedState.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ContribCausalConvStateTurnedStateCase {
+}
+
+impl OperatorCase for ContribCausalConvStateTurnedStateCase {
+    fn oracle() -> String {
+        return #include_str("../ContribCausalConvStateTurnedState.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ContribCausalConvStateTurnedStateGraph::Model::new(
+            ContribCausalConvStateTurnedStateGraph::Params::embedded(backend),
+        );
+        return Computed::floats(ContribCausalConvStateTurnedStateGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = ContribCausalConvStateTurnedStateGraph::Params::embedded(cpu);
+        let output = ContribCausalConvStateTurnedStateGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
             &inputs.floats(1),
         ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &params);
         return Computed::floats(cpu.download(&output));

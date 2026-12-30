@@ -42,12 +42,12 @@ mise install
 mise run setup-git
 """
 
-# `.gitattributes` names this driver for the files CI's tidy job records again,
+# `.gitattributes` names this driver for the files CI's tidy job writes again,
 # so a merge takes the other side's copy rather than stopping on a conflict that
-# only recording again resolves. Git keeps a driver in its config, not in the
+# only writing them again resolves. Git keeps a driver in its config, not in the
 # tree, and merges with conflict markers where none is configured.
 [tasks.setup-git]
-description = "Configure the git merge driver the regenerated baselines use"
+description = "Configure the git merge driver for the files CI's tidy job writes again"
 run = "git config merge.regenerated.driver 'cp %B %A'"
 
 [tasks.on-task-done]
@@ -180,7 +180,7 @@ mkdir -p target
 list="$(mktemp target/spec-files.XXXXXX)"
 trap 'rm -f "${list}"' EXIT
 git ls-files 'docs/spec-*.md' > "${list}"
-tools/dev-bin.sh wado run package-wado/tools/spec_examples.wado -- --paths-from "${list}"
+tools/dev-bin.sh wado tool package-wado/tools/spec_examples.wado -- --paths-from "${list}"
 """
 
 [tasks.check-gale-runtime]
@@ -817,7 +817,7 @@ set -xe -o pipefail
 mise run build-wado-lsp-wasm-rust
 
 # Without this, a Reload Window picks up JS that no longer matches the wasm.
-( cd wado-vscode && [ -d node_modules ] || npm install )
+( cd wado-vscode && npm install )
 ( cd wado-vscode && npm run compile )
 """
 
@@ -827,7 +827,7 @@ run = """
 #!/usr/bin/env bash
 set -e -o pipefail
 
-( cd wado-vscode && [ -d node_modules ] || npm install )
+( cd wado-vscode && npm install )
 
 # A TS change still needs "Developer: Reload Window"; VS Code does not reload
 # extension code on its own.
@@ -894,7 +894,7 @@ cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin ort_inspe
 """
 
 [tasks.loam-schema]
-description = "Regenerate Loam's operators and their forms from ONNX's and onnxruntime's operator documentation"
+description = "Regenerate Loam's operators, their forms and its codebooks from ONNX's and onnxruntime's documentation"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -908,6 +908,8 @@ wado run --dir . package-loam/tools/onnx_schema.wado -- \
   vendor/onnx/docs/Changelog.md vendor/onnx/docs/Changelog-ml.md \
   package-loam/build/onnxruntime/ContribOperators.md \
   package-loam/src/onnx_op.wado package-loam/src/schema_forms.wado
+wado run --dir . package-loam/tools/onnx_codebooks.wado -- \
+  vendor/onnx/docs/DequantizePacked.md package-loam/assets/codebooks
 """
 
 [tasks.loam-oracle-operators]
@@ -1341,8 +1343,8 @@ run = """
 #!/usr/bin/env bash
 set -e -o pipefail
 cd cloudflare-worker
-[ -d node_modules ] || npm install
-npx wrangler dev "$@"
+npm install
+npx cf dev "$@"
 """
 
 [tasks.jco-bench]
@@ -1365,17 +1367,16 @@ tools/dev-bin.sh wado compile -O2 -f no-wide-arithmetic -o "$WORK/$NAME.wasm" "$
 node tools/jco/transpile-released.mjs "$WORK/$NAME.wasm" "$WORK/jco" >/dev/null
 echo "# $NAME on Node (jco, self-timed, best of $RUNS, preopen $PREOPEN):"
 for i in $(seq 1 "$RUNS"); do
-  # The shim writes stdout from a worker that is torn down once the event loop
-  # empties, dropping lines still queued, so the run holds the loop open a
-  # second after `run()` resolves.
   if ! JCO="$WORK/jco" NAME="$NAME" PREOPEN="$PREOPEN" timeout 120 node -e '
     process.on("unhandledRejection", e => { console.error(e); process.exit(1); });
     const { JCO, NAME, PREOPEN } = process.env;
-    const { _setPreopens } = await import(`${JCO}/node_modules/@bytecodealliance/preview3-shim/dist/nodejs/filesystem.js`);
+    const shim = `${JCO}/node_modules/@bytecodealliance/preview3-shim/dist/nodejs`;
+    const { _setPreopens } = await import(`${shim}/filesystem.js`);
+    const { _shutdown } = await import(`${shim}/cli.js`);
     _setPreopens({ ".": PREOPEN });
     const m = await import(`${JCO}/${NAME}.js`);
     await m.run.run().catch(e => { console.error(e.message || e); process.exit(1); });
-    await new Promise(r => setTimeout(r, 1000));
+    await _shutdown();
   '; then
     echo "error: '$NAME' did not finish on Node (timed out or errored)." >&2
     exit 1

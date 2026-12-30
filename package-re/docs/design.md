@@ -75,8 +75,8 @@ A pattern may be read at run time, so its size cannot be trusted:
 
 A match takes O(m × n) steps for a pattern of size m and a text of n bytes, for
 every pattern and every text. A step that records a position copies the thread's
-slots, two per group and one per repetition of a body that can match empty. With
-s slots a match takes O(m × s × n) time in the worst case.
+slots, two per group. With s slots a match takes O(m × s × n) time in the worst
+case.
 
 A pattern compiles to a program over UTF-8 bytes: each character class becomes
 the byte sequences of its code points. So no engine decodes the text, and an
@@ -95,9 +95,10 @@ Three engines run a program:
   many bytes. A match that must start at a given offset has a DFA of its own,
   which starts no thread further on, so a search that fails stops at once
   instead of reading to the next match.
-- The backtracker reads the groups of a short span the DFAs found. It marks each
-  state at each position so that none runs twice, which keeps it linear, and it
-  needs one set of slots where the Pike VM copies one for each thread.
+- The backtracker reads the groups of a span the DFAs found, up to a bound on
+  the memory that takes. It marks each state at each position so that none runs
+  twice, which keeps it linear, and it needs one set of slots where the Pike VM
+  copies one for each thread.
 
 A search does not hand the DFA every byte. Where every match is long and tells
 its bytes well (`Sherlock Holmes`, `(?i:sherlock holmes)`, `\d{4}-\d{2}-\d{2}T`),
@@ -106,8 +107,9 @@ The pair of bytes at its end says how far it can move before a match could have
 that pair there, mostly the whole window. The DFA runs only from where a match
 may start. The window never moves back, so the search stays linear. It is a
 table over sets of bytes, not a literal, so it serves a class or a folded case
-as well. A pattern whose window would move under six bytes on average has none,
-and the scan reads each byte until one may start a match.
+as well. A pattern whose window would move under four bytes on average has none,
+and the scan reads each byte until one may start a match. Where only one byte may
+start a match that scan is faster, so there the window must move six.
 
 Where there is no window and many bytes may start a match, the search first
 finds a landmark: text that every match holds, such as the `@` of
@@ -130,14 +132,16 @@ The DFAs of an expression belong to it and to every copy of it, so a search
 finds the states an earlier one built. They are no part of what the expression
 is: two that compile alike are equal and print alike, whichever has searched.
 
-## A Lookaround Is Read from a Table
+## Lookarounds
+
+### A Lookaround Is Read from a Table
 
 Running a lookaround's body wherever a thread meets it would cost a whole match
-each time. So Re answers for every position before the search starts. A lookahead
-holds where a match of its body starts, which one pass from the text's end back
-tells for every position. A lookbehind holds where a match of its body ends,
-which one pass from the start tells. A lookaround inside another is answered
-first. The search then reads a lookaround as it reads `\b`.
+each time. So Re answers for every position before the search starts, except as
+the next section says. A lookahead holds where a match of its body starts, which
+one pass from the text's end back tells for every position. A lookbehind holds
+where a match of its body ends, which one pass from the start tells. A lookaround
+inside another is answered first. The search then reads a lookaround as it reads `\b`.
 
 - A DFA fills the table where it can run the body. A body that matches one byte
   and nothing else (`(?!\d)`, `(?<=,)`) needs none: one pass over the text marks
@@ -149,7 +153,36 @@ first. The search then reads a lookaround as it reads `\b`.
   and `(?!^)` would otherwise match in the middle of `é`.
 - To a DFA a lookaround is part of what it reads beside each byte. Each one
   doubles the width of a row of its table, so the DFAs run a pattern of at most
-  three.
+  six.
+
+### The Search Answers a Short Lookaround Itself
+
+A lookbehind asks about text the search has read already, and a lookahead of one
+byte about the byte it reads next. So where each lookaround of a pattern is such
+a lookahead, or a lookbehind of at most 64 bytes, the forward DFA answers them
+itself. The search then finds where a match ends with no table:
+
+- For a lookbehind, a state holds the threads of its body beside the program's.
+  Where the body matches, the program's threads pass.
+- For a lookahead, a transition reads the byte after its own as well, for what it
+  says of the position between the two.
+
+What that costs, and where it does not apply:
+
+- A search that starts inside the text first reads as many bytes before its start
+  as the longest body may match.
+- The scan back for a match's start, and the backtracker, still ask a table. It
+  is filled only as far as they read.
+- Both cost something for each match. Where matches lie close together that is
+  more than a table of the whole text costs, so an iterator goes on from such a
+  table once its searches have fallen behind.
+- Where one lookaround of a pattern needs a table, each is read from it. A body
+  that holds an assertion or matches the empty text needs one, and so does any
+  body once a DFA that follows them grows too large. So does a negated lookaround
+  in a pattern that can match the empty text, which would otherwise match inside
+  a character.
+
+### Groups Are Read after the Match
 
 A positive lookaround keeps the groups of the first match its body finds
 (CompileAssertion, §22.2.2.4). That match depends on the position alone, since a

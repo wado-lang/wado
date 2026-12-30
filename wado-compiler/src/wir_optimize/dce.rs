@@ -12,34 +12,7 @@ use crate::wir::{
     WirExportDesc, WirFuncId, WirImportDesc, WirInstr, WirPackage, WirType, WirTypeDef, WirTypeId,
 };
 use crate::wir_optimize::util::{for_each_function_type_id_slot, for_each_type_id_slot};
-
-fn collect_func_refs_from_body(body: &[WirInstr], out: &mut IndexSet<u32>) {
-    for instr in body {
-        collect_func_refs_recursive(instr, out);
-    }
-}
-
-fn collect_func_refs_recursive(instr: &WirInstr, out: &mut IndexSet<u32>) {
-    match instr {
-        WirInstr::Call { func_id, .. } | WirInstr::RefFunc { func_id } => {
-            out.insert(func_id.index());
-        }
-        _ => {}
-    }
-    instr.for_each_child(&mut |child| {
-        collect_func_refs_recursive(child, out);
-    });
-}
-
-fn collect_global_refs_recursive(instr: &WirInstr, out: &mut IndexSet<String>) {
-    match instr {
-        WirInstr::GlobalGet { name, .. } | WirInstr::GlobalSet { name, .. } => {
-            out.insert(name.fq.clone());
-        }
-        _ => {}
-    }
-    instr.for_each_child(&mut |child| collect_global_refs_recursive(child, out));
-}
+use crate::wir_reach::WirRefs;
 
 /// Mark globals reached by no `GlobalGet` / `GlobalSet` anywhere and by no
 /// export, whose value can therefore never be observed. This reclaims the
@@ -47,28 +20,28 @@ fn collect_global_refs_recursive(instr: &WirInstr, out: &mut IndexSet<String>) {
 /// folded away, leaving a `global mut` the immutable-only `dedupe_const_globals`
 /// never merges. Instructions address globals by name, so removal patches nothing.
 pub fn mark_unreferenced_globals(module: &mut WirPackage) {
-    let mut referenced: IndexSet<String> = IndexSet::default();
+    let mut refs = WirRefs::default();
     for (i, func) in module.functions.iter().enumerate() {
         // A global read only by an already-dead function is itself dead.
         if module.dead_func_indices.contains(&(i as u32)) {
             continue;
         }
         for instr in &func.body {
-            collect_global_refs_recursive(instr, &mut referenced);
+            refs.add(instr);
         }
     }
     for global in &module.globals {
-        collect_global_refs_recursive(&global.init, &mut referenced);
+        refs.add(&global.init);
     }
     // Active data-segment offsets are const-expressions that may `GlobalGet`.
     for data in &module.data {
         if let Some(offset) = &data.offset {
-            collect_global_refs_recursive(offset, &mut referenced);
+            refs.add(offset);
         }
     }
     for (i, global) in module.globals.iter().enumerate() {
         let idx = i as u32;
-        if !module.dead_global_indices.contains(&idx) && !referenced.contains(&global.name.fq) {
+        if !module.dead_global_indices.contains(&idx) && !refs.globals.contains(&global.name.fq) {
             module.dead_global_indices.insert(idx);
         }
     }
@@ -107,8 +80,7 @@ pub fn mark_unreachable_defined_functions(module: &mut WirPackage) {
 
     let mut callees_of: Vec<IndexSet<u32>> = Vec::with_capacity(module.functions.len());
     for func in &module.functions {
-        let mut abs_callees: IndexSet<u32> = IndexSet::default();
-        collect_func_refs_from_body(&func.body, &mut abs_callees);
+        let abs_callees = WirRefs::of(&func.body).funcs;
         callees_of.push(abs_callees.into_iter().filter_map(to_array_idx).collect());
     }
 
@@ -135,12 +107,8 @@ pub fn mark_unreachable_defined_functions(module: &mut WirPackage) {
     // wrappers `promote_const_global_inits` bakes into the global's `init`)
     // roots the referenced function. The codegen-time `(elem declare)` that
     // would otherwise cover it does not exist yet at DCE time.
-    for global in &module.globals {
-        let mut refs: IndexSet<u32> = IndexSet::default();
-        collect_func_refs_recursive(&global.init, &mut refs);
-        for r in refs {
-            seed(r, &mut reachable, &mut queue);
-        }
+    for r in WirRefs::of(module.globals.iter().map(|global| &global.init)).funcs {
+        seed(r, &mut reachable, &mut queue);
     }
 
     while let Some(idx) = queue.pop_front() {

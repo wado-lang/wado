@@ -1,0 +1,132 @@
+//! No file makes a decoder trap: not a file of bytes changed, taken out or put
+//! in at random.
+
+use { crc32, crc32_init } from "core:deflate";
+use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
+use { Format, decode, format_of } from "../src/lib.wado";
+use { hex } from "./hex.wado";
+
+/// How many times as many files to try, and the seed to draw them from: a longer
+/// search is `wado test -D rounds=50 -D seed=2 tests/damage_test.wado`.
+#[param(name = "rounds")]
+global ROUNDS: i32 = 1;
+#[param(name = "seed")]
+global SEED: i32 = 1;
+
+/// Decode `file` damaged in `count` ways. Most formats state what matters most
+/// at their start, so half of the damage is there.
+fn damage(text: &String, count: i32) {
+    let file = hex(text);
+    assert format_of(&file) matches { Some(_) } && decode::<u8>(&file) matches { Ok(_) };
+    let mut random = Xoshiro256pp::from_seed(Seed::from_u64(SEED as u64));
+    for let _ of 0..<count * ROUNDS {
+        let mut damaged = file;
+        for let _ of 0..<random.random_range(1..=3) {
+            let end = if random.random_bool() { i32::min(200, damaged.len()) } else { damaged.len() };
+            let at = random.random_range(4..<end);
+            let byte = random.random_range(0..=255) as u8;
+            match random.random_range(0..<6) {
+                0 => {
+                    damaged = joined(&damaged, at, &[], at + 1);
+                },
+                1 => {
+                    damaged = joined(&damaged, at, &[byte], at);
+                },
+                2 => {
+                    damaged[at] = 0xFF;
+                },
+                3 => {
+                    damaged[at] ^= 1 << (byte & 7);
+                },
+                _ => {
+                    damaged[at] = byte;
+                },
+            }
+        }
+        if format_of(&damaged) == Option::Some(Format::Png) {
+            damaged = with_checks(&damaged);
+        }
+        if let Ok(image) = decode::<u16>(&damaged) {
+            assert image.samples.len() == image.width * image.height * image.color.channels();
+        }
+    }
+}
+
+/// The PNG `file` with the CRC of each chunk right, so that the damage is not
+/// all told by them.
+fn with_checks(file: &ByteList) -> ByteList {
+    let mut checked = *file;
+    let mut at = 8;
+    while at + 12 <= file.len() {
+        let mut length = 0 as i64;
+        for let i of 0..<4 {
+            length = length << 8 | file[at + i] as i64;
+        }
+        if length > (file.len() - at - 12) as i64 {
+            break;
+        }
+        let end = at + 8 + length as i32;
+        let mut check: ByteList = [];
+        check.push_be(crc32(crc32_init(), file.slice(at + 4, end), 0, end - at - 4));
+        for let i of 0..<4 {
+            checked[end + i] = check[i];
+        }
+        at = end + 4;
+    }
+    return checked;
+}
+
+/// `file` up to `start`, `between`, and `file` from `end`.
+fn joined(file: &ByteList, start: i32, between: &ByteList, end: i32) -> ByteList {
+    let mut bytes = file.slice(0, start).to_list() as ByteList;
+    bytes.extend(between);
+    bytes.extend_from_slice(file.slice(end, file.len()));
+    return bytes;
+}
+
+#[timeout(seconds = 60)]
+test "a damaged BMP" {
+    damage(&#include_str("./images/checkerboard.bmp.hex"), 300);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged Netpbm file" {
+    damage(&#include_str("./images/checkerboard.pnm.hex"), 300);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged PNG" {
+    damage(&#include_str("./images/checkerboard.png.hex"), 300);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged JPEG" {
+    damage(&#include_str("./images/gradient-420.jpeg.hex"), 1000);
+    damage(&#include_str("./images/gradient-refined.jpeg.hex"), 1000);
+    damage(&#include_str("./images/gradient-restart.jpeg.hex"), 1000);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged WebP" {
+    damage(&#include_str("./images/random-normal.webp.hex"), 200);
+    damage(&#include_str("./images/random-simple.webp.hex"), 200);
+    damage(&#include_str("./images/random-lossless-1.webp.hex"), 500);
+    damage(&#include_str("./images/random-lossless-4.webp.hex"), 500);
+    damage(&#include_str("./images/stripes-indexed.webp.hex"), 500);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged TIFF" {
+    damage(&#include_str("./images/samples-bilevel.tiff.hex"), 500);
+    damage(&#include_str("./images/samples-deep.tiff.hex"), 500);
+    damage(&#include_str("./images/samples-planar.tiff.hex"), 500);
+    damage(&#include_str("./images/samples-palette.tiff.hex"), 500);
+}
+
+#[timeout(seconds = 60)]
+test "a damaged JPEG 2000" {
+    damage(&#include_str("./images/fading-styles.jp2.hex"), 200);
+    damage(&#include_str("./images/fading-progressions.jp2.hex"), 200);
+    damage(&#include_str("./images/fading-subsampled.jp2.hex"), 200);
+    damage(&#include_str("./images/fading-deep.jp2.hex"), 200);
+}

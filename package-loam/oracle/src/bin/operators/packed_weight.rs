@@ -5,15 +5,15 @@
 
 use half::{bf16, f16};
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, FLOAT, FLOAT16, INT8, INT32, INT64, Node, UINT8, node,
+    Attr, BFLOAT16, BOOL, FLOAT, FLOAT16, INT8, INT32, INT64, Node, UINT8, UINT16, UINT32, node,
 };
 
 use super::block_format::{BF16, F16, F32, Format, GGUF, NVFP4, PTQ1_0, Q4_0, Q4_K, Q8_0};
 use super::block_product::greatest;
 use super::low_rank::rounded;
 use super::{
-    Elements, Named, Oracle, Spec, T, Values, count, f, floats, halves, held_in, i, int64, ints,
-    named, one, only_operand, s, to,
+    Elements, Named, Oracle, Spec, T, Values, count, f, float, floats, halves, held_in, i, int64,
+    ints, named, one, only_operand, s, to,
 };
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
@@ -65,6 +65,32 @@ fn bits_of_half(_: &Spec, given: &Named) -> Values {
     }
 }
 
+/// The bits of each float, as a uint32.
+fn unsigned_bits_of_float(_: &Spec, given: &Named) -> Values {
+    let (fed, values) = only_operand(given);
+    let data = values
+        .floats()
+        .iter()
+        .map(|v| i64::from((*v as f32).to_bits()));
+    Values {
+        dims: fed.dims.clone(),
+        data: Elements::Int(data.collect()),
+    }
+}
+
+/// The bits of each half, as a uint16.
+fn unsigned_bits_of_half(_: &Spec, given: &Named) -> Values {
+    let (halves, values) = only_operand(given);
+    let data = values
+        .floats()
+        .iter()
+        .map(|v| i64::from(f16::from_f64(*v).to_bits()));
+    Values {
+        dims: halves.dims.clone(),
+        data: Elements::Int(data.collect()),
+    }
+}
+
 /// The low byte of each element, read as an int8.
 fn bits_of_byte(_: &Spec, given: &Named) -> Values {
     let (bytes, values) = only_operand(given);
@@ -102,6 +128,18 @@ fn bit_casts(add: &mut impl FnMut(&str, Spec)) {
     );
     let given = floats(&[4], &FLOAT_BITS.map(|b| f64::from(f32::from_bits(b))));
     add(
+        "BitCastUint32ToFloat",
+        between(int64(&[4], &whole_bits()), UINT32, FLOAT, FLOAT).exact(bits_to_float),
+    );
+    add(
+        "BitCastFloatToUint32",
+        between(given.clone(), FLOAT, UINT32, INT64).exact(unsigned_bits_of_float),
+    );
+    add(
+        "BitCastHalfToUint16",
+        between(float(&[6]), FLOAT16, UINT16, INT64).exact(unsigned_bits_of_half),
+    );
+    add(
         "BitCastOfFloat",
         between(given, FLOAT, INT32, INT64).exact(bits_of_float),
     );
@@ -125,9 +163,15 @@ fn bit_casts(add: &mut impl FnMut(&str, Spec)) {
     );
 }
 
-/// `op` of the bytes `given`, which its documentation, or a hand, computes as
-/// `made`. `count` is the second operand of `Unpack`.
-fn coded(op: &str, (given, made): (T, T), count: Option<i64>, attrs: &[(&str, Attr)]) -> Spec {
+/// `op` of the `given`, each held as `ty`, which its documentation, or a hand,
+/// computes as `made`. `count` is the second operand of `Unpack`.
+fn coded_as(
+    ty: i32,
+    op: &str,
+    (given, made): (T, T),
+    count: Option<i64>,
+    attrs: &[(&str, Attr)],
+) -> Spec {
     let mut operands = vec!["H"];
     let mut inits = Vec::new();
     if let Some(n) = count {
@@ -135,7 +179,7 @@ fn coded(op: &str, (given, made): (T, T), count: Option<i64>, attrs: &[(&str, At
         inits.push(("N", int64(&[], &[n])));
     }
     let nodes = vec![
-        node("Cast", &["A"], &["H"], &[to(UINT8)]),
+        node("Cast", &["A"], &["H"], &[to(ty)]),
         node(op, &operands, &["R"], attrs),
         node("Cast", &["R"], &["Y"], &[to(INT64)]),
     ];
@@ -159,6 +203,9 @@ fn already(c: Spec, made: T, nodes: Vec<Node>) -> Spec {
 
 fn codes(add: &mut impl FnMut(&str, Spec)) {
     let bits = |n: i64| vec![("bits", i(n))];
+    let coded = |op: &str, pair: (T, T), count, attrs: &[(&str, Attr)]| {
+        coded_as(UINT8, op, pair, count, attrs)
+    };
     let grouped = |radix: i64, size: i64| vec![("radix", i(radix)), ("group_size", i(size))];
     let first = [("axis", i(0)), ("bits", i(5))];
     // The codes and their words: "with default UINT8 storage", over an axis
@@ -203,6 +250,56 @@ fn codes(add: &mut impl FnMut(&str, Spec)) {
     // "Unused high bits in the final input word of each row are padding".
     let padded = (int64(&[1], &[255]), int64(&[2], &[7, 7]));
     add("UnpackPadded", coded("Unpack", padded, Some(2), &bits(3)));
+    // "With UINT32 storage", the seventh code across the words, whose first is
+    // past an int32.
+    let words = || {
+        (
+            int64(&[8], &[1, 2, 3, 4, 5, 6, 7, 8]),
+            int64(&[2], &[3_427_929_153, 65]),
+        )
+    };
+    let stored = ("output_type", i(i64::from(UINT32)));
+    add(
+        "PackUint32",
+        coded("Pack", words(), None, &[stored.clone(), ("bits", i(5))]),
+    );
+    let short = (int64(&[3], &[1, 2, 3]), int64(&[1], &[3137]));
+    add(
+        "PackUint32Short",
+        coded("Pack", short, None, &[stored, ("bits", i(5))]),
+    );
+    add(
+        "UnpackUint32",
+        coded_as(UINT32, "Unpack", back(words()), Some(8), &bits(5)),
+    );
+    // As many codes as the run is told, 7 of the 8.
+    for (name, op, given, made) in [
+        (
+            "PackCounted",
+            "Pack",
+            vec![0, 1, 2, 0, 1, 1, 2, 2],
+            ternary().1,
+        ),
+        ("UnpackCounted", "Unpack", vec![102, 7], ternary().0),
+    ] {
+        let mut nodes = vec![node("Cast", &["A"], &["H"], &[to(UINT8)])];
+        if op == "Pack" {
+            nodes.push(node("Range", &["ZERO", "E", "ONE"], &["PLACES"], &[]));
+            nodes.push(node("Gather", &["H", "PLACES"], &["TAKEN"], &[]));
+        }
+        let operands = [&["TAKEN"][..], &["H", "E"]][usize::from(op == "Unpack")];
+        nodes.push(node(op, operands, &["R"], &grouped(3, 5)));
+        nodes.push(node("Cast", &["R"], &["Y"], &[to(INT64)]));
+        let codes = int64(&[given.len() as i64], &given);
+        let case = Spec::new(&[("A", codes), ("E", int64(&[], &[7]))], nodes)
+            .inits(&[("ZERO", int64(&[], &[0])), ("ONE", int64(&[], &[1]))])
+            .out(INT64)
+            .counted();
+        add(
+            name,
+            already(case, made, vec![node("Identity", &["MADE"], &["Y"], &[])]),
+        );
+    }
 }
 
 fn dequantized(add: &mut impl FnMut(&str, Spec)) {

@@ -1,0 +1,820 @@
+//! Passes the installed handlers from caller to callee as one hidden argument.
+//!
+//! `effect_dispatch` leaves two nodes: a [`TirExprKind::ContextSlot`] reads the
+//! handler installed for an effect, and a [`TirExprKind::WithContext`] runs a
+//! body with some of them replaced. This pass finds who needs the handlers,
+//! gives those functions and every function value a last parameter holding a
+//! `&$Context`, and turns the two nodes into plain field reads and records.
+//!
+//! Code no Wado function calls starts with the empty context. So does a
+//! callback, unless the host makes it during a call of the program's: such a
+//! call leaves its context to the callback, as `synthesis::host_calls` says.
+//! See WEP 2026-12-26 (Handler Context).
+
+use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
+use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
+use crate::flat_package::FlatPackage;
+use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
+use crate::name::{
+    CONTEXT_LOCAL, CONTEXT_STRUCT, FunctionId, global_init_target, is_cm_callback_func_name,
+};
+use crate::prelower_reach::{function_key, minted_callee};
+use crate::reflect_marker::bridge_callee;
+use crate::synthesis::cm_binding::callback_func_name;
+use crate::synthesis::common::{
+    block, expr_stmt, let_stmt, local_ref, option_none, ref_expr, struct_literal, synth_param,
+    synth_span, synthetic_record,
+};
+use crate::synthesis::host_calls::{Crossing, Entry, HostCalls};
+use crate::tir::{
+    CallArg, ContextInstall, DeclarationLookup, FunctionKind, FunctionRef, StructDef, TirBlock,
+    TirExpr, TirExprKind, TirFunction, TirLocal, TypeId, field_access,
+};
+use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_block_locals, remap_locals};
+use crate::type_table::TypeTable;
+
+/// Give every function that needs it the context of its caller, and expand
+/// every context node.
+pub fn pass_handlers(flat: &mut FlatPackage) {
+    let live = live_slots(flat);
+    if live.is_empty() {
+        for func in &flat.functions {
+            if let Some(body) = &mut func.borrow_mut().body {
+                Dissolver.visit_block(body);
+            }
+        }
+        return;
+    }
+    let crossings = Crossings::of(flat);
+    let mut needs = Needs::solve(flat, &live, &crossings);
+    let context = Context::mint(flat, &live);
+    needs.follow_types(&mut flat.type_table.borrow_mut());
+    let host_calls = (!needs.entries.is_empty()).then(|| {
+        let waits = crossings.answers_while_waiting;
+        HostCalls::mint(flat, &context, &needs.entries, waits)
+    });
+    let table = flat.type_table.borrow();
+    let writer = Writer {
+        flat,
+        table: &table,
+        context: &context,
+        needs: &needs,
+        crossings: &crossings,
+        host_calls,
+    };
+    for func in &flat.functions {
+        writer.write_function(&mut func.borrow_mut());
+    }
+}
+
+/// The slots some `with` fills and some surviving operation reads.
+fn live_slots(flat: &FlatPackage) -> Vec<u32> {
+    struct Installed(IndexSet<u32>);
+    impl TirRefVisitor for Installed {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if let TirExprKind::WithContext { installs, .. } = &expr.kind {
+                self.0.extend(installs.iter().map(|install| install.slot));
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut read = IndexSet::default();
+    let mut installed = Installed(IndexSet::default());
+    for func in &flat.functions {
+        let func = func.borrow();
+        if let Some(slot) = func.dispatched_slot() {
+            read.insert(slot);
+        } else if let Some(body) = &func.body {
+            installed.visit_block(body);
+        }
+    }
+    let mut live: Vec<u32> = read.intersection(&installed.0).copied().collect();
+    live.sort_unstable();
+    live
+}
+
+/// Leaves a program no handler answers with the bodies its contexts wrap.
+struct Dissolver;
+
+impl TirMutVisitor for Dissolver {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        match &mut expr.kind {
+            TirExprKind::ContextSlot { .. } => expr.kind = TirExprKind::Null,
+            TirExprKind::WithContext { body, .. } => {
+                expr.kind = TirExprKind::Block(TirBlock {
+                    stmts: std::mem::take(&mut body.stmts),
+                    span: body.span,
+                });
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
+    }
+}
+
+/// The calls during which the host may call the program back.
+struct Crossings {
+    /// The imports that may, by identifier.
+    imports: IndexMap<String, Crossing>,
+    /// The resources whose destructor may.
+    drops: IndexSet<DefId>,
+    /// Whether a dependency may call back during a wait: only a call of an
+    /// `async` function leaves it running then.
+    answers_while_waiting: bool,
+}
+
+impl Crossings {
+    fn of(flat: &FlatPackage) -> Self {
+        struct Imports<'a> {
+            flat: &'a FlatPackage,
+            answered: IndexSet<&'a str>,
+            found: Crossings,
+        }
+        impl Imports<'_> {
+            /// Whether a dependency providing `interface` imports one a handler
+            /// of the program answers.
+            fn may_call_handler(&self, interface: &str) -> bool {
+                self.flat
+                    .cm_interface_registry
+                    .host_leaf_imports_for(interface)
+                    .iter()
+                    .any(|import| self.answered.contains(import.as_str()))
+            }
+
+            fn visit_target(&mut self, target: &CmCallTarget) {
+                let registry = &self.flat.cm_interface_registry;
+                match target {
+                    CmCallTarget::Import(id) => {
+                        let func = registry
+                            .get_function(id)
+                            .expect("an adapter calls a registered import");
+                        let provider = func.interface().map(|interface| &interface.path);
+                        if registry.is_extern_import(func) {
+                            self.found.imports.insert(id.clone(), Crossing::Web);
+                        } else if provider.is_some_and(|path| self.may_call_handler(path)) {
+                            self.found.imports.insert(id.clone(), Crossing::Dependency);
+                            self.found.answers_while_waiting |= func.is_async;
+                        }
+                    }
+                    CmCallTarget::Canonical(CanonicalIntrinsic::ResourceDrop(resource)) => {
+                        let table = self.flat.type_table.borrow();
+                        let owner = registry
+                            .interface_of_decl(table.defs().ast_id(resource.def()))
+                            .expect("a dropped resource is registered");
+                        if self.may_call_handler(owner) {
+                            self.found.drops.insert(resource.def());
+                        }
+                    }
+                    CmCallTarget::Canonical(_) => {}
+                }
+            }
+        }
+        impl TirRefVisitor for Imports<'_> {
+            fn visit_expr(&mut self, expr: &TirExpr) {
+                if let TirExprKind::CmRawCall { target, .. } = &expr.kind {
+                    self.visit_target(target);
+                }
+                self.walk_expr(expr);
+            }
+        }
+        let mut imports = Imports {
+            flat,
+            answered: flat.component_plan.answered_interfaces(),
+            found: Crossings {
+                imports: IndexMap::default(),
+                drops: IndexSet::default(),
+                answers_while_waiting: false,
+            },
+        };
+        for func in &flat.functions {
+            if let Some(body) = &func.borrow().body {
+                imports.visit_block(body);
+            }
+        }
+        imports.found
+    }
+
+    fn of_call(&self, flat: &FlatPackage, kind: &TirExprKind) -> Option<Crossing> {
+        let waits = match kind {
+            TirExprKind::CmRawCall { target, .. } => match &**target {
+                CmCallTarget::Import(id) => return self.imports.get(id).copied(),
+                CmCallTarget::Canonical(CanonicalIntrinsic::ResourceDrop(resource)) => {
+                    let calls = self.drops.contains(&resource.def());
+                    return calls.then_some(Crossing::Dependency);
+                }
+                CmCallTarget::Canonical(intrinsic) => intrinsic.suspends(),
+            },
+            TirExprKind::Call { func, .. } => {
+                let declared = DeclarationLookup::from(&**func);
+                declared.intrinsic().is_some() && flat.builtin_declarations.may_suspend(declared)
+            }
+            _ => false,
+        };
+        (waits && self.answers_while_waiting).then_some(Crossing::Wait)
+    }
+}
+
+/// Who calls a function, where no Wado code does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum HostEntry {
+    /// The host, which may do so during a call or a wait of the program's.
+    During(Entry),
+    /// The host on its own account, and a global's initializer.
+    Alone,
+}
+
+fn host_entry(flat: &FlatPackage, func: &TirFunction) -> Option<HostEntry> {
+    let answered = || {
+        flat.component_plan
+            .guest_callbacks
+            .iter()
+            .find(|callback| callback.core_func_name == func.name)
+    };
+    if is_cm_callback_func_name(&func.name) {
+        Some(HostEntry::During(Entry::Web))
+    } else if func.is_cm_export
+        && let Some(callback) = answered()
+    {
+        Some(HostEntry::During(Entry::Dependency(callback.slot)))
+    } else if func.is_cm_export
+        || (func.is_export && flat.wasm_module_sources.contains_key(&func.module_source))
+        || global_init_target(&func.name).is_some()
+    {
+        Some(HostEntry::Alone)
+    } else {
+        None
+    }
+}
+
+/// What may read the context of whoever runs it: a function, or any value of a
+/// function type.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Node {
+    Function(FunctionId),
+    Value(TypeId),
+}
+
+/// Who needs the context.
+#[derive(Default)]
+struct Needs {
+    nodes: IndexSet<Node>,
+    /// The entries that need the context of the call during which they run.
+    entries: IndexSet<Entry>,
+}
+
+impl Needs {
+    fn solve(flat: &FlatPackage, live: &[u32], crossings: &Crossings) -> Self {
+        let table = flat.type_table.borrow();
+        let mut edges = Edges {
+            flat,
+            table: &table,
+            crossings,
+            node: Node::Value(TypeTable::UNIT),
+            callers: IndexMap::default(),
+            crossing: Vec::new(),
+        };
+        let mut entries: Vec<(Entry, Node)> = Vec::new();
+        let mut work: Vec<Node> = Vec::new();
+        // What `lower` calls with no context: none performs a handled effect,
+        // though one may wait, as a panic does to report itself.
+        let mut uncontexted: IndexSet<Node> = IndexSet::default();
+        for func in &flat.functions {
+            let func = func.borrow();
+            let node = Node::Function(function_key(&func));
+            if let Some(HostEntry::During(entry)) = host_entry(flat, &func) {
+                entries.push((entry, node.clone()));
+            }
+            if func
+                .dispatched_slot()
+                .is_some_and(|slot| live.contains(&slot))
+            {
+                work.push(node.clone());
+            }
+            // `lower` writes an `index_assign` only for one a body names, and
+            // for elements whose drop runs no code of the program's.
+            if minted_callee(&func) && func.compiler_item != Some(CompilerItem::ListIndexAssign) {
+                uncontexted.insert(node.clone());
+            }
+            if let Some(body) = &func.body {
+                edges.node = node;
+                edges.visit_block(body);
+            }
+        }
+        let Edges {
+            callers, crossing, ..
+        } = edges;
+        let mut needs = Self::default();
+        let mut performs = true;
+        loop {
+            while let Some(node) = work.pop() {
+                if uncontexted.contains(&node) {
+                    assert!(!performs, "`lower` calls what performs a handled effect");
+                } else if needs.nodes.insert(node.clone()) {
+                    work.extend(callers.get(&node).into_iter().flatten().cloned());
+                }
+            }
+            performs = false;
+            let needing = entries
+                .iter()
+                .filter(|(_, node)| needs.nodes.contains(node));
+            needs.entries = needing.map(|(entry, _)| *entry).collect();
+            work.extend(
+                crossing
+                    .iter()
+                    .filter(|(crossing, node)| {
+                        needs.crossing(*crossing)
+                            && !needs.nodes.contains(node)
+                            && !uncontexted.contains(node)
+                    })
+                    .map(|(_, node)| node.clone()),
+            );
+            if work.is_empty() {
+                break;
+            }
+        }
+        needs
+    }
+
+    /// Name each function type as it is once it takes the context.
+    fn follow_types(&mut self, table: &mut TypeTable) {
+        self.nodes = std::mem::take(&mut self.nodes)
+            .into_iter()
+            .map(|node| match node {
+                Node::Value(ty) => Node::Value(table.erase_type(ty)),
+                Node::Function(_) => node,
+            })
+            .collect();
+    }
+
+    fn function(&self, key: &FunctionId) -> bool {
+        self.nodes.contains(&Node::Function(key.clone()))
+    }
+
+    fn value(&self, ty: TypeId) -> bool {
+        self.nodes.contains(&Node::Value(ty))
+    }
+
+    /// Whether `crossing` leaves its context to the host: only for an entry
+    /// that reads it.
+    fn crossing(&self, crossing: Crossing) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.enters_during(crossing))
+    }
+
+    /// Whether the call `func` names reaches a function that needs it, through
+    /// the bridge `lower` turns a marker into where it is one.
+    fn callee(&self, table: &TypeTable, func: &FunctionRef, type_args: &[TypeId]) -> bool {
+        callees(table, func, type_args).any(|key| self.function(&key))
+    }
+}
+
+/// The functions a call naming `func` runs.
+fn callees<'a>(
+    table: &'a TypeTable,
+    func: &'a FunctionRef,
+    type_args: &'a [TypeId],
+) -> impl Iterator<Item = FunctionId> + 'a {
+    let bridge = bridge_callee(table, func, type_args)
+        .map(|bridge| FunctionId::from_module_source(&bridge.module_source, &bridge.name));
+    std::iter::once(FunctionId::from_module_source(
+        &func.module_source,
+        &func.name,
+    ))
+    .chain(bridge)
+}
+
+/// The function type `ty` is, whatever references hold it.
+fn function_type(table: &TypeTable, ty: TypeId) -> TypeId {
+    table.peel_spelled_refs(ty)
+}
+
+/// The call graph, from each node to those running it.
+struct Edges<'a> {
+    flat: &'a FlatPackage,
+    table: &'a TypeTable,
+    crossings: &'a Crossings,
+    /// What the walk stands in.
+    node: Node,
+    callers: IndexMap<Node, Vec<Node>>,
+    crossing: Vec<(Crossing, Node)>,
+}
+
+impl Edges<'_> {
+    fn runs(&mut self, callee: Node) {
+        let caller = self.node.clone();
+        self.callers.entry(callee).or_default().push(caller);
+    }
+}
+
+impl TirRefVisitor for Edges<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        if let Some(crossing) = self.crossings.of_call(self.flat, &expr.kind) {
+            self.crossing.push((crossing, self.node.clone()));
+        }
+        match &expr.kind {
+            TirExprKind::Call {
+                func,
+                type_args,
+                args,
+            } => {
+                for callee in callees(self.table, func, type_args) {
+                    self.runs(Node::Function(callee));
+                }
+                // The callback names one of the closure types it serves, and
+                // the host may hand it a closure of any.
+                if func.is_intrinsic(Intrinsic::ClosureAsExtern)
+                    && let ty = args[0].expr.type_id
+                    && !self.table.is_never(ty)
+                {
+                    let callback = Node::Function(FunctionId::from_module_source(
+                        &self.flat.entry_module_source,
+                        &callback_func_name(self.table, ty),
+                    ));
+                    let value = Node::Value(function_type(self.table, ty));
+                    self.callers.entry(value).or_default().push(callback);
+                }
+            }
+            TirExprKind::IndirectCall { callee, .. } => {
+                self.runs(Node::Value(function_type(self.table, callee.type_id)));
+            }
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => {
+                let held = Node::Function(FunctionId::from_module_source(module_source, name));
+                let value = Node::Value(function_type(self.table, expr.type_id));
+                self.callers.entry(held).or_default().push(value);
+            }
+            TirExprKind::Closure { .. } => {
+                let value = Node::Value(function_type(self.table, expr.type_id));
+                let outer = std::mem::replace(&mut self.node, value);
+                self.walk_expr(expr);
+                self.node = outer;
+                return;
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
+    }
+}
+
+/// The record type of the installed handlers.
+pub(super) struct Context {
+    /// `$Context`.
+    record: TypeId,
+    /// `&$Context`, what every context argument is.
+    pub(super) ty: TypeId,
+    /// Each live slot, with its field's type, in field order.
+    fields: IndexMap<u32, TypeId>,
+    /// The fields of a context with no handler installed.
+    empty: Vec<TirExpr>,
+}
+
+impl Context {
+    /// Declare the record, and give every function type the context as its last
+    /// parameter.
+    fn mint(flat: &mut FlatPackage, live: &[u32]) -> Self {
+        let module = flat.entry_module_source.clone();
+        let (def, record, ty) = {
+            let mut table = flat.type_table.borrow_mut();
+            let def = StructDef::Anon(
+                table.intern_synthetic_struct(module.clone(), CONTEXT_STRUCT.to_string()),
+            );
+            let record = table.make_struct(def);
+            (def, record, table.make_ref(record))
+        };
+        let slots = || live.iter().map(|&slot| &flat.handler_slots[slot as usize]);
+        let declared = synthetic_record(
+            def,
+            CONTEXT_STRUCT,
+            module,
+            slots().map(|s| (s.label.clone(), s.record)).collect(),
+            &mut flat.type_table.borrow_mut(),
+        );
+        let records: Vec<TypeId> = slots().map(|s| s.record).collect();
+        flat.structs.push(declared);
+        flat.pass_context(ty);
+        let mut table = flat.type_table.borrow_mut();
+        let fields: IndexMap<u32, TypeId> = (live.iter().copied())
+            .zip(records.into_iter().map(|record| table.erase_type(record)))
+            .collect();
+        let empty = fields
+            .values()
+            .map(|ty| option_none(*ty, table.compiler_items()))
+            .collect();
+        Self {
+            record,
+            ty,
+            fields,
+            empty,
+        }
+    }
+
+    /// `&$Context { fields }`.
+    fn built(&self, fields: impl IntoIterator<Item = TirExpr>) -> TirExpr {
+        let record = struct_literal(self.record, CONTEXT_STRUCT, fields);
+        ref_expr(record, self.ty, synth_span())
+    }
+
+    /// A literal rather than a global holding one, so the optimizer sees that
+    /// no handler answers.
+    pub(super) fn empty(&self) -> TirExpr {
+        self.built(self.empty.iter().cloned())
+    }
+
+    /// What `slot` of `context` holds, or `None` where no handler of its effect
+    /// is ever installed.
+    pub(super) fn slot(&self, context: TirExpr, slot: u32, table: &TypeTable) -> Option<TirExpr> {
+        let (index, _, ty) = self.fields.get_full(&slot)?;
+        let index = u32::try_from(index).expect("a program's effects are few");
+        Some(field_access(context, index, *ty, synth_span(), table))
+    }
+
+    fn param(&self) -> TirLocal {
+        TirLocal {
+            name: CONTEXT_LOCAL.to_string(),
+            type_id: self.ty,
+            is_mut: false,
+            span: synth_span(),
+        }
+    }
+}
+
+/// The context at a point of a body.
+#[derive(Clone, Copy)]
+enum Current {
+    /// No handler is installed.
+    Empty,
+    /// What `local` holds.
+    Held(u32),
+    /// What a `with` around this point makes, in a local once something reads
+    /// it.
+    Made(Option<u32>),
+}
+
+/// A function's locals, or a closure's, while its body is rewritten.
+struct Frame {
+    current: Current,
+    /// The index the next local takes.
+    next: u32,
+    /// Those added.
+    added: Vec<TirLocal>,
+}
+
+impl Frame {
+    fn add(&mut self, name: &str, type_id: TypeId) -> u32 {
+        self.added.push(TirLocal {
+            name: name.to_string(),
+            type_id,
+            is_mut: false,
+            span: synth_span(),
+        });
+        self.next += 1;
+        self.next - 1
+    }
+}
+
+struct Writer<'a> {
+    flat: &'a FlatPackage,
+    table: &'a TypeTable,
+    context: &'a Context,
+    needs: &'a Needs,
+    crossings: &'a Crossings,
+    /// The calls the entries that need a context run during, where one does.
+    host_calls: Option<HostCalls>,
+}
+
+impl Writer<'_> {
+    fn write_function(&self, func: &mut TirFunction) {
+        if let FunctionKind::FnCanonicalDispatch { arity, .. } = &mut func.kind {
+            *arity += 1;
+        }
+        let needed = self.needs.function(&function_key(func));
+        let entry = host_entry(self.flat, func);
+        let position = u32::try_from(func.params.len()).expect("parameter count");
+        if needed && entry.is_none() {
+            let param = self.context.param();
+            func.params
+                .push(synth_param(&param.name, position, param.type_id));
+            if let Some(body) = &mut func.body {
+                remap_block_locals(body, past(position));
+            }
+            func.locals.insert(position as usize, param);
+            func.local_count += 1;
+            shift_indices(position, &mut func.address_taken_locals);
+        }
+        let Some(body) = &mut func.body else {
+            return;
+        };
+        let mut frame = Frame {
+            current: Current::Empty,
+            next: func.local_count,
+            added: Vec::new(),
+        };
+        let mut start = None;
+        match entry {
+            None if needed => frame.current = Current::Held(position),
+            Some(HostEntry::During(entry)) if needed => {
+                let ty = self.context.ty;
+                let local = frame.add(CONTEXT_LOCAL, ty);
+                frame.current = Current::Held(local);
+                let found = self.host_calls().start(entry);
+                start = Some(let_stmt(CONTEXT_LOCAL, local, ty, found));
+            }
+            _ => {}
+        }
+        let mut body_writer = BodyWriter {
+            shared: self,
+            frame,
+        };
+        body_writer.visit_block(body);
+        body.stmts.splice(0..0, start);
+        let Frame { next, added, .. } = body_writer.frame;
+        if !added.is_empty() {
+            assert_eq!(
+                func.locals.len(),
+                func.local_count as usize,
+                "`{}` lists every local",
+                func.name
+            );
+            func.locals.extend(added);
+            func.local_count = next;
+        }
+    }
+
+    fn host_calls(&self) -> &HostCalls {
+        self.host_calls
+            .as_ref()
+            .expect("minted for the entries that need a context")
+    }
+}
+
+/// Where each local moves to make room for a parameter at `position`.
+fn past(position: u32) -> impl Fn(u32) -> u32 {
+    move |local| local + u32::from(local >= position)
+}
+
+fn shift_indices(position: u32, indices: &mut IndexSet<u32>) {
+    *indices = std::mem::take(indices)
+        .into_iter()
+        .map(past(position))
+        .collect();
+}
+
+struct BodyWriter<'a, 'b> {
+    shared: &'b Writer<'a>,
+    frame: Frame,
+}
+
+impl BodyWriter<'_, '_> {
+    /// The context at this point, read.
+    fn read(&mut self) -> TirExpr {
+        let context = self.shared.context;
+        let local = match self.frame.current {
+            Current::Empty => return context.empty(),
+            Current::Held(local) | Current::Made(Some(local)) => local,
+            Current::Made(None) => {
+                let local = self.frame.add(CONTEXT_LOCAL, context.ty);
+                self.frame.current = Current::Made(Some(local));
+                local
+            }
+        };
+        local_ref(local, CONTEXT_LOCAL, context.ty)
+    }
+
+    /// What the slot `slot` holds at this point, or `None` where no handler of
+    /// its effect is ever installed.
+    fn read_slot(&mut self, slot: u32) -> Option<TirExpr> {
+        let shared = self.shared;
+        if !shared.context.fields.contains_key(&slot) {
+            return None;
+        }
+        shared.context.slot(self.read(), slot, shared.table)
+    }
+
+    /// `body` under the context here with `installs` replaced. Where nothing in
+    /// it reads the context, the handlers are not even made.
+    fn under(&mut self, installs: Vec<ContextInstall>, mut body: TirBlock) -> TirBlock {
+        let outer = std::mem::replace(&mut self.frame.current, Current::Made(None));
+        self.visit_block(&mut body);
+        let made = std::mem::replace(&mut self.frame.current, outer);
+        let Current::Made(Some(local)) = made else {
+            return body;
+        };
+        let context = self.shared.context;
+        let mut installed: IndexMap<u32, TirExpr> = installs
+            .into_iter()
+            .map(|install| (install.slot, install.record))
+            .collect();
+        let fields: Vec<TirExpr> = context
+            .fields
+            .keys()
+            .map(|&slot| match installed.swap_remove(&slot) {
+                Some(mut record) => {
+                    self.visit_expr(&mut record);
+                    record
+                }
+                None => self.read_slot(slot).expect("a field is a live slot"),
+            })
+            .collect();
+        let made = let_stmt(CONTEXT_LOCAL, local, context.ty, context.built(fields));
+        body.stmts.insert(0, made);
+        body
+    }
+
+    /// Leave the context to the host's entries for as long as the call `expr`
+    /// lasts.
+    fn cross(&mut self, expr: &mut TirExpr, crossing: Crossing) {
+        let given = self.read();
+        let Self { shared, frame } = self;
+        let add = |name: &str, ty| frame.add(name, ty);
+        let host_calls = shared.host_calls();
+        let (enter, leave) = host_calls.around(crossing, given, shared.table, add);
+        let mut stmts = Vec::from(enter);
+        let (ty, span) = (expr.type_id, expr.span);
+        let call = expr.take();
+        if ty == TypeTable::UNIT {
+            stmts.push(expr_stmt(call));
+            stmts.push(leave);
+        } else {
+            let answer = self.frame.add("$answer", ty);
+            stmts.push(let_stmt("$answer", answer, ty, call));
+            stmts.push(leave);
+            stmts.push(expr_stmt(local_ref(answer, "$answer", ty)));
+        }
+        *expr = TirExpr::new(TirExprKind::Block(block(stmts)), ty, span);
+    }
+}
+
+impl TirMutVisitor for BodyWriter<'_, '_> {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        let shared = self.shared;
+        match &mut expr.kind {
+            TirExprKind::ContextSlot { slot } => {
+                let slot = *slot;
+                expr.kind = self
+                    .read_slot(slot)
+                    .map_or(TirExprKind::Null, |held| held.kind);
+                return;
+            }
+            TirExprKind::WithContext { installs, body } => {
+                let installs = std::mem::take(installs);
+                let body = std::mem::replace(body, block(Vec::new()));
+                expr.kind = TirExprKind::Block(self.under(installs, body));
+                return;
+            }
+            TirExprKind::Closure {
+                params,
+                body,
+                address_taken_locals,
+                body_locals,
+                ..
+            } => {
+                let position = u32::try_from(params.len()).expect("parameter count");
+                remap_locals(body, past(position));
+                shift_indices(position, address_taken_locals);
+                params.push(shared.context.param());
+                let count = params.len() + body_locals.len();
+                let frame = Frame {
+                    current: Current::Held(position),
+                    next: u32::try_from(count).expect("local count"),
+                    added: Vec::new(),
+                };
+                let outer = std::mem::replace(&mut self.frame, frame);
+                self.visit_expr(body);
+                body_locals.extend(std::mem::replace(&mut self.frame, outer).added);
+                return;
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
+        match &mut expr.kind {
+            TirExprKind::Call {
+                func,
+                type_args,
+                args,
+            } if shared.needs.callee(shared.table, func, type_args) => {
+                args.push(CallArg::new(self.read(), false));
+            }
+            TirExprKind::IndirectCall { callee, args } => {
+                let reads = function_type(shared.table, callee.type_id);
+                args.push(if shared.needs.value(reads) {
+                    self.read()
+                } else {
+                    shared.context.empty()
+                });
+            }
+            _ => {}
+        }
+        let crossed = shared.crossings.of_call(shared.flat, &expr.kind);
+        if let Some(crossing) = crossed
+            && shared.needs.crossing(crossing)
+        {
+            self.cross(expr, crossing);
+        }
+    }
+}

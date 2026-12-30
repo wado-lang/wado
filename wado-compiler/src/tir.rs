@@ -16,6 +16,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::ast::{AstId, MAX_GENERIC_PARAMS, NamePolicy, RangeKind, RestClause, Visibility};
 use crate::defs::{DefId, DefTable};
 use crate::hashmap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{
     DeclaredHead, FunctionId, LocalMethodName, checked_name, indexed_local_name,
@@ -204,6 +205,15 @@ pub struct TypeParamId {
 }
 
 impl TypeParamId {
+    /// The parameter in slot `index` of `owner`.
+    #[must_use]
+    pub fn nth(owner: DefId, index: usize) -> Self {
+        Self {
+            owner,
+            index: u32::try_from(index).expect("a declaration's parameters fit u32"),
+        }
+    }
+
     /// A trait's `Self`, the first of its parameters.
     #[must_use]
     pub fn trait_self(trait_: DefId) -> Self {
@@ -510,12 +520,6 @@ pub struct TemplateShape {
 }
 
 impl TemplateShape {
-    /// The struct field holding hole `k`.
-    #[must_use]
-    pub fn field_name(k: usize) -> String {
-        format!("h{k}")
-    }
-
     /// Segment `k`, cooked or raw, as `builtin::template_segment` numbers it.
     #[must_use]
     pub fn segment_key(k: usize, raw: bool) -> u32 {
@@ -531,12 +535,20 @@ impl TemplateShape {
     /// The field holding the segment `key` numbers. The segments follow the
     /// holes, so a hole's field index is its own.
     #[must_use]
-    pub fn segment_field(&self, key: u32) -> (String, u32) {
-        let name = match Self::segment_of(key) {
-            (k, false) => format!("s{k}"),
-            (k, true) => format!("r{k}"),
-        };
-        (name, self.holes.len() as u32 + key)
+    pub fn segment_field(&self, key: u32) -> u32 {
+        self.holes.len() as u32 + key
+    }
+
+    /// The name of field `index`: a hole's or a segment's.
+    #[must_use]
+    pub fn field_name(&self, index: u32) -> String {
+        match index.checked_sub(self.holes.len() as u32) {
+            None => format!("h{index}"),
+            Some(key) => match Self::segment_of(key) {
+                (k, false) => format!("s{k}"),
+                (k, true) => format!("r{k}"),
+            },
+        }
     }
 
     /// The segment keys, one cooked and one raw per segment, in field order.
@@ -691,7 +703,6 @@ pub fn deref_to_held(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
 pub fn field_access(
     base: TirExpr,
     field_index: u32,
-    field_name: impl Into<String>,
     field_type: TypeId,
     span: Span,
     type_table: &TypeTable,
@@ -700,7 +711,6 @@ pub fn field_access(
         TirExprKind::FieldAccess {
             expr: Box::new(deref_to_held(base, type_table)),
             field_index,
-            field_name: field_name.into(),
         },
         field_type,
         span,
@@ -1333,6 +1343,28 @@ pub struct FunctionRef {
 }
 
 impl FunctionRef {
+    pub fn of_intrinsic(intrinsic: Intrinsic) -> Self {
+        Self {
+            module_source: ModuleSource::builtin(),
+            name: intrinsic.name().to_string(),
+            template: None,
+            monomorph_info: None,
+            method_info: None,
+        }
+    }
+
+    /// `intrinsic` at `type_args`.
+    pub fn of_intrinsic_at(intrinsic: Intrinsic, type_args: Vec<TypeId>) -> Self {
+        Self {
+            monomorph_info: Some(MonomorphInfo {
+                generic_name: intrinsic.name().to_string(),
+                impl_type_args: type_args,
+                method_type_args: Vec::new(),
+            }),
+            ..Self::of_intrinsic(intrinsic)
+        }
+    }
+
     /// Create a `FunctionRef` by extracting metadata from a resolved `TirFunction`.
     pub fn from_resolved(func: &TirFunction, module_source: ModuleSource) -> Self {
         Self {
@@ -1377,13 +1409,17 @@ impl FunctionRef {
         FunctionId::from_module_source(&self.module_source, &self.name)
     }
 
-    pub fn intrinsic(&self) -> Option<&str> {
+    pub fn intrinsic(&self) -> Option<Intrinsic> {
         DeclarationLookup::from(self).intrinsic()
     }
 
-    /// Whether this is the `core:builtin` intrinsic `builtin`.
-    pub fn is_builtin_named(&self, builtin: &str) -> bool {
-        self.intrinsic() == Some(builtin)
+    /// Whether this call reaches the body of `template`.
+    pub fn instantiates(&self, template: &TemplateId) -> bool {
+        self.template.as_ref() == Some(template)
+    }
+
+    pub fn is_intrinsic(&self, intrinsic: Intrinsic) -> bool {
+        self.intrinsic() == Some(intrinsic)
     }
 
     /// Check if this function is monomorphized (instantiated from a generic)
@@ -1615,7 +1651,6 @@ pub enum TirExprKind {
     FieldAccess {
         expr: Box<TirExpr>,
         field_index: u32,
-        field_name: String,
     },
     Index {
         expr: Box<TirExpr>,
@@ -1837,6 +1872,31 @@ pub enum TirExprKind {
         body: TirBlock,
         result_type: TypeId,
     },
+
+    /// The dispatch record installed in `slot` of the context at this point of
+    /// the program, `None` where the slot is empty. `synthesis::handler_context`
+    /// turns it into a field read.
+    ContextSlot {
+        slot: u32,
+    },
+
+    /// `body` run under the current context with `installs` replaced, whose
+    /// value is `body`'s. No jump leaves `body`.
+    /// `synthesis::handler_context` turns it into a new context and `body`.
+    WithContext {
+        installs: Vec<ContextInstall>,
+        body: TirBlock,
+    },
+}
+
+/// What a [`TirExprKind::WithContext`] puts in one slot. The context around the
+/// node is the current one of `record`.
+#[derive(Debug, Clone)]
+pub struct ContextInstall {
+    pub slot: u32,
+    /// An `Option<&$Dispatch_E>`, as the slot holds it. Runs nothing a program
+    /// can observe, so a slot nothing reads leaves it out.
+    pub record: TirExpr,
 }
 
 /// One `Effect => handler` binding inside a `with ... do` block.
@@ -2154,7 +2214,6 @@ impl TirPattern {
 
 #[derive(Debug, Clone)]
 pub struct TirStructPatternField {
-    pub field_name: String,
     pub field_index: u32,
     pub pattern: TirPattern,
 }
@@ -2173,7 +2232,6 @@ pub enum TirLiteralPattern {
 
 #[derive(Debug, Clone)]
 pub struct TirStructField {
-    pub name: String,
     pub value: TirExpr,
     pub field_index: u32,
 }
@@ -2255,6 +2313,15 @@ impl TirBlock {
         }
     }
 
+    /// Whether one of the block's own statements is a call of `template`.
+    pub fn calls(&self, template: &TemplateId) -> bool {
+        self.stmts.iter().any(|stmt| {
+            matches!(&stmt.kind,
+                TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { func, .. }, .. })
+                    if func.instantiates(template))
+        })
+    }
+
     /// The expression the block evaluates to, where its last statement is one.
     pub fn tail_expr(&self) -> Option<&TirExpr> {
         match &self.stmts.last()?.kind {
@@ -2328,22 +2395,9 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                 .iter()
                 .enumerate()
                 .map(|(row, (row_type, cells))| {
-                    let row_access = field_access(
-                        receiver.clone(),
-                        row as u32,
-                        row.to_string(),
-                        *row_type,
-                        span,
-                        type_table,
-                    );
-                    let cell = field_access(
-                        row_access,
-                        col as u32,
-                        col.to_string(),
-                        cells[col],
-                        span,
-                        type_table,
-                    );
+                    let row_access =
+                        field_access(receiver.clone(), row as u32, *row_type, span, type_table);
+                    let cell = field_access(row_access, col as u32, cells[col], span, type_table);
                     // A receiver held by value hands each cell on, once.
                     if by_value { cell.moved() } else { cell }
                 })
@@ -3066,6 +3120,8 @@ pub fn initializer_body(value: TirExpr, span: Span) -> TirBlock {
 #[derive(Debug, Clone)]
 pub struct TirGlobal {
     pub name: String,
+    /// The source declaration. `None` for one the compiler synthesizes.
+    pub def_id: Option<DefId>,
     pub ty: TypeId,
     pub init: GlobalInit<TirExpr>,
     /// `Some` when the global carries a `#[param]` attribute. Drives the
@@ -3078,18 +3134,6 @@ pub struct TirGlobal {
     /// Module where this global is defined
     pub module_source: ModuleSource,
     pub span: Span,
-    pub role: GlobalRole,
-}
-
-/// What a global's value may outlive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GlobalRole {
-    /// Held for the rest of the run.
-    Persistent,
-    /// An effect's handler slot. Only a `with` writes it, and every path out
-    /// of the `with` restores what it saved, so what it installs lives no
-    /// longer than the installing frame.
-    HandlerSlot,
 }
 
 #[derive(Debug, Clone)]
@@ -3162,13 +3206,6 @@ pub struct TirFunction {
     /// between Wado GC types and CM linear memory with special effect semantics.
     pub is_cm_binding: bool,
 
-    /// Whether this function is a synthesised effect-dispatch wrapper
-    /// (generated by `synthesis::effect_dispatch`). Effect-operation
-    /// call-site rewriting must skip these — their fallback path
-    /// directly calls the operation's `$cm_binding__*`, which would loop back
-    /// through the wrapper if rewritten.
-    pub is_dispatch_wrapper: bool,
-
     /// Whether this function is a synthesized CM *export* binding (world export wrapper).
     /// When true, the global initializer (`$initialize_modules`) is injected at the start
     /// of this function's body during lowering.
@@ -3197,41 +3234,6 @@ pub struct TirFunction {
     /// optimizer can apply targeted transformations (e.g. freshness-based
     /// elision for `ValueCopy`).
     pub kind: FunctionKind,
-
-    /// ABI for delivering the function's return value at WIR / Wasm level.
-    /// Defaults to [`ReturnAbi::Single`]; an analysis pass sets
-    /// [`ReturnAbi::MultiValue`] for tuple- or user-struct-returning
-    /// functions whose every call site destructures the result via
-    /// `FieldAccess` and whose body's returns produce a fresh
-    /// `TupleLiteral` / `StructLiteral`. WIR build then emits a
-    /// multi-value Wasm result signature (no heap struct round-trip).
-    pub return_abi: ReturnAbi,
-}
-
-/// How a function delivers its return value at the Wasm level.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum ReturnAbi {
-    /// Single Wasm return value. The function's TIR `return_type` is taken
-    /// as-is; tuple / user-struct types lower to a heap struct ref.
-    #[default]
-    Single,
-    /// Multi-value Wasm return: each tuple element / struct field becomes a
-    /// separate Wasm result. Carries the per-element TIR type ids and field
-    /// names for WIR-build's signature emission and call-site split-local
-    /// generation. The function's TIR `return_type` is unchanged (it remains
-    /// the tuple / struct type) — only the WIR-level ABI shifts.
-    ///
-    /// For tuple returns, `field_names` is `["0", "1", ...]` (matching the
-    /// numeric field names tuple structs carry). For user-struct returns,
-    /// `field_names` is the struct's fields in declaration order.
-    MultiValue {
-        /// TIR types of each result, in declaration order.
-        result_types: Vec<TypeId>,
-        /// Field names matching the source aggregate's declaration order.
-        /// Used by WIR build to look up the right split local from a
-        /// `FieldAccess` access on a multi-value-bound temp.
-        field_names: Vec<String>,
-    },
 }
 
 /// Semantic category of a `TirFunction`. Carries the type operand so the
@@ -3267,6 +3269,9 @@ pub enum FunctionKind {
     /// `CanonicalClosure_K`'s vtable slot. `(arity, return_type)` are
     /// structured so nobody parses the mangle.
     FnCanonicalDispatch { arity: usize, return_type: TypeId },
+    /// An operation's dispatcher, which reads the record installed in `slot`,
+    /// an index into the package's `handler_slots`.
+    Dispatcher { slot: u32 },
 }
 
 /// Inline hint for a function, extracted from `#[inline(...)]` attributes.
@@ -3581,13 +3586,14 @@ pub struct DeclarationLookup<'a> {
     pub generic_name: Option<&'a str>,
 }
 
-impl<'a> DeclarationLookup<'a> {
+impl DeclarationLookup<'_> {
     /// The `core:builtin` intrinsic this is, plain or monomorphized. A function
     /// declared anywhere else may share the name, a wasm-asset export included.
-    pub fn intrinsic(self) -> Option<&'a str> {
+    pub fn intrinsic(self) -> Option<Intrinsic> {
         self.module_source
             .is_core_builtin()
-            .then(|| self.generic_name.unwrap_or(self.name))
+            .then(|| Intrinsic::declared_as(self.generic_name.unwrap_or(self.name)))
+            .flatten()
     }
 }
 
@@ -3935,7 +3941,6 @@ impl TirFunction {
             locals,
             address_taken_locals: address_taken,
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
@@ -3943,7 +3948,6 @@ impl TirFunction {
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,
-            return_abi: ReturnAbi::default(),
         }
     }
 
@@ -4001,6 +4005,16 @@ impl TirFunction {
         })
     }
 
+    /// The slot this function reads, if it is an operation's dispatcher.
+    #[must_use]
+    pub fn dispatched_slot(&self) -> Option<u32> {
+        if let FunctionKind::Dispatcher { slot } = self.kind {
+            Some(slot)
+        } else {
+            None
+        }
+    }
+
     /// The identity a call of this function records: its declaration and block,
     /// or the name synthesis gave it. `None` for an instance.
     pub fn template_id(&self) -> Option<TemplateId> {
@@ -4021,7 +4035,8 @@ impl TirFunction {
             | FunctionKind::ValueCopy { .. }
             | FunctionKind::ContractReport
             | FunctionKind::TraitDefault { .. }
-            | FunctionKind::FnCanonicalDispatch { .. } => {}
+            | FunctionKind::FnCanonicalDispatch { .. }
+            | FunctionKind::Dispatcher { .. } => {}
         }
         Some(match self.def_id {
             Some(def) => TemplateId::Declared {
@@ -4542,18 +4557,6 @@ pub struct TirTraitMethod {
     pub span: Span,
 }
 
-/// Which compiler-synthesizable trait an `impl Trait for Type;` request names.
-///
-/// The set is closed: the elaborator classifies the requested trait at the
-/// syntax boundary and rejects anything else with a diagnostic, so downstream
-/// synthesis never needs to re-parse a trait-name string. A `From` marker
-/// never reaches here: `marker` writes it out as an ordinary impl.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SynthTrait {
-    Serialize,
-    Deserialize,
-}
-
 /// An `impl` block as declared — its identity, not its methods, which live in
 /// [`TirModule::functions`] linked back by [`TirFunction::method_info`]. The
 /// record exists for a block whose only content is a rest clause
@@ -4573,17 +4576,6 @@ pub struct TirImpl {
     pub is_blanket: bool,
     /// `..trap` / `..forward`, when the block ends with a rest clause.
     pub rest: Option<RestClause>,
-    pub span: Span,
-}
-
-/// `impl Trait for Type;` — request the compiler to synthesize the trait implementation.
-#[derive(Debug, Clone)]
-pub struct SynthesisRequest {
-    pub trait_ref: SynthTrait,
-    pub target_type_name: String,
-    pub target_type_id: TypeId,
-    /// Type parameters: `(name, index, type_id)`
-    pub type_params: Vec<(String, u32, TypeId)>,
     pub span: Span,
 }
 
@@ -4619,6 +4611,10 @@ pub struct ClosureFunctor {
     /// Canonical return type of the closure literal. Same role as
     /// `canonical_user_params` — drives the wrapper external signature.
     pub canonical_return: TypeId,
+    /// Whether the package hands closures of this signature to the host, which
+    /// tells one closure from another. Such a closure is the one canonical
+    /// object its literal made, wherever it is passed.
+    pub crosses_as_callback: bool,
 }
 
 /// Tracks a requested instantiation of a generic item.
@@ -4699,8 +4695,6 @@ pub struct TirModule {
     /// `impl` blocks as declared (identity + rest clause); their methods are
     /// in `functions`.
     pub impls: Vec<TirImpl>,
-    /// `impl Trait for Type;` — synthesis requests (populated by elaborator, consumed by synthesis)
-    pub synthesis_requests: Vec<SynthesisRequest>,
     /// Test declarations with their metadata
     pub tests: Vec<TirTest>,
     /// Global variable declarations
@@ -4725,7 +4719,6 @@ impl TirModule {
             resources: Vec::new(),
             traits: Vec::new(),
             impls: Vec::new(),
-            synthesis_requests: Vec::new(),
             tests: Vec::new(),
             globals: Vec::new(),
             data_section: None,
@@ -4750,7 +4743,6 @@ impl TirModule {
             resources: Vec::new(),
             traits: Vec::new(),
             impls: Vec::new(),
-            synthesis_requests: Vec::new(),
             tests: Vec::new(),
             globals: Vec::new(),
             data_section: None,
@@ -4805,36 +4797,19 @@ impl TirModule {
         self.impls.push(impl_block);
     }
 
-    pub fn find_function(&self, name: &str) -> Option<Rc<RefCell<TirFunction>>> {
+    /// The function here whose body answers a call of `template`.
+    pub fn function_of(&self, template: &TemplateId) -> Option<&Rc<RefCell<TirFunction>>> {
         self.functions
             .iter()
-            .find(|f| f.borrow().name == name)
-            .cloned()
+            .find(|f| f.borrow().template_id().as_ref() == Some(template))
     }
 
-    pub fn find_struct(&self, name: &str) -> Option<&TirStruct> {
-        self.structs.iter().find(|s| s.name == name)
+    pub fn struct_of(&self, def: StructDef) -> Option<&TirStruct> {
+        self.structs.iter().find(|s| s.def == def)
     }
 
-    pub fn find_enum(&self, name: &str) -> Option<&TirEnum> {
-        self.enums.iter().find(|e| e.name == name)
-    }
-}
-
-#[derive(Debug)]
-pub struct TirProgram {
-    pub main_module: TirModule,
-    pub dependencies: Vec<TirModule>,
-    pub type_table: TypeTable,
-}
-
-impl TirProgram {
-    pub fn new(main_module: TirModule) -> Self {
-        Self {
-            type_table: TypeTable::new(),
-            main_module,
-            dependencies: Vec::new(),
-        }
+    pub fn enum_of(&self, def: DefId) -> Option<&TirEnum> {
+        self.enums.iter().find(|e| e.def == def)
     }
 }
 

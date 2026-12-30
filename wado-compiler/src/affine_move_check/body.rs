@@ -11,7 +11,7 @@ use crate::defs::DefId;
 use crate::divergence::{tir_expr_always_exits, tir_stmt_always_exits};
 use crate::elaborator::sem::types::DestructuringFallback;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::name::{LocalMethodName, global_init_target, is_compiler_minted, unchecked_twin_name};
+use crate::name::{global_init_target, is_compiler_minted, unchecked_twin_name};
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CaptureSource, FunctionKind, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirLocal,
@@ -163,7 +163,8 @@ fn judged(
         FunctionKind::ValueCopy { .. }
         | FunctionKind::UncheckedTwin { .. }
         | FunctionKind::ContractReport
-        | FunctionKind::FnCanonicalDispatch { .. } => None,
+        | FunctionKind::FnCanonicalDispatch { .. }
+        | FunctionKind::Dispatcher { .. } => None,
     }
 }
 
@@ -234,12 +235,8 @@ fn check_function(
 
 /// The `self` of a `Drop::drop` body, taken by value.
 fn drop_self(sem: &Semantics, function: &TirFunction) -> Option<Var> {
-    let drop_trait = sem.types.compiler_item_def(CompilerItem::Drop)?;
-    let implements_drop = function
-        .method_info
-        .as_ref()
-        .and_then(LocalMethodName::trait_decl)
-        == Some(drop_trait);
+    let implements_drop =
+        sem.types.implemented_item(function.method_info.as_ref()?) == Some(CompilerItem::Drop);
     let receiver = function.params.first()?;
     (implements_drop && receiver.is_self() && !sem.types.is_spelled_reference(receiver.type_id))
         .then_some(Var::Local {
@@ -263,20 +260,16 @@ fn node<T>(node: &T) -> usize {
 }
 
 /// A place a body reads: a binding or a global, and the field path into it.
-struct Place<'t> {
+struct Place {
     root: Root,
     /// Where the root is read.
     root_span: Span,
-    fields: Vec<&'t str>,
+    fields: Vec<u32>,
+    /// The type each of `fields` is read off.
+    holders: Vec<TypeId>,
     /// Whether the path passes through a reference, past which the root does
     /// not own what it reads.
     through_reference: bool,
-}
-
-impl Place<'_> {
-    fn owned_fields(&self) -> Vec<String> {
-        self.fields.iter().map(|f| (*f).to_string()).collect()
-    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -339,7 +332,7 @@ struct WalkedIn {
 
 /// Each moved place, a binding and a field path into it, with its moves on the
 /// paths that reach here.
-type Moves = IndexMap<(Var, Vec<String>), Vec<Event>>;
+type Moves = IndexMap<(Var, Vec<u32>), Vec<Event>>;
 
 /// A local a reference reaches into: the binding, the field path into it,
 /// which binding of it, since a loop binds its locals afresh each iteration,
@@ -348,7 +341,7 @@ type Moves = IndexMap<(Var, Vec<String>), Vec<Event>>;
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Owner {
     var: Var,
-    path: Vec<String>,
+    path: Vec<u32>,
     instance: u32,
     since: u32,
 }
@@ -388,7 +381,7 @@ impl OwnerSite {
 #[derive(Clone, PartialEq)]
 struct Disturbance {
     via: Var,
-    path: Vec<String>,
+    path: Vec<u32>,
     at: Event,
 }
 
@@ -740,11 +733,12 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// The place `expr` names, if it names one. A binding reify made for an
     /// operand it only reads is that operand's place.
-    fn place_of(&self, expr: &'t TirExpr) -> Option<Place<'t>> {
+    fn place_of(&self, expr: &TirExpr) -> Option<Place> {
         let whole = |root| Place {
             root,
             root_span: expr.span,
             fields: Vec::new(),
+            holders: Vec::new(),
             through_reference: false,
         };
         match &expr.kind {
@@ -768,8 +762,7 @@ impl<'t, 's> Walker<'t, 's> {
             } if expr.marks().capture_box => self.place_of(boxed),
             TirExprKind::FieldAccess {
                 expr: base,
-                field_name,
-                ..
+                field_index,
             } => {
                 let (base, through) = match step(base) {
                     Some((Step::Deref, reference)) if !base.marks().capture_box => {
@@ -778,7 +771,8 @@ impl<'t, 's> Walker<'t, 's> {
                     _ => (&**base, false),
                 };
                 let mut place = self.place_of(base)?;
-                place.fields.push(field_name);
+                place.fields.push(*field_index);
+                place.holders.push(base.type_id);
                 place.through_reference |= through;
                 Some(place)
             }
@@ -805,7 +799,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// The moved place overlapping `var.path`, if any: the place itself, one
     /// inside it, or one holding it.
-    fn moved_overlap(&self, var: Var, path: &[&str]) -> Option<Span> {
+    fn moved_overlap(&self, var: Var, path: &[u32]) -> Option<Span> {
         self.moves_overlapping(var, path)
             .next()
             .map(|event| event.span)
@@ -815,7 +809,7 @@ impl<'t, 's> Walker<'t, 's> {
     fn moves_overlapping<'a>(
         &'a self,
         var: Var,
-        path: &'a [&str],
+        path: &'a [u32],
     ) -> impl Iterator<Item = Event> + 'a {
         self.flow
             .moved
@@ -833,7 +827,7 @@ impl<'t, 's> Walker<'t, 's> {
         Event { span, serial }
     }
 
-    fn read(&mut self, place: &Place<'_>) {
+    fn read(&mut self, place: &Place) {
         let Root::Var(var) = place.root else {
             return;
         };
@@ -843,7 +837,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Refuse a use of `place` under `var` after a move of a place overlapping
     /// it, answering whether there was one.
-    fn refuse_moved(&mut self, var: Var, place: &Place<'_>) -> bool {
+    fn refuse_moved(&mut self, var: Var, place: &Place) -> bool {
         let Some(moved_at) = self.moved_overlap(var, &place.fields) else {
             return false;
         };
@@ -874,7 +868,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Note `var`, the root of `place`, as a capture where it is one, and
     /// check what it holds at `place` is live.
-    fn local_use(&mut self, var: Var, place: &Place<'_>) {
+    fn local_use(&mut self, var: Var, place: &Place) {
         self.note_capture(var);
         self.refuse_dangling(var, place);
     }
@@ -888,7 +882,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// Refuse a read of `holder` at `place` once a local it refers into there
     /// moved or dropped.
-    fn refuse_dangling(&mut self, holder: Var, place: &Place<'_>) {
+    fn refuse_dangling(&mut self, holder: Var, place: &Place) {
         // A binding the compiler minted hands on the value it holds, which was
         // judged where it formed.
         if is_compiler_minted(&self.local(holder).name) {
@@ -981,9 +975,8 @@ impl<'t, 's> Walker<'t, 's> {
         {
             return Some(Gone::Ended);
         }
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
         if let Some(moved) = self
-            .moves_overlapping(owner.var, &path)
+            .moves_overlapping(owner.var, &owner.path)
             .find(|event| !elsewhere.contains(&event.serial))
         {
             return Some(Gone::Moved(moved.span));
@@ -999,7 +992,6 @@ impl<'t, 's> Walker<'t, 's> {
         owner: &Owner,
         elsewhere: &IndexSet<u32>,
     ) -> Option<Gone> {
-        let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
         self.flow
             .disturbances
             .get(&owner.var)?
@@ -1008,7 +1000,7 @@ impl<'t, 's> Walker<'t, 's> {
                 d.at.serial >= owner.since
                     && !elsewhere.contains(&d.at.serial)
                     && d.via != holder
-                    && paths_overlap(&d.path, &path)
+                    && paths_overlap(&d.path, &owner.path)
             })
             .map(|d| Gone::Disturbed(d.at.span))
     }
@@ -1039,7 +1031,7 @@ impl<'t, 's> Walker<'t, 's> {
         };
         let path = self
             .place_of(borrowed(expr).unwrap_or(expr))
-            .map(|place| place.owned_fields())
+            .map(|place| place.fields)
             .unwrap_or_default();
         let at = self.event(expr.span);
         let mut places = vec![(via, path, false)];
@@ -1077,7 +1069,7 @@ impl<'t, 's> Walker<'t, 's> {
     }
 
     /// The place `path` into `var` as it stands now.
-    fn owner(&self, var: Var, path: Vec<String>) -> Owner {
+    fn owner(&self, var: Var, path: Vec<u32>) -> Owner {
         Owner {
             var,
             path,
@@ -1113,7 +1105,7 @@ impl<'t, 's> Walker<'t, 's> {
 
     /// A move of the place `moved` names. `unwritten`: the source wrote no
     /// `move`.
-    fn consume(&mut self, moved: &'t TirExpr, place: &Place<'t>, unwritten: bool) {
+    fn consume(&mut self, moved: &'t TirExpr, place: &Place, unwritten: bool) {
         let var = match &place.root {
             Root::Global(name) => {
                 let name = name.clone();
@@ -1160,16 +1152,16 @@ impl<'t, 's> Walker<'t, 's> {
         // that binding took it.
         if unwritten && !is_compiler_minted(&name) {
             let mut place_text = name;
-            for field in &place.fields {
+            for (&holder, &field) in place.holders.iter().zip(&place.fields) {
                 place_text.push('.');
-                place_text.push_str(field);
+                place_text.push_str(&self.types().field_name(holder, field));
             }
             self.report(MoveError::UnwrittenMove { place: place_text }, moved.span);
         }
         let event = self.event(place.root_span);
         self.flow
             .moved
-            .entry((var, place.owned_fields()))
+            .entry((var, place.fields.clone()))
             .or_default()
             .push(event);
     }
@@ -1289,7 +1281,7 @@ impl<'t, 's> Walker<'t, 's> {
     /// an object the local no longer holds: one into a refilled place at or
     /// below where it moved, or one below `place`. One above a move names an
     /// object the assignment writes in place.
-    fn assign_place(&mut self, place: &Place<'_>, at: Span) {
+    fn assign_place(&mut self, place: &Place, at: Span) {
         let Root::Var(var) = place.root else {
             return;
         };
@@ -1314,12 +1306,11 @@ impl<'t, 's> Walker<'t, 's> {
             if owner.var != var || owner.instance != instance || site.gone.is_some() {
                 continue;
             }
-            let path: Vec<&str> = owner.path.iter().map(String::as_str).collect();
             site.gone = refilled
                 .iter()
                 .find(|(moved, event)| {
-                    moved.len() <= path.len()
-                        && paths_overlap(moved, &path)
+                    moved.len() <= owner.path.len()
+                        && paths_overlap(moved, &owner.path)
                         && !site.elsewhere.contains(&event.serial)
                 })
                 .map(|(_, event)| Gone::Moved(event.span))
@@ -1515,6 +1506,9 @@ impl<'t, 's> Walker<'t, 's> {
                     }
                 }
                 self.visit_block(body);
+            }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after the move check")
             }
         }
     }
@@ -1859,6 +1853,9 @@ impl<'t, 's> Walker<'t, 's> {
             TirExprKind::Block(block) => owners = self.block_owners(block),
             TirExprKind::LabeledBlock { block, .. } => owners = self.block_owners(block),
             TirExprKind::WithHandler { body, .. } => owners = self.block_owners(body),
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("effect dispatch mints a context after the move check")
+            }
             TirExprKind::If {
                 then_branch,
                 else_branch,
@@ -1900,11 +1897,12 @@ impl<'t, 's> Walker<'t, 's> {
     /// What `held`, all `var` holds, holds at `place`: a field of a tuple
     /// `var` was bound to as it was built, and nothing has stored into since,
     /// holds only what that element referred into there.
-    fn element_held(&self, var: Var, place: &Place<'_>, held: &Owners) -> Owners {
-        let refers = self.shared.built_tuples.get(&var).and_then(|elements| {
-            let index: usize = place.fields.first()?.parse().ok()?;
-            elements.get(index)
-        });
+    fn element_held(&self, var: Var, place: &Place, held: &Owners) -> Owners {
+        let refers = self
+            .shared
+            .built_tuples
+            .get(&var)
+            .and_then(|elements| elements.get(*place.fields.first()? as usize));
         let Some(refers) = refers else {
             return held.clone();
         };
@@ -2000,7 +1998,7 @@ impl<'t, 's> Walker<'t, 's> {
                     elsewhere: IndexSet::default(),
                 };
                 if site.matters() {
-                    owners.insert(self.owner(var, place.owned_fields()), site);
+                    owners.insert(self.owner(var, place.fields), site);
                 }
             }
             return owners;
@@ -2713,11 +2711,8 @@ fn block_form(expr: &TirExpr) -> Option<&'static str> {
 
 /// Whether one field path holds the other: they agree as far as the shorter
 /// one goes.
-fn paths_overlap<M: AsRef<str>, R: AsRef<str>>(moved: &[M], read: &[R]) -> bool {
-    moved
-        .iter()
-        .zip(read)
-        .all(|(m, r)| m.as_ref() == r.as_ref())
+fn paths_overlap(moved: &[u32], read: &[u32]) -> bool {
+    moved.iter().zip(read).all(|(m, r)| m == r)
 }
 
 /// A move or a `&mut` use: where it happened, and which run of it, since a

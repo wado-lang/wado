@@ -1,0 +1,308 @@
+use { HashMap } from "core:collections";
+use { Model, Options, Spelling, Weights, check, generate_model } from "../src/compile.wado";
+use { InPlace, WeightRange } from "../src/graph.wado";
+use { Program, Stage } from "../src/stages.wado";
+
+fn checked(graph: String, options: Options = {}) -> Result<Model, String> {
+    let source = `<ir_version: 8, opset_import: ["" : 20, "com.microsoft" : 1]> ${graph}`;
+    return check(&"g.onnxtext", Spelling::Text, source.bytes().collect(), &options);
+}
+
+fn staged(graph: String) -> List<Stage> {
+    return checked(graph).unwrap().stages;
+}
+
+fn generated(model: &Model) -> Result<String, String> {
+    return generate_model(model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"g").map(&|g| g.entry);
+}
+
+/// What the body of `op` over a (3, 4) `X`, a (3) bool `C` and an int32 (3) `N`
+/// refuses.
+fn refusal(call: String) -> String {
+    return checked(`g (float[3, 4] X, bool[3] C, int32[3] N, float S) => (float[?, ?] Y) { Y = ${call} }`).unwrap_err();
+}
+
+/// What the program of stage `stage` takes, by name.
+fn taken(stage: &Stage) -> List<String> {
+    return program(stage).graph.inputs.into_iter().map(|vi| vi.name).collect();
+}
+
+fn program(stage: &Stage) -> Program {
+    return stage.program.unwrap();
+}
+
+/// Of each stage, how many operations the host computes and whether a program
+/// follows them.
+fn layout(stages: &List<Stage>) -> List<[i32, bool]> {
+    return stages.into_iter().map(|s| [s.host.len(), s.program matches { Some(_) }]).collect();
+}
+
+test "each count among what another left is a stage" {
+    let cut = staged(`g (float[N] X, float[1] W) => (float[M] Y) {
+        z = Constant<value_float = 0.0>()
+        P = Greater(X, z)
+        A = Compress(X, P)
+        B = Mul(A, W)
+        Q = Less(B, z)
+        Y = Compress(B, Q)
+    }`);
+    // Nothing is left to run once `Y` is cut.
+    assert layout(&cut) == [
+        [0, true],
+        [1, true],
+        [1, false],
+    ] as List<[i32, bool]>;
+    assert taken(&cut[0]) == ["X"] as List<String>;
+    assert taken(&cut[1]) == ["A", "W"] as List<String>, `${taken(&cut[1]):?}`;
+}
+
+test "counts that do not read one another share a stage" {
+    let cut = staged(`g (float[2, 3] X, bool[2] C, bool[3] D) => (float[?, 3] Y, float[2, ?] Z) {
+        Y = Compress<axis = 0>(X, C)
+        Z = Compress<axis = 1>(X, D)
+    }`);
+    assert layout(&cut) == [
+        [0, true],
+        [2, false],
+    ] as List<[i32, bool]>;
+}
+
+test "a count no output reads ends no stage" {
+    let cut = staged(`g (float[4] X) => (int64[4] Y) {
+        U, J, Y = Unique(X)
+    }`);
+    assert cut.is_empty();
+}
+
+test "two counts that must agree are checked by the stage that reads both" {
+    let cut = staged(`g (float[4] X, bool[4] C, bool[4] D) => (float[?] Y) {
+        A = Compress(X, C)
+        B = Compress(X, D)
+        Y = Add(A, B)
+    }`);
+    assert cut.len() == 2;
+    assert program(&cut[0]).checked.owed.is_empty();
+    assert !program(&cut[1]).checked.owed.is_empty();
+}
+
+test "an output declared of a length the run counts is checked where it is made" {
+    // No program follows the cut, so the entry checks it.
+    let cut = checked("g (float[4] X, bool[4] C) => (float[3] Y) { Y = Compress(X, C) }").unwrap();
+    let entry = generated(&cut).unwrap();
+    assert entry.contains("must be 3, as the graph declares"), entry;
+    // The program after the cut makes `Y`, and checks it.
+    let model = checked("g (float[2, 3] X) => (int64[2, 4] Y) { Y = NonZero(X) }").unwrap();
+    assert !generated(&model).unwrap().contains("refuse(unmet(");
+    assert program(&model.stages[1]).checked.owed
+        .into_iter()
+        .any(&|c| c.reason.contains("must be 4, as the graph declares"));
+}
+
+test "a length is read off the first tensor at hand, before any that a later stage makes" {
+    let model = checked(
+        `g (float["N + 1", 3] X, bool[3] C) => (float[N, ?] Y) <int64[1] One = {1}, int64[1] End = {9223372036854775807}, int64[1] Row = {0}> {
+        A = Slice(X, One, End, Row)
+        Y = Compress<axis = 1>(A, C)
+    }`,
+    ).unwrap();
+    let entry = generated(&model).unwrap();
+    assert entry.contains("let dim_N = to_extent((X.extents[0] as i64 - (1))) as i64;"), entry;
+}
+
+test "what an operation of the host relies on is checked before it" {
+    let model = checked("g (string[N] S, string[M] T) => (string[?] Y) { Y = StringConcat(S, T) }").unwrap();
+    let entry = generated(&model).unwrap();
+    assert entry.find("refuse(unmet(").unwrap() < entry.find("texts_joined(").unwrap(), entry;
+}
+
+test "the host names the node whose step it runs, for the step to stop at" {
+    let model = checked(
+        `g (seq(float[2]) S, seq(float[2]) T, int64 At) => (float[2] Y, float[2] Z) { Y = SequenceAt(S, At) Z = SequenceAt(T, At) }`,
+    ).unwrap();
+    let entry = generated(&model).unwrap();
+    let second = entry.find("at_host_node(\"Z = SequenceAt\");").unwrap();
+    assert entry.find("at_host_node(\"Y = SequenceAt\");").unwrap() < entry.find("tensor_at(").unwrap() < second, entry;
+}
+
+test "a constant the host reads is spelled in the entry, not made by a program" {
+    let model = checked(
+        `g (seq(float[2]) S) => (float[2] Y) <int64 At = {-1}> { Y = SequenceAt(S, At) }`,
+    ).unwrap();
+    assert layout(&model.stages) == [
+        [1, false],
+    ] as List<[i32, bool]>, `${layout(&model.stages):?}`;
+    let entry = generated(&model).unwrap();
+    assert entry.contains("tensor_at("), entry;
+}
+
+test "a branch or a loop that counts is refused" {
+    let branch = checked(`g (bool B, float[4] X, bool[4] C) => (float[?] Y) {
+        Y = If(B) <
+            then_branch = t () => (float[?] T) { T = Compress(X, C) },
+            else_branch = e () => (float[?] E) { E = Identity(X) }
+        >
+    }`).unwrap_err();
+    assert branch.contains("a device runs a branch or a loop's body whole"), branch;
+}
+
+test "an operator owes its condition whichever of its outputs is read" {
+    let cut = staged(`g (float[4] X, bool[4] C) => (int64[3] I) <int64[1] K = {3}> {
+        A = Compress(X, C)
+        V, I = TopK(A, K)
+    }`);
+    let owed = program(&cut[1]).checked.owed.into_iter().map(|c| c.reason).collect();
+    assert owed.into_iter().any(&|r| r.contains("K must be at most")), `${owed:?}`;
+}
+
+test "a stage takes each input that a length it reads is solved from" {
+    let model = checked(`g (float["past + seq"] M, float[past] P, float[4] X, bool[4] C) => (float[seq] Y) {
+        A = Compress(X, C)
+        one = ReduceSum<keepdims = 1>(A)
+        total = Shape(M)
+        before = Shape(P)
+        fresh = Sub(total, before)
+        Y = Expand(one, fresh)
+    }`).unwrap();
+    assert taken(&model.stages[1]) == ["A", "M", "P"] as List<String>, `${taken(&model.stages[1]):?}`;
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "a weight the graph returns as it is comes from the first stage" {
+    let model = checked(`g (float[4] X, bool[4] C) => (float[?] Y, float[2] W) <float[2] W = {1, 2}> {
+        Y = Compress(X, C)
+    }`).unwrap();
+    assert program(&model.stages[0]).graph.outputs.into_iter().any(&|vi| vi.name == "W");
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "the files beside an entry are named after it" {
+    let model = checked("g (float[4] X, bool[4] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap();
+    let written = generate_model(&model, &"g.onnx", Weights::Unchecked, &"wado-lang:loam", &"other").unwrap();
+    assert written.others.into_iter().map(|file| file.0).collect() == ["other.stage_0.wado"] as List<String>;
+    assert written.entry.contains("use stage_0 from \"./other.stage_0.wado\";"), written.entry;
+}
+
+test "a pass of several stages holds the weights it reads" {
+    let model = checked(`g (float[N, 2] X, bool[N] C) => (float[?, 2] Y) <float[2, 2] W> {
+        A = Compress<axis = 0>(X, C)
+        Y = MatMul(A, W)
+    }`).unwrap();
+    let mut ranges = HashMap::<String, WeightRange>::new();
+    ranges["W"] = WeightRange { file: "w.bin", start: 0, end: 16 };
+    let placed = Model {
+        ..model,
+        graph: { ..model.graph, in_place: Option::Some(InPlace { ranges }) },
+    };
+    let refused = generated(&placed).unwrap_err();
+    assert refused.ends_with("each compiles in the weights it reads, so none is left to a file"), refused;
+}
+
+test "a pass of several stages takes no cache" {
+    let graph = "g (float[N] past, bool[N] C) => (float[?] present) { present = Compress(past, C) }";
+    let refused = generated(&checked(graph).unwrap()).unwrap_err();
+    assert refused.contains("`cache` must be empty"), refused;
+    let model = checked(graph, { cache: Option::Some({} as HashMap<String, String>) }).unwrap();
+    assert generated(&model) matches { Ok(_) };
+}
+
+test "Compress takes a list no longer than what it cuts" {
+    let along = refusal("Compress<axis = 1>(X, X)");
+    assert along.ends_with("operand 1 has rank 2 and the operator reads rank 1"), along;
+    let long = checked("g (float[2, 3] X, bool[4] C) => (float[2, ?] Y) { Y = Compress<axis = 1>(X, C) }").unwrap_err();
+    assert long.contains("axis 0 of C must be at most axis 1 of X"), long;
+    let flat = checked("g (float[2, 3] X, bool[7] C) => (float[?] Y) { Y = Compress(X, C) }").unwrap_err();
+    assert flat.contains("C must be at most as long as X has elements"), flat;
+}
+
+test "Unique is sorted or not" {
+    let refused = refusal("Unique<sorted = 2>(X)");
+    assert refused.ends_with("sorted 2 is neither 0 nor 1"), refused;
+    let table = checked(
+        "g (float[3, 4] X) => (float[?] Y, int64[?] I, int64[?] N) { Y, I, N = com.microsoft.Unique(X) }",
+    ).unwrap_err();
+    assert table.contains("rank 2"), table;
+}
+
+test "NonMaxSuppression scores each box of each batch" {
+    let of = |boxes: String, scores: String| checked(
+        `g (float[${boxes}] B, float[${scores}] S) => (int64[?, 3] Y) { Y = NonMaxSuppression(B, S) }`,
+    );
+    assert of("1, 6, 4", "1, 2, 6") matches { Ok(_) };
+    for let [boxes, scores] of [
+        ["2, 6, 4", "1, 2, 6"],
+        ["1, 6, 4", "1, 2, 5"],
+        ["1, 6, 5", "1, 2, 6"],
+        ["6, 4", "1, 2, 6"],
+        ["1, 6, 4", "2, 6"],
+    ] as List<[String, String]> {
+        assert of(boxes, scores) matches { Err(_) }, `boxes of ${boxes} and scores of ${scores}`;
+    }
+}
+
+test "DynamicTimeWarping takes one cost matrix" {
+    let two = checked("g (float[2, 3, 4] X) => (int32[2, ?] Y) { Y = com.microsoft.DynamicTimeWarping(X) }").unwrap_err();
+    assert two.contains("axis 0 of X must be 1"), two;
+    let list = checked("g (float[3] X) => (int32[2, ?] Y) { Y = com.microsoft.DynamicTimeWarping(X) }").unwrap_err();
+    assert list.contains("rank 1"), list;
+}
+
+test "RemovePadding takes a count for each sequence" {
+    let refused = checked(
+        `g (float[2, 3, 4] X, int32[3] N) => (float[?, 4] Y, int32[2, 6] O, int32[4] S, float[2, 1, 3, 3] M) {
+        Y, O, S, M = com.microsoft.RemovePadding(X, N)
+    }`,
+    ).unwrap_err();
+    assert refused.contains("axis 0 of N must be axis 0 of X"), refused;
+}
+
+test "a node that draws random numbers is refused in a body whose runs nothing numbers" {
+    let refused = checked(
+        `g (seq(float[4]) S) => (seq(float[4]) Y) {
+        Y = SequenceMap<body = each (float[4] x) => (float[4] y) { y = RandomUniformLike(x) }>(S)
+    }`,
+    ).unwrap_err();
+    assert refused.contains("its body draws random numbers, and nothing numbers its runs"), refused;
+}
+
+test "a graph takes a seed where a node that draws states none" {
+    let entry = |graph: String| generated(&checked(graph).unwrap()).unwrap();
+    let drawing = entry("g (float[4] X) => (float[4] Y) { Y = RandomUniformLike(X) }");
+    assert drawing.contains("seed: u64 = DEFAULT_SEED"), drawing;
+    let stating = entry("g (float[4] X) => (float[4] Y) { Y = RandomUniformLike<seed = 1.0>(X) }");
+    assert !stating.contains("seed: u64"), stating;
+}
+
+test "a float 8 is held as its bits, and refused by an operator that reads none" {
+    let of = |more: String| checked(
+        `g (float16[N, 4] X, float8e4m3fn[3, 4] B, float[3, 1] S) => (float16[N, 3] Y) {
+        Y = com.microsoft.MatMulBlockQuantizedFp8Weight(X, B, S)
+        ${more}
+    }`,
+    );
+    assert of("").unwrap().graph.inputs[1].dtype == "uint8";
+    let refused = of("F = Cast<to = 1>(B)").unwrap_err();
+    assert refused.contains("F = Cast: reads B, a float8e4m3fn, which it is not lowered for"), refused;
+    let within = of(
+        "F = If<then_branch = t () => (float[3, 4] a) { a = Cast<to = 1>(B) }, else_branch = e () => (float[3, 4] b) { b = Cast<to = 1>(B) }>(C)",
+    ).unwrap_err();
+    assert within.contains("a = Cast: reads B, a float8e4m3fn"), within;
+}
+
+test "a float 8 of a branch's own is held as its bits, and none leaves a graph as numbers" {
+    let of = |branch: String| checked(
+        `g (float16[3, 4] X, float8e4m3fn[3, 4] B, float[3, 1] S, bool C) => (float16[3, 3] Y) {
+        Y = If<then_branch = t () => (float16[3, 3] a) ${branch}, else_branch = e () => (float16[3, 3] b) {
+            b = com.microsoft.MatMulBlockQuantizedFp8Weight(X, B, S)
+        }>(C)
+    }`,
+    );
+    let own = of(`<float8e4m3fn[3, 4] W = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}> {
+        a = com.microsoft.MatMulBlockQuantizedFp8Weight(X, W, S)
+    }`);
+    let ready = own.map(&|model| generated(&model)).unwrap();
+    assert ready matches { Ok(_) }, `${ready:?}`;
+    let returned = checked(
+        "g (float8e4m3fn[3, 4] B, bool C) => (float[3, 4] Y) { F = If<then_branch = t () => (float8e4m3fn[3, 4] B) {}, else_branch = e () => (float8e4m3fn[3, 4] B) {}>(C) Y = Cast<to = 1>(F) }",
+    ).unwrap_err();
+    assert returned.contains("t returns B, a float8e4m3fn"), returned;
+}

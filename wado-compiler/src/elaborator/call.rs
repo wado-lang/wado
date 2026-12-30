@@ -47,14 +47,11 @@ use crate::elaborator::sem::types::DesugarKind;
 use crate::elaborator::trait_env::ImplMethodEntry;
 use crate::elaborator::types::{RealTypeParams, VariantCaseData, VariantInfo};
 use crate::escape::bytes_value;
-use crate::marker::WRAP_IN_CASE;
+use crate::intrinsic::Intrinsic;
 use crate::primitive::PrimitiveType;
 use crate::source_place::{Step, bases_through};
 use crate::syntax::BUILTIN_NAMESPACE;
 use crate::{Span, token};
-
-/// The builtin that reads an `Array<T>` out of a byte literal.
-pub(crate) const ARRAY_NEW_DATA: &str = "array_new_data";
 
 /// An expression as a byte literal.
 enum ByteLiteral {
@@ -1063,7 +1060,7 @@ impl TypeSystem {
         trait_decl: DefId,
         method: &str,
     ) -> Option<(Arc<TraitFrame>, &TraitMethod)> {
-        let declared = self.signatures.trait_sig(trait_decl)?.method(method)?;
+        let declared = self.trait_method_named(trait_decl, method)?;
         let frame = Arc::clone(self.type_table.borrow().trait_frame(trait_decl)?);
         Some((frame, declared))
     }
@@ -1254,14 +1251,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// or an imported `[ns::]op` through its own.
     pub(super) fn effect_operation_of(&self, ident: &ast::IdentExpr) -> Option<EffectOperation> {
         let resolutions = &self.tysys.resolutions;
-        let signatures = &self.tysys.signatures;
         let decl = resolutions
             .operation_owner(ident)
             .filter(|d| resolutions.defs().kind(*d).is_effect())?;
         let sig = if resolutions.owner_decl(ident).is_some() {
-            signatures.resource_method_sig(decl, &ident.segments.last()?.name)?
+            self.tysys
+                .operation_sig(decl, &ident.segments.last()?.name)?
         } else {
-            signatures.method_sig(resolutions.declared_if_walked(ident.id)?)?
+            self.tysys
+                .signatures
+                .method_sig(resolutions.declared_if_walked(ident.id)?)?
         };
         Some(EffectOperation { decl, op: sig.def })
     }
@@ -1537,7 +1536,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Check the lane immediates of a SIMD builtin call. Wasm encodes each as
     /// an instruction immediate, so only a literal naming a lane that exists
     /// can be lowered — anything else reaches codegen as an invalid module.
-    fn check_simd_lane_immediates(&self, builtin: &str, args: &[Expr]) {
+    fn check_simd_lane_immediates(&self, builtin: Intrinsic, args: &[Expr]) {
         let Some(SimdLaneShape {
             immediates,
             arity,
@@ -1569,6 +1568,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Check a `builtin::array_new_data` call. Its bytes become a constant read
     /// as whole elements, so they must be known at compile time.
     fn check_array_new_data(&self, args: &[Expr], result: TypeId, span: Span) {
+        let builtin = Intrinsic::ArrayNewData;
         let width = self
             .tysys
             .type_table
@@ -1577,15 +1577,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .and_then(PrimitiveType::data_width);
         let message = match (args, width) {
             (_, None) => format!(
-                "`builtin::{ARRAY_NEW_DATA}` needs a numeric primitive element type, written as `builtin::{ARRAY_NEW_DATA}::<T>`"
+                "`builtin::{builtin}` needs a numeric primitive element type, written as `builtin::{builtin}::<T>`"
             ),
             ([arg], Some(width)) => match self.byte_literal(arg) {
-                ByteLiteral::Not => format!(
-                    "`builtin::{ARRAY_NEW_DATA}` needs a byte string literal or `#include_bytes`"
-                ),
-                ByteLiteral::Len(len) if len % width != 0 => format!(
-                    "`builtin::{ARRAY_NEW_DATA}` reads {width}-byte elements, but has {len} bytes"
-                ),
+                ByteLiteral::Not => {
+                    format!("`builtin::{builtin}` needs a byte string literal or `#include_bytes`")
+                }
+                ByteLiteral::Len(len) if len % width != 0 => {
+                    format!("`builtin::{builtin}` reads {width}-byte elements, but has {len} bytes")
+                }
                 ByteLiteral::Len(_) | ByteLiteral::Unknown => return,
             },
             // A miscounted call is the arity error's to report.
@@ -2514,8 +2514,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if prefix == BUILTIN_NAMESPACE {
             let builtin_source = ModuleSource::builtin();
             self.check_namespaced_visibility(&builtin_source, suffix, ident.span);
-            self.check_simd_lane_immediates(suffix, &call.args);
-            return ControlFlow::Continue(self.callee_in_module(&builtin_source, suffix));
+            let callee = self.callee_in_module(&builtin_source, suffix);
+            if let Some(intrinsic) = callee.as_ref().and_then(CalleeRef::intrinsic) {
+                self.check_simd_lane_immediates(intrinsic, &call.args);
+            }
+            return ControlFlow::Continue(callee);
         }
         // Every arm on a receiver reads `Type::method` and `ns::Type::method`
         // alike: the receiver may be `ns::Type`, which no prefix names.
@@ -2561,7 +2564,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return ControlFlow::Break(named.unwrap_or(flags_info.type_id));
         }
         // A type with no `from` of its own still converts to itself.
-        if method_name == "from"
+        if self.tysys.names_method_of(method_name, CompilerItem::From)
             && let [arg_type] = resolved_args.args[..]
             && let Some(receiver_type) = self.static_receiver_type_as_written(site, prefix)
             && let Some(converted) =
@@ -2857,10 +2860,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // (it pins the per-call monomorphic shape reify needs to seed
         // mangled-name construction).
         self.record_generic_instantiation(call.id, type_args.clone(), return_type);
-        if callee.intrinsic() == Some(ARRAY_NEW_DATA) {
+        if callee.intrinsic() == Some(Intrinsic::ArrayNewData) {
             self.check_array_new_data(&call.args, return_type, call.span);
         }
-        if callee.intrinsic() == Some(WRAP_IN_CASE)
+        if callee.intrinsic() == Some(Intrinsic::WrapInCase)
             && let [target, source] = type_args[..]
         {
             self.check_wrap_in_case(call.id, target, source, call.span);
@@ -3167,7 +3170,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         key: &ImplTargetKey,
         method_name: &str,
     ) -> Option<CalleeSignature> {
-        let (_, _, return_type) = self.tysys.auto_derive_by_method(method_name)?;
+        let (_, return_type) = self.tysys.auto_derive_by_method(method_name)?;
         if self
             .qualified_method_decl_ids(key, method_name)
             .next()
@@ -3401,9 +3404,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // `builtin::array_new(n)` infer their generic type parameters from
         // argument types or LHS annotations the same way ordinary generic
         // functions do.
-        if let Some(intrinsic) = callee.intrinsic()
-            && let Some(info) = self.tysys.builtin_registry.intrinsic(intrinsic)
-        {
+        if let Some(intrinsic) = callee.intrinsic() {
+            let info = self.tysys.builtin_registry.intrinsic(intrinsic);
             if info.type_params.is_empty() {
                 return vec![];
             }
@@ -4633,7 +4635,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         method_name: &str,
         receiver_args: &[TypeId],
     ) -> Option<MethodSig> {
-        let trait_env = &self.tysys.trait_env;
         // Receiver-less first: an instance method reaches the impl ladder
         // below, which declines an overloaded name rather than taking the
         // first indexed one.
@@ -4643,12 +4644,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return self.tysys.signatures.method_sig(entry.method_id).cloned();
         }
-        if let Some((_, _, decl_id, _)) = trait_env.resource_static(key, method_name) {
-            return self
-                .tysys
-                .signatures
-                .resource_method_sig(*decl_id, method_name)
-                .cloned();
+        if let Some(sig) = self.tysys.static_operation_sig(key, method_name) {
+            return Some(sig.clone());
         }
         // One name over several impls is an overload only an argument
         // separates, so a single signature is not this lookup's to pick.
@@ -4666,14 +4663,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let &ImplTargetKey::Decl(def) = key else {
             return None;
         };
-        // A resource declares its own statics whether or not the static index
-        // classified them, so the signature table answers directly for the
-        // ones it did not.
-        if let Some(sig) = self.tysys.signatures.resource_method_sig(def, method_name)
-            && sig.self_kind == ast::SelfKind::None
-        {
-            return Some(sig.clone());
-        }
         self.tysys
             .resource_instance_method(def, method_name)
             .map(|(_, sig)| sig)
@@ -4926,10 +4915,8 @@ impl TypeSystem {
     }
 
     /// A builtin's return type, `TypeParam`-based for a generic one.
-    pub(super) fn get_builtin_return_type(&self, name: &str) -> TypeId {
-        self.builtin_registry
-            .intrinsic(name)
-            .map_or(TypeTable::UNIT, |f| f.return_type)
+    pub(super) fn get_builtin_return_type(&self, intrinsic: Intrinsic) -> TypeId {
+        self.builtin_registry.intrinsic(intrinsic).return_type
     }
 
     /// Whether `ty` is a type argument nothing has determined yet: a slot left
@@ -5023,33 +5010,23 @@ struct SimdLaneShape {
     lanes: i128,
 }
 
-/// The lane shape a SIMD builtin's name spells out. `i8x16.shuffle` indexes a
-/// pair of vectors, so its bound is twice a single vector's.
-fn simd_lane_immediates(builtin: &str) -> Option<SimdLaneShape> {
-    if builtin == "i8x16_shuffle" {
-        return Some(SimdLaneShape {
-            immediates: 16,
-            arity: 18,
-            lanes: 32,
-        });
-    }
-    let (vector, operation) = builtin.split_once('_')?;
-    let arity = if operation.starts_with("extract_lane") {
-        2
-    } else if operation.starts_with("replace_lane") {
-        3
-    } else {
-        return None;
-    };
-    let lanes = match vector {
-        "i8x16" => 16,
-        "i16x8" => 8,
-        "i32x4" | "f32x4" => 4,
-        "i64x2" | "f64x2" => 2,
+/// The lane shape of a SIMD builtin that takes lane immediates. `i8x16.shuffle`
+/// indexes a pair of vectors, so its bound is twice a single vector's.
+fn simd_lane_immediates(intrinsic: Intrinsic) -> Option<SimdLaneShape> {
+    let (immediates, arity, lanes) = match intrinsic {
+        Intrinsic::I8x16Shuffle => (16, 18, 32),
+        Intrinsic::I8x16ExtractLaneS | Intrinsic::I8x16ExtractLaneU => (1, 2, 16),
+        Intrinsic::I16x8ExtractLaneS | Intrinsic::I16x8ExtractLaneU => (1, 2, 8),
+        Intrinsic::I32x4ExtractLane | Intrinsic::F32x4ExtractLane => (1, 2, 4),
+        Intrinsic::I64x2ExtractLane | Intrinsic::F64x2ExtractLane => (1, 2, 2),
+        Intrinsic::I8x16ReplaceLane => (1, 3, 16),
+        Intrinsic::I16x8ReplaceLane => (1, 3, 8),
+        Intrinsic::I32x4ReplaceLane | Intrinsic::F32x4ReplaceLane => (1, 3, 4),
+        Intrinsic::I64x2ReplaceLane | Intrinsic::F64x2ReplaceLane => (1, 3, 2),
         _ => return None,
     };
     Some(SimdLaneShape {
-        immediates: 1,
+        immediates,
         arity,
         lanes,
     })

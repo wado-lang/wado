@@ -7,8 +7,8 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { dtype_name, kind_of_dtype, kind_of_number } from "./element.wado";
-use { ElementKind } from "./runtime/tensor.wado";
+use { TEXT_DTYPE, dtype_name, kind_of_number, payload_kind } from "./element.wado";
+use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 use {
     Attr,
     Dim,
@@ -21,6 +21,7 @@ use {
     Rank,
     ReadAtBuild,
     ReadError,
+    TextTensor,
     ValueInfo,
     WeightRange,
     bit_pattern,
@@ -33,7 +34,8 @@ use {
     read_op,
     unread_element,
 } from "./graph.wado";
-use { default_opset, upgraded } from "./opset.wado";
+use { upgraded } from "./opset.wado";
+use { Opsets } from "./schema.wado";
 
 /// A bare `TensorProto`, which is how ONNX's backend test data stores one.
 pub fn read_tensor<S: AsByteSlice>(bytes: S) -> Result<onnx::TensorProto, String> {
@@ -44,37 +46,30 @@ pub fn read_tensor<S: AsByteSlice>(bytes: S) -> Result<onnx::TensorProto, String
 /// every exporter writes. `None` for an element type not read.
 pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
     let name = name_of(t);
-    let raw = t.raw_data.unwrap_or(b"");
     let Some(element) = kind_of_number(t.data_type.unwrap_or(0) as i64) else {
         return Result::Ok(null);
     };
     let width = element.width();
     let stored = Stored::of(element);
-    if raw.len() % width != 0 {
-        return Result::Err(`${name}: ${raw.len()} raw bytes is not whole elements of ${width} bytes`);
+    let bytes = element_bytes(t, &name, element)?;
+    if bytes.len() % width != 0 {
+        return Result::Err(`${name}: ${bytes.len()} raw bytes is not whole elements of ${width} bytes`);
     }
-    let typed = raw.is_empty();
     let elements = match element {
-        _::F32 => Elements::Floats(if typed { t.float_data } else { List::<f32>::from_le_bytes(raw) }),
-        _::I32 => {
-            let values = if typed { t.int32_data } else { List::<i32>::from_le_bytes(raw) };
-            Elements::Ints(values.into_iter().map(|v| v as i64).collect());
-        },
-        _::I64 => Elements::Ints(if typed { t.int64_data } else { List::<i64>::from_le_bytes(raw) }),
+        _::F32 => Elements::Floats(List::<f32>::from_le_bytes(bytes)),
+        _::I32 => Elements::Ints(List::<i32>::from_le_bytes(bytes).into_iter().map(|v| v as i64).collect()),
+        _::U32 => Elements::Ints(List::<u32>::from_le_bytes(bytes).into_iter().map(|v| v as i64).collect()),
+        _::I64 => Elements::Ints(List::<i64>::from_le_bytes(bytes)),
         _::U8 | _::I8 => {
-            let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
             Elements::Ints(bytes.into_iter().map(|b| stored.wrapped(b as i64)).collect());
         },
-        _::Bool => {
-            let values = if typed {
-                t.int32_data;
-            } else {
-                List::<u8>::from_le_bytes(raw).into_iter().map(|v| v as i32).collect();
-            };
-            Elements::Bools(values.into_iter().map(|v| v != 0).collect());
+        _::U16 | _::I16 => {
+            Elements::Ints(
+                List::<u16>::from_le_bytes(bytes).into_iter().map(|b| stored.wrapped(b as i64)).collect(),
+            );
         },
+        _::Bool => Elements::Bools(bytes.into_iter().map(|b| b != 0).collect()),
         _::F16 | _::BF16 => {
-            let bytes = if typed { narrow_bytes(t, &name, element)? } else { raw };
             Elements::Floats(List::<u16>::from_le_bytes(bytes).into_iter().map(|b| stored.widened(b)).collect());
         },
     };
@@ -86,15 +81,103 @@ pub fn known_tensor(t: &onnx::TensorProto) -> Result<Option<Known>, String> {
     return Result::Ok(Option::Some(known));
 }
 
-/// The bytes `raw_data` would hold of the `element`s, each narrower than an
-/// int32, in `int32_data`.
-fn narrow_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> Result<ByteList, String> {
+/// The `element`s of `t` as little-endian bytes: `raw_data` as it stands, or the
+/// field that holds their type, re-encoded.
+fn element_bytes(t: &onnx::TensorProto, name: &String, element: ElementKind) -> Result<ByteList, String> {
+    let raw = t.raw_data.unwrap_or(b"");
+    if !raw.is_empty() {
+        return Result::Ok(raw);
+    }
+    let bits: List<u64> = match element {
+        _::F32 => t.float_data.into_iter().map(|v| v.to_bits() as u64).collect(),
+        _::I32 => t.int32_data.into_iter().map(|v| v as u64).collect(),
+        _::I64 => t.int64_data.into_iter().map(|v| v as u64).collect(),
+        // "For uint64 and uint32 values".
+        _::U32 => t.uint64_data,
+        _::F16 | _::BF16 | _::U8 | _::I8 | _::U16 | _::I16 | _::Bool => {
+            let mut narrow: List<u64> = [];
+            for let v of t.int32_data {
+                narrow.push(bit_pattern(name, element, v)? as u64);
+            }
+            narrow;
+        },
+    };
     let width = element.width();
-    let mut bytes = ByteList::with_capacity(t.int32_data.len() * width);
-    for let v of t.int32_data {
-        push_element(&mut bytes, bit_pattern(name, element, v)? as u64, width);
+    let mut bytes = ByteList::with_capacity(bits.len() * width);
+    for let b of bits {
+        push_element(&mut bytes, b, width);
     }
     return Result::Ok(bytes);
+}
+
+/// The dense tensor `t` stands for, whose elements it does not list are 0.
+fn dense(t: &onnx::SparseTensorProto) -> Result<onnx::TensorProto, String> {
+    let [Some(values), Some(indices)] = [t.values, t.indices] else {
+        return Result::Err("a sparse tensor without its values or their indices");
+    };
+    let name = name_of(&values);
+    let elem_type = values.data_type.unwrap_or(0);
+    let Some(dtype) = dtype_name(elem_type) else {
+        return Result::Err(`${name}: element type ${elem_type}`);
+    };
+    let given = extents_of(&values, &name)?;
+    if given.len() != 1 {
+        return Result::Err(`${name}: the values of a sparse tensor are a list, and these have ${given.len()} axes`);
+    }
+    let Some(listed) = payload(&values, &name, &dtype, &given)? else {
+        return Result::Err(`${name}: a sparse tensor whose ${dtype} values are not read`);
+    };
+    let mut extents: List<i32> = [];
+    for let dim of t.dims {
+        extents.push(extent(dim, &name)?);
+    }
+    let Some(places) = known_tensor(&indices)? else {
+        return Result::Err(`${name}: a sparse tensor whose indices are no int64`);
+    };
+    let Ints(at) = places.elements else {
+        return Result::Err(`${name}: a sparse tensor whose indices are no int64`);
+    };
+    // "a tensor of shape [NNZ, rank]", or one "of shape [NNZ], in which case the
+    // i-th value must be the linearized-index of the i-th value".
+    let is_linear = places.extents.len() == 1;
+    let width = payload_kind(&dtype).unwrap().width();
+    let mut stored = extents;
+    stored.push(width);
+    let Some(byte_count) = checked_element_count(&stored) else {
+        return Result::Err(`${name}: a sparse tensor of ${extents} holds too many elements`);
+    };
+    let own: List<i32> = if is_linear { [byte_count / width] } else { extents };
+    let count = given[0];
+    if at.len() != count * own.len() {
+        return Result::Err(`${name}: ${at.len()} indices for ${count} values of ${own.len()} axes each`);
+    }
+    let mut bytes = ByteList::filled(byte_count, 0);
+    for let i of 0..<count {
+        let mut place = 0;
+        for let [axis, length] of own.into_iter().enumerate() {
+            let index = at[i * own.len() + axis];
+            if !(0 <= index < length as i64) {
+                return Result::Err(`${name}: index ${index} is outside axis ${axis} of ${length}`);
+            }
+            place = place * length + index as i32;
+        }
+        for let b of 0..<width {
+            bytes[place * width + b] = listed[i * width + b];
+        }
+    }
+    let mut whole = onnx::TensorProto { name: values.name, data_type: values.data_type, dims: t.dims };
+    whole.raw_data = Option::Some(bytes);
+    return Result::Ok(whole);
+}
+
+/// The strings of `t`, or `None` where it holds another element.
+fn text_tensor(t: &onnx::TensorProto) -> Result<Option<TextTensor>, String> {
+    if dtype_name(t.data_type.unwrap_or(0)) != Option::Some(TEXT_DTYPE) {
+        return Result::Ok(null);
+    }
+    let name = name_of(t);
+    let texts = t.string_data.into_iter().map(|bytes| String::from_utf8_lossy(bytes)).collect();
+    return Result::Ok(Option::Some(TextTensor::of(&name, extents_of(t, &name)?, texts)?));
 }
 
 fn name_of(t: &onnx::TensorProto) -> String {
@@ -126,18 +209,50 @@ fn read_dim(d: &onnx::TensorShapeProtoDimension, tensor: &String) -> Result<Dim,
 }
 
 fn read_value_info(vi: &onnx::ValueInfoProto) -> Result<ValueInfo, String> {
-    let name = vi.name.unwrap_or("");
-    let Some(ty) = &vi.type else {
+    return read_type(&vi.type, vi.name.unwrap_or(""));
+}
+
+/// The value `name` of ONNX's type `holder` over `held`, by `key` where it is a
+/// map.
+fn read_holder(
+    holder: String,
+    held: &Option<onnx::TypeProto>,
+    name: String,
+    key: String = "",
+) -> Result<ValueInfo, String> {
+    let inner = read_type(held, name)?;
+    let form = inner.form.held_in(&holder, key).map_err(&|reason| `${name}: ${reason}`)?;
+    return Result::Ok(ValueInfo { ..inner, form });
+}
+
+/// The value `name` of type `ty`: a tensor, a sequence, an optional or a map.
+fn read_type(ty: &Option<onnx::TypeProto>, name: String) -> Result<ValueInfo, String> {
+    let Some(ty) = *ty else {
         return Result::Err(`${name}: a value with no type`);
     };
-    let Some(TensorType(tensor)) = &ty.value else {
-        return Result::Err(`${name}: a value that is not a tensor`);
+    let [elem_type, extents] = match &ty.value {
+        Some(TensorType(tensor)) => [tensor.elem_type, tensor.shape],
+        Some(SequenceType(sequence)) => {
+            return read_holder("seq", &sequence.elem_type, name);
+        },
+        Some(OptionalType(optional)) => {
+            return read_holder("optional", &optional.elem_type, name);
+        },
+        Some(MapType(map)) => {
+            let key = map.key_type.unwrap_or(0);
+            return read_holder("map", &map.value_type, name, dtype_name(key).unwrap_or(`type ${key}`));
+        },
+        // The dense tensor it stands for.
+        Some(SparseTensorType(tensor)) => [tensor.elem_type, tensor.shape],
+        Some(OpaqueType(_)) | null => {
+            return Result::Err(`${name}: a value that is not a tensor, a sequence, an optional or a map`);
+        },
     };
-    let elem_type = tensor.elem_type.unwrap_or(0);
-    let Some(dtype) = dtype_name(elem_type) else {
-        return Result::Err(`${name}: element type ${elem_type}`);
+    let number = elem_type.unwrap_or(0);
+    let Some(dtype) = dtype_name(number) else {
+        return Result::Err(`${name}: element type ${number}`);
     };
-    let rank = match &tensor.shape {
+    let rank = match &extents {
         Some(shape) => {
             let mut dims: List<Dim> = [];
             for let d of shape.dim {
@@ -175,7 +290,7 @@ fn external_location(t: &onnx::TensorProto, name: &String) -> Result<String, Str
 /// `t`'s bytes out of the file its `external_data` names, among `files`.
 fn external_bytes(t: &onnx::TensorProto, name: &String, files: &HashMap<String, ByteList>) -> Result<ByteList, String> {
     let location = external_location(t, name)?;
-    let Some(file) = files.get_ref_str(&location) else {
+    let Some(file) = files.get_str(&location) else {
         return Result::Err(`${*name}: external data in ${location}, which the reader was not given`);
     };
     let offset = external_number(t, name, "offset")?.unwrap_or(0);
@@ -245,7 +360,7 @@ fn external_payload(
     extents: &List<i32>,
     files: &HashMap<String, ByteList>,
 ) -> Result<ByteList, String> {
-    let Some(element) = kind_of_dtype(dtype) else {
+    let Some(element) = payload_kind(dtype) else {
         return Result::Err(`${*name}: external ${*dtype} data`);
     };
     let bytes = external_bytes(t, name, files)?;
@@ -253,34 +368,23 @@ fn external_payload(
     return Result::Ok(bytes);
 }
 
-/// A tensor's elements as little-endian bytes: `raw_data` as it stands, or the
-/// typed field re-encoded.
+/// `element_bytes` of `t`, as many as `extents` say, or `None` where it holds none.
 fn payload(
     t: &onnx::TensorProto,
     name: &String,
     dtype: &String,
     extents: &List<i32>,
 ) -> Result<Option<ByteList>, String> {
-    let Some(element) = kind_of_dtype(dtype) else {
+    let Some(element) = payload_kind(dtype) else {
         return Result::Ok(null);
     };
-    let width = element.width();
-    let mut bytes = t.raw_data.unwrap_or(b"");
-    if bytes.is_empty() {
-        if *dtype == "float" {
-            for let v of t.float_data {
-                push_element(&mut bytes, v.to_bits() as u64, width);
-            }
-        } else {
-            bytes = narrow_bytes(t, name, element)?;
-        }
-    }
+    let bytes = element_bytes(t, name, element)?;
     // No value field at all, on a shape that has elements: the checkpoint
     // supplies them, as a textual initializer written without `=` says.
     if bytes.is_empty() && check_element_count(name, 0, extents).is_err() {
         return Result::Ok(null);
     }
-    check_payload_len(name, dtype, width, bytes.len(), extents)?;
+    check_payload_len(name, dtype, element.width(), bytes.len(), extents)?;
     return Result::Ok(Option::Some(bytes));
 }
 
@@ -311,7 +415,17 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         },
         // A tensor has no text form, so it travels whole.
         Some(onnx::AttributeProtoAttributeType::Tensor) => {
-            if let Some(t) = &a.t && let Some(known) = known_tensor(t)? {
+            if let Some(t) = &a.t {
+                if let Some(texts) = text_tensor(t)? {
+                    return Result::Ok(texts.attr(name));
+                }
+                if let Some(known) = known_tensor(t)? {
+                    return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
+                }
+            }
+        },
+        Some(onnx::AttributeProtoAttributeType::SparseTensor) => {
+            if let Some(t) = &a.sparse_tensor && let Some(known) = known_tensor(&dense(t)?)? {
                 return Result::Ok(Attr { name, values, is_list, tensor: Option::Some(known) });
             }
         },
@@ -325,8 +439,11 @@ fn read_attr(a: &onnx::AttributeProto) -> Result<Attr, String> {
         Some(onnx::AttributeProtoAttributeType::Graphs) => {
             return Result::Err(`${name}: a list of subgraphs is not read`);
         },
-        // A type has no text form, so the attribute is carried with no value;
-        // the operator that reads one is refused by name anyway.
+        Some(onnx::AttributeProtoAttributeType::TypeProto) => {
+            let type = read_type(&a.tp, name)?;
+            return Result::Ok(Attr { name, values, is_list, type: Option::Some(type) });
+        },
+        // Carried with no value, for its operator to refuse by name.
         _ => {
         },
     }
@@ -360,7 +477,7 @@ pub fn read_with_external<S: AsByteSlice>(bytes: S, files: &HashMap<String, Byte
 pub fn external_locations<S: AsByteSlice>(bytes: S) -> Result<List<String>, ReadError> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| ReadError { reason: `${e}` })?;
     let mut locations: List<String> = [];
-    let Some(graph) = &model.graph else {
+    let Some(graph) = model.graph else {
         return Result::Ok(locations);
     };
     for let t of graph.initializer {
@@ -416,7 +533,7 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
 }
 
 /// `read_with_external`'s graph with its nodes as the model writes them, at the
-/// opset it imports: none read as a function body, and none upgraded. A graph
+/// opsets it imports: none read as a function body, and none upgraded. A graph
 /// printed for Loam to read again is this one, since a function body's nodes
 /// take forms the model's opset may not define.
 pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, ReadError> {
@@ -425,15 +542,15 @@ pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteLis
 
 fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let written = written_model(bytes, files)?;
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, written.opset)? });
+    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, &written.opsets)? });
 }
 
 fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph<Node>, String> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(&|e| `${e}`)?;
-    let Some(graph) = &model.graph else {
+    let Some(graph) = model.graph else {
         return Result::Err("a model without a graph");
     };
-    let written = read_graph(graph, files)?;
+    let written = read_graph(&graph, files)?;
     let imports: List<[String, i64]> = model.opset_import
         .into_iter()
         .map(|o| [
@@ -441,7 +558,7 @@ fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) ->
             o.version.unwrap_or(0),
         ])
         .collect();
-    return Result::Ok(Graph { ..written, opset: default_opset(&imports) });
+    return Result::Ok(Graph { ..written, opsets: Opsets::new(imports) });
 }
 
 /// A `GraphProto` as written, its operators not yet read at an opset.
@@ -454,9 +571,18 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     let mut initializers: List<ValueInfo> = [];
     let mut in_place: Option<InPlace> = null;
     let mut constants = HashMap::<String, Known>::new();
-    for let t of graph.initializer {
+    let mut texts: List<Node> = [];
+    let mut whole: List<onnx::TensorProto> = [];
+    for let t of &graph.sparse_initializer {
+        whole.push(dense(t)?);
+    }
+    for let t of graph.initializer.into_iter().chain(whole.into_iter()) {
         let name = name_of(&t);
         let elem_type = t.data_type.unwrap_or(0);
+        if let Some(held) = text_tensor(&t)? {
+            texts.push(held.node(name));
+            continue;
+        }
         let Some(dtype) = dtype_name(elem_type) else {
             return Result::Err(`${name}: element type ${elem_type}`);
         };
@@ -475,19 +601,20 @@ fn read_graph(graph: &onnx::GraphProto, files: &HashMap<String, ByteList>) -> Re
     for let vi of graph.input {
         declared.push(read_value_info(&vi)?);
     }
-    let inputs = parameters(declared, &initializers, &constants);
+    let inputs = parameters(declared, &initializers, &constants, &texts);
     let mut outputs: List<ValueInfo> = [];
     for let vi of graph.output {
         outputs.push(read_value_info(&vi)?);
     }
+    texts.extend(&nodes);
     return Result::Ok(Graph {
         name: graph.name.unwrap_or(""),
         inputs,
         outputs,
         initializers,
         constants,
-        nodes,
-        opset: null,
+        nodes: texts,
+        opsets: Opsets::new([]),
         in_place,
     });
 }

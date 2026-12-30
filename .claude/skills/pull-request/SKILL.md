@@ -34,8 +34,9 @@ Read the branch's own changes, generated files left out:
 git diff origin/main...HEAD -- $(tools/changed-sources.sh)
 ```
 
-The title and description come from that diff, not from the session that
-produced it. `tools/changed-sources.sh` drops what `.gitattributes` marks
+The title and description come from that diff and the user's decisions
+(§ Description), and from nothing else in the session.
+`tools/changed-sources.sh` drops what `.gitattributes` marks
 `linguist-generated` or `linguist-vendored`, which is where a regenerated corpus
 or a fetched one would otherwise bury the change the PR is actually about. Say
 in the description that the generated output was regenerated, not what moved
@@ -75,6 +76,10 @@ What the session tried, dropped, got wrong or changed in review is not in the
 branch's value, and the commit history holds it. Cut each sentence that only
 someone who followed the session would miss.
 
+The user's decisions are the exception. State each decision about this branch
+that the user gave a reason for, and the reason, even if the decision was to
+leave something unchanged. The diff does not show the reason. Never invent one.
+
 If the branch obviously closes a known issue, add a closing keyword
 (`Closes #N`). Do not go looking for one to attach.
 
@@ -97,6 +102,8 @@ edit nothing until this review is posted in the chat:
 2. The same for the description's first sentence.
 3. The sentences cut because they tell the session's story, or because a reader
    would skip them.
+4. Each of the user's decisions, and the sentence that states it with its
+   reason. Reread the user's messages to find them.
 
 ## Just before opening
 
@@ -112,9 +119,10 @@ reaches included, and the fuel benchmarks.
 ## After opening
 
 Read the title and description back with `gh pr view <N>`, after opening the
-PR and after each edit of either. Read what GitHub holds, not the draft: a
-reused `--body-file` posts whatever it last held. Check the text against this
-branch's diff, and correct a mismatch with `gh pr edit <N>`.
+PR, after each edit of either and after each later decision of the user. Read
+what GitHub holds, not the draft: a reused `--body-file` posts whatever it last
+held. Check the text against this branch's diff and the user's decisions, and
+correct a mismatch with `gh pr edit <N>`.
 
 Subscribe to the PR with `subscribe_pr_activity`. Handle every event it
 delivers; skipping one is a decision you state.
@@ -122,8 +130,23 @@ delivers; skipping one is a decision you state.
 If the tool is unavailable, check the PR status and its review comments every
 10 minutes instead. Stop once the review has settled and CI passes.
 
-Keep checking mergeability (`mergeable_state`). If conflicting, resolve it with
-the `git-upstream-sync` skill.
+Keep checking mergeability (`mergeable_state`). Who resolves a conflict depends
+on the files `tools/merge-conflicts.sh` lists:
+
+- Only files that `git check-attr merge` calls `regenerated`: `merge-main.yml`
+  does, on each push to `main`. It merges `main` into the branch, and `tidy`
+  writes the files again. Leave it to them, and pull before your next push. If
+  the workflow's run for that push has ended and the conflict is still there,
+  its log says why, and the conflict is yours.
+- Any other file among them: you do, with the `git-upstream-sync` skill.
+
+The user puts the PR into the merge queue, and a conflict takes it out: nothing
+resolves one inside the queue. Once it is resolved and pushed, by you or by the
+workflow, put the PR back by turning auto-merge on:
+`gh api -X PUT repos/{owner}/{repo}/pulls/<N>/ccr/auto_merge -f merge_method=merge`.
+Do so only for a PR the user had queued and only where the conflict is why it
+left. One that left for a failed test, or that a person took out, stays out. If
+the resolution needed a design decision, ask the user first.
 
 Answer a review, human or bot, with the `code-review-response` skill.
 

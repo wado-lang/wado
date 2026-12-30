@@ -292,6 +292,10 @@ macro_rules! with_body_facts {
             /// `static_method_dispatch` / `generic_instantiations`, as a
             /// call's would.
             ann_tagged_template => tagged_templates: $crate::tir::TypeId,
+            /// The trait method a template hole renders through, as its
+            /// specifier selects, keyed by the hole expression's [`AstId`].
+            /// Synthesis writes the call.
+            ann_hole_format => hole_formats: $crate::defs::DefId,
             /// The case a `builtin::wrap_in_case` call builds, keyed by the
             /// call's [`AstId`]: the one whose payload is the call's `P`.
             ann_wrapped_case => wrapped_cases: u32,
@@ -373,11 +377,9 @@ pub(crate) struct TypeAnnotations {
     /// ref-impl flags. See [`ImplFacts`]. Recorded in the `Item::Impl` arm,
     /// read by `reify_impl`.
     pub(crate) impl_facts: IndexMap<AstId, ImplFacts>,
-    /// Resolved `with` clause per function / method declaration. The body walk
-    /// resolves it while the effect parameters are still in scope and stashes
-    /// the result here, so reify drops the `Vec<EffectRef>` straight into
-    /// [`crate::tir::TirFunction::effects`] — it has no
-    /// `current_effect_param_decls` scope to redo the lookup faithfully.
+    /// Resolved `with` clause per function / method declaration, a trait's
+    /// included. The decl pass records it, except for an operation's default
+    /// body, which declares none and is recorded where it is walked.
     pub(crate) function_effects: IndexMap<AstId, Vec<EffectRef>>,
     /// The result `task return` delivers, per `async` function / method, keyed
     /// by [`AstId`]. Reify sets `TirFunction::task_return_type` from it, so
@@ -603,6 +605,7 @@ impl BodyFacts {
             .from_call_facts
             .iter()
             .filter_map(|(id, facts)| Some((*id, facts.method_def?)));
+        let holes = self.hole_formats.iter().map(|(id, def)| (*id, *def));
 
         methods
             .chain(statics)
@@ -610,6 +613,7 @@ impl BodyFacts {
             .chain(iterators)
             .chain(literals)
             .chain(conversions)
+            .chain(holes)
     }
 }
 
@@ -863,7 +867,8 @@ pub(crate) struct LiteralCallee {
     pub(crate) type_arg_ids: Vec<tir::TypeId>,
     /// Type-arg names parallel to `type_arg_ids`, kept structured.
     pub(crate) type_arg_names: Vec<FqTypeName>,
-    pub(crate) method: &'static str,
+    /// The name [`Self::method_def`] is declared under.
+    pub(crate) method: String,
 }
 
 impl LiteralCallee {
@@ -883,7 +888,7 @@ impl LiteralCallee {
         LocalMethodName::new(
             self.target_base_name.clone(),
             Some(self.trait_name.clone()),
-            self.method.to_string(),
+            self.method.clone(),
         )
         .with_struct_type_args(&self.type_arg_names)
     }

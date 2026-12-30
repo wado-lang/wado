@@ -9,8 +9,8 @@ lengths that ask for more codes than there are, or leave some unused outside
 section 3.2.7's one exception, return -1 and write nothing.
 `inflate_table_one`: that exception, a distance code of one length-1 code.
 
-`check_ok_iff`, `empty_decodes` and `one_decodes` say the spec's check and
-decode agree at each of these edges.
+`check_ok_iff` and `one_decodes` say the spec's check and decode agree at each
+of these edges.
 -/
 
 open Wado Translated Zlib Zlib.Canonical TranslatedInflateBits TranslatedInflateTable TranslatedInflateTableRun
@@ -38,14 +38,14 @@ theorem inflate_table_empty (ct : Nat) (la : Array UInt16) (nl lo n : Nat) (t : 
   have hM := down_le (cntOf la lo n) 15
   inflate_head
   refine runs_if_true (by rw [hM0]; rfl) ?_
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
   refine Runs.bind (table_set_runs t P ts N ts (pack 64 1 0) F f Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   split
   rename_i heq
   cases heq
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   simp only [i32_lit 1, i32_add]
   refine Runs.bind (table_set_runs t P ts N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) (by omega) hv hFr) ?_
@@ -64,8 +64,8 @@ theorem inflate_table_oversubscribed (ct : Nat) (la : Array UInt16) (nl lo n : N
       (((-1 : Int32), (0 : Int32), (0 : Int32)), t, wa) H H := by
   inflate_facts
   inflate_to_check
-  refine Runs.bind (Yields.runs (kraft_loop_bad (cntOf la lo n) F j0 default _ _ (by omega)
-    ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩
+  refine Runs.bind (Returns.runs (kraft_loop_bad (cntOf la lo n) F j0 default _ _ (by omega)
+    ⟨fun a j hj ha => kraft_pass_returns _ a j F _ _ hj ha (hc _), fun _ => kraft_end_returns _ _ F _ _⟩
     hj1 hj15 hok hbad) (fun _ _ => trivial)) ?_
   split
   rename_i heq
@@ -87,12 +87,12 @@ theorem i32_bne (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) : (Int32.ofNat a
 
 /-- The exception to the completeness check: a distance code whose longest
 length is 1. -/
-theorem incomplete_yields (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) (hd : d < 2 ^ 31) :
-    Yields F (do
+theorem incomplete_returns (ct d F : Nat) (H : Mem → Prop) (hct : ct < 2 ^ 31) (hd : d < 2 ^ 31) :
+    Returns F (do
       let x ← «core:deflate/DISTS_TYPE»
       pure (if (Int32.ofNat ct != x) = true then true else Int32.ofNat d != 1))
       (decide (¬ (ct = 2 ∧ d = 1))) H := by
-  apply Yields.pure_of_eq
+  apply Returns.pure_of_eq
   simp only [i32_lit, i32_bne ct 2 hct (by decide), i32_bne d 1 hd (by decide)]
   by_cases h : ct = 2 <;> simp [h]
 
@@ -102,8 +102,8 @@ lengths the Kraft check accepts that leave codes unused. Needs `hok`, `hleft`
 and what `inflate_to_check` needs. -/
 local macro "inflate_to_incomplete" : tactic => `(tactic| (
   inflate_to_check
-  refine Runs.bind (Yields.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
-    ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩ hok)
+  refine Runs.bind (Returns.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
+    ⟨fun a j hj ha => kraft_pass_returns _ a j F _ _ hj ha (hc _), fun _ => kraft_end_returns _ _ F _ _⟩ hok)
     (fun _ _ => trivial)) ?_
   split
   rename_i heq
@@ -118,7 +118,7 @@ local macro "inflate_to_incomplete" : tactic => `(tactic| (
   · have h15 : (2 : Int) ^ 15 = 32768 := by decide
     simp only [i32_lit, gt_iff_lt, i32_lt 0 (lft (cntOf la lo n) 15).toNat (by decide) (by omega)]
     simp only [decide_eq_true_iff]; omega
-  refine Runs.bind (Yields.runs (incomplete_yields _ _ F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
+  refine Runs.bind (Returns.runs (incomplete_returns _ _ F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
 
 /-- Lengths that leave codes unused return -1 and write nothing, except for a
 distance code of one length-1 code. -/
@@ -155,8 +155,7 @@ theorem one_loop_runs (p : Params) (cnt : Nat → Nat) (hl0 : p.l 0 = 1) (hM : p
     (hla : la.size = nl) (hnl : nl < 2 ^ 31) :
     Runs F (Wado.loop (enc t (start p cnt)) (passBody { repr := la, used := Int32.ofNat nl }
         (Int32.ofNat off) (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw } (Int32.ofNat p.R) (Int32.ofNat p.M)
-        { repr := ba, used := Int32.ofNat ba.size } { repr := ea, used := Int32.ofNat ea.size } (Int32.ofNat mv)
-        (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
+        (Int32.ofNat mv) (sliceOf ba) (sliceOf ea) (UInt32.ofNat (2 ^ p.R - 1)) (Int32.ofNat E)))
       (0, enc t (run p cnt 1)) (Tbl P N (fun _ => none) Fr) (Tbl P N (run p cnt 1).tab Fr) := by
   have hdone' : (start p cnt).done' p = true := by simp [St.done', St.cnt', start, hl0, hM, hc1]
   have hno : ¬ (start p cnt).Opening p := fun ho => by rw [ho.1] at hdone'; exact absurd hdone' (by decide)
@@ -314,32 +313,24 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   have hsym' : n ≤ if 2 = 0 then 19 else if 2 = 1 then 288 else 32 := by simpa using hsym
   have hwa' : (workArr la lo (cntOf la lo n) wa0 n).size = nw := by rw [workArr_size, hwa]
   have hE2 : 2 ≤ enoughOf 2 := by decide
-  refine runs_if_false rfl ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-  refine runs_if_false rfl ?_
-  refine Runs.bind (Yields.runs (Yields.pure F (1 : Int32) _) (fun _ _ => trivial)) ?_
-  extract_lets
-  refine runs_if_false rfl ?_
-  refine Runs.bind (a := Int32.ofNat (enoughOf 2)) (Yields.runs (fun _ _ => rfl) (fun _ _ => trivial)) ?_
+  inflate_select 2, runs_if_false, runs_if_false
   refine runs_if_false ?_ ?_
   · simp (config := { zetaDelta := true }) only [rootOf_def, hroot, i32_lit, i32_shl 1 1 (by decide),
       Nat.one_mul, i32_le (2 ^ 1) (enoughOf 2) (by decide) (by decide),
       show 2 ^ 1 ≤ enoughOf 2 by decide, decide_true, Bool.not_true]
   refine Runs.bind (runs_loop_pass (one_loop_runs (paramsOf 2 R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))
     (cntOf la lo n) hb1 hd1 hroot hc1 hc t ts (workArr la lo (cntOf la lo n) wa0 n) nw
-    (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).1 (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).2.1
-    (selOf 2 (workArr la lo (cntOf la lo n) wa0 n)).2.2 la nl lo (enoughOf 2) F P N Fr
+    (selOf 2).1 (selOf 2).2.1 (selOf 2).2.2 la nl lo (enoughOf 2) F P N Fr
     hwa' hnw (by omega) (by simp [selOf]) rfl (by have := hsorted.1; omega)
-    (fun hle => sel_heb 2 _ _ n hsorted.1 hsym' hle)
-    (sel_size 2 _ (by omega)).1 (sel_size 2 _ (by omega)).2
-    (sel_ent 2 (by decide) _ 0 n hsorted.1 hn hsym').1 (sel_ent 2 (by decide) _ 0 n hsorted.1 hn hsym').2
+    (fun hle => sel_heb 2 _ n hsorted.1 hsym' hle) (sel_size 2).1 (sel_size 2).2
+    (sel_ent 2 _ 0 n hsorted.1 hn).1 (sel_ent 2 _ 0 n hsorted.1 hn).2
     rfl htp htl hE2 (by decide) (by omega) hN hF hFr hla hnl)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_) ?_
   · simp (config := { zetaDelta := true }) only [enc, start, paramsOf, rootOf_def, hroot, i32_lit, u32_lit,
       i32_shl 1 1 (by decide), Nat.one_mul] <;> rfl
   · rfl
-  · simp (config := { zetaDelta := true }) only [selOf] <;> rfl
-  · simp (config := { zetaDelta := true }) only [selOf] <;> rfl
+  · rfl
+  · rfl
   · rfl
   · simp (config := { zetaDelta := true }) only [paramsOf, rootOf_def, hroot, i32_lit,
       i32_shl 1 1 (by decide), Nat.one_mul, mask_eq _ (show 1 ≤ 15 by decide)]
@@ -367,7 +358,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   obtain ⟨h1, h2, h3, h4⟩ := hst
   rw [h1, h2, h3, h4]
   refine runs_if_true rfl ?_
-  refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
+  refine Runs.bind (Returns.runs (code_pack_returns 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
   rw [cast_u32_i32 1, i32_add]
@@ -449,38 +440,17 @@ theorem check_ok_iff (la : Array UInt16) (lo n : Nat) (isDistance : Bool) (env :
       · exact hc (Or.inl h)
       · exact hc (Or.inr ⟨⟨a, b⟩, d⟩)
 
-/-! ## What the spec decodes where the tables mark an invalid code -/
-
-/-- A symbol `Huffman.decode` returns has a length, and so a nonzero count. -/
-theorem decode_counts (la : Array UInt16) (lo n : Nat) (input out : ByteArray) (pos w x : Nat) (st : Zlib.State)
-    (hok : (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok x st) :
-    x < n ∧ 1 ≤ la[lo + x]!.toNat ∧ la[lo + x]!.toNat ≤ 15 ∧ 0 < cntOf la lo n la[lo + x]!.toNat ∧
-      readMsb input pos la[lo + x]!.toNat = code (lensOf la lo n) x := by
-  obtain ⟨hx, h1, h15, -, hr, -⟩ := decode_sound (lensOf la lo n) input pos out x st hok
-  rw [lensOf_size] at hx
-  rw [lensOf_get la lo n x hx] at h1 h15 hr
-  exact ⟨hx, h1, h15, by have := cntOf_lt la lo x n hx; omega, hr⟩
-
-/-- With no lengths, `Huffman.decode` never returns a symbol. -/
-theorem empty_decodes (la : Array UInt16) (lo n : Nat) (hM0 : down (cntOf la lo n) 15 = 0)
-    (input out : ByteArray) (pos w x : Nat) (st : Zlib.State) :
-    (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st := by
-  intro hok
-  obtain ⟨-, h1, h15, hc, -⟩ := decode_counts la lo n input out pos w x st hok
-  have := (down_spec (cntOf la lo n) 15).2 _ (by omega) h15
-  omega
+/-! ## What the spec decodes where the tables mark a code -/
 
 /-- For one length-1 code, the root entry at a 0 bit holds the code's symbol,
-which `Huffman.decode` returns on a 0 bit; on a 1 bit it returns none. -/
+which `Huffman.decode` returns on a 0 bit. -/
 theorem one_decodes (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16) (hn : n < 2 ^ 16)
     (hw : n ≤ wa0.size) (hone : offOf (cntOf la lo n) 16 = 1) (hc1 : cntOf la lo n 1 = 1) :
     ∃ s, s < n ∧ (lensOf la lo n)[s]! = 1 ∧
       tabOf 2 R0 ts la lo n wa0 ts = some (pack (symEnt 2 s).1 1 (symEnt 2 s).2) ∧
       (∀ (input out : ByteArray) (pos w : Nat), bitAt input pos = 0 → pos / 8 < input.size →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) ∧
-      (∀ (input out : ByteArray) (pos w x : Nat) (st : Zlib.State), bitAt input pos = 1 →
-        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ ≠ .ok x st) := by
-  obtain ⟨hz, hd1, hb1, hroot⟩ := one_facts _ hone hc1
+        (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok s ⟨pos + 1, out⟩) := by
+  obtain ⟨-, hd1, hb1, hroot⟩ := one_facts _ hone hc1
   have hmn := offOf_cnt_le la lo n 16
   obtain ⟨hs, hL⟩ := sorted_at la wa0 lo n 0 hn (by omega) (by omega)
   rw [hb1] at hL
@@ -495,7 +465,7 @@ theorem one_decodes (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16) 
     simp only [code, lensOf_get la lo n x hx, hx1, nextCode, hr]
     simp [firstCode, blCount]
     omega
-  refine ⟨_, hs, hLs, ?_, fun input out pos w hb hbits => ?_, fun input out pos w x st hb hok => ?_⟩
+  refine ⟨_, hs, hLs, ?_, fun input out pos w hb hbits => ?_⟩
   · have hno : ¬ (start (paramsOf 2 R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))
         (cntOf la lo n)).Opening (paramsOf 2 R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n)) := by
       simp [St.Opening, St.done', St.cnt', start, paramsOf, hb1, hd1, hc1]
@@ -509,12 +479,5 @@ theorem one_decodes (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16) 
       (by rw [hLs, hcode _ hs hL]; simp [readMsb, hb])
     rw [hLs] at this
     exact this
-  · obtain ⟨hx, h1, h15, hc, hr⟩ := decode_counts la lo n input out pos w x st hok
-    have hx1 : la[lo + x]!.toNat = 1 := by
-      by_cases e : la[lo + x]!.toNat = 1
-      · exact e
-      · have := hz _ (by omega) h15; omega
-    rw [hx1, hcode x hx hx1] at hr
-    simp [readMsb, hb] at hr
 
 end TranslatedInflateTableEdge

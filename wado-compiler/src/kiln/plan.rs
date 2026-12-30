@@ -353,7 +353,7 @@ mod tests {
     }
 
     /// `name`'s clause in the package `package`, rooted at `root`: its
-    /// `from` is named from there, and lies where the walk's root spells it.
+    /// `from` is named from there, and lies where the build's root spells it.
     fn in_package(name: &str, package: &str, root: &str, from: &str, out: &str) -> Invocation {
         let mut invocation = inv(name, from, &[], out);
         invocation.package = package.to_string();

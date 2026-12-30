@@ -876,32 +876,41 @@ width, so `${"a":>5?}` renders `"a"`.
 ### The Formatter
 
 Every format trait writes into a `Formatter`, which carries the parsed spec and
-the string being built. It is in the prelude:
+owns the string being built. It is in the prelude:
 
 <!-- {"source": "wado-compiler/lib/core/prelude/format.wado"} -->
 
 ```wado
-pub affine struct Formatter {
+pub struct Formatter {
     /// Fill character for padding (default: ' ')
+    #[compiler_item("formatter_fill")]
     pub fill: char,
     /// Text alignment mode
+    #[compiler_item("formatter_align")]
     pub align: Alignment,
     /// Whether to always show `+` sign for positive numbers
+    #[compiler_item("formatter_sign_plus")]
     pub sign_plus: bool,
     /// Whether the spec asked for the alternate form (`#` flag): a radix
     /// prefix, or the indented multi-line `Inspect`.
+    #[compiler_item("formatter_alternate")]
     pub alternate: bool,
     /// Whether to use zero-padding (`0` flag)
+    #[compiler_item("formatter_zero_pad")]
     pub zero_pad: bool,
     /// Minimum field width in characters; `NO_WIDTH` for none
+    #[compiler_item("formatter_width")]
     pub width: i32,
     /// Decimal places for floats; max rendered length for sequences (chars /
     /// elements). Negative values are the sentinels below.
+    #[compiler_item("formatter_precision")]
     pub precision: i32,
     /// Current indentation level for the alternate (`#`) `Inspect`
+    #[compiler_item("formatter_indent")]
     pub indent: i32,
-    /// Reference to the output buffer
-    pub buf: &mut String,
+    /// The text written so far
+    #[compiler_item("formatter_buf")]
+    pub buf: String,
 }
 ```
 
@@ -925,7 +934,7 @@ A spec that sets nothing gives what `Formatter::new` gives:
 <!-- {"source": "wado-compiler/lib/core/prelude/format.wado"} -->
 
 ```wado
-pub fn new(buf: &mut String) -> Formatter {
+pub fn new(buf: String = String::new()) -> Formatter {
     return Formatter {
         fill: ' ',
         align: Alignment::Right,
@@ -958,10 +967,11 @@ Each method is named after its trait (`inspect`, `fmt_binary`, `fmt_octal`,
 implementing several declares no overloads. Every format trait is `with ()`, so
 rendering a value performs no effect.
 
-An interpolation builds one `Formatter` from its spec and calls the one method
-its type character selects. It writes nothing around that call. Padding, sign
-and truncation belong to the implementation, which reads the public fields and
-writes through `f`. An implementation that writes its text with `f.write_str`
+An interpolation calls the one method its type character selects, on a
+`Formatter` carrying its spec, and writes nothing around that call. A spec
+reaches its own hole alone, and so does what an implementation changes on the
+formatter. Padding, sign and truncation belong to the implementation, which
+reads the public fields and writes through `f`. An implementation that writes its text with `f.write_str`
 ignores the spec; one that hands its rendered text to `f.pad` honours width,
 fill, alignment and zero padding.
 
@@ -981,7 +991,8 @@ test {
 }
 ```
 
-`Formatter::new(buf)` builds a formatter with the default spec, and
+`Formatter::new()` builds a formatter with the default spec and no text, and
+`Formatter::new(text)` one that writes after `text`. Its `buf` is the result.
 `String::push_display(&value)` renders one `Display` value into a string in
 place. The full method set is in [`core:prelude`](./stdlib-core-prelude.md).
 

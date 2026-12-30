@@ -13,20 +13,21 @@ use crate::attribute::{
 use crate::call_args::CallArgs;
 use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
 use crate::lower::plan::value_copy::place::{is_place, is_source_place};
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
-    contract_owner_name, global_init_function, global_name, unchecked_twin_name,
+    FqTypeName, Receiver, RefKind, TypeHead, contract_owner_name, global_init_function,
+    global_name, unchecked_twin_name,
 };
 use crate::symbol::SymbolTable;
 use crate::tir::{
-    self as tir, CallArg, CaptureSource, GlobalInit, GlobalRole, InstancePattern, LetStorage,
-    LocalFrame, PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase,
-    TirExpr, TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
+    self as tir, CallArg, CaptureSource, GlobalInit, InstancePattern, LetStorage, LocalFrame,
+    PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
+    TirExprKind, TirFlags, TirFlagsMember, TirFunction, TirGlobal, TirModule, TirNewtype,
     TirPattern, TirStmt, TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId,
     assign_stmt, hoist_block, reinterpreted_value, transpose_tuple_expr,
 };
@@ -53,7 +54,7 @@ use crate::compiler_item::{CompilerItem, Resolved};
 use crate::coverage::{CoverageMap, ProbeSite};
 use crate::defs::DefId;
 use crate::elaborator::assert::{MOVED, NOT_EVALUATED};
-use crate::elaborator::call::{ARRAY_NEW_DATA, RECEIVER, omits_a_default};
+use crate::elaborator::call::{RECEIVER, omits_a_default};
 use crate::elaborator::expr::{compose_union_plan, peel_to_struct, spread_fields};
 use crate::elaborator::float_literal::{FloatFormat, float_literal_bits};
 use crate::elaborator::method_lookup::adjusted_receiver_type;
@@ -98,10 +99,11 @@ use crate::synthesis::common::{
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeParamId, agree_branch_types, reinterpret,
+    TirParam, TirTypeParam, TypeArgMap, TypeParamId, agree_branch_types, impl_args_in_slot_order,
+    impl_slot_end, reinterpret,
 };
 use crate::tir::{
-    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
+    FunctionKind, FunctionRef, InlineHint, MonomorphInfo, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     bool_block, bool_op, deref_to_held, deref_to_layers, deref_to_matched, hold_hole, to_layers_of,
     wrapped_reference,
@@ -199,6 +201,7 @@ macro_rules! reify_annotation_accessors {
     ($($(#[$doc:meta])* $name:ident => $map:ident : $val:ty),+ $(,)?) => {
         $(
             $(#[$doc])*
+            #[allow(dead_code, reason = "a fact only liveness reads has no reader here")]
             fn $name(&self, id: AstId) -> Option<$val> {
                 self.ann(|facts| &facts.$map, id)
             }
@@ -272,11 +275,7 @@ impl WritePlace {
 #[derive(Clone)]
 pub(crate) enum PathStep {
     /// A struct's field or a tuple's element.
-    Field {
-        index: u32,
-        name: String,
-        type_id: TypeId,
-    },
+    Field { index: u32, type_id: TypeId },
     /// The payload of one case of a `variant`.
     Case {
         variant_type: TypeId,
@@ -342,7 +341,7 @@ fn literal_callee_ref(callee: &LiteralCallee) -> tir::FunctionRef {
             generic_name: LocalMethodName::format_local(
                 &callee.target_base_name,
                 None,
-                callee.method,
+                &callee.method,
             ),
             impl_type_args: callee.type_arg_ids.clone(),
             method_type_args: vec![],
@@ -926,12 +925,6 @@ impl<'a> Reify<'a> {
                     }
                 }
                 Item::Global(global_decl) => {
-                    // Globals are not pruned: a global initializer can trap or
-                    // perform effects at module-init time (`global _X = panic(…)`
-                    // must still trap even if `_X` is never read), and purity
-                    // analysis cannot see divergence through ambient `panic`.
-                    // The optimize-time DCE removes genuinely pure dead globals
-                    // instead. A dead global is still reported as a warning.
                     if let Some((tir_global, init_fn)) = self.reify_global(global_decl) {
                         tir_module.globals.push(tir_global);
                         if let Some(init_fn) = init_fn {
@@ -961,7 +954,6 @@ impl<'a> Reify<'a> {
                     // the prune after reify keeps it.
                     self.reify_operation_defaults(
                         &effect_decl.name,
-                        effect_decl.id,
                         &effect_decl.methods,
                         &mut tir_module,
                     );
@@ -970,7 +962,6 @@ impl<'a> Reify<'a> {
                     tir_module.add_resource(self.reify_resource_decl(resource_decl));
                     self.reify_operation_defaults(
                         &resource_decl.name,
-                        resource_decl.id,
                         &resource_decl.methods,
                         &mut tir_module,
                     );
@@ -1554,7 +1545,7 @@ impl<'a> Reify<'a> {
             trait_methods_with_defaults(&trait_decl.methods),
             |this, method| {
                 let sig = (this.tysys.trait_sig_of(&def))
-                    .and_then(|sig| sig.method(&method.name))
+                    .and_then(|sig| sig.method(this.tysys.def_at(method.id)))
                     .expect("a trait records each method it declares");
                 sig.sig.decl.param_types.clone()
             },
@@ -1641,7 +1632,6 @@ impl<'a> Reify<'a> {
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: extract_inline_hint_attr(&func.attrs),
             compiler_item,
@@ -1649,7 +1639,6 @@ impl<'a> Reify<'a> {
             export_name: extract_export_name_attr(&func.attrs),
             allocator_tag: extract_allocator_tag_attr(&func.attrs),
             kind: tir::FunctionKind::Regular,
-            return_abi: tir::ReturnAbi::Single,
         }
     }
 
@@ -1701,7 +1690,7 @@ impl<'a> Reify<'a> {
         let origin = self.impl_origin(impl_block);
 
         let mut out = Vec::with_capacity(impl_block.methods.len());
-        for method in &impl_block.methods {
+        for method in (self.tysys).answering_methods(origin, &impl_block.methods) {
             if self.faulted(BodyKey::Own(method.id)) {
                 continue;
             }
@@ -1726,7 +1715,6 @@ impl<'a> Reify<'a> {
     fn reify_operation_defaults(
         &mut self,
         owner: &str,
-        owner_id: ast::AstId,
         methods: &[ast::Function],
         tir_module: &mut TirModule,
     ) {
@@ -1738,15 +1726,12 @@ impl<'a> Reify<'a> {
                 }
             }
         }
-        let decl = self.tysys.def_at(owner_id);
         self.reify_declared_defaults_holders(
             bodiless_with_defaults(methods),
             |this, method| {
-                let sig = (this
-                    .tysys
-                    .signatures
-                    .resource_method_sig(decl, &method.name))
-                .expect("an operation's declaration records its signature");
+                let sig = (this.tysys.signatures)
+                    .method_sig(this.tysys.def_at(method.id))
+                    .expect("an operation's declaration records its signature");
                 sig.decl.param_types.clone()
             },
             tir_module,
@@ -1797,13 +1782,8 @@ impl<'a> Reify<'a> {
         else {
             return Vec::new();
         };
-        let provided: hashmap::IndexSet<&str> =
-            impl_block.methods.iter().map(|m| m.name.as_str()).collect();
-        let default_methods: Vec<std::rc::Rc<ast::Function>> = trait_sig
-            .default_methods()
-            .filter(|(name, _)| !provided.contains(name))
-            .map(|(_, body)| std::rc::Rc::clone(body))
-            .collect();
+        let default_methods =
+            (self.tysys).inherited_default_bodies(self.tysys.def_at(impl_block.id));
         let trait_module = trait_sig.module.clone();
         let origin = self.impl_origin(impl_block);
 
@@ -1976,7 +1956,6 @@ impl<'a> Reify<'a> {
             locals: ctx.locals.clone(),
             address_taken_locals: ctx.address_taken_locals,
             is_cm_binding: false,
-            is_dispatch_wrapper: false,
             is_cm_export: false,
             inline_hint: InlineHint::Auto,
             compiler_item: None,
@@ -1984,7 +1963,6 @@ impl<'a> Reify<'a> {
             export_name: None,
             allocator_tag: None,
             kind: FunctionKind::Regular,
-            return_abi: ReturnAbi::default(),
         };
 
         let tir_test = TirTest {
@@ -2040,6 +2018,7 @@ impl<'a> Reify<'a> {
         Some((
             TirGlobal {
                 name: global_decl.name.clone(),
+                def_id: Some(self.tysys.resolutions.defs().def_at(global_decl.id)),
                 ty,
                 init,
                 param,
@@ -2047,7 +2026,6 @@ impl<'a> Reify<'a> {
                 visibility: global_decl.visibility,
                 module_source: self.current_module_source.clone(),
                 span,
-                role: GlobalRole::Persistent,
             },
             init_fn,
         ))
@@ -2097,21 +2075,13 @@ impl<'a> Reify<'a> {
             return Vec::new();
         };
         let defs = self.tysys.resolutions.defs();
+        let header = &self.tysys.trait_env.impl_headers[&defs.def_at(impl_block.id)];
         decl.methods
             .iter()
             .filter_map(|holder| {
-                let held_id = holder.holds_contracts_of?;
-                let held = decl
-                    .methods
-                    .iter()
-                    .find(|m| m.id == held_id)
-                    .expect("a holder follows the method it holds the clauses of");
-                let answering = impl_block
-                    .methods
-                    .iter()
-                    .find(|m| m.name == held.name)
-                    .map_or(held_id, |m| m.id);
-                Some((defs.def_at(holder.id), defs.def_at(answering)))
+                let held = defs.def_at(holder.holds_contracts_of?);
+                let answering = header.answering_method(held).map_or(held, |m| m.def);
+                Some((defs.def_at(holder.id), answering))
             })
             .collect()
     }
@@ -3097,22 +3067,16 @@ impl<'a> Reify<'a> {
                 }
             },
             ast::Expr::FieldAccess(field_access) => {
-                // The `field_index` and `field_name` on `FieldAccess`
-                // TIR are positional; the elaborator looks them up from
-                // the receiver's struct decl. Reify reads the same
-                // info from `tysys.data.struct_fields` keyed by the
-                // receiver's resolved struct name.
                 let inner = self.reify_expr(&field_access.expr, ctx, None);
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
                 let inner = deref_to_held(inner, &self.tysys.type_table.borrow());
-                let (field_index, field_name, field_type) =
+                let (field_index, field_type) =
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);
                 let read = tir::field_access(
                     inner,
                     field_index,
-                    field_name,
                     field_type,
                     span,
                     &self.tysys.type_table.borrow(),
@@ -3426,7 +3390,7 @@ impl<'a> Reify<'a> {
             return self.inspect_slot(value, string_type, span);
         }
         let string = |kind| TirExpr::new(kind, string_type, span);
-        let moved = builtin_call("is_moved", vec![value.clone()], TypeTable::BOOL);
+        let moved = builtin_call(Intrinsic::IsMoved, vec![value.clone()], TypeTable::BOOL);
         let inspected = self.inspect_slot(value, string_type, span);
         string(TirExprKind::If {
             condition: Box::new(moved),
@@ -3603,7 +3567,7 @@ impl<'a> Reify<'a> {
             let owner = contract_owner_name(&ctx.function_name);
             report.text(&format!("Contract of {owner} failed at "));
             report.slot(builtin_call(
-                CONTRACT_SITE_INTRINSIC,
+                Intrinsic::ContractSite,
                 vec![clause_site],
                 string_type,
             ));
@@ -4135,7 +4099,6 @@ impl<'a> Reify<'a> {
                 let field_access = tir::field_access(
                     temp_ref,
                     i as u32,
-                    i.to_string(),
                     elem_type,
                     span,
                     &this.tysys.type_table.borrow(),
@@ -4428,7 +4391,6 @@ impl<'a> Reify<'a> {
             let field_access = tir::field_access(
                 binding,
                 i as u32,
-                i.to_string(),
                 elem_type,
                 span,
                 &self.tysys.type_table.borrow(),
@@ -5223,7 +5185,6 @@ impl<'a> Reify<'a> {
                 );
             }
             let mut field = TirStructField {
-                name: TemplateShape::field_name(k),
                 value,
                 field_index: k as u32,
             };
@@ -5242,15 +5203,13 @@ impl<'a> Reify<'a> {
             .make_compiler_struct(CompilerItem::String);
         for key in shape.segment_keys() {
             let (k, raw) = TemplateShape::segment_of(key);
-            let (name, field_index) = shape.segment_field(key);
             fields.push(TirStructField {
-                name,
                 value: TirExpr::new(
                     TirExprKind::StringLiteral(segments[k][usize::from(raw)].clone()),
                     string_type,
                     span,
                 ),
-                field_index,
+                field_index: shape.segment_field(key),
             });
         }
 
@@ -5343,12 +5302,10 @@ impl<'a> Reify<'a> {
 
         let fields = vec![
             TirStructField {
-                name: "start".to_string(),
                 value: start,
                 field_index: 0,
             },
             TirStructField {
-                name: "end".to_string(),
                 value: end,
                 field_index: 1,
             },
@@ -5509,11 +5466,7 @@ impl<'a> Reify<'a> {
                     .unwrap_or((0, TypeTable::UNKNOWN));
                 let expected_field_ty = substitute(self, raw_ty);
                 let value = self.reify_expr(&f.value, ctx, Some(expected_field_ty));
-                TirStructField {
-                    name: f.name.clone(),
-                    value,
-                    field_index,
-                }
+                TirStructField { value, field_index }
             })
             .collect();
 
@@ -5580,14 +5533,12 @@ impl<'a> Reify<'a> {
                 let forwarded = handed_on(tir::field_access(
                     base_ref.clone(),
                     *field_index,
-                    name.clone(),
                     field_ty,
                     struct_lit.span,
                     &self.tysys.type_table.borrow(),
                 ));
                 forwarded.mark(|marks| marks.forwarded = true);
                 fields.push(TirStructField {
-                    name: name.clone(),
                     value: forwarded,
                     field_index: *field_index,
                 });
@@ -5598,14 +5549,10 @@ impl<'a> Reify<'a> {
             let site = (self.ann_default_site(struct_lit.id))
                 .expect("annotate records every literal that leaves a default out");
             for &(default, expected) in &site.defaults {
-                let (name, field_index, field_default) = (decl_fields.iter())
-                    .find_map(|(name, field_index, .., field_default)| {
+                let (field_index, field_default) = (decl_fields.iter())
+                    .find_map(|(_, field_index, .., field_default)| {
                         let field_default = field_default.as_ref()?;
-                        (field_default.id() == default).then_some((
-                            name,
-                            field_index,
-                            field_default,
-                        ))
+                        (field_default.id() == default).then_some((field_index, field_default))
                     })
                     .expect("a literal leaves out only a field its struct declares");
                 let holder = self.default_holder(&site.home, default);
@@ -5618,7 +5565,6 @@ impl<'a> Reify<'a> {
                     ctx,
                 );
                 fields.push(TirStructField {
-                    name: name.clone(),
                     value,
                     field_index: *field_index,
                 });
@@ -6404,7 +6350,6 @@ impl<'a> Reify<'a> {
             return tir::field_access(
                 receiver,
                 idx as u32,
-                idx.to_string(),
                 elem,
                 index.span,
                 &self.tysys.type_table.borrow(),
@@ -6489,7 +6434,7 @@ impl<'a> Reify<'a> {
         ) {
             return store;
         }
-        let mut replaced = builtin_call("replaced_on_assign", vec![], TypeTable::BOOL);
+        let mut replaced = builtin_call(Intrinsic::ReplacedOnAssign, vec![], TypeTable::BOOL);
         let TirExprKind::Call { type_args, .. } = &mut replaced.kind else {
             unreachable!()
         };
@@ -6784,7 +6729,6 @@ impl<'a> Reify<'a> {
                         elements.push(handed_on(tir::field_access(
                             spread_ref.clone(),
                             i as u32,
-                            i.to_string(),
                             et,
                             elem.span(),
                             &self.tysys.type_table.borrow(),
@@ -7014,7 +6958,7 @@ impl<'a> Reify<'a> {
         let generic = LocalMethodName::new(
             facts.target_name,
             Some(facts.trait_name),
-            "from".to_string(),
+            self.tysys.trait_method_name(CompilerItem::From),
         );
         let arg_names: Vec<FqTypeName> = {
             let table = self.tysys.type_table.borrow();
@@ -7200,7 +7144,6 @@ impl<'a> Reify<'a> {
                 .iter()
                 .enumerate()
                 .map(|(index, field)| TirStructField {
-                    name: field.name.clone(),
                     value: self.reify_expr(&field.value, ctx, None),
                     field_index: index as u32,
                 })
@@ -7264,7 +7207,6 @@ impl<'a> Reify<'a> {
                             .clone()
                             .expect("every spread base is reified above"),
                         field_index,
-                        uf.name.clone(),
                         uf.type_id,
                         struct_lit.span,
                         &self.tysys.type_table.borrow(),
@@ -7272,7 +7214,6 @@ impl<'a> Reify<'a> {
                 };
                 let value = handed_on(value);
                 TirStructField {
-                    name: uf.name.clone(),
                     value,
                     field_index: i as u32,
                 }
@@ -7906,7 +7847,7 @@ impl<'a> Reify<'a> {
     /// `builtin::array_new_data`, or `List::from_le_bytes` over a prelude impl.
     fn reads_le_bytes(&self, func: &tir::FunctionRef, result: TypeId) -> bool {
         if let Some(intrinsic) = func.intrinsic() {
-            return intrinsic == ARRAY_NEW_DATA;
+            return intrinsic == Intrinsic::ArrayNewData;
         }
         if !self.reads_prelude_le_bytes(result) {
             return false;
@@ -8472,11 +8413,7 @@ impl<'a> Reify<'a> {
     /// access's `TirExpr::type_id` — unlike `expression_types[field.id]`, which
     /// collides across template sub-parsers. Annotate has refused every read
     /// of a field the receiver's type does not declare.
-    fn lookup_struct_field_index(
-        &self,
-        receiver_type: TypeId,
-        field_name: &str,
-    ) -> (u32, String, TypeId) {
+    fn lookup_struct_field_index(&self, receiver_type: TypeId, field_name: &str) -> (u32, TypeId) {
         let resolved = self.tysys.type_table.borrow().get(receiver_type).clone();
         // The receiver's own head answers: same-named structs in different
         // modules reach their own fields, and an anonymous shape — which no
@@ -8494,7 +8431,7 @@ impl<'a> Reify<'a> {
                     .unwrap_or_else(|| {
                         unreachable!("annotate refuses tuple element `{field_name}`")
                     });
-                return (elem.0 as u32, field_name.to_string(), elem.1);
+                return (elem.0 as u32, elem.1);
             }
             // Peel references and newtypes and recurse, mirroring the
             // elaborator's `lookup_field_type`: `&Point`, `&mut Point`, a
@@ -8515,11 +8452,9 @@ impl<'a> Reify<'a> {
             .and_then(|info| {
                 (info.fields.iter().enumerate())
                     .find(|(_, (n, _, _))| n == field_name)
-                    .map(|(idx, (n, ty, _))| {
-                        (idx as u32, n.clone(), *ty, info.type_param_type_ids.clone())
-                    })
+                    .map(|(idx, (_, ty, _))| (idx as u32, *ty, info.type_param_type_ids.clone()))
             });
-        let (idx, canonical, raw_field_type, params) = found
+        let (idx, raw_field_type, params) = found
             .unwrap_or_else(|| unreachable!("annotate refuses an undeclared field `{field_name}`"));
 
         let field_type = if type_args.is_empty() {
@@ -8535,7 +8470,7 @@ impl<'a> Reify<'a> {
                 .borrow_mut()
                 .substitute_type_params(raw_field_type, &substitution)
         };
-        (idx, canonical, field_type)
+        (idx, field_type)
     }
 
     /// Run `body` to copy `module`'s text (a default, an associated constant's
@@ -9633,7 +9568,6 @@ impl<'a> Reify<'a> {
                             self.tysys.apply_scrutinee_ref_kind(scrutinee_type, elem_ty);
                         let step = PathStep::Field {
                             index: u32::try_from(i).unwrap(),
-                            name: i.to_string(),
                             type_id: elem_ty,
                         };
                         self.reify_sub_pattern(p, step, scrutinee_type, binding_ty, site, ctx)
@@ -9992,13 +9926,11 @@ impl<'a> Reify<'a> {
                     .apply_scrutinee_ref_kind(scrutinee_type, field_ty);
                 let step = PathStep::Field {
                     index: field_index,
-                    name: f.field_name.clone(),
                     type_id: field_ty,
                 };
                 let pattern =
                     self.reify_sub_pattern(&f.pattern, step, scrutinee_type, binding_ty, site, ctx);
                 TirStructPatternField {
-                    field_name: f.field_name.clone(),
                     field_index,
                     pattern,
                 }
@@ -10288,18 +10220,10 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let (variant_type, case_index, case_name, payload_type, rest) = match path.split_first() {
             None => return assign(place, value),
-            Some((
-                PathStep::Field {
-                    index,
-                    name,
-                    type_id,
-                },
-                rest,
-            )) => {
+            Some((PathStep::Field { index, type_id }, rest)) => {
                 let field = tir::field_access(
                     place,
                     *index,
-                    name.clone(),
                     *type_id,
                     span,
                     &self.tysys.type_table.borrow(),
@@ -10623,15 +10547,12 @@ impl TypeSystem {
     }
 
     fn is_source_place(&self, expr: &TirExpr) -> bool {
-        is_source_place(expr, self.type_table.borrow().compiler_items())
+        is_source_place(expr, &self.type_table.borrow())
     }
 
     /// The local a held binding is rooted at, past its casts.
     fn scoped_temp(&self, arg: &TirExpr) -> Option<u32> {
-        local_index(source_root(
-            strip_casts(arg),
-            self.type_table.borrow().compiler_items(),
-        ))
+        local_index(source_root(strip_casts(arg), &self.type_table.borrow()))
     }
 
     /// The format of `ty` when it is a half, whose value is carried as bits.
@@ -10947,7 +10868,7 @@ fn unit_placeholder(span: Span) -> TirExpr {
 fn contract_check(check: TirStmt, span: Span) -> TirStmt {
     TirStmt::new(
         TirStmtKind::If {
-            condition: builtin_call(CONTRACT_CLAUSE_INTRINSIC, Vec::new(), TypeTable::BOOL),
+            condition: builtin_call(Intrinsic::ContractClause, Vec::new(), TypeTable::BOOL),
             then_block: TirBlock::new(vec![check], span),
             else_block: None,
         },
@@ -11148,18 +11069,44 @@ fn call_with_params(
     type_table: &mut TypeTable,
 ) -> TirExpr {
     let span = callee.span;
-    let type_args: Vec<TypeId> = func
-        .type_params
+    let mut as_args = |params: &[TirTypeParam]| -> Vec<TypeId> {
+        params
+            .iter()
+            .map(|param| {
+                type_table.make_declared_param(
+                    param.id.owner,
+                    param.name.clone(),
+                    param.id.index,
+                    param.is_pack,
+                )
+            })
+            .collect()
+    };
+    let type_args = as_args(&func.type_params);
+    let own_slots: TypeArgMap = func
+        .impl_type_params
         .iter()
-        .map(|param| {
-            type_table.make_declared_param(
-                param.id.owner,
-                param.name.clone(),
-                param.id.index,
-                param.is_pack,
-            )
-        })
+        .map(|param| param.id)
+        .zip(as_args(&func.impl_type_params))
         .collect();
+    let mut target = FunctionRef::from_resolved(callee, callee.module_source.clone());
+    // The receiver shows no parameter only the trait reference names, so the
+    // call records every slot.
+    if let Some(block) = func.impl_origin
+        && type_table.impl_trait_sets_params(block)
+    {
+        let slots = impl_args_in_slot_order(
+            block,
+            impl_slot_end(&func.impl_type_params),
+            &own_slots,
+            type_table.impl_target_args(block),
+        );
+        target.monomorph_info = Some(MonomorphInfo {
+            generic_name: callee.name.clone(),
+            impl_type_args: slots.expect("a slot is a parameter's or the target writes it"),
+            method_type_args: type_args.clone(),
+        });
+    }
     assert_eq!(func.type_params.len(), callee.type_params.len());
     assert_eq!(func.params.len(), callee.params.len());
     let args = func
@@ -11179,10 +11126,7 @@ fn call_with_params(
         .collect();
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef::from_resolved(
-                callee,
-                callee.module_source.clone(),
-            )),
+            func: Box::new(target),
             type_args,
             args: CallArgs::free(args),
         },
@@ -11404,7 +11348,6 @@ fn alternatives_holding(
                         .iter()
                         .zip(patterns)
                         .map(|(f, pattern)| TirStructPatternField {
-                            field_name: f.field_name.clone(),
                             field_index: f.field_index,
                             pattern,
                         })

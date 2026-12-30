@@ -57,6 +57,18 @@ test("an element that is no input does not narrow to one", async () => {
 const probe = process.env.WEB_PROBE_JS;
 assert.ok(probe, "WEB_PROBE_JS names the transpiled glue/probe");
 
+// What the program's "raise" listeners on `target` end in. An exception rejects
+// the promise the glue answers the page with, which nothing else handles.
+function keepRaised(target) {
+  const raised = [];
+  const { addEventListener } = target;
+  target.addEventListener = (type, listener, options) => {
+    const heard = type === "raise" ? (event) => listener(event).catch((reason) => raised.push(reason)) : listener;
+    addEventListener.call(target, type, heard, options);
+  };
+  return raised;
+}
+
 test("the host answers identity, narrowing and a listener while `run` waits", async () => {
   install('<input id="input"><div id="div"></div>');
   // jsdom implements none of the members answering a promise.
@@ -70,6 +82,8 @@ test("the host answers identity, narrowing and a listener while `run` waits", as
     new Promise((resolve) => {
       enterFullscreen = resolve;
     });
+
+  const raised = keepRaised(document.getElementById("input"));
 
   // Nor spatial navigation, and its `readyState` moves on its own.
   Object.defineProperty(document, "readyState", { value: "interactive" });
@@ -108,6 +122,8 @@ test("the host answers identity, narrowing and a listener while `run` waits", as
   // Of two events, the one made with `bubbles` reached `<body>`, both were
   // captured, and the listener added with `once` heard the first.
   assert.equal(found.records, "1 2 1 true");
+  // The listener was taken off before the second event.
+  assert.equal(found.dismissed, "1");
 
   // The dispatcher keeps its handler while the listener it ran waits. The
   // listener keeps it too, and leaves none behind once it ends.
@@ -116,6 +132,9 @@ test("the host answers identity, narrowing and a listener while `run` waits", as
     await new Promise((resolve) => setTimeout(resolve, 1));
   }
   assert.equal(found.held, "cheerful still");
+  // Nor does the one an exception ended.
+  assert.deepEqual(raised.map((reason) => reason.name), ["NotFoundError"]);
+  assert.equal(found.raised, undefined);
   document.getElementById("input").dispatchEvent(new Event("mood"));
   assert.equal(found.mood, "none");
 
@@ -188,6 +207,7 @@ test("the collector reclaims a handle, a listener and a cycle through both heaps
   document.exitFullscreen = async () => {};
   document.requestStorageAccess = async () => {};
   document.getElementById("div").spatialNavigationSearch = () => {};
+  keepRaised(document.getElementById("input"));
   const { run } = await import(`${probe}?collect`);
   const found = document.body.dataset;
   const running = run.run();

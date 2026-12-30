@@ -23,10 +23,12 @@ mod expr;
 pub(crate) mod float_literal;
 mod handlers;
 mod held_mut_ref;
+mod held_types;
 mod infer;
 mod infer_hole;
 mod instantiate;
 mod item;
+mod item_reads;
 pub(crate) mod liveness;
 mod matches;
 mod method_call;
@@ -1901,7 +1903,19 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.resolve_trait_decls(module);
         // What the effect index reads before any impl walks a body: every
         // method's signature, which a dispatch through a bound instantiates
-        // with no impl to read.
+        // with no impl to read. [`Self::resolve_trait_decl`] reported each
+        // effect naming none.
+        for item in &module.items {
+            let Item::Trait(trait_decl) = item else {
+                continue;
+            };
+            for method in &trait_decl.methods {
+                let effects = (method.effects.iter())
+                    .map(|effect| self.tysys.resolutions.effect_named(effect, &module_source))
+                    .collect();
+                self.sem.types.function_effects.insert(method.id, effects);
+            }
+        }
         for sig in self.sem.decls.trait_sigs.values() {
             for method in sig.methods.values() {
                 let declaration = self.tysys.resolutions.defs().ast_id(method.sig.def);
@@ -1919,7 +1933,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // Resolve each `interface` / `resource` declaration's operations in
         // its own frame, so a generic resource's methods see its type params
         // and `Self`.
-        self.sem.decls.resource_method_ids.clear();
         let decl_ops: Vec<(AstId, Vec<ast::GenericParam>, Vec<ast::Function>, bool)> = module
             .items
             .iter()
@@ -1935,21 +1948,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             })
             .collect();
         for (decl_id, type_params, methods, is_resource) in decl_ops {
-            let defs = std::sync::Arc::clone(self.tysys.resolutions.defs());
-            let owner = defs.def_at(decl_id);
+            let owner = self.tysys.def_at(decl_id);
             let ops = self.resolve_effect_ops(
                 owner,
                 &type_params,
                 &methods,
                 is_resource.then_some(owner),
             );
-            for method in &methods {
-                let op = defs.def_at(method.id);
-                self.sem
-                    .decls
-                    .resource_method_ids
-                    .insert((owner, method.name.clone()), op);
-            }
             self.sem.types.effect_ops.insert(decl_id, ops);
         }
 
@@ -2175,10 +2180,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             });
         }
 
-        // Collect explicitly provided method names
-        let provided_method_names: Vec<String> =
-            impl_block.methods.iter().map(|m| m.name.clone()).collect();
-
         let impl_is_concrete = scope
             .tysys
             .impl_is_concrete_instantiation(&impl_block.ty, &impl_block.type_params);
@@ -2208,28 +2209,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
 
         // For trait impls, synthesize TIR functions for default methods not
-        // explicitly provided in the impl block. `trait_name` carries the
-        // mangled form ("Maker<i32>") used for method naming; its canonical
-        // head is the declaration whose bodies these are, so a second `Maker`
-        // in this frame supplies none of them.
+        // explicitly provided in the impl block.
         if let (Some(trait_n), Some(trait_ast)) =
             (trait_name.as_ref(), impl_block.trait_type.as_ref())
         {
-            let default_methods: Vec<std::rc::Rc<ast::Function>> = trait_n
-                .canonical()
-                .and_then(|decl| scope.tysys.trait_sig_of(&decl))
-                .map(|trait_sig| {
-                    trait_sig
-                        .default_methods()
-                        .filter(|(name, _)| {
-                            !provided_method_names
-                                .iter()
-                                .any(|provided| provided == name)
-                        })
-                        .map(|(_, body)| std::rc::Rc::clone(body))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let default_methods =
+                (scope.tysys).inherited_default_bodies(scope.tysys.def_at(impl_block.id));
 
             // One default body serves every impl taking it, so each impl records its
             // per-node facts apart.
@@ -2345,6 +2330,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             decls,
             default_method_facts,
             faulted_bodies,
+            reads,
         } = walked;
         assert!(
             default_method_facts.is_empty(),
@@ -2356,7 +2342,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         );
         self.sem.imports = imports;
         self.sem.decls = decls;
-        (result, DefaultMethodFacts { bindings, types })
+        let facts = DefaultMethodFacts {
+            bindings,
+            types,
+            reads,
+        };
+        (result, facts)
     }
 }
 

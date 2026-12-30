@@ -4,67 +4,67 @@
 
 use { CpuBackend, Merged, Tensor } from "wado-lang:loam";
 use { assert_close, tensor_of } from "./oracle.wado";
-use basic from "../onnx/pytorch-operator/test_operator_basic/model.onnx"
+use basic from "./onnx/pytorch-operator/test_operator_basic/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use params from "../onnx/pytorch-operator/test_operator_params/model.onnx"
+use params from "./onnx/pytorch-operator/test_operator_params/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use pow from "../onnx/pytorch-operator/test_operator_pow/model.onnx"
+use pow from "./onnx/pytorch-operator/test_operator_pow/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use exp from "../onnx/pytorch-operator/test_operator_exp/model.onnx"
+use exp from "./onnx/pytorch-operator/test_operator_exp/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use sqrt from "../onnx/pytorch-operator/test_operator_sqrt/model.onnx"
+use sqrt from "./onnx/pytorch-operator/test_operator_sqrt/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use addmm from "../onnx/pytorch-operator/test_operator_addmm/model.onnx"
+use addmm from "./onnx/pytorch-operator/test_operator_addmm/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use mm from "../onnx/pytorch-operator/test_operator_mm/model.onnx"
+use mm from "./onnx/pytorch-operator/test_operator_mm/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use linear from "../onnx/pytorch-converted/test_Linear_no_bias/model.onnx"
+use linear from "./onnx/pytorch-converted/test_Linear_no_bias/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use flatten from "../onnx/pytorch-operator/test_operator_flatten/model.onnx"
+use flatten from "./onnx/pytorch-operator/test_operator_flatten/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use pool2d from "../onnx/pytorch-converted/test_MaxPool2d/model.onnx"
+use pool2d from "./onnx/pytorch-converted/test_MaxPool2d/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use pool1d from "../onnx/pytorch-operator/test_operator_maxpool/model.onnx"
+use pool1d from "./onnx/pytorch-operator/test_operator_maxpool/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use conv2d from "../onnx/pytorch-converted/test_Conv2d/model.onnx"
+use conv2d from "./onnx/pytorch-converted/test_Conv2d/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use mnist from "../models/mnist-12/model.onnx"
+use mnist from "wado-lang:loam/tests/models/mnist-12/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
@@ -75,13 +75,13 @@ use mnist from "../models/mnist-12/model.onnx"
 
 test "the generated graph reproduces the output ONNX ships" {
     let [a, a_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_basic/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_basic/test_data_set_0/input_0.pb"),
     );
     let [b, b_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_basic/test_data_set_0/input_1.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_basic/test_data_set_0/input_1.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_basic/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_basic/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -103,10 +103,10 @@ test "the generated graph reproduces the output ONNX ships" {
 
 test "a graph with an initializer reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_params/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_params/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_params/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_params/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -126,13 +126,13 @@ test "a graph with an initializer reproduces the output ONNX ships" {
 
 test "Pow reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_pow/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_pow/test_data_set_0/input_0.pb"),
     );
     let [y, y_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_pow/test_data_set_0/input_1.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_pow/test_data_set_0/input_1.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_pow/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_pow/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -153,10 +153,10 @@ test "Pow reproduces the output ONNX ships" {
 
 test "Exp reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_exp/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_exp/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_exp/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_exp/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -173,10 +173,10 @@ test "Exp reproduces the output ONNX ships" {
 
 test "Sqrt reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_sqrt/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_sqrt/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_sqrt/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_sqrt/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -196,16 +196,16 @@ test "Sqrt reproduces the output ONNX ships" {
 
 test "Gemm reproduces the output ONNX ships" {
     let [a, a_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_0.pb"),
     );
     let [b, b_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_1.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_1.pb"),
     );
     let [c, c_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_2.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_addmm/test_data_set_0/input_2.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_addmm/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_addmm/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -227,13 +227,13 @@ test "Gemm reproduces the output ONNX ships" {
 
 test "a scalar Constant folds into the Gemm bias" {
     let [a, a_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_mm/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_mm/test_data_set_0/input_0.pb"),
     );
     let [b, b_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_mm/test_data_set_0/input_1.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_mm/test_data_set_0/input_1.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_mm/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_mm/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -255,10 +255,10 @@ test "a scalar Constant folds into the Gemm bias" {
 
 test "MatMul reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_Linear_no_bias/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_Linear_no_bias/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_Linear_no_bias/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_Linear_no_bias/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -278,10 +278,10 @@ test "MatMul reproduces the output ONNX ships" {
 
 test "Flatten reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_flatten/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_flatten/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_flatten/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_flatten/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -304,10 +304,10 @@ test "Flatten reproduces the output ONNX ships" {
 
 test "MaxPool over two padded axes reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_MaxPool2d/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_MaxPool2d/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_MaxPool2d/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_MaxPool2d/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -324,10 +324,10 @@ test "MaxPool over two padded axes reproduces the output ONNX ships" {
 
 test "MaxPool over one axis reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_maxpool/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_maxpool/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-operator/test_operator_maxpool/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-operator/test_operator_maxpool/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -344,10 +344,10 @@ test "MaxPool over one axis reproduces the output ONNX ships" {
 
 test "Conv with a bias reproduces the output ONNX ships" {
     let [x, x_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_Conv2d/test_data_set_0/input_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_Conv2d/test_data_set_0/input_0.pb"),
     );
     let [want, want_extents] = tensor_of(
-        #include_bytes("../onnx/pytorch-converted/test_Conv2d/test_data_set_0/output_0.pb"),
+        #include_bytes("./onnx/pytorch-converted/test_Conv2d/test_data_set_0/output_0.pb"),
     );
 
     let mut cpu = CpuBackend {};
@@ -366,8 +366,10 @@ test "Conv with a bias reproduces the output ONNX ships" {
 // logits shipped beside it. Every axis takes the name the graph gives it.
 
 test "MNIST-12 reproduces the logits the Model Zoo ships" {
-    let [x, x_extents] = tensor_of(#include_bytes("../models/mnist-12/test_data_set_0/input_0.pb"));
-    let [want, want_extents] = tensor_of(#include_bytes("../models/mnist-12/test_data_set_0/output_0.pb"));
+    let [x, x_extents] = tensor_of(#include_bytes("wado-lang:loam/tests/models/mnist-12/test_data_set_0/input_0.pb"));
+    let [want, want_extents] = tensor_of(
+        #include_bytes("wado-lang:loam/tests/models/mnist-12/test_data_set_0/output_0.pb"),
+    );
 
     let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));

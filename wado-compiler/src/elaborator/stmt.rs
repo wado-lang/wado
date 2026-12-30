@@ -56,11 +56,11 @@ use crate::{hashmap, tir};
 
 /// The traits a for-of walks a value by: an iterator walks itself, and an
 /// affine collection `ForOf`, which `IntoIterator`'s unmarked impls do not
-/// reach (WEP: Affine Types). Each with the method the walk calls first.
-const WALK_TRAITS: [(CompilerItem, &str); 3] = [
-    (CompilerItem::Iterator, "next"),
-    (CompilerItem::IntoIterator, "into_iter"),
-    (CompilerItem::ForOf, "start"),
+/// reach (WEP: Affine Types).
+const WALK_TRAITS: [CompilerItem; 3] = [
+    CompilerItem::Iterator,
+    CompilerItem::IntoIterator,
+    CompilerItem::ForOf,
 ];
 
 /// Tracks the reference binding mode for match ergonomics.
@@ -213,7 +213,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 let _ = self.emit(error);
             }
         }
-        if self.tysys.solver_built {
+        if self.tysys.decls_resolved {
             // Taken out of the table, which every clone of the type system
             // shares, the solver extends in place rather than as a copy.
             let mut solver = self
@@ -2648,9 +2648,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .wrapped_reference_view(iterable_type_id, |this| {
                 WALK_TRAITS
                     .into_iter()
-                    .filter_map(|(item, method)| {
+                    .filter_map(|item| {
                         let trait_ = this.tysys.compiler_trait_def(item)?;
-                        this.trait_answering_link(iterable_type_id, None, method, Some(trait_))
+                        let method = match item {
+                            CompilerItem::Iterator => {
+                                this.tysys.item_method_name(CompilerItem::IteratorNext)
+                            }
+                            single => this.tysys.trait_method_name(single),
+                        };
+                        this.trait_answering_link(iterable_type_id, None, &method, Some(trait_))
                     })
                     .min()
             })
@@ -2737,7 +2743,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             let walks = |ty: TypeId| {
                 WALK_TRAITS
                     .into_iter()
-                    .any(|(item, _)| implements(self, ty, item))
+                    .any(|item| implements(self, ty, item))
             };
             let implements_into_iter = walks(iterable_type_id)
                 || walks(inner_type_id)
@@ -3061,17 +3067,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             &trait_,
                         )
                     });
-        let (start_name, start_trait) = if walks_value {
-            (
-                "start",
-                self.tysys.required_compiler_trait(CompilerItem::ForOf),
-            )
+        let start_item = if walks_value {
+            CompilerItem::ForOf
         } else {
-            (
-                "into_iter",
-                self.tysys
-                    .required_compiler_trait(CompilerItem::IntoIterator),
-            )
+            CompilerItem::IntoIterator
         };
 
         // `<receiver>.start()` / `.into_iter()` — the synthetic call passes
@@ -3089,7 +3088,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 MethodCallInput {
                     receiver: into_iter_receiver_type,
                     receiver_ast: None,
-                    method_name: start_name,
+                    method_name: &self.tysys.trait_method_name(start_item),
                     method_id: None,
                     call_id: None,
                     defaults_site: None,
@@ -3097,7 +3096,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                     args: &[],
                     expected_type: None,
                     span,
-                    required_trait: start_trait,
+                    required_trait: self.tysys.required_compiler_trait(start_item),
                 },
                 ctx,
             );
@@ -3149,7 +3148,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             MethodCallInput {
                 receiver: iter_type,
                 receiver_ast: None,
-                method_name: "next",
+                method_name: &self.tysys.item_method_name(CompilerItem::IteratorNext),
                 method_id: None,
                 call_id: None,
                 // A `ForOf` state's own `next` may declare a default, which
@@ -3394,19 +3393,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return None;
         }
-        let (route, method) = match kind {
-            RefKind::ImmutableReference => (CompilerItem::Index, "index"),
-            RefKind::Mut => (CompilerItem::IndexMut, "index_mut"),
+        let route = match kind {
+            RefKind::ImmutableReference => CompilerItem::Index,
+            RefKind::Mut => CompilerItem::IndexMut,
         };
         let lend = if let Some(lend) = self.lend_through_bounds(container, route, span) {
             lend
         } else {
             let lookup = self.tysys.newtype_base_lookup(container);
             let (found, _) = self.index_lookup_or_newtype_base(container, lookup, |s, t| {
-                s.find_indexing_trait_impl(t, route, method, Some(TypeTable::I32))
+                s.find_indexing_trait_impl(t, route, Some(TypeTable::I32))
             })?;
             OperatorDispatch {
-                function_ref: self.indexing_function_ref(&found, method, span),
+                function_ref: self.indexing_function_ref(&found, span),
                 method_def: Some(found.method_def),
                 self_kind: found.self_kind,
                 arg_ref_wraps: vec![false],
@@ -3418,7 +3417,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 MethodCallInput {
                     receiver: operand,
                     receiver_ast: None,
-                    method_name: "len",
+                    method_name: &self.tysys.item_method_name(CompilerItem::IndexedLen),
                     method_id: None,
                     call_id: None,
                     defaults_site: None,

@@ -1,16 +1,22 @@
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_manifest::dependency::{admits, git_lock_id};
-use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, MetadataSection};
+use wado_manifest::{
+    DependencySource, DevDependencies, MANIFEST_FILENAME, MetadataSection, Package,
+};
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
-use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
+use wado_compiler::hashmap::IndexSet;
+use wado_compiler::kiln::{
+    ClausePackage, DeclaringModule, InvocationIndex, PackageUse, PackageUseSite,
+};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::{DEFAULT_WORLD, TEST_WORLD};
@@ -45,11 +51,13 @@ use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
+
 use wado_host::fingerprint::Input;
 use wado_host::kiln::driver::{
     Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
     harvest_invocations, merge_across_packages, run_generators, unrun,
 };
+use wado_path_pattern::WadoPath;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OutputFormat {
@@ -406,18 +414,7 @@ pub(crate) async fn try_compile_with_run_cache(
     })?;
 
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let base_host = flags
-        .knobs
-        .host(base_path.clone())
-        .with_dev_dependencies(flags.dev_dependencies);
-    let base_host = match &flags.owner {
-        Some(owner) => base_host.owned_by(owner.clone()),
-        None => base_host,
-    };
-    let base_host = match run_cache {
-        Some(cache) => base_host.with_shared_run_cache(cache),
-        None => base_host,
-    };
+    let base_host = base_host(base_path.clone(), flags, run_cache);
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
     base_host.run_cache().observe(path, None, source.as_bytes());
@@ -446,18 +443,57 @@ pub(crate) async fn try_compile_with_run_cache(
         None => host,
     };
 
+    let options = compiler_options(path, flags, pipeline_outcome.invocations, &host)
+        .map_err(TryCompileError::reported)?;
+
+    wado_compiler::compile_with_options(&source, &host, Some(filename), options)
+        .await
+        .map_err(|failure| TryCompileError {
+            is_todo_module: failure.is_todo_module,
+            message: render_error_diagnostics(&host.diagnostics()),
+        })
+}
+
+/// The host a compile under `flags` loads its sources through, from
+/// `base_path`.
+fn base_host(
+    base_path: PathBuf,
+    flags: &CompileFlags,
+    run_cache: Option<Arc<RunCache>>,
+) -> FilesystemCompilerHost {
+    let host = flags
+        .knobs
+        .host(base_path)
+        .with_dev_dependencies(flags.dev_dependencies);
+    let host = match &flags.owner {
+        Some(owner) => host.owned_by(owner.clone()),
+        None => host,
+    };
+    match run_cache {
+        Some(cache) => host.with_shared_run_cache(cache),
+        None => host,
+    }
+}
+
+/// What the compiler is told under `flags` of a compile of `path`, whose
+/// generators recorded `invocations`.
+fn compiler_options(
+    path: &Path,
+    flags: &CompileFlags,
+    invocations: InvocationIndex,
+    host: &FilesystemCompilerHost,
+) -> Result<wado_compiler::CompilerOptions, String> {
     let knobs = &flags.knobs;
     // A run recording the profile reads none: it would depend on the file it
     // rewrites, and no count depends on the markers a profile places.
     let profile = if flags.test_selection.workloads_only {
         None
     } else {
-        entry_profile(path, knobs, flags.target_world.as_deref(), &host)
-            .map_err(TryCompileError::reported)?
+        entry_profile(path, knobs, flags.target_world.as_deref(), host)?
     };
-    let options = wado_compiler::CompilerOptions {
+    Ok(wado_compiler::CompilerOptions {
         target_world: flags.target_world.clone(),
-        invocations: pipeline_outcome.invocations,
+        invocations,
         test_selection: flags.test_selection.clone(),
         lib_world: flags.lib_world.clone(),
         retain_wir: flags.retain_wir,
@@ -466,14 +502,88 @@ pub(crate) async fn try_compile_with_run_cache(
         profile,
         wado_host: flags.wado_host,
         ..knobs.compiler_options()
-    };
+    })
+}
 
-    wado_compiler::compile_with_options(&source, &host, Some(filename), options)
-        .await
-        .map_err(|failure| TryCompileError {
-            is_todo_module: failure.is_todo_module,
-            message: render_error_diagnostics(&host.diagnostics()),
+/// The tests of one file or several, compiled into one component.
+pub(crate) struct CompiledTests {
+    pub(crate) wasm: Vec<u8>,
+    /// It is the one file's, a `#![TODO]` module.
+    pub(crate) is_todo_module: bool,
+    /// What each file's outcome depends on, where none of it is untracked.
+    pub(crate) reads: Option<Vec<Vec<Input>>>,
+}
+
+/// Compile the tests of `files`, all of one package, into one component
+/// ([`wado_compiler::compile_tests`]), recording reads in `run_cache`, a view
+/// of this compile's own. `None` where that fails, with nothing reported:
+/// compiling each file alone says which is at fault.
+pub(crate) async fn try_compile_tests(
+    files: &[&Path],
+    flags: &CompileFlags,
+    run_cache: Arc<RunCache>,
+    memory: &Arc<MemoryGate>,
+) -> Option<CompiledTests> {
+    let project = flags.package.manifest(files[0], &*run_cache).ok()??;
+    let root = &project.root;
+    let members = files
+        .iter()
+        .map(|file| {
+            let inside = absolute(file).strip_prefix(absolute(root)).ok()?.to_owned();
+            Some(WadoPath::of_host(&inside).ok()?.into_string())
         })
+        .collect::<Option<Vec<String>>>()?;
+    let package = wado_compiler::PackageSources {
+        root: WadoPath::of_host(root).ok()?,
+        members,
+        given_worlds: BTreeMap::new(),
+    };
+    let host = attach_manifest_and_component_deps(
+        base_host(root.clone(), flags, Some(Arc::clone(&run_cache))).holding_diagnostics(),
+        Some(&project),
+        root,
+        Acquisition::Build,
+    )
+    .await
+    .ok()?;
+    let mut invocations = InvocationIndex::default();
+    let mut settled = Settled::default();
+    for (file, member) in files.iter().zip(&package.members) {
+        run_member_pipeline(
+            &package,
+            member,
+            file,
+            &host,
+            flags.knobs.no_cache,
+            &project,
+            &mut settled,
+            &mut invocations,
+        )
+        .await
+        .ok()?;
+    }
+    host.settle_pins();
+    let host = host.placed_in(memory.enter());
+    let options = compiler_options(files[0], flags, invocations, &host).ok()?;
+    let result = wado_compiler::compile_tests(&host, package, options)
+        .await
+        .ok()?;
+    host.print_held();
+    let modules: Vec<IndexSet<PathBuf>> = result
+        .member_modules
+        .iter()
+        .map(|loaded| {
+            loaded
+                .iter()
+                .map(|path| absolute(&root.join(path)))
+                .collect()
+        })
+        .collect();
+    Some(CompiledTests {
+        wasm: result.wasm,
+        is_todo_module: false,
+        reads: run_cache.reads_by_member(&modules),
+    })
 }
 
 /// The profile a compile of the entry `path` applies: the one `wado test --pgo`
@@ -745,7 +855,8 @@ async fn inline_index(
                 inline.name
             ));
         }
-        let dir = harvested.module_dir(&package_use.module).join(&inline.path);
+        // Folded as text: `..` after a symlinked directory climbs its spelling.
+        let dir = absolute(&harvested.module_dir(&package_use.module).join(&inline.path));
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
         bind(
             &mut index,
@@ -1069,17 +1180,18 @@ impl KilnRun {
 
 /// The modules Kiln walks have harvested, by their path from the package root.
 /// A walk passes over them: their clauses ran with the walk that reached them.
-pub(crate) type Settled = wado_compiler::hashmap::IndexSet<String>;
+pub(crate) type Settled = IndexSet<String>;
 
 /// Walk from `entry_file` past the modules in `settled`, which then holds
 /// those the walk reached, and into the outputs `redirects` names, acquiring
 /// what each package and inline source it reaches depends on. Acquiring may
 /// reach modules the walk could not, so it walks again until it reaches
-/// nothing new.
+/// nothing new. `own` is the entry's package.
 pub(crate) async fn walk_acquiring(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
+    own: &ClausePackage,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -1090,6 +1202,7 @@ pub(crate) async fn walk_acquiring(
             entry_file,
             entry_identity,
             manifest_root,
+            own,
             host,
             settled,
             redirects,
@@ -1151,6 +1264,14 @@ async fn prepare_kiln(
     // generator's own clause makes lands in that build's tree.
     let manifest_root = output_root.unwrap_or_else(|| package_root.clone());
     let foreign = absolute(&manifest_root) != absolute(&package_root);
+    // A generator in no package names its files from the build's root.
+    let own = match &project {
+        Some(project) if foreign => ClausePackage::new(
+            relative_path(&absolute(&manifest_root), &absolute(&project.root)),
+            project.manifest.package.as_ref().map(Package::coordinate),
+        ),
+        Some(_) | None => ClausePackage::default(),
+    };
     let Harvested {
         invocations,
         identities,
@@ -1161,6 +1282,7 @@ async fn prepare_kiln(
         entry_file,
         entry_identity,
         &manifest_root,
+        &own,
         host,
         settled,
         redirects,
@@ -1180,7 +1302,7 @@ async fn prepare_kiln(
         return Ok(None);
     }
     // A nested generator's package is a dependency of the package whose lock
-    // pins the run, as a package a path reaches is.
+    // pins the run, as a path dependency is.
     let has_project = project.is_some();
     let nested_package = has_project && foreign;
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
@@ -1368,6 +1490,36 @@ pub(crate) async fn maybe_run_pipeline_for(
     let outcome = generate(entry_file, entry_identity, host, &run, settled).await?;
     host.settle_pins();
     Ok(outcome)
+}
+
+/// Run the generators `member` of `package`, the file at `file`, reaches past
+/// the modules in `settled`, and fold what they recorded into `invocations`.
+/// `host` stands at the package's root.
+pub(crate) async fn run_member_pipeline(
+    package: &wado_compiler::PackageSources,
+    member: &str,
+    file: &Path,
+    host: &FilesystemCompilerHost,
+    no_cache: bool,
+    project: &manifest::ProjectManifest,
+    settled: &mut Settled,
+    invocations: &mut InvocationIndex,
+) -> Result<(), PipelineError> {
+    // The walk names what the member imports from the member's directory, so
+    // the host placing those modules in packages must stand there too.
+    let member_dir = file.parent().expect("a member names a file");
+    let identity = package.member_identity(member);
+    let outcome = Box::pin(maybe_run_pipeline_for(
+        file,
+        Some(&identity),
+        &host.rebased(member_dir.to_path_buf()),
+        no_cache,
+        Some(project.clone()),
+        settled,
+    ))
+    .await?;
+    package.adopt_member_invocations(member, &identity, &outcome.invocations, invocations);
+    Ok(())
 }
 
 /// Run the generators `entry_file` reaches, round after round: each walks what
@@ -1698,6 +1850,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
+    own: &ClausePackage,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
@@ -1721,6 +1874,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
         &entry_identity,
         &entry_key,
         manifest_root,
+        own,
         settled,
         redirects,
         &host.dependency_index(),
@@ -2053,6 +2207,64 @@ pub fn world_path_segment(world_fq: &str) -> String {
 }
 
 #[cfg(test)]
+mod bundle_tests {
+    use super::*;
+    use wado_compiler::test_names::read_from_component;
+
+    /// The names of the tests `a.wado` and `b.wado`, whose sources are given,
+    /// export as one component, or `None` where they do not compile as one.
+    async fn exported(a: &str, b: &str) -> Option<Vec<String>> {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = "[package]\nnamespace = \"acme\"\nname = \"p\"\nversion = \"0.1.0\"\n";
+        fs::write(dir.path().join("wado.toml"), manifest).unwrap();
+        let files = [("a.wado", a), ("b.wado", b)].map(|(name, source)| {
+            let path = dir.path().join(name);
+            fs::write(&path, source).unwrap();
+            path
+        });
+        let flags = CompileFlags {
+            target_world: Some(TEST_WORLD.to_string()),
+            ..CompileFlags::default()
+        };
+        let compiled = try_compile_tests(
+            &files.each_ref().map(PathBuf::as_path),
+            &flags,
+            Arc::new(RunCache::new()),
+            &Arc::new(MemoryGate::new(None)),
+        )
+        .await?;
+        let tests = read_from_component(&compiled.wasm).expect("a test world names its tests");
+        Some(tests.into_iter().map(|test| test.export_name).collect())
+    }
+
+    /// `wado test` compiles each file alone where this fails, so no run of it
+    /// would show that it always did.
+    #[tokio::test]
+    async fn files_export_their_tests_from_one_component() {
+        let test = "test \"one\" { assert 1 + 1 == 2; }";
+        assert_eq!(
+            exported(test, test).await.unwrap(),
+            ["test-f0m-0-one", "test-f1m-0-one"]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_impl_that_would_answer_a_file_not_loading_it_fails_them_all() {
+        let declaring = "pub trait T with () { fn t(&self); } pub struct S {} test {}";
+        let importing = "use { T, S } from \"./b.wado\"; test {}";
+        assert!(exported(importing, declaring).await.is_some());
+        let extending = format!("{importing} impl T for S {{ fn t(&self) {{}} }}");
+        assert_eq!(exported(&extending, declaring).await, None);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_does_not_compile_fails_them_all() {
+        let failing = "test \"one\" { assert 1 + true == 2; }";
+        assert_eq!(exported("test { assert true; }", failing).await, None);
+    }
+}
+
+#[cfg(test)]
 mod world_segment_tests {
     use super::world_path_segment;
 
@@ -2175,6 +2387,7 @@ mod kiln_dir_module_tests {
                 entry,
                 None,
                 root,
+                &ClausePackage::default(),
                 &host,
                 &mut Settled::default(),
                 &wado_compiler::kiln::InvocationIndex::default(),

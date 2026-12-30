@@ -7,7 +7,9 @@ use std::sync::Arc;
 use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{FuncId, NirFunction, NirUnaryOp, ParamAbi, StructDecls, aggregate_field_info};
+use crate::nir::{
+    AggregateField, FuncId, NirFunction, NirUnaryOp, ParamAbi, StructDecls, aggregate_fields,
+};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -79,10 +81,10 @@ struct Candidate {
     /// The struct or tuple the parameter holds, or refers to.
     aggregate: TypeId,
     through_ref: bool,
-    field_types: Vec<TypeId>,
-    field_names: Vec<String>,
-    /// The fields the body reads, by name.
-    reads: IndexSet<String>,
+    /// Every field of the aggregate.
+    fields: Vec<AggregateField>,
+    /// The fields the body reads, by index.
+    reads: IndexSet<u32>,
     /// The parameters it hands the local to whole, which take the ABI only
     /// together with it: the call then passes on the fields it arrived in.
     forwards: IndexSet<ParamKey>,
@@ -93,14 +95,11 @@ impl Candidate {
     /// reads is still evaluated at the call, and never passed. An aggregate
     /// taken by value and read in fewer fields than the ABI's narrowest passes
     /// them all, as it did before any was dropped.
-    fn taken(&self) -> (Vec<TypeId>, Vec<String>) {
+    fn taken(&self) -> impl Iterator<Item = &AggregateField> {
         let every = !self.through_ref && self.reads.len() < MIN_PARAM_FIELDS;
-        self.field_types
+        self.fields
             .iter()
-            .zip(&self.field_names)
-            .filter(|(_, name)| every || self.reads.contains(name.as_str()))
-            .map(|(&ty, name)| (ty, name.clone()))
-            .unzip()
+            .filter(move |f| every || self.reads.contains(&f.index))
     }
 }
 
@@ -115,7 +114,7 @@ fn settle(
     loop {
         while settle_forwards(&mut candidates) {}
         let before = candidates.len();
-        candidates.retain(|_, c| splittable(&c.taken().0, type_table));
+        candidates.retain(|_, c| splittable(c.taken(), type_table));
         if candidates.len() == before {
             break;
         }
@@ -123,10 +122,8 @@ fn settle(
     candidates
         .into_iter()
         .map(|(key, c)| {
-            let (field_types, field_names) = c.taken();
             let abi = ParamAbi::MultiValue {
-                field_types,
-                field_names,
+                fields: c.taken().cloned().collect(),
                 through_ref: c.through_ref,
             };
             (key, abi)
@@ -152,10 +149,10 @@ fn settle_forwards(candidates: &mut IndexMap<ParamKey, Candidate>) -> bool {
                 // the callee holds the same fields. Not the same aggregate: one
                 // instance serves `Pair<Meters>` and `Pair<f32>` alike.
                 assert!(
-                    g.field_names == c.field_names && g.field_types == c.field_types,
+                    g.fields == c.fields,
                     "a forwarded aggregate arrives in the fields it was sent in"
                 );
-                reads.extend(g.taken().1);
+                reads.extend(g.taken().map(|f| f.index));
                 g.through_ref == c.through_ref
             })
         });
@@ -212,32 +209,27 @@ fn collect_candidates(
                 ResolvedType::MutRef(_) => continue,
                 _ => (param.type_id, false),
             };
-            let Some((all_types, all_names, _)) =
-                aggregate_field_info(aggregate, type_table, &structs)
-            else {
+            let Some((fields, _)) = aggregate_fields(aggregate, type_table, &structs) else {
                 continue;
             };
             let scope = ParamScope {
                 body,
                 local: param.local_index,
-                field_names: &all_names,
             };
             let reads = scope.read_anywhere();
-            if reads.whole || !may_fit(&reads, through_ref, &all_types, &all_names, type_table) {
+            if reads.whole || !may_fit(&reads, through_ref, &fields, type_table) {
                 continue;
             }
             // One read past an early exit costs a `&S` a load on the path that
             // skips it, which the struct a caller no longer builds outweighs.
-            let read_names = reads.fields.iter().map(|&name| name.to_string()).collect();
             out.insert(
                 (func_idx, param_idx),
                 Candidate {
                     aggregate,
                     through_ref,
-                    reads: read_names,
+                    fields,
+                    reads: reads.fields,
                     forwards: reads.forwards,
-                    field_types: all_types,
-                    field_names: all_names,
                 },
             );
         }
@@ -249,54 +241,52 @@ fn collect_candidates(
 /// forwards settle, which only add reads: what fails here never comes to fit,
 /// and dropping it early can spare the whole-program write summary.
 fn may_fit(
-    reads: &Reads<'_>,
+    reads: &Reads,
     through_ref: bool,
-    all_types: &[TypeId],
-    all_names: &[String],
+    fields: &[AggregateField],
     type_table: &TypeTable,
 ) -> bool {
-    if !through_ref && splittable(all_types, type_table) {
+    if !through_ref && splittable(fields, type_table) {
         return true;
     }
-    let read: Vec<TypeId> = all_types
-        .iter()
-        .zip(all_names)
-        .filter(|(_, name)| reads.fields.contains(name.as_str()))
-        .map(|(&ty, _)| ty)
-        .collect();
-    read.len() <= MAX_PARAM_FIELDS
-        && (read.len() >= MIN_PARAM_FIELDS || !reads.forwards.is_empty())
-        && read.iter().all(|&t| is_eligible_field_type(t, type_table))
+    reads.fields.len() <= MAX_PARAM_FIELDS
+        && (reads.fields.len() >= MIN_PARAM_FIELDS || !reads.forwards.is_empty())
+        && (reads.fields.iter())
+            .all(|&i| is_eligible_field_type(fields[i as usize].type_id, type_table))
 }
 
-/// Whether `field_types` fit the ABI: within its width, and each taking a Wasm
+/// Whether `fields` fit the ABI: within its width, and each taking a Wasm
 /// slot. A field the return side declines takes none, so splitting it would
 /// leave the signature and the call site counting differently.
-fn splittable(field_types: &[TypeId], type_table: &TypeTable) -> bool {
-    (MIN_PARAM_FIELDS..=MAX_PARAM_FIELDS).contains(&field_types.len())
-        && field_types
-            .iter()
-            .all(|&t| is_eligible_field_type(t, type_table))
+fn splittable<'a>(
+    fields: impl IntoIterator<Item = &'a AggregateField>,
+    type_table: &TypeTable,
+) -> bool {
+    let mut width = 0;
+    let slots = fields.into_iter().all(|f| {
+        width += 1;
+        is_eligible_field_type(f.type_id, type_table)
+    });
+    slots && (MIN_PARAM_FIELDS..=MAX_PARAM_FIELDS).contains(&width)
 }
 
-/// A parameter of one body, holding an aggregate whose fields are
-/// `field_names`, and the questions asked of how that body reads it.
-struct ParamScope<'b, 'a> {
+/// A parameter of one body, holding an aggregate, and the questions asked of
+/// how that body reads it.
+struct ParamScope<'b> {
     body: &'b Body,
     local: u32,
-    field_names: &'a [String],
 }
 
-impl<'a> ParamScope<'_, 'a> {
+impl ParamScope<'_> {
     /// Every read of the parameter anywhere in the body.
-    fn read_anywhere(&self) -> Reads<'a> {
+    fn read_anywhere(&self) -> Reads {
         let mut walk = ReadWalk::new(self);
         walk.node(NodeRef::Block(self.body.root()));
         walk.finish()
     }
 
     /// Fold the value tree at `v` into `reads`.
-    fn value(&self, v: ValueId, reads: &mut Reads<'a>, seen: &mut IndexSet<ValueId>) {
+    fn value(&self, v: ValueId, reads: &mut Reads, seen: &mut IndexSet<ValueId>) {
         let values = &self.body.values;
         let reads_local = |id: ValueId| match values.kind(id) {
             ValueKind::Opaque(oid) => values.promoted_opaque_local(*oid) == self.local,
@@ -309,9 +299,7 @@ impl<'a> ParamScope<'_, 'a> {
                     field_index,
                     ..
                 } if reads_local(*receiver) => {
-                    reads
-                        .fields
-                        .insert(self.field_names[*field_index as usize].as_str());
+                    reads.fields.insert(*field_index);
                     false
                 }
                 ValueKind::Opaque(_) => {
@@ -340,12 +328,12 @@ impl<'a> ParamScope<'_, 'a> {
 
 /// One walk over nodes and the value trees their promoted operands name,
 /// folding what it finds into one [`Reads`].
-struct ReadWalk<'s, 'b, 'a> {
-    scope: &'s ParamScope<'b, 'a>,
-    names: IndexSet<&'a str>,
-    reads: Reads<'a>,
+struct ReadWalk<'s, 'b> {
+    scope: &'s ParamScope<'b>,
+    reads: Reads,
     whole_reads: Vec<ExprId>,
-    field_subjects: IndexMap<ExprId, &'a str>,
+    /// The expressions a field is read off, by the field's index.
+    field_subjects: IndexMap<ExprId, u32>,
     /// The places assignments write.
     written: IndexSet<ExprId>,
     /// The call arguments that hand the local on whole.
@@ -353,11 +341,10 @@ struct ReadWalk<'s, 'b, 'a> {
     values_seen: IndexSet<ValueId>,
 }
 
-impl<'s, 'b, 'a> ReadWalk<'s, 'b, 'a> {
-    fn new(scope: &'s ParamScope<'b, 'a>) -> Self {
+impl<'s, 'b> ReadWalk<'s, 'b> {
+    fn new(scope: &'s ParamScope<'b>) -> Self {
         Self {
             scope,
-            names: scope.field_names.iter().map(String::as_str).collect(),
             reads: Reads::default(),
             whole_reads: Vec::new(),
             field_subjects: IndexMap::default(),
@@ -445,24 +432,22 @@ impl<'s, 'b, 'a> ReadWalk<'s, 'b, 'a> {
             ExprKind::FieldAccess { .. } if self.written.contains(&e) => {}
             ExprKind::FieldAccess {
                 expr: inner,
-                field_name,
+                field_index,
                 ..
             } => {
-                if let Some(&name) = self.names.get(field_name.as_str())
-                    && let Some(inner) = inner.as_expr()
-                {
-                    self.field_subjects.insert(inner, name);
+                if let Some(inner) = inner.as_expr() {
+                    self.field_subjects.insert(inner, *field_index);
                 }
             }
             _ => {}
         }
     }
 
-    fn finish(mut self) -> Reads<'a> {
+    fn finish(mut self) -> Reads {
         for e in self.whole_reads {
             match self.field_subjects.get(&e) {
-                Some(&name) => {
-                    self.reads.fields.insert(name);
+                Some(&index) => {
+                    self.reads.fields.insert(index);
                 }
                 None => self.reads.whole = true,
             }
@@ -473,9 +458,9 @@ impl<'s, 'b, 'a> ReadWalk<'s, 'b, 'a> {
 
 /// How the code under one node reads a local holding an aggregate.
 #[derive(Default)]
-struct Reads<'a> {
-    /// The fields it reads off the local.
-    fields: IndexSet<&'a str>,
+struct Reads {
+    /// The fields it reads off the local, by index.
+    fields: IndexSet<u32>,
     /// The parameters it hands the local to whole.
     forwards: IndexSet<ParamKey>,
     /// It reads the local whole: an aggregate rebuilt from split locals is not

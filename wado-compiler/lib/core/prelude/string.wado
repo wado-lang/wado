@@ -273,7 +273,9 @@ fn decode_utf8_scalar(bytes: ByteSlice, start: i32, len: i32) -> Utf8Scalar {
 /// A UTF-8 encoded, growable string.
 #[compiler_item("string")]
 pub struct String {
+    #[compiler_item("string_repr")]
     repr: ByteArray,
+    #[compiler_item("string_used")]
     used: i32,
 }
 
@@ -509,7 +511,11 @@ impl String {
         let mut out = String::with_capacity(capacity);
         for let h of ReflectTemplate::<T>::members() {
             out.push_str(&h.lit(&t));
-            h.fmt(&t, &mut Formatter::new(&mut out));
+            // One per hole, so that no `fmt` changes the spec of the next, and
+            // the default one folds.
+            let mut f = Formatter::new(out);
+            h.fmt(&t, &mut f);
+            out = f.buf;
         }
         out.push_str(&ReflectTemplate::<T>::tail(&t));
         return out;
@@ -812,6 +818,7 @@ impl String {
     }
 
     /// Returns the total capacity in bytes.
+    #[compiler_item("string_capacity")]
     pub fn capacity(&self) -> i32 {
         return self.repr.len();
     }
@@ -1302,6 +1309,16 @@ impl StrSlice {
     /// (stdlib use only).
     internal fn internal_new(repr: &Array<u8>, start: i32, end: i32) -> StrSlice {
         return StrSlice { repr, start, end };
+    }
+
+    /// A view of `bytes`, already known to be valid UTF-8 (stdlib use only).
+    internal fn internal_of_utf8(bytes: &ByteSlice) -> StrSlice {
+        let start = bytes.internal_start();
+        return StrSlice {
+            repr: &bytes.internal_repr(),
+            start,
+            end: start + bytes.len(),
+        };
     }
 
     /// Length in bytes.

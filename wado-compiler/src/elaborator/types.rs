@@ -9,6 +9,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::analyze::{member_not_visible_message, symbol_not_visible_message};
 use crate::ast::{self, AstId, ReturnKeyword, Visibility, repeat_outside_signature};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
+use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
 use crate::elaborator::assert::AssertCaptureContext;
 use crate::elaborator::call::DefaultTypeBinding;
@@ -1170,12 +1171,6 @@ pub enum TypeError {
     FieldOfFieldless {
         type_name: String,
         field_name: String,
-        span: Span,
-    },
-
-    /// Duplicate field name in struct literal
-    DuplicateField {
-        name: String,
         span: Span,
     },
 
@@ -2873,11 +2868,6 @@ impl TypeError {
             } => (
                 Code::StructFieldMismatch,
                 format!("type '{type_name}' has no field '{field_name}'"),
-                *span,
-            ),
-            TypeError::DuplicateField { name, span } => (
-                Code::StructFieldMismatch,
-                format!("duplicate field '{name}' in struct literal"),
                 *span,
             ),
             TypeError::MissingReturn { return_type, span } => (
@@ -5288,12 +5278,13 @@ pub(super) struct KeyCandidate {
     /// The key it takes; `None` where it leaves the key to the subscript.
     pub(super) key: Option<TypeId>,
     pub(super) trait_name: FqTraitName,
-    pub(super) method: &'static str,
+    /// The indexing trait it is an impl of.
+    pub(super) item: CompilerItem,
 }
 
 /// A matched `Index` / `IndexMut` / `IndexAssign` / `IndexSwap` impl.
-/// One shape for all four: they differ only in the trait probed and the method
-/// name it declares, both of which the caller named to find this.
+/// One shape for all four: they differ only in the trait probed, which the
+/// caller named to find this.
 pub(super) struct IndexingTraitInfo {
     /// The method the matched block declares — two blocks on one type may each
     /// declare it, so a use site records this rather than the name.
@@ -5334,6 +5325,8 @@ pub(super) struct ArithmeticTraitInfo {
     /// The `impl` block that matched. The module a dispatch is recorded
     /// against is read off it, so no rendering is compared to find one.
     pub(super) impl_def: DefId,
+    /// The block's method for the operator, or the reservation of its name.
+    pub(super) method_def: DefId,
     /// The Output associated type
     pub(super) output_type: TypeId,
     /// Self kind for the method (&self)
@@ -5358,8 +5351,8 @@ pub(super) struct ResolvedTraitMethod {
     pub(super) method_def: Option<DefId>,
     /// The implemented trait, named by the module that declares it.
     pub(super) trait_name: FqTraitName,
-    /// Method name (e.g., "eq", "cmp", "add", "shl", "neg", "bitnot").
-    pub(super) method_name: String,
+    /// The trait whose one method the operator calls.
+    pub(super) item: CompilerItem,
     /// The `impl` block dispatch matched. `None` where none is named: an
     /// auto-derived `Eq` / `Ord`, and a method reached through a type
     /// parameter's bound, whose block monomorphization picks.
@@ -5400,13 +5393,13 @@ impl ResolvedTraitMethod {
     pub(super) fn through_bound(
         receiver: FqTypeName,
         trait_name: FqTraitName,
-        method_name: &str,
+        item: CompilerItem,
         info: MethodInfo,
     ) -> Self {
         Self {
             method_def: info.method_def,
             trait_name,
-            method_name: method_name.to_string(),
+            item,
             impl_def: None,
             impl_name: receiver.to_string(),
             impl_type_id: None,
@@ -5419,21 +5412,17 @@ impl ResolvedTraitMethod {
         }
     }
 
-    /// `method_name` of the operator impl `found`.
-    pub(super) fn of_operator_impl(
-        tysys: &TypeSystem,
-        found: OperatorImpl,
-        method_name: &str,
-    ) -> Self {
+    /// The method of the impl `found` of the operator trait `item`.
+    pub(super) fn of_operator_impl(found: OperatorImpl, item: CompilerItem) -> Self {
         let OperatorImpl {
             info,
             impl_name,
             impl_type_id,
         } = found;
         Self {
-            method_def: tysys.declared_method(info.impl_def, method_name),
+            method_def: Some(info.method_def),
             trait_name: info.trait_name,
-            method_name: method_name.to_string(),
+            item,
             impl_def: Some(info.impl_def),
             impl_name,
             impl_type_id: Some(impl_type_id),

@@ -157,3 +157,66 @@ test "GatherBlockQuantized gathers rows and quantizes along them by default" {
 test "GatherBlockQuantized packs 4 bits in blocks of 128 by default" {
     agrees_on_cpu::<cases::GatherBlocksDefaultPackingCase>();
 }
+
+test "GroupQueryAttention turns each token by the position it is given" {
+    agrees_on_cpu::<cases::GqaPositionsCase>();
+    agrees_on_cpu::<cases::GqaPositionsPresentKeyCase>();
+    agrees_on_cpu::<cases::GqaPositionsPromptCase>();
+    agrees_on_cpu::<cases::GqaInterleavedCase>();
+}
+
+test "GroupQueryAttention smooths its softmax, and gives its scores and their softmax" {
+    agrees_on_cpu::<cases::GqaSmoothCase>();
+    agrees_on_cpu::<cases::GqaNoPastCase>();
+    agrees_on_cpu::<cases::GqaScoresCase>();
+    agrees_on_cpu::<cases::GqaCausalScoresCase>();
+    agrees_on_cpu::<cases::GqaChancesCase>();
+}
+
+test "GroupQueryAttention writes each row of a batch after its own past" {
+    agrees_on_cpu::<cases::GqaRaggedCase>();
+    agrees_on_cpu::<cases::GqaRaggedBidirectionalCase>();
+    agrees_on_cpu::<cases::GqaRaggedRotaryCase>();
+    agrees_on_cpu::<cases::GqaRaggedInterleavedCase>();
+    agrees_on_cpu::<cases::GqaMaskedPastCase>();
+    agrees_on_cpu::<cases::GqaMaskedPastSmoothCase>();
+    agrees_on_cpu::<cases::GqaQueryLengthsCase>();
+    agrees_on_cpu::<cases::GqaQueryLengthsBufferCase>();
+}
+
+test "GroupQueryAttention normalizes its queries and its keys" {
+    agrees_on_cpu::<cases::GqaNormalizedCase>();
+}
+
+test "GroupQueryAttention writes its rows in a buffer" {
+    agrees_on_cpu::<cases::GqaSharedCase>();
+    agrees_on_cpu::<cases::GqaSharedPresentKeyCase>();
+    agrees_on_cpu::<cases::GqaSharedChunkCase>();
+}
+
+test "GroupQueryAttention keeps its cache in 8 bits" {
+    agrees_on_cpu::<cases::GqaInt8Case>();
+    agrees_on_cpu::<cases::GqaInt8PresentKeyCase>();
+    agrees_on_cpu::<cases::GqaInt8ByChannelCase>();
+    agrees_on_cpu::<cases::GqaInt8ByChannelPresentValueCase>();
+}
+
+test "GroupQueryAttention keeps its cache in 4 bits" {
+    agrees_on_cpu::<cases::GqaInt4Case>();
+    agrees_on_cpu::<cases::GqaInt4PresentKeyCase>();
+    agrees_on_cpu::<cases::GqaInt4ByChannelCase>();
+    agrees_on_cpu::<cases::GqaInt4ByChannelPresentValueCase>();
+}
+
+test "GroupQueryAttention keeps the last tokens alone" {
+    agrees_on_cpu::<cases::GqaSlidingCase>();
+    agrees_on_cpu::<cases::GqaSlidingPresentKeyCase>();
+    agrees_on_cpu::<cases::GqaSlidingPromptCase>();
+}
+
+test "GroupQueryAttention reads a chunk longer than its cache" {
+    agrees_on_cpu::<cases::GqaSlidingChunkCase>();
+    agrees_on_cpu::<cases::GqaSlidingChunkPresentKeyCase>();
+    agrees_on_cpu::<cases::GqaSlidingInt8Case>();
+    agrees_on_cpu::<cases::GqaSlidingInt8PresentValueCase>();
+}

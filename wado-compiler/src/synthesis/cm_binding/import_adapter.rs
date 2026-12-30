@@ -39,7 +39,6 @@ use crate::ast::Visibility;
 use crate::cm_abi::{CmValType, layout_tuple_with_registry};
 use crate::compiler_item::{CompilerItem, ListViewField};
 use crate::component_model::{cm_layout_with_registry, cm_return_needs_outptr};
-use crate::tir;
 
 /// Functions produced by [`synthesize_adapter`] for a single WASI import:
 /// the user-visible `$cm_binding__*` adapter, plus any auxiliaries (for
@@ -125,7 +124,6 @@ pub(super) fn make_binding_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: true,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -133,8 +131,6 @@ pub(super) fn make_binding_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }))
 }
 
@@ -304,8 +300,8 @@ fn lift_subtask(
     (result(), set)
 }
 
-/// The `Option<ResultBuffer>` an `AsyncCall` holds: the `size` bytes at
-/// `ptr`, or None for a call that returns nothing.
+/// The `Option<ResultBuffer>` an `AsyncCall` holds: `Some(ResultBuffer { ptr,
+/// size, align })`, or None for a call that returns nothing.
 fn result_buffer(type_table: &RefCell<TypeTable>, ptr: TirExpr, size: u32, align: u32) -> TirExpr {
     let mut tt = type_table.borrow_mut();
     let buffer_type = tt.make_result_buffer();
@@ -316,11 +312,7 @@ fn result_buffer(type_table: &RefCell<TypeTable>, ptr: TirExpr, size: u32, align
     let buffer = struct_literal(
         buffer_type,
         "ResultBuffer",
-        vec![
-            ("ptr", ptr),
-            ("size", i32_const(size as i32)),
-            ("align", i32_const(align as i32)),
-        ],
+        [ptr, i32_const(size as i32), i32_const(align as i32)],
     );
     option_some(buffer, option_type, tt.compiler_items())
 }
@@ -334,11 +326,7 @@ fn arg_buffer(type_table: &RefCell<TypeTable>, record: Option<(TirExpr, TirExpr)
     let Some((ptr, release)) = record else {
         return option_none(option_type, tt.compiler_items());
     };
-    let buffer = struct_literal(
-        buffer_type,
-        "ArgBuffer",
-        vec![("ptr", ptr), ("release", release)],
-    );
+    let buffer = struct_literal(buffer_type, "ArgBuffer", [ptr, release]);
     option_some(buffer, option_type, tt.compiler_items())
 }
 
@@ -368,14 +356,7 @@ fn make_async_call_literal(
     struct_literal(
         async_call_type,
         "AsyncCall",
-        vec![
-            ("subtask", subtask),
-            ("set", set),
-            ("buffer", buffer),
-            ("lift", lift),
-            ("args", args),
-            ("promise", promise),
-        ],
+        [subtask, set, buffer, lift, args, promise],
     )
 }
 
@@ -1178,14 +1159,7 @@ impl<'a> AdapterBuilder<'a> {
         let field = |this: &Self, field: ListViewField, ty: TypeId| {
             let view = deref_expr(this.param_ref(plan), view_type, synth_span());
             let tt = this.lower_ctx.type_table.borrow();
-            field_access(
-                view,
-                field.index(),
-                field.field_name(),
-                ty,
-                synth_span(),
-                &tt,
-            )
+            field_access(view, field.index(), ty, synth_span(), &tt)
         };
         let cell = self
             .lower_ctx
@@ -1438,7 +1412,7 @@ impl<'a> AdapterBuilder<'a> {
                 | ParamLowering::ListView { .. }
                 | ParamLowering::Direct => {
                     let stores = cm_param_store_plan(plan.ty, registry);
-                    for (sub_offset, store_name) in &stores {
+                    for (sub_offset, store) in stores {
                         let addr = params_buf_addr(params_buf_local, base_offset + sub_offset);
                         let value = handle_in_memory(
                             self.flat_args[flat_idx].clone(),
@@ -1446,7 +1420,7 @@ impl<'a> AdapterBuilder<'a> {
                         );
                         flat_idx += 1;
                         self.body_stmts.push(expr_stmt(builtin_call(
-                            store_name,
+                            store,
                             vec![addr, value],
                             TypeTable::UNIT,
                         )));

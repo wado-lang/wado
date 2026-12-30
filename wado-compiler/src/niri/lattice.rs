@@ -131,10 +131,9 @@ impl Interpreter<'_> {
         body: &Body,
         inner: Operand,
         field_index: u32,
-        field_name: &str,
     ) -> Lattice {
         let receiver = if let Some(key) = self.global_receiver_key(body, inner) {
-            let known = self.global_field(&key, field_name);
+            let known = self.global_field(&key, field_index);
             if !matches!(known, Lattice::Unevaluated) {
                 return known;
             }
@@ -294,6 +293,9 @@ impl Interpreter<'_> {
                 let case = u32::try_from(value).expect("an enum case index fits a u32");
                 project(case, None).map_or(Lattice::Unevaluated, Lattice::Const)
             }
+            // A place moved out of holds `null`, and what drops the variant it
+            // held stands behind an `is_moved` test, so this read never runs.
+            Lattice::Const(Value::Null) => Lattice::Unevaluated,
             Lattice::Const(other) => unreachable!("a variant operand evaluated to {other:?}"),
             Lattice::Unevaluated => Lattice::Unevaluated,
             Lattice::NonConst => Lattice::NonConst,
@@ -337,8 +339,8 @@ impl Interpreter<'_> {
             ExprKind::FieldAccess {
                 expr: inner,
                 field_index,
-                field_name,
-            } => self.field_access_lattice(body, *inner, *field_index, field_name),
+                ..
+            } => self.field_access_lattice(body, *inner, *field_index),
             ExprKind::StructLiteral { fields, .. } => self.aggregate_lattice(
                 body,
                 node.type_id,

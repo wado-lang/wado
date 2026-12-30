@@ -29,16 +29,17 @@ use crate::demanded_imports;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::request_adapter::KILN_TYPES_INTERFACE;
 use crate::loader::WasmAsset;
-use crate::name::EXTERN_IMPORT_MODULE;
+use crate::name::{EXTERN_IMPORT_MODULE, cm_interface_of};
 use crate::nir_package::NirPackage;
 use crate::synthesis::cm_binding::types::kebab_to_pascal;
-use crate::test_names::{SECTION_NAME, encode};
+use crate::test_names::{SECTION_NAME, TestEntry, encode};
 use crate::token::Span;
 use crate::wir::{
     ImportEntry, ImportKind, ImportProvider, WirAbstractHeapType, WirImportDesc, WirPackage,
     WirScalarKind, WirType,
 };
 use crate::wir_build::component_plan::{CmExportType, ComponentPlan, WorldExportPlan};
+use crate::wir_reach::imports_reached_by_exports;
 use crate::world_registry::fq_name_package;
 use crate::{ProviderComponent, ast};
 use wasm_compose::graph::Component as GraphComponent;
@@ -295,7 +296,7 @@ pub fn build_component(
     // Collect available WASI functions
     let mut available_wasi_funcs: IndexSet<String> = IndexSet::default();
     for interface in project.cm_interface_registry.interfaces() {
-        for func in &interface.functions {
+        for func in interface.functions {
             let local_name = func.local_alias_name();
             if ctx.has_core_func(&local_name) {
                 available_wasi_funcs.insert(local_name);
@@ -402,15 +403,29 @@ pub fn build_component(
 
     // Test-name custom section: map each test export to its original (lossless)
     // name so `wado test` can display what the user wrote rather than the
-    // ASCII-folded kebab export name. Emitted unconditionally for the test
+    // ASCII-folded kebab export name, and to the imports that decide whether
+    // its outcome can be cached. Emitted unconditionally for the test
     // world (even when empty) so the runner can rely on it being present.
     if !component_plan.test_exports.is_empty() {
-        let payload = encode(
-            component_plan
-                .test_exports
-                .iter()
-                .map(|t| (t.export_name.as_str(), t.original_name.as_deref())),
-        );
+        let reached = imports_reached_by_exports(wir_package);
+        let entries: Vec<TestEntry> = component_plan
+            .test_exports
+            .iter()
+            .map(|test| TestEntry {
+                export_name: test.export_name.clone(),
+                original_name: test.original_name.clone(),
+                imports: reached
+                    .get(test.function_name.as_str())
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|import| called_through(import, project))
+                    .map(str::to_string)
+                    .collect::<IndexSet<String>>()
+                    .into_iter()
+                    .collect(),
+            })
+            .collect();
+        let payload = encode(&entries);
         builder.custom_section(&wasm_encoder::CustomSection {
             name: SECTION_NAME.into(),
             data: payload.into(),
@@ -843,7 +858,7 @@ fn expose_self_owned_resources(
     for (_, resource_name) in needed_resources {
         let registry = &project.cm_interface_registry;
         let Some(cm_name) = registry
-            .get_resource_cm_name_by_source(&interface_info.path, resource_name)
+            .get_resource_cm_name_by_source(interface_info.path, resource_name)
             .map(str::to_string)
         else {
             continue;
@@ -852,10 +867,10 @@ fn expose_self_owned_resources(
             builder,
             ctx,
             project,
-            &interface_info.path,
+            interface_info.path,
             resource_name,
             &cm_name,
-            &interface_info.path,
+            interface_info.path,
         );
     }
 }
@@ -1881,10 +1896,10 @@ fn generate_cm_imports(
     project: &NirPackage,
     import_plan: &[ImportEntry],
 ) {
-    let interfaces: IndexMap<String, CmInterfaceInfo> = project
+    let interfaces: IndexMap<&str, CmInterfaceInfo> = project
         .cm_interface_registry
         .interfaces()
-        .map(|interface| (interface.path.clone(), interface))
+        .map(|interface| (interface.path, interface))
         .collect();
     let interface = |fq: &str| {
         interfaces
@@ -2026,11 +2041,11 @@ fn import_function_interface(
     let mut needed_resources = registry.resources_in_signatures(&cm_functions);
     needed_resources.extend(
         registry
-            .resources_for_interface(&interface_info.path)
-            .map(|(wado_name, _)| (interface_info.path.clone(), wado_name.to_string())),
+            .resources_for_interface(interface_info.path)
+            .map(|(wado_name, _)| (interface_info.path.to_string(), wado_name.to_string())),
     );
 
-    let mut type_gen = import_type_gen(&interface_info.path, project, ctx);
+    let mut type_gen = import_type_gen(interface_info.path, project, ctx);
     let exported_error_code: Option<String>;
     let instance_type = {
         let mut instance_type = InstanceType::new();
@@ -2042,7 +2057,7 @@ fn import_function_interface(
             else {
                 continue;
             };
-            let resource_idx = if source == &interface_info.path {
+            let resource_idx = if source == interface_info.path {
                 export_resource(&mut instance_type, cm_name)
             } else {
                 let outer_idx = aliased_type_idx(ctx, project, source, resource_name, cm_name)
@@ -2066,7 +2081,7 @@ fn import_function_interface(
             &mut type_gen,
             project,
             &resource_exports,
-            &interface_info.path,
+            interface_info.path,
             provides,
         );
         for func in &cm_functions {
@@ -2083,7 +2098,7 @@ fn import_function_interface(
         // reached it, so the walk says whether it is there.
         exported_error_code = project
             .cm_interface_registry
-            .own_error_code_cm_name(&interface_info.path)
+            .own_error_code_cm_name(interface_info.path)
             .filter(|cm_name| type_gen.exported(cm_name))
             .map(str::to_string);
 
@@ -2092,19 +2107,19 @@ fn import_function_interface(
     import_instance(
         builder,
         ctx,
-        &interface_info.path,
+        interface_info.path,
         &instance_type,
         exported_error_code.as_deref(),
     );
 
     expose_self_owned_resources(builder, ctx, project, interface_info, &needed_resources);
-    alias_own_error_code(builder, ctx, project, &interface_info.path);
+    alias_own_error_code(builder, ctx, project, interface_info.path);
     alias_provided_types(
         builder,
         ctx,
         project,
         &type_gen,
-        &interface_info.path,
+        interface_info.path,
         provides,
     );
 
@@ -2284,7 +2299,7 @@ fn import_resource_defining_interface(
     interface: &CmInterfaceInfo,
     provides: &IndexSet<String>,
 ) {
-    let types_fq = interface.path.as_str();
+    let types_fq = interface.path;
     let pkg = fq_name_package(types_fq).to_string();
 
     let http_resources: Vec<(String, String)> = project
@@ -2459,7 +2474,7 @@ fn import_interface_with_resource(
 
         instance_type
     };
-    let instance = import_instance(builder, ctx, &interface_info.path, &instance_type, None);
+    let instance = import_instance(builder, ctx, interface_info.path, &instance_type, None);
 
     // Expose the resource at outer scope, keyed by the interface that declares
     // it: that is the coordinate every other reader asks for.
@@ -2471,7 +2486,7 @@ fn import_interface_with_resource(
             &resource.source,
             &resource.wado_name,
             &resource.cm_name,
-            &interface_info.path,
+            interface_info.path,
         );
     }
 
@@ -2534,6 +2549,23 @@ fn import_type_source(
     alias_provided_types(builder, ctx, project, &type_gen, interface, provides);
 }
 
+/// What calling `import` of the core module may call of the whole component's
+/// imports: what a dependency providing it imports, or `import` itself.
+fn called_through<'a>(import: &'a str, project: &'a NirPackage) -> Vec<&'a str> {
+    let provider = project.wasm_assets.values().find(|asset| {
+        let mut provided = asset.component_interfaces.iter();
+        provided.any(|exported| exported.import == import)
+    });
+    match provider {
+        Some(asset) => asset
+            .imported_functions
+            .iter()
+            .map(|function| cm_interface_of(function))
+            .collect(),
+        None => vec![import],
+    }
+}
+
 /// Collect a component asset down to the lifted functions the program imports.
 /// An asset the pass cannot read is composed whole: the program is correct
 /// either way, and only its size is at stake.
@@ -2554,7 +2586,7 @@ fn collect_component_asset(asset: &WasmAsset, project: &NirPackage) -> Vec<u8> {
             Some((exported.export.clone(), interface))
         })
         .flat_map(|(export, interface)| {
-            interface.functions.into_iter().filter_map(move |func| {
+            interface.functions.iter().filter_map(move |func| {
                 let used = project.used_wasi_functions.contains(&func.cm_identifier());
                 (!used).then(|| cm_function_path(&export, &func.wasi_func_name))
             })
@@ -2830,7 +2862,7 @@ fn alias_interface_func(
     func: &CmFunctionInfo,
 ) {
     let aliased = builder.alias_export(
-        ctx.instance_idx(&interface_info.path),
+        ctx.instance_idx(interface_info.path),
         &func.wasi_func_name,
         ComponentExportKind::Func,
     );
@@ -2870,7 +2902,7 @@ fn lower_wasi_functions(
     }
 
     for interface_info in project.cm_interface_registry.interfaces() {
-        for func in &interface_info.functions {
+        for func in interface_info.functions {
             let local_name = func.local_alias_name();
 
             if !ctx.has_comp_func(&local_name) {

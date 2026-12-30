@@ -15,7 +15,7 @@ const SIZES: [usize; 4] = [2, 3, 2, 4];
 
 /// `x` whose first elements turn by the row of the tables `waves`, the cosines
 /// and the sines of each, for position `at` of batch entry `b`.
-fn turned(mut x: Vec<f64>, waves: &[Reals; 2], b: usize, at: usize) -> Vec<f64> {
+pub(super) fn turned(mut x: Vec<f64>, waves: &[Reals; 2], b: usize, at: usize) -> Vec<f64> {
     let dims = &waves[0].dims;
     let count = dims[dims.len() - 1] as usize;
     let own = if dims.len() == 3 {

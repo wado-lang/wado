@@ -20,28 +20,30 @@ section records only the current state.
   effects from caller requirements while walking the body.
 - [x] Dispatch synthesis (`synthesis/effect_dispatch.rs`) emits, per effect:
   a `$Dispatch_<E>` Wasm GC struct (recursive `outer: Option<&Self>` +
-  one `fn(args) -> ret` closure field per operation), an
-  `$effect_<E>: Option<&$Dispatch_<E>>` mut global initialised to
-  `null`, and an `$effect_dispatch__<E>__<op>` wrapper per operation.
-  `WithHandler` lowers to a desugared block that saves the global,
-  builds closures capturing the handler, populates the dispatch
-  struct, installs the global, runs the body, and restores on exit.
-  Every `<E>::<op>` call site is rewritten to call the wrapper, so
-  installed handlers are observed at any call-stack depth.
+  one `fn(args) -> ret` closure field per operation), a slot of the
+  handler context holding an `Option<&$Dispatch_<E>>`, and an
+  `$effect_dispatch__<E>__<op>` wrapper per operation. `WithHandler`
+  lowers to a desugared block that builds closures capturing the
+  handler, populates the dispatch struct, and runs the body under a
+  context whose slot holds it. Every `<E>::<op>` call site is
+  rewritten to call the wrapper, so installed handlers are observed
+  at any call-stack depth. `synthesis/handler_context.rs` then passes
+  the context as an argument.
 - [x] Cross-function-boundary dispatch. Calls to effect operations from
   helper functions invoked inside `with` reach the installed handler
-  via the global. The wrapper restores `outer` before invoking the
-  handler closure, so a handler method calling its own effect's
-  operation reaches the outer handler chain rather than recursing
-  through itself. Unimplemented operations get a stub closure — a trap
-  (`..trap`) or a forward to the outer handler (`..forward`).
+  via the context their caller passes. The wrapper calls the handler
+  closure under a context whose slot is `outer`, so a handler method
+  calling its own effect's operation reaches the outer handler chain
+  rather than recursing through itself. Unimplemented operations get a
+  stub closure — a trap (`..trap`) or a forward to the outer handler
+  (`..forward`).
   Fixtures: `effect_handler_cross_function.wado`,
   `effect_handler_nested_same.wado`, `effect_handler_self_delegation.wado`.
-- [x] Early-exit restore. `return v` / `break L: v` / `continue` /
+- [x] Early exit. `return v` / `break L: v` / `continue` /
   label-less `break` that cross out of a `with` body break out of
-  the body's labeled block instead, and are retaken after the
-  restore (`ExitRedirector` TIR walker), so the body's locals drop
-  under the handler and the rest after the restore. Value-carrying
+  the body's labeled block instead, and are retaken outside the
+  context (`ExitRedirector` TIR walker), so the body's locals drop
+  under the handler and the rest outside it. Value-carrying
   jumps evaluate the value under the still-installed handler and
   park it in an `Option` slot. Jumps to labels declared
   inside the do-block body are skipped; closures are not descended
@@ -85,13 +87,14 @@ section records only the current state.
 - [x] Generic-resource handler dispatch (`Stream<T>`,
   `StreamWritable<T>`, `Future<T>`, `FutureWritable<T>`).
   The dispatch synthesis, `synthesize_pre_cm_binding` (wrappers,
-  globals, structs, call-site rewriting, `WithHandler` desugaring),
+  slots, structs, call-site rewriting, `WithHandler` desugaring),
   runs before `cm_binding` and before drop elaboration, so a handler
-  held by value drops after the `with` restores the one it shadowed.
+  held by value drops outside the `with`, where the one it shadowed
+  answers.
   Per instantiation key (the declaration and its type args),
   the synthesis substitutes the resource's operation template
   and emits a distinct `$Dispatch_<module>/Stream<u8>` struct +
-  `$effect_<module>/Stream<u8>` global +
+  context slot +
   `$effect_dispatch__<module>/Stream<u8>__op` wrapper triple. The
   declaring module qualifies the label, so two modules may each
   declare an interface of one name. `&self` / `&mut self` shorthand on impl methods is
@@ -715,69 +718,11 @@ that closes the binding list. Cases that need the excluded forms must
 wrap the handler in parentheses, e.g.
 `with E => (h as &mut MockE) do { ... }`.
 
-### Dispatch Mechanism: funcref vtable + Wasm Global
+### Dispatch Mechanism
 
-> To be replaced by
-> [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md).
+An installed handler is a dispatch record: a Wasm GC struct holding one closure per operation and the record of the next handler out, `outer`. The records of the installed handlers travel from caller to callee in a context argument. [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md) holds the types, the dispatcher each operation compiles to, and what a `with` compiles to.
 
-Each effect gets a Wasm global holding a nullable reference to a dispatch record. The dispatch record is a Wasm GC struct containing a funcref per operation, a reference to the handler instance, and a reference to the outer (previous) dispatch record.
-
-```wat
-;; One dispatch record type per effect
-(type $Dispatch_Stdout (struct
-  (field $outer   (ref null $Dispatch_Stdout))   ;; previous handler
-  (field $handler (ref any))                      ;; handler instance
-  (field $op_write_via_stream (ref $sig_wvs))     ;; funcref per operation
-))
-
-;; One global per effect
-(global $__effect_Stdout (mut (ref null $Dispatch_Stdout)) (ref.null $Dispatch_Stdout))
-```
-
-When no handler is installed (the common production path), the global is null and effect operations call the CM adapter directly. The null check is branch-predictor-friendly and adds negligible overhead relative to the CM boundary crossing.
-
-### Dispatch Function
-
-One dispatch function is generated per effect operation. It checks the global, and either calls the CM adapter (default) or calls through the dispatch record's funcref:
-
-```wat
-;; $dispatch_Stdout_write_via_stream
-(func $dispatch_stdout_wvs (param ...) (result ...)
-  (local $dispatch (ref null $Dispatch_Stdout))
-  (local.set $dispatch (global.get $__effect_Stdout))
-  (if (ref.is_null (local.get $dispatch))
-    (then
-      ;; Default: call existing CM adapter
-      (return (call $__cm_adapter_stdout_wvs ...)))
-    (else
-      ;; Handler: restore outer scope, call handler, re-install
-      (global.set $__effect_Stdout
-        (struct.get $Dispatch_Stdout $outer (local.get $dispatch)))
-      (local.set $result
-        (call_ref $sig_wvs
-          (struct.get $Dispatch_Stdout $handler (local.get $dispatch))
-          ...
-          (struct.get $Dispatch_Stdout $op_write_via_stream (local.get $dispatch))))
-      (global.set $__effect_Stdout (local.get $dispatch))
-      (return (local.get $result)))))
-```
-
-The outer-scope restoration before `call_ref` ensures that handler method bodies execute in the outer effect scope. This makes effect forwarding and self-delegation (e.g., `CachingClient` calling `Client::send` to reach the real implementation) work correctly without infinite recursion.
-
-### Compilation of `with ... do`
-
-```wado
-with Stdout => &mut mock do { body }
-```
-
-Compiles to:
-
-1. Construct a dispatch record: `struct.new $Dispatch_Stdout (global.get $__effect_Stdout, mock_ref, funcref_for_each_op)`
-2. `global.set $__effect_Stdout` with the new dispatch record
-3. Execute body — every control-flow exit from the body (`return`, `break L`/`continue` to a target outside the body) gets the restore step (4) spliced in front of it; value-carrying jumps bind the value to a temp local first so it evaluates under the still-installed handler
-4. `global.set $__effect_Stdout` with the dispatch record's `outer` field (restore)
-
-Nesting composes naturally — each `with` block links to the previous dispatch record via `outer`.
+A handler's method runs under a context whose slot for its own effect is `outer`. This makes effect forwarding and self-delegation (e.g., `CachingClient` calling `Client::send` to reach the real implementation) reach the next handler out instead of recursing. Nesting composes the same way: each `with` links to the record it shadows.
 
 ### Compilation of `resume`
 
@@ -785,24 +730,25 @@ Nesting composes naturally — each `with` block links to the previous dispatch 
 
 ### Rest clause: `..trap` / `..forward`
 
-Each unimplemented operation gets a stub funcref in the dispatch record. `..trap` installs a trap stub: `(func $trap (...) (unreachable))`. `..forward` installs a forward stub that calls the operation's wrapper with `outer` already restored, reaching the outer handler — the codegen of `fn op(args) { resume Effect::op(args) }`. With no outer handler the wrapper falls through to its no-handler branch: the operation's default implementation (`$effect_default$<Interface>$<op>`, the body the `interface` declared), the CM adapter for a `#[cm]`-backed operation, or a trap when there is neither.
+Each unimplemented operation gets a stub closure in the dispatch record. `..trap` installs one that traps. `..forward` installs one that calls the operation's wrapper under the context of `outer`, reaching the outer handler — the codegen of `fn op(args) { resume Effect::op(args) }`. With no outer handler the wrapper falls through to its no-handler branch: the operation's default implementation (`$effect_default$<Interface>$<op>`, the body the `interface` declared), the CM adapter for a `#[cm]`-backed operation, or a trap when there is neither.
 
 ### Binary Size
 
-| Element          | Cost                               |
-| ---------------- | ---------------------------------- |
-| Per effect       | 1 global + 1 GC struct type        |
-| Per operation    | 1 dispatch function (10-20 instr)  |
-| Per `with` block | 1 struct.new + global save/restore |
-| Per handler impl | 1 wrapper per implemented op       |
+| Element               | Cost                                      |
+| --------------------- | ----------------------------------------- |
+| Per effect            | 1 GC struct type + 1 context field        |
+| Per operation         | 1 dispatch function (10-20 instr)         |
+| Per `with` block      | 1 context + 1 record per effect           |
+| Per handler impl      | 1 wrapper per implemented op              |
+| Per function on a way | 1 parameter, and 1 argument at every call |
 
-Growth is O(operations), independent of the number of call sites or handler types. Function signatures are unchanged — no hidden parameters.
+A function is on a way where it may reach an operation of a handled effect.
 
-An effect no reachable code performs costs nothing. Its `with` blocks read the global only to save it, link it into the record, and restore it, so DCE's `drop_self_feeding_globals` deletes those reads and stores. The global, the record and the handler's methods then go with them. The compiler relies on this to install `core:kiln`'s log sink around every Kiln generator.
+An effect no reachable code performs costs nothing: the context has no slot for it, and its records and the handler's methods are never compiled. The compiler relies on this to install `core:kiln`'s log sink around every Kiln generator.
 
 ### Design Alternatives Considered
 
-- Hidden parameter threading: passes dispatch record as an extra function parameter. Enables static devirtualization at `with` sites, but changes every function signature in the effect chain and increases binary size proportional to call-chain depth times number of effects. Could be added later as an optimization pass on top of the global-based mechanism.
+- One Wasm global per effect, saved and restored by each `with`. It adds no parameter, but tasks of one instance share it; [Handlers Travel in a Context Argument](./wep-2026-12-26-handler-context.md#context) says what that breaks.
 - Flat globals (one funcref global per operation, no struct): avoids GC allocation but requires O(operations) save/restore per nesting level and cannot represent the outer chain cleanly.
 - Switch/br_table with integer discriminant: enables direct calls but duplicates dispatch code at every call site, growing O(call_sites × handler_types).
 

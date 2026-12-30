@@ -15,6 +15,7 @@ use crate::component_model::{
     CmInterfaceRegistry, EMPTY_TUPLE_AT_BOUNDARY, EXTERN_HANDLE_AT_EXPORT,
 };
 use crate::hashmap::IndexMap;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{
     cm_export_func_name, cm_post_return_func_name, minted_name, positional_param_name,
@@ -32,7 +33,7 @@ use crate::synthesis::common::{
     cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt,
     let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
     option_some, param_local, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span,
+    synth_span, variant_payload, variant_test,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -45,8 +46,7 @@ use super::lower::{list_element, list_len};
 use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, binary_ne, cm_val_type_to_type_id,
     cm_zero, coerce_flat_lift, coerce_flat_lower, export_needs_param_lifting,
-    flat_types_from_type_id, struct_decl_of, type_id_to_ast_type, variant_decl_of, variant_payload,
-    variant_tag, variant_test,
+    flat_types_from_type_id, struct_decl_of, type_id_to_ast_type, variant_decl_of, variant_tag,
 };
 use crate::ast::Visibility;
 use crate::cm_abi::layout_tuple_with_registry;
@@ -618,7 +618,6 @@ fn lower_to_flat_inner(
                     let field_value = field_access(
                         local_ref(struct_local, "$struct_val", type_id),
                         field.index,
-                        &field.name,
                         field.type_id,
                         synth_span(),
                         &ctx.type_table.borrow(),
@@ -1117,12 +1116,12 @@ fn spill_ptr_len_to_temp(
         linear_alloc(i32_const(4), i32_const(8)),
     ));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![local_ref(tmp, "$lift_tmp", TypeTable::I32), ptr],
         TypeTable::UNIT,
     )));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             binary_add(local_ref(tmp, "$lift_tmp", TypeTable::I32), i32_const(4)),
             len,
@@ -1178,7 +1177,7 @@ fn lift_struct_from_flat_params(
             lift_ctx,
         );
         assert_eq!(field.index as usize, fields.len());
-        fields.push((field.name.as_str(), lifted));
+        fields.push(lifted);
         offset += consumed;
     }
     let struct_expr = struct_literal(struct_type_id, struct_decl.name.as_str(), fields);

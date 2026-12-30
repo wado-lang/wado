@@ -120,6 +120,14 @@ A component binding lifts a `list` of numbers out of linear memory in one copy.
 
 ### Before the Loop
 
+#### `merge_instances`
+
+Call one function in place of several that are the same code, so every later
+pass visits it once. Instances of a template at types whose values hold the
+same data are, such as those that differ only in a type parameter no field
+uses. Functions that differ only in which of those they call are too. A
+backtrace or a profile names the merged function after its first instance.
+
 #### DCE
 
 Remove unreachable functions, types, globals, literals, and imports. It runs
@@ -311,7 +319,9 @@ highest-impact WasmGC pass.
 
 #### `copy_prop`
 
-Propagate a trivial copy and drop the binding.
+Propagate a trivial copy and drop the binding. Locals that only hand one struct,
+tuple or array around, `let x = y` and `y = x`, fold into one whatever writes
+it on the way.
 
 #### `dae`
 
@@ -546,10 +556,15 @@ Give a global whose initializer became constant a Wasm constant initializer.
 
 Normalize global initializers to the form function bodies take.
 
+### `freeze_unwritten_fields`
+
+Declare each struct field that nothing writes immutable.
+
 ### `share_constant_objects`
 
 Build each constant object of an immutable type once, as a global: a
-payload-less case of a boxed variant, or a closure capturing nothing.
+payload-less case of a boxed variant, a closure capturing nothing, or a struct
+no field of which is ever written.
 
 ### `dedupe_const_globals`
 
@@ -696,7 +711,6 @@ Architectural work is tracked in
 - [ ] Cross-block copy propagation.
 - [ ] Sinking a pure definition into the branch that uses it.
 - [ ] Forwarding a local bound to a global read.
-- [ ] Devirtualizing effect dispatch.
 - [ ] Specializing in `param_specialize` only where a constant decides a branch.
 - [ ] Compile-time evaluation through a `&mut` held in a struct field.
 - [ ] Argument promotion: passing a by-reference parameter's fields by value.

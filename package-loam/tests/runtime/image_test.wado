@@ -1,0 +1,73 @@
+//! What Loam makes of the image `wado-lang:imager` decodes, whose own tests hold
+//! the formats.
+
+use { Color, Image, encode_png } from "wado-lang:imager";
+use { PixelFormat, Tensor, image_decoded } from "../../src/lib.wado";
+
+struct FileBytes {
+}
+
+struct Pixels {
+}
+
+fn decoded(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> Tensor<u8, Pixels> {
+    return image_decoded(&Tensor::<u8, FileBytes> {
+        data: *file as List<u8>,
+        extents: [file.len()],
+    }, format);
+}
+
+/// The samples of the image, as hexadecimal digits.
+fn samples(file: &ByteList, format: PixelFormat = PixelFormat::Rgb) -> String {
+    return (decoded(file, format).data as ByteList).to_hex();
+}
+
+test "a pixel is in the order the format names" {
+    let file: ByteList = b"P6 2 1 255\n\x01\x02\x03\xff\x80\x00";
+    assert samples(&file) == "010203ff8000";
+    assert samples(&file, PixelFormat::Bgr) == "0302010080ff";
+    // 0.299 + 1.174 + 0.342 = 1.815, and 76.245 + 75.136 = 151.381.
+    assert samples(&file, PixelFormat::Grayscale) == "0297";
+}
+
+test "a gray image has each color alike, and its gray unchanged" {
+    let file: ByteList = b"P5 3 1 255\n\x00\x7b\xff";
+    assert samples(&file) == "0000007b7b7bffffff";
+    assert samples(&file, PixelFormat::Grayscale) == "007bff";
+    assert decoded(&file, PixelFormat::Grayscale).extents == [1, 3, 1] as List<i32>;
+}
+
+test "the opacity of a pixel is left out" {
+    let gray = encode_png(&Image::<u8> {
+        width: 2,
+        height: 1,
+        color: Color::GrayAlpha,
+        samples: [1, 0, 2, 9],
+    });
+    assert samples(&gray) == "010101020202";
+    assert samples(&gray, PixelFormat::Grayscale) == "0102";
+    let colored = encode_png(&Image::<u8> {
+        width: 2,
+        height: 1,
+        color: Color::Rgba,
+        samples: [1, 2, 3, 0, 4, 5, 6, 9],
+    });
+    assert samples(&colored) == "010203040506";
+    assert samples(&colored, PixelFormat::Bgr) == "030201060504";
+}
+
+test "a file that is not decoded gives an empty image, whatever the reason" {
+    let files: List<ByteList> = [
+        b"",
+        b"GIF89a",
+        b"P5 2 1 255\n\x00",
+        b"P5 30000 30000 255\n",
+        // A JPEG in arithmetic codes, by its first markers.
+        b"\xff\xd8\xff\xc9\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xd9",
+    ];
+    for let file of files {
+        assert decoded(&file).extents == [0, 0, 3] as List<i32>;
+        let gray = decoded(&file, PixelFormat::Grayscale);
+        assert gray.data.is_empty() && gray.extents == [0, 0, 1] as List<i32>;
+    }
+}

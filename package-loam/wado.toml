@@ -4,16 +4,50 @@ description = "Loam — tensor compilation for Wado: shapes checked at build tim
 repository-directory = "package-loam"
 lib = "src/lib.wado"
 # The compiler's stages, for a consumer that drives them itself: the
-# conformance oracle reads ONNX and infers shapes through them.
+# conformance oracle reads ONNX and infers shapes through them. Under `tests/`
+# are the models that `tests/conformance/` and `example/` compile.
 exports = [
-    "example/webgpu/compare.wado",
     "src/emit.wado",
     "src/graph.wado",
     "src/infer.wado",
     "src/onnx_proto.wado",
     "src/onnx_text.wado",
+    "src/runtime/compare.wado",
     "src/runtime/graph_cases.wado",
     "src/safetensors.wado",
+    "tests/decoder.onnxtext",
+    "tests/models/mnist-12/model.onnx",
+    "tests/models/mnist-12/test_data_set_0/input_0.pb",
+    "tests/models/mnist-12/test_data_set_0/output_0.pb",
+    "tests/models/tiny-gpt2/external/model.onnx",
+    "tests/models/tiny-gpt2/external/model.onnx_data",
+    "tests/models/tiny-gpt2/generate.json",
+    "tests/models/tiny-gpt2/merged/model.onnx",
+    "tests/models/tiny-gpt2/merged/test_data_set_0/input_0.pb",
+    "tests/models/tiny-gpt2/merged/test_data_set_0/output_0.pb",
+    "tests/models/tiny-gpt2/merged/test_data_set_1/input_0.pb",
+    "tests/models/tiny-gpt2/merged/test_data_set_1/output_0.pb",
+    "tests/models/tiny-gpt2/merged/test_data_set_2/input_0.pb",
+    "tests/models/tiny-gpt2/merged/test_data_set_2/output_0.pb",
+    "tests/models/tiny-gpt2/model.onnx",
+    "tests/models/tiny-gpt2/model.onnxtext",
+    "tests/models/tiny-gpt2/model.safetensors",
+    "tests/models/tiny-gpt2/sharded/model-00001-of-00003.safetensors",
+    "tests/models/tiny-gpt2/sharded/model-00002-of-00003.safetensors",
+    "tests/models/tiny-gpt2/sharded/model-00003-of-00003.safetensors",
+    "tests/models/tiny-gpt2/sharded/model.safetensors.index.json",
+    "tests/models/tiny-gpt2/test_data_set_0/input_0.pb",
+    "tests/models/tiny-gpt2/test_data_set_0/input_1.pb",
+    "tests/models/tiny-gpt2/test_data_set_0/output_0.pb",
+    "tests/models/tiny-gpt2/test_data_set_1/input_0.pb",
+    "tests/models/tiny-gpt2/test_data_set_1/input_1.pb",
+    "tests/models/tiny-gpt2/test_data_set_1/output_0.pb",
+    "tests/models/tiny-gpt2/tokenizer.json",
+    "tests/models/tiny-gpt2/with-past/model.onnx",
+    "tests/models/tiny-gpt2/with-past/test_data_set_0/input_0.pb",
+    "tests/models/tiny-gpt2/with-past/test_data_set_0/output_0.pb",
+    "tests/models/tiny-gpt2/with-past/test_data_set_1/input_0.pb",
+    "tests/models/tiny-gpt2/with-past/test_data_set_1/output_0.pb",
 ]
 # version / repository / namespace / license / authors inherited from [workspace.package]
 
@@ -27,7 +61,9 @@ exports = [
 
 [dependencies]
 "wado-lang:grog" = { path = "../package-grog" }
+"wado-lang:imager" = { path = "../package-imager" }
 "wado-lang:pjrt" = { path = "../wado-run-pjrt" }
+"wado-lang:re" = { path = "../package-re" }
 "wado-lang:wadopoet" = { path = "../package-wadopoet" }
 
 [format]

@@ -68,6 +68,9 @@ copies. Offsets count bytes.
 - `find_from` and `captures_from` answer the leftmost at or after a byte offset.
   `find_at` and `captures_at` answer the one that starts at that offset, and no
   other. The text before the offset is still read as context by both.
+- `longest_at` answers the longest match that starts at an offset, where the
+  others answer the one ECMA-262 prefers: `a|ab` over `ab` is `ab` to it, and
+  `a` to them.
 - `find_iter` and `captures_iter` find each match left to right, and skip an
   empty match where the previous one ended.
 - `replace` and `replace_all` call a function with the `Captures` of each match,

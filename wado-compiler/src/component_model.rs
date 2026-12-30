@@ -277,6 +277,10 @@ pub fn cm_payload_type_from_type_id(
         )?)));
     }
     if let Some(elems) = type_table.as_tuple(type_id) {
+        // A CM `tuple` carries at least one type.
+        if elems.is_empty() {
+            return None;
+        }
         let elems = elems
             .iter()
             .map(|&e| cm_payload_type_from_type_id(type_table, e))
@@ -914,9 +918,9 @@ fn return_type_requires_memory(ty: &Type, decls: &CmTypeDecls) -> bool {
 
 /// Information about a WASI interface (grouping functions by interface)
 #[derive(Debug, Clone)]
-pub struct CmInterfaceInfo {
+pub struct CmInterfaceInfo<'a> {
     /// Interface path (e.g., "wasi:cli/stdout@0.3.0-rc-2025-09-16")
-    pub path: String,
+    pub path: &'a str,
     /// Namespace (e.g., "wasi")
     pub namespace: String,
     /// Package (e.g., "cli")
@@ -926,7 +930,7 @@ pub struct CmInterfaceInfo {
     /// Version (e.g., "0.3.0-rc-2025-09-16")
     pub version: Option<String>,
     /// Functions in this interface
-    pub functions: Vec<CmFunctionInfo>,
+    pub functions: &'a [CmFunctionInfo],
     /// The resource a getter of this interface answers, if any.
     pub resource_type: Option<CmGetterResource>,
 }
@@ -1028,10 +1032,8 @@ pub struct CmInterfaceRegistry {
 
     /// Struct types collected from WASI modules (e.g., `DnsErrorPayload`).
     /// Key: `(source_interface, wado_name)`. Value:
-    /// `(cm_name, fields with CM names, fields with Wado names)`.
-    /// Fields: Vec<(`cm_field_name`, `field_type`)>
-    /// Wado fields: Vec<(`wado_field_name`, `cm_field_name`, `field_type`)>
-    structs: IndexMap<(String, String), (String, Vec<(String, Type)>, Vec<(String, String, Type)>)>,
+    /// `(cm_name, fields)`, a field being `(cm_field_name, field_type)`.
+    structs: IndexMap<(String, String), (String, Vec<(String, Type)>)>,
 
     /// CM interface FQ -> `ModuleSource` for non-stdlib namespaces (`--lib`
     /// locals and component imports). WASI/core interfaces are absent: their
@@ -2330,23 +2332,12 @@ impl CmInterfaceRegistry {
                     .iter()
                     .map(|f| (scope.member_name(&f.attrs, &f.name), f.ty.clone()))
                     .collect();
-                let wado_fields: Vec<(String, String, Type)> = struct_def
-                    .fields
-                    .iter()
-                    .map(|f| {
-                        (
-                            f.name.clone(),
-                            scope.member_name(&f.attrs, &f.name),
-                            f.ty.clone(),
-                        )
-                    })
-                    .collect();
                 register_unique(
                     &mut self.structs,
                     "struct",
                     source_interface,
                     struct_def.name.clone(),
-                    (cm_name, fields, wado_fields),
+                    (cm_name, fields),
                 );
             }
         }
@@ -2863,17 +2854,12 @@ impl CmInterfaceRegistry {
                     .iter()
                     .map(|f| (to_cm_name(&f.name), f.ty.clone()))
                     .collect();
-                let wado_fields: Vec<(String, String, Type)> = struct_def
-                    .fields
-                    .iter()
-                    .map(|f| (f.name.clone(), to_cm_name(&f.name), f.ty.clone()))
-                    .collect();
                 register_unique(
                     &mut self.structs,
                     "struct",
                     iface_fq.to_string(),
                     struct_def.name.clone(),
-                    (to_cm_name(&struct_def.name), fields, wado_fields),
+                    (to_cm_name(&struct_def.name), fields),
                 );
             }
             Item::Flags(flags_def) => {
@@ -2977,7 +2963,7 @@ impl CmInterfaceRegistry {
     pub fn get_struct_cm_name_by_source(&self, interface: &str, name: &str) -> Option<&str> {
         self.structs
             .get(&(interface.to_string(), name.to_string()))
-            .map(|(cm_name, _, _)| cm_name.as_str())
+            .map(|(cm_name, _)| cm_name.as_str())
     }
 
     /// Struct registered at `(interface, name)`; returns CM-kebab field
@@ -2989,19 +2975,7 @@ impl CmInterfaceRegistry {
     ) -> Option<&[(String, Type)]> {
         self.structs
             .get(&(interface.to_string(), name.to_string()))
-            .map(|(_, fields, _)| fields.as_slice())
-    }
-
-    /// Struct registered at `(interface, name)`; returns field
-    /// `(wado_name, cm_name, type)` triples.
-    pub fn get_struct_fields_with_wado_names_by_source(
-        &self,
-        interface: &str,
-        name: &str,
-    ) -> Option<&[(String, String, Type)]> {
-        self.structs
-            .get(&(interface.to_string(), name.to_string()))
-            .map(|(_, _, wado_fields)| wado_fields.as_slice())
+            .map(|(_, fields)| fields.as_slice())
     }
 
     /// Variant registered at `(interface, name)`; returns the CM kebab name.
@@ -3415,7 +3389,7 @@ impl CmInterfaceRegistry {
         interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[(String, Type)])> {
         declared_by(&self.structs, interface)
-            .map(|(name, (cm_name, fields, _))| (name, cm_name.as_str(), fields.as_slice()))
+            .map(|(name, (cm_name, fields))| (name, cm_name.as_str(), fields.as_slice()))
     }
 
     /// The variants `interface` declares, as (`wado_name`, `cm_name`, cases)
@@ -3744,7 +3718,7 @@ impl CmInterfaceRegistry {
     /// Get all interfaces that need to be imported
     ///
     /// Returns interfaces in deterministic order (sorted by path)
-    pub fn interfaces(&self) -> impl Iterator<Item = CmInterfaceInfo> + '_ {
+    pub fn interfaces(&self) -> impl Iterator<Item = CmInterfaceInfo<'_>> {
         self.interfaces.iter().map(|(path, functions)| {
             // Parse the interface path to extract components
             let wasi = CmImport::parse(path);
@@ -3755,7 +3729,7 @@ impl CmInterfaceRegistry {
                 .find_map(|func| self.get_resource_from_return_type(&func.return_type));
 
             CmInterfaceInfo {
-                path: path.clone(),
+                path,
                 namespace: wasi
                     .as_ref()
                     .map(|w| w.namespace.clone())
@@ -3766,7 +3740,7 @@ impl CmInterfaceRegistry {
                     .map(|w| w.interface.clone())
                     .unwrap_or_default(),
                 version: wasi.as_ref().and_then(|w| w.version.clone()),
-                functions: functions.clone(),
+                functions,
                 resource_type,
             }
         })
@@ -5360,17 +5334,15 @@ mod tests {
             .decl_type(decl, name.to_string(), Vec::new(), make_span())
     }
 
-    /// The registered parameter types of `interface::method`.
-    fn param_types(registry: &CmInterfaceRegistry, interface: &str, method: &str) -> Vec<Type> {
-        registry
-            .interfaces()
-            .flat_map(|info| info.functions)
-            .find(|f| names_operation(f, interface, method))
-            .unwrap_or_else(|| panic!("{interface}::{method} was never registered"))
-            .params
-            .into_iter()
-            .map(|(_, _, ty)| ty)
-            .collect()
+    /// The registered parameter types of the CM function `key`.
+    fn param_types<'r>(
+        registry: &'r CmInterfaceRegistry,
+        key: &str,
+    ) -> impl Iterator<Item = &'r Type> {
+        let function = registry
+            .get_function(key)
+            .unwrap_or_else(|| panic!("{key} was never registered"));
+        function.params.iter().map(|(_, _, ty)| ty)
     }
 
     /// An extern handle is a value, so a `&Handle` argument crosses as the handle,
@@ -5395,14 +5367,14 @@ mod tests {
             }
             "#,
         );
-        for (interface, method) in [("Handle", "sibling"), ("Dom", "adopt")] {
-            for ty in param_types(&registry, interface, method) {
+        for key in ["wado-lang:web/handle#sibling", "wado-lang:web/global#adopt"] {
+            for ty in param_types(&registry, key) {
                 assert_matches!(
-                    &ty,
+                    ty,
                     Type::Named(n) if n.name == "Handle",
-                    "{interface}::{method} keeps a handle behind a reference"
+                    "{key} keeps a handle behind a reference"
                 );
-                assert_matches!(registry.resolve_type(&ty), Type::Named(n) if n.name == "u32");
+                assert_matches!(registry.resolve_type(ty), Type::Named(n) if n.name == "u32");
             }
         }
     }
@@ -5550,18 +5522,13 @@ mod tests {
         registry.get_function(key).map(CmFunctionInfo::wado_name)
     }
 
-    /// Whether `registry` binds an operation `interface::operation`.
-    fn binds(registry: &CmInterfaceRegistry, interface: &str, operation: &str) -> bool {
-        registry.interfaces().any(|i| {
-            i.functions
-                .iter()
-                .any(|f| names_operation(f, interface, operation))
-        })
-    }
-
-    /// Whether `f` is the operation `interface::operation`.
-    fn names_operation(f: &CmFunctionInfo, interface: &str, operation: &str) -> bool {
-        f.interface().is_some_and(|of| of.name == interface) && f.method_name == operation
+    /// The Wado name of every CM function `registry` binds.
+    fn bound_names(registry: &CmInterfaceRegistry) -> IndexSet<String> {
+        registry
+            .interfaces()
+            .flat_map(|interface| interface.functions)
+            .map(CmFunctionInfo::wado_name)
+            .collect()
     }
 
     #[test]
@@ -5732,16 +5699,14 @@ mod tests {
     fn test_random_functions_registered() {
         let (registry, _) = CmInterfaceRegistry::build_from_stdlib(&InMemoryCompilerHost::new());
 
-        for (interface, operation) in [
-            ("Random", "get_random_u64"),
-            ("Random", "get_random_bytes"),
-            ("Insecure", "get_insecure_random_u64"),
-            ("Insecure", "get_insecure_random_bytes"),
+        let bound = bound_names(&registry);
+        for name in [
+            "Random::get_random_u64",
+            "Random::get_random_bytes",
+            "Insecure::get_insecure_random_u64",
+            "Insecure::get_insecure_random_bytes",
         ] {
-            assert!(
-                binds(&registry, interface, operation),
-                "{interface}::{operation} should be registered"
-            );
+            assert!(bound.contains(name), "{name} should be registered");
         }
 
         // Check that the random interface is included
@@ -5761,7 +5726,7 @@ mod tests {
 
         // Check that TcpSocket resource methods are registered
         assert!(
-            binds(&registry, "TcpSocket", "create"),
+            bound_names(&registry).contains("TcpSocket::create"),
             "TcpSocket::create should be registered"
         );
 
@@ -5809,7 +5774,7 @@ mod tests {
                 registry.resources.insert(key, cm);
             }
             CmTypeKind::Struct => {
-                registry.structs.insert(key, (cm, vec![], vec![]));
+                registry.structs.insert(key, (cm, vec![]));
             }
             CmTypeKind::Variant => {
                 registry.variants.insert(key, (cm, vec![]));
@@ -6005,19 +5970,18 @@ mod tests {
         let iface = "pkg:app/app@1";
         registry.structs.insert(
             (iface.into(), "Single".into()),
-            ("single".into(), vec![("n".into(), named("u64"))], vec![]),
+            ("single".into(), vec![("n".into(), named("u64"))]),
         );
         registry.structs.insert(
             (iface.into(), "Point".into()),
             (
                 "point".into(),
                 vec![("x".into(), named("f64")), ("y".into(), named("f64"))],
-                vec![],
             ),
         );
         registry.structs.insert(
             (iface.into(), "Wrap".into()),
-            ("wrap".into(), vec![("s".into(), string)], vec![]),
+            ("wrap".into(), vec![("s".into(), string)]),
         );
 
         assert!(

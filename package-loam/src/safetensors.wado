@@ -75,7 +75,7 @@ pub fn check_shards<N>(
 ) -> Result<(), ShardRefusal> {
     let mut named = HashSet::<String>::new();
     for let [_, shard] of index.entries() {
-        named.insert(*shard);
+        named.insert(shard);
     }
     let mut paths = HashMap::<String, String>::new();
     let mut headers = HashMap::<String, Checkpoint>::new();
@@ -96,7 +96,7 @@ pub fn check_shards<N>(
             continue;
         }
         let shard = placed[vi.name];
-        let Some(header) = headers.get_ref_str(&shard) else {
+        let Some(header) = headers.get_str(&shard) else {
             return Result::Err(
                 ShardRefusal {
                     path: *index_path,
@@ -217,16 +217,17 @@ pub struct StoredTensor {
 
 /// `graph` with every weight it carries moved out, and those weights as a
 /// checkpoint holds them, under the graph's names. A weight named `METADATA_KEY`
-/// has no checkpoint entry, so it stays in the graph.
+/// has no checkpoint entry, and one of an element no kernel holds is read from
+/// none, so either stays in the graph.
 pub fn split_weights<N>(graph: Graph<N>) -> [Graph<N>, List<StoredTensor>] {
     let mut kept: List<ValueInfo> = [];
     let mut stored: List<StoredTensor> = [];
     for let vi of graph.initializers {
-        if let Some(data) = vi.data && vi.name != METADATA_KEY {
+        if let Some(data) = vi.data && let Some(element) = kind_of_dtype(&vi.dtype) && vi.name != METADATA_KEY {
             let shape: List<i64> = static_extents(&vi.rank).unwrap().into_iter().map(|e| e as i64).collect();
             stored.push(StoredTensor {
                 name: vi.name,
-                dtype: kind_of_dtype(&vi.dtype).unwrap().stored(),
+                dtype: element.stored(),
                 shape,
                 data,
             });

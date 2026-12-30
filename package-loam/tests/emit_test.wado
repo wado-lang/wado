@@ -3,6 +3,7 @@ use { Decode, EmitError, NameCollision, Placement, UnmappedDtype, emit, rows_jud
 use { infer, reinfer } from "../src/infer.wado";
 use { read } from "../src/onnx_text.wado";
 use { Spelling, check } from "../src/compile.wado";
+use { seeded } from "../src/random.wado";
 use { RowLowering, RowScope } from "../src/rows.wado";
 use { keep_last } from "../src/specialize.wado";
 
@@ -17,15 +18,15 @@ fn generate(source: String) -> Result<String, EmitError> {
     return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
-test "a length the run would compute past i64 for some input stops the build" {
-    // No one input bounds any two of the lengths together.
+test "a length no larger than a computed tensor's count is computed in i64" {
+    // No one input bounds any two of the lengths together, and `T` holds the
+    // three.
     let source = `g (float[N, 1, 1] X, float[M, 1] Z, float[K] W) => (float[?] Y) <int64[1] Flat = {-1}> {
         S = Add(X, Z)
         T = Add(S, W)
         Y = Reshape(T, Flat)
     }`;
-    let e = generate(source).unwrap_err();
-    assert `${e}` == "K * M * N: the run computes this in i64, and some input carries it past";
+    assert generate(source) matches { Ok(_) };
 }
 
 test "a length no larger than an input's count is computed in i64" {
@@ -103,7 +104,7 @@ g (${dtype}[N, 2] X) => (${dtype}[N, 2] Y)
 }
 
 test "an element type the kernels cannot compute in names itself" {
-    assert refused_dtype("int16") == "X: no kernel holds int16";
+    assert refused_dtype("uint64") == "X: no kernel holds uint64";
     assert refused_dtype("double") == "X: no kernel holds double";
 }
 
@@ -143,10 +144,10 @@ test "the rows share their lengths where a node combines them while another axis
 
 /// How `build` writes each node `scope` and its regions plan.
 fn every_lowering(scope: &RowScope) -> List<RowLowering> {
-    let mut lowered: List<RowLowering> = scope.lowered.values().map(|l| *l).collect();
+    let mut lowered: List<RowLowering> = scope.lowered.values().collect();
     for let plans of scope.regions.values() {
         for let plan of plans {
-            lowered.extend(&every_lowering(plan));
+            lowered.extend(&every_lowering(&plan));
         }
     }
     return lowered;
@@ -240,7 +241,7 @@ test "the rows share their lengths where the pass returns what each row's length
     assert shared_rows(source) == "the pass returns Pos, which each row's lengths computed";
 }
 
-global DECODER: String = #include_str("./conformance/decoder.onnxtext").replace("[B, ", "[1, ");
+global DECODER: String = #include_str("./decoder.onnxtext").replace("[B, ", "[1, ");
 
 /// Why `source` takes no `decode` of these tensors, the output named in `last`
 /// where one is, or the module where it does, its cache the pairs `cache`
@@ -253,7 +254,7 @@ fn decoded(
     source: String = DECODER,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
-    let mut c = infer(read(&source).unwrap()).unwrap();
+    let mut c = infer(seeded(&read(&source).unwrap()).unwrap()).unwrap();
     if let Some(output) = last {
         keep_last(&mut c.graph, &c.checked, &output, 1).unwrap();
         c = reinfer(c.graph).unwrap();
@@ -281,6 +282,14 @@ test "decode refuses tensors a loop cannot feed" {
 
 test "decode refuses logits of more than one position" {
     assert refused_for(decoded("input_ids", "attention_mask", "logits"), "must hold one position");
+}
+
+test "decode refuses a graph that draws from the seed of a run" {
+    let drawing = DECODER.replace(
+        "logits = Add(raw, tilt)",
+        "noise = RandomUniformLike(raw)\n    logits = Add(raw, noise)",
+    );
+    assert refused_for(decoded_from(drawing), "a node draws random numbers with no seed of its own");
 }
 
 test "decode refuses one input as both its token and its mask" {

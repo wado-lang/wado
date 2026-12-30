@@ -27,6 +27,7 @@ test "Pack writes each code after the one before it" {
     agrees_on_cpu::<cases::PackFirstCase>();
     agrees_on_cpu::<cases::PackTernaryCase>();
     agrees_on_cpu::<cases::PackAcrossCase>();
+    agrees_on_cpu::<cases::PackCountedCase>();
 }
 
 test "Unpack reads as many codes as it is told" {
@@ -35,6 +36,7 @@ test "Unpack reads as many codes as it is told" {
     agrees_on_cpu::<cases::UnpackTernaryCase>();
     agrees_on_cpu::<cases::UnpackAcrossCase>();
     agrees_on_cpu::<cases::UnpackPaddedCase>();
+    agrees_on_cpu::<cases::UnpackCountedCase>();
 }
 
 test "DequantizePacked scales the codes of a block" {
@@ -67,6 +69,16 @@ test "DequantizePacked reads the codes of a table" {
     agrees_on_cpu::<cases::DequantizeNVFP4Case>();
 }
 
+test "DequantizePacked reads the rows of a codebook" {
+    agrees_on_cpu::<cases::DequantizeIQ1SCase>();
+    agrees_on_cpu::<cases::DequantizeIQ1MCase>();
+    agrees_on_cpu::<cases::DequantizeIQ2XXSCase>();
+    agrees_on_cpu::<cases::DequantizeIQ2XSCase>();
+    agrees_on_cpu::<cases::DequantizeIQ2SCase>();
+    agrees_on_cpu::<cases::DequantizeIQ3XXSCase>();
+    agrees_on_cpu::<cases::DequantizeIQ3SCase>();
+}
+
 test "MatMulPacked multiplies by the rows of its weight" {
     agrees_on_cpu::<cases::MatMulPackedCase>();
     agrees_on_cpu::<cases::MatMulPackedVectorCase>();
@@ -91,4 +103,16 @@ test "MoEPacked mixes the experts a token picks" {
     agrees_on_cpu::<cases::MoEPackedCase>();
     agrees_on_cpu::<cases::MoEPackedSigmoidCase>();
     agrees_on_cpu::<cases::MoEPackedGivenCase>();
+}
+
+test "Pack and Unpack in words of uint32" {
+    agrees_on_cpu::<cases::PackUint32Case>();
+    agrees_on_cpu::<cases::PackUint32ShortCase>();
+    agrees_on_cpu::<cases::UnpackUint32Case>();
+}
+
+test "BitCast between a float and an unsigned integer" {
+    agrees_on_cpu::<cases::BitCastUint32ToFloatCase>();
+    agrees_on_cpu::<cases::BitCastFloatToUint32Case>();
+    agrees_on_cpu::<cases::BitCastHalfToUint16Case>();
 }

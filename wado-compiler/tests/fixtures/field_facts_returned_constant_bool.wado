@@ -16,7 +16,7 @@ fn cfg() -> Config {
 export fn run() with Stdout {
     let c = cfg();
     if c.debug {
-        println("debug on");
+        println(`debug on, ${builtin::black_box(7777)}`);
     }
     println(`level ${c.level}`);
 }
@@ -25,7 +25,7 @@ __DATA__
 {
   "stdout": "level 1\n",
   "wir_scope": "field_facts_returned_constant_bool.wado/run",
-  "wir_not_expect:O2": ["if $mv$c$debug {"],
+  "wir_not_expect:O2": ["black_box(7777)"],
   "wir_contrast": {"O2": [
     {"debug: false,": "debug: builtin::black_box(false),"}
   ]}

@@ -27,30 +27,47 @@ mod algebra;
 mod attention;
 mod block_format;
 mod block_product;
+mod classical;
+mod codebook;
 mod contrib;
 mod contrib_attention;
 mod contrib_quantization;
+mod decoded_images;
 mod definition;
 mod dynamic_sparse_attention;
+mod encoded_searches;
 mod experts;
 mod fused_activation;
 mod gate;
+mod group_attention;
 mod image;
 mod indexing;
+mod integer;
+mod kept;
 mod layout;
 mod linear_attention;
+mod loops;
 mod low_rank;
+mod moved_texts;
 mod normalization;
 mod packed;
+mod packed_indexer;
 mod packed_weight;
+mod paged_attention;
 mod quantization;
 mod recurrence;
 mod reduction;
 mod region;
+mod searches;
+mod sequences;
 mod signal;
 mod sparse_attention;
 mod sparse_indexer;
+mod state_space;
+mod support_vector;
+mod texts;
 mod tokens;
+mod tree;
 mod window;
 
 use std::fmt::Write;
@@ -59,14 +76,17 @@ use std::path::PathBuf;
 use half::f16;
 use loam_oracle::generated::Generated;
 use loam_oracle::model::{
-    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT16, Graph, INT8, INT32, INT64, Node, UINT8, f32_tensor,
-    model_proto, node, tensor_attr, tensor_proto, value_info,
+    Attr, BFLOAT16, BOOL, Dim, FLOAT, FLOAT8E4M3FN, FLOAT16, Graph, INT8, INT16, INT32, INT64,
+    Node, UINT8, UINT16, UINT32, f32_tensor, held_sparse, model_proto, node, tensor_attr,
+    tensor_proto, value_info,
 };
 use loam_oracle::{onnxruntime, single_threaded};
 use ort::environment::Environment;
 use ort::memory::MemoryInfo;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::value::{DynValue, Tensor, TensorElementType, TensorValueType};
+
+use block_product::gathered;
 
 /// A graph input or initializer: its element type, its dims, and its elements,
 /// which a float input takes from `halves` where it names none.
@@ -212,6 +232,13 @@ struct Spec {
     /// The bytes of experts the pools hold, as an `i64` in Wado, where they do
     /// not hold every one.
     budget: Option<&'static str>,
+    /// Whether the run counts how long a tensor of the case is, so that Loam's
+    /// module takes a program for each stage and has no `build`.
+    is_counted: bool,
+    /// The initializer the case's model holds as a sparse tensor. Such a case
+    /// runs its definition, since onnxruntime feeds an operator no sparse
+    /// initializer.
+    sparse: Option<&'static str>,
 }
 
 /// A backend whose tests this writes. `CpuBackend`'s are written by hand.
@@ -313,7 +340,17 @@ impl Spec {
             summed_within: None,
             rounding_decides: false,
             budget: None,
+            is_counted: false,
+            sparse: None,
         }
+    }
+    fn sparse(mut self, initializer: &'static str) -> Spec {
+        self.sparse = Some(initializer);
+        self
+    }
+    fn counted(mut self) -> Spec {
+        self.is_counted = true;
+        self
     }
     fn inits(mut self, inits: &[(&str, T)]) -> Spec {
         self.inits = named(inits);
@@ -329,6 +366,11 @@ impl Spec {
     }
     fn microsoft(mut self) -> Spec {
         self.domains = vec![("com.microsoft", 1)];
+        self
+    }
+    /// Of `ai.onnx.ml`, at `version`.
+    fn learned(mut self, version: i64) -> Spec {
+        self.domains = vec![("ai.onnx.ml", version)];
         self
     }
     fn exact(mut self, definition: Definition) -> Spec {
@@ -351,6 +393,18 @@ impl Spec {
             ..Oracle::default()
         });
         self
+    }
+    /// The initializers and the nodes onnxruntime runs of a case `by` gave them.
+    fn definition(&mut self) -> (&mut Named, &mut Vec<Node>) {
+        let Some(Oracle {
+            inits: Some(inits),
+            nodes: Some(nodes),
+            ..
+        }) = &mut self.oracle
+        else {
+            panic!("the case runs its definition");
+        };
+        (inits, nodes)
     }
     fn holding(mut self, budget: &'static str) -> Spec {
         self.budget = Some(budget);
@@ -425,10 +479,11 @@ impl Spec {
 /// subtracts exactly. An integer output is held exactly whatever this says.
 fn rounds_nothing(node: &Node) -> bool {
     match node.op.as_str() {
-        "Abs" | "And" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr" | "BitwiseXor"
-        | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "EyeLike" | "OneHot" | "Trilu"
-        | "Clip" | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout"
-        | "Equal" | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
+        "Abs" | "And" | "BitCast" | "BitShift" | "BitwiseAnd" | "BitwiseNot" | "BitwiseOr"
+        | "BitwiseXor" | "Cast" | "CastLike" | "Ceil" | "CenterCropPad" | "Compress"
+        | "EyeLike" | "OneHot" | "RemovePadding" | "TopK" | "Trilu" | "Unique" | "Clip"
+        | "Concat" | "Constant" | "ConstantOfShape" | "DepthToSpace" | "Dropout" | "Equal"
+        | "Expand" | "Flatten" | "Floor" | "Gather" | "GatherElements" | "GatherND"
         | "GlobalMaxPool" | "Greater" | "GreaterOrEqual" | "Hardmax" | "Identity" | "IsInf"
         | "IsNaN" | "Less" | "LessOrEqual" | "Max" | "MaxPool" | "MaxRoiPool" | "Min" | "Mod"
         | "Neg" | "Not" | "Or" | "Pad" | "ReduceMax" | "ReduceMin" | "Relu" | "Reshape"
@@ -481,6 +536,10 @@ fn narrowed(c: Spec, held: &[(&str, i32)]) -> Spec {
     let [only] = c.nodes.as_slice() else {
         panic!("a case over halves must hold one node")
     };
+    assert!(
+        !only.inputs.iter().any(|i| i == "S"),
+        "the node's own output is S"
+    );
     let writing = |output: &str| {
         let mut n = only.clone();
         n.inputs = n
@@ -615,8 +674,8 @@ fn scattered(dims: &[i64]) -> T {
     floats(dims, &values)
 }
 
-/// `nodes`, whose last writes the bool `M`, then `M` cast to the float `Y`,
-/// since the boundary holds no bool.
+/// `nodes`, whose last writes `M`, then `M` cast to the float `Y`, since the
+/// boundary holds neither a bool nor a byte.
 fn floated(mut nodes: Vec<Node>) -> Vec<Node> {
     nodes.push(node("Cast", &["M"], &["Y"], &[to(FLOAT)]));
     nodes
@@ -684,7 +743,8 @@ fn half_norm(floats_: &[&str]) -> Spec {
 
 /// `SkipSimplifiedLayerNormalization` of A and its skip B, scaled by C and with a
 /// bias D where `bias`. `output` names which result the case checks: the
-/// normalization, 0, or the sum it normalizes, 3.
+/// normalization, 0, its mean, 1, one over its deviation, 2, or the sum it
+/// normalizes, 3.
 fn skip_norm(a: Option<&[f64]>, b: Option<&[f64]>, bias: bool, output: usize) -> Spec {
     let mut inits = vec![("C", floats(&[3], &[1.0, -0.5, 2.0]))];
     let mut operands = vec!["A", "B", "C"];
@@ -1489,27 +1549,13 @@ fn qmoe_of(n: &Node, given: &[(String, Reals)]) -> Reals {
     }
 }
 
-/// `GatherBlockQuantized` of a table of 5 rows of `width` values in blocks of
-/// `block`, by indices counting from the end and past it.
+/// `gathered` of a table of 5 rows of `width` values of 4 bits in blocks of
+/// `block`.
 fn gather_blocks(width: i64, block: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
     let blocks = (width + block - 1) / block;
-    let mut inits = vec![
-        ("D", bytes(&[5, width / 2], 3)),
-        ("S", scales(&[5, blocks])),
-    ];
-    let mut operands = vec!["D", "I", "S"];
-    if zeros {
-        inits.push(("Z", bytes(&[5, (blocks + 1) / 2], 4)));
-        operands.push("Z");
-    }
-    let mut node_attrs = vec![("bits", i(4)), ("block_size", i(block))];
-    node_attrs.extend(attrs.iter().cloned());
-    Spec::new(
-        &[("I", int64(&[2, 2], &[4, -1, 0, 7]))],
-        one("com.microsoft.GatherBlockQuantized", &operands, &node_attrs),
-    )
-    .inits(&inits)
-    .microsoft()
+    let packed = [5, (blocks + 1) / 2];
+    let zeros: &[i64] = if zeros { &packed } else { &[] };
+    gathered(&[5, width / 2], [4, block], &[5, blocks], zeros, attrs)
 }
 
 /// The case `c` with its one node's attributes `names` left out, so the run
@@ -1524,7 +1570,10 @@ fn without(mut c: Spec, names: &[&str]) -> Spec {
 
 /// The cases of operators of one kind, which one test file of each backend runs.
 /// The memory a file takes to compile grows faster than its cases do: 2 GiB at
-/// 150 of them, and 4 at 300. So a family holds `MOST` at the most.
+/// 150 of them, and 4 at 300. So a family holds `MOST` at the most. That is for
+/// a case of a few nodes. An operator whose body is hundreds of them needs a
+/// family of far fewer cases: 22 of `packed_indexer` take 9 GiB. `wado test`
+/// prints the peak of a file.
 struct Family {
     name: &'static str,
     cases: Vec<(String, Spec)>,
@@ -1560,6 +1609,7 @@ fn families() -> Vec<Family> {
             block_product::cases(&mut add);
             experts::cases(&mut add);
         }),
+        Family::new("classical", |mut add| classical::cases(&mut add)),
         Family::new("contrib", |mut add| contrib::cases(&mut add)),
         Family::new("core", |mut add| core(&mut add)),
         Family::new("gate", |mut add| {
@@ -1571,7 +1621,12 @@ fn families() -> Vec<Family> {
             image::cases(&mut add);
             region::cases(&mut add);
         }),
-        Family::new("language", |mut add| language(&mut add)),
+        Family::new("integer", |mut add| integer::cases(&mut add)),
+        Family::new("kept", |mut add| kept::cases(&mut add)),
+        Family::new("language", |mut add| {
+            language(&mut add);
+            group_attention::cases(&mut add);
+        }),
         Family::new("layout", |mut add| {
             layouts(&mut add);
             layout::cases(&mut add);
@@ -1579,29 +1634,41 @@ fn families() -> Vec<Family> {
         }),
         Family::new("linear_attention", |mut add| {
             linear_attention::cases(&mut add);
+            state_space::cases(&mut add);
         }),
         Family::new("logic", |mut add| logic(&mut add)),
+        Family::new("loops", |mut add| loops::cases(&mut add)),
+        Family::new("searches", |mut add| searches::cases(&mut add)),
         Family::new("normalization", |mut add| {
             layer_normalizations(&mut add);
             channel_normalizations(&mut add);
             normalization::cases(&mut add);
         }),
         Family::new("packed", |mut add| packed::cases(&mut add)),
+        Family::new("packed_indexer", |mut add| packed_indexer::cases(&mut add)),
         Family::new("packed_weight", |mut add| packed_weight::cases(&mut add)),
+        Family::new("paged_attention", |mut add| {
+            paged_attention::cases(&mut add);
+        }),
         Family::new("quantization", |mut add| {
             quantization::cases(&mut add);
             contrib_quantization::cases(&mut add);
         }),
+        Family::new("moved_texts", |mut add| moved_texts::cases(&mut add)),
         Family::new("recurrence", |mut add| recurrence::cases(&mut add)),
         Family::new("reduction", |mut add| {
             reductions(&mut add);
             reduction::cases(&mut add);
         }),
+        Family::new("sequences", |mut add| sequences::cases(&mut add)),
         Family::new("signal", |mut add| signal::cases(&mut add)),
         Family::new("sparse_attention", |mut add| {
             sparse_attention::cases(&mut add);
         }),
+        Family::new("support_vector", |mut add| support_vector::cases(&mut add)),
+        Family::new("texts", |mut add| texts::cases(&mut add)),
         Family::new("tokens", |mut add| tokens::cases(&mut add)),
+        Family::new("tree", |mut add| tree::cases(&mut add)),
         Family::new("window", |mut add| window::cases(&mut add)),
     ]
 }
@@ -2504,6 +2571,8 @@ fn core(add: &mut impl FnMut(&str, Spec)) {
 
     add("SkipNorm", skip_norm(None, None, false, 0));
     add("SkipNormBias", skip_norm(None, None, true, 0));
+    add("SkipNormMean", skip_norm(None, None, true, 1));
+    add("SkipNormInverse", skip_norm(None, None, true, 2));
     add("SkipNormSum", skip_norm(None, None, true, 3));
     // onnxruntime documents no default `epsilon`; values whose mean square is
     // near it show the one the run takes, 1e-12.
@@ -2572,6 +2641,18 @@ fn language(add: &mut impl FnMut(&str, Spec)) {
         "GqaMaskedPadding",
         masked(gqa(g(4, 0, 2, 1)), &[1, 1, 1, 0]),
     );
+    // A token after such a prompt, whose cache ends in padding, and by an option
+    // no kernel computes, whose lengths are `[batch, 1]` too.
+    let after_padding = [1, 1, 1, 0, 1];
+    add(
+        "GqaMaskedPast",
+        masked(gqa(rotary(g(1, 4, 2, 1))), &after_padding),
+    );
+    let smooth = Gqa {
+        attrs: vec![("smooth_softmax", i(1)), ("qk_norm_epsilon", f(1e-6))],
+        ..g(1, 4, 2, 1)
+    };
+    add("GqaMaskedPastSmooth", masked(gqa(smooth), &after_padding));
     add("GqaPast", gqa(g(1, 3, 4, 2)));
     add("GqaPastPrompt", gqa(g(2, 3, 2, 2)));
     add("GqaRotary", gqa(rotary(g(3, 2, 2, 1))));
@@ -3862,7 +3943,7 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .iter()
             .flat_map(|v| i32::try_from(*v).expect("an int32 element").to_le_bytes())
             .collect(),
-        UINT8 => values
+        UINT8 | FLOAT8E4M3FN => values
             .ints()
             .iter()
             .map(|v| u8::try_from(*v).expect("a uint8 element"))
@@ -3871,6 +3952,21 @@ fn raw(ty: i32, values: &Elements) -> Vec<u8> {
             .ints()
             .iter()
             .flat_map(|v| i8::try_from(*v).expect("an int8 element").to_le_bytes())
+            .collect(),
+        UINT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u16::try_from(*v).expect("a uint16 element").to_le_bytes())
+            .collect(),
+        INT16 => values
+            .ints()
+            .iter()
+            .flat_map(|v| i16::try_from(*v).expect("an int16 element").to_le_bytes())
+            .collect(),
+        UINT32 => values
+            .ints()
+            .iter()
+            .flat_map(|v| u32::try_from(*v).expect("a uint32 element").to_le_bytes())
             .collect(),
         BOOL => values.ints().iter().map(|v| u8::from(*v != 0)).collect(),
         INT64 => values.ints().iter().flat_map(|v| v.to_le_bytes()).collect(),
@@ -4010,7 +4106,10 @@ fn run(
 }
 
 fn write_case(environment: &Environment, files: &mut Generated, name: &str, c: &Spec) {
-    let written = model(name, c, &c.nodes, &c.inits, c.opset, &[("Y", c.out)]);
+    let mut written = model(name, c, &c.nodes, &c.inits, c.opset, &[("Y", c.out)]);
+    if let Some(initializer) = c.sparse {
+        written = held_sparse(&written, initializer);
+    }
     files.write(&format!("{name}.onnx"), &written);
     let mut lines = String::new();
     let mut feeds = Vec::new();
@@ -4057,8 +4156,9 @@ fn main() {
     );
     let dir = here.join("operators");
     let mut modules = Generated::new(dir.join("cases"));
-    let mut files = Generated::new(dir);
+    let mut files = Generated::new(dir.clone());
     let environment = onnxruntime();
+    let mut untested = Vec::new();
     for family in families() {
         for (name, c) in &family.cases {
             write_case(&environment, &mut files, name, c);
@@ -4071,9 +4171,26 @@ fn main() {
                 device_tests(device, &family),
             );
         }
+        let by_hand =
+            std::fs::read_to_string(dir.join(format!("{name}_test.wado"))).unwrap_or_default();
+        untested.extend(untested_by(&by_hand, &family));
     }
     modules.finish();
     files.finish();
+    assert!(
+        untested.is_empty(),
+        "no test runs these on `CpuBackend`: {untested:?}"
+    );
+}
+
+/// The cases of `family` that `tests`, its tests on `CpuBackend`, leave out.
+fn untested_by(tests: &str, family: &Family) -> Vec<String> {
+    family
+        .cases
+        .iter()
+        .map(|(name, _)| name.clone())
+        .filter(|name| !tests.contains(&format!("::<cases::{name}Case>(")))
+        .collect()
 }
 
 const GENERATED: &str = "#![generated(by = \"loam-oracle-operators\")]\n";
@@ -4104,6 +4221,16 @@ use {{ Computed, Inputs, OperatorCase }} from \"../../operator_case.wado\";
             }
             None => format!("{name}Graph::Model::new({name}Graph::Params::embedded(backend))"),
         };
+        let output = held_as(c.out);
+        let built = if c.is_counted {
+            format!("        return {name}Case::computed(cpu, inputs);")
+        } else {
+            format!(
+                "        let params = {name}Graph::Params::embedded(cpu);
+        let output = {name}Graph::build(cpu, {uploaded}&params);
+        return Computed::{output}(cpu.download(&output));"
+            )
+        };
         write!(
             out,
             "
@@ -4126,14 +4253,11 @@ impl OperatorCase for {name}Case {{
     }}
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {{
-        let params = {name}Graph::Params::embedded(cpu);
-        let output = {name}Graph::build(cpu, {uploaded}&params);
-        return Computed::{output}(cpu.download(&output));
+{built}
     }}
 }}
 ",
             exact = c.rounds_nothing(),
-            output = held_as(c.out),
         )
         .expect("a String takes any write");
     }

@@ -7,6 +7,7 @@
 use crate::ast::{NamedType, Type};
 use crate::cm_abi;
 use crate::component_model::EMPTY_TUPLE_AT_BOUNDARY;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{LocalMethodName, minted_name, minted_what};
 use crate::tir::{
@@ -20,13 +21,13 @@ use crate::synthesis::common::{
     deref_expr, expr_stmt, generic_method_call, generic_method_call_monomorphized,
     handle_in_memory, i32_const, i64_const, if_stmt, internal_call, is_extern_handle, let_mut_stmt,
     let_stmt, linear_alloc, local_ref, loop_stmt, match_stmt, ref_expr, split_packed_ptr_len,
-    synth_span,
+    synth_span, variant_test,
 };
 
 use super::types::{
     CmStdlibNames, LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
     cm_held_type_to_type_id, cm_layout_i32, cm_val_type_from_type_id, coerce_flat_lower,
-    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag, variant_test,
+    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
 };
 use crate::compiler_item::CompilerItem;
 use crate::name::{FqTypeName, UNIT_TYPE_NAME};
@@ -74,7 +75,7 @@ pub fn synthesize_lower(
     if is_extern_handle(&ctx.type_table.borrow(), value.type_id) {
         let slot = handle_in_memory(value, &ctx.type_table.borrow());
         return vec![expr_stmt(builtin_call(
-            "i32_store",
+            Intrinsic::I32Store,
             vec![addr, slot],
             TypeTable::UNIT,
         ))];
@@ -97,12 +98,12 @@ pub fn synthesize_lower(
                 split_packed_ptr_len(local_ref(packed_local, "$packed", TypeTable::I64));
             // Store ptr (low 32 bits) at addr, len (high 32 bits) at addr + 4.
             stmts.push(expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr.clone(), ptr],
                 TypeTable::UNIT,
             )));
             stmts.push(expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![
                     binary(TirBinaryOp::Add, addr, i32_const(4), TypeTable::I32),
                     len,
@@ -115,39 +116,39 @@ pub fn synthesize_lower(
             // Unit occupies no memory, so there is nothing to store.
             UNIT_TYPE_NAME => vec![],
             "i32" | "u32" => vec![expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i64" | "u64" => vec![expr_stmt(builtin_call(
-                "i64_store",
+                Intrinsic::I64Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "f32" => vec![expr_stmt(builtin_call(
-                "f32_store",
+                Intrinsic::F32Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "f64" => vec![expr_stmt(builtin_call(
-                "f64_store",
+                Intrinsic::F64Store,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i8" | "u8" => vec![expr_stmt(builtin_call(
-                "i32_store8",
+                Intrinsic::I32Store8,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "i16" | "u16" => vec![expr_stmt(builtin_call(
-                "i32_store16",
+                Intrinsic::I32Store16,
                 vec![addr, value],
                 TypeTable::UNIT,
             ))],
             "bool" => {
                 let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
-                    "i32_store8",
+                    Intrinsic::I32Store8,
                     vec![addr, as_i32],
                     TypeTable::UNIT,
                 ))]
@@ -155,7 +156,7 @@ pub fn synthesize_lower(
             "char" => {
                 let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
-                    "i32_store",
+                    Intrinsic::I32Store,
                     vec![addr, as_i32],
                     TypeTable::UNIT,
                 ))]
@@ -172,7 +173,7 @@ pub fn synthesize_lower(
         // A stream or a future is an i32 handle.
         Type::Generic(_) if let Some(CompilerItem::Stream | CompilerItem::Future) = item => {
             vec![expr_stmt(builtin_call(
-                "i32_store",
+                Intrinsic::I32Store,
                 vec![addr, affine_handle(value, &ctx.type_table.borrow())],
                 TypeTable::UNIT,
             ))]
@@ -245,7 +246,6 @@ pub(super) fn synthesize_lower_tuple(
         let field_expr = field_access(
             local_ref(tuple_local, "$tuple", locals[tuple_local as usize].type_id),
             i as u32,
-            i.to_string(),
             field_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -617,7 +617,7 @@ pub(super) fn list_element(
                 .clone()
                 .with_args(vec![FqTypeName::builtin("i32")]),
         ),
-        "index".to_string(),
+        names.index_method.clone(),
     );
     let lent_type = ctx.type_table.borrow_mut().make_ref(elem_type_id);
     let lent = TirExpr::new(
@@ -780,7 +780,7 @@ pub(super) fn synthesize_lower_list_to_buffer(
 /// `list`, and the `map` that despecializes to one, ends with.
 fn store_ptr_len(addr: TirExpr, base_local: u32, len_local: u32, stmts: &mut Vec<TirStmt>) {
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             addr.clone(),
             local_ref(base_local, "$list_base", TypeTable::I32),
@@ -788,7 +788,7 @@ fn store_ptr_len(addr: TirExpr, base_local: u32, len_local: u32, stmts: &mut Vec
         TypeTable::UNIT,
     )));
     stmts.push(expr_stmt(builtin_call(
-        "i32_store",
+        Intrinsic::I32Store,
         vec![
             binary_add(addr, i32_const(4)),
             local_ref(len_local, "$list_len", TypeTable::I32),
@@ -850,12 +850,8 @@ pub(super) fn synthesize_lower_map_to_buffer(
         opt_tid,
     ) = {
         let mut tt = ctx.type_table.borrow_mut();
-        let ref_pair = {
-            let key_ref = tt.make_ref(key_tid);
-            let value_ref = tt.make_ref(value_tid);
-            tt.make_tuple(vec![key_ref, value_ref])
-        };
-        let opt = tt.make_option(ref_pair);
+        let pair_tid = tt.make_tuple(vec![key_tid, value_tid]);
+        let opt = tt.make_option(pair_tid);
         let iter_def = tt
             .compiler_item_def(CompilerItem::MapEntriesIter)
             .expect("the map entries iterator is a registered compiler item");
@@ -889,7 +885,7 @@ pub(super) fn synthesize_lower_map_to_buffer(
             ),
             method(CompilerItem::HashMapLen),
             method(CompilerItem::HashMapEntries),
-            ref_pair,
+            pair_tid,
             opt,
         )
     };
@@ -1012,22 +1008,19 @@ pub(super) fn synthesize_lower_map_to_buffer(
     let mut case_stmts = Vec::new();
     for (slot, slot_ty) in pair.iter().enumerate() {
         let slot_tid = if slot == 0 { key_tid } else { value_tid };
-        let slot_ref_tid = ctx.type_table.borrow_mut().make_ref(slot_tid);
         let field = field_access(
             local_ref(pair_binding_local, &pair_binding_name, pair_tid),
             slot as u32,
-            slot.to_string(),
-            slot_ref_tid,
+            slot_tid,
             synth_span(),
             &ctx.type_table.borrow(),
         );
-        let deref = deref_expr(field, slot_tid, synth_span());
         let slot_addr = binary_add(
             local_ref(pair_addr_local, "$elem_addr", TypeTable::I32),
             i32_const(layout.offsets[slot] as i32),
         );
         case_stmts.extend(synthesize_lower_wasi_type_to_memory(
-            slot_ty, deref, slot_addr, next_local, locals, ctx,
+            slot_ty, field, slot_addr, next_local, locals, ctx,
         ));
     }
 
@@ -1251,7 +1244,7 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 .source_interface(n)
                 .is_some_and(|s| {
                     ctx.cm_interface_registry
-                        .get_struct_fields_with_wado_names_by_source(&s, &n.name)
+                        .get_struct_fields_by_source(&s, &n.name)
                         .is_some()
                 }) =>
         {
@@ -1261,7 +1254,7 @@ pub(super) fn synthesize_flatten_value_to_flat_args(
                 .expect("matched above");
             let fields = ctx
                 .cm_interface_registry
-                .get_struct_fields_with_wado_names_by_source(&source, &n.name)
+                .get_struct_fields_by_source(&source, &n.name)
                 .expect("matched above");
             let value_type_id = value.type_id;
             let val_local = alloc_local(next_local, locals, value_type_id);
@@ -1320,7 +1313,6 @@ fn synthesize_flatten_tuple_to_flat_args(
         let elem_expr = field_access(
             local_ref(val_local, &val_name, tuple_type_id),
             i as u32,
-            i.to_string(),
             elem_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1345,7 +1337,7 @@ fn synthesize_flatten_tuple_to_flat_args(
 /// nested-field path here and the top-level struct-param path in
 /// `import_adapter`, so both flatten a record by exactly the same rule.
 pub(super) fn flatten_cm_record_fields(
-    fields: &[(String, String, Type)],
+    fields: &[(String, Type)],
     val_local: u32,
     val_name: &str,
     value_type_id: TypeId,
@@ -1356,7 +1348,7 @@ pub(super) fn flatten_cm_record_fields(
     flat_args: &mut Vec<TirExpr>,
     ctx: &LowerContext<'_>,
 ) {
-    for (field_idx, (wado_name, _, field_ty)) in fields.iter().enumerate() {
+    for (field_idx, (_, field_ty)) in fields.iter().enumerate() {
         let resolved_field = ctx.cm_interface_registry.value_type(field_ty);
         let field_type_id = {
             let mut tt = ctx.type_table.borrow_mut();
@@ -1365,7 +1357,6 @@ pub(super) fn flatten_cm_record_fields(
         let field_expr = field_access(
             local_ref(val_local, val_name, value_type_id),
             field_idx as u32,
-            wado_name,
             field_type_id,
             synth_span(),
             &ctx.type_table.borrow(),
@@ -1663,23 +1654,16 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
             let source = ctx.cm_interface_registry.source_interface(n);
             if let Some(fields) = source.as_deref().and_then(|s| {
                 ctx.cm_interface_registry
-                    .get_struct_fields_with_wado_names_by_source(s, &n.name)
+                    .get_struct_fields_by_source(s, &n.name)
             }) {
-                let resolved_fields: Vec<(String, Type)> = fields
-                    .iter()
-                    .map(|(wn, _, ft)| (wn.clone(), ctx.cm_interface_registry.value_type(ft)))
-                    .collect();
-                let offsets = cm_abi::layout_fields_with_registry(
-                    resolved_fields.iter().map(|(_, ty)| ty),
-                    ctx.cm_interface_registry,
-                )
-                .offsets;
+                let (resolved_fields, offsets) =
+                    cm_abi::record_value_layout(fields, ctx.cm_interface_registry);
                 let mut stmts = Vec::new();
                 let value_type_id = value.type_id;
                 let val_local = alloc_local(next_local, locals, value_type_id);
                 stmts.push(let_stmt("$struct_val", val_local, value_type_id, value));
 
-                for (field_idx, (wado_name, field_ty)) in resolved_fields.iter().enumerate() {
+                for (field_idx, field_ty) in resolved_fields.iter().enumerate() {
                     let offset = offsets[field_idx];
                     let field_type_id = {
                         let mut tt = ctx.type_table.borrow_mut();
@@ -1688,7 +1672,6 @@ pub(super) fn synthesize_lower_wasi_type_to_memory(
                     let field_expr = field_access(
                         local_ref(val_local, "$struct_val", value_type_id),
                         field_idx as u32,
-                        wado_name.clone(),
                         field_type_id,
                         synth_span(),
                         &ctx.type_table.borrow(),

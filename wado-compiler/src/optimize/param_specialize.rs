@@ -97,9 +97,8 @@ enum ConstLiteral {
     Packed(PackedData, TypeId),
     Struct {
         struct_type: TypeId,
-        struct_name: String,
-        /// Index, name, value and type of each field.
-        fields: Vec<(u32, String, FieldConst, TypeId)>,
+        /// Index, value and type of each field.
+        fields: Vec<(u32, FieldConst, TypeId)>,
     },
 }
 
@@ -171,17 +170,15 @@ impl FieldConst {
             }
             ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => ConstLiteral::Struct {
                 struct_type: *struct_type,
-                struct_name: struct_name.clone(),
                 fields: fields
                     .iter()
                     .map(|f| {
                         let value = Self::of_operand(body, types, immutable, f.value)?;
                         let ty = body.operand_type(f.value);
-                        Some((f.field_index, f.name.clone(), value, ty))
+                        Some((f.field_index, value, ty))
                     })
                     .collect::<Option<_>>()?,
             },
@@ -279,14 +276,12 @@ impl ConstLiteral {
             ConstLiteral::Packed(data, _) => ExprKind::PackedArray(data.clone()),
             ConstLiteral::Struct {
                 struct_type,
-                struct_name,
                 fields,
             } => {
                 let fields = fields
                     .iter()
-                    .map(|(field_index, name, value, ty)| {
+                    .map(|(field_index, value, ty)| {
                         Some(ArenaStructField {
-                            name: name.clone(),
                             value: value.operand_at(engine, *ty, span)?,
                             field_index: *field_index,
                         })
@@ -294,7 +289,6 @@ impl ConstLiteral {
                     .collect::<Option<_>>()?;
                 ExprKind::StructLiteral {
                     struct_type: *struct_type,
-                    struct_name: struct_name.clone(),
                     fields,
                 }
             }
@@ -648,11 +642,7 @@ fn collect_local_uses(
             return;
         };
         match &body.exprs[id].kind {
-            ExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name: _,
-            } => {
+            ExprKind::FieldAccess { expr, field_index } => {
                 let Some(local) = tracked_local(body, *expr, tracked) else {
                     return;
                 };

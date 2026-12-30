@@ -1,6 +1,7 @@
 //! The build's check of a checkpoint's header against the graph it supplies.
 
 use { CheckedGraph, infer } from "../src/infer.wado";
+use { print } from "../src/onnx_print.wado";
 use { read } from "../src/onnx_text.wado";
 use { header_of } from "../src/runtime/checkpoint.wado";
 use {
@@ -80,6 +81,16 @@ test "a weight named as the format's metadata stays in the graph, which can name
     let [kept, stored] = split_weights(graph);
     assert kept.initializers[0].data matches { Some(_) };
     assert stored.is_empty();
+}
+
+test "a weight of float 8s stays in the graph, which prints its bits" {
+    let graph = read(
+        "g (float16[N, 2] X, float[1, 1] S) => (float16[N, 1] Y) <float8e4m3fn[1, 2] W = {56, 184}> { Y = com.microsoft.MatMulBlockQuantizedFp8Weight(X, W, S) }",
+    ).unwrap();
+    let [kept, stored] = split_weights(graph);
+    assert stored.is_empty();
+    let printed = print(&kept).unwrap();
+    assert printed.contains("float8e4m3fn[1, 2] W = {56, 184}"), printed;
 }
 
 /// The check of `GRAPH` against the shards in `given`, each a path and the
@@ -167,7 +178,7 @@ fn sized(name: String, bytes: i32) -> StoredTensor {
 }
 
 fn names(shard: &List<StoredTensor>) -> List<String> {
-    return shard.iter_ref().map(|t| t.name).collect();
+    return shard.into_iter().map(|t| t.name).collect();
 }
 
 test "tensors fill a shard in order until the next would pass its size" {

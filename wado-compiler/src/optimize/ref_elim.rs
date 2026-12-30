@@ -263,7 +263,7 @@ fn replace_reads(engine: &mut Engine, r: u32, mut replace: impl FnMut(&mut Engin
 fn resolve_via_engine(engine: &mut Engine, e: ExprId, refs: &IndexMap<u32, RefInfo>) -> ExprId {
     enum Step {
         Tracked(ExprId),
-        Field(ExprId, u32, String, TypeId, Span),
+        Field(ExprId, u32, TypeId, Span),
         Leaf,
     }
     let step = match &engine.body.exprs[e].kind {
@@ -276,11 +276,9 @@ fn resolve_via_engine(engine: &mut Engine, e: ExprId, refs: &IndexMap<u32, RefIn
         ExprKind::FieldAccess {
             expr: inner,
             field_index,
-            field_name,
         } if inner.as_expr().is_some() => Step::Field(
             inner.as_expr().expect("checked some"),
             *field_index,
-            field_name.clone(),
             engine.body.exprs[e].type_id,
             engine.body.exprs[e].span,
         ),
@@ -288,13 +286,12 @@ fn resolve_via_engine(engine: &mut Engine, e: ExprId, refs: &IndexMap<u32, RefIn
     };
     match step {
         Step::Tracked(re) => resolve_via_engine(engine, re, refs),
-        Step::Field(inner, field_index, field_name, type_id, span) => {
+        Step::Field(inner, field_index, type_id, span) => {
             let resolved_inner = resolve_via_engine(engine, inner, refs);
             engine.alloc_expr(
                 ExprKind::FieldAccess {
                     expr: resolved_inner.into(),
                     field_index,
-                    field_name,
                 },
                 type_id,
                 span,

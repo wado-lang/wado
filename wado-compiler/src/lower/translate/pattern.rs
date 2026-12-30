@@ -52,13 +52,21 @@ fn coerce_value_to_binding(
     }
 }
 
-/// The type of the field `name`, which a struct pattern names.
-fn field_type_of(fields: &[TirField], name: &str) -> TypeId {
-    fields
-        .iter()
-        .find(|f| f.name == name)
-        .expect("a struct pattern names a field of its struct")
-        .type_id
+/// The field `field` reads off `base`, a struct whose fields are `fields`.
+fn project_field(
+    base: &TirExpr,
+    fields: &[TirField],
+    field: &TirStructPatternField,
+    span: Span,
+) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::FieldAccess {
+            expr: Box::new(base.clone()),
+            field_index: field.field_index,
+        },
+        fields[field.field_index as usize].type_id,
+        span,
+    )
 }
 
 /// Package-level facts pattern lowering needs, gathered once so
@@ -102,13 +110,9 @@ impl TextEq {
             type_args: Vec::new(),
         });
         Self {
-            method_info: LocalMethodName::new(
+            method_info: type_table.compiler_items().trait_method_on(
+                CompilerItem::Eq,
                 type_table.compiler_struct_fq_name(CompilerItem::String),
-                Some(type_table.compiler_trait_fq(CompilerItem::Eq)),
-                type_table
-                    .compiler_items()
-                    .trait_method_name(CompilerItem::Eq)
-                    .to_string(),
             ),
             string_type,
             string_ref_type: type_table.make_ref(string_type),
@@ -472,7 +476,7 @@ impl<'a> PatternLowerer<'a> {
         (binding, test(self, value))
     }
 
-    /// The fields of the struct a struct pattern reads.
+    /// The fields of the struct a struct pattern reads, each at its own index.
     fn struct_fields_of(&self, type_id: TypeId, type_table: &TypeTable) -> Vec<TirField> {
         let (def, type_args) = type_table
             .struct_parts(type_id)
@@ -643,7 +647,7 @@ impl<'a> PatternLowerer<'a> {
                 let struct_fields = self.struct_fields_of(scrutinee_type, type_table);
 
                 for field in fields.iter_mut() {
-                    let field_type = field_type_of(&struct_fields, &field.field_name);
+                    let field_type = struct_fields[field.field_index as usize].type_id;
                     self.extract_refutable_sub_pattern(
                         &mut field.pattern,
                         field_type,
@@ -1019,7 +1023,6 @@ impl<'a> PatternLowerer<'a> {
                         TirExprKind::FieldAccess {
                             expr: Box::new(tuple.clone()),
                             field_index: i as u32,
-                            field_name: i.to_string(),
                         },
                         elem_type,
                         span,
@@ -1036,19 +1039,11 @@ impl<'a> PatternLowerer<'a> {
 
                 let mut current = continuation;
                 for field in fields.iter().rev() {
-                    let field_type = field_type_of(&struct_fields, &field.field_name);
-                    let field_access = TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(read.clone()),
-                            field_index: field.field_index,
-                            field_name: field.field_name.clone(),
-                        },
-                        field_type,
-                        span,
-                    );
+                    let project = project_field(&read, &struct_fields, field, span);
+                    let field_type = project.type_id;
                     current = self.build_pattern_check(
                         &field.pattern,
-                        field_access,
+                        project,
                         field_type,
                         span,
                         type_table,
@@ -1560,7 +1555,6 @@ impl<'a> PatternLowerer<'a> {
                 TirExprKind::FieldAccess {
                     expr: Box::new(base.clone()),
                     field_index: i as u32,
-                    field_name: i.to_string(),
                 },
                 *elem_type,
                 span,
@@ -1582,16 +1576,7 @@ impl<'a> PatternLowerer<'a> {
         let struct_fields = self.struct_fields_of(matched, type_table);
 
         for field in fields {
-            let field_type = field_type_of(&struct_fields, &field.field_name);
-            let project = TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(base.clone()),
-                    field_index: field.field_index,
-                    field_name: field.field_name.clone(),
-                },
-                field_type,
-                span,
-            );
+            let project = project_field(&base, &struct_fields, field, span);
             self.lower_pattern_to_lets(&field.pattern, project, span, out, type_table);
         }
     }
@@ -1923,6 +1908,9 @@ impl<'a> PatternLowerer<'a> {
                 unreachable!(
                     "WithHandler should be desugared by effect-dispatch synthesis before this phase"
                 )
+            }
+            TirExprKind::ContextSlot { .. } | TirExprKind::WithContext { .. } => {
+                unreachable!("synthesis::handler_context expands every context")
             }
         }
         if let Some(temp_let) = scrutinee_temp {

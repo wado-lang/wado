@@ -221,6 +221,16 @@ test "onnxruntime's CausalConvWithState hands on a window of its states" {
     agrees_on_cpu::<cases::ContribCausalConvWindowShortCase>();
     agrees_on_cpu::<cases::ContribCausalConvWindowOneCase>();
     agrees_on_cpu::<cases::ContribCausalConvWindowLastCase>();
+    agrees_on_cpu::<cases::ContribCausalConvWindowGivenCase>();
+}
+
+test "onnxruntime's CausalConvWithState slices its channels and lays out its states" {
+    agrees_on_cpu::<cases::ContribCausalConvSlicedCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedStateCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedUpdateCase>();
+    agrees_on_cpu::<cases::ContribCausalConvSlicedUpdateShortCase>();
+    agrees_on_cpu::<cases::ContribCausalConvStateTurnedCase>();
+    agrees_on_cpu::<cases::ContribCausalConvStateTurnedStateCase>();
 }
 
 test "ConvStateReplay writes a history into a view of an allocation" {
@@ -228,4 +238,23 @@ test "ConvStateReplay writes a history into a view of an allocation" {
     agrees_on_cpu::<cases::ConvStateReplayPastCase>();
     agrees_on_cpu::<cases::ConvStateReplayNoneCase>();
     agrees_on_cpu::<cases::ConvStateReplayHalfCase>();
+}
+
+test "MaxUnpool into an output_shape the run is given" {
+    agrees_on_cpu::<cases::MaxUnpoolFedCase>();
+}
+
+test "MaxPool gives where the greatest of each window lies" {
+    agrees_on_cpu::<cases::MaxPoolIndicesCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesDilatedCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesCeilCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesSameUpperCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesSameLowerCase>();
+}
+
+test "MaxPool numbers the elements of a row or a volume, and by columns" {
+    agrees_on_cpu::<cases::MaxPoolIndicesOfRowCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesByColumnsCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesOfVolumeCase>();
+    agrees_on_cpu::<cases::MaxPoolIndicesOfVolumeByColumnsCase>();
 }

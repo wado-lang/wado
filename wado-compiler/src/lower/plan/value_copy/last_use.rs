@@ -14,7 +14,9 @@ use super::reach::StorageReach;
 use super::retention::{CallRetention, FunctorRows, RESULT, Retained};
 use super::{is_scalar_type, needs_value_copy};
 use crate::call_args::CallArgs;
+use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::lower::plan::value_copy::place::field_owner;
 use crate::lower::plan::value_copy::{ValueCopyPlan, analyze, modref, place};
 use crate::module_source::ModuleSource;
@@ -45,9 +47,9 @@ pub struct MoveEligible {
 /// ([`tir::ExprMarks`]):
 ///
 /// - `moves` on a field or whole-value materialization that aliases a dead
-///   aggregate out at a literal, and on a whole-local value read no path reads
-///   again after, of a local no kept reference pins, and not reaching storage
-///   the same call writes;
+///   aggregate out where a place or a new value takes it, and on a whole-local
+///   value read no path reads again after, of a local no kept reference pins,
+///   and not reaching storage the same call writes;
 /// - `written` on a by-value argument whose storage the call's evaluation may
 ///   write before the callee is done with it;
 /// - `in_place` on an assignment that writes into the storage its place holds.
@@ -155,12 +157,16 @@ pub fn analyze_ownership(
         consumed: IndexMap::default(),
         taken_unreturned: IndexSet::default(),
         returned_reads: IndexSet::default(),
+        taken: IndexSet::default(),
+        renamed: Vec::new(),
+        renaming_reads: IndexSet::default(),
         final_reads: Vec::new(),
         mutations: Vec::new(),
         assign_sites: Vec::new(),
         reach,
         returns_owned: &plan.returns_owned,
         list_element_assigns: &plan.list_element_assigns,
+        capacity_reads: &plan.capacity_reads,
     };
     let mut live = IndexSet::default();
     a.walk_block(body, &mut live, true);
@@ -275,6 +281,10 @@ struct CallStart {
     handed: usize,
     opaque_writes: usize,
     beyond_handed_writes: usize,
+    /// The call's own entry in [`Analyzer::opaque_writes`], once noted. It
+    /// covers every argument, so a check of one argument passes over it and
+    /// reads what the others handed on.
+    noted: Option<usize>,
 }
 
 /// What may be written while a callee holds an argument.
@@ -617,7 +627,7 @@ impl<'a> Analyzer<'a> {
             at_write: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             landed: self.mutations.iter().map(|_| OnceCell::new()).collect(),
             at_opaque_write: self.opaque_writes.iter().map(|_| OnceCell::new()).collect(),
-            capacity_observed: capacity_observed_locals(body, self.type_table),
+            capacity_observed: capacity_observed_locals(body, self.capacity_reads),
             // What each consumed root's storage reaches, computed once per root
             // rather than once per `share_sources` entry rooted there.
             consumed_reach: self
@@ -652,7 +662,7 @@ impl<'a> Analyzer<'a> {
         let taken = if referent {
             self.taken_unreturned.contains(&local)
         } else {
-            self.consumed.contains_key(&local)
+            self.taken.contains(&local)
         };
         let moved_out = taken || inputs.place_move_bases.contains(&local);
         let unwritten_elsewhere = path.root != local
@@ -666,7 +676,22 @@ impl<'a> Analyzer<'a> {
             && !inputs.capacity_observed.contains(&local)
             && !moved_out
             && !self.is_mutated_root(local)
-            && !root_given_away;
+            && !root_given_away
+            && self
+                .renamed
+                .iter()
+                .all(|&(binding, name)| binding != local || self.share_verdict(name, inputs));
+        compiler_trace!(
+            "value_share",
+            "local {local} of {}: free={unwritten_elsewhere} taken={taken} moved_out={moved_out} \
+             given_away={root_given_away} mutated={} escaped={} capacity={} renamed={:?}",
+            path.root,
+            self.is_mutated_root(local),
+            self.ref_escaped.contains_key(&local)
+                || self.written_through_escape.contains(&path.root),
+            inputs.capacity_observed.contains(&local),
+            self.renamed,
+        );
         if !unwritten_elsewhere {
             return false;
         }
@@ -767,18 +792,18 @@ impl<'a> Analyzer<'a> {
         position: u32,
         live: &IndexSet<u32>,
     ) {
-        let handed = self.points_to.handed(arg);
-        let writes = self.mod_ref.writes(&func.module_source, &func.name);
-        let owner = field_owner(handle.type_id, self.type_table);
-        let Names::Place(path) = self.resolver.names(handle) else {
-            self.record_write(handle, Lands::Reach(handed), false, live);
+        let lands = self.call_lands(func, arg, position);
+        let (Names::Place(path), Lands::Place(_)) = (self.resolver.names(handle), lands) else {
+            self.record_write(
+                handle,
+                Lands::Reach(self.points_to.handed(arg)),
+                false,
+                live,
+            );
             return;
         };
-        if writes.is_opaque() || !writes.re_rootable_at(position, owner) {
-            self.record_write(handle, Lands::Reach(handed), false, live);
-            return;
-        }
-        let lands = Lands::Place(handed);
+        let writes = self.mod_ref.writes(&func.module_source, &func.name);
+        let owner = field_owner(handle.type_id, self.type_table);
         for field in writes.fields_of(position, owner) {
             let mut written = path.clone();
             written.selectors.push(Selector::Field {
@@ -795,8 +820,28 @@ impl<'a> Analyzer<'a> {
         }
     }
 
+    /// Where a call of `func` writes through its argument `arg`: in what `arg`
+    /// refers to where every write is one of its own fields, else anywhere it
+    /// reaches.
+    fn call_lands(&self, func: &FunctionRef, arg: &TirExpr, position: u32) -> Lands<'a> {
+        let handed = self.points_to.handed(arg);
+        let writes = self.mod_ref.writes(&func.module_source, &func.name);
+        let owner = field_owner(arg.type_id, self.type_table);
+        if writes.is_opaque() || !writes.re_rootable_at(position, owner) {
+            Lands::Reach(handed)
+        } else {
+            Lands::Place(handed)
+        }
+    }
+
     /// The locations a write `lands` in.
     fn landed(&self, lands: Lands<'_>) -> IndexSet<u32> {
+        self.landed_beside(lands, false)
+    }
+
+    /// [`Self::landed`], for a reader that consults what the globals reach as
+    /// well where `beyond_handed`.
+    fn landed_beside(&self, lands: Lands<'_>, beyond_handed: bool) -> IndexSet<u32> {
         match lands {
             Lands::Local(local) => [self
                 .points_to
@@ -805,7 +850,7 @@ impl<'a> Analyzer<'a> {
             .into_iter()
             .collect(),
             Lands::Place(set) => set.iter().collect(),
-            Lands::Reach(set) => self.points_to.reach_written(set.iter(), false),
+            Lands::Reach(set) => self.points_to.reach_written(set.iter(), beyond_handed),
         }
     }
 
@@ -1660,9 +1705,9 @@ struct Analyzer<'a> {
     match_sources: Vec<(u32, TirExpr)>,
     /// Resolved once the alias chains are complete.
     pending_writes: Vec<WriteCheck<'a>>,
-    /// What every value handed to a call reaches, in walk order, so a check
-    /// reads what the later arguments handed on.
-    handed: Vec<Locations<'a>>,
+    /// Where a call may write through every value handed to it, in walk order,
+    /// so a check reads what the later arguments handed on.
+    handed: Vec<Lands<'a>>,
     /// How many writes walked so far may land beyond what calls are handed,
     /// a call's or one to storage no local names, so a check sees whether one
     /// ran while the callee held its argument.
@@ -1684,7 +1729,7 @@ struct Analyzer<'a> {
     mutable_locals: IndexSet<u32>,
     all_locals: IndexSet<u32>,
     field_slots: FieldSlots,
-    /// Place-level move sites found at literals, filtered after the walk.
+    /// Place-level move sites, filtered after the walk.
     place_cands: Vec<PlaceMove<'a>>,
     /// Locals bound by a `LetStorage::Taken` `let` — storage handed over by the
     /// binding's producer, so owned without a source to prove it.
@@ -1694,11 +1739,20 @@ struct Analyzer<'a> {
     /// Locals read in a value position, each with the locals live where that
     /// happens. A projection base and a reference's referent consume nothing.
     consumed: IndexMap<u32, IndexSet<u32>>,
-    /// The locals of `consumed` taken somewhere other than as the value a
+    /// The locals of `consumed` that a read outside `renamed` takes.
+    taken: IndexSet<u32>,
+    /// The locals of `taken` taken somewhere other than as the value a
     /// `return` hands back, which the return conventions copy if they must.
     taken_unreturned: IndexSet<u32>,
     /// The reads that are the value a `return` hands back, past its casts.
     returned_reads: IndexSet<*const TirExpr>,
+    /// Each `(binding, local)` where a control form binds `local` to what an
+    /// arm of it bound, as `let Some(x) = opt else { … };` does. A local that
+    /// shares its source only renames the binding, which nothing else takes
+    /// there.
+    renamed: Vec<(u32, u32)>,
+    /// The reads `renamed` holds, past their casts.
+    renaming_reads: IndexSet<*const TirExpr>,
     /// Those reads no path reads the local again after, with the local.
     final_reads: Vec<(&'a TirExpr, u32)>,
     /// Every write this body makes, with the locals live where it runs.
@@ -1710,6 +1764,7 @@ struct Analyzer<'a> {
     reach: &'a StorageReach<'a>,
     returns_owned: &'a FuncKeySet,
     list_element_assigns: &'a FuncKeySet,
+    capacity_reads: &'a FuncKeySet,
 }
 
 /// What goes on from a call to the form that reads it.
@@ -1808,8 +1863,12 @@ impl<'a> Analyzer<'a> {
             if takes {
                 let at = self.consumed.entry(index).or_default();
                 at.extend(live.iter().copied());
-                if !self.returned_reads.contains(&std::ptr::from_ref(read)) {
-                    self.taken_unreturned.insert(index);
+                let read = std::ptr::from_ref(read);
+                if !self.renaming_reads.contains(&read) {
+                    self.taken.insert(index);
+                    if !self.returned_reads.contains(&read) {
+                        self.taken_unreturned.insert(index);
+                    }
                 }
             }
             if !live.contains(&index) {
@@ -2762,19 +2821,23 @@ impl<'a> Analyzer<'a> {
     /// What a call's evaluation may write from `since` on, the value handed at
     /// `own` aside.
     fn written_since(&self, since: CallStart, own: usize) -> CallWrites {
-        let mut sources: Vec<u32> = Vec::new();
-        for (i, handed) in self.handed[since.handed..].iter().enumerate() {
-            if since.handed + i != own {
-                sources.extend(handed.iter());
-            }
-        }
         let beyond_handed = self.beyond_handed_writes > since.beyond_handed_writes;
-        let mut written = self.points_to.reach_written(sources, beyond_handed);
-        for m in &self.mutations[since.mutations..] {
-            written.extend(self.landed(m.lands));
-        }
-        for (opaque, _) in &self.opaque_writes[since.opaque_writes..] {
-            written.extend(opaque.locations.iter().copied());
+        let handed = self
+            .handed
+            .iter()
+            .enumerate()
+            .skip(since.handed)
+            .filter(|(i, _)| *i != own)
+            .map(|(_, lands)| *lands);
+        let recorded = self.mutations[since.mutations..].iter().map(|m| m.lands);
+        let mut written: IndexSet<u32> = handed
+            .chain(recorded)
+            .flat_map(|lands| self.landed_beside(lands, beyond_handed))
+            .collect();
+        for i in since.opaque_writes..self.opaque_writes.len() {
+            if since.noted != Some(i) {
+                written.extend(self.opaque_writes[i].0.locations.iter().copied());
+            }
         }
         CallWrites {
             locations: written,
@@ -2790,6 +2853,7 @@ impl<'a> Analyzer<'a> {
             handed: self.handed.len(),
             opaque_writes: self.opaque_writes.len(),
             beyond_handed_writes: self.beyond_handed_writes,
+            noted: None,
         };
         self.beyond_handed_writes += usize::from(beyond_handed);
         start
@@ -2800,28 +2864,29 @@ impl<'a> Analyzer<'a> {
     /// `recorded` names, whose writes are recorded as mutations by path.
     fn note_call_writes(
         &mut self,
-        start: CallStart,
+        start: &mut CallStart,
         recorded: impl Fn(usize) -> bool,
         live: &IndexSet<u32>,
     ) {
-        let sources: Vec<u32> = self.handed[start.handed..]
+        let beyond_handed = self.beyond_handed_writes > start.beyond_handed_writes;
+        let locations = self.handed[start.handed..]
             .iter()
             .enumerate()
             .filter(|(i, _)| !recorded(*i))
-            .flat_map(|(_, handed)| handed.iter())
+            .flat_map(|(_, lands)| self.landed_beside(*lands, beyond_handed))
             .collect();
-        let beyond_handed = self.beyond_handed_writes > start.beyond_handed_writes;
         let written = CallWrites {
-            locations: self.points_to.reach_written(sources, beyond_handed),
+            locations,
             beyond_handed,
         };
+        start.noted = Some(self.opaque_writes.len());
         self.opaque_writes.push((written, live.clone()));
     }
 
-    /// Note what `args` hand a call.
+    /// Note what `args` hand a call of a callee that may write all they reach.
     fn hand(&mut self, args: &[&TirExpr]) {
         for arg in args {
-            self.handed.push(self.points_to.handed(arg));
+            self.handed.push(Lands::Reach(self.points_to.handed(arg)));
         }
     }
 
@@ -2874,9 +2939,9 @@ impl<'a> Analyzer<'a> {
         self.field_slots.kill(local, live);
     }
 
-    /// Record place-level move candidates at a literal or `let`: a child
-    /// materializing an aggregate root, or fields of it, that no read after it
-    /// takes and nothing disturbs.
+    /// Record place-level move candidates among the values a literal, a payload,
+    /// a `let` or an assignment takes: one materializing an aggregate root, or
+    /// fields of it, that no read after it takes and nothing disturbs.
     fn collect_place_moves(&mut self, children: &[&'a TirExpr], live_out: &IndexSet<u32>) {
         let mut mats: IndexMap<u32, Vec<(Option<u32>, &'a TirExpr)>> = IndexMap::default();
         let mut conflict: IndexSet<u32> = IndexSet::default();
@@ -2885,7 +2950,10 @@ impl<'a> Analyzer<'a> {
             if let Some((base, top)) =
                 as_materialize(child).or_else(|| self.accessor_materialize(child, &mut conflict))
             {
-                mats.entry(base).or_default().push((top, child));
+                // Reading a scalar moves no storage out.
+                if !is_scalar_type(child.type_id, self.type_table) {
+                    mats.entry(base).or_default().push((top, child));
+                }
             } else {
                 self.scan_place_uses(child, &mut conflict);
             }
@@ -3172,6 +3240,14 @@ impl<'a> Analyzer<'a> {
                             .push(value.clone());
                     }
                     if let Some(path) = self.source_path(value) {
+                        if root_local(value).is_none() {
+                            yielded_leaves(value, self.type_table, &mut |leaf| {
+                                if let Some((binding, _)) = local_read(leaf) {
+                                    self.renamed.push((binding, *local_index));
+                                    self.renaming_reads.insert(std::ptr::from_ref(leaf));
+                                }
+                            });
+                        }
                         self.share_sources.insert(
                             *local_index,
                             ShareSource {
@@ -3186,7 +3262,10 @@ impl<'a> Analyzer<'a> {
                     let mut tails = Vec::new();
                     result_tails(value, &mut tails);
                     for tail in tails {
-                        self.collect_place_moves(&[tail], live);
+                        let read = std::ptr::from_ref(strip_casts(tail));
+                        if !self.renaming_reads.contains(&read) {
+                            self.collect_place_moves(&[tail], live);
+                        }
                     }
                 }
                 self.walk_stored_value(*local_index, value, live, record);
@@ -3480,7 +3559,7 @@ impl<'a> Analyzer<'a> {
         let mutated_receiver = receiver.filter(|_| self.mutates_receiver(func));
         let exprs: Vec<&TirExpr> = args.iter().map(|a| &a.expr).collect();
         // A call that never returns writes nothing anyone reads after.
-        let start = self.start_call(
+        let mut start = self.start_call(
             !self.type_table.is_never(call.type_id)
                 && self.mod_ref.writes_beyond_handed(func, self.builtins),
         );
@@ -3489,7 +3568,18 @@ impl<'a> Analyzer<'a> {
         // through rather than a value it takes.
         let ref_receiver = receiver.is_some() && takes_self_by_ref;
         if record {
-            self.hand(&exprs);
+            for (pos, arg) in exprs.iter().enumerate() {
+                // The callee owns a value handed whole, so what it writes
+                // there says nothing of what the value refers to.
+                let by_ref =
+                    pos == 0 && ref_receiver || self.type_table.is_spelled_reference(arg.type_id);
+                let lands = if by_ref {
+                    self.call_lands(func, arg, pos as u32)
+                } else {
+                    Lands::Reach(self.points_to.handed(arg))
+                };
+                self.handed.push(lands);
+            }
             if let Some(receiver) = mutated_receiver {
                 let start = self.mutations.len();
                 self.record_call_mutation(func, receiver, receiver, 0, live);
@@ -3499,7 +3589,7 @@ impl<'a> Analyzer<'a> {
             // and the branch above a mutated receiver's.
             let receiver_recorded = mutated_receiver.is_some();
             self.note_call_writes(
-                start,
+                &mut start,
                 |i| {
                     if i == 0 && (receiver_recorded || ref_receiver) {
                         return receiver_recorded;
@@ -3568,6 +3658,9 @@ impl<'a> Analyzer<'a> {
                         self.note_assign_site(expr, target, start, live);
                     }
                     self.kill_local(*index, live);
+                    if record {
+                        self.collect_place_moves(&[value], live);
+                    }
                     self.walk_stored_value(*index, value, live, record);
                 } else {
                     if record {
@@ -3579,6 +3672,11 @@ impl<'a> Analyzer<'a> {
                     if let Some((root, field, owner)) = overwritten {
                         let count = self.reach.field_count(field_owner(owner, self.type_table));
                         self.field_slots.overwrite(root, field, count, live);
+                    }
+                    if record
+                        && root_local(target).is_none_or(|root| root_local(value) != Some(root))
+                    {
+                        self.collect_place_moves(&[value], live);
                     }
                     self.walk_persisting(value, live, record);
                     // The place is written, not read: only its root is.
@@ -3614,16 +3712,16 @@ impl<'a> Analyzer<'a> {
             }
             // Drop glue's test reads the place's drop flag, never what it
             // holds, so a field moved out before it is read no later.
-            TirExprKind::Call { func, .. } if func.is_builtin_named("is_moved") => {}
+            TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::IsMoved) => {}
             TirExprKind::Call { func, args, .. } => {
                 self.walk_named_call(expr, (func, args), HandedOn::Result, live, record);
             }
             TirExprKind::CmRawCall { args, .. } => {
-                let start = self.start_call(true);
+                let mut start = self.start_call(true);
                 let exprs: Vec<&TirExpr> = args.iter().collect();
                 if record {
                     self.hand(&exprs);
-                    self.note_call_writes(start, |_| false, live);
+                    self.note_call_writes(&mut start, |_| false, live);
                 }
                 self.hold_loans(&exprs, live);
                 for arg in args.iter().rev() {
@@ -3633,13 +3731,13 @@ impl<'a> Analyzer<'a> {
             TirExprKind::IndirectCall { callee, args } => {
                 let result = self.result_kept.take().unwrap_or(Kept::Frame);
                 let exprs: Vec<&TirExpr> = args.iter().collect();
-                let start = self.start_call(true);
+                let mut start = self.start_call(true);
                 self.hold_loans(&exprs, live);
                 let kept = if record {
                     // The closure called hands on what it captured.
                     self.hand(&[&**callee]);
                     self.hand(&exprs);
-                    self.note_call_writes(start, |_| false, live);
+                    self.note_call_writes(&mut start, |_| false, live);
                     let retained = self.functor_rows.retained(callee, args.len());
                     self.kept_through(&retained, &exprs, &result, None)
                 } else {
@@ -3690,6 +3788,9 @@ impl<'a> Analyzer<'a> {
             TirExprKind::VariantConstruct {
                 payload: Some(p), ..
             } => {
+                if record {
+                    self.collect_place_moves(&[p], live);
+                }
                 self.walk_persisting(p, live, record);
             }
             TirExprKind::GlobalVarSet { value, .. } => {
@@ -3712,6 +3813,7 @@ impl<'a> Analyzer<'a> {
                         self.mark_local_mutated(index, false, live);
                         let at = self.consumed.entry(index).or_default();
                         at.extend(live.iter().copied());
+                        self.taken.insert(index);
                         self.taken_unreturned.insert(index);
                     } else {
                         // The closure holds an immutable binding's storage, or
@@ -3832,8 +3934,9 @@ fn yielded_leaves(expr: &TirExpr, type_table: &TypeTable, leaf: &mut dyn FnMut(&
             for_each_block_result(expr, &mut |result| yielded_leaves(result, type_table, leaf));
         }
         TirExprKind::TupleSpread { expr: inner } => yielded_leaves(inner, type_table, leaf),
-        // A scalar read out of a local carries none of its storage.
-        _ if is_scalar_type(expr.type_id, type_table) => {}
+        // A scalar read out of a local carries none of its storage, and an arm
+        // that diverges yields nothing.
+        _ if expr.type_id == TypeTable::NEVER || is_scalar_type(expr.type_id, type_table) => {}
         _ => leaf(expr),
     }
 }
@@ -3892,19 +3995,18 @@ fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
 /// Locals `.capacity()` is called on directly: a `List` / `String` copy
 /// right-sizes its backing storage, so only a binding whose own capacity is
 /// read needs that right-sizing — one that is not can safely alias instead.
-fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet<u32> {
+fn capacity_observed_locals(body: &TirBlock, capacity_reads: &FuncKeySet) -> IndexSet<u32> {
     struct Scan<'a> {
-        type_table: &'a TypeTable,
+        capacity_reads: &'a FuncKeySet,
         found: IndexSet<u32>,
     }
     impl TirRefVisitor for Scan<'_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             if let TirExprKind::Call { func, args, .. } = &expr.kind
-                && func.name.ends_with("::capacity")
-                && let Some(receiver) = args.first()
-                && (self.type_table.is_list(receiver.expr.type_id)
-                    || self.type_table.is_string(receiver.expr.type_id))
-                && let Some(index) = root_local(&receiver.expr)
+                && self
+                    .capacity_reads
+                    .contains(&func.module_source, &func.name)
+                && let Some(index) = root_local(&args[0].expr)
             {
                 self.found.insert(index);
             }
@@ -3912,7 +4014,7 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
         }
     }
     let mut scan = Scan {
-        type_table,
+        capacity_reads,
         found: IndexSet::default(),
     };
     scan.visit_block(body);
@@ -4100,7 +4202,9 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
         | K::LabeledBlock { .. }
         | K::ListViewOf { .. }
         | K::Widen { .. }
-        | K::WithHandler { .. } => {}
+        | K::WithHandler { .. }
+        | K::ContextSlot { .. }
+        | K::WithContext { .. } => {}
     }
 }
 

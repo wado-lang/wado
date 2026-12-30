@@ -13,13 +13,7 @@ use {
     DuplicateFieldPolicy,
     report_duplicate_field,
 } from "core:serde";
-use {
-    EntryLog,
-    MapKeysRefIter,
-    MapKeysValueIter,
-    MapValuesRefIter,
-    MapEntriesRefIter,
-} from "core:collections/entries.wado";
+use { EntryLog, MapKeysIter, MapValuesIter, MapEntriesIter } from "core:collections/entries.wado";
 
 // A `TreeMap` keeps its entries in an `EntryLog`, and a B-tree over them in key
 // order whose nodes hold entry indices. Every node is a fixed-stride run in a
@@ -417,20 +411,18 @@ impl<K: Ord, V> TreeMap<K, V> {
         self.height = 0;
     }
 
-    /// The keys, in insertion order. A map traversal yields references and
-    /// carries no axis suffix: `keys` already says what it yields, and a
-    /// caller wanting owned keys takes `iter_value()` off the result.
-    pub fn keys(&self) -> MapKeysRefIter<K, V> {
+    /// The keys, in insertion order.
+    pub fn keys(&self) -> MapKeysIter<K> {
         return self.log.keys();
     }
 
     /// The values, in insertion order.
-    pub fn values(&self) -> MapValuesRefIter<K, V> {
+    pub fn values(&self) -> MapValuesIter<V> {
         return self.log.values();
     }
 
     /// The key-value pairs, in insertion order.
-    pub fn entries(&self) -> MapEntriesRefIter<K, V> {
+    pub fn entries(&self) -> MapEntriesIter<K, V> {
         return self.log.entries();
     }
 
@@ -496,14 +488,6 @@ impl<V> TreeMap<String, V> {
             n = self.kids[n * NODE_KIDS + lo];
             depth += 1;
         }
-    }
-}
-
-/// The by-reference sibling of `get_str`, for a value a copy would be wasteful of.
-impl<V: Ref> TreeMap<String, V> {
-    /// Returns a reference to the value stored under text equal to `key`.
-    pub fn get_ref_str<S: AsStrSlice>(&self, key: S) -> Option<&V> {
-        return self.log.value_ref_at(self.find_index_str(key.as_str_slice()));
     }
 }
 
@@ -574,7 +558,7 @@ impl<V> From<Array<[String, V]>> for TreeMap<String, V> {
 impl<V> LiteralSpread for TreeMap<String, V> {
     fn spread_literal(&mut self, base: TreeMap<String, V>) {
         for let [k, v] of base.entries() {
-            self.insert(*k, *v);
+            self.insert(k, v);
         }
     }
 }
@@ -652,13 +636,8 @@ impl<T: Ord> TreeSet<T> {
     }
 
     /// The elements, in insertion order.
-    pub fn iter_ref(&self) -> MapKeysRefIter<T, ()> {
+    pub fn iter_value(&self) -> MapKeysIter<T> {
         return self.inner.keys();
-    }
-
-    /// The elements, in insertion order.
-    pub fn iter_value(&self) -> MapKeysValueIter<T, ()> {
-        return self.inner.keys().iter_value();
     }
 }
 
@@ -672,9 +651,9 @@ impl TreeSet<String> {
 
 impl<T: Ord> IntoIterator for TreeSet<T> {
     type Item = T;
-    type Iter = MapKeysValueIter<T, ()>;
+    type Iter = MapKeysIter<T>;
 
-    fn into_iter(&self) -> MapKeysValueIter<T, ()> {
+    fn into_iter(&self) -> MapKeysIter<T> {
         return self.iter_value();
     }
 }
@@ -693,12 +672,7 @@ impl<T: Ord> From<Array<T>> for TreeSet<T> {
 
 impl<K: Ord + Serialize, V: Serialize> Serialize for TreeMap<K, V> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let mut m = s.begin_map(self.len())?;
-        for let [key, value] of self.entries() {
-            m.key(key)?;
-            m.value(value)?;
-        }
-        return m.end();
+        return self.log.serialize_map(s);
     }
 }
 
@@ -707,8 +681,8 @@ impl<K: Ord + Deserialize + Inspect, V: Deserialize> Deserialize for TreeMap<K, 
         let on_duplicate = d.on_duplicate_field();
         let mut map = d.begin_map()?;
         let mut result = TreeMap::<K, V>::new();
-        while let Some(key) = map.next_key::<K>()? {
-            let val = match map.next_value::<V>() {
+        while let Some(key) = map.next_key::<K>(d)? {
+            let val = match map.next_value::<V>(d) {
                 Ok(val) => val,
                 Err(e) => {
                     builtin::cold_path();
@@ -717,7 +691,7 @@ impl<K: Ord + Deserialize + Inspect, V: Deserialize> Deserialize for TreeMap<K, 
             };
             result.insert_decoded(on_duplicate, key, val)?;
         }
-        map.end()?;
+        map.end(d)?;
         return Result::Ok(result);
     }
 }
@@ -742,11 +716,7 @@ impl<K: Ord + Inspect, V> TreeMap<K, V> {
 
 impl<T: Ord + Serialize> Serialize for TreeSet<T> {
     fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
-        let mut seq = s.begin_seq(self.len())?;
-        for let element of self.iter_ref() {
-            seq.element(element)?;
-        }
-        return seq.end();
+        return self.inner.log.serialize_keys(s);
     }
 }
 
@@ -759,7 +729,7 @@ impl<T: Ord + Deserialize + Inspect> Deserialize for TreeSet<T> {
         // index an error names.
         let mut repeats = 0;
         loop {
-            let Some(element) = match seq.next_element::<T>() {
+            let Some(element) = match seq.next_element::<T>(d) {
                 Ok(next) => next,
                 Err(e) => {
                     builtin::cold_path();
@@ -773,7 +743,7 @@ impl<T: Ord + Deserialize + Inspect> Deserialize for TreeSet<T> {
                 repeats += 1;
             }
         }
-        seq.end()?;
+        seq.end(d)?;
         return Result::Ok(result);
     }
 }

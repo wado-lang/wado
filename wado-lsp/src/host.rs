@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_compiler::hashmap::IndexSet;
-use wado_compiler::remote::Integrity;
+use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{
     CompilerHost, DependencyIndex, DependencyManifest, Diagnostic, ModuleDir, PackageDir, Severity,
     SourceError, SourceReader,
@@ -147,14 +147,15 @@ impl FilesystemCompilerHost {
     }
 
     /// [`CompilerHost::module_dir`], reading the package's files through
-    /// `files`, the directory folded as text. A directory that does not exist
-    /// lies in no package, and the load of the module reports it.
+    /// `files`, the directory folded as text. One that does not exist lies in the
+    /// package that would hold it, and the load of the module reports it. A URL
+    /// lies in none.
     pub fn module_dir_with(&self, path: &str, files: &dyn PackageFiles) -> ModuleDir {
-        let file = self.file(path);
-        let dir = absolute(file.parent().expect("a module path names a file"));
-        if !dir.is_dir() {
+        if is_remote(path) {
             return ModuleDir::unpackaged(path);
         }
+        let file = self.file(path);
+        let dir = absolute(file.parent().expect("a module path names a file"));
         let base = absolute(&self.base_path);
         let package = discovery::nearest_manifest_dir(&dir, files).map(|root| {
             let inside = dir

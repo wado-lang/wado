@@ -3,6 +3,7 @@
 //! text for a reader or as JSON for a test. The device compiler's fusion is
 //! decided when it runs, so no build-time report holds it.
 
+use { HashMap } from "core:collections";
 use { to_string } from "core:json";
 use { Serialize } from "core:serde";
 use { CodeWriter } from "wado-lang:wadopoet";
@@ -28,9 +29,33 @@ pub struct Report {
     /// the rows run along, or why they share them. `None` where no input pads
     /// a length behind its first axis.
     pub rows: Option<String> = null,
+    /// The stages of a pass the host computes a part of. Empty where the pass is
+    /// one program.
+    pub stages: List<StageReport> = [],
 }
 
 impl Serialize for Report;
+
+/// One stage of a pass: what the host computes first, and then the program it
+/// runs, if any.
+pub struct StageReport {
+    pub host: List<HostReport>,
+    pub program: Option<ProgramReport>,
+}
+
+/// One operation of the host.
+pub struct HostReport {
+    pub computes: String,
+    /// The model it runs for each sample, where it runs one.
+    pub body: Option<Report>,
+}
+
+/// The program of a stage: what it returns, and a padding and rows of its own.
+pub struct ProgramReport {
+    pub makes: List<String>,
+    pub padding: List<Judged>,
+    pub rows: Option<String>,
+}
 
 /// One scope: the graph, or a region of a node.
 pub struct ScopeReport {
@@ -88,48 +113,101 @@ pub struct TensorReport {
 
 /// The report for `model`.
 pub fn report(model: &Model) -> Report {
-    let Model { graph, checked, sources, cache, .. } = model;
-    return Report {
+    let Model { graph, checked, sources, cache, stages, bodies, .. } = *model;
+    let mut r = Report {
         graph: graph.name,
-        opset: graph.opset,
-        scope: scope(graph, checked, sources),
-        padding: padding(graph, checked),
-        rows: match rows_judged(graph, checked, *cache) {
-            Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
-            Ok(null) => null,
-            Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
-            Err(e) => Option::Some(`${e}`),
-        },
+        opset: graph.opsets.of_domain(""),
+        scope: scope(&graph, &checked, &sources),
+        padding: [],
+    };
+    if stages.is_empty() {
+        r.padding = padding(&graph, &checked);
+        r.rows = rows_text(&graph, &checked, cache);
+    }
+    for let stage of &stages {
+        r.stages.push(
+            StageReport {
+                host: stage.host
+                    .into_iter()
+                    .map(|o| HostReport {
+                        computes: `${o.results.join(", ")} = ${o.op}`,
+                        body: bodies.get(o.results[0]).map(&|body| report(&body)),
+                    })
+                    .collect(),
+                program: stage.program.map(&|p| ProgramReport {
+                    makes: p.graph.outputs.into_iter().map(|vi| vi.name).collect(),
+                    padding: padding(&p.graph, &p.checked),
+                    rows: rows_text(&p.graph, &p.checked, Option::Some({} as HashMap<String, String>)),
+                }),
+            },
+        );
+    }
+    return r;
+}
+
+/// Whether each row of a batch of `graph` holds padded lengths of its own, as
+/// `Report.rows` says it.
+fn rows_text(graph: &Graph<CoreNode>, checked: &Checked, cache: Option<HashMap<String, String>>) -> Option<String> {
+    return match rows_judged(graph, checked, cache) {
+        Ok(Some(rows)) => Option::Some(`each its own, along ${rows.axis.name}`),
+        Ok(null) => null,
+        Err(Shared(refusal)) => Option::Some(`shared: ${refusal}`),
+        Err(e) => Option::Some(`${e}`),
     };
 }
 
 /// `report` as text.
 pub fn render_dump(model: &Model) -> String {
-    let r = report(model);
     let mut w = CodeWriter::with_capacity(4096);
-    let opset = match r.opset {
-        Some(v) => `${v}`,
-        null => "current",
-    };
-    w.line(`graph ${r.graph} (opset ${opset})`);
     let mut tally = Tally {};
-    write_scope(&mut w, &r.scope, &mut tally);
-    if !r.padding.is_empty() {
-        w.line("padding");
-        w.indent();
-        for let judged of &r.padding {
-            w.line(`${*judged}`);
-        }
-        w.dedent();
-    }
-    if let Some(rows) = &r.rows {
-        w.line(`rows: ${*rows}`);
-    }
+    write_report(&mut w, &report(model), &mut tally);
     w.blank();
     w.line(
         `${tally.operations} operations, ${tally.aliases} aliases, ${tally.branches} branches, ${tally.loops} loops`,
     );
     return w.to_string();
+}
+
+fn write_report(w: &mut CodeWriter, r: &Report, tally: &mut Tally) {
+    let opset = match r.opset {
+        Some(v) => `${v}`,
+        null => "current",
+    };
+    w.line(`graph ${r.graph} (opset ${opset})`);
+    write_scope(w, &r.scope, tally);
+    write_lengths(w, &r.padding, &r.rows);
+    for let [at, stage] of r.stages.into_iter().enumerate() {
+        w.line(`stage ${at}`);
+        w.indent();
+        for let operation of stage.host {
+            w.line(`on the host: ${operation.computes}`);
+            if let Some(body) = &operation.body {
+                w.indent();
+                write_report(w, body, tally);
+                w.dedent();
+            }
+        }
+        if let Some(program) = &stage.program {
+            w.line(`makes ${program.makes.join(", ")}`);
+            write_lengths(w, &program.padding, &program.rows);
+        }
+        w.dedent();
+    }
+}
+
+/// What each length read is padded to, and what the rows hold apart.
+fn write_lengths(w: &mut CodeWriter, padded: &List<Judged>, rows: &Option<String>) {
+    if !padded.is_empty() {
+        w.line("padding");
+        w.indent();
+        for let judged of padded {
+            w.line(`${*judged}`);
+        }
+        w.dedent();
+    }
+    if let Some(r) = rows {
+        w.line(`rows: ${*r}`);
+    }
 }
 
 /// `report` as JSON.
@@ -148,7 +226,7 @@ fn scope(graph: &Graph<CoreNode>, checked: &Checked, sources: &AxisSources) -> S
         named_axes: sources.named.into_iter().map(|n| [n.name, n.source]).collect(),
         inputs: boundary(&graph.inputs, checked),
         weights: boundary(&graph.initializers, checked),
-        constants: graph.constants.keys().map(|name| tensor(checked, name)).collect(),
+        constants: graph.constants.keys().map(|name| tensor(checked, &name)).collect(),
         nodes,
         outputs: boundary(&graph.outputs, checked),
         owed,
@@ -183,7 +261,7 @@ fn reported(lowering: &Lowering) -> Lowered {
         _::Alias => Lowered::Alias,
         Branch(_) => Lowered::Branch,
         Loop(_) => Lowered::Loop,
-        Computed(_) | Attention(_) => Lowered::Operation,
+        Computed(_) | Attention(_) | _::Cut => Lowered::Operation,
     };
 }
 
@@ -207,8 +285,22 @@ fn boundary(declared: &List<ValueInfo>, checked: &Checked) -> List<TensorReport>
 }
 
 fn tensor(checked: &Checked, name: &String) -> TensorReport {
+    if let Some(h) = checked.holders.get(*name) {
+        let shared: List<[String, String]> = h.extents
+            .unwrap_or([])
+            .into_iter()
+            .map(|e| [
+                "Each", if let Some(own) = e {
+                    `${own}`;
+                } else {
+                    "?";
+                },
+            ])
+            .collect();
+        return TensorReport { name: *name, element: h.form.typed(h.dtype), axes: shared };
+    }
     let known = checked.known.get(*name);
-    let mut t = TensorReport { name: *name, element: `${checked.elements[*name]}`, axes: [] };
+    let mut t = TensorReport { name: *name, element: checked.element_type(name), axes: [] };
     match checked.shapes.get(*name) {
         Some(shape) => t.axes = axes(&shape),
         null => t.extents = Option::Some(known.unwrap().extents),
@@ -319,7 +411,7 @@ fn tensor_text(t: &TensorReport) -> String {
             `[${spelled.join(", ")}]`;
         },
     };
-    let Some(values) = &t.values else {
+    let Some(values) = t.values else {
         return `${t.element} ${shape}`;
     };
     let more = if t.more > 0 { `, … ${t.more} more` } else { "" };

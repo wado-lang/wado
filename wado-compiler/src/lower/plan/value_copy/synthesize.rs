@@ -9,13 +9,14 @@ use std::rc::Rc;
 
 use crate::call_args::CallArgs;
 use crate::compiler_item::SeqField;
-use crate::flat_package::FlatPackage;
+use crate::flat_package::{FlatPackage, ListedStructs};
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::tir::{
-    CallArg, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType, TirBlock, TirExpr,
-    TirExprKind, TirField, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId, field_access,
+    CallArg, FunctionKind, FunctionRef, InlineHint, ResolvedType, TirBlock, TirExpr, TirExprKind,
+    TirField, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
+    TirStruct, TirStructField, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
@@ -27,7 +28,6 @@ use crate::lower::plan::value_copy;
 use crate::lower::plan::value_copy::{copied_element_type_arg, copy_value_type_arg};
 use crate::name::{minted_name, value_copy_helper_name};
 use crate::optimize::pass_dump;
-use crate::tir;
 
 pub fn synthesize_helpers(
     project: &mut FlatPackage,
@@ -44,6 +44,7 @@ pub fn synthesize_helpers(
     // anything in a `wasi:` module, which would orphan helpers for types
     // declared in WASI interfaces (e.g. `wasi:http/types`).
     let helper_module = project.entry_module_source.clone();
+    let structs = project.listed_structs();
     let mut new_funcs: Vec<Rc<RefCell<TirFunction>>> = Vec::new();
 
     // Worklist over the transitive closure of types that need a
@@ -56,7 +57,7 @@ pub fn synthesize_helpers(
     let mut generated_names: IndexSet<String> = IndexSet::default();
     let copies_owned = !pass_dump::decides("lower/value_copy/owned");
     while let Some(type_id) = worklist.pop() {
-        let (func, key) = generate_copy_function(type_id, project, &type_table_rc, &helper_module);
+        let (func, key) = generate_copy_function(type_id, &structs, &type_table_rc, &helper_module);
         if let Some(ref body) = func.body {
             let tt = type_table_rc.borrow();
             let mut sub = Collector {
@@ -130,7 +131,7 @@ fn dummy_span() -> Span {
 /// one derivation of that key.
 fn generate_copy_function(
     type_id: TypeId,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     helper_module: &ModuleSource,
 ) -> (TirFunction, String) {
@@ -154,7 +155,7 @@ fn generate_copy_function(
         type_id,
         &resolved,
         &v_local,
-        project,
+        structs,
         type_table,
         span,
         &mut extra_locals,
@@ -203,7 +204,6 @@ fn generate_copy_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -211,8 +211,6 @@ fn generate_copy_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::ValueCopy { type_id },
-
-        return_abi: tir::ReturnAbi::default(),
     };
     (func, key)
 }
@@ -221,7 +219,7 @@ fn build_copy_body(
     type_id: TypeId,
     resolved: &ResolvedType,
     v_local: &TirExpr,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
     extra_locals: &mut Vec<TirLocal>,
@@ -237,7 +235,7 @@ fn build_copy_body(
     if let Some(cases) = variant_cases_concrete(resolved, type_table) {
         return build_variant_copy_body(type_id, &cases, v_local, type_table, span, extra_locals);
     }
-    let return_expr = build_copy_return_expr(type_id, resolved, v_local, project, type_table, span);
+    let return_expr = build_copy_return_expr(type_id, resolved, v_local, structs, type_table, span);
     if let Some(expr) = return_expr {
         return single_return_block(expr, span);
     }
@@ -367,7 +365,7 @@ fn build_copy_return_expr(
     type_id: TypeId,
     resolved: &ResolvedType,
     v_local: &TirExpr,
-    project: &FlatPackage,
+    structs: &ListedStructs<'_>,
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> Option<TirExpr> {
@@ -393,7 +391,7 @@ fn build_copy_return_expr(
     };
     // An unlisted instance lowers to `AbstractRef(Struct)`, which WIR-build
     // rejects in a `StructLiteral`.
-    let struct_def = project.listed_struct(def, type_args)?;
+    let struct_def = structs.get(&(def, type_args.as_slice()))?;
     let right_size_backing = type_table.borrow().is_seq_container(type_id);
     Some(build_struct_copy(
         type_id,
@@ -436,7 +434,6 @@ fn build_tuple_copy(
                 span,
             );
             TirStructField {
-                name: field.name.clone(),
                 value: make_field_copy(v_local.clone(), &field, type_table, span),
                 field_index: idx as u32,
             }
@@ -471,17 +468,7 @@ fn make_seq_backing_copy(
             struct_def.name
         );
     };
-    let used_field = struct_def
-        .fields
-        .iter()
-        .find(|f| f.name == SeqField::Len.field_name())
-        .unwrap_or_else(|| {
-            panic!(
-                "seq container `{}` has no `{}` field",
-                struct_def.name,
-                SeqField::Len.field_name()
-            )
-        });
+    let used_field = &struct_def.fields[SeqField::Len.index() as usize];
     build_array_clone(
         make_field_access(v_local, field, type_table, span),
         field.type_id,
@@ -505,13 +492,12 @@ fn build_struct_copy(
         .fields
         .iter()
         .map(|field| {
-            let value = if right_size_backing && field.name == SeqField::Backing.field_name() {
+            let value = if right_size_backing && field.index == SeqField::Backing.index() {
                 make_seq_backing_copy(struct_def, v_local, field, type_table, span)
             } else {
                 make_field_copy(v_local.clone(), field, type_table, span)
             };
             TirStructField {
-                name: field.name.clone(),
                 value,
                 field_index: field.index,
             }
@@ -532,17 +518,7 @@ fn build_struct_copy(
 /// gets resolved to the `$value_copy$` helper by
 /// [`crate::lower::translate`] when the TIR is folded into NIR.
 fn wrap_copy_value(expr: TirExpr, type_id: TypeId, span: Span) -> TirExpr {
-    let func = FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: "copy_value".to_string(),
-        template: None,
-        monomorph_info: Some(MonomorphInfo {
-            generic_name: "copy_value".to_string(),
-            impl_type_args: vec![type_id],
-            method_type_args: vec![],
-        }),
-        method_info: None,
-    };
+    let func = FunctionRef::of_intrinsic_at(Intrinsic::CopyValue, vec![type_id]);
     TirExpr::new(
         TirExprKind::Call {
             func: Box::new(func),
@@ -568,22 +544,12 @@ fn build_array_clone(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> TirExpr {
-    let name = if len.is_some() {
-        "array_clone_prefix"
+    let clone = if len.is_some() {
+        Intrinsic::ArrayClonePrefix
     } else {
-        "array_clone"
+        Intrinsic::ArrayClone
     };
-    let func = FunctionRef {
-        module_source: ModuleSource::builtin(),
-        name: name.to_string(),
-        template: None,
-        monomorph_info: Some(MonomorphInfo {
-            generic_name: name.to_string(),
-            impl_type_args: vec![elem_type],
-            method_type_args: vec![],
-        }),
-        method_info: None,
-    };
+    let func = FunctionRef::of_intrinsic_at(clone, vec![elem_type]);
     let ref_type = type_table.borrow_mut().make_ref(array_ty);
     let arr_ref = TirExpr::new(
         TirExprKind::Unary {
@@ -614,12 +580,9 @@ fn make_field_access(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> TirExpr {
-    let name = field.name.clone();
-    let base = receiver.clone();
     field_access(
-        base,
+        receiver.clone(),
         field.index,
-        name,
         field.type_id,
         span,
         &type_table.borrow(),

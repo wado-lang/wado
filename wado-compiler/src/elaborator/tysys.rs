@@ -24,8 +24,8 @@ use super::sem::decls::ModuleDecls;
 use super::trait_env::{NamespaceImports, TraitEnv};
 use super::types::{DataDecls, TypeLookup};
 use super::util::bound_param_name;
-use crate::ast::{AstId, GenericParam, SelfKind};
-use crate::defs::{DefId, DefKind};
+use crate::ast::{AstId, Function, GenericParam, SelfKind};
+use crate::defs::DefId;
 use crate::elaborator::sig::{self, DeclSig, MethodSig};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, RefKind, TUPLE_TYPE_NAME};
@@ -60,13 +60,12 @@ pub(crate) struct TypeSystem {
     /// and blanket impls. Built once by [`TraitEnv::build`] and shared
     /// across every per-module elaborator via `Arc`.
     pub(crate) trait_env: Arc<TraitEnv>,
-    /// Whether the solver's view of the program is built, which it is once
-    /// every declaration is resolved. Selection asks it in every profile, so
-    /// that a debug and a release build cannot choose different impls
-    /// (WEP 2026-09-01). The type table holds it, since a body's own
-    /// declarations reach it as annotate resolves them and every clone of
-    /// this system shares the table.
-    pub(crate) solver_built: bool,
+    /// Whether every declaration is resolved, which selection waits for before
+    /// it asks the solver. It asks in every profile, so that a debug and a
+    /// release build cannot choose different impls (WEP 2026-09-01). The type
+    /// table holds the solver, since a body's own declarations reach it as
+    /// annotate resolves them and every clone of this system shares the table.
+    pub(crate) decls_resolved: bool,
 
     /// Registries the elaborator queries. The Component-Model
     /// `WorldRegistry` is built by the same `CmInterfaceRegistry::build_from_stdlib`
@@ -258,15 +257,8 @@ impl TypeSystem {
     /// The method declaration `callee` is called by: an impl's, or a trait's.
     fn callee_method_sig(&self, callee: DefId) -> Option<&MethodSig> {
         let trait_method = || {
-            let table = self.type_table.borrow();
-            let defs = table.defs();
-            let trait_ = defs.parent(callee)?;
-            let sig = &self
-                .signatures
-                .trait_sig(trait_)?
-                .method(defs.name(callee))?
-                .sig;
-            Some(sig)
+            let trait_ = self.resolutions.defs().parent(callee)?;
+            Some(&self.signatures.trait_sig(trait_)?.method(callee)?.sig)
         };
         self.signatures.method_sig(callee).or_else(trait_method)
     }
@@ -480,14 +472,40 @@ impl TypeSystem {
         format!("{}::{case}", self.resolutions.defs().name(owner))
     }
 
-    /// The method `name` that `owner` — an `impl` block or a `trait`
-    /// declaration — declares. Answered from the declaration table, so two
-    /// blocks on one type each declaring `name` stay distinct. A constant or an
-    /// associated type of that name is no method.
-    pub(crate) fn declared_method(&self, owner: DefId, name: &str) -> Option<DefId> {
+    /// The declaration of `owner` a call naming `name` reaches.
+    pub(crate) fn answering_method(&self, owner: DefId, name: &str) -> Option<DefId> {
+        self.resolutions.defs().answering_method(owner, name)
+    }
+
+    /// The signature of the operation a call naming `name` reaches on `owner`,
+    /// where that is an `interface` or a `resource`.
+    pub(crate) fn operation_sig(&self, owner: DefId, name: &str) -> Option<&MethodSig> {
+        if !self.resolutions.defs().kind(owner).is_effect() {
+            return None;
+        }
+        self.signatures
+            .method_sig(self.answering_method(owner, name)?)
+    }
+
+    /// The signature of the operation of `handled` that `method`, written in a
+    /// handler of it, answers.
+    pub(crate) fn answered_operation_sig(
+        &self,
+        handled: DefId,
+        method: AstId,
+    ) -> Option<&MethodSig> {
         let defs = self.resolutions.defs();
-        (defs.members(owner).iter().copied())
-            .find(|&member| defs.kind(member) == DefKind::Method && defs.name(member) == name)
+        let operation = defs.answered_method(handled, defs.def_at(method))?;
+        self.signatures.method_sig(operation)
+    }
+
+    /// Those of `methods`, the ones `owner` writes, a call can reach.
+    pub(crate) fn answering_methods<'m>(
+        &self,
+        owner: DefId,
+        methods: &'m [Function],
+    ) -> Vec<&'m Function> {
+        self.resolutions.defs().answering_methods(owner, methods)
     }
 
     /// Whether an impl target's generic argument names a type parameter of that
@@ -527,32 +545,25 @@ fn links(tt: &TypeTable, start: TypeId) -> impl Iterator<Item = TypeId> + '_ {
     .map(|(tid, _)| tid)
 }
 
-/// The trait `op` dispatches through and the method it calls, or `None` for
-/// the short-circuit operators, which dispatch through no trait. `And` / `Or`
-/// are explicit arms, so a new [`BinaryOp`] variant fails the build here.
-pub(crate) fn operator_trait_method(op: &BinaryOp) -> Option<(CompilerItem, &'static str)> {
+/// The trait `op` dispatches through, or `None` for the short-circuit
+/// operators, which dispatch through no trait. `And` / `Or` are explicit arms,
+/// so a new [`BinaryOp`] variant fails the build here.
+pub(crate) fn operator_compiler_item(op: &BinaryOp) -> Option<CompilerItem> {
     match op {
-        BinaryOp::Add => Some((CompilerItem::Add, "add")),
-        BinaryOp::Sub => Some((CompilerItem::Sub, "sub")),
-        BinaryOp::Mul => Some((CompilerItem::Mul, "mul")),
-        BinaryOp::Div => Some((CompilerItem::Div, "div")),
-        BinaryOp::Mod => Some((CompilerItem::Rem, "rem")),
-        BinaryOp::BitAnd => Some((CompilerItem::BitAnd, "bitand")),
-        BinaryOp::BitOr => Some((CompilerItem::BitOr, "bitor")),
-        BinaryOp::BitXor => Some((CompilerItem::BitXor, "bitxor")),
-        BinaryOp::Shl => Some((CompilerItem::Shl, "shl")),
-        BinaryOp::Shr => Some((CompilerItem::Shr, "shr")),
-        BinaryOp::Eq | BinaryOp::NotEq => Some((CompilerItem::Eq, "eq")),
-        BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => {
-            Some((CompilerItem::Ord, "cmp"))
-        }
+        BinaryOp::Add => Some(CompilerItem::Add),
+        BinaryOp::Sub => Some(CompilerItem::Sub),
+        BinaryOp::Mul => Some(CompilerItem::Mul),
+        BinaryOp::Div => Some(CompilerItem::Div),
+        BinaryOp::Mod => Some(CompilerItem::Rem),
+        BinaryOp::BitAnd => Some(CompilerItem::BitAnd),
+        BinaryOp::BitOr => Some(CompilerItem::BitOr),
+        BinaryOp::BitXor => Some(CompilerItem::BitXor),
+        BinaryOp::Shl => Some(CompilerItem::Shl),
+        BinaryOp::Shr => Some(CompilerItem::Shr),
+        BinaryOp::Eq | BinaryOp::NotEq => Some(CompilerItem::Eq),
+        BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => Some(CompilerItem::Ord),
         BinaryOp::And | BinaryOp::Or => None,
     }
-}
-
-/// The compiler item `op` dispatches through.
-pub(crate) fn operator_compiler_item(op: &BinaryOp) -> Option<CompilerItem> {
-    operator_trait_method(op).map(|(item, _)| item)
 }
 
 /// Pure type-shape helpers answerable from the type table alone (peel
@@ -623,13 +634,14 @@ impl TypeSystem {
     /// The solver, which the module passes ask once every declaration is
     /// resolved.
     pub(crate) fn solver(&self) -> Arc<SolverBridge> {
-        self.built_solver()
-            .expect("the solver is built before the module passes")
+        self.selection_solver()
+            .expect("the declarations resolve before the module passes")
     }
 
-    /// The solver, once every declaration is resolved and it is built.
-    pub(crate) fn built_solver(&self) -> Option<Arc<SolverBridge>> {
-        self.solver_built.then(|| self.type_table.borrow().solver())
+    /// The solver, once every declaration is resolved.
+    pub(crate) fn selection_solver(&self) -> Option<Arc<SolverBridge>> {
+        self.decls_resolved
+            .then(|| self.type_table.borrow().solver())
     }
 
     /// The first link at or below `type_id` — itself included — owning an impl
@@ -680,8 +692,7 @@ impl TypeSystem {
         admits: impl Fn(DefId) -> bool,
     ) -> bool {
         written_impl_reaches_where(&self.trait_env, trait_, link, tt, &admits)
-            || eq_from_written_cmp(&self.trait_env, trait_, link, tt)
-                .is_some_and(|paired| admits(paired.block))
+            || eq_from_written_cmp(trait_, link, tt).is_some_and(|paired| admits(paired.block))
     }
 
     /// Whether [`Self::impl_link`]'s walk from `type_id` crosses a reference

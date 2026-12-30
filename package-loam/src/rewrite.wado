@@ -105,7 +105,7 @@ impl Splice {
     /// `graph`'s nodes with every edit made.
     pub fn apply(&self, graph: &mut Graph<CoreNode>) {
         let count = graph.nodes.len();
-        assert self.before.keys().all(&|at| 0 <= *at <= count) && self.after.keys().all(&|at| 0 <= *at < count);
+        assert self.before.keys().all(&|at| 0 <= at <= count) && self.after.keys().all(&|at| 0 <= at < count);
         let mut nodes: List<CoreNode> = [];
         for let at of 0..=count {
             if let Some(placed) = self.before.get(at) {

@@ -14,6 +14,7 @@ use crate::canonical::CmCallTarget;
 use crate::compiler_host::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::logger::Logger;
 use crate::module_source::ModuleSource;
 use crate::monomorphize::Instantiated;
@@ -83,7 +84,7 @@ struct Authored {
 }
 
 /// Every function of `flat` and every template the author wrote, with what it
-/// brings in.
+/// brings in. Reads only the bodies those lead to.
 fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<Authored> {
     let registry = &flat.cm_interface_registry;
     // A world function of a dependency component is under no interface.
@@ -92,12 +93,12 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
             .expect("a raw call names a function the registry holds");
         func.interface().map(|interface| interface.path.clone())
     };
-    let streams: IndexMap<&str, String> = AmbientStream::ALL
+    let streams: IndexMap<Intrinsic, String> = AmbientStream::ALL
         .into_iter()
         .map(|stream| {
             let operation = stream.write_operation(registry);
             let interface = interface_of(&operation).expect("a stream write is an interface's");
-            (stream.write_builtin(), interface)
+            (stream.write_intrinsic(), interface)
         })
         .collect();
     // Two blocks' templates may share a name, so a template is keyed by the
@@ -125,13 +126,40 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         .or_else(|| templates.get(callee.template.as_ref()?).copied())
     };
     let type_table = flat.type_table.borrow();
+    let made_of = |func: &TirFunction| {
+        let template = instantiated.template_of(func)?;
+        Some(*(templates.get(template)).expect("an instance's template is registered"))
+    };
+    let role_of = |key: &Node, func: &TirFunction| match key {
+        Node::Template(id) if !instantiated.reached(id) => Role::Other,
+        Node::Template(_) | Node::Function(_) => Role::of(func, || made_of(func).is_some()),
+    };
+    let mut roles: IndexMap<&Node, Role> = IndexMap::default();
     let mut own: Brought = IndexMap::default();
     let mut calls: IndexMap<&Node, IndexSet<&Node>> = IndexMap::default();
-    for (key, func) in &functions {
+    let mut instance_of: IndexMap<&Node, &Node> = IndexMap::default();
+    // What the author wrote, and what it leads to: nothing else is asked of.
+    let judged: Vec<(&Node, AuthoredKind)> = (functions.iter())
+        .filter_map(|(key, func)| match role_of(key, func) {
+            Role::Judged(kind) => Some((key, kind)),
+            Role::Instance | Role::Other => None,
+        })
+        .collect();
+    let mut work: Vec<&Node> = judged.iter().map(|(key, _)| *key).collect();
+    while let Some(key) = work.pop() {
+        if own.contains_key(key) {
+            continue;
+        }
+        let func = functions[key];
+        roles.insert(key, role_of(key, func));
+        if let Some(template) = made_of(func) {
+            instance_of.insert(key, template);
+            work.push(template);
+        }
         let mut imports = IndexSet::default();
-        if let Some(stream) = DeclarationLookup::from(*func)
+        if let Some(stream) = DeclarationLookup::from(func)
             .intrinsic()
-            .and_then(|name| streams.get(name))
+            .and_then(|intrinsic| streams.get(&intrinsic))
         {
             imports.insert(stream.clone());
         }
@@ -153,32 +181,11 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
                         .0
                 }));
             }
+            work.extend(&called);
             calls.insert(key, called);
         }
         own.insert(key, imports);
     }
-    let instance_of: IndexMap<&Node, &Node> = (functions.iter())
-        .filter_map(|(key, func)| {
-            let template = instantiated.template_of(func)?;
-            Some((
-                key,
-                *templates
-                    .get(template)
-                    .expect("an instance's template is registered"),
-            ))
-        })
-        .collect();
-    let roles: IndexMap<&Node, Role> = (functions.iter())
-        .map(|(key, func)| {
-            let role = match key {
-                Node::Template(id) if !instantiated.reached(id) => Role::Other,
-                Node::Template(_) | Node::Function(_) => {
-                    Role::of(func, instance_of.contains_key(key))
-                }
-            };
-            (key, role)
-        })
-        .collect();
     let reach = Reach {
         own,
         calls,
@@ -186,15 +193,12 @@ fn brought_by_authored(flat: &FlatPackage, instantiated: &Instantiated) -> Vec<A
         instance_of,
     };
     let handed = reach.settle();
-    (functions.iter())
-        .filter_map(|(key, func)| match reach.roles[key] {
-            Role::Judged(kind) => Some(Authored {
-                kind,
-                module: func.module_source.clone(),
-                span: func.span,
-                brought: reach.gather(key, &handed),
-            }),
-            Role::Instance | Role::Other => None,
+    (judged.into_iter())
+        .map(|(key, kind)| Authored {
+            kind,
+            module: functions[key].module_source.clone(),
+            span: functions[key].span,
+            brought: reach.gather(key, &handed),
         })
         .collect()
 }
@@ -222,11 +226,11 @@ enum Role {
 }
 
 impl Role {
-    fn of(func: &TirFunction, instance: bool) -> Self {
+    fn of(func: &TirFunction, is_instance: impl FnOnce() -> bool) -> Self {
         if !func.module_source.is_program() {
             return Self::Other;
         }
-        if instance {
+        if is_instance() {
             return Self::Instance;
         }
         if func.def_id.is_some() {
@@ -239,7 +243,8 @@ impl Role {
     }
 }
 
-/// Every function's own imports and the functions it calls.
+/// The own imports of each function the author wrote and of what it leads to,
+/// and the functions each calls.
 struct Reach<'a> {
     own: Brought<'a>,
     calls: IndexMap<&'a Node, IndexSet<&'a Node>>,

@@ -112,7 +112,7 @@ enum Slot {
 const _: () = assert!(size_of::<ExprNode>() <= 128);
 
 /// An expression node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ExprNode {
     pub kind: ExprKind,
     pub type_id: TypeId,
@@ -120,43 +120,42 @@ pub struct ExprNode {
 }
 
 /// A statement node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StmtNode {
     pub kind: StmtKind,
     pub span: Span,
 }
 
 /// A block node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BlockNode {
     pub stmts: Vec<StmtId>,
     pub span: Span,
 }
 
 /// A pattern node.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PatNode {
     pub kind: PatKind,
     pub span: Span,
 }
 
 /// A call argument with its parameter mutability flag.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaCallArg {
     pub expr: Operand,
     pub is_mut: bool,
 }
 
 /// A struct-literal field.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructField {
-    pub name: String,
     pub value: Operand,
     pub field_index: u32,
 }
 
 /// A match arm.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArmData {
     pub pattern: PatId,
     pub guard: Option<Operand>,
@@ -165,9 +164,8 @@ pub struct ArmData {
 }
 
 /// A struct destructuring field.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructPatternField {
-    pub field_name: String,
     pub field_index: u32,
     pub pattern: PatId,
 }
@@ -278,7 +276,7 @@ impl PackedData {
 }
 
 /// Expression kinds: leaf data is stored inline, children by id.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExprKind {
     /// Tombstone for an orphaned node: `become_expr` and the various
     /// move-out rewrites leave the vacated `ExprId` slot here. A `Dead` node
@@ -340,7 +338,6 @@ pub enum ExprKind {
     FieldAccess {
         expr: Operand,
         field_index: u32,
-        field_name: String,
     },
     Index {
         expr: Operand,
@@ -357,7 +354,6 @@ pub enum ExprKind {
     },
     StructLiteral {
         struct_type: TypeId,
-        struct_name: String,
         fields: Vec<ArenaStructField>,
     },
     TupleLiteral {
@@ -535,7 +531,7 @@ impl CallArgs<ArenaCallArg> {
 }
 
 /// Statement kinds.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StmtKind {
     Let {
         name: String,
@@ -604,7 +600,7 @@ impl StmtKind {
 
 /// Pattern kinds. Leaf payloads (`NirLiteralPattern`, range bounds) are
 /// stored inline; nested patterns and the `ConstantValue` expression are ids.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PatKind {
     Wildcard,
     Binding {
@@ -685,6 +681,15 @@ impl LocalSet {
     pub fn contains(&self, index: u32) -> bool {
         let (word, mask) = Self::slot(index);
         self.words.get(word).is_some_and(|w| w & mask != 0)
+    }
+
+    /// The members `other` does not hold.
+    #[must_use]
+    pub fn without(mut self, other: &Self) -> Self {
+        for (word, gone) in self.words.iter_mut().zip(&other.words) {
+            *word &= !gone;
+        }
+        self
     }
 
     /// Iterate members in ascending index order.
@@ -1440,14 +1445,9 @@ pub trait SubtreeCopy {
                 target,
                 args: args.into_iter().map(|a| self.clone_operand(a)).collect(),
             },
-            ExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name,
-            } => ExprKind::FieldAccess {
+            ExprKind::FieldAccess { expr, field_index } => ExprKind::FieldAccess {
                 expr: self.clone_operand(expr),
                 field_index,
-                field_name,
             },
             ExprKind::Index { expr, index } => ExprKind::Index {
                 expr: self.clone_operand(expr),
@@ -1476,15 +1476,12 @@ pub trait SubtreeCopy {
             },
             ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields,
             } => ExprKind::StructLiteral {
                 struct_type,
-                struct_name,
                 fields: fields
                     .into_iter()
                     .map(|f| ArenaStructField {
-                        name: f.name,
                         value: self.clone_operand(f.value),
                         field_index: f.field_index,
                     })
@@ -1665,7 +1662,6 @@ pub trait SubtreeCopy {
                 fields: fields
                     .into_iter()
                     .map(|f| ArenaStructPatternField {
-                        field_name: f.field_name,
                         field_index: f.field_index,
                         pattern: self.clone_pat(f.pattern),
                     })

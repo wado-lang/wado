@@ -282,6 +282,16 @@ impl ImplHeader {
         self.trait_.is_some()
     }
 
+    /// The method the block writes for `method` of its trait.
+    pub(super) fn written_method(&self, method: DefId) -> Option<&ImplMethodHeader> {
+        self.answering_method(method).filter(|m| !m.is_reserved)
+    }
+
+    /// [`Self::written_method`], or the reservation of its name.
+    pub(super) fn answering_method(&self, method: DefId) -> Option<&ImplMethodHeader> {
+        self.methods.iter().find(|m| m.answers == Some(method))
+    }
+
     /// `None` for an inherent block, and for a trait position naming no
     /// declaration.
     pub(super) fn trait_def(&self) -> Option<DefId> {
@@ -378,6 +388,8 @@ pub(super) struct ImplMethodHeader {
     /// The method's own identity — the key into the canonical-signature
     /// digest, so a header lookup reaches the signature without the AST.
     pub(super) def: DefId,
+    /// [`DefTable::answered_method`] of the method.
+    pub(super) answers: Option<DefId>,
     pub(super) type_params: Vec<ast::GenericParam>,
     /// Where the method is written, so a whole-program check reporting on it
     /// needs no second walk of the module AST to find the span.
@@ -403,16 +415,29 @@ impl ImplMethodHeader {
     pub(super) fn is_required(&self) -> bool {
         !self.has_body && !self.is_reserved
     }
+
+    /// The header [`DefTable::declared_method`] finds among `methods`, those of
+    /// one block or trait.
+    pub(super) fn declared<'a>(methods: &'a [Self], name: &str) -> Option<&'a Self> {
+        methods.iter().find(|m| !m.is_reserved && m.name == name)
+    }
 }
 
-/// Digest each method a `trait` or `impl` block declares. One producer, so the
-/// two cannot disagree about what a header says.
-fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodHeader> {
-    methods
-        .iter()
+/// Digest each of `methods` that answers a lookup on `owner`, the `trait` or
+/// `impl` block writing them. One producer, so the two cannot disagree about
+/// what a header says. `trait_` is the trait itself, or the one the block
+/// implements.
+fn method_headers(
+    defs: &DefTable,
+    owner: DefId,
+    trait_: Option<DefId>,
+    methods: &[ast::Function],
+) -> Vec<ImplMethodHeader> {
+    (defs.answering_methods(owner, methods).into_iter())
         .map(|m| ImplMethodHeader {
             name: m.name.clone(),
             def: defs.def_at(m.id),
+            answers: trait_.and_then(|trait_| defs.answered_method(trait_, defs.def_at(m.id))),
             type_params: m.type_params.clone(),
             span: m.span,
             name_span: m.name_span,
@@ -423,7 +448,7 @@ fn method_headers(defs: &DefTable, methods: &[ast::Function]) -> Vec<ImplMethodH
                 .count(),
             has_receiver: m.params.iter().any(|p| p.self_kind != ast::SelfKind::None),
             has_body: m.body.is_some(),
-            is_reserved: m.unavailable_attr().is_some(),
+            is_reserved: defs.is_reserved(defs.def_at(m.id)),
             contract: m.contracts().next().map(|clause| clause.span),
         })
         .collect()
@@ -683,11 +708,6 @@ pub(super) struct ImplMethodEntry {
 /// right one.
 pub(super) type ImplMethodIndex = IndexMap<ImplTargetKey, Vec<ImplMethodEntry>>;
 
-/// The static methods a resource declares: `(method_name, module, the owning
-/// resource, method_index)` per receiver.
-pub(super) type ResourceStaticMethodIndex =
-    IndexMap<ImplTargetKey, Vec<(String, ModuleSource, DefId, usize)>>;
-
 /// Immutable global knowledge base for trait resolution: pre-built indices over
 /// trait impls, declarations, and blanket impls, built once before resolution
 /// and shared by `Arc` across every module elaborator and the phases after.
@@ -755,24 +775,9 @@ pub struct TraitEnv {
     pub(super) blanket_impls: IndexMap<DefId, Vec<BlanketImpl>>,
     /// Every impl block's methods, by receiver. See [`ImplMethodIndex`].
     pub(super) impl_method_index: ImplMethodIndex,
-    /// A resource declaration's receiver-less methods, by receiver. Its
-    /// instance methods answer from the declaration itself.
-    pub(super) resource_static_method_index: ResourceStaticMethodIndex,
 }
 
 impl TraitEnv {
-    /// The entry `key`'s resource declares for a static named `method_name`.
-    pub(super) fn resource_static(
-        &self,
-        key: &ImplTargetKey,
-        method_name: &str,
-    ) -> Option<&(String, ModuleSource, DefId, usize)> {
-        self.resource_static_method_index
-            .get(key)?
-            .iter()
-            .find(|(name, ..)| name == method_name)
-    }
-
     /// Build the trait indices from all loaded modules, once, before per-module
     /// resolution begins, and check the orphan rule on local impl blocks. Every
     /// receiver-type and trait-name reference in an `impl` header is resolved
@@ -806,50 +811,18 @@ impl TraitEnv {
         let mut tuple_decls: Vec<DefId> = Vec::new();
 
         let mut impl_method_index: ImplMethodIndex = IndexMap::default();
-        let mut resource_static_method_index: ResourceStaticMethodIndex = IndexMap::default();
 
-        // Pass 1: the declaration-side indices, which pass 2's impl blocks read.
+        // Pass 1: the tuple declarations, which pass 2's orphan check reads.
         let defs = resolutions.defs();
-        for (module_source, module) in modules {
+        for module in modules.values() {
             for item in &module.items {
-                match item {
-                    Item::Resource(resource) => {
-                        let resource_key = defs.def_at(resource.id);
-                        let is_resource = |ty: &ast::Type| {
-                            matches!(ty, ast::Type::Named(n)
-                                if n.name == "Self" || resolutions.declared(n.id) == Some(resource_key))
-                        };
-                        for (method_idx, method) in resource.methods.iter().enumerate() {
-                            let has_self = method.params.iter().any(|p| match &p.ty {
-                                ast::Type::Reference(r) | ast::Type::MutReference(r) => {
-                                    is_resource(r)
-                                }
-                                ty => is_resource(ty),
-                            });
-                            if !has_self {
-                                resource_static_method_index
-                                    .entry(ImplTargetKey::Decl(resource_key))
-                                    .or_default()
-                                    .push((
-                                        method.name.clone(),
-                                        module_source.clone(),
-                                        resource_key,
-                                        method_idx,
-                                    ));
-                            }
-                        }
-                    }
-                    Item::TupleTypeDecl(_) => {
-                        tuple_decls.push(defs.def_at(item.id()));
-                    }
-                    _ => {}
+                if let Item::TupleTypeDecl(_) = item {
+                    tuple_decls.push(defs.def_at(item.id()));
                 }
             }
         }
 
-        // Pass 2: walk impl blocks now that all decl indices are
-        // populated, so the per-impl canonicalisation above can resolve
-        // every PascalCase reference to its declaring module.
+        // Pass 2: the trait declarations and the impl blocks.
         for (module_source, module) in modules {
             for item in &module.items {
                 if let Item::Function(f) = item {
@@ -859,14 +832,20 @@ impl TraitEnv {
                     );
                 }
                 if let Item::Trait(trait_decl) = item {
+                    let trait_def = defs.def_at(trait_decl.id);
                     trait_decl_headers.insert(
-                        defs.def_at(trait_decl.id),
+                        trait_def,
                         TraitDeclHeader {
                             name: trait_decl.name.clone(),
                             defaults: DeclaredDefaults::of(&trait_decl.type_params, resolutions),
                             type_params: trait_decl.type_params.clone(),
                             supertraits: trait_decl.supertraits.clone(),
-                            methods: method_headers(defs, &trait_decl.methods),
+                            methods: method_headers(
+                                defs,
+                                trait_def,
+                                Some(trait_def),
+                                &trait_decl.methods,
+                            ),
                             assoc_types: trait_decl.associated_types.clone(),
                             is_affine: trait_decl.is_affine,
                             span: trait_decl.span,
@@ -914,7 +893,7 @@ impl TraitEnv {
                         target_id: written_type_arg(&impl_block.ty, resolutions),
                         ty: impl_block.ty.clone(),
                         type_params: impl_block.type_params.clone(),
-                        methods: method_headers(defs, &impl_block.methods),
+                        methods: method_headers(defs, impl_def, trait_ref, &impl_block.methods),
                         associated_types: impl_block.associated_types.clone(),
                         is_synthesize_request: impl_block.is_synthesize_request,
                         written_out: impl_block.written_out,
@@ -959,7 +938,7 @@ impl TraitEnv {
                 // Every method of every block, inherent and trait alike, in one
                 // canonical bucket: `Type::method` reaches both kinds.
                 let is_trait_impl = impl_block.trait_type.is_some();
-                for method in &impl_block.methods {
+                for method in defs.answering_methods(impl_def, &impl_block.methods) {
                     impl_method_index
                         .entry(type_key.clone())
                         .or_default()
@@ -1024,7 +1003,6 @@ impl TraitEnv {
             space_modules,
             blanket_impls,
             impl_method_index,
-            resource_static_method_index,
         });
         violations.extend(variadic_targets);
         violations.extend(cycles);
@@ -1281,30 +1259,39 @@ impl TraitEnv {
         self.trait_def(&fq.canonical()?)
     }
 
-    /// The template a call reaching `block` for `method` instantiates: the
-    /// block's own method, or the trait default it inherits.
-    pub(crate) fn method_template(&self, block: DefId, method: &str) -> Option<TemplateId> {
+    /// The template a call reaching `block` for the trait's `method`
+    /// instantiates: the block's own method, or the trait default it inherits.
+    pub(crate) fn method_template(&self, block: DefId, method: DefId) -> Option<TemplateId> {
         let header = &self.impl_headers[&block];
-        let def = if let Some(written) = header.methods.iter().find(|m| m.name == method) {
+        let def = if let Some(written) = header.written_method(method) {
             written.def
         } else {
             let trait_ = self.trait_decl_headers.get(&header.trait_def()?)?;
-            trait_
-                .methods
-                .iter()
-                .find(|m| m.name == method && m.has_body)?
-                .def
+            let declared = trait_.methods.iter().find(|m| m.def == method)?;
+            declared.has_body.then_some(method)?
         };
         Some(TemplateId::in_block(def, block))
     }
 
-    /// [`Self::method_template`] as the call `info` reaches it.
+    /// The template a call of `name` reaching `block` instantiates: the trait's
+    /// method of that name, as [`Self::method_template`] answers it, or one the
+    /// block declares beside its trait's.
+    pub(crate) fn named_template(&self, block: DefId, name: &str) -> Option<TemplateId> {
+        let trait_ = self.impl_headers[&block].trait_def();
+        if let Some(method) = trait_.and_then(|trait_| self.defs.declared_method(trait_, name)) {
+            return self.method_template(block, method);
+        }
+        let own = self.defs.declared_method(block, name)?;
+        Some(TemplateId::in_block(own, block))
+    }
+
+    /// [`Self::named_template`] as the call `info` reaches it.
     pub(crate) fn call_template(
         &self,
         block: DefId,
         info: &name::LocalMethodName,
     ) -> Option<TemplateId> {
-        self.method_template(block, info.declared_method_name())
+        self.named_template(block, info.declared_method_name())
             .map(|template| template.called_by(info))
     }
 
@@ -1321,7 +1308,7 @@ impl TraitEnv {
     ) -> Option<TemplateId> {
         self.answering(receiver, trait_, wanted, |block| {
             if reaches(block) {
-                self.method_template(block, method)
+                self.named_template(block, method)
             } else {
                 None
             }
@@ -1356,16 +1343,6 @@ impl TraitEnv {
             generic.get_or_insert(answered);
         }
         generic
-    }
-
-    /// The declaration of `trait_`'s method `method`.
-    pub(crate) fn trait_method_decl(&self, trait_: DefId, method: &str) -> Option<DefId> {
-        self.trait_decl_headers
-            .get(&trait_)?
-            .methods
-            .iter()
-            .find(|m| m.name == method)
-            .map(|m| m.def)
     }
 
     /// Whether an impl on `receiver` writes `trait_` at its declared defaults

@@ -11,6 +11,7 @@ use crate::nir_arena::{ArenaCallArg, BlockId, Body, ExprId, ExprKind, Operand, S
 use crate::nir_engine::{Engine, Rule};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
+use crate::optimize::arena_query::seq_literal_field;
 use crate::pgo::Heat;
 use crate::tir;
 use crate::tir::ResolvedType;
@@ -126,7 +127,8 @@ impl ConstAsciiPushRule {
 
     /// The byte the append `func_id(_, arg)` writes, where it is one constant
     /// ASCII byte.
-    fn const_byte(&self, body: &Body, func_id: FuncId, arg: Operand) -> Option<u8> {
+    fn const_byte(&self, engine: &Engine, func_id: FuncId, arg: Operand) -> Option<u8> {
+        let body = &*engine.body;
         if func_id == self.push_char_id {
             return u8::try_from(u32::from(body.operand_const_char(arg)?))
                 .ok()
@@ -135,7 +137,7 @@ impl ConstAsciiPushRule {
         if !self.push_str_ids.contains(&func_id) {
             return None;
         }
-        match const_str_bytes(body, arg.as_expr()?)? {
+        match const_str_bytes(engine, arg.as_expr()?)? {
             &[byte] => Some(byte),
             _ => None,
         }
@@ -161,7 +163,7 @@ impl Rule for ConstAsciiPushRule {
             if !type_args.is_empty() {
                 return false;
             }
-            let Some(byte) = self.const_byte(body, *func_id, arg0.expr) else {
+            let Some(byte) = self.const_byte(engine, *func_id, arg0.expr) else {
                 return false;
             };
             (receiver.expr, byte, *ceiling)
@@ -248,7 +250,8 @@ impl AppendFuseRule {
     }
 
     /// The append `stmt` performs, with the buffer it appends to.
-    fn piece_of(&self, body: &Body, stmt: StmtId) -> Option<(ExprId, Piece)> {
+    fn piece_of(&self, engine: &Engine, stmt: StmtId) -> Option<(ExprId, Piece)> {
+        let body = &*engine.body;
         let StmtKind::Expr(Operand::Expr(expr_id)) = body.stmts[stmt].kind else {
             return None;
         };
@@ -272,7 +275,7 @@ impl AppendFuseRule {
         // — and fusing it leaves the literal's `repr` as the bare packed array
         // `const_object_globalization` hoists into a module global. One byte is
         // stored rather than copied out of that global.
-        let const_len = match const_str_bytes(body, arg) {
+        let const_len = match const_str_bytes(engine, arg) {
             Some(&[byte]) => return Some((recv, Piece::Byte(byte))),
             Some(bytes) => Some(i32::try_from(bytes.len()).ok()?),
             None if is_duplicable_receiver(body, arg) => None,
@@ -490,7 +493,7 @@ impl Rule for AppendFuseRule {
         let mut changed = false;
         let mut i = 0;
         while i < stmts.len() {
-            let Some((recv, piece)) = self.piece_of(&*engine.body, stmts[i]) else {
+            let Some((recv, piece)) = self.piece_of(engine, stmts[i]) else {
                 out.push(stmts[i]);
                 i += 1;
                 continue;
@@ -498,7 +501,7 @@ impl Rule for AppendFuseRule {
             let mut run = vec![(stmts[i], piece)];
             let mut j = i + 1;
             while run.len() < MAX_FUSED_PIECES && j < stmts.len() {
-                match self.piece_of(&*engine.body, stmts[j]) {
+                match self.piece_of(engine, stmts[j]) {
                     Some((next_recv, next)) if same_place(&*engine.body, recv, next_recv) => {
                         run.push((stmts[j], next));
                         j += 1;
@@ -598,7 +601,8 @@ fn local_operand(engine: &mut Engine, local: u32, span: Span) -> Operand {
 
 /// The bytes of a string literal argument, bare or behind one `Ref`, or `None`
 /// when the argument is not one.
-fn const_str_bytes(body: &Body, arg: ExprId) -> Option<&[u8]> {
+fn const_str_bytes<'e>(engine: &'e Engine, arg: ExprId) -> Option<&'e [u8]> {
+    let body = &*engine.body;
     let literal = match &body.exprs[arg].kind {
         ExprKind::Unary {
             op: NirUnaryOp::Ref,
@@ -606,15 +610,7 @@ fn const_str_bytes(body: &Body, arg: ExprId) -> Option<&[u8]> {
         } => inner.as_expr()?,
         _ => arg,
     };
-    let ExprKind::StructLiteral { fields, .. } = &body.exprs[literal].kind else {
-        return None;
-    };
-    let field = |which: SeqField| {
-        fields
-            .iter()
-            .find(|f| f.name == which.field_name())
-            .map(|f| f.value)
-    };
+    let field = |which| seq_literal_field(body, engine.type_table(), literal, which);
     let repr = field(SeqField::Backing)?;
     let ExprKind::PackedArray(data) = &body.exprs[repr.as_expr()?].kind else {
         return None;

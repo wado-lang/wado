@@ -162,7 +162,10 @@ toolchain that the libraries the task builds import, those included.
   reads the codes of section 3.2.2. On input that starts with a symbol's code,
   it returns that symbol and consumes the code's bits. Every symbol it returns
   is one whose code the input started with and holds whole, and it consumed
-  exactly that code.
+  exactly that code. `decode_fails` and `decode_dead`: over a code that leaves
+  no bit string unused, it fails only where the input ends; over one of no
+  codes longer than one bit, a first bit that is no code fails as
+  `invalidCode` on that bit.
 - `Encode.code_fits` and `Encode.decode_written`: lengths `Huffman.check`
   accepts give each symbol of length 1 to 15 a code that fits in that length.
   The code's bits (`codeBits`), written among any others and packed into
@@ -211,6 +214,25 @@ toolchain that the libraries the task builds import, those included.
   the later blocks succeed, an output past `max` in one block stays past it. `Fuel.skip_enough` and
   `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
   gzip members get more fuel than any input uses, so more fuel changes nothing.
+- `Extend.inflateRun_append`: a raw stream that ends within an input ends at
+  the same bit, with the same output, within that input followed by any more.
+  `Extends m m'` says that wherever `m` succeeds on an input, `m'` succeeds the
+  same on that input followed by any more. `blocks_ext`, `codes_ext` and `readLengths_ext` state
+  it of each loop given at least as much fuel, which a longer input gives.
+- `Resume.inflateRun_rest`: a raw stream's run is `rest` from its first bit.
+  `rest_head`, `codesRest_symbol`, `body_stored`, `body_dynamic` and
+  `copy_resume`: where a step of that run succeeds on an input, the run on that
+  input followed by any more goes on from where the step ended. A step ends at
+  a block boundary (`rest`), a symbol boundary in a compressed block
+  (`codesRest`), or a byte in a stored block (`copy`). A loop that does not run
+  out of fuel returns the same with more (`blocks_fuel`, `codes_fuel`).
+- `Window.blocks_keeps`: the blocks decode from an output with its first bytes
+  dropped as they decode from the whole output, but for those bytes, where
+  what is left holds a whole window. `Keeps.prepend` states it as an equation.
+  `blocks_grows`: a run ends, failing or not, with the output it started from
+  and more. `Steps.Closed P` says `bind` keeps `P`, and `pure`, `throw` and
+  each step that reads or writes the state have it, and `Closed.blocks`,
+  `Closed.rest` and `Closed.codesRest` carry it to every run.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
@@ -222,7 +244,7 @@ toolchain that the libraries the task builds import, those included.
   checksum check calls it, and so does compression. The theorem takes a
   `ListView` of fewer than 2^31 bytes, each written in linear memory at the
   view's address, a view not yet dropped, and fuel of a sixteenth of the bytes
-  plus 2049. `checked_yields` states it for starting sums below 65521 and any
+  plus 2049. `checked_returns` states it for starting sums below 65521 and any
   offset and length the contract admits.
 
   The translation keeps three vectors, `sums`, `prefix_sums` and `weighted`,
@@ -233,37 +255,41 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedCrc32.crc32_eq`: the translated `crc32` returns `Zlib.crc32` of
   its bytes, and so by `crc32_eq_spec` the bit-at-a-time CRC-32, and leaves
   memory as it was. Its hypotheses are `adler32_eq`'s, with fuel past the
-  larger of the length and 256. `checked_yields` states it for any starting
+  larger of the length and 256. `checked_returns` states it for any starting
   CRC, offset and length the contract admits. The translation builds the table
-  from the global `CRC_TABLE`'s initializer on each call, and `table_yields`
+  from the global `CRC_TABLE`'s initializer on each call, and `table_returns`
   proves each row is the eight bit steps of its index.
 - `TranslatedAdler32Combine.adler32_combine_eq`: given `Zlib.adler32 x`,
   `Zlib.adler32 y` and the length of `y`, below 2^31, the translated
   `adler32_combine` returns `Zlib.adler32 (x ++ y)` and leaves memory as it
-  was. `combine_yields` states what the translation computes from the four
+  was. `combine_returns` states what the translation computes from the four
   sums, and `go_raw_shift` that starting `y`'s sums from `x`'s adds `x`'s first
   sum to `y`'s second once per byte.
 - `TranslatedCrc32Combine.crc32_combine_eq`: given `Zlib.crc32 x`,
   `Zlib.crc32 y` and the length of `y`, below 2^31, the translated
   `crc32_combine` returns `Zlib.crc32 (x ++ y)` and leaves memory as it was,
   with fuel past 32. `crc32_append` proves the CRC of `x ++ y` is `y`'s XOR
-  `x`'s taken through a bit step for each bit of `y`. `times_yields` and
-  `square_yields` prove the translation's 32-word matrices apply and compose
+  `x`'s taken through a bit step for each bit of `y`. `times_returns` and
+  `square_returns` prove the translation's 32-word matrices apply and compose
   those steps.
 - `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
   bit `pos` of its input, least significant first, in `hold`, with `next` at
-  the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
+  the byte after them (`seek`). `need_bits_checked_returns`: `need_bits` pulls
   whole bytes until it holds `n` bits, or fails with `TruncatedDeflateData`
-  where the input ends first. `take_bits_yields` and
-  `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
+  where the input ends first. `take_bits_in_returns` and
+  `drop_to_byte_boundary_in_returns`: taking bits returns the next `n` and moves
   `pos` past them, and the boundary is where a stored block starts. `bits_run`:
   `Zlib.bits` returns the same `n` bits. The translations leave memory as it
-  was.
+  was. A theorem on a piece decodes, as `InflateStream::update` does each
+  piece, from a buffer of the input from byte `a` to its end (`Piece`, `seekIn`,
+  `FitsIn`), with the bits held reaching byte `a` (`8 * a ≤ pos + b`), so the
+  next byte pulled is the piece's. `need_bits_checked_in_returns` and the
+  other `_in_` theorems are those on a piece.
 - `TranslatedInflateTable.run_decode`: for a complete code whose shortest
   length fits the root, the model's table, after the main loop's last pass,
   holds, for any bits, the entry of the code they start with. A short code's
   entry is in the root table. A long code's root entry points to a sub-table,
-  which holds the code's entry. `TranslatedInflateDecode.decode_yields`, below,
+  which holds the code's entry. `TranslatedInflateDecode.decode_in_returns`, below,
   states how the decoder reads the entries. `Codes.enough_lens` and
   `Codes.enough_dists` bound the entries used by 852 and 598 under roots of 9
   and 6 bits, the `ENOUGH_LENS` and `ENOUGH_DISTS` of `core:deflate`.
@@ -306,20 +332,23 @@ toolchain that the libraries the task builds import, those included.
   builds a table for, under the bounds `inflate_table_runs` assumes. The check
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
   table.
-- `TranslatedInflateDecode.decode_yields`: over the table of a complete code
+- `TranslatedInflateDecode.decode_in_returns`: over the table of a complete code
   (`Complete`, the assumptions of `inflate_table_runs`), the translated
   `InflateState::decode` does what `Huffman.decode` does. Where the spec reads
   a symbol, `decode` returns its entry (`decEnt`), with the bit position past
   its code, having pulled the bytes that code needs. Where the spec fails, the
-  input ends before any code does, and `decode` fails with
+  input ends before any code does (`Complete.fails`), and `decode` fails with
   `TruncatedDeflateData`. `match_unique`: under Kraft's inequality, no bits start
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory.
-- `TranslatedInflateDecode.ddecode_yields`, in `TranslatedInflateDist.lean`: over the distance table of a code
+- `TranslatedInflateDecode.ddecode_in_returns`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
-  the spec's symbol where the spec reads one. Where the spec reads none, it
-  fails or returns the invalid-code entry, which `inflate_codes` refuses.
-  `dfast_decode` is the same for the lookup `inflate_fast` makes.
+  the spec's symbol where the spec reads one. Where the spec reads none, the
+  two fail for one reason: where the input ends first, the spec with `truncated`
+  and `decode` with `TruncatedDeflateData`; on an unused code, the spec with
+  `invalidCode` and `decode` by returning the invalid-code entry, which
+  `inflate_codes` refuses. `dfast_decode` is the same for the lookup
+  `inflate_fast` makes.
 - `TranslatedInflateOutput`: the translated `Output` holds the spec's output
   in linear memory from its `start` (`Outs`). `literal_runs`: a literal below
   `max` appends the byte `emit` does. `copy_match_runs`: a match whose
@@ -332,25 +361,32 @@ toolchain that the libraries the task builds import, those included.
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
 - `TranslatedInflateStored`: the two translated functions that read a stored
-  block, against what the spec's `stored` computes (`stored_spec`).
-  `length_yields`: from a bit buffer of under 40 bits (`b < 40`, the most
+  block, against what the spec's `stored` computes (`stored_spec`), on a piece
+  (`TranslatedInflateBits`, above).
+  `length_in_returns`: from a bit buffer of under 40 bits (`b < 40`, the most
   `assert state.bits == 0` allows), `stored_length` returns LEN and leaves the
   bit buffer empty past NLEN, or fails where the input ends first or NLEN is
-  not LEN's complement. `stored_reaches`: `inflate_stored` appends the next `L`
+  not LEN's complement. `stored_in_reaches`: `inflate_stored` appends the next `L`
   bytes of the input, where it has them, to the output within `max`, into the
   block `reserve` leaves (`OutG`, below). `stored_full`: where they pass `max`,
   it fails with `OutputExceedsMax` before writing.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
   (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
-  in a block of the heap (`OutG`), the translated `inflate_codes` ends where
+  in a block of the heap (`OutG`), on a piece (`TranslatedInflateBits`, above),
+  the translated `inflate_codes` ends where
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
-  It fails with the state's table and an output in a block of the heap as they
-  were (`Kept`), for the drops that follow. It needs the spec's fuel past the
-  bits left, which `blocks` gives `codes`. Each symbol's `reserve` may move
-  the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
+  Where the spec runs out of input, it fails with `TruncatedDeflateData` or
+  `OutputExceedsMax`, never as if the data were invalid. Where it fails with
+  `TruncatedDeflateData`, its bit position and output are a point from which
+  the spec's `codesRest`, on that input followed by any more, ends as it does
+  from where the call started (`Rel`). It fails with the state as it was but
+  for its input position and bit buffer, and with an output in a block of the
+  heap as it was (`Kept`). It needs the spec's fuel past the bits left, which
+  `blocks` gives `codes`. Each symbol's `reserve` may move the output to a
+  bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past an output of `M` bytes
   grows to (`Room`: `base + 8 * (M + 273) + 1024`, with `M = min max Lc`),
   and a frame that reads
@@ -368,9 +404,11 @@ toolchain that the libraries the task builds import, those included.
 - `TranslatedInflateDynamic.dyn_reaches`: from a fitting bit buffer of under
   8 bits, a lengths array of 320 entries and a work array of 288, an empty
   table area of 1450 entries whose frame keeps the input in memory, and fuel
-  past `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as
-  the spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails,
-  at a cursor not stated, with the state's table and the frame kept.
+  past `data.size * 8 + 2 ^ 16`, on a piece (`TranslatedInflateBits`, above),
+  the translated `read_dynamic_tables` ends as the spec's `dynamicTables` does
+  (`DynPost`). Where the spec errs, it fails,
+  at a cursor not stated, with the state's table and the frame kept, and with
+  `TruncatedDeflateData` where the spec runs out of input.
   Otherwise it reaches the spec's bit position, under 8 bits held, and leaves
   the spec's two codes: the literal/length table complete at the area's
   start, and the distance table after it (`DistTab`). That table is of a code
@@ -389,20 +427,39 @@ toolchain that the libraries the task builds import, those included.
   every global but the heap's offset, and the bytes outside the block.
 - `TranslatedInflateCopy.to_memory_runs`: `gc_array_to_memory` writes the
   bytes a GC array holds from `src` to linear memory at `P`, for
-  `src + n < 2^30` and `P + n < 2^32`. `to_list_yields`:
+  `src + n < 2^30` and `P + n < 2^32`. `to_list_returns`:
   `memory_to_byte_list` makes a `List<u8>` of the `n` bytes memory holds at
   `P`, for `n < 2^30`, and leaves memory as it was. Both need fuel past `n`.
-- `TranslatedInflateBlocks.decode_blocks_runs`: from an output in a block of
-  the heap (`OutG`), beside the table block `InflateStream::whole` hands out
+- `TranslatedInflateBlocks.decode_blocks_resumes`: from an output in a block
+  of the heap (`OutG`), beside the table block `InflateStream::whole` hands out
   and the input's bytes in a block of their own (`Loop`), the translated
-  `InflateStream::decode_blocks` of a stream with no block in hand decodes the
-  blocks from bit `pos` as the spec's `blocks` does: to the byte boundary past
-  the final block, within `max`, or out on an error, and only where `ErrOk`
-  allows (`Done`). The bit buffer holds under 8 bits between blocks, which is
-  what makes the count whole bytes: `inflate_fast` hands back whole bytes, and
-  the slow path pulls one at a time.
-  `TranslatedInflateStream.decode_body_runs` adds the member's checksum and
-  size over what the blocks wrote (`BodyDone`, `chkOf`).
+  `InflateStream::decode_blocks` of a stream stopped at bit `pos` decodes on, on
+  a piece (`TranslatedInflateBits`, above), as the spec's run from there does:
+  to the byte boundary past the final block, within `max`, or out on an error,
+  and only where `ErrOk` allows (`Done`). Its block in hand says how the spec
+  goes on from there (`Cont`): from the next block's header, through the bytes
+  left of a stored block, or through a compressed block by tables whose
+  offsets and root widths the state's fields hold and whose words the table
+  block holds. Where it fails with `TruncatedDeflateData`, it stops at such a
+  point again (`Stop`). On that input followed by any more, the spec's run from
+  where the call started ends as it does from the stop. Every exit holds the
+  output the call started with, and more. The bit buffer holds under 8 bits
+  between blocks, which is what makes the count whole bytes: `inflate_fast`
+  hands back whole bytes, and the slow path pulls one at a time.
+  `TranslatedInflateStream.decode_body_resumes` adds what the blocks wrote to
+  the member's checksum and size so far (`BodyFrom`, `chkOf`), and keeps the
+  `Stop` where the blocks ran out of input. `decode_body_runs` is the member
+  decoded whole, from its first block (`BodyDone`).
+  `decode_parts_raw_resumes` runs a raw stream on from such a stop: past the
+  stream's end where the blocks end, at another `Stop` where the input runs out
+  first, and on any other error as `decode_body_resumes` leaves it (`RawFrom`).
+- `TranslatedInflatePiece.decode_piece_raw`: the translated
+  `InflateStream::decode_piece`, on a raw stream paused in its body with the
+  bytes from its stop kept unread (`Paused`), copies those bytes and the next
+  piece into a fresh block and decodes on from the stop. It pauses again on all
+  the input so far, ends where the spec's run through the piece ends, or fails
+  with an error that run allows (`PieceOut`). Each way, the block is given
+  back.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),
@@ -586,7 +643,7 @@ toolchain that the libraries the task builds import, those included.
   `fixed_ltree_ok` and `fixed_dtree_ok` state what the trees `FIXED_LIT_TREE`
   and `FIXED_DIST_TREE` hold. The encoder's distance code has 30 symbols where section 3.2.6 has
   32, and `dist_code_eq` shows the 30 have the same codes.
-- `TranslatedInit.init_yields`: `init`, with fuel of at least 650, returns and
+- `TranslatedInit.init_returns`: `init`, with fuel of at least 650, returns and
   leaves memory as it was.
 - `TranslatedStored.deflate_stored_ok`: `deflate_stored`, over an input of
   `n < 2^27` bytes with fuel past `n / 65535 + 4`, returns the bytes of stored
@@ -753,10 +810,10 @@ them, and `decode` hands them back to the caller.
 
 | Measure                       | Rate     |
 | ----------------------------- | -------- |
-| `core:deflate` deflate, `-O2` | 30 MB/s  |
-| `core:deflate` inflate, `-O2` | 238 MB/s |
+| `core:deflate` deflate, `-O2` | 38 MB/s  |
+| `core:deflate` inflate, `-O2` | 223 MB/s |
 | Lean decoder (spec) inflate   | 31 MB/s  |
-| Lean Adler-32 and CRC-32      | 141 MB/s |
+| Lean Adler-32 and CRC-32      | 138 MB/s |
 
 The two habits [docs/proving.md](./docs/proving.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

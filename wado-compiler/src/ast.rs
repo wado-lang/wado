@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
@@ -188,6 +188,23 @@ impl Deref for Items {
 impl DerefMut for Items {
     fn deref_mut(&mut self) -> &mut Vec<Item> {
         Arc::make_mut(&mut self.0)
+    }
+}
+
+impl Items {
+    /// Write out each bare pack an `impl` header holds. Items with none stay
+    /// the shared parse.
+    pub(crate) fn spell_out_bare_packs(&mut self) {
+        let bare: Vec<usize> = (self.iter().enumerate())
+            .filter(|(_, item)| matches!(item, Item::Impl(block) if block.has_bare_pack()))
+            .map(|(at, _)| at)
+            .collect();
+        for at in bare {
+            let Item::Impl(block) = &mut self[at] else {
+                unreachable!("collected above")
+            };
+            block.spell_out_bare_packs();
+        }
     }
 }
 
@@ -1430,6 +1447,46 @@ impl Module {
         self.functions().any(|func| !func.export_targets.is_empty())
     }
 
+    /// Whether an `impl` here may answer in a program that never imports this
+    /// module: one whose trait and whose type other modules declare. An impl is
+    /// visible everywhere, but reaching any other takes a name only this
+    /// module gives.
+    #[must_use]
+    pub fn has_impl_between_others(&self) -> bool {
+        let declared: IndexSet<&str> = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Trait(d) => Some(d.name.as_str()),
+                Item::Interface(d) => Some(d.name.as_str()),
+                Item::Resource(d) => Some(d.name.as_str()),
+                Item::TupleTypeDecl(_)
+                | Item::BuiltinTypeDecl(_)
+                | Item::Struct(_)
+                | Item::Enum(_)
+                | Item::Variant(_)
+                | Item::Flags(_)
+                | Item::Newtype(_)
+                | Item::Use(_)
+                | Item::Function(_)
+                | Item::Impl(_)
+                | Item::World(_)
+                | Item::Test(_)
+                | Item::Global(_)
+                | Item::Error(_) => item.type_decl().map(|decl| decl.name),
+            })
+            .collect();
+        self.items.iter().any(|item| match item {
+            Item::Impl(block) => !std::iter::once(&block.ty)
+                .chain(&block.trait_type)
+                .filter_map(Type::head_base_name)
+                .any(|head| {
+                    declared.contains(head) && !block.type_params.iter().any(|p| p.name == head)
+                }),
+            _ => false,
+        })
+    }
+
     /// Returns true if the module has the `#![no_prelude]` attribute.
     pub fn has_no_prelude(&self) -> bool {
         self.inner_attributes.iter().any(|a| a.name == NO_PRELUDE)
@@ -2545,16 +2602,6 @@ impl ResourceDecl {
         self.methods.iter().find(|m| m.releases_resource())
     }
 
-    /// Whether this resource declares its release operation.
-    #[must_use]
-    pub fn droppable(&self) -> Droppable {
-        if self.release_operation().is_some() {
-            Droppable::Yes
-        } else {
-            Droppable::No
-        }
-    }
-
     /// The CM name this resource's release operation binds. None where it
     /// declares none, or one no host answers. `Err` where it binds a name
     /// ending no handle.
@@ -2582,13 +2629,6 @@ impl ResourceDecl {
 pub struct UnknownDrop {
     pub cm_name: String,
     pub span: Span,
-}
-
-/// Whether a resource declares its release operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Droppable {
-    Yes,
-    No,
 }
 
 /// World declaration
@@ -5865,17 +5905,23 @@ pub struct ImplBlock {
 }
 
 impl ImplBlock {
+    fn names_pack(&self, named: &NamedType) -> bool {
+        (self.type_params.iter()).any(|param| param.is_pack && param.name == named.name)
+    }
+
+    /// Whether [`Self::spell_out_bare_packs`] has anything to write.
+    fn has_bare_pack(&self) -> bool {
+        self.type_params.iter().any(|param| param.is_pack)
+            && (std::iter::once(&self.ty).chain(&self.trait_type))
+                .any(|ty| ty.any(&mut |ty| matches!(ty, Type::Named(n) if self.names_pack(n))))
+    }
+
     /// Write each bare pack of the header as the tuple it names, `Box<T>`
     /// under `impl<..T>` as `Box<[..T]>`, so no reader of the header takes the
     /// name for a scalar parameter's.
-    pub(crate) fn spell_out_bare_packs(&mut self) {
-        if !self.type_params.iter().any(|param| param.is_pack) {
-            return;
-        }
+    fn spell_out_bare_packs(&mut self) {
         let whole_list = |named: &NamedType| {
-            (self.type_params.iter())
-                .any(|param| param.is_pack && param.name == named.name)
-                .then(|| Type::Tuple(vec![Type::TypePackSpread(named.clone())]))
+            (self.names_pack(named)).then(|| Type::Tuple(vec![Type::TypePackSpread(named.clone())]))
         };
         let target = self.ty.substituted(&whole_list);
         let trait_type = (self.trait_type.as_ref()).map(|ty| ty.substituted(&whole_list));

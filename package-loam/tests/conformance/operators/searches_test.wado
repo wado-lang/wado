@@ -1,0 +1,178 @@
+//! The family's cases on `CpuBackend`, against onnxruntime. A case Loam does
+//! not match yet is a `#[TODO]` test, so the run lists where the two part.
+
+use { agrees_on_cpu } from "../operator_case.wado";
+use cases from "./cases/searches.wado";
+
+test "GreedySearch takes the token of the highest score, by the defaults" {
+    agrees_on_cpu::<cases::GreedySearchDefaultsCase>();
+}
+
+test "GreedySearch of a decoder alone" {
+    agrees_on_cpu::<cases::GreedySearchCase>();
+}
+
+test "GreedySearch ends no sequence short of the least length" {
+    agrees_on_cpu::<cases::GreedySearchLeastCase>();
+}
+
+test "GreedySearch weighs a token the sequence holds" {
+    agrees_on_cpu::<cases::GreedySearchPenaltyCase>();
+}
+
+test "GreedySearch repeats no token" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat1Case>();
+}
+
+test "GreedySearch repeats no pair" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat2Case>();
+}
+
+test "GreedySearch repeats no triple" {
+    agrees_on_cpu::<cases::GreedySearchNoRepeat3Case>();
+}
+
+test "GreedySearch takes the tokens its mask admits" {
+    agrees_on_cpu::<cases::GreedySearchVocabularyCase>();
+}
+
+test "GreedySearch takes a first token its prefix mask admits" {
+    agrees_on_cpu::<cases::GreedySearchPrefixCase>();
+}
+
+test "GreedySearch hides what its attention mask bars" {
+    agrees_on_cpu::<cases::GreedySearchMaskCase>();
+}
+
+test "GreedySearch reads the prompt by a decoder of its own" {
+    agrees_on_cpu::<cases::GreedySearchInitCase>();
+}
+
+test "Sampling of one token left to draw" {
+    agrees_on_cpu::<cases::SamplingCase>();
+}
+
+test "Sampling by custom logic keeps no least count" {
+    agrees_on_cpu::<cases::SamplingCustomCase>();
+}
+
+test "Sampling weighs and bars tokens as a search does" {
+    agrees_on_cpu::<cases::SamplingWeighedCase>();
+}
+
+test "GreedySearch of a length the run is given" {
+    agrees_on_cpu::<cases::GreedySearchFedCase>();
+}
+
+test "BeamSearch of a length and beams the run is given" {
+    agrees_on_cpu::<cases::BeamSearchFedCase>();
+    agrees_on_cpu::<cases::BeamSearchFedScoresCase>();
+}
+
+test "BeamSearch of a logits_processor of 0 has none" {
+    agrees_on_cpu::<cases::BeamSearchUnprocessedCase>();
+}
+
+test "BeamSearch keeps the best sequences, by the defaults" {
+    agrees_on_cpu::<cases::BeamSearchDefaultsCase>();
+}
+
+test "BeamSearch returns fewer than it keeps" {
+    agrees_on_cpu::<cases::BeamSearchCase>();
+}
+
+test "BeamSearch gives the score of each sequence" {
+    agrees_on_cpu::<cases::BeamSearchScoresCase>();
+}
+
+test "BeamSearch of a penalty that favours the long" {
+    agrees_on_cpu::<cases::BeamSearchLongCase>();
+}
+
+test "BeamSearch gives the scores a penalty that favours the long leaves" {
+    agrees_on_cpu::<cases::BeamSearchLongScoresCase>();
+}
+
+test "BeamSearch of a penalty that favours the short" {
+    agrees_on_cpu::<cases::BeamSearchShortCase>();
+}
+
+test "BeamSearch stops once it holds as many as it keeps" {
+    agrees_on_cpu::<cases::BeamSearchEarlyCase>();
+}
+
+test "BeamSearch gives the scores of a search that stopped early" {
+    agrees_on_cpu::<cases::BeamSearchEarlyScoresCase>();
+}
+
+test "BeamSearch of one beam" {
+    agrees_on_cpu::<cases::BeamSearchOneCase>();
+}
+
+test "BeamSearch repeats no pair" {
+    agrees_on_cpu::<cases::BeamSearchNoRepeatCase>();
+}
+
+test "BeamSearch weighs a token the sequence holds" {
+    agrees_on_cpu::<cases::BeamSearchPenaltyCase>();
+}
+
+test "BeamSearch gives the scores a weighed token leaves" {
+    agrees_on_cpu::<cases::BeamSearchPenaltyScoresCase>();
+}
+
+test "BeamSearch takes the tokens its mask admits" {
+    agrees_on_cpu::<cases::BeamSearchVocabularyCase>();
+}
+
+test "BeamSearch takes a first token its prefix mask admits" {
+    agrees_on_cpu::<cases::BeamSearchPrefixCase>();
+}
+
+test "BeamSearch hides what its attention mask bars" {
+    agrees_on_cpu::<cases::BeamSearchMaskCase>();
+}
+
+test "BeamSearch over what an encoder gives" {
+    agrees_on_cpu::<cases::BeamSearchEncodedCase>();
+    agrees_on_cpu::<cases::BeamSearchEncodedScoresCase>();
+}
+
+test "BeamSearch of a decoder that reads the encoder's states" {
+    agrees_on_cpu::<cases::BeamSearchEncodedStatesCase>();
+}
+
+test "BeamSearch reads the first token by the decoder of an encoder that scores none" {
+    agrees_on_cpu::<cases::BeamSearchEncodedApartCase>();
+}
+
+test "BeamSearch hides from both what the mask of an encoder's prompt bars" {
+    agrees_on_cpu::<cases::BeamSearchEncodedMaskCase>();
+}
+
+test "WhisperBeamSearch over what an encoder hears" {
+    agrees_on_cpu::<cases::WhisperBeamSearchCase>();
+}
+
+test "WhisperBeamSearch goes on from the tokens it is given" {
+    agrees_on_cpu::<cases::WhisperBeamSearchStartsCase>();
+}
+
+test "WhisperBeamSearch divides the log chances by its temperature" {
+    agrees_on_cpu::<cases::WhisperBeamSearchCoolCase>();
+}
+
+test "BeamSearch gives the score of every token at every step" {
+    agrees_on_cpu::<cases::BeamSearchEveryScoreCase>();
+    agrees_on_cpu::<cases::BeamSearchEveryScoreShortCase>();
+}
+
+test "BeamSearch that stops early gives the scores of the steps it ran" {
+    agrees_on_cpu::<cases::BeamSearchEveryScoreEarlyCase>();
+    agrees_on_cpu::<cases::BeamSearchEveryScoreStoppedCase>();
+}
+
+test "a search behind an encoder gives the scores of the steps after its own start" {
+    agrees_on_cpu::<cases::BeamSearchEncodedEveryScoreCase>();
+    agrees_on_cpu::<cases::WhisperBeamSearchCoolEveryScoreCase>();
+}

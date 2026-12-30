@@ -4,7 +4,17 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
-use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
+use {
+    CodeWriter,
+    FnSpec,
+    ImplSpec,
+    NameRegistry,
+    ParamSpec,
+    StructSpec,
+    Vis,
+    byte_string_literal,
+    wado,
+} from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
 use { AttentionOperands, AttentionOptions, ComputedOp, CoreNode } from "./core.wado";
 use { Lifted, Tensors, from_i64, typed_call } from "./emit_ops.wado";
@@ -42,18 +52,20 @@ use {
     REQUESTS,
     RUNTIME_NAMES,
     SOURCE_PARAM,
+    SEED_PARAM,
     module_names,
 } from "./idents.wado";
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use { Elements, Graph, InPlace, ValueInfo, settled } from "./graph.wado";
-use { kind_of_dtype } from "./element.wado";
+use { Elements, Graph, InPlace, MapKey, ValueInfo, settled } from "./graph.wado";
+use { is_held, kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { CheckedRegion, lowering_of, regions, regions_of } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, RowScope, Rows, SLOTS, folded_rows, graph_operands, judged_rows } from "./rows.wado";
 use { expected } from "./safetensors.wado";
+use { SEED } from "./random.wado";
 use { Checked, named_present, range_bounds } from "./infer.wado";
 
 pub use { EmitError, NameCollision, UnmappedDtype } from "./emit_symbols.wado";
@@ -92,6 +104,46 @@ export struct Decode {
 
 impl Deserialize for Decode;
 
+/// What calls a module's `compute`.
+internal enum Caller {
+    /// The program of whoever runs the model.
+    Program,
+    /// The entry of a pass of several stages, which hands on what it was given.
+    Entry,
+}
+
+impl Caller {
+    /// Whether `compute` takes `input`, one of the graph's, as the number its
+    /// random numbers are drawn from rather than as a tensor.
+    internal fn gives_seed(&self, input: &String) -> bool {
+        return *self == Caller::Program && *input == SEED;
+    }
+}
+
+/// Makes `spec` take the seed last where `caller` gives it as a number, and
+/// gives the line that holds it as a tensor: the body's first, as the checks of
+/// the inputs read it.
+internal fn add_seed(spec: &mut FnSpec, caller: &Caller, inputs: &List<ValueInfo>, names: &Names) -> Option<String> {
+    if !(*inputs).into_iter().any(&|vi| caller.gives_seed(&vi.name)) {
+        return null;
+    }
+    spec.add_param({ name: SEED_PARAM, type: "u64", default: Option::Some("DEFAULT_SEED") });
+    return Option::Some(`let ${names.get(&SEED)} = &scalar_of(${SEED_PARAM} as i64);`);
+}
+
+/// The names the module of a graph of `inputs` binds before it names a tensor.
+internal fn names_bound(inputs: &List<ValueInfo>) -> NameRegistry {
+    let mut minted = module_names();
+    if reads_seed(inputs) {
+        minted.bind(SEED_PARAM);
+    }
+    return minted;
+}
+
+internal fn reads_seed(inputs: &List<ValueInfo>) -> bool {
+    return (*inputs).into_iter().any(&|vi| vi.name == SEED);
+}
+
 /// The generated module's source, importing the runtime from the package spec
 /// `runtime`. Every axis the graph mentions becomes a marker type, so two
 /// tensors sharing an axis share one type. `decode` offers `decode` beside
@@ -106,6 +158,37 @@ pub fn emit(
     decode: Option<Decode> = null,
     cache: Option<HashMap<String, String>> = null,
 ) -> Result<String, EmitError> {
+    return emit_naming(graph, checked, runtime, _::Program, placement, decode, cache).map(&|module| module.0);
+}
+
+/// The module of one stage of a pass, which pairs no output with an input as a
+/// cache, and the identifiers it gives the graph's tensors.
+internal fn emit_stage(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+) -> Result<[String, Names], EmitError> {
+    return emit_naming(
+        graph,
+        checked,
+        runtime,
+        _::Entry,
+        _::Unplaced,
+        null,
+        Option::Some({} as HashMap<String, String>),
+    );
+}
+
+/// `emit`, and the identifiers the module gives the graph's tensors.
+fn emit_naming(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    runtime: &String,
+    caller: Caller,
+    placement: Placement,
+    decode: Option<Decode>,
+    cache: Option<HashMap<String, String>>,
+) -> Result<[String, Names], EmitError> {
     for let vi of &graph.initializers {
         assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
     }
@@ -114,7 +197,9 @@ pub fn emit(
         Ok(rows) => rows,
         Err(_) => null,
     };
-    return prepared.written(graph, checked, runtime, &placement, decode, &prepared.built(graph, checked, rows)?);
+    let built = prepared.built(graph, checked, rows)?;
+    let source = prepared.written(graph, checked, runtime, caller, &placement, decode, &built)?;
+    return Result::Ok([source, prepared.names]);
 }
 
 /// Where each row of a batch holds lengths of its own in what `emit` writes,
@@ -171,11 +256,11 @@ impl Prepared {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
         }
-        refuse_unmapped_dtype(graph)?;
+        refuse_unmapped_dtype(graph, false)?;
         let mut axes = axis_names(graph, checked);
         // Stage 0 minted the axes' names past the module's own, and every
         // other name is minted past both.
-        let mut minted = module_names();
+        let mut minted = names_bound(&graph.inputs);
         for let axis of &axes {
             minted.bind(axis);
         }
@@ -185,7 +270,13 @@ impl Prepared {
         }
         let literals = graph_literals(graph, checked);
         let crossing = Crossing::of(graph, cache_pairs(graph, cache)?);
-        let carriers = symbol_carriers(graph, &checked.shapes, &crossing.cached);
+        // A cache `compute` holds is at a capacity, so a length is read off one
+        // only where no other input carries it.
+        let mut by_cache: List<List<String>> = [[], []];
+        for let vi of &graph.inputs {
+            by_cache[crossing.cached.contains(vi.name) as i32].push(vi.name);
+        }
+        let carriers = symbol_carriers(&by_cache, &checked.shapes);
         let names = Names::of(named_tensors(graph, checked, &literals.spelled, &carriers), &mut minted)?;
         let kept = kept_literals(&literals, checked);
         let grown = grown_lengths(checked, &crossing, &carriers)?;
@@ -238,21 +329,18 @@ impl Prepared {
         graph: &Graph<CoreNode>,
         checked: &Checked,
         runtime: &String,
+        caller: Caller,
         placement: &Placement,
         decode: Option<Decode>,
         built: &Built,
     ) -> Result<String, EmitError> {
-        let [names, crossing] = [&self.names, &self.crossing];
+        let [names, crossing] = [self.names, self.crossing];
         let mut w = CodeWriter::with_capacity(8192);
         w.line(`//! Generated by Loam from the ONNX graph \`${graph.name}\`.`);
         w.line("//! Each axis is a marker type, so two tensors that share an axis");
         w.line("//! share the type that names it.");
         w.blank();
-        w.begin("use");
-        for let name of RUNTIME_NAMES {
-            w.line(`${name},`);
-        }
-        w.end_with(wado` from "${*runtime}";`);
+        import_runtime(&mut w, runtime);
         w.blank();
         let fixed = boundary_extents(graph, &checked.shapes);
         for let axis of &self.axes {
@@ -261,20 +349,20 @@ impl Prepared {
                 ImplSpec::new(*axis).emit(&mut w, &mut |w| w.line(`pub const EXTENT: i32 = ${extent};`));
             }
         }
-        emit_weights(&mut w, graph, checked, names, &self.kept, placement, &self.experts);
+        emit_weights(&mut w, graph, checked, &names, &self.kept, placement, &self.experts);
         if crossing.has_cache() {
-            emit_cache(&mut w, &crossing.pairs, checked, names);
+            emit_cache(&mut w, &crossing.pairs, checked, &names);
         }
         if crossing.several() {
-            emit_outputs(&mut w, &crossing.returned, crossing.has_cache(), checked, names);
-            emit_passed(&mut w, &crossing.returned, crossing.has_cache(), checked, names);
+            emit_outputs(&mut w, &crossing.returned, crossing.has_cache(), checked, &names);
+            emit_passed(&mut w, &crossing.returned, crossing.has_cache(), checked, &names);
         }
         w.blank();
         w.append(&built.source);
         let per_row = built.per_row;
         // A past is held in the cache, at its capacity.
         let cached: List<String> = crossing.cached.into_iter().map(|t| names.get(&t)).collect();
-        let host_symbols = Symbols::of(&self.carriers, names, checked.counts, |input, axis| if cached.contains(input) {
+        let host_symbols = Symbols::of(&self.carriers, &names, checked.counts, |input, axis| if cached.contains(input) {
             `backend.extents_of(&cache.${*input})[${axis}]`;
         } else {
             `${*input}.extents[${axis}]`;
@@ -285,11 +373,11 @@ impl Prepared {
                 decoding_axes(d, graph, checked, self)?,
             );
         }
-        let context = EntryContext { graph, checked, prepared: self, built };
+        let context = EntryContext { graph: *graph, checked: *checked, prepared: *self, built: *built, caller };
         emit_compute(&mut w, &context, host_symbols, &decoding)?;
         if let Some(decoded) = &decoding {
             emit_decode(&mut w, &context, host_symbols, decoded, null)?;
-            let grown = &self.grown;
+            let grown = self.grown;
             if per_row
                 && let Some(first) = grown.into_iter().next()
                 && grown.into_iter().all(&|g| g.grown.symbol == first.grown.symbol) {
@@ -301,6 +389,15 @@ impl Prepared {
         }
         return Result::Ok(w.to_string());
     }
+}
+
+/// The `use` of every runtime name a generated module may spell.
+internal fn import_runtime(w: &mut CodeWriter, runtime: &String) {
+    w.begin("use");
+    for let name of RUNTIME_NAMES {
+        w.line(`${name},`);
+    }
+    w.end_with(wado` from "${*runtime}";`);
 }
 
 /// The length of each axis that every input, output and weight naming it fixes
@@ -334,7 +431,7 @@ fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) ->
 /// with `present.<rest>`. A past no present pairs with stays an input, as a
 /// decoder's encoder keys or `past_sequence_length` do, and a present no past
 /// pairs with stays an output.
-fn cache_pairs(
+internal fn cache_pairs(
     graph: &Graph<CoreNode>,
     named: &Option<HashMap<String, String>>,
 ) -> Result<List<[String, String]>, EmitError> {
@@ -342,17 +439,17 @@ fn cache_pairs(
     if let Some(pairs) = named {
         let mut paired = HashSet::<String>::new();
         for let [past, present] of pairs.entries() {
-            if !graph.inputs.into_iter().any(&|vi| vi.name == *past) {
-                return Result::Err(EmitError::Unpaired(`${*past} is no input`));
+            if !graph.inputs.into_iter().any(&|vi| vi.name == past) {
+                return Result::Err(EmitError::Unpaired(`${past} is no input`));
             }
-            if !outputs.contains(present) {
-                return Result::Err(EmitError::Unpaired(`${*present} is no output`));
+            if !outputs.contains(&present) {
+                return Result::Err(EmitError::Unpaired(`${present} is no output`));
             }
-            if !paired.insert(*present) {
-                return Result::Err(EmitError::Unpaired(`${*present} pairs with two pasts`));
+            if !paired.insert(present) {
+                return Result::Err(EmitError::Unpaired(`${present} pairs with two pasts`));
             }
         }
-        return Result::Ok(pairs.entries().map(|pair| [*pair.0, *pair.1]).collect());
+        return Result::Ok(pairs.entries().collect());
     }
     let mut pairs: List<[String, String]> = [];
     for let vi of &graph.inputs {
@@ -369,15 +466,26 @@ fn cache_pairs(
     return Result::Ok(pairs);
 }
 
-/// Stops the build at a boundary tensor of an element type no kernel reaches.
-fn refuse_unmapped_dtype(graph: &Graph<CoreNode>) -> Result<(), EmitError> {
-    for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
+/// Stops the build at a boundary value of a type no kernel reaches. `on_host`
+/// says whether a pass may take and return what the host alone holds: strings,
+/// sequences and optionals. One the host computes part of may.
+internal fn refuse_unmapped_dtype(graph: &Graph<CoreNode>, on_host: bool) -> Result<(), EmitError> {
+    for let [declared, may_be_on_host] of [
+        [&graph.inputs, on_host],
+        [&graph.initializers, false],
+        [&graph.outputs, on_host],
+    ] {
         for let vi of *declared {
-            if kind_of_dtype(&vi.dtype) matches { null } {
+            let is_mapped = if may_be_on_host {
+                is_held(&vi.dtype);
+            } else {
+                vi.form matches { _::Tensor } && kind_of_dtype(&vi.dtype) matches { Some(_) };
+            };
+            if !is_mapped {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
-                    dtype: vi.dtype,
+                    dtype: vi.form.typed(vi.dtype),
                 }));
             }
         }
@@ -590,7 +698,7 @@ fn emit_expert_layouts(
         }
         let steps: List<String> = group.steps.into_iter().map(|s| `${s}`).collect();
         let x = static_extents(&checked.shapes[group.pools()[0]]).unwrap()[0];
-        let q = &group.quantized;
+        let q = group.quantized;
         layouts.push(
             `ExpertLayout { weights: [${pools.join(", ")}], layers: [${layers.join(", ")}], steps: [${steps.join(
                 ", ",
@@ -655,8 +763,8 @@ fn emit_constructor(
             Shards(placed) => {
                 let mut shards: List<String> = [];
                 for let [_, shard] of placed.entries() {
-                    if !shards.contains(shard) {
-                        shards.push(*shard);
+                    if !shards.contains(&shard) {
+                        shards.push(shard);
                     }
                 }
                 shards.sort();
@@ -669,7 +777,7 @@ fn emit_constructor(
             InPlace(in_place) => {
                 let mut checks: List<String> = [];
                 for let [file, len] of in_place.lens.entries() {
-                    checks.push(wado`expect_len(source, "${*file}", ${*len})?;`);
+                    checks.push(wado`expect_len(source, "${file}", ${len})?;`);
                 }
                 // A file the build did not read, as external data, must hold
                 // at least what the graph places in it.
@@ -680,7 +788,7 @@ fn emit_constructor(
                     }
                 }
                 for let [file, end] of ends.entries() {
-                    checks.push(wado`expect_holds(source, "${*file}", ${*end})?;`);
+                    checks.push(wado`expect_holds(source, "${file}", ${end})?;`);
                 }
                 [`${in_place.files().join(", ")} where the build found them`, checks];
             },
@@ -999,10 +1107,10 @@ fn emit_build(
         w.blank();
         lengths.emit(w);
     }
-    let Prepared { conditions, names, .. } = prepared;
+    let Prepared { conditions, names, .. } = *prepared;
     if !conditions.is_empty() {
         let mut chosen = StructSpec::new(CHOSEN, Vis::Pub);
-        for let c of *conditions {
+        for let c of conditions {
             chosen.add_field({ name: names.get(&c), type: "Option<bool>", vis: Vis::Pub });
         }
         chosen.set_doc(
@@ -1024,9 +1132,9 @@ fn emit_compute(
     given: Symbols,
     decoding: &Option<DecodingAxes>,
 ) -> Result<(), EmitError> {
-    let EntryContext { graph, checked, prepared, built } = *context;
+    let EntryContext { graph, checked, prepared, built, caller } = *context;
     let Prepared { names, carriers, padded, kept, experts, crossing, grown, .. } = prepared;
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let returned = crossing.returned;
     let has_cache = crossing.has_cache();
     let mut compute = FnSpec::new("compute", Vis::Pub);
@@ -1065,7 +1173,7 @@ fn emit_compute(
     let returned_type = if crossing.several() {
         let mut fields: List<String> = [];
         for let [at, output] of returned.into_iter().enumerate() {
-            fields.push(`${names.get(&output)}: ${read_back(&output, typed_at(checked, &output, "results", at))?}`);
+            fields.push(`${names.get(&output)}: ${read_back(&output, typed_at(&checked, &output, "results", at))?}`);
         }
         if has_cache {
             lines.push(`let presents: ${CACHE}<${BACKEND_PARAM}> = ${cache_from_results(returned.len())};`);
@@ -1078,8 +1186,8 @@ fn emit_compute(
             OUTPUTS;
         }
     } else {
-        lines.push(`return ${read_back(&returned[0], typed_at(checked, &returned[0], "results", 0))?};`);
-        tensor_type(checked, &returned[0]);
+        lines.push(`return ${read_back(&returned[0], typed_at(&checked, &returned[0], "results", 0))?};`);
+        tensor_type(&checked, &returned[0]);
     };
     compute
         .add_generic(SOURCE_BOUND)
@@ -1088,6 +1196,7 @@ fn emit_compute(
         .add_effect(
             "_",
         );
+    let seed = add_seed(&mut compute, &caller, &graph.inputs, &names);
     emit_model(w);
     let room_note = if room { "\nThe cache holds `room` positions past these, for the steps to come." } else { "" };
     compute.set_doc(
@@ -1100,13 +1209,13 @@ compiled for the capacities.${room_note}`,
         if room {
             w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
         }
-        for let line of entry_lines(context, &symbols, &lines) {
+        for let line of entry_lines(context, &symbols, &seed, &lines) {
             w.line(&line);
         }
     });
-    emit_recorded(w, names, &arguments, &returned, crossing, !chosen.is_empty(), false);
-    emit_least_extents(w, checked, carriers, names, grown, padded, &arguments, built.per_row)?;
-    emit_held(w, graph, checked, kept, experts, arguments.first(Crossed::Weight), least);
+    emit_recorded(w, &names, &arguments, &returned, &crossing, !chosen.is_empty(), false);
+    emit_least_extents(w, &checked, &carriers, &names, &grown, &padded, &arguments, built.per_row)?;
+    emit_held(w, &graph, &checked, &kept, &experts, arguments.first(Crossed::Weight), least);
     return Result::Ok(());
 }
 
@@ -1120,10 +1229,11 @@ struct Room {
 /// What `compute` and `decode` each read of the graph: what `emit` prepared,
 /// and `build`.
 struct EntryContext {
-    graph: &Graph<CoreNode>,
-    checked: &Checked,
-    prepared: &Prepared,
-    built: &Built,
+    graph: Graph<CoreNode>,
+    checked: Checked,
+    prepared: Prepared,
+    built: Built,
+    caller: Caller,
 }
 
 /// What an entry has made by the time it can run its program: its `lines`, the
@@ -1163,13 +1273,13 @@ fn prepared_entry(
     mut symbols: Symbols,
     lengths: &EntryLengths,
 ) -> Result<Entry, EmitError> {
-    let EntryContext { graph, checked, prepared, built } = *context;
+    let EntryContext { graph, checked, prepared, built, caller } = *context;
     let Prepared { names, carriers, padded, kept, experts, crossing, grown, conditions, .. } = prepared;
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let has_cache = crossing.has_cache();
     // The cache holds a past at a capacity, so its length is what the graph
     // owes it to be, given the other inputs'.
-    symbols.derive_owed(grown);
+    symbols.derive_owed(&grown);
     spec.add_generic(BACKEND_BOUND).add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
     let mut lines: List<String> = [];
     let taken: List<ValueInfo> = graph.inputs.into_iter().filter(|vi| !crossing.cached.contains(vi.name)).collect();
@@ -1178,7 +1288,9 @@ fn prepared_entry(
     // may hold no length the arithmetic gives.
     for let vi of &taken {
         let ident = names.get(&vi.name);
-        spec.add_param({ name: ident, type: `&${tensor_type(checked, &vi.name)}` });
+        if !caller.gives_seed(&vi.name) {
+            spec.add_param({ name: ident, type: `&${tensor_type(&checked, &vi.name)}` });
+        }
         for let [i, axis] of shapes[vi.name].axes.into_iter().enumerate() {
             let Symbolic(length) = axis.extent else {
                 continue;
@@ -1204,14 +1316,14 @@ fn prepared_entry(
         let mut moving: List<String> = [r.symbol];
         moving.extend(&grown.into_iter().map(|g| g.grown.symbol).collect());
         for let symbol of moving {
-            if moves_a_step(&symbol, &r.symbol, grown)? {
+            if moves_a_step(&symbol, &r.symbol, &grown)? {
                 end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${r.spelled})`);
             }
         }
         at_end = Option::Some(end);
     }
-    lines.extend(&checks_at(checked, &mut symbols, &mut at_end)?);
-    lines.extend(&branch_checks(graph, checked, names, conditions, &mut symbols, &mut at_end)?);
+    lines.extend(&checks_at(&checked, &mut symbols, &mut at_end)?);
+    lines.extend(&branch_checks(&graph, &checked, &names, &conditions, &mut symbols, &mut at_end)?);
     if let Some(end) = &at_end {
         symbols.use_what(end);
     }
@@ -1223,15 +1335,15 @@ fn prepared_entry(
         lines.push(`let chosen = ${CHOSEN} { ${fields.join(", ")} };`);
     }
     let mut nonnegative = HashSet::<String>::new();
-    for let { grown: g, .. } of *grown {
+    for let { grown: g, .. } of grown {
         let past = symbols.spell(&Poly::symbol(&g.symbol))?;
-        let held_extent = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
+        let positions = `backend.extents_of(&cache.${names.get(&g.past)})[${g.axis}] as i64`;
         if nonnegative.insert(g.symbol) {
             lines.push(wado`refuse(unmet(${past}, "${g.symbol} must not be negative"));`);
         }
-        lines.push(wado`refuse(unmet(${held_extent} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
+        lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, lengths)?;
+    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(backend, cache);");
@@ -1243,7 +1355,7 @@ fn prepared_entry(
         lines.push(`let ${ident} = backend.upload(${padded_to});`);
     }
     // The cache at the capacities, both as the pass takes it and as it returns it.
-    let cache_fits = fits_at_capacities(crossing, grown, padded, &mut capacities)?;
+    let cache_fits = fits_at_capacities(&crossing, &grown, &padded, &mut capacities)?;
     if has_cache {
         lines.push(`let cache = fitted_fields(backend, cache, ${cache_fits});`);
     }
@@ -1251,10 +1363,10 @@ fn prepared_entry(
     symbols.use_what(&capacities);
     let mut arguments = ProgramArguments {};
     for let vi of &taken {
-        arguments.push(ProgramArgument::of(checked, names, &vi.name, Crossed::Input));
+        arguments.push(ProgramArgument::of(&checked, &names, &vi.name, Crossed::Input));
     }
     for let [past, _] of crossing.pairs {
-        arguments.push(ProgramArgument::of(checked, names, &past, Crossed::Cache));
+        arguments.push(ProgramArgument::of(&checked, &names, &past, Crossed::Cache));
     }
     // The extents of the inputs and the cache are the shape class.
     let mut class: List<String> = arguments.taken
@@ -1266,7 +1378,7 @@ fn prepared_entry(
     for let c of chosen {
         class.push(`[chosen.${c}.unwrap() as i32]`);
     }
-    let read = &built.read;
+    let read = built.read;
     if !read.is_empty() {
         // The host's one length, which every row shares, or each row's own.
         let [axes, extents] = if lengths matches { Apart(_) } {
@@ -1277,12 +1389,12 @@ fn prepared_entry(
             ["[]", "[]"];
         };
         let mut fields: List<String> = [];
-        for let symbol of *read {
+        for let symbol of read {
             let ident = symbols.ident(&symbol);
             let host = symbols.spell(&Poly::symbol(&symbol))?;
             let data = match lengths {
                 _::Given | Room(_) => `[${host}]`,
-                Apart(a) => if moves_a_step(&symbol, &a.total, grown)? {
+                Apart(a) => if moves_a_step(&symbol, &a.total, &grown)? {
                     at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
                 } else {
                     `List::<i64>::filled(pasts.len(), ${host})`;
@@ -1301,8 +1413,8 @@ fn prepared_entry(
         // A program holds as many rows of lengths as it was recorded with.
         class.push(`backend.extents_of(&lengths.${symbols.ident(&read[0])})`);
     }
-    for let weight of weight_names(graph, kept, experts) {
-        arguments.push(ProgramArgument::of(checked, names, &weight, Crossed::Weight));
+    for let weight of weight_names(&graph, &kept, &experts) {
+        arguments.push(ProgramArgument::of(&checked, &names, &weight, Crossed::Weight));
     }
     return Result::Ok(Entry {
         lines,
@@ -1314,11 +1426,15 @@ fn prepared_entry(
     });
 }
 
-/// An entry's body: the checks first, as a binding reads an extent they check
-/// is there.
-fn entry_lines(context: &EntryContext, symbols: &Symbols, lines: &List<String>) -> List<String> {
+/// An entry's body: the line `seed` that holds the seed, where it takes one,
+/// then the checks, as a binding reads an extent they check is there.
+fn entry_lines(context: &EntryContext, symbols: &Symbols, seed: &Option<String>, lines: &List<String>) -> List<String> {
     let Prepared { names, crossing, .. } = context.prepared;
-    let mut all = input_checks(context.graph, &context.checked.shapes, names, &crossing.cached).host;
+    let mut all: List<String> = [];
+    if let Some(line) = seed {
+        all.push(*line);
+    }
+    all.extend(&input_checks(&context.graph, &context.checked.shapes, &names, &crossing.cached, held_extent).host);
     all.extend(&symbols.bindings());
     all.extend(lines);
     return all;
@@ -1342,10 +1458,13 @@ fn decoding_axes(
     checked: &Checked,
     prepared: &Prepared,
 ) -> Result<DecodingAxes, EmitError> {
-    let Prepared { crossing, padded, grown, conditions, .. } = prepared;
+    let Prepared { crossing, padded, grown, conditions, .. } = *prepared;
     let refused = |why: String| Result::<DecodingAxes, EmitError>::Err(EmitError::Undecodable(why));
     if !crossing.has_cache() {
         return refused("the graph holds no cache to carry its positions from one step to the next");
+    }
+    if reads_seed(&graph.inputs) {
+        return refused("a node draws random numbers with no seed of its own, and no step is given one");
     }
     if decode.ids == decode.mask {
         return refused(`${decode.ids} cannot be both the token and the mask`);
@@ -1387,7 +1506,7 @@ fn decoding_axes(
     if !padded.contains(&total) {
         return refused(`${total} must be a length held at a capacity`);
     }
-    for let { grown: g, .. } of *grown {
+    for let { grown: g, .. } of grown {
         if !padded.contains(&g.symbol) {
             return refused(`${g.past} must be a buffer the pass writes in place, as ${g.symbol} grows`);
         }
@@ -1506,14 +1625,14 @@ token's among them, and the cache the ones before it.";
     }
     body.extend(&lines);
     decode.emit(w, &mut |w| {
-        for let line of entry_lines(context, &symbols, &body) {
+        for let line of entry_lines(context, &symbols, &null, &body) {
             w.line(&line);
         }
     });
     // Both entries run one program, which `decode` emits.
     if !apart {
         emit_decoded(w, context, axes, &arguments, chooses)?;
-        emit_recorded(w, names, &arguments, &[], crossing, chooses, true);
+        emit_recorded(w, &names, &arguments, &[], &crossing, chooses, true);
     }
     return Result::Ok(());
 }
@@ -1571,7 +1690,7 @@ fn emit_requests(w: &mut CodeWriter, context: &EntryContext, axes: &DecodingAxes
     let mut decode_args: List<String> = [];
     for let input of taken {
         let ident = names.get(&input);
-        let typed = ParamSpec { name: ident, type: `&${tensor_type(checked, &input)}` };
+        let typed = ParamSpec { name: ident, type: `&${tensor_type(&checked, &input)}` };
         place_params.push(typed);
         compute_args.push(ident);
         if input == axes.ids {
@@ -1704,7 +1823,7 @@ fn emit_decoded(
 ) -> Result<(), EmitError> {
     let EntryContext { checked, prepared, built, .. } = *context;
     let Prepared { names, grown, .. } = prepared;
-    let read = &built.read;
+    let read = built.read;
     let bk = BACKEND_PARAM;
     let mut decoded = FnSpec::new(DECODED);
     decoded.add_generic(GRAPH_BOUND).add_param({ name: "backend", type: `&mut ${bk}` });
@@ -1752,10 +1871,10 @@ fn emit_decoded(
         "[`build`] a step at a time, each step's token the next's input: the tokens\npicked, by row, and the cache after the last step.",
     );
     let mut moved: List<String> = [];
-    for let symbol of *read {
+    for let symbol of read {
         let ident = names.get(&symbol_key(&symbol));
         moved.push(
-            if moves_a_step(&symbol, &axes.total, grown)? {
+            if moves_a_step(&symbol, &axes.total, &grown)? {
                 if built.per_row {
                     `${ident}: row_binary::<${bk}>(backend, Binary::Add, &lengths.${ident}, &shared::<${bk}>(backend, step))`;
                 } else {
@@ -1831,8 +1950,64 @@ fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> R
     return Result::Ok(true);
 }
 
-/// `least_extents`: the extents `recorded` takes where each length an input
-/// carries is 1, as `compute` pads them to their capacities.
+/// How often `least_lengths` raises a length by 1, past which it leaves what
+/// the graph still owes to the lengths it has.
+global RAISES: i32 = 4096;
+
+/// The least lengths, found by raising each from 1, that keep every extent of
+/// `checked` from being negative and meet what it owes of its inputs.
+fn least_lengths(checked: &Checked, carriers: &List<Carrier>) -> HashMap<String, i64> {
+    let mut lengths: HashMap<String, i64> = HashMap::new();
+    for let c of *carriers {
+        lengths[c.solved.symbol] = 1;
+    }
+    let mut needed: List<Poly> = [];
+    let mut listed: HashSet<String> = HashSet::new();
+    let mut need = |p: &Poly| if p.as_constant() matches { null } && listed.insert(`${*p}`) {
+        needed.push(*p);
+    };
+    for let owed of scopes_owed(checked) {
+        for let condition of owed {
+            need(&condition.slack);
+        }
+    }
+    for let shape of checked.shapes.values() {
+        for let axis of shape.axes {
+            need(&axis.extent.poly());
+        }
+    }
+    for let _ of 0..<RAISES {
+        let Some(symbol) = too_short(&needed, &lengths) else {
+            break;
+        };
+        lengths[symbol] += 1;
+    }
+    return lengths;
+}
+
+/// A symbol whose rise from its length in `lengths` raises one of `needed` that
+/// is negative there, or `None` where no symbol's does.
+fn too_short(needed: &List<Poly>, lengths: &HashMap<String, i64>) -> Option<String> {
+    for let p of needed {
+        let Some(value) = p.at(lengths) else {
+            continue;
+        };
+        if value >= 0 {
+            continue;
+        }
+        for let symbol of p.symbols() {
+            let mut raised = *lengths;
+            raised[symbol] += 1;
+            if p.at(&raised) matches { Some(v) && v > value } {
+                return Option::Some(symbol);
+            }
+        }
+    }
+    return null;
+}
+
+/// `least_extents`: the extents `recorded` takes at the least lengths the
+/// graph admits, as `compute` pads them to their capacities.
 fn emit_least_extents(
     w: &mut CodeWriter,
     checked: &Checked,
@@ -1843,7 +2018,7 @@ fn emit_least_extents(
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at_one(carriers, names, checked.counts);
+    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers));
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;
@@ -1864,7 +2039,7 @@ fn emit_least_extents(
     w.blank();
     FnSpec::new(LEAST_EXTENTS)
         .set_doc(
-            "The extents `recorded` takes where each length an input carries is 1, as\n`compute` pads them to their capacities.",
+            "The extents `recorded` takes at the least lengths the graph admits, as\n`compute` pads them to their capacities.",
         )
         .set_return_type("List<List<i32>>")
         .emit(w, &mut |w| {
@@ -2111,6 +2286,9 @@ fn any_case(element: &ElementKind) -> String {
         _::BF16 => "BF16",
         _::U8 => "U8",
         _::I8 => "I8",
+        _::U16 => "U16",
+        _::I16 => "I16",
+        _::U32 => "U32",
         _::I64 => "I64",
         _::I32 => "I32",
         _::Bool => "Bool",
@@ -2332,7 +2510,7 @@ fn scopes_owed(checked: &Checked) -> List<List<Condition>> {
     let mut all: List<List<Condition>> = [checked.owed];
     for let scopes of checked.regions.values() {
         for let within of scopes {
-            all.extend(&scopes_owed(within));
+            all.extend(&scopes_owed(&within));
         }
     }
     return all;
@@ -2422,8 +2600,8 @@ fn emit_entry(
     mut symbols: Symbols,
     rows: RowScope,
 ) -> Result<List<String>, EmitError> {
-    let Prepared { names, literals, kept, crossing, experts, .. } = prepared;
-    let shapes = &checked.shapes;
+    let Prepared { names, literals, kept, crossing, experts, .. } = *prepared;
+    let shapes = checked.shapes;
     let mut exprs = Operands { experts: experts.placements(), rows };
     let mut entry = FnSpec::new("build", Vis::Pub);
     entry.set_doc("The graph's pass, each operation added to the graph `backend` builds,\nover inputs it holds.");
@@ -2448,12 +2626,12 @@ fn emit_entry(
     for let vi of &graph.initializers {
         exprs.values[vi.name] = `weights.${names.get(&vi.name)}`;
     }
-    for let tensor of kept {
+    for let tensor of &kept {
         exprs.values[*tensor] = `weights.${names.get(tensor)}`;
     }
     // A symbol is bound once something spells it, and a valid length taken
     // once something reads it, which the body decides.
-    let body = scope_body(graph, checked, names, &mut exprs, literals, &mut symbols)?;
+    let body = scope_body(graph, checked, &names, &mut exprs, &literals, &mut symbols)?;
     let read = symbols.read_lengths();
     // The rows a tensor each row's lengths computed holds, as many as the lengths do.
     if symbols.uses(&SLOTS) {
@@ -2467,7 +2645,7 @@ fn emit_entry(
     }
     let passed_type = if several { `${PASSED}<${BACKEND_PARAM}>` } else { prepared_type(checked, &returned[0]) };
     entry.add_param({ name: "weights", type: `&${PARAMS_TYPE}` }).set_return_type(passed_type).add_effect("_");
-    let checks = input_checks(graph, shapes, names, &crossing.cached);
+    let checks = input_checks(graph, &shapes, &names, &crossing.cached, held_extent);
     let mut owed: List<String> = [];
     // A tensor each row's lengths computed holds as many rows as each length.
     if symbols.uses(&SLOTS) {
@@ -2479,10 +2657,7 @@ fn emit_entry(
         }
     }
     for let spelled of checks.spelled {
-        let SpelledAxis { tensor, axis, extent, length } = spelled;
-        owed.push(
-            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
-        );
+        owed.push(spelled.check(&mut symbols)?);
     }
     owed.extend(&owed_checks(checked, &mut symbols)?);
     entry.emit(
@@ -2492,10 +2667,7 @@ fn emit_entry(
                 let ident = names.get(&past);
                 w.line(`let ${ident} = &cache.${ident};`);
             }
-            for let line of checks.held {
-                w.line(&line);
-            }
-            for let lines of [symbols.bindings(), owed, body] as List<List<String>> {
+            for let lines of [checks.held, checks.agreements, symbols.bindings(), owed, body] as List<List<String>> {
                 for let line of lines {
                     w.line(&line);
                 }
@@ -2623,9 +2795,14 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-        lines.push(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
+        lines.push(check_of(c, symbols)?);
     }
     return Result::Ok(lines);
+}
+
+/// The check that stops a run where the lengths it is given do not meet `c`.
+internal fn check_of(c: &Condition, symbols: &mut Symbols) -> Result<String, EmitError> {
+    return Result::Ok(wado`refuse(unmet(${symbols.spell(&c.slack)?}, "${c.reason}"));`);
 }
 
 /// Each input among `inputs` some `If` in `graph` branches on, in the order
@@ -2722,18 +2899,18 @@ fn scope_body(
         exprs.values[tensor] = ident;
     }
     for let [alias, spelled] of literals.aliases.entries() {
-        if !exprs.values.contains_key(*alias) {
-            exprs.values[*alias] = exprs.value(spelled);
+        if !exprs.values.contains_key(alias) {
+            exprs.values[alias] = exprs.value(&spelled);
         }
     }
     for let operation of &graph.nodes {
-        let output = &operation.results[0];
+        let output = operation.results[0];
         match lowering_of(operation, checked) {
             _::Alias => {
                 let operand = operation.operands[0];
-                exprs.values[*output] = exprs.values.get(operand).unwrap();
+                exprs.values[output] = exprs.values.get(operand).unwrap();
                 if exprs.borrowed.contains(operand) {
-                    exprs.borrowed.insert(*output);
+                    exprs.borrowed.insert(output);
                 }
             },
             Branch(pair) => {
@@ -2744,6 +2921,7 @@ fn scope_body(
             },
             Computed(op) => body.push(computed_call(operation, &op, checked, names, exprs, symbols)?),
             Attention(options) => body.extend(&attention_call(operation, &options, checked, names, exprs, symbols)?),
+            _::Cut => unreachable(),
         }
     }
     return Result::Ok(body);
@@ -2760,7 +2938,7 @@ fn computed_call(
 ) -> Result<String, EmitError> {
     let call = match lifted_call(operation, op, checked, exprs, symbols)? {
         Some(lifted) => lifted,
-        null => typed_call(operation, op, &Tensors { checked, exprs }, symbols)?,
+        null => typed_call(operation, op, &Tensors { checked: *checked, exprs: *exprs }, symbols)?,
     };
     return Result::Ok(bound_to(&operation.results[0], call, names, exprs));
 }
@@ -2775,7 +2953,7 @@ fn lifted_call(
     exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<Option<String>, EmitError> {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let output = operation.results[0];
     let out = shapes[output];
     let Some(lowering) = exprs.rows.lowered.get(output) else {
@@ -2809,7 +2987,12 @@ fn lifted_call(
     if !folds {
         lifted.shapes[output] = lifted_shape(&out);
     }
-    return Result::Ok(Option::Some(typed_call(operation, op, &Tensors { checked, exprs, lifted }, symbols)?));
+    return Result::Ok(Option::Some(typed_call(
+        operation,
+        op,
+        &Tensors { checked: *checked, exprs: *exprs, lifted },
+        symbols,
+    )?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.
@@ -2840,7 +3023,7 @@ fn reach_of_lengths(
     let wide = `backend.convert::<${checked.elements[*lengths]}, i64, [${axes}]>(${exprs.reference(lengths)})`;
     let flat = `backend.reshape::<i64, [${axes}], [Slots]>(&${wide}, ${rows})`;
     let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(backend, 1 as i64, ${rows})`;
-    return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
+    return Result::Ok(`Option::Some(backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
 }
 
 /// An attention as the composite's call, computing the attended queries and
@@ -2857,7 +3040,7 @@ fn attention_call(
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    let shapes = &checked.shapes;
+    let shapes = checked.shapes;
     let given = AttentionOperands::of(&operation.operands);
     let [query, key, value] = [given.query, given.key, given.value];
     let present_tensor = named_present(operation).unwrap();
@@ -2872,14 +3055,12 @@ fn attention_call(
     let as_axes = |tensor: &String, to: &String| -> String {
         let from = axis_list(&shapes[*tensor]);
         if from == *to {
-            return exprs.reference(tensor);
+            return exprs.value(tensor);
         }
-        return `&backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
+        return `backend.relabeled::<${element}, [${from}], [${to}]>(${exprs.reference(tensor)})`;
     };
     let mut lines: List<String> = [];
-    let mut fields = [
-        `q: ${exprs.reference(&query)}`, `k: ${as_axes(&key, &new_axes)}`, `v: ${as_axes(&value, &new_axes)}`,
-    ] as List<String>;
+    let mut fields = [`q: ${exprs.value(&query)}`, `k: ${as_axes(&key, &new_axes)}`, `v: ${as_axes(&value, &new_axes)}`] as List<String>;
     let positions = if let Some([past_k, past_v]) = given.past {
         let positions = shapes[past_k].axes[2];
         let held = held_axes(&positions.name);
@@ -2895,7 +3076,7 @@ fn attention_call(
         ] as List<[String, String]> {
             let operand = as_axes(&past, &held);
             let read = if padded {
-                `&fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, ${operand}, 2, ${room})`;
+                `fitted::<${BACKEND_PARAM}, ${element}, [${held}]>(backend, &${operand}, 2, ${room})`;
             } else {
                 operand;
             };
@@ -2911,8 +3092,8 @@ fn attention_call(
                 ", ",
             )}] });`,
         );
-        fields.push(`past_k: &${empty}`);
-        fields.push(`past_v: &${empty}`);
+        fields.push(`past_k: ${empty}`);
+        fields.push(`past_v: ${empty}`);
         fields.push("past_length: null");
         total;
     };
@@ -2922,7 +3103,7 @@ fn attention_call(
     };
     fields.push(`reach: ${reach}`);
     let [pos, half] = if let Some([cos, sin]) = &given.rotary {
-        fields.push(`rotary: Option::Some(Rotary { cos: ${exprs.reference(cos)}, sin: ${exprs.reference(sin)} })`);
+        fields.push(`rotary: Option::Some(Rotary { cos: ${exprs.value(cos)}, sin: ${exprs.value(sin)} })`);
         let cache = shapes[*cos];
         [cache.axes[0].name, cache.axes[1].name];
     } else {
@@ -2939,7 +3120,7 @@ fn attention_call(
         [batch, heads, sequence] as List<String>;
     };
     let sink_heads = if let Some(sink) = &given.head_sink {
-        fields.push(`sinks: Option::Some(${exprs.reference(sink)})`);
+        fields.push(`sinks: Option::Some(${exprs.value(sink)})`);
         shapes[*sink].axes[0].name;
     } else {
         fields.push("sinks: null");
@@ -2952,7 +3133,7 @@ fn attention_call(
     };
     let options = `&Attention { heads: ${a.heads}, kv_heads: ${a.kv_heads}, scale: ${f32_literal(scale)}, divides: ${a.divides}, softcap: ${f32_literal(
         a.softcap,
-    )}, window: ${a.window}, causal: ${a.causal}, hidden: ${hidden} }`;
+    )}, window: ${a.window}, hidden: ${hidden} }`;
     let mut turbofish = [
         `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, pos, half,
     ] as List<String>;
@@ -2963,11 +3144,16 @@ fn attention_call(
         .into_iter()
         .map(|r| if r == "" { "_" } else { names.get(&r) })
         .collect();
-    lines.push(
-        `let [${bound.join(", ")}] = backend.group_query_attention::<${turbofish.join(
-            ", ",
-        )}>(&AttentionInputs { ${fields.join(", ")} }, ${options});`,
-    );
+    let inputs = `&AttentionInputs { ${fields.join(", ")} }`;
+    // Lengths the run computes may end each row's past before the others'.
+    let is_ragged = reach != "null" && given.sequence_lengths matches { Some(_) } && given.past matches { Some(_) };
+    let call = if is_ragged {
+        let new_rows = symbols.length_operand(&q.axes[1].extent.poly(), &q)?;
+        `ragged_attention::<${BACKEND_PARAM}, ${turbofish.join(", ")}>(backend, ${inputs}, ${options}, ${new_rows})`;
+    } else {
+        `backend.group_query_attention::<${turbofish.join(", ")}>(${inputs}, ${options})`;
+    };
+    lines.push(`let [${bound.join(", ")}] = ${call};`);
     for let [at, tensor] of operation.results.into_iter().enumerate() {
         if tensor == "" {
             continue;
@@ -3004,15 +3190,15 @@ fn branch_block(
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let [then_branch, else_branch] = *pair;
-    let results = &operation.results;
+    let results = operation.results;
     let outputs: List<String> = results.into_iter().map(|o| names.get(&o)).collect();
     let bound = if outputs.len() == 1 { outputs[0] } else { `[${outputs.join(", ")}]` };
-    let held = &operation.operands[0];
-    let condition = exprs.reference(held);
+    let held = operation.operands[0];
+    let condition = exprs.reference(&held);
     let types: List<String> = results.into_iter().map(|o| prepared_type(checked, &o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
-    let axes = axis_list(&checked.shapes[*held]);
-    let opening = match symbols.chosen_branch(held) {
+    let axes = axis_list(&checked.shapes[held]);
+    let opening = match symbols.chosen_branch(&held) {
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, &mut || {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, &mut || {`,
     };
@@ -3021,11 +3207,11 @@ fn branch_block(
         exprs.rows.region(&results[0], 1),
     ];
     let mut lines: List<String> = [`let ${bound} = ${opening}`];
-    lines.extend(&indented(branch_lines(results, &then_branch, then_rows, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(&results, &then_branch, then_rows, checked, names, exprs, symbols)?));
     lines.push("}, &mut || {");
-    lines.extend(&indented(branch_lines(results, &else_branch, else_rows, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(&results, &else_branch, else_rows, checked, names, exprs, symbols)?));
     lines.push("});");
-    for let [i, output] of (*results).into_iter().enumerate() {
+    for let [i, output] of results.into_iter().enumerate() {
         exprs.values[output] = outputs[i];
     }
     return Result::Ok(lines);
@@ -3042,24 +3228,24 @@ fn branch_lines(
     exprs: &Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    let graph = &taken.graph;
-    let branch = &taken.checked;
-    let mut inner = region_operands(branch, rows, around, exprs);
-    let mut lines = owed_checks(branch, symbols)?;
-    lines.extend(&scope_body(graph, branch, names, &mut inner, &graph_literals(graph, branch), symbols)?);
+    let graph = taken.graph;
+    let branch = taken.checked;
+    let mut inner = region_operands(&branch, rows, around, exprs);
+    let mut lines = owed_checks(&branch, symbols)?;
+    lines.extend(&scope_body(&graph, &branch, names, &mut inner, &graph_literals(&graph, &branch), symbols)?);
     let mut yielded: List<String> = [];
     for let [i, vi] of graph.outputs.into_iter().enumerate() {
         let from = branch.shapes[vi.name];
         let to = around.shapes[results[i]];
-        let element = &around.elements[results[i]];
+        let element = around.elements[results[i]];
         let result = if axis_list(&from) == axis_list(&to) {
             inner.value(&vi.name);
         } else {
-            lifted_to(element, &from, &to, &inner.reference(&vi.name));
+            lifted_to(&element, &from, &to, &inner.reference(&vi.name));
         };
         // A recording graph learns from `yielded` which of its tensors a
         // branch returns.
-        yielded.push(`backend.yielded::<${*element}, [${axis_list(&to)}]>(&${result})`);
+        yielded.push(`backend.yielded::<${element}, [${axis_list(&to)}]>(&${result})`);
     }
     let value = if yielded.len() == 1 { yielded[0] } else { `[${yielded.join(", ")}]` };
     // A conditional's branch is a closure, which returns its value.
@@ -3074,14 +3260,14 @@ fn region_operands(within: &Checked, rows: RowScope, around: &Checked, exprs: &O
     // A region checks against a copy of the shapes around it.
     for let [tensor, _] of exprs.values.entries() {
         let [Some(from), Some(to)] = [
-            around.shapes.get(*tensor),
-            within.shapes.get(*tensor),
+            around.shapes.get(tensor),
+            within.shapes.get(tensor),
         ] else {
             continue;
         };
         if axis_list(&from) != axis_list(&to) {
-            inner.values[*tensor] = lifted_to(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
-            inner.borrowed.remove(*tensor);
+            inner.values[tensor] = lifted_to(&around.elements[tensor], &from, &to, &exprs.reference(&tensor));
+            inner.borrowed.remove(tensor);
         }
     }
     return inner;
@@ -3098,8 +3284,8 @@ fn loop_block(
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    let { graph, checked: within } = region;
-    let results = &operation.results;
+    let { graph, checked: within } = *region;
+    let results = operation.results;
     let mut operands: List<String> = [];
     for let t of operation.operands {
         operands.push(erased_at(checked, &t, exprs.reference(&t)));
@@ -3110,20 +3296,20 @@ fn loop_block(
             &within.shapes[vi.name],
         )?}]`);
     }
-    let mut inner = region_operands(within, exprs.rows.region(&results[0], 0), checked, exprs);
+    let mut inner = region_operands(&within, exprs.rows.region(&results[0], 0), checked, exprs);
     let mut body: List<String> = [];
     for let [i, vi] of graph.inputs.into_iter().enumerate() {
         let taken = if i < states {
-            typed_at(within, &vi.name, "state", i);
+            typed_at(&within, &vi.name, "state", i);
         } else {
-            typed_at(within, &vi.name, "slices", i - states);
+            typed_at(&within, &vi.name, "slices", i - states);
         };
         body.push(bound_to(&vi.name, taken, names, &mut inner));
     }
-    body.extend(&scope_body(graph, within, names, &mut inner, &graph_literals(graph, within), symbols)?);
+    body.extend(&scope_body(&graph, &within, names, &mut inner, &graph_literals(&graph, &within), symbols)?);
     let returned: List<String> = graph.outputs
         .into_iter()
-        .map(|vi| erased_at(within, &vi.name, inner.reference(&vi.name)))
+        .map(|vi| erased_at(&within, &vi.name, inner.reference(&vi.name)))
         .collect();
     body.push(`return [${returned.join(", ")}];`);
     let bound: List<String> = results.into_iter().map(|o| names.get(&o)).collect();
@@ -3158,7 +3344,7 @@ fn indented(lines: List<String>) -> List<String> {
 }
 
 /// The struct `compute` returns a graph's several outputs in, one field each.
-fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
+internal fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, checked: &Checked, names: &Names) {
     let mut outputs = StructSpec::new(OUTPUTS, Vis::Pub);
     if has_cache {
         outputs.add_generic(HOLDS_BOUND);
@@ -3166,7 +3352,7 @@ fn emit_outputs(w: &mut CodeWriter, returned: &List<String>, has_cache: bool, ch
     for let output of *returned {
         outputs.add_field({
             name: names.get(&output),
-            type: tensor_type(checked, &output),
+            type: host_type(checked, &output),
             vis: Vis::Pub,
         });
     }
@@ -3223,16 +3409,16 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &
 fn literal_tensors(checked: &Checked, wanted: fn(&String) -> bool, returned: fn(&String) -> bool) -> Literals {
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
     for let [name, known] of checked.known.entries() {
-        if !checked.shapes.contains_key(*name) || !wanted(name) {
+        if !checked.shapes.contains_key(name) || !wanted(&name) {
             continue;
         }
-        let axes = axis_list(&checked.shapes[*name]);
-        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == *known;
-        if !returned(name) && let Some(spelled) = literals.spelled.into_iter().find(&|s| alike(&s)) {
-            literals.aliases[*name] = spelled;
+        let axes = axis_list(&checked.shapes[name]);
+        let alike = |spelled: &String| axis_list(&checked.shapes[*spelled]) == axes && checked.known[*spelled] == known;
+        if !returned(&name) && let Some(spelled) = literals.spelled.into_iter().find(&|s| alike(&s)) {
+            literals.aliases[name] = spelled;
             continue;
         }
-        literals.spelled.push(*name);
+        literals.spelled.push(name);
     }
     return literals;
 }
@@ -3274,9 +3460,14 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
 /// among the weights for every pass: one `build` would otherwise rebuild and
 /// upload on each call, as large as the context where it is a mask.
 fn kept_literal(checked: &Checked, tensor: &String) -> String {
-    let extents = static_extents(&checked.shapes[*tensor]).expect("a kept literal's shape is static");
+    return `HostWeight::of(&${constant_literal(checked, tensor)})`;
+}
+
+/// The host `Tensor` of a folded tensor that no symbol enters.
+internal fn constant_literal(checked: &Checked, tensor: &String) -> String {
+    let extents = static_extents(&checked.shapes[*tensor]).expect("a constant's shape is static");
     let data = constant_elements(&checked.known[*tensor].elements, &checked.elements[*tensor]);
-    return `HostWeight::of(&${host_literal(checked, tensor, data, `${extents}`)})`;
+    return host_literal(checked, tensor, data, `${extents}`);
 }
 
 /// The folded tensors in `literals` that no symbol enters, which `Params`
@@ -3331,46 +3522,64 @@ fn host_literal(checked: &Checked, tensor: &String, data: String, extents: Strin
 }
 
 /// An input axis whose length the graph spells as arithmetic over symbols,
-/// which `build` checks once it has bound them.
-struct SpelledAxis {
+/// which a run checks once it has bound them.
+internal struct SpelledAxis {
     tensor: String,
     axis: String,
-    /// The axis's extent as `build` reads it off the input.
+    /// The axis's extent as the run reads it off the input.
     extent: String,
-    length: Poly,
+    internal length: Poly,
+}
+
+impl SpelledAxis {
+    /// The check of it, which reads what `symbols` binds.
+    internal fn check(&self, symbols: &mut Symbols) -> Result<String, EmitError> {
+        let { tensor, axis, extent, length } = self;
+        return Result::Ok(
+            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?}));`,
+        );
+    }
 }
 
 /// The checks that stop a pass naming the axis an input disagrees on, before
 /// any operation reads the input.
-struct InputChecks {
+internal struct InputChecks {
     /// What `build` checks of the inputs the backend holds: their extents.
     held: List<String>,
     /// What `compute` checks of the inputs on the host before it uploads them:
     /// their extents, and that the data fills them. A past the cache holds is
     /// on the backend already, so only `build` checks it.
-    host: List<String>,
-    /// The axes whose length is arithmetic over symbols, for `build` to check
-    /// once it has bound them.
-    spelled: List<SpelledAxis>,
+    internal host: List<String>,
+    /// That the axes of one symbol are of one length.
+    internal agreements: List<String>,
+    /// The axes whose length is arithmetic over symbols.
+    internal spelled: List<SpelledAxis>,
 }
 
-fn input_checks(
+/// The extent of axis `axis` of `input`, which the backend holds.
+fn held_extent(input: &String, axis: i32) -> String {
+    return `backend.extents_of(${*input})[${axis}]`;
+}
+
+/// The checks of `graph`'s inputs, given how a run reads the extent of an
+/// input's axis off the input's identifier.
+internal fn input_checks(
     graph: &Graph<CoreNode>,
     shapes: &HashMap<String, Shape>,
     names: &Names,
     cached: &HashSet<String>,
+    extent_of: fn(&String, i32) -> String,
 ) -> InputChecks {
-    let mut checks = InputChecks { held: [], host: [], spelled: [] };
+    let mut checks = InputChecks { held: [], host: [], agreements: [], spelled: [] };
     let mut first_seen = HashMap::<String, String>::new();
-    let mut agreements: List<String> = [];
-    for let vi of &graph.inputs {
+    for let vi of graph.tensor_inputs() {
         let ident = names.get(&vi.name);
         let shape = shapes.get(vi.name).unwrap();
         let mut axes: List<String> = [];
         let mut stated: List<i32> = [];
         for let [i, axis] of shape.axes.into_iter().enumerate() {
             axes.push(wado`"${axis.name}"`);
-            let extent = `backend.extents_of(${ident})[${i}]`;
+            let extent = extent_of(&ident, i);
             let Symbolic(length) = axis.extent else {
                 stated.push(axis.static_extent());
                 continue;
@@ -3381,7 +3590,7 @@ fn input_checks(
                 continue;
             };
             if let Some(first) = first_seen.get(symbol) {
-                agreements.push(
+                checks.agreements.push(
                     wado`refuse(axis_mismatch("${symbol}", "${vi.name}", "${axis.name}", ${extent}, ${first}));`,
                 );
             } else {
@@ -3394,14 +3603,36 @@ fn input_checks(
             checks.host.push(`refuse(input_mismatch(${ident}, ${described}));`);
         }
     }
-    checks.held.extend(&agreements);
     return checks;
 }
 
 /// A tensor's type, as the axis marker types name it.
 fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
-    return `Tensor<${checked.elements[*tensor]}, [${axis_list(&shape)}]>`;
+    return `Tensor<${checked.element_type(tensor)}, [${axis_list(&shape)}]>`;
+}
+
+/// The type of a value on the host: a tensor's or a holder's. The tensors of a
+/// holder may differ in their lengths, so each axis of theirs is an `Each`.
+internal fn host_type(checked: &Checked, value: &String) -> String {
+    let Some(h) = checked.holders.get(*value) else {
+        return tensor_type(checked, value);
+    };
+    let element = match kind_of_dtype(&h.dtype) {
+        Some(kind) => `${kind}`,
+        null => "String",
+    };
+    let map = |key: MapKey| `HashMap<${if key matches { _::Int64 } { "i64" } else { "String" }}, ${element}>`;
+    let rank = h.extents.unwrap_or([]).len();
+    let tensor = `Tensor<${element}, [${List::<String>::filled(rank, "Each").join(", ")}]>`;
+    return match h.form {
+        _::Tensor => unreachable(),
+        _::Sequence => `List<${tensor}>`,
+        _::Optional => `Option<${tensor}>`,
+        _::OptionalSequence => `Option<List<${tensor}>>`,
+        Map(key) => map(key),
+        Maps(key) => `List<${map(key)}>`,
+    };
 }
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each
@@ -3426,7 +3657,7 @@ fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: 
 
 /// A merged axis is spelled with its parts' markers, so the parts are what the
 /// module declares.
-fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
+internal fn push_markers(names: &mut List<String>, seen: &mut HashSet<String>, axes: &List<Axis>) {
     for let axis of *axes {
         if !axis.parts.is_empty() {
             push_markers(names, seen, &axis.parts);

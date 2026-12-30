@@ -4,20 +4,26 @@
 use { HashMap } from "core:collections";
 use { CodeWriter, ModuleSpec } from "wado-lang:wadopoet";
 use { Deserialize } from "core:serde";
-use { Decode, Placement, emit } from "./emit.wado";
+use { Decode, Placement, cache_pairs, emit } from "./emit.wado";
+use { Generated, emit_stages } from "./emit_stages.wado";
 use { emit_tokenizer } from "./emit_tokenizer.wado";
 use { read as read_tokenizer } from "./tokenizer_json.wado";
 use { kind_of_dtype } from "./element.wado";
 use { Graph, InPlace, Node, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { CoreNode } from "./core.wado";
+use { float8_as_bits } from "./float8.wado";
 use { AxisSources, Checked, CheckedGraph, infer, reinfer } from "./infer.wado";
 use { read_weights_as_stored, spell_attentions } from "./lowering.wado";
+use { seeded } from "./random.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
 use { CheckpointFile, check_checkpoint, check_shards, file_name_of, placement, read_index } from "./safetensors.wado";
 use onnx_proto from "./onnx_proto.wado";
 use onnx_text from "./onnx_text.wado";
 use { bind_dims, keep_last, keep_outputs, take_arg_max } from "./specialize.wado";
+use { Stage, drop_unread, stages } from "./stages.wado";
+
+pub use { Generated } from "./emit_stages.wado";
 
 /// The `generator.options` a `use ... with` site writes.
 export struct Options {
@@ -90,6 +96,11 @@ pub struct Model {
     pub sources: AxisSources,
     pub decode: Option<Decode> = null,
     pub cache: Option<HashMap<String, String>> = null,
+    /// What `stages` cuts the pass into, empty where it is one program.
+    pub stages: List<Stage> = [],
+    /// The model each operation of the stages runs that runs one, by its first
+    /// result.
+    pub bodies: HashMap<String, Model> = HashMap::new(),
 }
 
 /// The graph at `path`, specialized by `options` and checked.
@@ -97,6 +108,8 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     let mut read = read_graph(path, spelling, bytes)?;
     bind_dims(&mut read, &options.dims).map_err(&|e| at(path, &e))?;
     keep_outputs(&mut read, &options.outputs).map_err(&|e| at(path, &e))?;
+    read = float8_as_bits(read).map_err(&|e| at(path, &e))?;
+    read = seeded(&read).map_err(&|e| at(path, &e))?;
     // An extent the algebra cannot discharge stops the build here. The one
     // tier below this is `compute`, which checks only an inequality over the
     // input symbols.
@@ -104,20 +117,31 @@ pub fn check(path: &String, spelling: Spelling, bytes: ByteList, options: &Optio
     // Where a cut can move depends on each operand's rank and on which axes
     // broadcast, which only a check of the graph as it stands knows.
     for let [output, axis] of options.last.entries() {
-        core = rewritten(core, path, |g, c| keep_last(g, c, output, *axis).map(&|_| true))?;
+        core = rewritten(core, path, |g, c| keep_last(g, c, &output, axis).map(&|_| true))?;
     }
     for let [output, axis] of options.arg_max.entries() {
-        core = rewritten(core, path, |g, c| take_arg_max(g, c, output, *axis).map(&|_| true))?;
+        core = rewritten(core, path, |g, c| take_arg_max(g, c, &output, axis).map(&|_| true))?;
     }
-    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
+    return Result::Ok(Model { ..cut(core, path)?, decode: options.decode, cache: options.cache });
+}
+
+/// The model of `given`, from the file at `path`: in the operations a backend
+/// takes, and cut where the host computes.
+fn cut(given: CheckedGraph, path: &String) -> Result<Model, String> {
+    let mut core = rewritten(given, path, |g, c| Result::<bool, String>::Ok(spell_attentions(g, c)))?;
     core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(read_weights_as_stored(g, c)))?;
-    return Result::Ok(Model {
-        graph: core.graph,
-        checked: core.checked,
-        sources: core.sources,
-        decode: options.decode,
-        cache: options.cache,
-    });
+    core = rewritten(core, path, |g, c| Result::<bool, String>::Ok(drop_unread(g, c)))?;
+    let found = stages(&core.graph, &core.checked).map_err(&|e| at(path, &e))?;
+    let mut bodies = HashMap::<String, Model>::new();
+    for let stage of &found {
+        for let operation of stage.host {
+            if let Host(op) = operation.op && let Some(run) = op.body() {
+                let body = infer(run).map_err(&|e| at(path, &e))?;
+                bodies[operation.results[0]] = cut(body, path)?;
+            }
+        }
+    }
+    return Result::Ok(Model { graph: core.graph, checked: core.checked, sources: core.sources, stages: found, bodies });
 }
 
 /// `core` with `pass` run over it, checked again where the pass says it
@@ -210,14 +234,46 @@ pub fn weights_of(indexes: List<[String, ByteList]>, files: List<CheckpointFile>
 }
 
 /// The module `model`'s `compute` runs in, importing its runtime from the
-/// package spec `runtime`, once `model` is checked against `weights`.
-pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
-    let graph = &model.graph;
-    let shapes = &model.checked.shapes;
+/// package spec `runtime`, once `model` is checked against `weights`. The
+/// module is to be the file `stem` and `.wado`, which names the files beside it.
+pub fn generate_model(
+    model: &Model,
+    path: &String,
+    weights: Weights,
+    runtime: &String,
+    stem: &String,
+) -> Result<Generated, String> {
+    if model.stages.is_empty() {
+        return generate_pass(model, path, weights, runtime).map(&|entry| Generated { entry });
+    }
+    let refused = |why: &String| at(
+        path,
+        &`the host computes part of the graph, so its pass takes several stages: ${why}`,
+    );
+    if model.decode matches { Some(_) } {
+        return Result::Err(refused(&"`decode` takes a pass of one"));
+    }
+    if !cache_pairs(&model.graph, &model.cache).map_err(&|e| at(path, &e))?.is_empty() {
+        return Result::Err(
+            refused(
+                &"none holds a cache, so `cache` must be empty, and `compute` takes each past and returns each present",
+            ),
+        );
+    }
+    if !weights matches { _::Unchecked } || model.graph.initializers.into_iter().any(&|vi| vi.data matches { null }) {
+        return Result::Err(refused(&"each compiles in the weights it reads, so none is left to a file"));
+    }
+    return emit_stages(model, runtime, stem).map_err(&|e| at(path, &e));
+}
+
+/// `generate_model` for a pass of one stage.
+fn generate_pass(model: &Model, path: &String, weights: Weights, runtime: &String) -> Result<String, String> {
+    let graph = model.graph;
+    let shapes = model.checked.shapes;
     // Emitting first refuses an element type no tensor holds, which the checks
     // below take as given.
     let emit_with = |weights_from: Placement| emit(
-        graph,
+        &graph,
         &model.checked,
         runtime,
         weights_from,
@@ -244,15 +300,15 @@ pub fn generate_model(model: &Model, path: &String, weights: Weights, runtime: &
         File(file) => {
             let generated = emit_with(Placement::File(file_name_of(&file.path)))?;
             let checkpoint = header_of(file.header).map_err(&|e| at(&file.path, &e))?;
-            check_checkpoint(graph, shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
+            check_checkpoint(&graph, &shapes, &checkpoint).map_err(&|e| at(&file.path, &e))?;
             Result::Ok(generated);
         },
         Shards(sharded) => {
             let index_path = sharded.index_path;
             let index = read_index(&text_of(&index_path, sharded.index)?).map_err(&|e| at(&index_path, &e))?;
-            let placed = placement(graph, &index).map_err(&|e| at(&index_path, &e))?;
+            let placed = placement(&graph, &index).map_err(&|e| at(&index_path, &e))?;
             let generated = emit_with(Placement::Shards(placed))?;
-            check_shards(graph, shapes, &index_path, &index, &placed, sharded.shards).map_err(
+            check_shards(&graph, &shapes, &index_path, &index, &placed, sharded.shards).map_err(
                 &|r| at(&r.path, &r.reason),
             )?;
             Result::Ok(generated);

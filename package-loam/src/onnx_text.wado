@@ -9,7 +9,7 @@ use onnx from "../assets/grammar/Onnx.g4"
     };
 
 use { HashMap } from "core:collections";
-use { Named, kind_of_dtype } from "./element.wado";
+use { Named, TEXT_DTYPE, kind_of_dtype, payload_kind } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use {
     Attr,
@@ -22,6 +22,7 @@ use {
     ReadAtBuild,
     ReadError,
     Stored,
+    TextTensor,
     ValueInfo,
     bit_pattern,
     check_element_count,
@@ -34,7 +35,8 @@ use {
     static_extents,
     unread_element,
 } from "./graph.wado";
-use { default_opset, upgraded } from "./opset.wado";
+use { upgraded } from "./opset.wado";
+use { Opsets } from "./schema.wado";
 
 /// Read a graph out of the ONNX textual format. A syntax error comes back as
 /// the first diagnostic; anything the reader does not cover names itself.
@@ -45,17 +47,17 @@ pub fn read<S: AsStrSlice>(source: S) -> Result<Graph<Node>, ReadError> {
 fn read_model<S: AsStrSlice>(source: S) -> Result<Graph<Node>, String> {
     let result = onnx::parse(source);
     if !result.ok() {
-        let d = &result.diagnostics[0];
+        let d = result.diagnostics[0];
         return Result::Err(`${d.line}:${d.col}: ${d.message}`);
     }
-    let s = &result.cst;
-    let toks = &result.tokens;
-    let Some(graph) = first_child_of_kind(s, 0, onnx::NodeKind::graph) else {
+    let s = result.cst;
+    let toks = result.tokens;
+    let Some(graph) = first_child_of_kind(&s, 0, onnx::NodeKind::graph) else {
         return Result::Err("a model without a graph");
     };
-    let opset = default_opset(&read_opset_imports(s, toks)?);
-    let written = read_graph(s, toks, graph)?;
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
+    let opsets = Opsets::new(read_opset_imports(&s, &toks)?);
+    let written = read_graph(&s, &toks, graph)?;
+    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, &opsets)?, opsets });
 }
 
 /// The `(domain, version)` pairs the model's metadata lists under `opset_import`.
@@ -95,6 +97,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
     let mut outputs: List<ValueInfo> = [];
     let mut initializers: List<ValueInfo> = [];
     let mut constants = HashMap::<String, Known>::new();
+    let mut texts: List<Node> = [];
     let mut nodes: List<Node> = [];
     if let Some(list) = first_child_of_kind(s, graph, onnx::NodeKind::nodes) {
         nodes = read_nodes(s, toks, list)?;
@@ -112,10 +115,17 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
         } else if kind == onnx::NodeKind::initializers {
             for let vi of children_of_kind(s, c, onnx::NodeKind::valueInfo) {
                 let info = read_value_info(s, toks, vi)?;
-                if static_extents(&info.rank) matches { null } {
-                    return Result::Err(`${info.name}: an initializer's extents are integers`);
+                if !info.form matches { _::Tensor } {
+                    return Result::Err(`${info.name}: an initializer is a tensor`);
                 }
-                if read_at_build.holds(&info.name, &info.dtype) {
+                let Some(extents) = static_extents(&info.rank) else {
+                    return Result::Err(`${info.name}: an initializer's extents are integers`);
+                };
+                if info.dtype == TEXT_DTYPE {
+                    let tokens = constant_tokens(s, vi, &info)?;
+                    let held = TextTensor::of(&info.name, extents, texts_of(toks, &tokens, &info.name)?)?;
+                    texts.push(held.node(info.name));
+                } else if read_at_build.holds(&info.name, &info.dtype) {
                     constants[info.name] = read_known(s, toks, vi, &info)?;
                 } else {
                     initializers.push(info);
@@ -123,14 +133,16 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
             }
         }
     }
+    let inputs = parameters(inputs, &initializers, &constants, &texts);
+    texts.extend(&nodes);
     return Result::Ok(Graph {
         name: quotable_text(s, toks, name_node),
-        inputs: parameters(inputs, &initializers, &constants),
+        inputs,
         outputs,
         initializers,
         constants,
-        nodes,
-        opset: null,
+        nodes: texts,
+        opsets: Opsets::new([]),
         in_place: null,
     });
 }
@@ -151,13 +163,28 @@ fn read_value_info(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32) -> Res
         return Result::Err("a value without a name");
     };
     let name = quotable_text(s, toks, name_node);
-    // `seq(...)` / `map(...)` parse as an `ID (` that no `tensorType` follows.
-    let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
-        return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
-    };
-    let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
-    let data = read_constant_data(s, toks, vi, &name, &dtype, &rank)?;
-    return Result::Ok(ValueInfo { name, dtype, rank, data });
+    let typed = read_type(s, toks, type_node, name)?;
+    if first_child_of_kind(s, vi, onnx::NodeKind::constantData) matches { Some(_) }
+        && !typed.form matches { _::Tensor } {
+        return Result::Err(`${name}: only a tensor is given elements`);
+    }
+    let data = read_constant_data(s, toks, vi, &name, &typed.dtype, &typed.rank)?;
+    return Result::Ok(ValueInfo { ..typed, data });
+}
+
+/// A value of the type at `type_node`: a tensor, or a sequence, an optional or a
+/// map, which `ID (` starts.
+fn read_type(s: &onnx::CstStore, toks: &onnx::TokenStream, type_node: i32, name: String) -> Result<ValueInfo, String> {
+    if let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) {
+        let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
+        return Result::Ok(ValueInfo { name, dtype, rank });
+    }
+    let holder = first_token_text(s, toks, type_node);
+    // `map(K, V)` alone names a key.
+    let key = first_child_of_kind(s, type_node, onnx::NodeKind::keyType).map(&|k| first_token_text(s, toks, k));
+    let inner = read_type(s, toks, first_child_of_kind(s, type_node, onnx::NodeKind::type).unwrap(), name)?;
+    let form = inner.form.held_in(&holder, key.unwrap_or("")).map_err(&|reason| `${name}: ${reason}`)?;
+    return Result::Ok(ValueInfo { ..inner, form });
 }
 
 /// A weight's inline elements as the little-endian bytes the protobuf form
@@ -173,7 +200,7 @@ fn read_constant_data(
     if is_build_time(dtype) {
         return Result::Ok(null);
     }
-    let Some(element) = kind_of_dtype(dtype) else {
+    let Some(element) = payload_kind(dtype) else {
         return Result::Ok(null);
     };
     let Some(tokens) = inline_tokens(s, vi, name, rank)? else {
@@ -202,6 +229,11 @@ fn inline_tokens(s: &onnx::CstStore, vi: i32, name: &String, rank: &Rank) -> Res
     return Result::Ok(Option::Some(element_tokens(s, values, name, rank)?));
 }
 
+/// The inline elements of `info`, which the build reads, as their literal tokens.
+fn constant_tokens(s: &onnx::CstStore, vi: i32, info: &ValueInfo) -> Result<List<i32>, String> {
+    return inline_tokens(s, vi, &info.name, &info.rank)?.ok_or(constant_without_values(&info.name));
+}
+
 /// A `tensorValues`'s elements as their literal tokens, as many as `rank` says.
 fn element_tokens(s: &onnx::CstStore, values: i32, name: &String, rank: &Rank) -> Result<List<i32>, String> {
     let Some(extents) = static_extents(rank) else {
@@ -221,11 +253,21 @@ fn element_text(toks: &onnx::TokenStream, token: i32, name: &String) -> Result<S
     return literal_text(toks, token, name);
 }
 
+/// The strings the literal `tokens` write.
+fn texts_of(toks: &onnx::TokenStream, tokens: &List<i32>, name: &String) -> Result<List<String>, String> {
+    let mut texts: List<String> = [];
+    for let token of *tokens {
+        if toks.kind_at(token) != onnx::TokenKind::STRING {
+            return Result::Err(`${name}: ${toks.token_text(token)} is no string, and the tensor holds strings`);
+        }
+        texts.push(unquote(toks.token_text(token)));
+    }
+    return Result::Ok(texts);
+}
+
 /// An initializer the build reads, as its inline values spell it.
 fn read_known(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32, info: &ValueInfo) -> Result<Known, String> {
-    let Some(tokens) = inline_tokens(s, vi, &info.name, &info.rank)? else {
-        return Result::Err(constant_without_values(&info.name));
-    };
+    let tokens = constant_tokens(s, vi, info)?;
     return known_of(toks, &info.name, &info.dtype, static_extents(&info.rank).unwrap(), &tokens)?.ok_or(
         unread_element(&info.name, &info.dtype),
     );
@@ -276,12 +318,16 @@ fn known_of(
 fn read_tensor_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, tensor: i32, name: String) -> Result<Attr, String> {
     let type_node = first_child_of_kind(s, tensor, onnx::NodeKind::type).unwrap();
     let Some(tensor_type) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
-        return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
+        return Result::Err(`${name}: only a tensor is given elements`);
     };
     let [dtype, rank] = read_tensor_type(s, toks, tensor_type, &name)?;
     let values = first_child_of_kind(s, tensor, onnx::NodeKind::tensorValues).unwrap();
     let tokens = element_tokens(s, values, &name, &rank)?;
-    let known = known_of(toks, &name, &dtype, static_extents(&rank).unwrap(), &tokens)?;
+    let extents = static_extents(&rank).unwrap();
+    if dtype == TEXT_DTYPE {
+        return Result::Ok(TextTensor::of(&name, extents, texts_of(toks, &tokens, &name)?)?.attr(name));
+    }
+    let known = known_of(toks, &name, &dtype, extents, &tokens)?;
     return Result::Ok(Attr {
         name,
         values: [],

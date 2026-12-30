@@ -9,6 +9,7 @@
 
 mod common;
 
+mod bundled_files;
 mod cli;
 mod cli_parse;
 mod coverage;
@@ -39,6 +40,7 @@ mod kiln_probe;
 mod lsp;
 mod manifest_integration;
 mod markdown_examples;
+mod package_boundary;
 mod pgo;
 mod query_reach;
 mod remote;

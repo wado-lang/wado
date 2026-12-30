@@ -7,6 +7,7 @@ use super::{Framed, LENT_FIELD, bind_local, projection_frame_name};
 use crate::ast::Visibility;
 use crate::compiler_item::CompilerItem;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::minted_name;
 use crate::synthesis::common::{
     binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt, local_ref, loop_stmt,
@@ -110,7 +111,7 @@ pub(super) fn split(
 fn stores_back(lent: &TirExpr, table: &TypeTable) -> bool {
     let lent = past_reinterprets(lent);
     match &lent.kind {
-        TirExprKind::Call { func, .. } if func.is_builtin_named("array_get_ref_mut") => {
+        TirExprKind::Call { func, .. } if func.is_intrinsic(Intrinsic::ArrayGetRefMut) => {
             let element = (table.referent(lent.type_id)).expect("the builtin lends an element");
             table.is_boxed_reference_target(element) && !table.boxes_slot(element)
         }
@@ -214,7 +215,7 @@ impl Place {
         match self {
             Place::Of(place) => place.clone(),
             Place::Element { array, index } => builtin_call(
-                "array_get_value",
+                Intrinsic::ArrayGetValue,
                 vec![array.clone(), index.clone()],
                 type_id,
             ),
@@ -228,7 +229,8 @@ impl Place {
                 assign(place, value, span)
             }
             Place::Element { array, index } => {
-                builtin_call("array_set", vec![array, index, value], TypeTable::UNIT)
+                let args = vec![array, index, value];
+                builtin_call(Intrinsic::ArraySet, args, TypeTable::UNIT)
             }
         }
     }
@@ -573,8 +575,9 @@ fn frame_fields(
         } else {
             carried.held
         };
-        fields.push((carried.field_name(), held));
+        fields.push((minted_name("carried", carried.local), held));
     }
+    table.name_synthetic_fields(framed.def, fields.iter().map(|(name, _)| name.clone()));
     fields
         .into_iter()
         .zip(0..)
@@ -582,12 +585,6 @@ fn frame_fields(
             TirField::plain(name, Visibility::Private, type_id, index, function.span)
         })
         .collect()
-}
-
-impl Carried {
-    fn field_name(&self) -> String {
-        minted_name("carried", self.local)
-    }
 }
 
 /// Makes each `return`, which a `yield` was, return the frame.
@@ -622,10 +619,10 @@ impl TirMutVisitor for Frames<'_> {
 
 impl Frames<'_> {
     fn frame(&self, lent: TirExpr) -> TirExpr {
-        let mut fields = vec![(LENT_FIELD.to_string(), lent)];
+        let mut fields = vec![lent];
         if self.stops.len() > 1 {
             let at = i32::try_from(self.at).unwrap();
-            fields.push((AT_FIELD.to_string(), i32_const(at)));
+            fields.push(i32_const(at));
         }
         let mut table = self.table.borrow_mut();
         for carried in self.carried {
@@ -648,7 +645,7 @@ impl Frames<'_> {
             } else {
                 value.expect("a local some `yield` leaves unset is optional")
             };
-            fields.push((carried.field_name(), value));
+            fields.push(value);
         }
         struct_literal(
             self.framed.frame,
@@ -673,12 +670,10 @@ fn finish(
     let mut locals = vec![param_local(FRAME, frame_ref, false)];
     let mut address_taken = IndexSet::default();
     let frame_field = |index: u32| {
-        let field = &fields[index as usize];
         field_access(
             local_ref(0, FRAME, frame_ref),
             index,
-            field.name.clone(),
-            field.type_id,
+            fields[index as usize].type_id,
             synth_span(),
             &table.borrow(),
         )

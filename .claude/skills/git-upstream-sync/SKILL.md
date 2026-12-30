@@ -14,19 +14,15 @@ Run it alone and read the result before going on: chained to a later step, it
 stops nothing.
 
 ```sh
-git fetch origin main &&
-  git -c merge.regenerated.driver='git merge-file %A %O %B' \
-    merge-tree --write-tree --no-messages --name-only HEAD origin/main
+tools/merge-conflicts.sh; echo "exit $?"
 ```
 
 Exit 0 = no conflict; exit 1 = conflicts, printing the merged tree OID followed
-by one conflicted path per line; anything else = the check itself failed. This
-runs the real (ort) merge in memory and touches neither the worktree nor the
-index.
+by one conflicted path per line; anything else = the check itself failed.
 
-The `-c` replaces the driver `mise run setup-git` configures with git's own text
-merge. GitHub runs no such driver, so it refuses a conflict in a recorded
-baseline that the driver would hide. The merge below resolves that one itself.
+It reports a conflict in a file `.gitattributes` merges as `regenerated` too, as
+GitHub does. The merge below resolves that one itself, unless one side deleted
+the file.
 
 If it conflicts, follow the procedure below.
 
@@ -45,7 +41,7 @@ recorded, so the next `git add -A` stages no stale checkout that would revert a
 bump. An update that fails stops the sync.
 
 ```sh
-mise run setup-git   # the merge driver the recorded baselines use
+mise run setup-git   # the merge driver for files tidy writes again
 b=$(git branch --show-current)
 if git ls-remote --exit-code --heads origin "$b" > /dev/null; then
   git pull --no-rebase origin "$b"; pulled=$?
@@ -85,9 +81,10 @@ git commit -m "resolve merge conflicts"
 
 CI applies clippy and format, so a quick sanity check is sufficient.
 
-A merge takes the other side's copy of `benchmark/fuel.json` and of a released
-package's profile (`package-*/pgo/default.pgo`), and CI's `tidy` job records
-them again for the merged code. Leave them to it.
+A merge takes the other side's copy of a file `.gitattributes` merges as
+`regenerated`, and CI's `tidy` job writes it again for the merged code. Leave it
+to that job, except the format goldens: `mise run test` compares against them, so
+run `mise run update-golden-format-fixtures` first if the merge touched one.
 
 A profile under `benchmark/` is not committed. Resolve a conflict in one with
 `git rm`: `.gitignore` does not hold back a file the merge put in the index.

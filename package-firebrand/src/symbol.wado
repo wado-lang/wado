@@ -39,7 +39,7 @@ pub fn parse_symbol(query: &String) -> Option<Symbol> {
             segments.push(part);
         }
     }
-    if !segments.iter_ref().all(&|s| is_ident(s)) {
+    if !segments.into_iter().all(&|s| is_ident(&s)) {
         return null;
     }
     let mut module: List<String> = [];
@@ -129,16 +129,16 @@ pub fn names_decl(sym: &Symbol, d: &Decl) -> bool {
     if d.name != sym.name {
         return false;
     }
-    let Some(o) = &sym.owner else {
+    let Some(o) = sym.owner else {
         return d.owner.is_empty() && in_module(&sym.module, d);
     };
-    if d.owner_names.contains(o) {
+    if d.owner_names.contains(&o) {
         return in_module(&sym.module, d);
     }
     if !sym.owner_may_be_module || !d.owner.is_empty() {
         return false;
     }
     let mut module = sym.module;
-    module.push(*o);
+    module.push(o);
     return in_module(&module, d);
 }

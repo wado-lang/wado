@@ -214,6 +214,21 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.SparseAttentionIndexer": [
         "compress_ratio", "epsilon", "head_weight_scale", "index_topk", "policy_mode", "scale", "token_budget",
     ],
+    "com.microsoft.PackedSparseAttentionIndexer": [
+        "compress_ratio", "epsilon", "head_weight_scale", "index_topk", "indexshare_state_policy", "max_output_entries",
+        "policy_mode", "scale", "state_capacity", "state_update_capacity", "token_budget",
+    ],
+    "com.microsoft.PagedAttention": [
+        "do_rotary", "is_causal", "k_cache_dtype", "k_quant_type", "kv_cache_layout", "kv_num_heads",
+        "local_window_size", "log_scale_alpha", "log_scale_floor", "num_heads", "qk_clip", "qk_norm_epsilon", "rel_clip",
+        "rotary_interleaved", "rotary_offset", "scale", "softcap", "v_cache_dtype", "v_head_size", "v_quant_type",
+        "v_rms_norm", "v_rms_norm_epsilon",
+    ],
+    "com.microsoft.SparsePagedAttention": [
+        "attention_mode", "auxiliary_cache_layout", "auxiliary_kv_shared", "do_rotary", "is_causal", "k_quant_type",
+        "kv_num_heads", "local_window_size", "num_heads", "qk_norm_epsilon", "rotary_interleaved", "rotary_offset",
+        "scale", "selected_kv_source", "softcap", "v_quant_type",
+    ],
     TopK: ["axis", "k", "largest", "sorted"],
     ReverseSequence: ["batch_axis", "time_axis"],
     CenterCropPad: ["axes"],
@@ -289,6 +304,7 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.QLinearConcat": ["axis"],
     "com.microsoft.QLinearConv": ["auto_pad", "channels_last", "dilations", "group", "kernel_shape", "pads", "strides"],
     "com.microsoft.MatMulIntegerToFloat": [],
+    "com.microsoft.MatMulInteger16": [],
     "com.microsoft.DynamicQuantizeMatMul": [],
     "com.microsoft.QGemm": ["alpha", "transA", "transB"],
     "com.microsoft.QLinearSoftmax": ["axis", "opset"],
@@ -345,6 +361,25 @@ global READ: HashMap<String, List<String>> = {
     "com.microsoft.PackedSparseAttentionIndexerMerge": ["max_output_entries", "policy_mode"],
     "com.microsoft.MultiHeadLatentAttention": ["num_heads", "scale", "v_head_size", "v_offset"],
     "com.microsoft.NGramRepeatBlock": ["ngram_size"],
+    "com.microsoft.GreedySearch": [
+        "decoder", "decoder_start_token_id", "encoder", "eos_token_id", "init_decoder", "model_type",
+        "no_repeat_ngram_size", "pad_token_id", "vocab_size",
+    ],
+    "com.microsoft.Sampling": [
+        "custom", "decoder", "decoder_start_token_id", "encoder", "eos_token_id", "filter_value", "init_decoder",
+        "min_tokens_to_keep", "model_type", "no_repeat_ngram_size", "pad_token_id", "presence_penalty", "temperature",
+        "top_p", "vocab_size",
+    ],
+    "com.microsoft.BeamSearch": [
+        "decoder", "decoder_start_token_id", "early_stopping", "encoder", "eos_token_id", "init_decoder", "model_type",
+        "no_repeat_ngram_size", "pad_token_id", "vocab_size",
+    ],
+    "com.microsoft.WhisperBeamSearch": [
+        "beginning_timestamp_token_id", "decoder", "decoder_output_cross_qk", "decoder_start_token_id", "early_stopping",
+        "encoder", "eos_token_id", "init_decoder", "model_type", "no_repeat_ngram_size", "no_speech_token_id",
+        "no_timestamps_token_id", "pad_token_id", "start_of_lm_token_id", "transcribe_token_id", "translate_token_id",
+        "vocab_size",
+    ],
     "com.microsoft.NGramHashMapping": ["max_ngram_size", "n_head_per_ngram", "pad_id", "reset_on_eos"],
     "com.microsoft.VarlenNGramHashMapping": [
         "max_ngram_size", "n_head_per_ngram", "pad_id", "reset_on_eos", "state_update_capacity",
@@ -357,7 +392,27 @@ global READ: HashMap<String, List<String>> = {
         "state_slice_offset", "state_update_capacity", "total_state_channels",
     ],
     "com.microsoft.MurmurHash3": ["positive", "seed"],
+    RandomNormal: ["dtype", "mean", "scale", "seed", "shape"],
+    RandomNormalLike: ["dtype", "mean", "scale", "seed"],
+    RandomUniform: ["dtype", "high", "low", "seed", "shape"],
+    RandomUniformLike: ["dtype", "high", "low", "seed"],
+    Bernoulli: ["dtype", "seed"],
+    Multinomial: ["dtype", "sample_size", "seed"],
     "com.microsoft.RestorePadding": [],
+    "com.microsoft.RemovePadding": [],
+    "com.microsoft.Unique": [],
+    "com.microsoft.DynamicTimeWarping": [],
+    "com.microsoft.BifurcationDetector": ["max_ngram_size", "min_ngram_size"],
+    "com.microsoft.MatMulBlockQuantizedFp4Weight": ["block_size"],
+    "com.microsoft.MatMulBlockQuantizedFp8Weight": ["block_size"],
+    "com.microsoft.SparseToDenseMatMul": ["alpha", "transA", "transB"],
+    "com.microsoft.Mamba2Verify": ["d_state", "epsilon", "head_dim", "heads", "n_groups", "time_step_min"],
+    "ai.onnx.preview.FlexAttention": ["prob_mod", "scale", "score_mod", "softmax_precision"],
+    NonZero: [],
+    Compress: ["axis"],
+    ImageDecoder: ["pixel_format"],
+    Unique: ["axis", "sorted"],
+    NonMaxSuppression: ["center_point_box"],
     "com.microsoft.QuantizeWithOrder": ["order_input", "order_output"],
     "com.microsoft.DequantizeWithOrder": ["order_input", "order_output", "to"],
     "com.microsoft.QOrderedGelu": ["order_X", "order_Y"],
@@ -436,6 +491,75 @@ global READ: HashMap<String, List<String>> = {
         "quant_type", "routed_scaling_factor", "routing_type", "swiglu_fusion", "swiglu_limit",
         "swiglu_limit_after_activation", "use_sparse_mixer", "weights_prepacked",
     ],
+    SequenceConstruct: [],
+    SequenceEmpty: ["dtype"],
+    SequenceAt: [],
+    SequenceInsert: [],
+    SequenceErase: [],
+    SequenceLength: [],
+    SequenceMap: ["body"],
+    Loop: ["body"],
+    SplitToSequence: ["axis", "keepdims"],
+    ConcatFromSequence: ["axis", "new_axis"],
+    Optional: ["type"],
+    OptionalHasElement: [],
+    OptionalGetElement: [],
+    RegexFullMatch: ["pattern"],
+    StringConcat: [],
+    StringNormalizer: ["case_change_action", "is_case_sensitive", "locale", "stopwords"],
+    StringSplit: ["delimiter", "maxsplit"],
+    TfIdfVectorizer: [
+        "max_gram_length", "max_skip_count", "min_gram_length", "mode", "ngram_counts", "ngram_indexes", "pool_int64s",
+        "pool_strings", "weights",
+    ],
+    "com.microsoft.Tokenizer": ["mark", "mincharnum", "pad_value", "separators", "tokenexp"],
+    "ai.onnx.ml.ArrayFeatureExtractor": [],
+    "ai.onnx.ml.Binarizer": ["threshold"],
+    "ai.onnx.ml.CastMap": ["cast_to", "map_form", "max_map"],
+    "ai.onnx.ml.CategoryMapper": ["cats_int64s", "cats_strings", "default_int64", "default_string"],
+    "ai.onnx.ml.DictVectorizer": ["int64_vocabulary", "string_vocabulary"],
+    "ai.onnx.ml.ZipMap": ["classlabels_int64s", "classlabels_strings"],
+    "ai.onnx.ml.FeatureVectorizer": ["inputdimensions"],
+    "ai.onnx.ml.Imputer": [
+        "imputed_value_floats", "imputed_value_int64s", "replaced_value_float", "replaced_value_int64",
+    ],
+    "ai.onnx.ml.LabelEncoder": [
+        "classes_strings", "default_float", "default_int64", "default_string", "default_tensor", "keys_floats",
+        "keys_int64s", "keys_strings", "keys_tensor", "values_floats", "values_int64s", "values_strings",
+        "values_tensor",
+    ],
+    "ai.onnx.ml.LinearClassifier": [
+        "classlabels_ints", "classlabels_strings", "coefficients", "intercepts", "multi_class", "post_transform",
+    ],
+    "ai.onnx.ml.LinearRegressor": ["coefficients", "intercepts", "post_transform", "targets"],
+    "ai.onnx.ml.Normalizer": ["norm"],
+    "ai.onnx.ml.OneHotEncoder": ["cats_int64s", "cats_strings", "zeros"],
+    "ai.onnx.ml.Scaler": ["offset", "scale"],
+    "ai.onnx.ml.SVMClassifier": [
+        "classlabels_ints", "classlabels_strings", "coefficients", "kernel_params", "kernel_type", "post_transform",
+        "prob_a", "prob_b", "rho", "support_vectors", "vectors_per_class",
+    ],
+    "ai.onnx.ml.SVMRegressor": [
+        "coefficients", "kernel_params", "kernel_type", "n_supports", "one_class", "post_transform", "rho",
+        "support_vectors",
+    ],
+    "ai.onnx.ml.TreeEnsemble": [
+        "aggregate_function", "leaf_targetids", "leaf_weights", "membership_values", "n_targets", "nodes_falseleafs",
+        "nodes_falsenodeids", "nodes_featureids", "nodes_hitrates", "nodes_missing_value_tracks_true", "nodes_modes",
+        "nodes_splits", "nodes_trueleafs", "nodes_truenodeids", "post_transform", "tree_roots",
+    ],
+    "ai.onnx.ml.TreeEnsembleClassifier": [
+        "base_values", "base_values_as_tensor", "class_ids", "class_nodeids", "class_treeids", "class_weights",
+        "class_weights_as_tensor", "classlabels_int64s", "classlabels_strings", "nodes_falsenodeids", "nodes_featureids",
+        "nodes_hitrates", "nodes_hitrates_as_tensor", "nodes_missing_value_tracks_true", "nodes_modes", "nodes_nodeids",
+        "nodes_treeids", "nodes_truenodeids", "nodes_values", "nodes_values_as_tensor", "post_transform",
+    ],
+    "ai.onnx.ml.TreeEnsembleRegressor": [
+        "aggregate_function", "base_values", "base_values_as_tensor", "n_targets", "nodes_falsenodeids",
+        "nodes_featureids", "nodes_hitrates", "nodes_hitrates_as_tensor", "nodes_missing_value_tracks_true",
+        "nodes_modes", "nodes_nodeids", "nodes_treeids", "nodes_truenodeids", "nodes_values", "nodes_values_as_tensor",
+        "post_transform", "target_ids", "target_nodeids", "target_treeids", "target_weights", "target_weights_as_tensor",
+    ],
 };
 
 test "a default is the description's where the heading rounds it or gives none" {
@@ -450,6 +574,8 @@ test "a default is the description's where the heading rounds it or gives none" 
 }
 
 test "every attribute a lowered operator's forms declare is one its lowering reads" {
+    let unlisted = LOWERED.into_iter().map(|op| op.name()).filter(|name| !READ.contains_key(name)).collect();
+    assert unlisted.is_empty();
     assert READ.len() == LOWERED.len();
     for let op of LOWERED {
         for let a of declared_attributes(op) {

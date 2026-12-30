@@ -26,7 +26,7 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::pgo::{Applied, MarkMap};
 use crate::symbol::SymbolTable;
 use crate::tir::{TirModule, TypeId};
-use crate::type_table::TypeTable;
+use crate::type_table::{ResourceRelease, TypeTable};
 use crate::world_registry::WorldRegistry;
 
 use super::declaration_attrs::internal_tag_faults;
@@ -44,19 +44,20 @@ use crate::compiler_item::{CompilerItemKind, Resolved};
 use crate::component_model::SourceInterfaceBatch;
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::dependency_snapshot;
+use crate::elaborator::held_types::Head;
 use crate::elaborator::infer_hole::InferHoleTable;
 use crate::elaborator::item::{
-    register_enum_compiler_items, register_trait_compiler_item, register_tuple_compiler_item,
-    register_type_compiler_item, register_variant_compiler_items,
+    register_enum_compiler_items, register_struct_compiler_items, register_trait_compiler_item,
+    register_tuple_compiler_item, register_type_compiler_item, register_variant_compiler_items,
 };
-use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, References};
+use crate::elaborator::liveness::{CompilerNamed, Liveness, LivenessScope, TraitMethodImpls};
 use crate::elaborator::reify::Reify;
 use crate::elaborator::sem::{BodyKey, ModuleSemantics};
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::elaborator::trait_env::{
-    ImplHeader, ImplTargetKey, NamespaceImports, TraitEnv, impl_coherence_violations,
-    inherent_impl_overlaps, is_user_local, namespace_imports_of, written_arg_nodes,
-    written_type_source,
+    ImplHeader, ImplMethodHeader, ImplTargetKey, NamespaceImports, TraitEnv,
+    impl_coherence_violations, inherent_impl_overlaps, is_user_local, namespace_imports_of,
+    written_arg_nodes, written_type_source,
 };
 use crate::elaborator::vouched::{BodyFault, misplaced_vouched};
 use crate::elaborator::{
@@ -70,7 +71,8 @@ use crate::resolve::{Resolution, Resolutions, head_site};
 use crate::semantics::Semantics;
 use crate::signature_reach;
 use crate::stdlib_snapshot::{
-    Rehydrate, is_building, is_snapshot_kind, kept_by, rehydrate_tir_module, snapshot_sources,
+    Rehydrate, is_building, is_snapshot_kind, kept_by, prune_globals, rehydrate_tir_module,
+    snapshot_sources,
 };
 use crate::symbol::SymbolKind;
 use crate::tir::{StructDef, TirFunction};
@@ -909,6 +911,10 @@ fn reaches(links: &IndexMap<DefId, DefId>, from: DefId, target: DefId) -> bool {
     }
 }
 
+/// How many rounds [`Elaborator::header_solver`] runs at most: past the
+/// longest chain of headers, each naming what the next binds, anyone writes.
+const MAX_HEADER_ROUNDS: usize = 32;
+
 /// Analysis state produced by [`Elaborator::annotate_modules`] and consumed by
 /// [`Elaborator::build_tir_from_state`]. The [`TypeSystem`] internals are
 /// reference-counted so per-module elaborators clone them cheaply, and the
@@ -953,10 +959,10 @@ pub(crate) struct AnnotateState {
     /// body walks. One set, so a default body lowers alike in each module
     /// that walks it.
     pub(super) transpositions: Rc<IndexMap<AstId, transposition::Clean>>,
-    /// What the effect check reads of the declarations, built once every
-    /// module's declarations resolve, so a body walk can work out what a
-    /// closure literal performs. `None` until then.
-    pub(super) effect_decls: Option<Rc<OwnedEffectData>>,
+    /// What the effect and purity checks read of the declarations, built once
+    /// every module's resolve, so a body walk can work out what a closure
+    /// literal performs. `None` until then.
+    pub(crate) effect_decls: Option<Rc<OwnedEffectData>>,
     /// Source-level liveness computed between `annotate_bodies` and `reify`
     /// in [`Self::build_tir_from_state`]. Empty until that runs; consumed by
     /// the prune after reify and the unused-diagnostics emitter.
@@ -972,7 +978,7 @@ impl AnnotateState {
     /// A copy whose type table and caches are its own, asking `solver`, for a
     /// round of [`Elaborator::header_solver`]. No declaration is resolved yet.
     fn header_round(&self, solver: Option<Arc<SolverBridge>>) -> Self {
-        let mut types = self.tysys.type_table.borrow().clone();
+        let mut types = self.tysys.type_table.borrow().before_solver();
         if let Some(solver) = solver {
             types.set_solver(solver);
         }
@@ -1072,14 +1078,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 Vec::new(),
                             ),
                         );
-                        register_type_compiler_item(
+                        register_struct_compiler_items(
                             type_table,
-                            CompilerItemKind::Struct,
-                            &struct_decl.attrs,
-                            struct_decl.id,
-                            &struct_decl.name,
+                            struct_decl,
                             module_source,
-                            struct_decl.span,
                             logger,
                         );
                     }
@@ -1123,15 +1125,10 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 declared_handle_classes(&resource_decl.attrs),
                             );
                         } else if !resource_decl.has_host() {
-                            type_table
-                                .borrow_mut()
-                                .mark_hostless_resource(def, resource_decl.droppable());
+                            type_table.borrow_mut().mark_hostless_resource(def);
                         }
-                        match resource_decl.drop_cm_name() {
-                            Ok(Some(cm_name)) => {
-                                type_table.borrow_mut().record_resource_drop(def, cm_name);
-                            }
-                            Ok(None) => {}
+                        let cm_name = match resource_decl.drop_cm_name() {
+                            Ok(cm_name) => cm_name,
                             Err(unknown) => {
                                 let _ = logger.error_in(
                                     module_source,
@@ -1145,7 +1142,17 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                         span: Some(DiagnosticSpan::from_span(&unknown.span, None)),
                                     },
                                 );
+                                None
                             }
+                        };
+                        if let Some(release) = resource_decl.release_operation() {
+                            type_table.borrow_mut().record_resource_release(
+                                def,
+                                ResourceRelease {
+                                    operation: resolutions.defs().def_at(release.id),
+                                    cm_name,
+                                },
+                            );
                         }
                         // A static is not inherited, so it shadows nothing.
                         resource_method_names.insert(
@@ -1159,7 +1166,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                                 .map(|m| ResourceMethodName {
                                     name: m.name.clone(),
                                     span: m.span,
-                                    unavailable: m.unavailable_attr().is_some(),
+                                    unavailable: (resolutions.defs())
+                                        .is_reserved(resolutions.defs().def_at(m.id)),
                                 })
                                 .collect(),
                         );
@@ -1538,9 +1546,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             };
             let defs = resolutions.defs();
             if defs.kind(decl_key).is_effect() {
-                let operations = defs.members(decl_key);
                 for method in &header.methods {
-                    if operations.iter().all(|&op| defs.name(op) != method.name) {
+                    if method.answers.is_none() {
                         let _ = logger.error_in(
                             &header.module,
                             TypeError::HandlerMethodNotAnOperation {
@@ -1600,7 +1607,8 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
                 }
             }
             for required in decl.methods.iter().filter(|m| m.is_required()) {
-                if header.methods.iter().all(|m| m.name != required.name) {
+                // A name the impl reserves says the method is absent on purpose.
+                if header.answering_method(required.def).is_none() {
                     let _ = logger.error_in(
                         &header.module,
                         TypeError::ImplMissingMethod {
@@ -1614,9 +1622,12 @@ impl<H: CompilerHost> DeclPasses<'_, '_, H> {
             for method in &header.methods {
                 // An impl may declare a method the trait does not: a helper its
                 // own bodies call on `self` (WEP 2026-09-01).
-                let Some(declared) = decl.methods.iter().find(|m| m.name == method.name) else {
+                let Some(answered) = method.answers else {
                     continue;
                 };
+                let declared = (decl.methods.iter())
+                    .find(|m| m.def == answered)
+                    .expect("a trait's header holds each method it declares");
                 if let Some(span) = method.contract {
                     let holder = contract_holder_name(&method.name);
                     if decl.methods.iter().any(|m| m.name == holder) {
@@ -1745,6 +1756,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         };
         for redeclaration in resolutions.redeclarations() {
             let _ = logger.error_in(&redeclaration.module, redeclaration);
+        }
+        for duplicate in resolutions.duplicate_members() {
+            let _ = logger.error_in(&duplicate.module, duplicate);
         }
 
         // Ahead of the collection passes, which resolve `T::Assoc` in a
@@ -1921,7 +1935,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             data,
             resolutions,
             trait_env,
-            solver_built: false,
+            decls_resolved: false,
             cm_interface_registry,
             builtin_registry: Rc::new(builtin_registry),
             included_files,
@@ -1961,7 +1975,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// each declaring module's decl pass resolved in the declaration's frame,
     /// so every module reads one type for one field. `TypeLookup::resolve_in`
     /// leaves a projection unknown, since only the frame's bounds answer one.
-    fn publish_data_decls(state: &mut AnnotateState, sorted_sources: &[ModuleSource]) {
+    /// The members of an expanding declaration publish refused; answers those
+    /// declarations.
+    fn publish_data_decls(
+        state: &mut AnnotateState,
+        sorted_sources: &[ModuleSource],
+    ) -> IndexSet<DefId> {
         let data = Rc::make_mut(&mut state.tysys.data);
         for module_source in sorted_sources {
             let Some(sem) = state.module_semantics.get(module_source) else {
@@ -1976,6 +1995,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .chain(local.generic_newtypes.keys());
             data.publish(local, defs);
         }
+        let expanding = state.tysys.expanding_decls(|_| true);
+        let data = Rc::make_mut(&mut state.tysys.data);
+        for &def in &expanding {
+            data.refuse_members(def);
+        }
+        expanding
     }
 
     /// Declare `newtypes`, each after those it names, ahead of every field,
@@ -2093,12 +2118,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// The solver the decl passes ask, over the headers alone. A header may
-    /// itself name what an impl binds (`impl Takes<Self::Item> for Bar`), so
-    /// each round resolves every header against the round before's solver, the
-    /// first against none, until a round finds no fault or settles none. A
-    /// round resolves into copies, which it drops with its reports: the decl
-    /// passes resolve each header again, and report there.
+    /// The solver, over all it reads of the declarations
+    /// ([`Elaborator::annotate_module_headers`]). A header may itself name what
+    /// an impl binds (`impl Takes<Self::Item> for Bar`), so each round resolves
+    /// every header against the round before's solver, the first against none,
+    /// until a round had no question for a solver or states what the round
+    /// before did. The decl passes, which ask the last solver, then resolve
+    /// each header to what it states. Two bindings naming each other may grow
+    /// every round, so [`MAX_HEADER_ROUNDS`] bounds the rounds. A round
+    /// resolves into copies, which it drops with its reports: the decl passes
+    /// report.
     fn header_solver(
         state: &AnnotateState,
         symbols: &'a SymbolTable,
@@ -2109,35 +2138,34 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         snapshot: Option<&Semantics>,
     ) -> Arc<SolverBridge> {
         let _span = logger.span("elaborate/header_solver");
-        let mut before = None;
-        let mut left: IndexSet<String> = IndexSet::default();
-        let mut settled: IndexSet<String> = IndexSet::default();
+        let mut before: Option<Arc<SolverBridge>> = None;
+        let mut round = 0;
         loop {
-            let (solver, faults) = logger.withholding(|| {
-                Self::header_round_solver(
-                    state.header_round(before.take()),
-                    symbols,
-                    modules,
-                    newtypes,
-                    entry_module_source,
-                    logger,
-                    snapshot,
-                )
-            });
-            // A fault may appear only once the one hiding it is settled, so
-            // what counts is a fault gone, never how many are left. Each place
-            // is settled once, which bounds the rounds.
-            let known = settled.len();
-            settled.extend(left.difference(&faults).cloned());
-            if faults.is_empty() || (!left.is_empty() && settled.len() == known) {
+            round += 1;
+            let quiet = logger.quiet();
+            let (solver, asked_none) = Self::header_round_solver(
+                state.header_round(before.clone()),
+                symbols,
+                modules,
+                newtypes,
+                entry_module_source,
+                logger,
+                snapshot,
+            );
+            drop(quiet);
+            let last = match &before {
+                None => asked_none,
+                Some(before) => solver.states_the_same(before),
+            };
+            if last || round == MAX_HEADER_ROUNDS {
                 return solver;
             }
-            left = faults;
             before = Some(solver);
         }
     }
 
-    /// The solver over the headers as `round` resolves them.
+    /// The solver over the headers as `round` resolves them, and whether it
+    /// had no question that a solver it lacked would answer.
     fn header_round_solver(
         mut round: AnnotateState,
         symbols: &'a SymbolTable,
@@ -2146,7 +2174,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         entry_module_source: &ModuleSource,
         logger: &'a Logger<'a, H>,
         snapshot: Option<&Semantics>,
-    ) -> Arc<SolverBridge> {
+    ) -> (Arc<SolverBridge>, bool) {
         let sources = round.sorted_sources.clone();
         // A pass owns its module's facts, and the state copied keeps its own.
         for module_source in &sources {
@@ -2184,7 +2212,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 .extend(sem.decls.trait_sigs.iter().map(|(d, s)| (*d, s.clone())));
         }
         Self::publish_data_decls(&mut round, &sources);
-        Arc::new(SolverBridge::build(&round.tysys, &sources))
+        let asked_none = !round.tysys.type_table.borrow().asked_before_solver();
+        (
+            Arc::new(SolverBridge::build(&round.tysys, &sources)),
+            asked_none,
+        )
     }
 
     /// Run the per-module decl pass, then the body walk that populates each
@@ -2243,9 +2275,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         )
         .in_order();
         // A signature names an associated type of a concrete type
-        // (`Self::Item` in `impl W<K>`), which an impl answers, so a solver
-        // over the headers stands while the declarations resolve.
-        let headers = Self::header_solver(
+        // (`Self::Item` in `impl W<K>`), which an impl answers, so the solver
+        // stands before the declarations resolve. Selection asks it too, once
+        // they have, so it is built in every profile.
+        let solver = Self::header_solver(
             state,
             symbols,
             modules,
@@ -2254,7 +2287,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             logger,
             snapshot,
         );
-        state.tysys.type_table.borrow_mut().set_solver(headers);
+        state.tysys.type_table.borrow_mut().set_solver(solver);
         Self::declare_and_publish_newtypes(state, symbols, &newtypes, &entry_module_source, logger);
 
         // Phase 1a — `annotate_decls`: every module's declaration facts
@@ -2333,8 +2366,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             );
             Self::publish_impl_sigs(state, module_source);
         }
-        Self::publish_data_decls(state, &sorted_sources);
-        let expanding = state.tysys.expanding_decls(|_| true);
+        let expanding = Self::publish_data_decls(state, &sorted_sources);
         for module_source in &sorted_sources {
             let Some(module) = modules.get(module_source) else {
                 continue;
@@ -2344,7 +2376,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 continue;
             }
             for (def, _) in &refused {
-                Rc::make_mut(&mut state.tysys.data).refuse_members(*def);
                 Self::owned_semantics(state, module_source)
                     .decls
                     .local
@@ -2386,11 +2417,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 for (ast_id, sig) in &sem.decls.method_sigs {
                     signatures.method_sigs.insert(*ast_id, sig.clone());
                 }
-                for (key, method_id) in &sem.decls.resource_method_ids {
-                    signatures
-                        .resource_method_ids
-                        .insert(key.clone(), *method_id);
-                }
                 for (ast_id, sig) in &sem.decls.trait_sigs {
                     signatures.trait_sigs.insert(*ast_id, sig.clone());
                 }
@@ -2425,20 +2451,14 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         ) {
             let _ = logger.error_in(&module_source, violation);
         }
-        // Every declaration is resolved, so the solver reads them all at once.
-        // Selection asks it, so it is built in every profile.
-        // It replaces the one over the headers alone.
-        let solver = SolverBridge::build(&state.tysys, &state.sorted_sources);
-        for (module_source, violation) in impl_coherence_violations(&state.tysys.trait_env, &solver)
-        {
+        let incoherent = impl_coherence_violations(
+            &state.tysys.trait_env,
+            &state.tysys.type_table.borrow().solver(),
+        );
+        for (module_source, violation) in incoherent {
             let _ = logger.error_in(&module_source, violation);
         }
-        state
-            .tysys
-            .type_table
-            .borrow_mut()
-            .set_solver(Arc::new(solver));
-        state.tysys.solver_built = true;
+        state.tysys.decls_resolved = true;
         // Impl headers' bounds: after every decl pass, since any module's impl
         // may answer one. The solver answers them, and an impl of a trait never
         // answers its supertrait there, so the question is not its own answer.
@@ -2585,13 +2605,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // later; computing it here lets the reified TIR be pruned to the live
         // set and the unused-diagnostics emitter read `dead_items`.
         {
-            let (direct, inherited) = spelled_references(state);
-            let dispatch = dispatched_callee_edges(state);
-            let references = References {
-                direct: &direct,
-                inherited: &inherited,
-                dispatch: &dispatch,
-            };
             let export_names: hashmap::IndexSet<String> = state
                 .world_registry
                 .all_export_names()
@@ -2600,7 +2613,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             state.liveness = liveness::compute(
                 modules,
                 &entry_module_source,
-                &references,
+                state,
                 &export_names,
                 &compiler_named_entities(&state.tysys),
                 &trait_method_impls(&state.tysys),
@@ -2701,6 +2714,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     .into_iter()
                     .partition(|f| kept_by(prune_to, &f.borrow()));
                 reified.functions = kept;
+                prune_globals(&mut reified, prune_to);
                 unemitted.insert(module_source.clone(), dead);
                 result.insert(module_source.clone(), reified);
             }
@@ -2885,34 +2899,6 @@ fn is_snapshot_hit(snapshot: Option<&Semantics>, ms: &ModuleSource) -> bool {
     is_snapshot_kind(ms) && snapshot.is_some_and(|s| s.tir_modules.contains_key(ms))
 }
 
-/// The use→def edges the source spells: `direct` from each module's own
-/// bindings, `inherited` from a trait default body, which is walked — and so
-/// files its edges — once per inheriting impl.
-fn spelled_references(
-    state: &AnnotateState,
-) -> (
-    IndexMap<ast::AstId, ast::AstId>,
-    IndexMap<ast::AstId, IndexSet<ast::AstId>>,
-) {
-    let mut direct: IndexMap<ast::AstId, ast::AstId> = IndexMap::default();
-    for sem in state.module_semantics.values() {
-        for (use_id, def_key) in &sem.bindings.references {
-            direct.insert(*use_id, *def_key);
-        }
-    }
-    let mut inherited: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let inherit_sems = state
-        .module_semantics
-        .values()
-        .flat_map(|sem| sem.default_method_facts.values());
-    for sem in inherit_sems {
-        for (use_id, def_key) in &sem.bindings.references {
-            inherited.entry(*use_id).or_default().insert(*def_key);
-        }
-    }
-    (direct, inherited)
-}
-
 /// The sites whose name the body walk bound to `core:rt`'s `unreachable`. A
 /// local binder taking the name binds its own uses, which the resolver's
 /// declaration-only answer cannot tell.
@@ -2927,41 +2913,16 @@ pub(crate) fn rt_unreachable_calls(
     let Some(rt_unreachable) = symbols.lookup_in_module(&ModuleSource::rt(), "unreachable") else {
         return IndexSet::default();
     };
-    let (direct, inherited) = spelled_references(state);
-    let inherited = inherited
-        .into_iter()
-        .flat_map(|(site, defs)| defs.into_iter().map(move |def| (site, def)));
-    direct
-        .into_iter()
-        .chain(inherited)
-        .filter(|&(_, def)| def == rt_unreachable.defined_at)
-        .map(|(site, _)| site)
+    // A trait's default body is walked once per impl inheriting it.
+    (state.module_semantics.values())
+        .flat_map(|sem| {
+            let inherited = sem.default_method_facts.values().map(|walk| &walk.bindings);
+            std::iter::once(&sem.bindings).chain(inherited)
+        })
+        .flat_map(|bindings| &bindings.references)
+        .filter(|&(_, &def)| def == rt_unreachable.defined_at)
+        .map(|(&site, _)| site)
         .collect()
-}
-
-/// The callees a dispatch fact names, in a module's own walk or in one of its
-/// impls' inherited default methods.
-fn dispatched_callee_edges(state: &AnnotateState) -> IndexMap<ast::AstId, IndexSet<ast::AstId>> {
-    let defs = state.tysys.resolutions.defs();
-    let mut edges: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let walks = state.module_semantics.values().flat_map(|sem| {
-        std::iter::once(&sem.types)
-            .chain(sem.default_method_facts.values().map(|facts| &facts.types))
-    });
-    for types in walks {
-        for (use_id, def) in types.dispatched_callees() {
-            edges.entry(use_id).or_default().insert(defs.ast_id(def));
-        }
-        // A handler binding installs a whole block: the dispatch wrapper may
-        // route any of the effect's operations to it.
-        for (use_id, impl_def) in types.handler_impl_blocks() {
-            edges
-                .entry(use_id)
-                .or_default()
-                .extend(defs.members(impl_def).iter().map(|&m| defs.ast_id(m)));
-        }
-    }
-    edges
 }
 
 /// What no edge can reach because the compiler names it after `liveness`
@@ -2992,7 +2953,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
                     .functions
                     .entry(module_source.clone())
                     .or_default()
-                    .insert(name.clone());
+                    .insert(name.clone(), item.casts_primitive().map(Head::Primitive));
             }
             _ => {}
         }
@@ -3010,7 +2971,7 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
         {
             named
                 .synthesis_dispatched_impls
-                .insert(defs.ast_id(*impl_def));
+                .insert(defs.ast_id(*impl_def), Head::of_target(&header.target));
         }
     }
     named
@@ -3018,14 +2979,14 @@ fn compiler_named_entities(tysys: &TypeSystem) -> CompilerNamed {
 
 /// Which impl methods one method stands for, where only monomorphization can
 /// say which block a call reaches. See the WEP's Liveness section.
-fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::AstId>> {
+fn trait_method_impls(tysys: &TypeSystem) -> TraitMethodImpls {
     let defs = tysys.resolutions.defs();
-    let mut stands_for: IndexMap<ast::AstId, IndexSet<ast::AstId>> = IndexMap::default();
-    let mut edge = |from: DefId, to: DefId| {
+    let mut stands_for = TraitMethodImpls::default();
+    let mut edge = |from: DefId, to: DefId, block: &ImplHeader| {
         stands_for
             .entry(defs.ast_id(from))
             .or_default()
-            .insert(defs.ast_id(to));
+            .insert(defs.ast_id(to), Head::of_target(&block.target));
     };
     let mut by_trait: IndexMap<DefId, Vec<&ImplHeader>> = IndexMap::default();
     for header in tysys.trait_env.impl_headers.values() {
@@ -3035,8 +2996,8 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
         // A call through a generic bound has its block picked by
         // monomorphization, so the trait's method stands for every impl's.
         for method in &header.methods {
-            if let Some(declared) = tysys.declared_method(trait_, &method.name) {
-                edge(declared, method.def);
+            if let Some(declared) = method.answers {
+                edge(declared, method.def, header);
             }
         }
         by_trait.entry(trait_).or_default().push(header);
@@ -3057,11 +3018,12 @@ fn trait_method_impls(tysys: &TypeSystem) -> IndexMap<ast::AstId, IndexSet<ast::
             });
             for specific in specifics {
                 for method in &generic.methods {
-                    let Some(yields_to) = specific.methods.iter().find(|m| m.name == method.name)
+                    let Some(yields_to) =
+                        ImplMethodHeader::declared(&specific.methods, &method.name)
                     else {
                         continue;
                     };
-                    edge(method.def, yields_to.def);
+                    edge(method.def, yields_to.def, specific);
                 }
             }
         }

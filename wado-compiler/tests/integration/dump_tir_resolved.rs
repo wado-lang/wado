@@ -31,7 +31,7 @@ fn resolved_modules() -> Vec<String> {
 }
 
 /// The resolved TIR of every module `source` pulls in, unparsed.
-fn resolved_modules_of(source: &str) -> Vec<String> {
+pub(crate) fn resolved_modules_of(source: &str) -> Vec<String> {
     let host = in_memory_host(&[]);
     let dump = block_on(dump_with_host(
         source,

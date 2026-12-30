@@ -12,14 +12,15 @@ use crate::component_model::CmFunctionInfo;
 use std::cell::RefCell;
 
 use crate::ast::{BinaryOp, HandleClasses, Visibility};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTypeName, LocalMethodName, indexed_local_name};
 use crate::rarity::Mark;
-use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, LocalFrame, MonomorphInfo,
-    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm,
-    TirParam, TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
+    StructDef, TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirField, TirFunction,
+    TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TirUnaryOp, TypeId, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -35,7 +36,7 @@ pub fn synth_span() -> Span {
 /// `realloc(0, 0, align, size)`: the address of a fresh block of linear memory.
 pub fn linear_alloc(align: TirExpr, size: TirExpr) -> TirExpr {
     builtin_call(
-        "realloc",
+        Intrinsic::Realloc,
         vec![i32_const(0), i32_const(0), align, size],
         TypeTable::I32,
     )
@@ -44,23 +45,17 @@ pub fn linear_alloc(align: TirExpr, size: TirExpr) -> TirExpr {
 /// `realloc(ptr, size, align, 0)`, freeing the block `linear_alloc` gave.
 pub fn linear_free(ptr: TirExpr, size: TirExpr, align: TirExpr) -> TirStmt {
     expr_stmt(builtin_call(
-        "realloc",
+        Intrinsic::Realloc,
         vec![ptr, size, align, i32_const(0)],
         TypeTable::I32,
     ))
 }
 
 /// Create a call to a builtin function (e.g., `builtin::i32_load`).
-pub fn builtin_call(name: &str, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
+pub fn builtin_call(intrinsic: Intrinsic, args: Vec<TirExpr>, return_type: TypeId) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::builtin(),
-                name: name.to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
+            func: Box::new(FunctionRef::of_intrinsic(intrinsic)),
             type_args: vec![],
             args: CallArgs::free(args.into_iter().map(|e| CallArg::new(e, false)).collect()),
         },
@@ -75,7 +70,7 @@ pub fn cold_path_stmt(span: Span) -> TirStmt {
 
 pub fn marker_stmt(mark: Mark, span: Span) -> TirStmt {
     TirStmt::new(
-        TirStmtKind::Expr(builtin_call(mark.builtin(), Vec::new(), TypeTable::UNIT)),
+        TirStmtKind::Expr(builtin_call(mark.intrinsic(), Vec::new(), TypeTable::UNIT)),
         span,
     )
 }
@@ -91,7 +86,7 @@ pub fn marker_stmt_mark(stmt: &TirStmt) -> Option<Mark> {
 /// What `expr` states, where it is a call to a marker.
 pub fn marker_mark(expr: &TirExpr) -> Option<Mark> {
     match &expr.kind {
-        TirExprKind::Call { func, .. } => func.intrinsic().and_then(Mark::of_builtin),
+        TirExprKind::Call { func, .. } => func.intrinsic().and_then(Mark::of_intrinsic),
         _ => None,
     }
 }
@@ -273,11 +268,12 @@ pub fn rt_call(
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
-    let (module_source, name) = type_table.compiler_items().require_function(item);
+    let items = type_table.compiler_items();
+    let (module_source, name) = items.require_function(item);
     let func = FunctionRef {
         module_source: module_source.clone(),
         name: name.to_string(),
-        template: None,
+        template: Some(items.require_template(item)),
         monomorph_info: None,
         method_info: None,
     };
@@ -485,6 +481,23 @@ pub fn let_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -
     )
 }
 
+/// Create a let statement taking its value's storage over without a copy. The
+/// caller repoints the place it was read from before anything reads that place:
+/// an assignment written into the object would change what was taken.
+pub fn let_taken_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -> TirStmt {
+    TirStmt::new(
+        TirStmtKind::Let {
+            name: name.to_string(),
+            local_index,
+            is_mut: false,
+            type_id,
+            value: Some(value),
+            storage: LetStorage::Taken,
+        },
+        synth_span(),
+    )
+}
+
 /// Create a mutable let statement.
 pub fn let_mut_stmt(name: &str, local_index: u32, type_id: TypeId, value: TirExpr) -> TirStmt {
     TirStmt::new(
@@ -606,13 +619,7 @@ pub fn panic_call(message: TirExpr, span: Span) -> TirExpr {
 pub fn unreachable_call(result_type: TypeId, span: Span) -> TirExpr {
     TirExpr::new(
         TirExprKind::Call {
-            func: Box::new(FunctionRef {
-                module_source: ModuleSource::builtin(),
-                name: "unreachable".to_string(),
-                template: None,
-                monomorph_info: None,
-                method_info: None,
-            }),
+            func: Box::new(FunctionRef::of_intrinsic(Intrinsic::Unreachable)),
             type_args: vec![],
             args: CallArgs::free(vec![]),
         },
@@ -679,30 +686,32 @@ fn cm_target_call(target: CmCallTarget, args: Vec<TirExpr>, return_type: TypeId)
     )
 }
 
-/// A literal of the struct `name`, `fields` given in declaration order.
-pub fn struct_literal<S: Into<String>>(
+/// A literal of the struct `name`, the value of each field given in
+/// declaration order.
+pub fn struct_literal(
     struct_type: TypeId,
     name: impl Into<String>,
-    fields: impl IntoIterator<Item = (S, TirExpr)>,
+    values: impl IntoIterator<Item = TirExpr>,
 ) -> TirExpr {
-    let fields = fields
-        .into_iter()
-        .zip(0..)
-        .map(|((name, value), field_index)| TirStructField {
-            name: name.into(),
-            value,
-            field_index,
-        })
-        .collect();
     TirExpr::new(
         TirExprKind::StructLiteral {
             struct_type,
             struct_name: name.into(),
-            fields,
+            fields: positional_fields(values),
         },
         struct_type,
         synth_span(),
     )
+}
+
+/// The fields of a struct literal, the value of each given in declaration
+/// order.
+pub fn positional_fields(values: impl IntoIterator<Item = TirExpr>) -> Vec<TirStructField> {
+    values
+        .into_iter()
+        .zip(0..)
+        .map(|(value, field_index)| TirStructField { value, field_index })
+        .collect()
 }
 
 /// Create an `Option::Some(value)` expression.
@@ -723,6 +732,79 @@ pub fn option_some(value: TirExpr, option_type_id: TypeId, items: &CompilerItems
         option_type_id,
         synth_span(),
     )
+}
+
+/// Whether `option` holds a value.
+pub fn is_some(option: TirExpr, items: &CompilerItems) -> TirExpr {
+    let (_, _, case_name, case_index) = items.require_variant_case(CompilerItem::OptionSome);
+    variant_test(option, case_index, case_name)
+}
+
+/// The value `option` holds, where [`is_some`] said that it holds one.
+pub fn some_payload(option: TirExpr, table: &TypeTable) -> TirExpr {
+    let payload_type = table
+        .as_option(option.type_id)
+        .expect("only an option has a payload to read");
+    let (_, _, _, case_index) = table
+        .compiler_items()
+        .require_variant_case(CompilerItem::OptionSome);
+    variant_payload(option, case_index, payload_type)
+}
+
+/// Whether the variant `expr` holds the case `case_name`.
+pub fn variant_test(expr: TirExpr, case_index: u32, case_name: &str) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::VariantTest {
+            expr: Box::new(expr),
+            case_index,
+            case_name: case_name.to_string(),
+        },
+        TypeTable::BOOL,
+        synth_span(),
+    )
+}
+
+/// The payload of the variant `expr`, which holds the case `case_index`.
+pub fn variant_payload(expr: TirExpr, case_index: u32, payload_type: TypeId) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::VariantPayload {
+            expr: Box::new(expr),
+            case_index,
+            payload_type,
+        },
+        payload_type,
+        synth_span(),
+    )
+}
+
+/// Declare a record the compiler mints as `def`, its private `fields` given in
+/// order.
+pub fn synthetic_record(
+    def: StructDef,
+    name: &str,
+    module_source: ModuleSource,
+    fields: Vec<(String, TypeId)>,
+    type_table: &mut TypeTable,
+) -> TirStruct {
+    type_table.name_synthetic_fields(def, fields.iter().map(|(name, _)| name.clone()));
+    TirStruct {
+        def,
+        type_args: Vec::new(),
+        name: name.to_string(),
+        module_source,
+        visibility: Visibility::Private,
+        type_params: Vec::new(),
+        monomorph_info: None,
+        fields: (0..)
+            .zip(fields)
+            .map(|(index, (name, ty))| {
+                TirField::plain(name, Visibility::Private, ty, index, synth_span())
+            })
+            .collect(),
+        span: synth_span(),
+        wire_name_policy: None,
+        doc: None,
+    }
 }
 
 /// Create a `null` (`Option::None`) expression. See [`option_some`] for
@@ -975,6 +1057,10 @@ pub fn make_synthetic_free_function(
         locals,
         address_taken,
     } = frame.into();
+    assert!(
+        params.len() <= locals.len(),
+        "`{name}` leaves a parameter's slot for its next local to take"
+    );
     let local_count = locals.len() as u32;
 
     TirFunction {
@@ -1003,7 +1089,6 @@ pub fn make_synthetic_free_function(
         locals,
         address_taken_locals: address_taken,
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -1011,8 +1096,6 @@ pub fn make_synthetic_free_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 

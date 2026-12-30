@@ -6,10 +6,10 @@
 use crate::const_eval::Value;
 use crate::escape::{escape_string, quoted, quoted_char};
 use crate::lexer::is_valid_ident;
-use crate::name::indexed_local_name;
+use crate::name::{CELL_STRUCT, indexed_local_name};
 use crate::nir::{
-    FuncId, NirBinaryOp, NirEnum, NirFlags, NirFunction, NirGlobal, NirLiteralPattern, NirModule,
-    NirParam, NirStruct, NirUnaryOp,
+    FuncId, NirBinaryOp, NirEnum, NirFlags, NirFunction, NirGlobal, NirLiteralPattern, NirParam,
+    NirStruct, NirUnaryOp, StructDecls,
 };
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -26,6 +26,7 @@ use crate::{nir, tir};
 /// Note: Monomorphized names like `Box<i32>` are quoted to make the output parseable.
 pub struct NirUnparser<'a> {
     type_table: &'a TypeTable,
+    structs: StructDecls<'a>,
     output: String,
     indent_level: usize,
     /// Callee descriptor for every function, indexed by `func_id.index()`.
@@ -45,14 +46,21 @@ impl ListWriter for NirUnparser<'_> {
 }
 
 impl<'a> NirUnparser<'a> {
-    pub fn new(type_table: &'a TypeTable) -> Self {
+    fn new(type_table: &'a TypeTable, structs: StructDecls<'a>) -> Self {
         Self {
             type_table,
+            structs,
             locals: Vec::new(),
             output: String::new(),
             indent_level: 0,
             callees: Vec::new(),
         }
+    }
+
+    fn field_name(&self, object: tir::TypeId, index: u32) -> String {
+        self.structs
+            .field_name(object, index, self.type_table)
+            .into_owned()
     }
 
     /// Whether a pattern binds `local_index` mutably. Outside a function no
@@ -109,56 +117,6 @@ impl<'a> NirUnparser<'a> {
         self.indent_level -= 1;
         self.write_indent();
         self.output.push('}');
-    }
-
-    pub fn unparse(mut self, module: &NirModule) -> String {
-        self.unparse_module(module);
-        self.output
-    }
-
-    fn unparse_module(&mut self, module: &NirModule) {
-        if !module.imports.is_empty() {
-            self.output.push_str("// Imports\n");
-            for import in &module.imports {
-                self.output.push_str("// ");
-                self.output.push_str(&import.namespace);
-                self.output.push_str("::");
-                self.output.push_str(&import.canonical_name);
-                self.output.push('\n');
-            }
-            self.output.push('\n');
-        }
-
-        for g in &module.globals {
-            self.unparse_nir_global(g);
-            self.output.push('\n');
-        }
-
-        for s in &module.structs {
-            self.unparse_struct(s);
-            self.output.push('\n');
-        }
-
-        for e in &module.enums {
-            self.unparse_enum(e);
-            self.output.push('\n');
-        }
-
-        for f in &module.flags {
-            self.unparse_flags_tir(f);
-            self.output.push('\n');
-        }
-
-        for f_rc in &module.functions {
-            let f = f_rc.borrow();
-            self.unparse_function(&f);
-            self.output.push('\n');
-        }
-
-        if let Some(data) = &module.data_section {
-            self.output.push_str("__DATA__\n");
-            self.output.push_str(data);
-        }
     }
 
     fn unparse_nir_global(&mut self, g: &NirGlobal) {
@@ -479,12 +437,16 @@ impl<'a> NirUnparser<'a> {
                 }
             }
             PatKind::Enum { case_name, .. } => self.output.push_str(case_name),
-            PatKind::Struct { fields, .. } => {
-                let fields = fields.clone();
-                self.braced(fields.iter(), |s, field| {
-                    s.output.push_str(&field.field_name);
+            PatKind::Struct {
+                struct_type,
+                fields,
+                ..
+            } => {
+                self.braced(fields, |s, field| {
+                    let field_name = s.field_name(*struct_type, field.field_index);
+                    s.output.push_str(&field_name);
                     if !matches!(&body.pats[field.pattern].kind, PatKind::Binding { name, local_index, .. }
-                        if name == &field.field_name && !s.binds_mut(*local_index))
+                        if *name == field_name && !s.binds_mut(*local_index))
                     {
                         s.output.push_str(": ");
                         s.unparse_nir_pattern(body, field.pattern);
@@ -729,11 +691,10 @@ impl<'a> NirUnparser<'a> {
             }
             ExprKind::FieldAccess {
                 expr: inner,
-                field_name,
-                ..
+                field_index,
             } => {
                 let inner = *inner;
-                let field_name = field_name.clone();
+                let field_name = self.field_name(body.operand_type(inner), *field_index);
                 self.unparse_operand(body, inner);
                 self.output.push('.');
                 self.output.push_str(&field_name);
@@ -792,13 +753,14 @@ impl<'a> NirUnparser<'a> {
                 });
             }
             ExprKind::StructLiteral {
-                struct_name,
+                struct_type,
                 fields,
-                ..
             } => {
-                let struct_name = struct_name.clone();
-                let field_data: Vec<(String, Operand)> =
-                    fields.iter().map(|f| (f.name.clone(), f.value)).collect();
+                let struct_name = if self.type_table.is_reference(*struct_type) {
+                    CELL_STRUCT.to_string()
+                } else {
+                    self.type_table.struct_type_mangled_name(*struct_type)
+                };
                 // Functor structs are rendered as `&Name { ... }` to mirror the
                 // reference type that the elaborator attached.
                 if matches!(self.type_table.get(ty), ResolvedType::Ref(_)) {
@@ -806,10 +768,11 @@ impl<'a> NirUnparser<'a> {
                 }
                 self.output.push_str(&struct_name);
                 self.output.push(' ');
-                self.braced(field_data, |s, (name, value)| {
+                self.braced(fields, |s, field| {
+                    let name = s.field_name(*struct_type, field.field_index);
                     s.output.push_str(&name);
                     s.output.push_str(": ");
-                    s.unparse_operand(body, value);
+                    s.unparse_operand(body, field.value);
                 });
             }
             ExprKind::TupleLiteral { elements } | ExprKind::ArrayLiteral { elements } => {
@@ -987,17 +950,10 @@ fn switch_arm_cases(table: &[Option<usize>], arm: usize, min_value: i64) -> Stri
     runs.join(" | ")
 }
 
-/// Public function to unparse NIR module to pseudo-Wado source
-pub fn unparse_nir(module: &NirModule) -> String {
-    let type_table_ref = module.type_table.borrow();
-    let unparser = NirUnparser::new(&type_table_ref);
-    unparser.unparse(module)
-}
-
 /// Unparse a `NirPackage` (flat NIR lists) to pseudo-Wado source
 pub fn unparse_nir_package(package: &NirPackage) -> String {
     let type_table_ref = package.type_table.borrow();
-    let mut unparser = NirUnparser::new(&type_table_ref);
+    let mut unparser = NirUnparser::new(&type_table_ref, StructDecls::new(&package.structs));
     unparser.callees = package.callee_descriptors_from(0).collect();
 
     // Imports

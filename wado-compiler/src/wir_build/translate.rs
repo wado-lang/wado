@@ -10,7 +10,9 @@ use crate::name::{
     global_name, indexed_local_name, minted_name, minted_what, positional_param_name,
     serial_suffixed,
 };
-use crate::nir::{CallParamSource, FuncId, NirBinaryOp, NirFunction, NirParam, NirUnaryOp};
+use crate::nir::{
+    AggregateField, CallParamSource, FuncId, NirBinaryOp, NirFunction, NirParam, NirUnaryOp,
+};
 use crate::optimize::pass_dump;
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
@@ -19,11 +21,10 @@ use crate::wir::{WirFieldIdx, WirFunction, WirInstr, WirName, WirType, WirTypeDe
 
 use super::context::{SplitParam, WirContext};
 use super::primitive_ops::Narrowing;
-use super::types::ResourceField;
+use super::types::{BackedHandleField, ResourceField};
 use crate::canonical::CanonicalIntrinsic;
 use crate::name::{
-    BACKED_HANDLE_VALUE_FIELD, CELL_FIELD, MangledName, closure_call_wrapper_name,
-    closure_inspect_wrapper_name, multi_value_split_local,
+    MangledName, closure_call_wrapper_name, closure_inspect_wrapper_name, multi_value_split_local,
 };
 use crate::nir_arena::{
     ArenaStructField, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
@@ -38,7 +39,7 @@ use crate::wir::{
     CmImportViolation, TraitBoundViolation, WirAbstractHeapType, WirFuncId, WirLocalId, WirLocals,
     WirMeta,
 };
-use crate::wir_build::context::{CANONICAL_INSPECT_SLOT, CLOSURE_ENV_FIELD, ClosureWrapperFuncs};
+use crate::wir_build::context::{CANONICAL_INSPECT, CLOSURE_ENV, ClosureWrapperFuncs};
 use crate::{nir, tir};
 
 pub(super) fn ref_binding_needs_boxing(binding_wir: &WirType, source_wir: &WirType) -> bool {
@@ -117,11 +118,11 @@ fn collect_let_names(body: &Body, names: &mut IndexMap<u32, String>, block: Bloc
 }
 
 /// One Wasm parameter of a function: what it carries of the TIR parameter
-/// `tir_param` (the whole of it, or `field` where it is split), and its WIR
+/// `tir_param` (the whole of it, or the field at `field`), and its WIR
 /// name and type.
 pub(super) struct ParamSlot {
     pub(super) tir_param: usize,
-    pub(super) field: Option<String>,
+    pub(super) field: Option<u32>,
     pub(super) name: String,
     pub(super) ty: WirType,
 }
@@ -138,14 +139,9 @@ pub(super) fn param_slots(
     let mut out = Vec::new();
     for (tir_param, p) in tir_func.params.iter().enumerate() {
         let name = &names[&p.local_index];
-        if let nir::ParamAbi::MultiValue {
-            field_types,
-            field_names,
-            ..
-        } = &p.param_abi
-        {
-            for (field_name, &field_type) in field_names.iter().zip(field_types) {
-                let ty = ctx.type_id_to_wir_type(type_table, field_type);
+        if let nir::ParamAbi::MultiValue { fields, .. } = &p.param_abi {
+            for field in fields {
+                let ty = ctx.type_id_to_wir_type(type_table, field.type_id);
                 assert!(
                     !matches!(ty, WirType::Unit),
                     "[WIR] a unit field took a multi-value parameter slot in \
@@ -155,8 +151,8 @@ pub(super) fn param_slots(
                 );
                 out.push(ParamSlot {
                     tir_param,
-                    field: Some(field_name.clone()),
-                    name: multi_value_split_local(name, field_name),
+                    field: Some(field.index),
+                    name: multi_value_split_local(name, &field.name),
                     ty,
                 });
             }
@@ -405,9 +401,12 @@ pub fn register_closure_wrappers(ctx: &mut WirContext<'_>) {
     }
 }
 
-/// The fields a parameter taking the multi-value ABI is passed, and the WIR
-/// type of each.
-type SplitFields = Vec<(String, WirType)>;
+/// The index and the WIR type of each field a parameter taking the multi-value
+/// ABI is passed.
+type SplitFields = Vec<(u32, WirType)>;
+
+/// The local each field of a split aggregate is in, by the field's index.
+type SplitLocals = IndexMap<u32, (WirLocalId, WirType)>;
 
 /// The fields `func`'s parameter `param` takes, where it takes the
 /// multi-value ABI.
@@ -422,18 +421,18 @@ fn split_param_fields(
         split
             .fields
             .iter()
-            .map(|(name, ty)| (name.clone(), ctx.type_id_to_wir_type(type_table, *ty)))
+            .map(|f| (f.index, ctx.type_id_to_wir_type(type_table, f.type_id)))
             .collect(),
     )
 }
 
 /// What a wrapper hands a parameter for `local` of type `ty`: its value, or
-/// the fields `split` names, read off it.
+/// the fields of `split`, read off it.
 fn forwarded(
     ctx: &WirContext<'_>,
     local: WirLocalId,
     ty: WirType,
-    split: Option<&[(String, WirType)]>,
+    split: Option<&[(u32, WirType)]>,
 ) -> Vec<WirInstr> {
     let value = local_get(local, &ty);
     let Some(fields) = split else {
@@ -442,12 +441,11 @@ fn forwarded(
     let WirType::Ref { type_id, .. } = ty else {
         unreachable!("a split parameter holds a struct or a reference to one");
     };
-    let st = ctx.struct_def(&type_id);
     fields
         .iter()
-        .map(|(field_name, result_ty)| WirInstr::StructGet {
+        .map(|(index, result_ty)| WirInstr::StructGet {
             type_id: type_id.clone(),
-            field: st.field_index(field_name),
+            field: ctx.nir_field(&type_id, *index),
             expr: Box::new(value.clone()),
             result_ty: result_ty.clone(),
         })
@@ -760,7 +758,7 @@ fn build_fn_canonical_dispatch_body(
             unreachable!("[WIR] a cell lowers to a struct ref, not {wir_box_type:?}");
         };
         WirInstr::StructGet {
-            field: ctx.struct_def(&box_wir_type_id).field_index(CELL_FIELD),
+            field: WirFieldIdx::CELL_VALUE,
             type_id: box_wir_type_id.clone(),
             expr: Box::new(local_get(
                 self_param,
@@ -782,9 +780,6 @@ fn build_fn_canonical_dispatch_body(
         nullable: false,
     };
     let typed_self = locals.add("$typed_self", typed_self_ty.clone());
-    let base = ctx.struct_def(&base_type_id);
-    let inspect_field = base.field_index(CANONICAL_INSPECT_SLOT);
-    let env_field = base.field_index(CLOSURE_ENV_FIELD);
     vec![
         WirInstr::LocalSet {
             local: typed_self,
@@ -798,7 +793,7 @@ fn build_fn_canonical_dispatch_body(
             type_id: callback_fn_type_id.clone(),
             func_ref: Box::new(WirInstr::StructGet {
                 type_id: base_type_id.clone(),
-                field: inspect_field,
+                field: CANONICAL_INSPECT,
                 expr: Box::new(local_get(typed_self, &typed_self_ty)),
                 result_ty: WirType::Ref {
                     type_id: callback_fn_type_id,
@@ -808,7 +803,7 @@ fn build_fn_canonical_dispatch_body(
             args: vec![
                 WirInstr::StructGet {
                     type_id: base_type_id,
-                    field: env_field,
+                    field: CLOSURE_ENV,
                     expr: Box::new(local_get(typed_self, &typed_self_ty)),
                     result_ty: abstract_struct_nullable.clone(),
                 },
@@ -957,8 +952,7 @@ pub fn translate_function_bodies(ctx: &mut WirContext<'_>) {
             }
             let resolved_local_names = resolve_local_names(&local_names, &tir_func.params);
             let mut tir_locals: IndexMap<u32, WirLocalId> = IndexMap::default();
-            let mut param_split_locals: IndexMap<u32, IndexMap<String, (WirLocalId, WirType)>> =
-                IndexMap::default();
+            let mut param_split_locals: IndexMap<u32, SplitLocals> = IndexMap::default();
             for (i, slot) in param_slots(ctx, &tir_func, &type_table)
                 .into_iter()
                 .enumerate()
@@ -1082,11 +1076,10 @@ pub(super) struct FunctionTranslator<'a, 'b> {
     /// collisions already disambiguated, for a dump to read.
     pub(super) resolved_local_names: IndexMap<u32, String>,
     /// TIR locals holding a multi-value-call result, mapped to the WIR split
-    /// locals they were unpacked into and keyed by field name. A later
-    /// `FieldAccess(LocalGet($tmp), name)` reads the matching split local
-    /// instead of `StructGet($tmp, name)`, which would panic at codegen —
-    /// `$tmp` was never assigned a struct ref.
-    pub(super) multi_value_split_locals: IndexMap<u32, IndexMap<String, (WirLocalId, WirType)>>,
+    /// locals they were unpacked into. A later `FieldAccess` on one reads the
+    /// matching split local instead of a `StructGet`, which would panic at
+    /// codegen: the local was never assigned a struct ref.
+    pub(super) multi_value_split_locals: IndexMap<u32, SplitLocals>,
     /// Locals bound once and never assigned again.
     // Only one of those may be split: a second definition would `LocalSet` the
     // base local the split leaves out.
@@ -1204,20 +1197,15 @@ impl FunctionTranslator<'_, '_> {
         self.ctx.struct_def(struct_type_id).field(field).ty.clone()
     }
 
-    /// Field `name` of the struct `struct_type_id`.
-    pub(super) fn field_index(&self, struct_type_id: &WirTypeId, name: &str) -> WirFieldIdx {
-        self.ctx.struct_def(struct_type_id).field_index(name)
-    }
-
-    /// `struct.get` of the field `name` of the struct `type_id` off `expr`, and
-    /// the field's type.
-    pub(super) fn named_field_get(
+    /// `struct.get` of the NIR field `index` of the struct `type_id` off
+    /// `expr`, and the field's type.
+    pub(super) fn nir_field_get(
         &self,
         type_id: WirTypeId,
-        name: &str,
+        index: u32,
         expr: WirInstr,
     ) -> (WirInstr, WirType) {
-        let field = self.field_index(&type_id, name);
+        let field = self.ctx.nir_field(&type_id, index);
         self.field_get(type_id, field, expr)
     }
 
@@ -1235,7 +1223,7 @@ impl FunctionTranslator<'_, '_> {
 
     /// The field of the `List` struct `list` its backing array is in.
     pub(super) fn list_backing_field(&self, list: &WirTypeId) -> WirFieldIdx {
-        self.field_index(list, SeqField::Backing.field_name())
+        self.ctx.nir_field(list, SeqField::Backing.index())
     }
 
     /// The backing array of `arr`, a value of the `List` type `list_type`.
@@ -1271,7 +1259,7 @@ impl FunctionTranslator<'_, '_> {
         &mut self,
         call: WirInstr,
         result_type: TypeId,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
     ) -> WirInstr {
         let struct_type = self.ref_type_id(result_type);
         let (bind, bound) = self.bind_multi_value_results_to_temps(call, fields);
@@ -1286,11 +1274,11 @@ impl FunctionTranslator<'_, '_> {
     fn bind_multi_value_results_to_temps(
         &mut self,
         call: WirInstr,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
     ) -> (WirInstr, Vec<(WirLocalId, WirType)>) {
         let names: Vec<String> = fields
             .iter()
-            .map(|(field_name, _)| self.fresh_local(&minted_what("mv", field_name)))
+            .map(|f| self.fresh_local(&minted_what("mv", &f.name)))
             .collect();
         self.bind_multi_value_results(call, fields, &names)
     }
@@ -1300,7 +1288,7 @@ impl FunctionTranslator<'_, '_> {
     fn bind_multi_value_results(
         &mut self,
         call: WirInstr,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
         names: &[String],
     ) -> (WirInstr, Vec<(WirLocalId, WirType)>) {
         let bound = self.declare_split_locals(fields, names);
@@ -1314,7 +1302,7 @@ impl FunctionTranslator<'_, '_> {
     /// Declare one local per field, named by `names`.
     fn declare_split_locals(
         &mut self,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
         names: &[String],
     ) -> Vec<(WirLocalId, WirType)> {
         assert_eq!(
@@ -1325,8 +1313,8 @@ impl FunctionTranslator<'_, '_> {
         fields
             .iter()
             .zip(names)
-            .map(|((_, field_type), name)| {
-                let ty = self.ctx.type_id_to_wir_type(self.type_table, *field_type);
+            .map(|(field, name)| {
+                let ty = (self.ctx).type_id_to_wir_type(self.type_table, field.type_id);
                 (self.locals.add(name.clone(), ty.clone()), ty)
             })
             .collect()
@@ -1356,7 +1344,7 @@ impl FunctionTranslator<'_, '_> {
     fn split_argument(
         &mut self,
         op: Operand,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
     ) -> (Vec<WirInstr>, Vec<WirInstr>) {
         let mut lead: Vec<StmtId> = Vec::new();
         let mut tail = block_tail(self.body, op, &mut lead);
@@ -1385,8 +1373,8 @@ impl FunctionTranslator<'_, '_> {
                 // what the call returns.
                 let reads = fields
                     .iter()
-                    .map(|(name, _)| {
-                        let at = results.iter().position(|(n, _)| n == name);
+                    .map(|field| {
+                        let at = results.iter().position(|r| r.index == field.index);
                         let (local, ty) = &bound[at.expect("covered field")];
                         local_get(*local, ty)
                     })
@@ -1398,10 +1386,7 @@ impl FunctionTranslator<'_, '_> {
                 // literal may write more: each still runs where it stands.
                 ExprKind::StructLiteral {
                     fields: written, ..
-                } if fields
-                    .iter()
-                    .all(|(n, _)| written.iter().any(|f| f.name == *n)) =>
-                {
+                } if (fields.iter()).all(|f| written.iter().any(|w| w.field_index == f.index)) => {
                     let written = written.clone();
                     let mut instrs = self.translate_stmts(&lead);
                     let (split, reads) = self.split_struct_literal(&written, fields);
@@ -1420,20 +1405,17 @@ impl FunctionTranslator<'_, '_> {
     /// The split locals holding `fields`, where `op` reads, or references, a
     /// local that arrived or was bound field by field. Its aggregate was never
     /// built, so these are the only place its fields are.
-    fn split_local_fields(
-        &self,
-        op: Operand,
-        fields: &[(String, TypeId)],
-    ) -> Option<Vec<WirInstr>> {
+    fn split_local_fields(&self, op: Operand, fields: &[AggregateField]) -> Option<Vec<WirInstr>> {
         let index = self.body.argument_local(op)?;
         let splits = self.multi_value_split_locals.get(&index)?;
         Some(
             fields
                 .iter()
-                .map(|(name, _)| {
-                    let (local, ty) = splits.get(name).unwrap_or_else(|| {
+                .map(|field| {
+                    let (local, ty) = splits.get(&field.index).unwrap_or_else(|| {
                         panic!(
-                            "[WIR] split local {index} carries no field `{name}` its callee takes"
+                            "[WIR] split local {index} carries no field `{}` its callee takes",
+                            field.name
                         )
                     });
                     local_get(*local, ty)
@@ -1447,17 +1429,16 @@ impl FunctionTranslator<'_, '_> {
         &self,
         op: Operand,
         whole: &WirInstr,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
     ) -> Vec<WirInstr> {
         let struct_type = self.ref_type_id(self.operand_type_id(op));
-        let st = self.ctx.struct_def(&struct_type);
         fields
             .iter()
-            .map(|(field_name, field_type)| WirInstr::StructGet {
+            .map(|field| WirInstr::StructGet {
                 type_id: struct_type.clone(),
-                field: st.field_index(field_name),
+                field: self.ctx.nir_field(&struct_type, field.index),
                 expr: Box::new(whole.clone()),
-                result_ty: self.ctx.type_id_to_wir_type(self.type_table, *field_type),
+                result_ty: (self.ctx).type_id_to_wir_type(self.type_table, field.type_id),
             })
             .collect()
     }
@@ -1469,20 +1450,20 @@ impl FunctionTranslator<'_, '_> {
     fn split_struct_literal(
         &mut self,
         written: &[ArenaStructField],
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
     ) -> (Vec<WirInstr>, Vec<WirInstr>) {
         let mut prelude = Vec::new();
-        let mut by_name: IndexMap<String, WirInstr> = IndexMap::default();
+        let mut by_index: IndexMap<u32, WirInstr> = IndexMap::default();
         for field in written {
             let (p, read) = self.spill_operand(field.value, "mv_field");
             prelude.extend(p);
-            by_name.insert(field.name.clone(), read);
+            by_index.insert(field.field_index, read);
         }
         let reads = fields
             .iter()
-            .map(|(name, _)| {
-                by_name
-                    .swap_remove(name)
+            .map(|field| {
+                by_index
+                    .swap_remove(&field.index)
                     .expect("literal field checked present")
             })
             .collect();
@@ -1511,8 +1492,8 @@ impl FunctionTranslator<'_, '_> {
         (vec![local_set(local, value)], local_get(local, &ty))
     }
 
-    /// The per-field result types a multi-value callee returns, in field order.
-    fn multi_value_result_fields(&self, func_id: FuncId) -> Option<&[(String, TypeId)]> {
+    /// The fields a multi-value callee returns, in order.
+    fn multi_value_result_fields(&self, func_id: FuncId) -> Option<&[AggregateField]> {
         self.ctx
             .multi_value_return_funcs
             .get(&func_id)
@@ -1521,13 +1502,12 @@ impl FunctionTranslator<'_, '_> {
 
     /// Whether a callee's results hold every field another's parameters take,
     /// which the lowered `WirType` of each field decides.
-    fn abi_fields_cover(&self, got: &[(String, TypeId)], wanted: &[(String, TypeId)]) -> bool {
-        wanted.iter().all(|(wn, wt)| {
-            got.iter().any(|(gn, gt)| {
-                gn == wn
-                    && self.ctx.type_id_to_wir_type(self.type_table, *gt)
-                        == self.ctx.type_id_to_wir_type(self.type_table, *wt)
-            })
+    fn abi_fields_cover(&self, got: &[AggregateField], wanted: &[AggregateField]) -> bool {
+        let lowered =
+            |f: &AggregateField| (self.ctx).type_id_to_wir_type(self.type_table, f.type_id);
+        wanted.iter().all(|w| {
+            got.iter()
+                .any(|g| g.index == w.index && lowered(g) == lowered(w))
         })
     }
 
@@ -1556,13 +1536,7 @@ impl FunctionTranslator<'_, '_> {
         }
 
         let exits = split_exits(self.body, Operand::Expr(value), |f| {
-            let fields = self.multi_value_result_fields(f)?;
-            Some(
-                fields
-                    .iter()
-                    .map(|(name, _)| name.clone())
-                    .collect::<Vec<_>>(),
-            )
+            self.callee_returns_multi_value(f)
         })?;
         let fields = self
             .multi_value_result_fields(exits.calls[0].0)
@@ -1599,15 +1573,11 @@ impl FunctionTranslator<'_, '_> {
     }
 
     /// The split locals a `let` of `local_index` binds the N results into.
-    fn multi_value_split_names(
-        &self,
-        local_index: u32,
-        fields: &[(String, TypeId)],
-    ) -> Vec<String> {
+    fn multi_value_split_names(&self, local_index: u32, fields: &[AggregateField]) -> Vec<String> {
         let base = self.local_name(local_index);
         fields
             .iter()
-            .map(|(field_name, _)| multi_value_split_local(&base, field_name))
+            .map(|f| multi_value_split_local(&base, &f.name))
             .collect()
     }
 
@@ -1623,14 +1593,10 @@ impl FunctionTranslator<'_, '_> {
     fn record_multi_value_split(
         &mut self,
         local_index: u32,
-        fields: &[(String, TypeId)],
+        fields: &[AggregateField],
         bound: Vec<(WirLocalId, WirType)>,
     ) {
-        let split = fields
-            .iter()
-            .zip(bound)
-            .map(|((field_name, _), local)| (field_name.clone(), local))
-            .collect();
+        let split = (fields.iter().map(|f| f.index)).zip(bound).collect();
         self.multi_value_split_locals.insert(local_index, split);
     }
 
@@ -1681,24 +1647,12 @@ impl FunctionTranslator<'_, '_> {
     /// what a tail [`lift_leaves_to_returns`] cannot reach lowers to instead,
     /// at the cost of the struct the lift would have avoided.
     fn multi_value_return_by_fields(&mut self, value: WirInstr) -> WirInstr {
-        let nir::ReturnAbi::MultiValue {
-            result_types,
-            field_names,
-        } = &self.tir_func.return_abi
-        else {
+        let nir::ReturnAbi::MultiValue { fields } = &self.tir_func.return_abi else {
             panic!(
                 "[WIR] `{}` is not under the multi-value ABI",
                 self.tir_func.name
             );
         };
-        let result_types = result_types.clone();
-        let field_names = field_names.clone();
-        assert_eq!(
-            field_names.len(),
-            result_types.len(),
-            "[WIR] the multi-value ABI of `{}` pairs its field names with its result types",
-            self.tir_func.name
-        );
         let aggregate = self
             .ctx
             .type_id_to_wir_type(self.type_table, self.tir_func.return_type);
@@ -1710,15 +1664,13 @@ impl FunctionTranslator<'_, '_> {
         };
         let type_id = type_id.clone();
         let local = self.temp("mv_return", aggregate.clone());
-        let st = self.ctx.struct_def(&type_id);
-        let fields: Vec<WirInstr> = field_names
+        let fields: Vec<WirInstr> = fields
             .iter()
-            .zip(&result_types)
-            .map(|(field_name, result_type)| WirInstr::StructGet {
+            .map(|field| WirInstr::StructGet {
                 type_id: type_id.clone(),
-                field: st.field_index(field_name),
+                field: self.ctx.nir_field(&type_id, field.index),
                 expr: Box::new(local_get(local, &aggregate)),
-                result_ty: self.ctx.type_id_to_wir_type(self.type_table, *result_type),
+                result_ty: (self.ctx).type_id_to_wir_type(self.type_table, field.type_id),
             })
             .collect();
         WirInstr::Seq(vec![
@@ -1826,7 +1778,7 @@ impl FunctionTranslator<'_, '_> {
         let expr = &arena.exprs[field_access];
         let ExprKind::FieldAccess {
             expr: receiver,
-            field_name,
+            field_index,
             ..
         } = &expr.kind
         else {
@@ -1843,8 +1795,8 @@ impl FunctionTranslator<'_, '_> {
                 index: tir_local, ..
             } = &arena.exprs[re].kind
             && let Some(splits) = self.multi_value_split_locals.get(tir_local)
-            && let Some((local, ty)) = splits.get(field_name)
         {
+            let (local, ty) = &splits[field_index];
             return (local_get(*local, ty), ty.clone());
         }
         // A stackless field leaves nothing on the stack, so the
@@ -1858,29 +1810,8 @@ impl FunctionTranslator<'_, '_> {
             );
         }
         let recv = self.translate_operand(receiver);
-        let wir_type = self
-            .ctx
-            .type_id_to_wir_type(self.type_table, self.operand_type_id(receiver));
-        let WirType::Ref { type_id, .. } = wir_type else {
-            panic!(
-                "[WIR] FieldAccess receiver expected Ref WirType, got {wir_type:?} (field={field_name}, type_id={:?})",
-                self.operand_type_id(receiver)
-            );
-        };
-        self.named_field_get(type_id, field_name, recv)
-    }
-
-    /// The name of the field at NIR index `field_index` of the struct
-    /// `struct_tid`. The index counts NIR fields, which a Wasm struct leaving
-    /// out `()` ones no longer matches one to one.
-    pub(super) fn nir_field_name(&self, struct_tid: &WirTypeId, field_index: u32) -> String {
-        match self.ctx.nir_field_names.get(&struct_tid.index()) {
-            Some(names) => names[field_index as usize].clone(),
-            None => match self.ctx.types.get(struct_tid.index() as usize) {
-                Some(WirTypeDef::Struct(st)) => st.fields[field_index as usize].name.clone(),
-                _ => panic!("[WIR] field {field_index} read from a type that is not a struct"),
-            },
-        }
+        let type_id = self.ref_type_id(self.operand_type_id(receiver));
+        self.nir_field_get(type_id, *field_index, recv)
     }
 
     /// Build a `StructSet` instruction, wrapping the value with `RefAsNonNull`
@@ -2019,37 +1950,30 @@ impl FunctionTranslator<'_, '_> {
         }
     }
 
-    /// Field `field_name` of the struct behind the backed handle `handle`.
+    /// The struct behind the backed handle `handle`, one per `backed_by` call.
     /// Traps on a host object.
+    pub(super) fn behind_backed_handle(&self, handle: WirInstr) -> WirInstr {
+        WirInstr::RefCast {
+            type_id: self.ctx.backed_handle().clone(),
+            nullable: false,
+            expr: Box::new(WirInstr::ExternInternalize(Box::new(handle))),
+        }
+    }
+
+    /// Field `field` of the struct behind the backed handle `handle`.
     pub(super) fn backed_handle_field(
         &self,
         handle: WirInstr,
-        field_name: &str,
-        result_ty: WirType,
+        field: BackedHandleField,
     ) -> WirInstr {
         let backed = self.ctx.backed_handle().clone();
-        WirInstr::StructGet {
-            field: self.field_index(&backed, field_name),
-            type_id: backed.clone(),
-            expr: Box::new(WirInstr::RefCast {
-                type_id: backed,
-                nullable: false,
-                expr: Box::new(WirInstr::ExternInternalize(Box::new(handle))),
-            }),
-            result_ty,
-        }
+        let behind = self.behind_backed_handle(handle);
+        self.ctx.struct_get(backed, field.index(), behind)
     }
 
     /// The value behind the backed handle `handle`, as the `eqref` it is held as.
     pub(super) fn backing_of(&self, handle: WirInstr) -> WirInstr {
-        self.backed_handle_field(
-            handle,
-            BACKED_HANDLE_VALUE_FIELD,
-            WirType::AbstractRef {
-                heap_type: WirAbstractHeapType::Eq,
-                nullable: false,
-            },
-        )
+        self.backed_handle_field(handle, BackedHandleField::Value)
     }
 
     /// The extern handle a reference to one, `reference`, reads: the cell
@@ -2060,7 +1984,7 @@ impl FunctionTranslator<'_, '_> {
             panic!("a reference to an extern handle is a cell");
         };
         WirInstr::StructGet {
-            field: self.field_index(&cell, CELL_FIELD),
+            field: WirFieldIdx::CELL_VALUE,
             type_id: cell,
             expr: Box::new(self.translate_operand(reference)),
             result_ty: WirType::EXTERN,
@@ -2683,7 +2607,7 @@ impl FunctionTranslator<'_, '_> {
         self.diverges(operand).then_some(operand)
     }
 
-    fn diverges(&self, operand: Operand) -> bool {
+    pub(super) fn diverges(&self, operand: Operand) -> bool {
         self.type_table.is_never(self.operand_type_id(operand))
     }
 
@@ -3075,11 +2999,9 @@ impl FunctionTranslator<'_, '_> {
                 field_index,
                 ..
             } => {
-                // Re-emit `receiver.field` as a `StructGet`. The value carries only
-                // `field_index` (the receiver `ValueId` pins the type), so derive
-                // the field name from the receiver value's recorded struct type
-                // (the builder stamped it from the receiver expr). Soundness of
-                // *where* this load runs is the materialiser's job: the shared
+                // Re-emit `receiver.field` as a `StructGet` off the struct type
+                // the builder recorded for the receiver. Soundness of *where*
+                // this load runs is the materialiser's job: the shared
                 // `heap_ver` guarantees the field is unchanged across uses.
                 let recv_nir_ty = self
                     .body
@@ -3094,7 +3016,6 @@ impl FunctionTranslator<'_, '_> {
                 else {
                     panic!("extract_value FieldAccess: receiver not a Ref: {wir_type:?}");
                 };
-                let field_name = self.nir_field_name(&struct_tid, field_index);
                 // Multi-value-return split: if the receiver is a local that was
                 // split into per-field scalars (the aggregate was never
                 // materialised), read the split local directly — a `StructGet`
@@ -3103,13 +3024,13 @@ impl FunctionTranslator<'_, '_> {
                     && let Some(splits) = self
                         .multi_value_split_locals
                         .get(&self.body.values.promoted_opaque_local(*oid))
-                    && let Some((local, ty)) = splits.get(&field_name)
+                    && let Some((local, ty)) = splits.get(&field_index)
                 {
                     let (held, ty) = (local_get(*local, ty), ty.clone());
                     return self.read_slot(held, &ty, type_id);
                 }
                 let recv = self.extract_value(receiver);
-                let (held, result_ty) = self.named_field_get(struct_tid, &field_name, recv);
+                let (held, result_ty) = self.nir_field_get(struct_tid, field_index, recv);
                 self.read_slot(held, &result_ty, type_id)
             }
             other => panic!("extract_value: non-constant kind not promotable yet: {other:?}"),
@@ -3175,7 +3096,15 @@ impl FunctionTranslator<'_, '_> {
             ExprKind::Binary { op, left, right } => {
                 let (op, left, right) = (*op, *left, *right);
                 let l = self.translate_operand(left);
-                let r = self.translate_operand(right);
+                let r = if matches!(op, NirBinaryOp::And | NirBinaryOp::Or) {
+                    // `emit_binary_wir` puts it inside an `If`.
+                    self.label_stack.push(LabelEntry::ANONYMOUS);
+                    let r = self.translate_operand(right);
+                    self.label_stack.pop();
+                    r
+                } else {
+                    self.translate_operand(right)
+                };
                 let operand_tys = [self.operand_type_id(left), self.operand_type_id(right)];
                 self.emit_binary_wir(op, l, r, operand_tys)
             }
@@ -3209,9 +3138,9 @@ impl FunctionTranslator<'_, '_> {
                         .as_ref()
                         .map(|mi| mi.method_type_args.as_slice()),
                 );
-                if let Some(builtin_name) = func.intrinsic()
+                if let Some(intrinsic) = func.intrinsic()
                     && let Some(instr) =
-                        self.translate_builtin_call(builtin_name, args, type_args, expr.type_id)
+                        self.translate_builtin_call(intrinsic, args, type_args, expr.type_id)
                 {
                     return instr;
                 }
@@ -3310,22 +3239,14 @@ impl FunctionTranslator<'_, '_> {
                     }
                     ExprKind::FieldAccess {
                         expr: receiver,
-                        field_name,
+                        field_index,
                         ..
                     } => {
                         let receiver = *receiver;
                         let recv = self.translate_operand(receiver);
-                        let wir_type = self
-                            .ctx
-                            .type_id_to_wir_type(self.type_table, self.operand_type_id(receiver));
-                        let WirType::Ref { type_id, .. } = wir_type else {
-                            panic!(
-                                "[WIR] FieldAccess assignment expected Ref receiver, got {wir_type:?} (field={field_name}, type_id={:?})",
-                                self.operand_type_id(receiver)
-                            );
-                        };
+                        let type_id = self.ref_type_id(self.operand_type_id(receiver));
                         let target_type = arena.exprs[target].type_id;
-                        let field = self.field_index(&type_id, field_name);
+                        let field = self.ctx.nir_field(&type_id, *field_index);
                         let slot_ty = self.struct_field_wir_type(&type_id, field);
                         match self.held_box(&slot_ty, target_type) {
                             Some(field_box) => {
@@ -3809,7 +3730,14 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
             && matches!(seq.last(), Some(WirInstr::Br { depth }) if *depth == target_depth)
     }
 
-    /// Lift the value such a `Seq` carries and drop the `Br` it ends with.
+    /// What stands where the `Br` after `lifted` did. A `Br` leaves the stack
+    /// polymorphic, and a value read in its place validates only for that. The
+    /// `end` of an `if` or a block does not, even where every path returns.
+    fn in_place_of_br(lifted: &WirInstr) -> Option<WirInstr> {
+        (!lifted.ends_with_terminator()).then_some(WirInstr::Unreachable)
+    }
+
+    /// Lift the value such a `Seq` carries and replace the `Br` it ends with.
     fn lift_seq_exit(instr: &mut WirInstr) -> bool {
         let WirInstr::Seq(seq) = instr else {
             return false;
@@ -3819,6 +3747,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
             return false;
         }
         seq.pop();
+        seq.extend(in_place_of_br(&seq[value]));
         true
     }
 
@@ -3828,7 +3757,7 @@ fn return_every_exit(instrs: &mut [WirInstr], target_depth: u32, tail: Tail) -> 
         // The value an exit carries can exit to the same target itself, and
         // that one the lift has not rewritten — so it is still counted.
         if br_follows(instrs, i, target_depth) && lifted(&mut instrs[i]) {
-            instrs[i + 1] = WirInstr::Nop;
+            instrs[i + 1] = in_place_of_br(&instrs[i]).unwrap_or(WirInstr::Nop);
             all_rewritten &= !instrs[i].branches_to(target_depth);
             i += 2;
             continue;

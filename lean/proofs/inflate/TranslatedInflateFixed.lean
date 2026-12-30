@@ -59,24 +59,24 @@ theorem fixed_eq (self : State) :
       self := { self with distbits := result2.snd.fst }
       return ((), self)) := rfl
 
-theorem fill_yields (st : State) (la : Array UInt16) (hl : st.lens = { repr := la, used := Int32.ofNat 320 })
+theorem fill_returns (st : State) (la : Array UInt16) (hl : st.lens = { repr := la, used := Int32.ofNat 320 })
     (hla : la.size = 320) (a k : Nat) (v : UInt16) (hi : Int32) (hhi : hi = Int32.ofNat (a + k)) (hak : a + k ≤ 320)
     (F : Nat) (hF : k < F) (H : Mem → Prop) :
-    Yields F (Wado.loop (st, Int32.ofNat a) (fillPass hi v))
+    Returns F (Wado.loop (st, Int32.ofNat a) (fillPass hi v))
       (0, ({ st with lens := { repr := fillL la a v k, used := Int32.ofNat 320 } }, Int32.ofNat (a + k))) H := by
   subst hhi
-  refine loop_yields _ _ (fun i => ({ st with lens := { repr := fillL la a v i, used := Int32.ofNat 320 } },
+  refine loop_returns _ _ (fun i => ({ st with lens := { repr := fillL la a v i, used := Int32.ofNat 320 } },
     Int32.ofNat (a + i))) k F ?_ hF ?_ ?_
   · simp only [fillL_zero, Nat.add_zero, ← hl]
   · intro i hi
     simp only [fillPass, i32_lt (a + i) (a + k) (by omega) (by omega), show a + i < a + k by omega, decide_true,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    refine Yields.bind (set_yields _ 320 (by rw [fillL_size, hla]) (by decide) (a + i) F (by omega) v H) ?_
-    apply Yields.pure_of_eq
+    refine Returns.bind (set_returns _ 320 (by rw [fillL_size, hla]) (by decide) (a + i) F (by omega) v H) ?_
+    apply Returns.pure_of_eq
     simp only [i32_lit, i32_add, fillL_succ, Nat.add_assoc]
   · simp only [fillPass, i32_lt (a + k) (a + k) (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
-    exact Yields.pure _ _ _
+    exact Returns.pure _ _ _
 
 theorem cntOf_congr (la lb : Array UInt16) (off i : Nat) (h : ∀ s, s < i → la[off + s]! = lb[off + s]!) :
     cntOf la off i = cntOf lb off i := by
@@ -190,14 +190,14 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
     Reaches F («core:deflate/core:deflate/InflateState::load_fixed_tables» st) (Tbl Q 1450 (fun _ => none) Fr)
       (fun r mem => FixedTabs st r.2 Q mem ∧ Fr mem) := by
   rw [fixed_eq]
-  refine Reaches.bind_yields (fill_yields st la0 hl hla 0 144 8 _ rfl (by omega) F (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, hla]) 144 112 9 _ rfl (by omega) F (by omega) _)
+  refine Reaches.bind_returns (fill_returns st la0 hl hla 0 144 8 _ rfl (by omega) F (by omega) _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_returns (fill_returns _ _ rfl (by rw [fillL_size, hla]) 144 112 9 _ rfl (by omega) F (by omega) _)
     (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, fillL_size, hla]) 256 24 7 _ rfl (by omega) F
+  refine Reaches.bind_returns (fill_returns _ _ rfl (by rw [fillL_size, fillL_size, hla]) 256 24 7 _ rfl (by omega) F
     (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, fillL_size, fillL_size, hla]) 280 8 8 _ rfl
+  refine Reaches.bind_returns (fill_returns _ _ rfl (by rw [fillL_size, fillL_size, fillL_size, hla]) 280 8 8 _ rfl
     (by omega) F (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:deflate/LENS_TYPE» 1 _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_returns (fun _ _ => rfl : Returns F «core:deflate/LENS_TYPE» 1 _) (fun _ _ => trivial) ?_
   have hc1 : cntOf (litLa la0) 0 288 = cntOf fixA 0 288 := cntOf_congr _ _ 0 288 (litLa_get la0 hla)
   obtain ⟨hp1, hok1, hz1, hd1, hl1⟩ := fixA_counts
   rw [← hc1] at hp1 hok1 hz1 hd1
@@ -215,9 +215,9 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
   refine (?_ : Reaches F _ (Tbl Q 1450 (tabOf 1 9 0 (litLa la0) 0 288 wa0) Fr) _) mem hm
   dsimp only
   simp only [i32_add, Nat.zero_add]
-  refine Reaches.bind_yields (fill_yields _ (litLa la0) (by rfl) (by rw [litLa_size, hla]) 0 32 5 _ (by rfl) (by omega) F
+  refine Reaches.bind_returns (fill_returns _ (litLa la0) (by rfl) (by rw [litLa_size, hla]) 0 32 5 _ (by rfl) (by omega) F
     (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:deflate/DISTS_TYPE» 2 _) (fun _ _ => trivial) ?_
+  refine Reaches.bind_returns (fun _ _ => rfl : Returns F «core:deflate/DISTS_TYPE» 2 _) (fun _ _ => trivial) ?_
   have hc2 : cntOf (distLa la0) 0 32 = cntOf distA 0 32 := cntOf_congr _ _ 0 32 (distLa_get la0 hla)
   obtain ⟨hp2, hok2, hz2, hd2, hl2⟩ := distA_counts
   rw [← hc2] at hp2 hok2 hz2 hd2

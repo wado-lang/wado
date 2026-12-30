@@ -31,6 +31,7 @@ pub mod component_model;
 pub mod const_eval;
 pub mod constant_arithmetic;
 pub mod coverage;
+mod custom_section;
 mod cut_memo;
 pub mod defs;
 pub(crate) mod demanded_imports;
@@ -47,6 +48,7 @@ pub(crate) mod graph;
 pub mod hashmap;
 pub mod hex_suffix_lookalike;
 pub mod intern;
+pub mod intrinsic;
 pub mod kiln;
 pub mod lean;
 pub mod lexer;
@@ -71,6 +73,7 @@ pub mod optimize;
 pub mod package;
 pub mod parallel;
 pub mod param_resolution;
+pub mod param_roles;
 pub mod parser;
 pub mod path;
 pub mod pgo;
@@ -108,6 +111,7 @@ use crate::defs::DefId;
 use crate::elaborator::liveness::{LivenessScope, PackageScope};
 use crate::escape::quoted;
 use crate::module_path::entry_dir_of;
+use crate::param_roles::ParamRoles;
 use crate::resolve::Shadowed;
 use crate::token::widen;
 use crate::wit_consume::module_host_leaf_imports;
@@ -137,6 +141,7 @@ pub mod wasm_module_calls;
 pub mod wir;
 pub mod wir_build;
 pub mod wir_optimize;
+mod wir_reach;
 pub mod wir_unparse;
 pub mod wir_visitor;
 pub mod wit_bundle;
@@ -290,6 +295,10 @@ pub struct CompileResult {
     /// Each region [`CompilerOptions::profile`] marked, as
     /// `module:line:column kind mark`.
     pub marked_regions: Vec<String>,
+    /// The package's modules each member of a [`compile_tests`] loads, itself
+    /// included, by the path the host read each from. Empty for any other
+    /// compile.
+    pub member_modules: Vec<IndexSet<String>>,
 }
 
 /// Report a compilation error the pipeline has no span for — it names the
@@ -575,9 +584,9 @@ pub struct CompilerOptions {
     /// [`compile_package`] does for `wado check`. Gates only the diagnostic
     /// emission, never the liveness analysis itself.
     pub unused_diagnostics: bool,
-    /// The package whose members the entry imports, set by
-    /// [`compile_package`].
-    pub package: Option<PackageSources>,
+    /// The package whose members the entry imports, set by [`compile_package`]
+    /// and [`compile_tests`].
+    pub package: Option<PackageCompile>,
     /// Library world FQ (`namespace:name/name@version`) for `wado compile
     /// --lib`. When `Some`, the compiler synthesizes a library world from the
     /// entry module's `export fn`s, exported in the interface this FQ names,
@@ -754,8 +763,18 @@ pub fn use_declaration(binding: &str, specifier: &str) -> String {
     format!("use {binding} from {};\n", quoted(specifier))
 }
 
-/// One package's source files, for [`compile_package`]. Each member is a
-/// folded path relative to `root`, which is also its `use` specifier.
+/// What a compile of several of a package's files is for.
+#[derive(Debug, Clone)]
+pub enum PackageCompile {
+    /// To judge the package as a whole, as [`compile_package`] does.
+    Judged(PackageSources),
+    /// To run the members' tests, as [`compile_tests`] does.
+    Tests(PackageSources),
+}
+
+/// Source files of one package, for [`compile_package`] or [`compile_tests`].
+/// Each member is a folded path relative to `root`, which is also its `use`
+/// specifier.
 #[derive(Debug, Clone)]
 pub struct PackageSources {
     pub root: WadoPath,
@@ -779,13 +798,59 @@ impl PackageSources {
             .collect()
     }
 
+    /// The module `load`, this package's, made of each member.
+    fn member_modules<'a>(&self, load: &'a loader::LoadResult) -> &'a [ModuleSource] {
+        let members = load
+            .imports
+            .get(&load.entry_module_source)
+            .map_or(&[][..], Vec::as_slice);
+        assert_eq!(members.len(), self.members.len(), "one module per member");
+        members
+    }
+
+    /// The modules each member's own compile would load, of those `load`, this
+    /// package's, holds. An error where one program would not treat each member
+    /// as that compile does: an impl that only some of them load would answer
+    /// the others too.
+    fn loaded_by_member<H: CompilerHost>(
+        &self,
+        load: &loader::LoadResult,
+        logger: &Logger<'_, H>,
+    ) -> Result<Vec<IndexSet<ModuleSource>>, Bail> {
+        let next = |source: &ModuleSource| {
+            let imports = load.imports.get(source);
+            imports.into_iter().flatten().collect()
+        };
+        let loaded: Vec<IndexSet<ModuleSource>> = (self.member_modules(load).iter())
+            .map(|member| reach(once(member), next))
+            .collect();
+        // The standard library's impls answer alike whoever loads them.
+        for (source, module) in load
+            .modules
+            .iter()
+            .filter(|(source, _)| source.is_program())
+        {
+            let loaders = loaded.iter().filter(|loads| loads.contains(source)).count();
+            if (1..loaded.len()).contains(&loaders) && module.has_impl_between_others() {
+                return Err(bail_with(
+                    logger,
+                    Code::UnsupportedFeature,
+                    format!(
+                        "`{source}` holds an impl of a trait and for a type it does not declare, \
+                         so files that do not all load it cannot compile together"
+                    ),
+                ));
+            }
+        }
+        Ok(loaded)
+    }
+
     /// What `load`, this package's, makes its members: the entries, those given
     /// a world and those naming their own, and what they reach by `use`.
     fn scope(&self, load: &loader::LoadResult) -> PackageScope {
         let imports =
             |source: &ModuleSource| load.imports.get(source).map_or(&[][..], Vec::as_slice);
-        let members = imports(&load.entry_module_source);
-        assert_eq!(members.len(), self.members.len(), "one module per member");
+        let members = self.member_modules(load);
         let given: IndexMap<ModuleSource, Vec<String>> = (members.iter().zip(&self.members))
             .filter_map(|(source, path)| {
                 Some((source.clone(), self.given_worlds.get(path)?.clone()))
@@ -866,10 +931,31 @@ pub async fn compile_package<H: CompilerHost>(
     package: PackageSources,
     options: CompilerOptions,
 ) -> Result<CompileResult, CompileFailure> {
+    compile_members(host, package, PackageCompile::Judged, options).await
+}
+
+/// Compile the members of `package` into one component that exports the tests
+/// of each, under `options`, whose target is the test world. Each member is
+/// judged as its own compile for the test world judges it.
+/// [`test_export_member`](name::test_export_member) says whose a test is.
+pub async fn compile_tests<H: CompilerHost>(
+    host: &H,
+    package: PackageSources,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
+    compile_members(host, package, PackageCompile::Tests, options).await
+}
+
+async fn compile_members<H: CompilerHost>(
+    host: &H,
+    package: PackageSources,
+    purpose: fn(PackageSources) -> PackageCompile,
+    options: CompilerOptions,
+) -> Result<CompileResult, CompileFailure> {
     let source = package.entry_source();
     let name = package.entry_name();
     let options = CompilerOptions {
-        package: Some(package),
+        package: Some(purpose(package)),
         ..options
     };
     compile_with_options(&source, host, Some(&name), options).await
@@ -1844,6 +1930,17 @@ fn compile_after_load<H: CompilerHost>(
     let providers = std::mem::take(&mut options.providers);
     let retain_wir = options.retain_wir;
     let provided_import_fqs = providers.iter().map(|p| p.import_fq.clone()).collect();
+    let member_modules = match &options.package {
+        Some(PackageCompile::Tests(package)) => package
+            .loaded_by_member(&load_result, logger)?
+            .iter()
+            .map(|loaded| {
+                let local = loaded.iter().filter(|source| source.is_local());
+                local.map(ModuleSource::source_path).collect()
+            })
+            .collect(),
+        Some(PackageCompile::Judged(_)) | None => Vec::new(),
+    };
     let Built {
         nir,
         wir_package,
@@ -1895,6 +1992,7 @@ fn compile_after_load<H: CompilerHost>(
         wit_emit_snapshot,
         kiln_options_descriptor,
         marked_regions,
+        member_modules,
     })
 }
 
@@ -1995,15 +2093,19 @@ fn build_after_load<H: CompilerHost>(
     // compilation refuses to continue on an incomplete one — the downstream
     // phases assume populated `state` / `tir_modules` — and its diagnostics have
     // already reached the host.
+    let test_members = match &options.package {
+        Some(PackageCompile::Tests(package)) => package.member_modules(&load_result).to_vec(),
+        Some(PackageCompile::Judged(_)) | None => Vec::new(),
+    };
     let liveness_scope = match &options.package {
-        Some(package) => {
+        Some(PackageCompile::Judged(package)) => {
             let scope = package.scope(&load_result);
             logger
                 .defer_to_other_compiles(scope.judged_apart.keys().map(ModuleSource::source_path));
             LivenessScope::Package(Box::new(scope))
         }
-        None if is_test_world => LivenessScope::TestRun,
-        None => LivenessScope::Compilation,
+        Some(PackageCompile::Tests(_)) | None if is_test_world => LivenessScope::TestRun,
+        Some(PackageCompile::Tests(_)) | None => LivenessScope::Compilation,
     };
     let mut sem = semantics::semantics_with_logger(
         load_result,
@@ -2064,7 +2166,7 @@ fn build_after_load<H: CompilerHost>(
     };
     // A package check compiles for the test world too, but its tests are not
     // what decides production code there: its entries are.
-    let in_test_run = is_test_world && options.package.is_none();
+    let in_test_run = matches!(liveness_scope, LivenessScope::TestRun);
     for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
         // A lint carries the severity it words itself at, so one that only
         // remarks is not raised to a warning on the way out.
@@ -2508,6 +2610,7 @@ fn build_after_load<H: CompilerHost>(
     package.skip_validation = options.skip_validation;
     package.coverage_section = coverage.map(|map| map.encode());
     package.test_selection = options.test_selection;
+    package.test_members = test_members;
     package.wasm_assets = wasm_assets;
     package.codegen_flags = codegen_flags;
     package.heat_map = marks.map(pgo::MarkMap::into_heat_map).unwrap_or_default();
@@ -2615,14 +2718,15 @@ fn build_after_load<H: CompilerHost>(
     }
 
     // === Phase 9: Monomorphize (FlatPackage → FlatPackage) ===
+    let judged_whole: IndexSet<ModuleSource> = (flat.functions.iter())
+        .map(|func| func.borrow().module_source.clone())
+        .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
+        .collect();
+    let param_roles = ParamRoles::of(&flat);
     let instantiated = {
         let _span = logger.span("monomorphize");
         lower::contract_checks::check_marked_calls(&mut flat, checked_marks.only());
-        let judged_whole = (flat.functions.iter())
-            .map(|func| func.borrow().module_source.clone())
-            .filter(|source| liveness_scope.judges_whole(source, &flat.entry_module_source))
-            .collect();
-        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole);
+        let mut mono = monomorphize(&mut flat, &options.lean_roots, judged_whole.clone());
         refuse_instances(mono.refused_templates(), logger)?;
         #[cfg(debug_assertions)]
         link::assert_no_stub_shadowing(&flat.functions, "monomorphize");
@@ -2660,7 +2764,7 @@ fn build_after_load<H: CompilerHost>(
     // === Phase 9a: Erase Newtypes and Flags ===
     // After monomorphize (which needs distinct Newtype/Flags types for trait dispatch)
     // and before lower/optimize/codegen (which expect Newtypes → base type; Flags → u32).
-    flat.erase_newtypes_and_flags();
+    flat.erase_newtypes_and_flags(param_roles);
     projection::expand_projections(&mut flat, logger)?;
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
@@ -2675,11 +2779,11 @@ fn build_after_load<H: CompilerHost>(
     }
     flat.erase_cells();
 
-    // === Phase 9b: Reflect bridges of monomorphized structs ===
-    // A generic type's value bridges are keyed by its concrete member types,
-    // so they follow monomorphize. It must follow erasure
-    // too, since lowering names the call from the erased mangle.
-    synthesis::reflect_bridge::synthesize_monomorphized_reflect_bridges(&mut flat);
+    // === Phase 9b: Reflect bridges ===
+    // A type's value bridges are named after it and its member types, and
+    // lowering spells the call to one from the erased types, so they are minted
+    // once erasure has run.
+    synthesis::reflect_bridge::synthesize_reflect_bridges(&mut flat);
     synthesis::widen::expand_widenings(&mut flat);
     #[cfg(debug_assertions)]
     link::assert_no_stub_shadowing(&flat.functions, "reflect bridges");
@@ -2692,8 +2796,11 @@ fn build_after_load<H: CompilerHost>(
         return Err(Bail);
     }
 
+    prelower_reach::before_check(&mut flat, judged_whole);
     lower::check(&mut flat, logger, logger)?;
+    lower::bare_asserts::lower(&flat);
     let prelower_reached = prelower_reach::before_lower(&mut flat);
+    synthesis::handler_context::pass_handlers(&mut flat);
     let marked_calls = std::mem::take(&mut flat.marked_calls);
 
     // === Phase 10: Lower (FlatPackage → NirPackage) ===

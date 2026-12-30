@@ -10,6 +10,7 @@ use std::rc::Rc;
 use crate::compiler_item::SeqField;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexSet;
+use crate::intrinsic::Intrinsic;
 use crate::name::widen_helper_name;
 use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirStmt,
@@ -72,8 +73,8 @@ impl Widener<'_> {
                 return value;
             }
             (
-                tt.mangle_type_arg_erased(from),
-                tt.mangle_type_arg_erased(to),
+                tt.mangle_type_arg_for_generic(from),
+                tt.mangle_type_arg_for_generic(to),
             )
         };
         let name = widen_helper_name(&from_name, &to_name);
@@ -110,14 +111,7 @@ impl Widener<'_> {
                 .enumerate()
                 .map(|(i, (&f, &t))| {
                     self.rebuilt(
-                        field_access(
-                            v(),
-                            i as u32,
-                            i.to_string(),
-                            f,
-                            synth_span(),
-                            &self.tt.borrow(),
-                        ),
+                        field_access(v(), i as u32, f, synth_span(), &self.tt.borrow()),
                         t,
                     )
                 })
@@ -132,7 +126,7 @@ impl Widener<'_> {
         {
             let from_ref = self.tt.borrow_mut().make_ref(from);
             let slots = || ref_expr(v(), from_ref, synth_span());
-            let len = builtin_call("array_len", vec![slots()], TypeTable::I32);
+            let len = builtin_call(Intrinsic::ArrayLen, vec![slots()], TypeTable::I32);
             let (mut stmts, out) =
                 self.rebuild_slots(slots, len, to, from_elem, to_elem, &mut locals);
             stmts.push(return_stmt(Some(out)));
@@ -152,14 +146,7 @@ impl Widener<'_> {
                 )
             };
             let seq_field = |field: SeqField, ty| {
-                field_access(
-                    v(),
-                    field.index(),
-                    field.field_name(),
-                    ty,
-                    synth_span(),
-                    &self.tt.borrow(),
-                )
+                field_access(v(), field.index(), ty, synth_span(), &self.tt.borrow())
             };
             let slots = || {
                 ref_expr(
@@ -174,10 +161,7 @@ impl Widener<'_> {
             stmts.push(return_stmt(Some(struct_literal(
                 to,
                 to_name,
-                [
-                    (SeqField::Backing.field_name(), out),
-                    (SeqField::Len.field_name(), used()),
-                ],
+                [out, used()],
             ))));
             stmts
         } else if let Some(cases) = self.variant_cases(from_head, to_head) {
@@ -228,16 +212,9 @@ impl Widener<'_> {
             let (to_name, fields) = self.struct_fields(from_head, to_head);
             let fields: Vec<_> = fields
                 .into_iter()
-                .map(|(index, field_name, f, t)| {
-                    let read = field_access(
-                        v(),
-                        index,
-                        field_name.clone(),
-                        f,
-                        synth_span(),
-                        &self.tt.borrow(),
-                    );
-                    (field_name, self.rebuilt(read, t))
+                .map(|(index, f, t)| {
+                    let read = field_access(v(), index, f, synth_span(), &self.tt.borrow());
+                    self.rebuilt(read, t)
                 })
                 .collect();
             vec![return_stmt(Some(struct_literal(to, to_name, fields)))]
@@ -270,9 +247,9 @@ impl Widener<'_> {
         let len = || local_ref(1, "len", TypeTable::I32);
         let out = || local_ref(2, "out", to);
         let index = || local_ref(3, "index", TypeTable::I32);
-        let slot = builtin_call("array_get_value", vec![slots(), index()], from_elem);
+        let slot = builtin_call(Intrinsic::ArrayGetValue, vec![slots(), index()], from_elem);
         let set = builtin_call(
-            "array_set",
+            Intrinsic::ArraySet,
             vec![
                 mut_ref_expr(out(), to_mut_ref, span),
                 index(),
@@ -294,7 +271,12 @@ impl Widener<'_> {
         );
         let stmts = vec![
             let_stmt("len", 1, TypeTable::I32, count),
-            let_mut_stmt("out", 2, to, builtin_call("array_new", vec![len()], to)),
+            let_mut_stmt(
+                "out",
+                2,
+                to,
+                builtin_call(Intrinsic::ArrayNew, vec![len()], to),
+            ),
             let_mut_stmt("index", 3, TypeTable::I32, i32_const(0)),
             loop_stmt(body),
         ];
@@ -329,12 +311,8 @@ impl Widener<'_> {
     }
 
     /// The name of `to`'s struct, and the fields of two instances of one
-    /// struct: index, name, and the type at each.
-    fn struct_fields(
-        &self,
-        from: TypeId,
-        to: TypeId,
-    ) -> (String, Vec<(u32, String, TypeId, TypeId)>) {
+    /// struct: index, and the type at each.
+    fn struct_fields(&self, from: TypeId, to: TypeId) -> (String, Vec<(u32, TypeId, TypeId)>) {
         let to_name = self
             .tt
             .borrow()
@@ -344,13 +322,13 @@ impl Widener<'_> {
             .fields_of(from)
             .into_iter()
             .zip(self.fields_of(to))
-            .map(|((index, name, f), (_, _, t))| (index, name, f, t))
+            .map(|((index, f), (_, t))| (index, f, t))
             .collect();
         (to_name, fields)
     }
 
     /// The listed struct instance's fields.
-    fn fields_of(&self, id: TypeId) -> Vec<(u32, String, TypeId)> {
+    fn fields_of(&self, id: TypeId) -> Vec<(u32, TypeId)> {
         let tt = self.tt.borrow();
         let ResolvedType::Struct { def, type_args } = tt.get(id) else {
             unreachable!("only a value holding an `Option<!>` widens")
@@ -360,7 +338,7 @@ impl Widener<'_> {
             .expect("monomorphization lists each struct instance")
             .fields
             .iter()
-            .map(|f| (f.index, f.name.clone(), f.type_id))
+            .map(|f| (f.index, f.type_id))
             .collect()
     }
 }

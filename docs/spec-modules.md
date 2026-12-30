@@ -348,7 +348,7 @@ A module path resolves by its form:
 1. A bundled namespace, `core:` or `wasi:`, resolves to the standard library the compiler carries.
 2. An open coordinate `<ns>:<pkg>`, in any other namespace, resolves to a dependency ([Package Specifiers](./spec-packages.md#package-specifiers)).
 3. A library alias `lib:<nick>` resolves to a dependency ([Package Specifiers](./spec-packages.md#package-specifiers)).
-4. A local path, starting `./` or `../`, resolves relative to the importing module.
+4. A local path, starting `./` or `../`, resolves relative to the importing module, and [stays in its package](#paths-stay-in-their-package).
 5. A URL, starting `https://`, names a [remote module](#remote-modules).
 6. Any other path is an error: `invalid module path 'xxx'; use './' for local modules or 'namespace:' for library modules`. A bare name (`"router"`) is one.
 
@@ -356,6 +356,30 @@ The reserved namespaces are `core`, `wasi`, and `lib`. `core` and `wasi` are
 bundled; `lib` is not. Every other namespace is open.
 
 Rationale: [WEP: Package and Module Specifier Syntax](./wep-2026-06-17-package-module-syntax.md).
+
+### Paths Stay in Their Package
+
+A relative path in a package's module names a file of that package. One that
+names a file of another package, or of none, is an error. So every package that
+the code reads is declared in `wado.toml` or in an
+[inline source](./spec-packages.md#inline-sources). The rule holds for every
+path literal: a `use`, a Wasm asset, `#include_str` and `#include_bytes`, and
+the paths of a Kiln clause, `generator.module` among them.
+
+<!-- {"fixture":"spec_packages_path_outside_err.wado"} -->
+
+```wado
+use { o } from "./sub/spec_packages_outside/o.wado";   // error: the file lies in another package
+```
+
+A file belongs to the package of the nearest `wado.toml` in its directory or
+above it, so a package nested in another one is outside it. To use another
+package's file, declare the package as a dependency and name
+[a file it exports](./spec-packages.md#exported-files).
+
+A module in no package has no package to leave, so its paths may name any file.
+A [single-file dependency](./spec-packages.md#path-sources) is a package with no
+manifest, so its paths may name only files in no package.
 
 ## Remote Modules
 

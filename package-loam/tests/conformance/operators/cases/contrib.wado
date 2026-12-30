@@ -317,6 +317,83 @@ impl OperatorCase for SkipLayerNormShiftedCase {
     }
 }
 
+use SkipLayerNormMeanGraph from "../SkipLayerNormMean.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormMeanCase {
+}
+
+impl OperatorCase for SkipLayerNormMeanCase {
+    fn oracle() -> String {
+        return #include_str("../SkipLayerNormMean.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormMeanGraph::Model::new(SkipLayerNormMeanGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormMeanGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormMeanGraph::Params::embedded(cpu);
+        let output = SkipLayerNormMeanGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SkipLayerNormInverseGraph from "../SkipLayerNormInverse.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SkipLayerNormInverseCase {
+}
+
+impl OperatorCase for SkipLayerNormInverseCase {
+    fn oracle() -> String {
+        return #include_str("../SkipLayerNormInverse.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SkipLayerNormInverseGraph::Model::new(SkipLayerNormInverseGraph::Params::embedded(backend));
+        return Computed::floats(SkipLayerNormInverseGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SkipLayerNormInverseGraph::Params::embedded(cpu);
+        let output = SkipLayerNormInverseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
 use SkipLayerNormSumGraph from "../SkipLayerNormSum.onnx"
     with {
         type: "onnx",
@@ -1165,6 +1242,98 @@ impl OperatorCase for GemmFloat8HalfCase {
             &params,
         );
         return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseToDenseGraph from "../SparseToDense.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseCase {
+}
+
+impl OperatorCase for SparseToDenseCase {
+    fn oracle() -> String {
+        return #include_str("../SparseToDense.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseGraph::Model::new(SparseToDenseGraph::Params::embedded(backend));
+        return Computed::floats(SparseToDenseGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseGraph::Params::embedded(cpu);
+        let output = SparseToDenseGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseToDenseTransposedGraph from "../SparseToDenseTransposed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseTransposedCase {
+}
+
+impl OperatorCase for SparseToDenseTransposedCase {
+    fn oracle() -> String {
+        return #include_str("../SparseToDenseTransposed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseTransposedGraph::Model::new(
+            SparseToDenseTransposedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(SparseToDenseTransposedGraph::compute(backend, &inputs.floats(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseTransposedGraph::Params::embedded(cpu);
+        let output = SparseToDenseTransposedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use SparseToDenseInt64Graph from "../SparseToDenseInt64.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct SparseToDenseInt64Case {
+}
+
+impl OperatorCase for SparseToDenseInt64Case {
+    fn oracle() -> String {
+        return #include_str("../SparseToDenseInt64.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = SparseToDenseInt64Graph::Model::new(SparseToDenseInt64Graph::Params::embedded(backend));
+        return Computed::ints(SparseToDenseInt64Graph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = SparseToDenseInt64Graph::Params::embedded(cpu);
+        let output = SparseToDenseInt64Graph::build(cpu, &cpu.upload(&inputs.ints(0)), &params);
+        return Computed::ints(cpu.download(&output));
     }
 }
 

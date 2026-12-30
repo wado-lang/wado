@@ -10,6 +10,7 @@
 use crate::ast::{NamedType, Type};
 use crate::cm_abi;
 use crate::component_model::{CmVariantCase, EMPTY_TUPLE_AT_BOUNDARY};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::optimize::pass_dump;
 use crate::tir::{TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirStmt, TypeId};
@@ -108,7 +109,7 @@ pub(super) fn synthesize_lift_into(
 fn take_extern_slot(addr: TirExpr, handle: TypeId) -> TirExpr {
     internal_call(
         CompilerItem::ExternSlotTake.attr_name(),
-        vec![builtin_call("i32_load", vec![addr], TypeTable::I32)],
+        vec![builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32)],
         handle,
     )
 }
@@ -200,24 +201,8 @@ fn synthesize_lift_inner(
         Type::Named(named) => {
             let named_name = named.name.as_str();
             if item == Some(CompilerItem::String) {
-                let ptr_local = alloc_local(next_local, locals, TypeTable::I32);
-                stmts.push(let_stmt(
-                    "$str_ptr",
-                    ptr_local,
-                    TypeTable::I32,
-                    builtin_call("i32_load", vec![addr.clone()], TypeTable::I32),
-                ));
-                let len_local = alloc_local(next_local, locals, TypeTable::I32);
-                stmts.push(let_stmt(
-                    "$str_len",
-                    len_local,
-                    TypeTable::I32,
-                    builtin_call(
-                        "i32_load",
-                        vec![binary_add(addr, i32_const(4))],
-                        TypeTable::I32,
-                    ),
-                ));
+                let [ptr_local, len_local] =
+                    load_ptr_len(&addr, ["$str_ptr", "$str_len"], next_local, stmts, locals);
                 let string_type_id = ctx
                     .type_table
                     .borrow_mut()
@@ -232,22 +217,22 @@ fn synthesize_lift_inner(
                 );
             }
             match named_name {
-                "i32" | "u32" => builtin_call("i32_load", vec![addr], TypeTable::I32),
-                "i64" | "u64" => builtin_call("i64_load", vec![addr], TypeTable::I64),
-                "f32" => builtin_call("f32_load", vec![addr], TypeTable::F32),
-                "f64" => builtin_call("f64_load", vec![addr], TypeTable::F64),
+                "i32" | "u32" => builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32),
+                "i64" | "u64" => builtin_call(Intrinsic::I64Load, vec![addr], TypeTable::I64),
+                "f32" => builtin_call(Intrinsic::F32Load, vec![addr], TypeTable::F32),
+                "f64" => builtin_call(Intrinsic::F64Load, vec![addr], TypeTable::F64),
                 // Signed 8/16-bit CM values (`s8`/`s16`) must sign-extend on
                 // load; using the unsigned load would turn a foreign `-1`
                 // into `255`. Keep the result type matching the signedness.
-                "i8" => builtin_call("i32_load8_s", vec![addr], TypeTable::I8),
-                "u8" => builtin_call("i32_load8_u", vec![addr], TypeTable::U8),
-                "i16" => builtin_call("i32_load16_s", vec![addr], TypeTable::I16),
-                "u16" => builtin_call("i32_load16_u", vec![addr], TypeTable::U16),
+                "i8" => builtin_call(Intrinsic::I32Load8S, vec![addr], TypeTable::I8),
+                "u8" => builtin_call(Intrinsic::I32Load8U, vec![addr], TypeTable::U8),
+                "i16" => builtin_call(Intrinsic::I32Load16S, vec![addr], TypeTable::I16),
+                "u16" => builtin_call(Intrinsic::I32Load16U, vec![addr], TypeTable::U16),
                 "bool" => {
-                    let raw = builtin_call("i32_load8_u", vec![addr], TypeTable::U8);
+                    let raw = builtin_call(Intrinsic::I32Load8U, vec![addr], TypeTable::U8);
                     binary(TirBinaryOp::NotEq, raw, i32_const(0), TypeTable::BOOL)
                 }
-                "char" => builtin_call("i32_load", vec![addr], TypeTable::CHAR),
+                "char" => builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::CHAR),
                 // Unit occupies no memory, so there is nothing to load.
                 UNIT_TYPE_NAME => TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, synth_span()),
                 _ => {
@@ -312,7 +297,7 @@ fn synthesize_lift_inner(
                     // The test world drops a library's exports before their
                     // types register, yet still synthesizes the bindings their
                     // bodies reach; those bindings are never called.
-                    builtin_call("i32_load", vec![addr], TypeTable::I32)
+                    builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32)
                 }
             }
         }
@@ -427,18 +412,8 @@ fn try_lift_wasi_struct(
     let fields = ctx
         .cm_interface_registry
         .get_struct_fields_by_source(source, &named.name)?;
-    let fields = fields.to_vec();
 
-    // Resolve field types through newtypes and compute the record layout
-    let resolved_fields: Vec<(String, Type)> = fields
-        .iter()
-        .map(|(fname, fty)| (fname.clone(), ctx.cm_interface_registry.value_type(fty)))
-        .collect();
-    let offsets = cm_abi::layout_fields_with_registry(
-        resolved_fields.iter().map(|(_, ty)| ty),
-        ctx.cm_interface_registry,
-    )
-    .offsets;
+    let (resolved_fields, offsets) = cm_abi::record_value_layout(fields, ctx.cm_interface_registry);
 
     // Create the struct type in the type table using the exact source
     // interface — no scan across packages. Covers both `wasi:*` and
@@ -452,17 +427,8 @@ fn try_lift_wasi_struct(
             .make_struct(StructDef::Decl(def))
     };
 
-    // Lift each field — Wado field names come directly from this interface's
-    // registration, which must exist since we just proved the struct does.
-    let wado_fields: Vec<String> = ctx
-        .cm_interface_registry
-        .get_struct_fields_with_wado_names_by_source(source, &named.name)
-        .expect("struct fields_with_wado_names present when fields are")
-        .iter()
-        .map(|(wn, _, _)| wn.clone())
-        .collect();
     let mut tir_fields = Vec::with_capacity(resolved_fields.len());
-    for (i, (_, field_ty)) in resolved_fields.iter().enumerate() {
+    for (i, field_ty) in resolved_fields.iter().enumerate() {
         let field_addr = if offsets[i] == 0 {
             addr.clone()
         } else {
@@ -471,7 +437,7 @@ fn try_lift_wasi_struct(
         let lifted_field =
             synthesize_lift_inner(field_ty, field_addr, next_local, stmts, locals, ctx);
         let lifted_field = materialize_if_needed(lifted_field, next_local, stmts, locals);
-        tir_fields.push((wado_fields[i].as_str(), lifted_field));
+        tir_fields.push(lifted_field);
     }
 
     let struct_expr = struct_literal(struct_type_id, named.name.as_str(), tir_fields);
@@ -639,6 +605,24 @@ fn synthesize_lift_wasi_enum(
     local_ref(result_local, "$eresult", enum_type)
 }
 
+/// Read the pointer and the length stored at `addr` into fresh `i32` locals
+/// called `names`, answering their indices.
+fn load_ptr_len(
+    addr: &TirExpr,
+    names: [&str; 2],
+    next_local: &mut u32,
+    stmts: &mut Vec<TirStmt>,
+    locals: &mut Vec<TirLocal>,
+) -> [u32; 2] {
+    let words = [addr.clone(), binary_add(addr.clone(), i32_const(4))];
+    let [ptr, len] = words.map(|at| builtin_call(Intrinsic::I32Load, vec![at], TypeTable::I32));
+    [(names[0], ptr), (names[1], len)].map(|(name, word)| {
+        let local = alloc_local(next_local, locals, TypeTable::I32);
+        stmts.push(let_stmt(name, local, TypeTable::I32, word));
+        local
+    })
+}
+
 /// The `(ptr, count)` pair a CM `list` — and the `map` that despecializes to
 /// one — stores at its address, with the stride its elements sit at.
 struct CmBuffer {
@@ -658,24 +642,7 @@ impl CmBuffer {
         stmts: &mut Vec<TirStmt>,
         locals: &mut Vec<TirLocal>,
     ) -> Self {
-        let base = alloc_local(next_local, locals, TypeTable::I32);
-        stmts.push(let_stmt(
-            "$base",
-            base,
-            TypeTable::I32,
-            builtin_call("i32_load", vec![addr.clone()], TypeTable::I32),
-        ));
-        let count = alloc_local(next_local, locals, TypeTable::I32);
-        stmts.push(let_stmt(
-            "$count",
-            count,
-            TypeTable::I32,
-            builtin_call(
-                "i32_load",
-                vec![binary_add(addr.clone(), i32_const(4))],
-                TypeTable::I32,
-            ),
-        ));
+        let [base, count] = load_ptr_len(addr, ["$base", "$count"], next_local, stmts, locals);
         Self {
             base,
             count,

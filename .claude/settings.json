@@ -16,12 +16,6 @@
       "Agent",
       "AskUserQuestion",
       "Workflow",
-      "mcp__Claude_Code_Remote__create_session",
-      "Bash(sed:*)",
-      "Bash(awk:*)",
-      "Bash(python:*)",
-      "Bash(python3:*)",
-      "Bash(perl:*)",
       "Bash(nohup:*)",
       "Bash(setsid:*)",
       "Bash(disown:*)",
@@ -67,6 +61,10 @@
     "UserPromptSubmit": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/review-after-merge.mts"
+          },
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/code-review-followup.mts"
@@ -131,6 +129,15 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/pr-conventions.mts"
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/review-after-merge.mts"
           }
         ]
       },

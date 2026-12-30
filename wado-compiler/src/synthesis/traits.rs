@@ -29,17 +29,17 @@ use crate::type_table::TypeTable;
 
 use super::common::{
     FormatterWriteStr, deref_expr, make_synthetic_free_function, make_synthetic_method,
-    param_local, ref_expr, synth_span, write_str_stmt,
+    param_local, positional_fields, ref_expr, synth_span, write_str_stmt,
 };
 use crate::ast::{NamePolicy, Visibility};
 use crate::defs::DefId;
+use crate::hashmap;
 use crate::name::{FqTraitName, MarkerBridge, eq_payload_local};
 use crate::synthesis::common;
 use crate::synthesis::common::{bool_lit, locals_from_params, option_some, unreachable_call};
 use crate::synthesis::template::{
     answering_link, blanket_dispatch_for, ref_blanket_call, trait_call_template,
 };
-use crate::{hashmap, tir};
 
 /// Snapshot of every `core:prelude/{traits,format}` symbol name that the
 /// trait-synthesis phase reaches for. Built once per pass through the
@@ -51,16 +51,6 @@ use crate::{hashmap, tir};
 pub(crate) struct TraitsStdlibNames {
     /// `Formatter::write_str`, the text a derived body writes through.
     pub write_str: FormatterWriteStr,
-    /// The same traits as a mangled method name embeds them.
-    pub display_fq: FqTraitName,
-    pub inspect_fq: FqTraitName,
-    pub lower_hex_fq: FqTraitName,
-    /// `Display::fmt` method name, resolved via [`Resolved::Trait::method_name`].
-    pub display_method: String,
-    /// `Inspect::inspect` method name, resolved via the registry.
-    pub inspect_method: String,
-    /// `LowerHex::fmt` method name, resolved via the registry.
-    pub lower_hex_method: String,
     pub less_name: String,
     pub less_index: u32,
     pub equal_name: String,
@@ -72,6 +62,11 @@ pub(crate) struct TraitsStdlibNames {
 /// Every compiler trait item names a declaration, so its canonical key is
 /// always available; a `None` here means the registry was not populated.
 const KEYED: &str = "a compiler trait item names a declaration";
+
+/// The declaration of the trait `item`, which this pass derives.
+fn derived_trait(tt: &TypeTable, item: CompilerItem) -> DefId {
+    tt.compiler_items().trait_def(item).expect(KEYED)
+}
 
 /// The `(receiver, module, trait)` triples a demand-driven synthesis was asked
 /// for, and the shape the still-pending ones are accumulated in. Both halves
@@ -89,12 +84,6 @@ impl TraitsStdlibNames {
             items.require_enum_case(CompilerItem::OrderingGreater);
         Self {
             write_str: FormatterWriteStr::from_type_table(type_table),
-            display_fq: items.trait_fq(CompilerItem::Display),
-            inspect_fq: items.trait_fq(CompilerItem::Inspect),
-            lower_hex_fq: items.trait_fq(CompilerItem::LowerHex),
-            display_method: items.trait_method_name(CompilerItem::Display).to_string(),
-            inspect_method: items.trait_method_name(CompilerItem::Inspect).to_string(),
-            lower_hex_method: items.trait_method_name(CompilerItem::LowerHex).to_string(),
             less_name: less_name.to_string(),
             less_index,
             equal_name: equal_name.to_string(),
@@ -258,7 +247,6 @@ fn make_trait_method(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: false,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -266,8 +254,6 @@ fn make_trait_method(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 
@@ -323,8 +309,7 @@ pub fn synthesize_traits(project: Package) -> Package {
             partial_impls: &partial_impls,
         };
         generate_eq_impls(module, &mut ctx);
-        generate_enum_ord_impls(module, &mut ctx);
-        generate_flags_ord_impls(module, &mut ctx);
+        generate_scalar_ord_impls(module, &mut ctx);
         generate_struct_ord_impls(module, &mut ctx);
         generate_variant_ord_impls(module, &mut ctx);
         generate_inspect_impls(module, &mut ctx);
@@ -553,9 +538,8 @@ fn collect_reflect_targets(module: &TirModule) -> Vec<ReflectTarget> {
         .collect()
 }
 
-/// Synthesize one struct's `decl_name()` and `members()` methods, register
-/// its `FieldTypes` / `Members` associated tuple types, and emit the
-/// per-field-type `$field_get$S$F` bridge helpers.
+/// Synthesize one struct's `decl_name()` and `members()` methods, and register
+/// its `FieldTypes` / `Members` associated tuple types.
 fn generate_struct_reflect_methods(
     type_table: &RefCell<TypeTable>,
     env: &ReflectSynthEnv,
@@ -574,10 +558,6 @@ fn generate_struct_reflect_methods(
     } = target;
     let span = *span;
     let is_generic = !type_params.is_empty();
-    let field_infos: Vec<FieldInfo> = fields
-        .iter()
-        .map(|f| (f.name.clone(), f.type_id, f.index))
-        .collect();
 
     let root_fns = env.root.methods(
         type_table,
@@ -592,7 +572,6 @@ fn generate_struct_reflect_methods(
 
     let (
         struct_type,
-        ref_struct_type,
         member_types,
         members_tuple_type,
         fields_tuple_type,
@@ -607,7 +586,6 @@ fn generate_struct_reflect_methods(
         } else {
             tt.make_struct(*def)
         };
-        let ref_struct_type = tt.make_ref(struct_type);
         let fields_tuple_type = tt.make_tuple(fields.iter().map(|f| f.type_id).collect());
         let slot_types: Vec<TypeId> = fields.iter().map(|f| tt.make_option(f.type_id)).collect();
         let slots_tuple_type = tt.make_tuple(slot_types.clone());
@@ -616,14 +594,9 @@ fn generate_struct_reflect_methods(
             .map(|f| tt.make_generic_instance(env.member_struct_def, vec![struct_type, f.type_id]))
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        if is_generic {
-            tt.record_reflected_generic(
-                def.decl().expect("a generic struct names its declaration"),
-            );
-        }
+        tt.record_reflected(*def);
         (
             struct_type,
-            ref_struct_type,
             member_types,
             members_tuple_type,
             fields_tuple_type,
@@ -676,20 +649,6 @@ fn generate_struct_reflect_methods(
     functions.extend([members_fn, from_fields_fn, default_slot_fn, empty_slots_fn]);
     for f in &mut functions {
         f.impl_type_params.clone_from(type_params);
-    }
-    // A generic struct's or open shape's bridges are keyed by concrete field
-    // types, so `synthesize_monomorphized_reflect_bridges` mints them per
-    // instantiation.
-    let open_shape =
-        matches!(def, StructDef::Anon(shape) if type_table.borrow().anon_shape_is_open(*shape));
-    if !is_generic && !open_shape {
-        functions.extend(generate_field_bridge_helpers(
-            type_table,
-            &field_infos,
-            struct_type,
-            ref_struct_type,
-            span,
-        ));
     }
     functions
 }
@@ -789,21 +748,21 @@ fn synthesize_reflect_kind(
     run_reflect_synthesis(project, &trait_name, &requested, generate_impls);
 }
 
-/// `members()` for a payload-free kind: one member struct literal per case /
-/// bit, packed into the trait's `Members` tuple.
+/// `members()` for any reflected kind: a `member_struct_name` literal per row,
+/// each of its own type, packed into the trait's `Members` tuple.
 fn generate_reflect_member_tuple_fn(
     method_info: LocalMethodName,
     member_struct_name: &str,
-    member_type: TypeId,
+    member_types: &[TypeId],
     members_tuple_type: TypeId,
     rows: Vec<Vec<TirStructField>>,
     span: Span,
 ) -> TirFunction {
-    let qualified_name = method_info.to_mangled_name();
-
+    assert_eq!(rows.len(), member_types.len());
     let elements = rows
         .into_iter()
-        .map(|fields| {
+        .zip(member_types)
+        .map(|(fields, &member_type)| {
             TirExpr::new(
                 TirExprKind::StructLiteral {
                     struct_type: member_type,
@@ -820,17 +779,7 @@ fn generate_reflect_member_tuple_fn(
         members_tuple_type,
         span,
     );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
-    )
+    constant_method(method_info, tuple)
 }
 
 /// The enum case a compiler item anchors, as a value of `enum_type`.
@@ -864,26 +813,16 @@ fn case_style_item(name_policy: Option<NamePolicy>) -> CompilerItem {
     }
 }
 
-/// A metadata-struct field holding an integer literal of type `ty`.
-fn reflect_meta_int_field(
-    name: &str,
-    value: i64,
-    ty: TypeId,
-    index: u32,
-    span: Span,
-) -> TirStructField {
-    TirStructField {
-        name: name.to_string(),
-        value: TirExpr::new(
-            TirExprKind::IntLiteral {
-                value: value.cast_unsigned(),
-                repr: value.to_string(),
-            },
-            ty,
-            span,
-        ),
-        field_index: index,
-    }
+/// An integer literal of type `ty`, which a metadata struct holds.
+fn reflect_meta_int(value: i64, ty: TypeId, span: Span) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::IntLiteral {
+            value: value.cast_unsigned(),
+            repr: value.to_string(),
+        },
+        ty,
+        span,
+    )
 }
 
 /// Build `Struct^ReflectStruct::members()` as
@@ -899,69 +838,27 @@ fn generate_struct_members_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, reflect_trait_name, &env.members_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = fields
+    let rows = fields
         .iter()
-        .zip(member_types)
-        .map(|(f, member_type)| {
-            let field_fields = vec![
-                reflect_meta_int_field("index", i64::from(f.index), TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "field_name".to_string(),
-                    value: env.root.string_literal(&f.name, span),
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &f.wire_name_override, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "has_default".to_string(),
-                    value: bool_lit(f.has_default, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "is_secret".to_string(),
-                    value: bool_lit(f.is_secret, span),
-                    field_index: 4,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &f.doc, span),
-                    field_index: 5,
-                },
-            ];
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: field_fields,
-                },
-                *member_type,
-                span,
-            )
+        .map(|f| {
+            positional_fields([
+                reflect_meta_int(i64::from(f.index), TypeTable::I32, span),
+                env.root.string_literal(&f.name, span),
+                env.root
+                    .optional_string(type_table, &f.wire_name_override, span),
+                bool_lit(f.has_default, span),
+                bool_lit(f.is_secret, span),
+                env.root.optional_string(type_table, &f.doc, span),
+            ])
         })
         .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
+    generate_reflect_member_tuple_fn(
+        trait_method_info(receiver, reflect_trait_name, &env.members_method),
+        &env.member_struct_name,
+        member_types,
         members_tuple_type,
+        rows,
         span,
-    );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
     )
 }
 
@@ -988,7 +885,8 @@ fn generate_struct_default_slot_fn(
         span,
     }];
     let frame = LocalFrame::from(locals_from_params(&params));
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = fields
         .iter()
         .zip(slot_types)
@@ -1008,16 +906,16 @@ fn generate_struct_default_slot_fn(
                         arms: vec![
                             arm(
                                 TirPattern::Literal(TirLiteralPattern::I128(i128::from(f.index))),
-                                option_some(value, slot_type, &items),
+                                option_some(value, slot_type, items),
                             ),
-                            arm(TirPattern::Wildcard, common::option_none(slot_type, &items)),
+                            arm(TirPattern::Wildcard, common::option_none(slot_type, items)),
                         ],
                     },
                     slot_type,
                     span,
                 )
             }
-            None => common::option_none(slot_type, &items),
+            None => common::option_none(slot_type, items),
         })
         .collect();
 
@@ -1057,10 +955,11 @@ fn generate_struct_empty_slots_fn(
 ) -> TirFunction {
     let method_info = trait_method_info(receiver, reflect_trait_name, &env.empty_slots_method);
     let qualified_name = method_info.to_mangled_name();
-    let items = type_table.borrow().compiler_items().clone();
+    let tt = type_table.borrow();
+    let items = tt.compiler_items();
     let elements = slot_types
         .iter()
-        .map(|&slot_type| common::option_none(slot_type, &items))
+        .map(|&slot_type| common::option_none(slot_type, items))
         .collect();
 
     let body = TirBlock::new(
@@ -1122,7 +1021,7 @@ fn generate_struct_from_fields_fn(
             vec![fields_param(TypeTable::NEVER)],
             struct_type,
             body,
-            vec![],
+            vec![param_local("fields", TypeTable::NEVER, false)],
         );
     }
 
@@ -1130,11 +1029,9 @@ fn generate_struct_from_fields_fn(
         .iter()
         .enumerate()
         .map(|(position, f)| TirStructField {
-            name: f.name.clone(),
             value: field_access(
                 local_expr(0, "fields", fields_tuple_type, span),
                 position as u32,
-                position.to_string(),
                 f.type_id,
                 span,
                 tt,
@@ -1162,7 +1059,7 @@ fn generate_struct_from_fields_fn(
         vec![fields_param(fields_tuple_type)],
         struct_type,
         body,
-        vec![],
+        vec![param_local("fields", fields_tuple_type, false)],
     )
 }
 
@@ -1181,8 +1078,7 @@ pub(super) fn generate_field_bridge_helpers(
 ) -> Vec<TirFunction> {
     let members: Vec<ReadBridgeMember> = fields
         .iter()
-        .map(|(name, field_type, index)| ReadBridgeMember {
-            name: name.clone(),
+        .map(|(field_type, index)| ReadBridgeMember {
             key: *index,
             index: *index,
             field_type: *field_type,
@@ -1239,8 +1135,7 @@ pub(super) fn generate_hole_bridge_helpers(
     let holes: Vec<ReadBridgeMember> = fields
         .iter()
         .zip(shape.hole_types())
-        .map(|((name, field_type, index), hole_type)| ReadBridgeMember {
-            name: name.clone(),
+        .map(|((field_type, index), hole_type)| ReadBridgeMember {
             key: *index,
             index: *index,
             field_type: *field_type,
@@ -1252,15 +1147,11 @@ pub(super) fn generate_hole_bridge_helpers(
         .make_compiler_struct(CompilerItem::String);
     let segments: Vec<ReadBridgeMember> = shape
         .segment_keys()
-        .map(|key| {
-            let (name, index) = shape.segment_field(key);
-            ReadBridgeMember {
-                name,
-                key,
-                index,
-                field_type: string_type,
-                value_type: string_type,
-            }
+        .map(|key| ReadBridgeMember {
+            key,
+            index: shape.segment_field(key),
+            field_type: string_type,
+            value_type: string_type,
         })
         .collect();
     let ref_struct_type = type_table.borrow_mut().make_ref(struct_type);
@@ -1294,7 +1185,6 @@ pub(super) enum Read {
 /// field it reads, and the type the read answers — the field's own, unless the
 /// field holds it by handle.
 pub(super) struct ReadBridgeMember {
-    pub name: String,
     pub key: u32,
     pub index: u32,
     pub field_type: TypeId,
@@ -1304,13 +1194,6 @@ pub(super) struct ReadBridgeMember {
 /// Mint one index-dispatched read helper per distinct value type:
 /// `$…$S$V(v: &S, index: i32) -> V`, dereferencing a field that holds its
 /// value by handle.
-///
-/// Named by the struct's and the value type's *erased* mangles.
-/// `erase_newtypes_and_flags` (after monomorphize, before lower) collapses
-/// `Newtype`/`Flags` to their base and drops function rows, and the marker
-/// call site mangles through that erasure — so a helper minted under the
-/// pre-erasure name would never be found. Members sharing an erased type share
-/// one helper.
 pub(super) fn generate_read_bridge_helpers(
     type_table: &RefCell<TypeTable>,
     members: &[ReadBridgeMember],
@@ -1319,13 +1202,13 @@ pub(super) fn generate_read_bridge_helpers(
     ref_struct_type: TypeId,
     span: Span,
 ) -> Vec<TirFunction> {
-    let mangled_struct = type_table.borrow().mangle_type_arg_erased(struct_type);
+    let mangled_struct = type_table.borrow().mangle_type_arg_for_generic(struct_type);
     let mut by_value_type: hashmap::IndexMap<String, Vec<&ReadBridgeMember>> =
         hashmap::IndexMap::default();
     for member in members {
         let mangled = type_table
             .borrow()
-            .mangle_type_arg_erased(member.value_type);
+            .mangle_type_arg_for_generic(member.value_type);
         by_value_type.entry(mangled).or_default().push(member);
     }
 
@@ -1365,35 +1248,30 @@ fn generate_read_helper(
         Read::Value => value_type,
         Read::Ref => type_table.borrow_mut().make_ref(value_type),
     };
-    let cases: Vec<(String, u32)> = members.iter().map(|m| (m.name.clone(), m.key)).collect();
+    let cases = members.iter().map(|member| {
+        let access = field_access_local(
+            0,
+            "v",
+            ref_struct_type,
+            member.index,
+            member.field_type,
+            span,
+            &type_table.borrow(),
+        );
+        let value = if member.field_type == member.value_type {
+            access
+        } else {
+            deref_expr(access, member.value_type, span)
+        };
+        let answer = match read {
+            Read::Value => value,
+            Read::Ref => ref_expr(value, answer_type, span),
+        };
+        (member.key, answer)
+    });
     let dispatch = case_index_dispatch(
         local_expr(1, "index", TypeTable::I32, span),
-        &cases,
-        |name, key| {
-            let member = members
-                .iter()
-                .find(|m| m.key == key)
-                .expect("every case is a member of the group");
-            let access = field_access_local(
-                0,
-                "v",
-                ref_struct_type,
-                member.index,
-                name,
-                member.field_type,
-                span,
-                &type_table.borrow(),
-            );
-            let value = if member.field_type == member.value_type {
-                access
-            } else {
-                deref_expr(access, member.value_type, span)
-            };
-            match read {
-                Read::Value => value,
-                Read::Ref => ref_expr(value, answer_type, span),
-            }
-        },
+        cases,
         answer_type,
         span,
     );
@@ -1548,10 +1426,6 @@ struct ReflectTemplateTarget {
     def: StructDef,
     receiver: FqTypeName,
     shape: TemplateShape,
-    /// The struct's fields, one per hole, typed as the field holds them.
-    fields: Vec<FieldInfo>,
-    /// Whether a hole mentions a type parameter of the enclosing item.
-    open: bool,
     span: Span,
 }
 
@@ -1575,12 +1449,6 @@ fn generate_template_reflect_impls(
                     def: s.def,
                     receiver: tt.fq_struct_head(s.def),
                     shape,
-                    fields: s
-                        .fields
-                        .iter()
-                        .map(|f| (f.name.clone(), f.type_id, f.index))
-                        .collect(),
-                    open: tt.anon_shape_is_open(id),
                     span: s.span,
                 })
             })
@@ -1638,6 +1506,7 @@ fn generate_template_reflect_impls(
                 .map(|&hole| tt.make_generic_instance(hole_struct_def, vec![struct_type, hole]))
                 .collect();
             let members_tuple_type = tt.make_tuple(member_types.clone());
+            tt.record_reflected(target.def);
             (struct_type, member_types, members_tuple_type)
         };
 
@@ -1646,7 +1515,7 @@ fn generate_template_reflect_impls(
         let tail_fn = |method: &str, raw: bool| {
             let key = TemplateShape::segment_key(target.shape.holes.len(), raw);
             generate_template_tail_fn(
-                &target.shape.segment_field(key),
+                target.shape.segment_field(key),
                 ref_struct_type,
                 &tail_view,
                 trait_method_info(receiver, template_trait_name, method),
@@ -1683,18 +1552,6 @@ fn generate_template_reflect_impls(
                 common::int_literal(target.shape.quote.hash_count() as i64, span),
             ),
         ]);
-        // An open shape's hole bridges would group its holes by a parameter,
-        // which two holes may share only once substituted, so each concrete
-        // shape a substitution reaches mints its own after monomorphization.
-        if !target.open {
-            functions.extend(generate_hole_bridge_helpers(
-                &module.type_table,
-                &target.shape,
-                &target.fields,
-                struct_type,
-                span,
-            ));
-        }
         generated.extend(functions.into_iter().map(|f| Rc::new(RefCell::new(f))));
         ctx.record_impl(receiver, &template_trait_name.canonical().expect(KEYED));
     }
@@ -1711,9 +1568,9 @@ struct TailView {
 }
 
 /// Build `Shape^ReflectTemplate::tail(t: &Shape)` (or `raw_tail`): the view of
-/// the last segment's `field`.
+/// the last segment, which field `field_index` holds.
 fn generate_template_tail_fn(
-    (field_name, field_index): &(String, u32),
+    field_index: u32,
     ref_struct_type: TypeId,
     tail_view: &TailView,
     method_info: LocalMethodName,
@@ -1724,8 +1581,7 @@ fn generate_template_tail_fn(
         0,
         "t",
         ref_struct_type,
-        *field_index,
-        field_name,
+        field_index,
         tail_view.string_type,
         span,
         tt,
@@ -1771,47 +1627,19 @@ fn generate_template_members_fn(
         .iter()
         .enumerate()
         .map(|(k, hole)| {
-            vec![
-                reflect_meta_int_field("index", k as i64, TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "spec".to_string(),
-                    value: env.root.optional_string(type_table, &hole.spec, span),
-                    field_index: 1,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(k as i64, TypeTable::I32, span),
+                env.root.optional_string(type_table, &hole.spec, span),
+            ])
         })
         .collect();
-    // One member type per row; the tuple builder takes the common handle
-    // type and every element carries its own instantiation.
-    let qualified_name = method_info.to_mangled_name();
-    let elements = rows
-        .into_iter()
-        .zip(member_types)
-        .map(|(fields, &member_type)| {
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: member_type,
-                    struct_name: hole_struct_name.to_string(),
-                    fields,
-                },
-                member_type,
-                span,
-            )
-        })
-        .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
-        members_tuple_type,
-        span,
-    );
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-    make_synthetic_method(
-        qualified_name,
+    generate_reflect_member_tuple_fn(
         method_info,
-        vec![],
+        hole_struct_name,
+        member_types,
         members_tuple_type,
-        body,
-        vec![],
+        rows,
+        span,
     )
 }
 
@@ -1939,8 +1767,7 @@ impl ReflectVariantSynthEnv {
 pub(crate) const REFLECT_CASE_PAYLOADS_ASSOC: &str = "CasePayloads";
 
 /// Synthesize one variant's `decl_name()`, `discriminant(&self)`, and `cases()`
-/// methods, plus the per-payload-type `Case` `extract` / `construct` helpers its
-/// members dispatch to.
+/// methods.
 fn generate_variant_reflect_methods(
     type_table: &RefCell<TypeTable>,
     env: &ReflectVariantSynthEnv,
@@ -1979,9 +1806,7 @@ fn generate_variant_reflect_methods(
             })
             .collect();
         let members_tuple_type = tt.make_tuple(member_types.clone());
-        if is_generic {
-            tt.record_reflected_generic(target.def);
-        }
+        tt.record_reflected(StructDef::Decl(target.def));
         (
             variant_type,
             ref_variant_type,
@@ -2016,17 +1841,6 @@ fn generate_variant_reflect_methods(
     for f in &mut functions {
         f.impl_type_params.clone_from(&target.type_params);
     }
-    // A generic variant's bridges are keyed by concrete payload types, so
-    // `synthesize_monomorphized_reflect_bridges` mints them per instantiation.
-    if !is_generic {
-        functions.extend(generate_case_bridge_helpers(
-            type_table,
-            &target.cases,
-            variant_type,
-            ref_variant_type,
-            span,
-        ));
-    }
     functions
 }
 
@@ -2059,65 +1873,27 @@ fn generate_variant_cases_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(&target.receiver, variant_trait_name, &env.cases_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = target
+    let rows = target
         .cases
         .iter()
-        .zip(member_types)
-        .map(|(case, member_type)| {
-            let case_fields = vec![
-                reflect_meta_int_field("index", i64::from(case.index), TypeTable::I32, 0, span),
-                TirStructField {
-                    name: "case_name".to_string(),
-                    value: env.root.string_literal(&case.name, span),
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &case.wire_name_override, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "is_unit".to_string(),
-                    value: bool_lit(case.payload == TypeTable::UNIT, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &case.doc, span),
-                    field_index: 4,
-                },
-            ];
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: case_fields,
-                },
-                *member_type,
-                span,
-            )
+        .map(|case| {
+            positional_fields([
+                reflect_meta_int(i64::from(case.index), TypeTable::I32, span),
+                env.root.string_literal(&case.name, span),
+                env.root
+                    .optional_string(type_table, &case.wire_name_override, span),
+                bool_lit(case.payload == TypeTable::UNIT, span),
+                env.root.optional_string(type_table, &case.doc, span),
+            ])
         })
         .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
+    generate_reflect_member_tuple_fn(
+        trait_method_info(&target.receiver, variant_trait_name, &env.cases_method),
+        &env.member_struct_name,
+        member_types,
         members_tuple_type,
+        rows,
         span,
-    );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
     )
 }
 
@@ -2133,15 +1909,16 @@ pub(super) fn generate_case_bridge_helpers(
     ref_variant_type: TypeId,
     span: Span,
 ) -> Vec<TirFunction> {
-    // Both mangles must match the post-erasure call site, whose subject and
-    // payload are erased, so a `flags` or newtype spelled here would mint a
-    // name nothing calls.
-    let mangled_variant = type_table.borrow().mangle_type_arg_erased(variant_type);
+    let mangled_variant = type_table
+        .borrow()
+        .mangle_type_arg_for_generic(variant_type);
 
     let mut by_payload: hashmap::IndexMap<String, (TypeId, Vec<(String, u32)>)> =
         hashmap::IndexMap::default();
     for case in cases {
-        let mangled = type_table.borrow().mangle_type_arg_erased(case.payload);
+        let mangled = type_table
+            .borrow()
+            .mangle_type_arg_for_generic(case.payload);
         by_payload
             .entry(mangled)
             .or_insert_with(|| (case.payload, Vec::new()))
@@ -2179,7 +1956,9 @@ pub(super) fn generate_case_bridge_helpers(
     // own payload is, so any instantiation can call this bridge. A variant with
     // no unit case gets the all-`unreachable` body `make`'s "traps unless
     // `is_unit()`" already promises.
-    let unit_payload = type_table.borrow().mangle_type_arg_erased(TypeTable::UNIT);
+    let unit_payload = type_table
+        .borrow()
+        .mangle_type_arg_for_generic(TypeTable::UNIT);
     if !by_payload.contains_key(&unit_payload) {
         helpers.push(generate_case_construct_helper(
             MarkerBridge::CaseConstruct.pair_name(&mangled_variant, &unit_payload),
@@ -2192,21 +1971,20 @@ pub(super) fn generate_case_bridge_helpers(
     helpers
 }
 
-/// Dispatch `match index { k => <arm(k)>, _ => unreachable() }` over the
-/// cases sharing one payload type.
+/// Dispatch `match index { k => <body of k>, _ => unreachable() }` over `cases`,
+/// each an index and the body it runs.
 pub(super) fn case_index_dispatch(
     index_expr: TirExpr,
-    cases: &[(String, u32)],
-    arm_body: impl Fn(&str, u32) -> TirExpr,
+    cases: impl IntoIterator<Item = (u32, TirExpr)>,
     result_type: TypeId,
     span: Span,
 ) -> TirExpr {
     let mut arms: Vec<TirMatchArm> = cases
-        .iter()
-        .map(|(case_name, index)| TirMatchArm {
-            pattern: TirPattern::Literal(TirLiteralPattern::I128(i128::from(*index))),
+        .into_iter()
+        .map(|(index, body)| TirMatchArm {
+            pattern: TirPattern::Literal(TirLiteralPattern::I128(i128::from(index))),
             guard: None,
-            body: arm_body(case_name, *index),
+            body,
             span,
             consumes: true,
         })
@@ -2275,27 +2053,23 @@ fn generate_case_extract_helper(
         span,
     );
 
-    let dispatch = case_index_dispatch(
-        index_local(),
-        cases,
-        |_, index| {
-            let payload = TirExpr::new(
-                TirExprKind::VariantPayload {
-                    expr: Box::new(deref_v()),
-                    case_index: index,
-                    payload_type,
-                },
+    let reads = cases.iter().map(|&(_, index)| {
+        let payload = TirExpr::new(
+            TirExprKind::VariantPayload {
+                expr: Box::new(deref_v()),
+                case_index: index,
                 payload_type,
-                span,
-            );
-            match read {
-                Read::Value => payload,
-                Read::Ref => ref_expr(payload, answer_type, span),
-            }
-        },
-        answer_type,
-        span,
-    );
+            },
+            payload_type,
+            span,
+        );
+        let answer = match read {
+            Read::Value => payload,
+            Read::Ref => ref_expr(payload, answer_type, span),
+        };
+        (index, answer)
+    });
+    let dispatch = case_index_dispatch(index_local(), reads, answer_type, span);
 
     let body = TirBlock::new(vec![guard, return_stmt(dispatch, span)], span);
 
@@ -2336,27 +2110,28 @@ fn generate_case_construct_helper(
     span: Span,
 ) -> TirFunction {
     let is_unit_payload = payload_type == TypeTable::UNIT;
+    let constructs = cases.iter().map(|(case_name, index)| {
+        let construct = TirExpr::new(
+            TirExprKind::VariantConstruct {
+                variant_type,
+                case_index: *index,
+                case_name: case_name.clone(),
+                payload: if is_unit_payload {
+                    None
+                } else {
+                    Some(Box::new(
+                        local_expr(0, "payload", payload_type, span).moved(),
+                    ))
+                },
+            },
+            variant_type,
+            span,
+        );
+        (*index, construct)
+    });
     let dispatch = case_index_dispatch(
         local_expr(1, "index", TypeTable::I32, span),
-        cases,
-        |case_name, index| {
-            TirExpr::new(
-                TirExprKind::VariantConstruct {
-                    variant_type,
-                    case_index: index,
-                    case_name: case_name.to_string(),
-                    payload: if is_unit_payload {
-                        None
-                    } else {
-                        Some(Box::new(
-                            local_expr(0, "payload", payload_type, span).moved(),
-                        ))
-                    },
-                },
-                variant_type,
-                span,
-            )
-        },
+        constructs,
         variant_type,
         span,
     );
@@ -2674,44 +2449,21 @@ fn generate_enum_members_fn(
                 enum_type,
                 span,
             );
-            vec![
-                reflect_meta_int_field(
-                    "discriminant",
-                    i64::from(case.index),
-                    TypeTable::I32,
-                    0,
-                    span,
-                ),
-                TirStructField {
-                    name: "value".to_string(),
-                    value,
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "case_name".to_string(),
-                    value: env.root.string_literal(&case.name, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "wire_override".to_string(),
-                    value: env
-                        .root
-                        .optional_string(type_table, &case.wire_name_override, span),
-                    field_index: 3,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &case.doc, span),
-                    field_index: 4,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(i64::from(case.index), TypeTable::I32, span),
+                value,
+                env.root.string_literal(&case.name, span),
+                env.root
+                    .optional_string(type_table, &case.wire_name_override, span),
+                env.root.optional_string(type_table, &case.doc, span),
+            ])
         })
         .collect();
 
     generate_reflect_member_tuple_fn(
         method_info,
         &env.member_struct_name,
-        member_type,
+        &vec![member_type; target.cases.len()],
         members_tuple_type,
         rows,
         span,
@@ -3066,31 +2818,19 @@ fn generate_flags_members_fn(
                 span,
             );
             let value = common::convert(bit_u32, target.flags_type);
-            vec![
-                reflect_meta_int_field("bit", i64::from(member.bitmask), TypeTable::U64, 0, span),
-                TirStructField {
-                    name: "value".to_string(),
-                    value,
-                    field_index: 1,
-                },
-                TirStructField {
-                    name: "member_name".to_string(),
-                    value: env.root.string_literal(&member.name, span),
-                    field_index: 2,
-                },
-                TirStructField {
-                    name: "doc".to_string(),
-                    value: env.root.optional_string(type_table, &member.doc, span),
-                    field_index: 3,
-                },
-            ]
+            positional_fields([
+                reflect_meta_int(i64::from(member.bitmask), TypeTable::U64, span),
+                value,
+                env.root.string_literal(&member.name, span),
+                env.root.optional_string(type_table, &member.doc, span),
+            ])
         })
         .collect();
 
     generate_reflect_member_tuple_fn(
         method_info,
         &env.member_struct_name,
-        member_type,
+        &vec![member_type; target.members.len()],
         members_tuple_type,
         rows,
         span,
@@ -3326,7 +3066,8 @@ fn make_type_param_ids(
         .collect()
 }
 
-type FieldInfo = (String, TypeId, u32);
+/// A field's type and index.
+type FieldInfo = (TypeId, u32);
 type VariantCaseInfo = (String, u32, TypeId);
 
 /// Collect non-generic struct info for trait synthesis.
@@ -3336,11 +3077,7 @@ fn collect_struct_fields(module: &TirModule) -> Vec<(String, Vec<FieldInfo>, Spa
         .iter()
         .filter(|s| s.type_params.is_empty() && s.monomorph_info.is_none())
         .map(|s| {
-            let fields = s
-                .fields
-                .iter()
-                .map(|f| (f.name.clone(), f.type_id, f.index))
-                .collect();
+            let fields = s.fields.iter().map(|f| (f.type_id, f.index)).collect();
             (s.name.clone(), fields, s.span, s.def)
         })
         .collect()
@@ -3355,11 +3092,7 @@ fn collect_generic_struct_fields(
         .iter()
         .filter(|s| !s.type_params.is_empty() && s.monomorph_info.is_none())
         .map(|s| {
-            let fields = s
-                .fields
-                .iter()
-                .map(|f| (f.name.clone(), f.type_id, f.index))
-                .collect();
+            let fields = s.fields.iter().map(|f| (f.type_id, f.index)).collect();
             (
                 s.name.clone(),
                 s.type_params.clone(),
@@ -3422,7 +3155,6 @@ struct WrittenCmp {
 
 /// Every written `cmp` in `module`.
 fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
-    let ord = tt.compiler_items().trait_def(CompilerItem::Ord);
     module
         .functions
         .iter()
@@ -3430,10 +3162,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
             let func = func.borrow();
             let block = func.impl_origin?;
             let method = func.method_info.as_ref()?;
-            let of_ord = ord.is_some_and(|ord| {
-                method.trait_name.as_ref().and_then(FqTraitName::canonical) == Some(ord)
-            });
-            if !of_ord || method.method_name != "cmp" {
+            if tt.implemented_item(method) != Some(CompilerItem::Ord) {
                 return None;
             }
             // A reference reads no row of the comparison table, so it gets no `eq`.
@@ -3479,13 +3208,9 @@ struct EqTarget {
 fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
     let module_source = module.module_source.clone();
     let mut tt = module.type_table.borrow_mut();
-    let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
-    let eq_key = eq_trait_name.canonical().expect(KEYED);
+    let eq_key = derived_trait(&tt, CompilerItem::Eq);
     let ord_key = tt.compiler_items().trait_def(CompilerItem::Ord);
-    let eq_decl = ctx
-        .trait_env
-        .trait_method_decl(eq_key, "eq")
-        .expect("`Eq` declares `eq`");
+    let eq_decl = tt.compiler_items().trait_method_def(CompilerItem::Eq);
 
     let solver = tt.solver();
     let mut generated = Vec::new();
@@ -3497,8 +3222,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
         if !gives_eq || !ctx.is_requested_anywhere(&cmp.receiver, &eq_key) {
             continue;
         }
-        let mut func =
-            generate_eq_from_cmp_fn(&cmp, ctx.trait_env, &eq_trait_name, &mut tt, ctx.names);
+        let mut func = generate_eq_from_cmp_fn(&cmp, ctx.trait_env, &mut tt, ctx.names);
         func.def_id = Some(eq_decl);
         func.place_in_impl(cmp.block, &tt);
         generated.push(Rc::new(RefCell::new(func)));
@@ -3527,7 +3251,7 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
                     &target.type_params,
                     ty,
                     ref_type,
-                    &eq_trait_name,
+                    &tt,
                     target.span,
                     same,
                 )
@@ -3541,7 +3265,6 @@ fn generate_eq_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>)
                     ref_type,
                     ctx.trait_env,
                     &module_source,
-                    &eq_trait_name,
                     &mut tt,
                     target.span,
                 )
@@ -3684,18 +3407,18 @@ fn eq_target(
 fn generate_eq_from_cmp_fn(
     cmp: &WrittenCmp,
     trait_env: &TraitEnv,
-    eq_trait_name: &FqTraitName,
     tt: &mut TypeTable,
     names: &TraitsStdlibNames,
 ) -> TirFunction {
     let ty = cmp.self_type;
     let span = cmp.span;
+    let items = tt.compiler_items();
     // Named as the `cmp` is, so an instance its block's owner spells keeps
     // that owner's arguments.
     let method_info = LocalMethodName {
-        trait_name: Some(eq_trait_name.clone()),
+        trait_name: Some(items.trait_fq(CompilerItem::Eq)),
         trait_type_args: Vec::new(),
-        method_name: "eq".to_string(),
+        method_name: items.trait_method_name(CompilerItem::Eq).to_string(),
         ..cmp.method_info.clone()
     };
     let qualified_name = method_info.to_mangled_name();
@@ -3703,8 +3426,9 @@ fn generate_eq_from_cmp_fn(
     let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
     // The `cmp` this `eq` pairs with, which the block's open parameters leave
     // nothing to select.
+    let cmp_method = tt.compiler_items().trait_method_def(CompilerItem::Ord);
     let template = trait_env
-        .method_template(cmp.block, "cmp")
+        .method_template(cmp.block, cmp_method)
         .expect("a written `cmp` is its block's method");
     let order = TirExpr::new(
         TirExprKind::method_call(
@@ -3749,168 +3473,81 @@ fn generate_eq_from_cmp_fn(
     )
 }
 
-/// Generate auto-derived trait implementations (Eq, Ord) for enum types in a module.
-fn generate_enum_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
-    if module.enums.is_empty() {
-        return;
-    }
+/// Generate `T^Ord::cmp` for each requested enum and flags type of `module`. A
+/// flags value is a bitmask, compared by its raw bits as an enum is by its
+/// discriminant.
+fn generate_scalar_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
+    let mut tt = module.type_table.borrow_mut();
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
-
-    let enum_infos: Vec<_> = module
-        .enums
-        .iter()
-        .map(|e| (e.name.clone(), e.span, e.def))
+    let enums: Vec<_> = (module.enums.iter())
+        .map(|e| (tt.make_enum(e.def), e.def, e.span))
         .collect();
-
-    let mut generated_functions = Vec::new();
-
-    for (_enum_name, span, def) in &enum_infos {
-        let mut type_table = module.type_table.borrow_mut();
-        let receiver = &FqTypeName::declared(type_table.defs(), *def);
-        let enum_type = type_table.make_enum(*def);
-        let ref_enum_type = type_table.make_ref(enum_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = type_table.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_enum_ord_fn(
-                receiver,
-                enum_type,
-                ref_enum_type,
-                ordering_type,
-                &ord_trait_name,
-                *span,
-                ctx.names,
-            );
-            generated_functions.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
+    let flags: Vec<_> = (module.flags.iter())
+        .map(|f| (tt.make_flags(f.def), f.def, f.span))
+        .collect();
+    let mut generated = Vec::new();
+    for (ty, def, span) in enums.into_iter().chain(flags) {
+        let receiver = FqTypeName::declared(tt.defs(), def);
+        if !ctx.should_synthesize(&receiver, &ord_key) {
+            continue;
         }
+        let ref_type = tt.make_ref(ty);
+        let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
+        let func =
+            generate_scalar_ord_fn(&receiver, ty, ref_type, ordering_type, &tt, span, ctx.names);
+        generated.push(Rc::new(RefCell::new(func)));
+        ctx.record_impl(&receiver, &ord_key);
     }
-
-    module.functions.extend(generated_functions);
+    drop(tt);
+    module.functions.extend(generated);
 }
 
-/// Generate auto-derived `Eq` / `Ord` implementations for flags types in a
-/// module. A flags value is a bitmask, so both compare the raw bits — the same
-/// bodies a plain `enum` gets over its discriminant.
-fn generate_flags_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
-    if module.flags.is_empty() {
-        return;
-    }
-
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
-
-    let flags_infos: Vec<_> = module
-        .flags
-        .iter()
-        .map(|f| (f.name.clone(), f.span, f.def))
-        .collect();
-
-    let mut generated_functions = Vec::new();
-
-    for (_flags_name, span, def) in &flags_infos {
-        let mut type_table = module.type_table.borrow_mut();
-        let receiver = &FqTypeName::declared(type_table.defs(), *def);
-        let flags_type = type_table.make_flags(*def);
-        let ref_flags_type = type_table.make_ref(flags_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = type_table.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_enum_ord_fn(
-                receiver,
-                flags_type,
-                ref_flags_type,
-                ordering_type,
-                &ord_trait_name,
-                *span,
-                ctx.names,
-            );
-            generated_functions.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
-        }
-    }
-
-    module.functions.extend(generated_functions);
-}
-
-/// Generate auto-derived Eq and Ord trait implementations for struct types in a module.
-///
-/// For each struct whose fields all support Eq/Ord, generates:
-/// - `StructName^Eq::eq(&self, &Self) -> bool` — field-wise equality
-/// - `StructName^Ord::cmp(&self, &Self) -> Ordering` — lexicographic field comparison
-///
-/// Skips structs that already have user-provided implementations.
+/// Generate `S^Ord::cmp` for each requested struct of `module`, comparing the
+/// fields in declaration order.
 fn generate_struct_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_, '_>) {
     if module.structs.is_empty() {
         return;
     }
-
     let module_source = module.module_source.clone();
-    let mut generated = Vec::new();
-
-    let ord_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Ord);
     let mut tt = module.type_table.borrow_mut();
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
-    let struct_infos = collect_struct_fields(module);
-    for (_name, fields, span, def) in &struct_infos {
-        let receiver = &tt.fq_struct_head(*def);
-        let struct_type = tt.make_struct(*def);
-        let ref_struct_type = tt.make_ref(struct_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_struct_ord_fn(
-                receiver,
-                &[],
-                fields,
-                ref_struct_type,
-                ordering_type,
-                ctx.trait_env,
-                &module_source,
-                &ord_trait_name,
-                &mut tt,
-                *span,
-                ctx.names,
-            );
-            generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
+    let plain = collect_struct_fields(module)
+        .into_iter()
+        .map(|(_, fields, span, def)| (Vec::new(), fields, span, def));
+    let generic = collect_generic_struct_fields(module).into_iter().map(
+        |(_, type_params, fields, span, def)| (type_params, fields, span, StructDef::Decl(def)),
+    );
+    let mut generated = Vec::new();
+    for (type_params, fields, span, def) in plain.chain(generic) {
+        let receiver = tt.fq_struct_head(def);
+        if !ctx.should_synthesize(&receiver, &ord_key) {
+            continue;
         }
-    }
-
-    let generic_struct_infos = collect_generic_struct_fields(module);
-    for (_name, type_params, fields, span, def) in &generic_struct_infos {
-        let receiver = &FqTypeName::declared(tt.defs(), *def);
-        let type_param_ids = make_type_param_ids(*def, type_params, &mut tt);
-        let struct_type = tt.make_generic_instance(*def, type_param_ids);
+        let struct_type = match def {
+            StructDef::Decl(decl) if !type_params.is_empty() => {
+                let ids = make_type_param_ids(decl, &type_params, &mut tt);
+                tt.make_generic_instance(decl, ids)
+            }
+            StructDef::Decl(_) | StructDef::Anon(_) => tt.make_struct(def),
+        };
         let ref_struct_type = tt.make_ref(struct_type);
-
-        if ctx.should_synthesize(receiver, &ord_trait_name.canonical().expect(KEYED)) {
-            let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
-            let func = generate_struct_ord_fn(
-                receiver,
-                type_params,
-                fields,
-                ref_struct_type,
-                ordering_type,
-                ctx.trait_env,
-                &module_source,
-                &ord_trait_name,
-                &mut tt,
-                *span,
-                ctx.names,
-            );
-            generated.push(Rc::new(RefCell::new(func)));
-            ctx.record_impl(receiver, &ord_trait_name.canonical().expect(KEYED));
-        }
+        let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);
+        let func = generate_struct_ord_fn(
+            &receiver,
+            &type_params,
+            &fields,
+            ref_struct_type,
+            ordering_type,
+            ctx.trait_env,
+            &module_source,
+            &mut tt,
+            span,
+            ctx.names,
+        );
+        generated.push(Rc::new(RefCell::new(func)));
+        ctx.record_impl(&receiver, &ord_key);
     }
 
     drop(tt);
@@ -3925,8 +3562,7 @@ fn generate_variant_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_,
     }
     let module_source = module.module_source.clone();
     let mut tt = module.type_table.borrow_mut();
-    let ord_trait_name = tt.compiler_trait_fq(CompilerItem::Ord);
-    let ord_key = ord_trait_name.canonical().expect(KEYED);
+    let ord_key = derived_trait(&tt, CompilerItem::Ord);
 
     let plain = collect_variant_cases(module)
         .into_iter()
@@ -3951,7 +3587,6 @@ fn generate_variant_ord_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_,
             &type_params,
             &cases,
             variant_type,
-            &ord_trait_name,
             ctx.trait_env,
             &module_source,
             &mut tt,
@@ -3977,11 +3612,8 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
 
     let mut generated = Vec::new();
 
-    let default_trait_name = module
-        .type_table
-        .borrow()
-        .compiler_trait_fq(CompilerItem::Default);
     let mut tt = module.type_table.borrow_mut();
+    let default_key = derived_trait(&tt, CompilerItem::Default);
 
     let infos: Vec<(Vec<TirStructField>, Span, StructDef)> = module
         .structs
@@ -3993,7 +3625,6 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
                 .iter()
                 .map(|f| {
                     f.default_expr.as_ref().map(|e| TirStructField {
-                        name: f.name.clone(),
                         value: (**e).clone(),
                         field_index: f.index,
                     })
@@ -4005,14 +3636,13 @@ fn generate_struct_default_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<
 
     for (fields, span, def) in infos {
         let receiver = &tt.fq_struct_head(def);
-        if !ctx.should_synthesize(receiver, &default_trait_name.canonical().expect(KEYED)) {
+        if !ctx.should_synthesize(receiver, &default_key) {
             continue;
         }
         let struct_type = tt.make_struct(def);
-        let func =
-            generate_struct_default_fn(receiver, fields, struct_type, &default_trait_name, span);
+        let func = generate_struct_default_fn(receiver, fields, struct_type, &tt, span);
         generated.push(Rc::new(RefCell::new(func)));
-        ctx.record_impl(receiver, &default_trait_name.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &default_key);
     }
 
     drop(tt);
@@ -4025,10 +3655,11 @@ fn generate_struct_default_fn(
     receiver: &FqTypeName,
     fields: Vec<TirStructField>,
     struct_type: TypeId,
-    default_trait_name: &FqTraitName,
+    tt: &TypeTable,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, default_trait_name, "default");
+    let method_info =
+        (tt.compiler_items()).trait_method_on(CompilerItem::Default, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let literal = TirExpr::new(
@@ -4064,10 +3695,6 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
     let module_source = module.module_source.clone();
     let mut generated = Vec::new();
     let write_str = ctx.names.write_str.clone();
-    let inspect_method = ctx.names.inspect_method.clone();
-    let inspect_fq = ctx.names.inspect_fq.clone();
-    let lower_hex_fq = ctx.names.lower_hex_fq.clone();
-    let lower_hex_method = ctx.names.lower_hex_method.clone();
 
     let resource_infos: Vec<(String, Span, DefId)> = module
         .resources
@@ -4077,6 +3704,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
         .collect();
 
     let mut tt = module.type_table.borrow_mut();
+    let inspect_key = derived_trait(&tt, CompilerItem::Inspect);
     let formatter_type = { tt.make_compiler_struct(CompilerItem::Formatter) };
     let fmt_type = tt.make_mut_ref(formatter_type);
     let string_type = tt.make_compiler_struct(CompilerItem::String);
@@ -4096,7 +3724,7 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
         }
         let mangled = tt.fq_type_name(type_id).to_mangled();
         let instance = TypeHead::instance(&module_source, &mangled);
-        if ctx.pending_has(&instance, &inspect_fq.canonical().expect(KEYED)) {
+        if ctx.pending_has(&instance, &inspect_key) {
             continue;
         }
         let ref_type = tt.make_ref(type_id);
@@ -4113,17 +3741,13 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
             &module_source,
             &mut tt,
             span,
-            &inspect_fq,
-            &inspect_method,
             &write_str,
-            &lower_hex_fq,
-            &lower_hex_method,
         ))));
     }
 
     for (name, rspan, def) in &resource_infos {
         let receiver = &FqTypeName::declared(tt.defs(), *def);
-        if ctx.has_methodful_impl_anywhere(receiver, &inspect_fq.canonical().expect(KEYED)) {
+        if ctx.has_methodful_impl_anywhere(receiver, &inspect_key) {
             continue;
         }
         let resource_type = tt.make_resource(*def);
@@ -4140,13 +3764,9 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
             &module_source,
             &mut tt,
             *rspan,
-            &inspect_fq,
-            &inspect_method,
             &write_str,
-            &lower_hex_fq,
-            &lower_hex_method,
         ))));
-        ctx.record_impl(receiver, &inspect_fq.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &inspect_key);
     }
 
     drop(tt);
@@ -4159,12 +3779,8 @@ fn generate_inspect_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_, '_,
 /// body's parameters (`fn(T)->i32`, `fn(I::Item)->i32`), which only an
 /// instance's receiver has answered.
 pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
-    let names = TraitsStdlibNames::from_type_table(&flat.type_table.borrow());
-
     struct CalledStubs<'a> {
         tt: &'a TypeTable,
-        names: &'a TraitsStdlibNames,
-        inspect: DefId,
         /// `(module, stub name)` per call, and the signature each name stands for.
         called: hashmap::IndexMap<(ModuleSource, String), FnSignature>,
     }
@@ -4174,11 +3790,9 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             let TirExprKind::Call { func, args, .. } = &mut expr.kind else {
                 return;
             };
-            let is_inspect = func.method_info.as_ref().is_some_and(|info| {
-                info.trait_decl() == Some(self.inspect)
-                    && info.method_name == self.names.inspect_method
-            });
-            if !is_inspect {
+            let implemented =
+                (func.method_info.as_ref()).and_then(|info| self.tt.implemented_item(info));
+            if implemented != Some(CompilerItem::Inspect) {
                 return;
             }
             // `inspect` takes `&self`: the call is the fn type's only where
@@ -4201,11 +3815,8 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
                 "a monomorphized call inspects a concrete fn type"
             );
             let receiver = self.tt.fn_receiver_name(resolved);
-            let respelled = trait_method_info(
-                &receiver,
-                &self.names.inspect_fq,
-                &self.names.inspect_method,
-            );
+            let respelled =
+                (self.tt.compiler_items()).trait_method_on(CompilerItem::Inspect, receiver.clone());
             func.name = respelled.to_mangled_name();
             func.method_info = Some(respelled);
             self.called
@@ -4221,8 +3832,6 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
     let tt = flat.type_table.borrow();
     let mut calls = CalledStubs {
         tt: &tt,
-        names: &names,
-        inspect: names.inspect_fq.called_decl(),
         called: hashmap::IndexMap::default(),
     };
     for func_rc in &flat.functions {
@@ -4256,8 +3865,7 @@ pub fn synthesize_monomorphized_fn_inspect_stubs(flat: &mut FlatPackage) {
             sig.return_type,
             ref_type,
             fmt_type,
-            &names.inspect_fq,
-            &names.inspect_method,
+            &tt,
         );
         stub.module_source = module_source;
         generated.push(Rc::new(RefCell::new(stub)));
@@ -4274,8 +3882,6 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
         return;
     }
 
-    let display_fq = ctx.names.display_fq.clone();
-    let display_method = ctx.names.display_method.clone();
     let write_str = ctx.names.write_str.clone();
 
     let enum_infos: Vec<_> = module
@@ -4288,6 +3894,7 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
         .collect();
 
     let mut tt = module.type_table.borrow_mut();
+    let display_key = derived_trait(&tt, CompilerItem::Display);
     let formatter_type = { tt.make_compiler_struct(CompilerItem::Formatter) };
     let fmt_type = tt.make_mut_ref(formatter_type);
     let string_type = tt.make_compiler_struct(CompilerItem::String);
@@ -4295,7 +3902,7 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
     let mut generated = Vec::new();
     for (_name, cases, espan, def) in &enum_infos {
         let receiver = &FqTypeName::declared(tt.defs(), *def);
-        if ctx.has_methodful_impl_anywhere(receiver, &display_fq.canonical().expect(KEYED)) {
+        if ctx.has_methodful_impl_anywhere(receiver, &display_key) {
             continue;
         }
         let enum_type = tt.make_enum(*def);
@@ -4308,11 +3915,10 @@ fn generate_enum_display_impls(module: &mut TirModule, ctx: &mut SynthesisCtx<'_
             fmt_type,
             string_type,
             *espan,
-            &display_fq,
-            &display_method,
+            &tt,
             &write_str,
         ))));
-        ctx.record_impl(receiver, &display_fq.canonical().expect(KEYED));
+        ctx.record_impl(receiver, &display_key);
     }
 
     drop(tt);
@@ -4329,11 +3935,11 @@ fn generate_enum_display_fn(
     fmt_type: TypeId,
     string_type: TypeId,
     span: Span,
-    display_trait: &FqTraitName,
-    display_method: &str,
+    tt: &TypeTable,
     write_str: &FormatterWriteStr,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, display_trait, display_method);
+    let method_info =
+        (tt.compiler_items()).trait_method_on(CompilerItem::Display, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let deref_self = || deref_local(0, "self", ref_enum_type, enum_type, span);
@@ -4407,10 +4013,10 @@ fn generate_fn_inspect_fn(
     return_type: TypeId,
     ref_fn_type: TypeId,
     fmt_type: TypeId,
-    trait_name: &FqTraitName,
-    method_name: &str,
+    tt: &TypeTable,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, trait_name, method_name);
+    let method_info =
+        (tt.compiler_items()).trait_method_on(CompilerItem::Inspect, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let span = synth_span();
@@ -4445,13 +4051,10 @@ fn generate_opaque_inspect_fn(
     module_source: &ModuleSource,
     tt: &mut TypeTable,
     span: Span,
-    inspect_trait: &FqTraitName,
-    inspect_method: &str,
     write_str: &FormatterWriteStr,
-    lower_hex_trait: &FqTraitName,
-    lower_hex_method: &str,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, inspect_trait, inspect_method)
+    let method_info = (tt.compiler_items())
+        .trait_method_on(CompilerItem::Inspect, receiver.clone())
         .with_struct_type_args(type_arg_names);
     let qualified_name = method_info.to_mangled_name();
 
@@ -4471,7 +4074,7 @@ fn generate_opaque_inspect_fn(
             tt,
         )
     } else {
-        let handle_stmt = inspect_call(
+        let handle_stmt = format_call(
             common::convert(deref_self, TypeTable::I32),
             TypeTable::I32,
             fmt(),
@@ -4479,8 +4082,7 @@ fn generate_opaque_inspect_fn(
             module_source,
             tt,
             span,
-            lower_hex_trait,
-            lower_hex_method,
+            CompilerItem::LowerHex,
         );
         TirBlock::new(
             vec![
@@ -4563,8 +4165,8 @@ fn extern_handle_inspect_body(
     ])
 }
 
-/// Build a `value.inspect(f)` method call statement.
-fn inspect_call(
+/// The statement writing `value` to `fmt` through `format_trait`'s method.
+fn format_call(
     value: TirExpr,
     value_type: TypeId,
     fmt: TirExpr,
@@ -4572,15 +4174,13 @@ fn inspect_call(
     module_source: &ModuleSource,
     tt: &mut TypeTable,
     span: Span,
-    inspect_trait: &FqTraitName,
-    inspect_method: &str,
+    format_trait: CompilerItem,
 ) -> TirStmt {
     let call = trait_call_on_type(
         value,
         value_type,
-        inspect_trait,
+        format_trait,
         &[],
-        inspect_method,
         TypeTable::UNIT,
         vec![fmt],
         true,
@@ -4672,11 +4272,11 @@ fn generate_scalar_eq_fn(
     impl_type_params: &[TirTypeParam],
     ty: TypeId,
     ref_type: TypeId,
-    eq_trait_name: &FqTraitName,
+    tt: &TypeTable,
     span: Span,
     same: fn(TirExpr, TirExpr, Span) -> TirExpr,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, eq_trait_name, "eq");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Eq, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let operand = |index, name| deref_local(index, name, ref_type, ty, span);
@@ -4695,24 +4295,24 @@ fn generate_scalar_eq_fn(
     function
 }
 
-/// Generate `EnumName^Ord::cmp(&self, &Self) -> Ordering`, comparing the two
-/// dereferenced discriminants and returning `Less` / `Greater` / `Equal`.
-fn generate_enum_ord_fn(
+/// Generate `T^Ord::cmp(&self, &Self) -> Ordering`, comparing the two
+/// dereferenced values as integers and returning `Less` / `Greater` / `Equal`.
+fn generate_scalar_ord_fn(
     receiver: &FqTypeName,
-    enum_type: TypeId,
-    ref_enum_type: TypeId,
+    ty: TypeId,
+    ref_type: TypeId,
     ordering_type: TypeId,
-    ord_trait_name: &FqTraitName,
+    tt: &TypeTable,
     span: Span,
     names: &TraitsStdlibNames,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, ord_trait_name, "cmp");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Ord, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let mut stmts = scalar_order_stmts(
-        deref_local(0, "self", ref_enum_type, enum_type, span),
-        deref_local(1, "other", ref_enum_type, enum_type, span),
-        enum_type,
+        deref_local(0, "self", ref_type, ty, span),
+        deref_local(1, "other", ref_type, ty, span),
+        ty,
         ordering_type,
         span,
         names,
@@ -4722,14 +4322,14 @@ fn generate_enum_ord_fn(
         span,
     ));
 
-    let mut locals = binary_method_locals(ref_enum_type);
-    locals.push(TirLocal::synth(2, enum_type, false));
-    locals.push(TirLocal::synth(3, enum_type, false));
+    let mut locals = binary_method_locals(ref_type);
+    locals.push(TirLocal::synth(2, ty, false));
+    locals.push(TirLocal::synth(3, ty, false));
 
     make_synthetic_method(
         qualified_name,
         method_info,
-        binary_method_params(ref_enum_type, span),
+        binary_method_params(ref_type, span),
         ordering_type,
         TirBlock::new(stmts, span),
         locals,
@@ -4816,9 +4416,8 @@ fn scalar_order_stmts(
 pub(super) fn trait_call_on_type(
     value: TirExpr,
     value_type: TypeId,
-    trait_head: &FqTraitName,
+    trait_item: CompilerItem,
     trait_args: &[TypeId],
-    method_name: &str,
     return_type: TypeId,
     args: Vec<TirExpr>,
     needs_ref_monomorph: bool,
@@ -4827,9 +4426,11 @@ pub(super) fn trait_call_on_type(
     tt: &mut TypeTable,
     span: Span,
 ) -> TirExpr {
-    let trait_name = &trait_head
-        .head_only()
+    let items = tt.compiler_items();
+    let trait_name = &(items.trait_fq(trait_item))
         .with_args(trait_args.iter().map(|&arg| tt.fq_type_name(arg)).collect());
+    let method = items.trait_method_def(trait_item);
+    let method_name = items.trait_method_name(trait_item).to_string();
     let ref_type = tt.make_ref(value_type);
     let receiver = ref_expr(value, ref_type, span);
 
@@ -4851,7 +4452,7 @@ pub(super) fn trait_call_on_type(
     let blanket = if awaits_instance {
         None
     } else {
-        blanket_dispatch_for(trait_env, value_type, trait_name, method_name, tt)
+        blanket_dispatch_for(trait_env, value_type, trait_name, method, tt)
     };
     // A newtype inheriting its base's answer is called by the base's name.
     let named = match blanket {
@@ -4863,7 +4464,7 @@ pub(super) fn trait_call_on_type(
 
     let resolved = tt.get(named).clone();
     let (recv, _, type_arg_names) = decompose_type_for_method_name(&resolved, named, tt);
-    let mut info = LocalMethodName::of(recv, Some(trait_name.clone()), method_name.to_string());
+    let mut info = LocalMethodName::of(recv, Some(trait_name.clone()), method_name.clone());
     if !type_arg_names.is_empty() {
         info = info.with_struct_type_args(&type_arg_names);
     }
@@ -4878,7 +4479,7 @@ pub(super) fn trait_call_on_type(
             let monomorph_info = match &resolved {
                 ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) if needs_ref_monomorph => {
                     let ref_kind = RefKind::from_resolved(&resolved).expect("ref classify");
-                    Some(ref_blanket_call(ref_kind, trait_name, method_name, *inner, vec![], tt).1)
+                    Some(ref_blanket_call(ref_kind, trait_name, &method_name, *inner, vec![], tt).1)
                 }
                 _ => None,
             };
@@ -4918,13 +4519,11 @@ fn eq_call_expr(
 ) -> TirExpr {
     let ref_type = tt.make_ref(field_type);
     let arg = ref_expr(other_field, ref_type, span);
-    let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
     trait_call_on_type(
         self_field,
         field_type,
-        &eq_trait_name,
+        CompilerItem::Eq,
         &[],
-        "eq",
         TypeTable::BOOL,
         vec![arg],
         true,
@@ -4948,13 +4547,11 @@ fn cmp_call_expr(
 ) -> TirExpr {
     let ref_type = tt.make_ref(field_type);
     let arg = ref_expr(other_field, ref_type, span);
-    let ord_trait_name = tt.compiler_trait_fq(CompilerItem::Ord);
     trait_call_on_type(
         self_field,
         field_type,
-        &ord_trait_name,
+        CompilerItem::Ord,
         &[],
-        "cmp",
         ordering_type,
         vec![arg],
         false,
@@ -4972,15 +4569,14 @@ fn cmp_call_expr(
 fn generate_struct_eq_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
-    eq_trait_name: &FqTraitName,
     tt: &mut TypeTable,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, eq_trait_name, "eq");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Eq, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let result = build_struct_eq_chain(fields, ref_struct_type, trait_env, module_source, tt, span);
@@ -5001,7 +4597,7 @@ fn generate_struct_eq_fn(
 /// Build the AND-chain `self.f0.eq(&other.f0) && self.f1.eq(&other.f1) && ...`
 /// for a struct's `Eq::eq` body. Returns `true` for an empty field list.
 fn build_struct_eq_chain(
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
@@ -5012,13 +4608,12 @@ fn build_struct_eq_chain(
         return bool_lit(true, span);
     }
 
-    let field_eq = |name: &str, field_type: TypeId, field_index: u32, tt: &mut TypeTable| {
+    let field_eq = |&(field_type, field_index): &FieldInfo, tt: &mut TypeTable| {
         let self_field = field_access_local(
             0,
             "self",
             ref_struct_type,
             field_index,
-            name,
             field_type,
             span,
             tt,
@@ -5028,7 +4623,6 @@ fn build_struct_eq_chain(
             "other",
             ref_struct_type,
             field_index,
-            name,
             field_type,
             span,
             tt,
@@ -5045,10 +4639,9 @@ fn build_struct_eq_chain(
     };
 
     let mut iter = fields.iter();
-    let (first_name, first_type, first_index) = iter.next().unwrap();
-    let mut result = field_eq(first_name, *first_type, *first_index, tt);
-    for (field_name, field_type, field_index) in iter {
-        let cmp = field_eq(field_name, *field_type, *field_index, tt);
+    let mut result = field_eq(iter.next().unwrap(), tt);
+    for field in iter {
+        let cmp = field_eq(field, tt);
         result = bool_op(TirBinaryOp::And, result, cmp, span);
     }
     result
@@ -5060,13 +4653,12 @@ fn field_access_local(
     local_name: &str,
     local_ref_type: TypeId,
     field_index: u32,
-    field_name: &str,
     field_type: TypeId,
     span: Span,
     tt: &TypeTable,
 ) -> TirExpr {
     let local = local_expr(local_index, local_name, local_ref_type, span);
-    field_access(local, field_index, field_name, field_type, span, tt)
+    field_access(local, field_index, field_type, span, tt)
 }
 
 /// Generate `StructName^Ord::cmp(&self, &Self) -> Ordering` for a non-generic
@@ -5075,17 +4667,16 @@ fn field_access_local(
 fn generate_struct_ord_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     ordering_type: TypeId,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
-    ord_trait_name: &FqTraitName,
     tt: &mut TypeTable,
     span: Span,
     names: &TraitsStdlibNames,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, ord_trait_name, "cmp");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Ord, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let (stmts, locals) = build_struct_ord_body(
@@ -5120,7 +4711,7 @@ fn generate_struct_ord_fn(
 /// table (which includes the `c_i` slots for each field, starting at
 /// local index 2).
 fn build_struct_ord_body(
-    fields: &[(String, TypeId, u32)],
+    fields: &[FieldInfo],
     ref_struct_type: TypeId,
     ordering_type: TypeId,
     trait_env: &TraitEnv,
@@ -5132,13 +4723,12 @@ fn build_struct_ord_body(
     let mut stmts = Vec::new();
     let mut locals = binary_method_locals(ref_struct_type);
 
-    for (local_idx, (field_name, field_type, field_index)) in (2_u32..).zip(fields.iter()) {
+    for (local_idx, (field_type, field_index)) in (2_u32..).zip(fields.iter()) {
         let self_field = field_access_local(
             0,
             "self",
             ref_struct_type,
             *field_index,
-            field_name,
             *field_type,
             span,
             tt,
@@ -5148,7 +4738,6 @@ fn build_struct_ord_body(
             "other",
             ref_struct_type,
             *field_index,
-            field_name,
             *field_type,
             span,
             tt,
@@ -5218,8 +4807,7 @@ fn generate_variant_eq_fn(
     tt: &mut TypeTable,
     span: Span,
 ) -> TirFunction {
-    let eq_trait_name = tt.compiler_trait_fq(CompilerItem::Eq);
-    let method_info = trait_method_info(receiver, &eq_trait_name, "eq");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Eq, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let mut locals = binary_method_locals(ref_variant_type);
@@ -5389,14 +4977,13 @@ fn generate_variant_ord_fn(
     impl_type_params: &[TirTypeParam],
     cases: &[VariantCaseInfo],
     variant_type: TypeId,
-    ord_trait_name: &FqTraitName,
     trait_env: &TraitEnv,
     module_source: &ModuleSource,
     tt: &mut TypeTable,
     span: Span,
     names: &TraitsStdlibNames,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, ord_trait_name, "cmp");
+    let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Ord, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
     let ref_variant_type = tt.make_ref(variant_type);
     let ordering_type = tt.make_compiler_enum(CompilerItem::Ordering);

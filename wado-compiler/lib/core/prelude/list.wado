@@ -24,16 +24,7 @@ use { String, AsStrSlice } from "core:prelude/string.wado";
 use { Formatter } from "core:prelude/format.wado";
 use { write_seq_inspect, seq_eq, seq_cmp, grown_capacity } from "core:prelude/array.wado";
 use { RangeExclusive, RangeInclusive } from "core:prelude/range.wado";
-use {
-    AsSlice,
-    Indexed,
-    Sequence,
-    Slice,
-    SliceValueIter,
-    SliceRefIter,
-    SliceWindows,
-    SliceChunks,
-} from "core:prelude/slice.wado";
+use { AsSlice, Indexed, Sequence, Slice, SliceValueIter, SliceWindows, SliceChunks } from "core:prelude/slice.wado";
 use { panic } from "core:rt";
 use { AsByteSlice, FromLeBytes } from "core:prelude/bytes.wado";
 
@@ -46,7 +37,9 @@ use { AsByteSlice, FromLeBytes } from "core:prelude/bytes.wado";
 /// trap.
 #[compiler_item("list")]
 pub struct List<affine T> {
+    #[compiler_item("list_repr")]
     repr: Array<T>,
+    #[compiler_item("list_used")]
     used: i32,
 }
 
@@ -95,6 +88,7 @@ impl<affine T> List<T> {
     }
 
     /// Returns the total number of elements the list can hold without reallocating.
+    #[compiler_item("list_capacity")]
     #[optimizer_callee]
     pub fn capacity(&self) -> i32 {
         return self.repr.len();
@@ -245,11 +239,6 @@ impl<affine T> List<T> {
         builtin::array_release(&mut self.repr, at, n);
         self.used = at;
         return List { repr: move repr, used: n };
-    }
-
-    /// The elements, each by reference.
-    pub fn iter_ref(&self) -> SliceRefIter<T> {
-        return SliceRefIter::internal_new(&self.repr, 0, self.used);
     }
 }
 
@@ -495,8 +484,7 @@ impl<T> List<T> {
 
 impl<affine T> List<T> {
     /// In-place sort with comparator. Stable, O(n log n) worst case. `cmp` is
-    /// handed references as `iter_ref` hands them out: a `Ref` element in
-    /// place, a scalar as a read-only snapshot.
+    /// lent the elements themselves.
     pub fn sort_by(&mut self, cmp: &fn(&T, &T) -> Ordering with _) with _ {
         let n = self.used;
         if n <= 1 {
@@ -630,8 +618,7 @@ impl<T: Ord> List<T> {
 impl<T: Display> List<T> {
     /// Joins elements into a string with the given separator.
     pub fn join(&self, separator: String) -> String {
-        let mut buf = String::with_capacity(self.used * 8);
-        let mut f = Formatter::new(&mut buf);
+        let mut f = Formatter::new(String::with_capacity(self.used * 8));
         for let mut i = 0; i < self.used; i += 1 {
             if i > 0 {
                 f.write_str(&separator);
@@ -639,7 +626,7 @@ impl<T: Display> List<T> {
             let item = self.repr[i];
             item.fmt(&mut f);
         }
-        return buf;
+        return f.buf;
     }
 }
 

@@ -9,20 +9,42 @@ use { OnnxOp } from "./onnx_op.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 
 global KINDS: List<ElementKind> = [
-    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I8, ElementKind::I64,
-    ElementKind::I32, ElementKind::Bool,
+    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I8, ElementKind::U16,
+    ElementKind::I16, ElementKind::U32, ElementKind::I64, ElementKind::I32, ElementKind::Bool,
 ];
 
 /// The element type name the textual format spells for a `TensorProto.DataType`:
-/// the enum's own name in lower case, for the types up to `bfloat16`.
+/// the enum's own name in lower case, for the types up to `float8e4m3fn`.
 internal fn dtype_name(elem_type: i32) -> Option<String> {
     let Some(element) = onnx::TensorProtoDataType::from_number(elem_type) else {
         return null;
     };
-    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Bfloat16.number() {
+    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Float8e4m3fn.number() {
         return null;
     }
     return Option::Some(`${element}`.to_ascii_lowercase());
+}
+
+/// The `TensorProto.DataType` that `dtype_name` spells `dtype`.
+internal fn dtype_number(dtype: &String) -> i32 {
+    return (0..=onnx::TensorProtoDataType::Float8e4m3fn.number())
+        .into_iter()
+        .find(&|n| dtype_name(n) == Option::Some(*dtype))
+        .unwrap();
+}
+
+/// ONNX's type name for a string, which no kernel holds.
+pub global TEXT_DTYPE: String = "string";
+
+/// ONNX's type name for the E4M3 float, which no kernel holds.
+pub global FLOAT8_DTYPE: String = "float8e4m3fn";
+
+/// The element whose bytes the payload of a tensor of `dtype` is.
+pub fn payload_kind(dtype: &String) -> Option<ElementKind> {
+    if *dtype == FLOAT8_DTYPE {
+        return Option::Some(ElementKind::U8);
+    }
+    return kind_of_dtype(dtype);
 }
 
 /// The element ONNX's type name `dtype` names, where a kernel holds one.
@@ -30,10 +52,26 @@ pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
     return KINDS.into_iter().find(&|k| k.dtype() == *dtype);
 }
 
+/// Whether a pass may hold a tensor of the element `dtype` names, in a kernel or
+/// on the host.
+pub fn is_held(dtype: &String) -> bool {
+    return *dtype == TEXT_DTYPE || kind_of_dtype(dtype) matches { Some(_) };
+}
+
 /// The element `TensorProto.DataType` numbers `number`, where a kernel holds
 /// one.
 pub fn kind_of_number(number: i64) -> Option<ElementKind> {
     return KINDS.into_iter().find(&|k| k.number() == number);
+}
+
+/// The least and the greatest integer that stand for an `element`: an integer
+/// for its value, and a half for its bits.
+pub fn integer_range(element: ElementKind) -> [i64, i64]
+    contract element.width() < 4
+{
+    let count = 1 as i64 << 8 * element.width() as i64;
+    let least = if element.is_signed_integer() { -count / 2 } else { 0 };
+    return [least, least + count - 1];
 }
 
 pub trait Named with () {
@@ -66,6 +104,9 @@ impl Named for ElementKind {
             _::BF16 => onnx::TensorProtoDataType::Bfloat16,
             _::U8 => onnx::TensorProtoDataType::Uint8,
             _::I8 => onnx::TensorProtoDataType::Int8,
+            _::U16 => onnx::TensorProtoDataType::Uint16,
+            _::I16 => onnx::TensorProtoDataType::Int16,
+            _::U32 => onnx::TensorProtoDataType::Uint32,
             _::I64 => onnx::TensorProtoDataType::Int64,
             _::I32 => onnx::TensorProtoDataType::Int32,
             _::Bool => onnx::TensorProtoDataType::Bool,
@@ -80,6 +121,9 @@ impl Named for ElementKind {
             _::BF16 => "BF16",
             _::U8 => "U8",
             _::I8 => "I8",
+            _::U16 => "U16",
+            _::I16 => "I16",
+            _::U32 => "U32",
             _::I64 => "I64",
             _::I32 => "I32",
             _::Bool => "BOOL",

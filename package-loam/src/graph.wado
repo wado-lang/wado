@@ -2,21 +2,24 @@
 //! Dimensions are extents without identity, since an ONNX shape is positional.
 
 use { HashMap, HashSet } from "core:collections";
-use { Named } from "./element.wado";
+use { Named, integer_range } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
-use { onnx_op, operator_form } from "./schema.wado";
+use { Opsets, is_default_domain, onnx_op, operator_form } from "./schema.wado";
 use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
-/// the `dims` option fixed, which still says which axes are one.
+/// the `dims` option fixed, which still says which axes are one. `Computed` is
+/// one stage 0 worked out for a tensor that crosses from one stage of a pass to
+/// the next, which no model states.
 pub variant Dim {
     Static(i32),
     Symbol(String),
     Bound([String, i32]),
     Unknown,
+    Computed(Poly),
 }
 
 impl Dim {
@@ -68,26 +71,96 @@ pub fn static_extents(rank: &Rank) -> Option<List<i32>> {
     return Option::Some(extents);
 }
 
-/// A named tensor the graph declares: an input, an output, or an initializer.
+/// What a value of a graph is: a tensor, or what holds tensors.
+pub variant Form {
+    Tensor,
+    Sequence,
+    Optional,
+    OptionalSequence,
+    /// A map from keys to single elements.
+    Map(MapKey),
+    /// A sequence of maps.
+    Maps(MapKey),
+}
+
+/// What the keys of a map are.
+pub enum MapKey {
+    Int64,
+    Text,
+}
+
+impl MapKey {
+    /// ONNX's name for the keys' type.
+    pub fn dtype(&self) -> String {
+        return if self matches { _::Int64 } { "int64" } else { "string" };
+    }
+}
+
+impl Form {
+    /// The form of what ONNX's type `holder` makes of a value of this one, or
+    /// why Loam reads none. A map has keys of the type `key`.
+    pub fn held_in(&self, holder: &String, key: String = "") -> Result<Form, String> {
+        let of = self.typed("tensor");
+        return match [*holder, *self] {
+            // The dense tensor it stands for, 0 wherever it lists no element.
+            ["sparse_tensor", _::Tensor] => Result::Ok(Form::Tensor),
+            ["seq", _::Tensor] => Result::Ok(Form::Sequence),
+            ["seq", Map(k)] => Result::Ok(Form::Maps(k)),
+            ["optional", _::Tensor] => Result::Ok(Form::Optional),
+            ["optional", _::Sequence] => Result::Ok(Form::OptionalSequence),
+            ["map", _::Tensor] => match key {
+                "int64" => Result::Ok(Form::Map(MapKey::Int64)),
+                "string" => Result::Ok(Form::Map(MapKey::Text)),
+                _ => Result::Err(`a map of ${key} keys is not read, only of int64 or string`),
+            },
+            ["seq" | "optional" | "map", _] => Result::Err(`${*holder} of ${of} is not read`),
+            _ => Result::Err(`type ${*holder} is not read, only a tensor, a sequence, an optional or a map`),
+        };
+    }
+
+    pub fn is_optional(&self) -> bool {
+        return self matches { _::Optional | _::OptionalSequence };
+    }
+
+    /// Whether what it holds is maps, whose values are single elements.
+    pub fn holds_maps(&self) -> bool {
+        return self matches { Map(_) | Maps(_) };
+    }
+
+    /// The type of this form that holds `held`, as ONNX writes it.
+    pub fn typed(&self, held: String) -> String {
+        return match self {
+            _::Tensor => held,
+            _::Sequence => `seq(${held})`,
+            _::Optional => `optional(${held})`,
+            _::OptionalSequence => `optional(seq(${held}))`,
+            Map(key) => `map(${key.dtype()}, ${held})`,
+            Maps(key) => `seq(map(${key.dtype()}, ${held}))`,
+        };
+    }
+}
+
+/// A named value the graph declares: an input, an output, or an initializer.
 pub struct ValueInfo {
     pub name: String,
+    pub form: Form = Form::Tensor,
+    /// The element of the tensor, or of those it holds, as the rank is.
     pub dtype: String,
     pub rank: Rank,
     /// The elements as little-endian bytes, where the graph carries them.
     pub data: Option<ByteList> = null,
 }
 
-/// The bits of the `element` that the integer `v` stands for, as `int32_data`
-/// and the text form write a byte, by its value, and a half, by its bits.
+/// The bits of the `element` that the integer `v` stands for (`integer_range`),
+/// as `int32_data` and the text form write one.
 pub fn bit_pattern(tensor: &String, element: ElementKind, v: i32) -> Result<u32, String>
     contract element.width() < 4
 {
-    let count = 1 << 8 * element.width();
-    let least = if element matches { _::I8 } { -count / 2 } else { 0 };
-    if !(least <= v < least + count) {
+    let [least, greatest] = integer_range(element);
+    if !(least <= v as i64 <= greatest) {
         return Result::Err(`${tensor}: ${v} is not a ${element.dtype()} bit pattern`);
     }
-    return Result::Ok((v & count - 1) as u32);
+    return Result::Ok(v as u32 & (greatest - least) as u32);
 }
 
 /// Whether `text` is a float the text form spells as a word, as ONNX's parser
@@ -151,6 +224,9 @@ impl Known {
             [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
             [Ints(_) | Symbolic(_), _::Uint8] => ElementKind::U8,
             [Ints(_) | Symbolic(_), _::Int8] => ElementKind::I8,
+            [Ints(_) | Symbolic(_), _::Uint16] => ElementKind::U16,
+            [Ints(_) | Symbolic(_), _::Int16] => ElementKind::I16,
+            [Ints(_) | Symbolic(_), _::Uint32] => ElementKind::U32,
             [Ints(_) | Symbolic(_), _] => ElementKind::I64,
             [Floats(_), _::Float16] => ElementKind::F16,
             [Floats(_), _::BFloat16] => ElementKind::BF16,
@@ -170,6 +246,9 @@ pub enum Stored {
     Int32,
     Uint8,
     Int8,
+    Uint16,
+    Int16,
+    Uint32,
     Float16,
     BFloat16,
 }
@@ -181,6 +260,9 @@ impl Stored {
             _::I32 => Stored::Int32,
             _::U8 => Stored::Uint8,
             _::I8 => Stored::Int8,
+            _::U16 => Stored::Uint16,
+            _::I16 => Stored::Int16,
+            _::U32 => Stored::Uint32,
             _::F16 => Stored::Float16,
             _::BF16 => Stored::BFloat16,
         };
@@ -193,6 +275,9 @@ impl Stored {
             _::Int32 => v as i32 as i64,
             _::Uint8 => v as u8 as i64,
             _::Int8 => v as i8 as i64,
+            _::Uint16 => v as u16 as i64,
+            _::Int16 => v as i16 as i64,
+            _::Uint32 => v as u32 as i64,
             _::Float16 | _::BFloat16 => unreachable(),
         };
     }
@@ -276,6 +361,41 @@ impl Known {
     }
 }
 
+/// A tensor of strings the model holds.
+pub struct TextTensor {
+    pub extents: List<i32>,
+    pub texts: List<String>,
+}
+
+impl TextTensor {
+    /// `texts` under `extents`, which `tensor` states.
+    pub fn of(tensor: &String, extents: List<i32>, texts: List<String>) -> Result<TextTensor, String> {
+        check_element_count(tensor, texts.len(), &extents)?;
+        return Result::Ok(TextTensor { extents, texts });
+    }
+
+    /// The attribute `name` that holds it.
+    pub fn attr(&self, name: String) -> Attr {
+        return Attr {
+            name,
+            values: [],
+            is_list: false,
+            text_tensor: Option::Some(*self),
+        };
+    }
+
+    /// The `Constant` that gives it as `output`: how a graph holds an
+    /// initializer of strings, which is no weight of a device.
+    pub fn node(&self, output: String) -> Node {
+        return Node {
+            op: _::Constant,
+            outputs: [output],
+            inputs: [],
+            attrs: [self.attr("value")],
+        };
+    }
+}
+
 /// An attribute's values as written, each number or string as its text. A
 /// tensor or a graph has no text form and travels in `tensor` or `graph`.
 pub struct Attr {
@@ -286,8 +406,12 @@ pub struct Attr {
     /// alone does not tell where a string reads as `3` or `inf`.
     pub is_string: bool = false,
     pub tensor: Option<Known> = null,
+    /// A tensor of strings.
+    pub text_tensor: Option<TextTensor> = null,
     /// A subgraph, as `If` carries its branches.
     pub graph: Option<Graph<Node>> = null,
+    /// The type of a value, under the attribute's name.
+    pub type: Option<ValueInfo> = null,
 }
 
 /// An attribute its operator cannot read as written, and why.
@@ -353,7 +477,7 @@ impl Attr {
     /// The values, which the operator `reads` as strings or as numbers. An
     /// empty list is either.
     fn texts(&self, strings: bool, reads: String) -> Result<List<String>, AttrError> {
-        if self.tensor matches { Some(_) } {
+        if self.tensor matches { Some(_) } || self.text_tensor matches { Some(_) } {
             return Result::Err(self.error(`holds a tensor, and the operator reads ${reads}`));
         }
         if self.graph matches { Some(_) } {
@@ -404,12 +528,6 @@ fn float_of(text: &String) -> Result<f32, String> {
     return Result::Ok(v);
 }
 
-/// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
-/// `"ai.onnx"`.
-pub fn is_default_domain(domain: &String) -> bool {
-    return *domain == "" || *domain == "ai.onnx";
-}
-
 /// The operator `op` of `domain` that a node writing `outputs` applies, named
 /// as `OnnxOp` names it: qualified by its domain, unless that is the default
 /// one. Two domains may each define an operator of one name, such as `Gelu`,
@@ -429,6 +547,9 @@ pub struct Node {
     pub outputs: List<String>,
     pub inputs: List<String>,
     pub attrs: List<Attr>,
+    /// Whether a function's body wrote it, in core operators. One that is a
+    /// function too, as `TopK` is, is then the core one.
+    pub is_core: bool = false,
 }
 
 /// The ONNX node a message names: its name and operator, and nothing a rule
@@ -600,7 +721,7 @@ internal fn default_attr(op: OnnxOp, name: &String, opset: Option<i64>) -> Optio
     let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(default_holder(declared, values));
+    return Option::Some(default_holder(&declared, values));
 }
 
 /// The attribute that holds `declared`'s default `values`.
@@ -614,9 +735,9 @@ internal fn default_holder(declared: &AttributeForm, values: List<String>) -> At
 }
 
 /// Whether an initializer of `dtype` is read at build time, as `Reshape` reads
-/// its target shape. No kernel computes in these, so none is ever a weight.
+/// its target shape. The module spells it as a constant, so it is never a weight.
 pub fn is_build_time(dtype: &String) -> bool {
-    return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
+    return *dtype == "int64" || *dtype == "int32" || *dtype == "uint32" || *dtype == "bool";
 }
 
 /// Which of a graph's initializers the build reads. Any other is a weight.
@@ -637,7 +758,7 @@ impl ReadAtBuild {
     /// `Identity` is reached once what reads its output has been.
     fn add(&mut self, nodes: &List<Node>) {
         for let back of 1..=nodes.len() {
-            let n = &nodes[nodes.len() - back];
+            let n = nodes[nodes.len() - back];
             let hands_on = n.op matches { _::Identity } && n.has_operand(0) && n.has_output(0);
             if hands_on && self.shaping.contains(n.outputs[0]) {
                 self.shaping.insert(n.inputs[0]);
@@ -690,9 +811,7 @@ pub struct Graph<N> {
     pub initializers: List<ValueInfo>,
     pub constants: HashMap<String, Known>,
     pub nodes: List<N>,
-    /// The default domain's opset, which fixes what an operator means. `None`
-    /// where the graph names none, read as the current one.
-    pub opset: Option<i64>,
+    pub opsets: Opsets,
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
     pub in_place: Option<InPlace>,
@@ -747,6 +866,11 @@ impl Applied for Node {
 }
 
 impl<N> Graph<N> {
+    /// The inputs that are tensors, which have extents to read.
+    pub fn tensor_inputs(&self) -> List<ValueInfo> {
+        return self.inputs.into_iter().filter(|vi| vi.form matches { _::Tensor }).collect();
+    }
+
     /// The graph with `nodes` in place of its own.
     pub fn with_nodes<M>(&self, nodes: List<M>) -> Graph<M> {
         return Graph {
@@ -756,7 +880,7 @@ impl<N> Graph<N> {
             initializers: self.initializers,
             constants: self.constants,
             nodes,
-            opset: self.opset,
+            opsets: self.opsets,
             in_place: self.in_place,
         };
     }
@@ -771,7 +895,7 @@ impl<N> Graph<N> {
             }
         }
         for let [name, _] of self.constants.entries() {
-            names.push(*name);
+            names.push(name);
         }
         return names;
     }
@@ -792,6 +916,78 @@ impl<N: Applied> Graph<N> {
             }
         }
         return read;
+    }
+}
+
+impl Graph<Node> {
+    /// The tensors the graph defines, and those the subgraphs of its nodes do.
+    pub fn names_defined(&self) -> List<String> {
+        let mut names = self.given();
+        for let node of &self.nodes {
+            names.extend(&node.outputs);
+            for let a of &node.attrs {
+                if let Some(g) = &a.graph {
+                    names.extend(&g.names_defined());
+                }
+            }
+        }
+        return names;
+    }
+
+    /// The graph with every tensor it defines named under `prefix`, so that it
+    /// may be written out within another. One it reads from around it keeps its
+    /// name.
+    internal fn named_under(&self, prefix: &String) -> Graph<Node> {
+        let mut names: HashMap<String, String> = HashMap::new();
+        for let name of self.names_defined() {
+            if name != "" {
+                names[name] = `${*prefix}/${name}`;
+            }
+        }
+        return self.renamed(&names);
+    }
+
+    /// The graph with each tensor `names` holds named as it says.
+    internal fn renamed(&self, names: &HashMap<String, String>) -> Graph<Node> {
+        let named = |all: &List<String>| -> List<String> {
+            return all.into_iter().map(|name| names.get(name).unwrap_or(name)).collect();
+        };
+        let declared = |all: &List<ValueInfo>| -> List<ValueInfo> {
+            return all.into_iter().map(|vi| ValueInfo { ..vi, name: names.get(vi.name).unwrap_or(vi.name) }).collect();
+        };
+        let mut constants: HashMap<String, Known> = HashMap::new();
+        for let [name, k] of self.constants.entries() {
+            constants[names.get(name).unwrap_or(name)] = k;
+        }
+        let nodes = self.nodes
+            .into_iter()
+            .map(
+                |node| Node {
+                    ..node,
+                    inputs: named(&node.inputs),
+                    outputs: named(&node.outputs),
+                    attrs: node.attrs
+                        .into_iter()
+                        .map(|a| Attr { ..a, graph: a.graph.map(&|g| g.renamed(names)) })
+                        .collect(),
+                },
+            )
+            .collect();
+        return Graph {
+            ..*self,
+            inputs: declared(&self.inputs),
+            outputs: declared(&self.outputs),
+            initializers: declared(&self.initializers),
+            constants,
+            nodes,
+            in_place: self.in_place.map(&|held| {
+                let mut ranges: HashMap<String, WeightRange> = HashMap::new();
+                for let [name, range] of held.ranges.entries() {
+                    ranges[names.get(name).unwrap_or(name)] = range;
+                }
+                return InPlace { ..held, ranges };
+            }),
+        };
     }
 }
 
@@ -865,18 +1061,18 @@ pub fn parameters(
     inputs: List<ValueInfo>,
     initializers: &List<ValueInfo>,
     constants: &HashMap<String, Known>,
+    texts: &List<Node>,
 ) -> List<ValueInfo> {
-    let mut named: List<String> = [];
+    let mut held: HashSet<String> = HashSet::new();
     for let vi of *initializers {
-        named.push(vi.name);
+        held.insert(vi.name);
     }
-    let mut kept: List<ValueInfo> = [];
-    for let vi of inputs {
-        if !named.contains_str(&vi.name) && !constants.contains_key(vi.name) {
-            kept.push(vi);
+    for let constant of *texts {
+        for let output of constant.outputs {
+            held.insert(output);
         }
     }
-    return kept;
+    return inputs.into_iter().filter(|vi| !held.contains(vi.name) && !constants.contains_key(vi.name)).collect();
 }
 
 impl Display for Dim {
@@ -886,6 +1082,7 @@ impl Display for Dim {
             Bound([_, n]) => f.write_str(`${n}`),
             Symbol(s) => f.write_str(s),
             _::Unknown => f.write_str("?"),
+            Computed(p) => p.fmt(f),
         }
     }
 }

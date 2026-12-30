@@ -380,8 +380,14 @@ pub fn parse_typescript<S: AsStrSlice>(source: S, dialect: Dialect) -> ParseResu
 /// JSXOpeningElement does not equal to the source text matched by the
 /// JSXElementName of JSXClosingElement."
 fn check_closing_tags(result: &mut ParseResult) {
-    let cst = &result.cst;
-    let src = &result.tokens.src;
+    let found = mismatched_closing_tags(result);
+    result.diagnostics.extend(&found);
+    result.diagnostics.sort_by(&|a, b| a.span.start.cmp(&b.span.start));
+}
+
+fn mismatched_closing_tags(result: &ParseResult) -> List<Diagnostic> {
+    let cst = result.cst;
+    let src = result.tokens.src;
     let mut found: List<Diagnostic> = [];
     for let mut i = 0; i < cst.row_count(); i += 1 {
         if !cst.is_node(i) || cst.kind(i) != NodeKind::jsxElement {
@@ -410,9 +416,8 @@ fn check_closing_tags(result: &mut ParseResult) {
             found: TokenKind::JsxIdentifier,
         });
     }
-    resolve_positions(&mut found, src);
-    result.diagnostics.extend(&found);
-    result.diagnostics.sort_by(&|a, b| a.span.start.cmp(&b.span.start));
+    resolve_positions(&mut found, &src);
+    return found;
 }
 
 /// The parse tree of `result` in the `toStringTree` form ANTLR4 prints.

@@ -9,7 +9,7 @@
 
 use { println, Stdout } from "core:cli";
 use { CpuBackend, Tensor } from "wado-lang:loam";
-use mnist from "../tests/models/mnist-12/model.onnx"
+use mnist from "wado-lang:loam/tests/models/mnist-12/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
@@ -92,11 +92,11 @@ fn classify(
 export fn run() with Stdout {
     let mut cpu = CpuBackend {};
     let mut model = mnist::Model::new(mnist::Params::embedded(&mut cpu));
-    for let digit of [&SEVEN, &ZERO, &ONE] {
-        for let row of *digit {
+    for let digit of [SEVEN, ZERO, ONE] {
+        for let row of digit {
             println(row);
         }
-        println(`predicted: ${classify(&mut cpu, &mut model, &image_of(digit))}`);
+        println(`predicted: ${classify(&mut cpu, &mut model, &image_of(&digit))}`);
     }
 }
 

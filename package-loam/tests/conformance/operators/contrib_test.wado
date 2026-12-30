@@ -7,6 +7,8 @@ use cases from "./cases/contrib.wado";
 test "SkipLayerNormalization standardizes the sum of its input, skip and bias" {
     agrees_on_cpu::<cases::SkipLayerNormCase>();
     agrees_on_cpu::<cases::SkipLayerNormShiftedCase>();
+    agrees_on_cpu::<cases::SkipLayerNormMeanCase>();
+    agrees_on_cpu::<cases::SkipLayerNormInverseCase>();
     agrees_on_cpu::<cases::SkipLayerNormSumCase>();
     agrees_on_cpu::<cases::SkipLayerNormOneSkipCase>();
     agrees_on_cpu::<cases::SkipLayerNormMatrixSkipCase>();
@@ -30,6 +32,12 @@ test "BiasGelu and FastGelu add their bias before the activation" {
 test "QuickGelu is a sigmoid gate, of an alpha of 1.702 by default" {
     agrees_on_cpu::<cases::QuickGeluCase>();
     agrees_on_cpu::<cases::QuickGeluDefaultAlphaCase>();
+}
+
+test "SparseToDenseMatMul multiplies by the dense matrix a sparse one stands for" {
+    agrees_on_cpu::<cases::SparseToDenseCase>();
+    agrees_on_cpu::<cases::SparseToDenseTransposedCase>();
+    agrees_on_cpu::<cases::SparseToDenseInt64Case>();
 }
 
 test "FusedMatMul transposes its operands' matrices and batches" {

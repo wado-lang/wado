@@ -10,6 +10,7 @@
 //! settled after the optimization loop, so only the run that follows it finds
 //! such a parameter.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 
 use cranelift_entity::EntityRef;
@@ -25,7 +26,7 @@ use super::until_quiet;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_what;
-use crate::nir::{FuncId, FuncParts, NirUnaryOp};
+use crate::nir::{FuncId, FuncParts, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     ArenaStructField, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
 };
@@ -45,12 +46,23 @@ const SROA: &str = "sroa";
 /// Maps a callee → the set of its parameter indices it retains.
 type StoresLookup = IndexMap<FuncId, IndexSet<usize>>;
 
-/// How a candidate's elements are read back: a struct or tuple projects them
-/// with a field access, an array asks a sequence builtin for one.
+/// The literal a candidate binds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AggKind {
-    Projected,
+    Struct,
+    Tuple,
     Array,
+}
+
+impl AggKind {
+    /// Whether the elements are read back with a field access, as a struct's
+    /// and a tuple's are. An array asks a sequence builtin for one.
+    fn is_projected(self) -> bool {
+        match self {
+            Self::Struct | Self::Tuple => true,
+            Self::Array => false,
+        }
+    }
 }
 
 /// Information about a struct/tuple/array local that may be decomposable.
@@ -63,16 +75,27 @@ struct SroaCandidate {
     /// place only this local reaches. A use the slots cannot answer needs the
     /// reference, which no reconstructed literal is.
     referenced: bool,
-    /// Per-field info: (`field_name`, `field_type_id`).
-    fields: Vec<(String, TypeId)>,
+    /// Each field's type, in field order.
+    fields: Vec<TypeId>,
     is_mut: bool,
     aggregate_type_id: TypeId,
-    /// The struct name (empty for tuples and arrays).
-    struct_name: String,
     kind: AggKind,
     /// The `Let` binds another candidate whole rather than a literal: `literal`
     /// is that read, and each field is the source's.
     copy_of: Option<u32>,
+}
+
+impl SroaCandidate {
+    /// What names the local field `index` becomes.
+    fn slot_what(&self, index: u32, structs: &StructDecls, type_table: &TypeTable) -> String {
+        let field = match self.kind {
+            AggKind::Array => Cow::Owned(index.to_string()),
+            AggKind::Struct | AggKind::Tuple => {
+                structs.field_name(self.aggregate_type_id, index, type_table)
+            }
+        };
+        minted_what(&minted_what(SROA, &self.local_name), &field)
+    }
 }
 
 /// A read of a decomposed array: its length, or one element at a constant index.
@@ -123,6 +146,7 @@ pub fn scalar_replace_aggregates(
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
+    let structs = StructDecls::new(&project.structs);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Sroa, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
@@ -130,6 +154,7 @@ pub fn scalar_replace_aggregates(
             return false;
         }
         let rule = SroaRule {
+            structs: &structs,
             stores_lookup: &stores_lookup,
             value_copy_ids: &value_copy_ids,
             builtins: &builtins,
@@ -157,6 +182,8 @@ pub fn scalar_replace_aggregates(
 /// Standalone-session rule whose single `apply_block` performs the whole-
 /// function SROA at the body root.
 pub(super) struct SroaRule<'a> {
+    /// The structs that name the locals a candidate's fields become.
+    structs: &'a StructDecls<'a>,
     stores_lookup: &'a StoresLookup,
     /// The `$value_copy$T` helper ids. A candidate consumed inside a value copy
     /// (`g($value_copy$S(s))`, `return $value_copy$S(s)`) is reconstructible: the
@@ -247,7 +274,7 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         }
         if !uses.escaped.contains(&c.local_index) {
             decomposed.insert(c.local_index);
-        } else if soft_escaped.contains(&c.local_index) && c.kind != AggKind::Array {
+        } else if soft_escaped.contains(&c.local_index) && c.kind.is_projected() {
             // An array's reads are not the shape `reconstruct_aggregate` rebuilds.
             // A reference-bound literal escapes softly only to a multi-value
             // parameter, which takes its fields rather than the reference.
@@ -321,12 +348,12 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         // `candidate.fields` is field-index-ordered (0..N, asserted at
         // collection), so the positional index `i` *is* the `field_index` every
         // lookup keys by.
-        for (i, (field_name, field_type)) in candidate.fields.iter().enumerate() {
-            let what = minted_what(&minted_what(SROA, &candidate.local_name), field_name);
+        for (i, field_type) in (0..).zip(&candidate.fields) {
+            let what = candidate.slot_what(i, rule.structs, engine.type_table());
             let local_index = engine.alloc_minted_local(&what, *field_type, is_mut);
             let name = engine.local_name(local_index);
             field_map.insert(
-                (candidate.local_index, i as u32),
+                (candidate.local_index, i),
                 FieldSlot {
                     local_index,
                     name,
@@ -363,7 +390,7 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
             reconstruct_info.insert(
                 candidate.local_index,
                 ReconstructInfo {
-                    struct_name: candidate.struct_name.clone(),
+                    kind: candidate.kind,
                     aggregate_type_id: candidate.aggregate_type_id,
                     fields: candidate.fields.clone(),
                     referenced: candidate.referenced,
@@ -401,9 +428,9 @@ struct FieldSlot {
 }
 
 struct ReconstructInfo {
-    struct_name: String,
+    kind: AggKind,
     aggregate_type_id: TypeId,
-    fields: Vec<(String, TypeId)>,
+    fields: Vec<TypeId>,
     /// The candidate's `Let` bound `&Lit` or `&mut Lit`, so a use rebuilds
     /// the same reference.
     referenced: bool,
@@ -427,7 +454,7 @@ fn collect_candidates(body: &Body) -> Vec<SroaCandidate> {
     let sources: IndexMap<u32, usize> = candidates
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.kind == AggKind::Projected && !c.referenced)
+        .filter(|(_, c)| c.kind.is_projected() && !c.referenced)
         .map(|(i, c)| (c.local_index, i))
         .collect();
     let mut bindings: Vec<(StmtId, u32, u32)> = Vec::new();
@@ -476,8 +503,7 @@ fn collect_candidates(body: &Body) -> Vec<SroaCandidate> {
                 fields: source.fields.clone(),
                 is_mut: *is_mut,
                 aggregate_type_id: source.aggregate_type_id,
-                struct_name: source.struct_name.clone(),
-                kind: AggKind::Projected,
+                kind: source.kind,
                 copy_of: Some(root),
             });
             root_of.insert(local_index, root);
@@ -555,12 +581,12 @@ impl WholeReads {
 fn collect_moves(body: &Body, candidates: &[SroaCandidate]) -> IndexMap<ExprId, (u32, u32)> {
     let projected: IndexSet<u32> = candidates
         .iter()
-        .filter(|c| c.kind == AggKind::Projected)
+        .filter(|c| c.kind.is_projected())
         .map(|c| c.local_index)
         .collect();
     let sources: IndexSet<u32> = candidates
         .iter()
-        .filter(|c| c.kind == AggKind::Projected && !c.referenced && c.copy_of.is_none())
+        .filter(|c| c.kind.is_projected() && !c.referenced && c.copy_of.is_none())
         .map(|c| c.local_index)
         .collect();
     let mut reads: IndexMap<u32, usize> = IndexMap::default();
@@ -622,28 +648,26 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
     };
     let aggregate_type_id = body.exprs[value_e].type_id;
     match &body.exprs[value_e].kind {
-        ExprKind::StructLiteral {
-            struct_name,
-            fields,
-            ..
-        } => {
+        ExprKind::StructLiteral { fields, .. } => {
             // Order by `field_index` so positional slot k maps to field k in
             // allocation, expansion, and reconstruction (which all key by
             // `field_index`). The indices must cover 0..N exactly once.
-            let mut ordered: Vec<(u32, String, TypeId)> = fields
+            let mut ordered: Vec<(u32, TypeId)> = fields
                 .iter()
-                .map(|f| (f.field_index, f.name.clone(), body.operand_type(f.value)))
+                .map(|f| (f.field_index, body.operand_type(f.value)))
                 .collect();
-            ordered.sort_by_key(|(fi, _, _)| *fi);
+            ordered.sort_by_key(|(fi, _)| *fi);
             assert!(
                 ordered
                     .iter()
                     .enumerate()
-                    .all(|(k, (fi, _, _))| *fi == k as u32),
+                    .all(|(k, (fi, _))| *fi == k as u32),
                 "SROA struct-literal fields must cover 0..N by field_index"
             );
-            let field_info: Vec<(String, TypeId)> =
-                ordered.into_iter().map(|(_, n, t)| (n, t)).collect();
+            let field_info: Vec<TypeId> = ordered.into_iter().map(|(_, t)| t).collect();
+            if never_built(&field_info) {
+                return;
+            }
             candidates.push(SroaCandidate {
                 local_index,
                 local_name: name,
@@ -652,21 +676,19 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
                 fields: field_info,
                 is_mut,
                 aggregate_type_id,
-                struct_name: struct_name.clone(),
-                kind: AggKind::Projected,
+                kind: AggKind::Struct,
                 copy_of: None,
             });
         }
         ExprKind::TupleLiteral { elements, .. } | ExprKind::ArrayLiteral { elements } => {
             let kind = match &body.exprs[value_e].kind {
                 ExprKind::ArrayLiteral { .. } => AggKind::Array,
-                _ => AggKind::Projected,
+                _ => AggKind::Tuple,
             };
-            let field_info: Vec<(String, TypeId)> = elements
-                .iter()
-                .enumerate()
-                .map(|(i, e)| (i.to_string(), body.operand_type(*e)))
-                .collect();
+            let field_info: Vec<TypeId> = elements.iter().map(|e| body.operand_type(*e)).collect();
+            if never_built(&field_info) {
+                return;
+            }
             candidates.push(SroaCandidate {
                 local_index,
                 local_name: name,
@@ -675,13 +697,18 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
                 fields: field_info,
                 is_mut,
                 aggregate_type_id,
-                struct_name: String::new(),
                 kind,
                 copy_of: None,
             });
         }
         _ => {}
     }
+}
+
+/// Whether a value among a literal's `fields` always leaves instead: a local
+/// of its type `!` would hold nothing a read of the field could take.
+fn never_built(fields: &[TypeId]) -> bool {
+    fields.contains(&TypeTable::NEVER)
 }
 
 /// `&Lit` / `&mut Lit` over a struct or tuple literal: the literal and whether
@@ -1378,7 +1405,7 @@ fn write_back_sites(
 ) -> IndexMap<StmtId, Vec<WriteBack>> {
     let shapes: IndexMap<u32, &SroaCandidate> = candidates
         .iter()
-        .filter(|c| c.kind == AggKind::Projected && !c.referenced)
+        .filter(|c| c.kind.is_projected() && !c.referenced)
         .map(|c| (c.local_index, c))
         .collect();
     let projected: IndexSet<u32> = shapes.keys().copied().collect();
@@ -1651,7 +1678,7 @@ fn read_fields_back(
     let type_id = info.aggregate_type_id;
     let fields = info.fields.clone();
     let literal_name = engine.local_name(literal);
-    for (i, (field_name, field_type)) in fields.into_iter().enumerate() {
+    for (i, field_type) in fields.into_iter().enumerate() {
         if !w.written.contains(&(i as u32)) {
             continue;
         }
@@ -1668,7 +1695,6 @@ fn read_fields_back(
             ExprKind::FieldAccess {
                 expr: base.into(),
                 field_index: i as u32,
-                field_name,
             },
             field_type,
             span,
@@ -1907,38 +1933,32 @@ fn push_field_let(
 fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &Rewrite) {
     let info = &ctx.reconstruct_info[&local_idx];
     let span = engine.body.exprs[id].span;
-    let is_tuple = info.struct_name.is_empty();
-    let field_names: Vec<String> = info.fields.iter().map(|(name, _)| name.clone()).collect();
-    let struct_name = info.struct_name.clone();
     let struct_type = info.aggregate_type_id;
 
-    let mut values: Vec<ExprId> = Vec::with_capacity(field_names.len());
-    for i in 0..field_names.len() {
+    let mut values: Vec<ExprId> = Vec::with_capacity(info.fields.len());
+    for i in 0..info.fields.len() {
         let key = (local_idx, i as u32);
         let kind = ctx.field_local(key);
         let type_id = ctx.field_map[&key].type_id;
         values.push(engine.alloc_expr(kind, type_id, span));
     }
 
-    let kind = if is_tuple {
-        ExprKind::TupleLiteral {
+    let kind = match info.kind {
+        AggKind::Array => unreachable!("only a projected candidate is rebuilt"),
+        AggKind::Tuple => ExprKind::TupleLiteral {
             elements: values.into_iter().map(Operand::Expr).collect(),
-        }
-    } else {
-        ExprKind::StructLiteral {
+        },
+        AggKind::Struct => ExprKind::StructLiteral {
             struct_type,
-            struct_name,
             fields: values
                 .into_iter()
-                .zip(field_names)
                 .enumerate()
-                .map(|(i, (value, name))| ArenaStructField {
-                    name,
+                .map(|(i, value)| ArenaStructField {
                     value: value.into(),
                     field_index: i as u32,
                 })
                 .collect(),
-        }
+        },
     };
     if info.referenced {
         let literal = engine.alloc_expr(kind, struct_type, span);

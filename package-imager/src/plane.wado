@@ -1,0 +1,212 @@
+//! A plane of samples, what the image's pixels take from it where it has fewer
+//! samples than the image, and the images that planes make.
+
+use { LinearArray } from "core:linear";
+use { i16x8, i8x16 } from "core:simd";
+use { Color, Image } from "./image.wado";
+use { LumaForm } from "./luma.wado";
+use { Area } from "./numbers.wado";
+
+/// Samples of one kind, in rows from the top.
+pub affine struct Plane {
+    /// The rows are `stride` apart, the first at `start`. After the last one are
+    /// `PLANE_MARGIN` bytes that mean nothing.
+    pub samples: LinearArray<u8>,
+    pub start: i32,
+    pub stride: i32,
+    pub across: PlaneAxis,
+    pub down: PlaneAxis,
+}
+
+/// A plane along one axis.
+pub struct PlaneAxis {
+    /// How many samples it has.
+    pub length: i32,
+    /// It has `factor` samples where the image has `most`.
+    pub factor: i32,
+    pub most: i32,
+}
+
+impl PlaneAxis {
+    /// "xi = ⌈X × Hi / Hmax⌉", of ITU-T T.81.
+    internal fn of(length: i32, factor: i32, most: i32) -> PlaneAxis {
+        return PlaneAxis {
+            length: (length as i64 * factor as i64).div_ceil(most as i64) as i32,
+            factor,
+            most,
+        };
+    }
+
+    /// Whether the plane has half as many samples as the image, which are then
+    /// interpolated.
+    fn is_half(&self) -> bool {
+        return self.factor * 2 == self.most;
+    }
+
+    /// The samples that make the image's sample at `place`: the first three
+    /// parts of four, and the second one. T.81 leaves the interpolation open.
+    /// ONNX's `ImageDecoder` states one where the plane has half as many samples
+    /// as the image: "the centers of the output pixels are 1/4 and 3/4 of the
+    /// way between input pixel centers". For any other factor, the sample over
+    /// the place makes it alone.
+    fn sources(&self, place: i32) -> [i32, i32] {
+        if !self.is_half() {
+            let near = (place as i64 * self.factor as i64 / self.most as i64) as i32;
+            return [near, near];
+        }
+        let near = place / 2;
+        let beside = if place % 2 == 0 { near - 1 } else { near + 1 };
+        return [near, i32::clamp(beside, 0, self.length - 1)];
+    }
+}
+
+impl Plane {
+    /// What rounds sixteenths at a pixel to the nearest, 8 where a half goes up
+    /// and 7 where it goes down. "When rounding, 0.5 is rounded down and up at
+    /// alternative pixels locations": down at the first of two along an axis,
+    /// `round_half_down((1/4) * A + (3/4) * B)`. Over both axes ONNX states no
+    /// order, and its own test image has up first.
+    fn half_at(&self, x: i32, y: i32) -> i32 {
+        if !self.across.is_half() {
+            return 7 + y % 2;
+        }
+        return if self.down.is_half() { 8 - x % 2 } else { 7 + x % 2 };
+    }
+}
+
+/// How many bytes a plane holds past its last sample, and a row past its last,
+/// so that a vector may be read and written where the row ends.
+internal global PLANE_MARGIN: i32 = 16;
+
+/// The rows of an image's area that a plane gives, one at a time.
+affine struct PlaneRows {
+    plane: Plane,
+    width: i32,
+    /// Three of a sample and one of the sample beside it down, in 16 bits each,
+    /// with the first and the last one twice.
+    blended: LinearArray<u8>,
+    /// The last row made. What is past its `width` means nothing.
+    row: LinearArray<u8>,
+}
+
+impl PlaneRows {
+    fn of(plane: Plane, width: i32) -> PlaneRows {
+        let blended = LinearArray::<u8>::filled((plane.across.length + 2) * 2 + 2 * PLANE_MARGIN, 0);
+        return PlaneRows {
+            plane: move plane,
+            width,
+            blended: move blended,
+            row: LinearArray::<u8>::filled(width + 2 * PLANE_MARGIN, 0),
+        };
+    }
+
+    /// Make the row at `y`, a sample for each pixel.
+    fn make(&mut self, y: i32) {
+        let plane = &self.plane;
+        let [near, beside] = plane.down.sources(y);
+        let [near, beside] = [plane.start + near * plane.stride, plane.start + beside * plane.stride];
+        let is_whole = plane.across.factor == plane.across.most;
+        if is_whole && near == beside {
+            self.row.copy_from(0, &plane.samples, near, self.width);
+            return;
+        }
+        let length = plane.across.length;
+        for let mut x = 0; x < length; x += 16 {
+            let a = plane.samples.load_at::<i8x16>(near + x);
+            let b = plane.samples.load_at::<i8x16>(beside + x);
+            let low = i16x8::extend_low_i8x16_u(a) * i16x8::splat(3) + i16x8::extend_low_i8x16_u(b);
+            let high = i16x8::extend_high_i8x16_u(a) * i16x8::splat(3) + i16x8::extend_high_i8x16_u(b);
+            self.blended.store_at(2 + x * 2, low);
+            self.blended.store_at(18 + x * 2, high);
+        }
+        let [first, last] = [
+            self.blended.load_at::<i16>(2),
+            self.blended.load_at::<i16>(length * 2),
+        ];
+        self.blended.store_at(0, first);
+        self.blended.store_at(length * 2 + 2, last);
+        if plane.across.is_half() {
+            self.interpolate(plane.half_at(0, y), plane.half_at(1, y));
+        } else {
+            let half = plane.half_at(0, y);
+            for let x of 0..<self.width {
+                let sixteenths = 4 * self.blended.load_at::<i16>(2 + plane.across.sources(x).0 * 2) as i32;
+                self.row[x] = (sixteenths + half >> 4) as u8;
+            }
+        }
+    }
+
+    /// Make the row where each sample makes two pixels, of which `even` and
+    /// `odd` round the first and the second.
+    fn interpolate(&mut self, even: i32, odd: i32) {
+        for let mut x = 0; x * 2 < self.width; x += 8 {
+            let thrice = self.blended.load_at::<i16x8>(2 + x * 2) * i16x8::splat(3);
+            let left = self.blended.load_at::<i16x8>(x * 2);
+            let right = self.blended.load_at::<i16x8>(4 + x * 2);
+            let first = thrice + left + i16x8::splat(even) >> 4;
+            let second = thrice + right + i16x8::splat(odd) >> 4;
+            self.row.store_at(x * 2, first | second << 8);
+        }
+    }
+}
+
+/// The gray image of `area` that `plane` gives.
+internal fn gray_image(plane: Plane, area: Area) -> Image<u8> {
+    let mut rows = PlaneRows::of(move plane, area.width());
+    let mut samples = List::<u8>::with_capacity(area.pixels());
+    for let y of 0..<area.height() {
+        rows.make(y);
+        samples.extend(&rows.row.to_byte_list(area.width()));
+    }
+    return Image::<u8> {
+        width: area.width(),
+        height: area.height(),
+        color: Color::Gray,
+        samples,
+    };
+}
+
+/// The image of `area` whose colors `first`, `second` and `third` give: the red,
+/// the green and the blue where `form` is null, else the luma and the chroma of
+/// the blue and of the red.
+internal fn color_image(first: Plane, second: Plane, third: Plane, area: Area, form: Option<LumaForm>) -> Image<u8> {
+    let width = area.width();
+    let mut first = PlaneRows::of(move first, width);
+    let mut second = PlaneRows::of(move second, width);
+    let mut third = PlaneRows::of(move third, width);
+    let mut pixels = LinearArray::<u8>::filled((width + PLANE_MARGIN) * 3, 0);
+    let mut samples = List::<u8>::with_capacity(area.pixels() * 3);
+    let weights = form.map(&|f| f.weights());
+    for let y of 0..<area.height() {
+        first.make(y);
+        second.make(y);
+        third.make(y);
+        for let mut x = 0; x < width; x += 16 {
+            let given = [
+                first.row.load_at::<i8x16>(x),
+                second.row.load_at::<i8x16>(x),
+                third.row.load_at::<i8x16>(x),
+            ];
+            let [red, green, blue] = if let Some(w) = &weights {
+                w.colors(given.0, given.1, given.2);
+            } else {
+                given;
+            };
+            put_pixels(&mut pixels, x * 3, red, green, blue);
+        }
+        samples.extend(&pixels.to_byte_list(width * 3));
+    }
+    return Image::<u8> { width, height: area.height(), color: Color::Rgb, samples };
+}
+
+/// Write 16 pixels at `at`.
+fn put_pixels(pixels: &mut LinearArray<u8>, at: i32, red: i8x16, green: i8x16, blue: i8x16) {
+    let [r, g, b] = [red as v128, green as v128, blue as v128];
+    // The red and the green, with whatever where a blue goes, then the blue.
+    let first = builtin::i8x16_shuffle(0, 16, 0, 1, 17, 0, 2, 18, 0, 3, 19, 0, 4, 20, 0, 5, r, g);
+    let second = builtin::i8x16_shuffle(21, 0, 6, 22, 0, 7, 23, 0, 8, 24, 0, 9, 25, 0, 10, 26, r, g);
+    let third = builtin::i8x16_shuffle(0, 11, 27, 0, 12, 28, 0, 13, 29, 0, 14, 30, 0, 15, 31, 0, r, g);
+    pixels.store_at(at, builtin::i8x16_shuffle(0, 1, 16, 3, 4, 17, 6, 7, 18, 9, 10, 19, 12, 13, 20, 15, first, b));
+    pixels.store_at(at + 16, builtin::i8x16_shuffle(0, 21, 2, 3, 22, 5, 6, 23, 8, 9, 24, 11, 12, 25, 14, 15, second, b));
+    pixels.store_at(at + 32, builtin::i8x16_shuffle(26, 1, 2, 27, 4, 5, 28, 7, 8, 29, 10, 11, 30, 13, 14, 31, third, b));
+}

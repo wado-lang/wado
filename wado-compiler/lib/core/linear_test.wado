@@ -230,7 +230,7 @@ test "streams read at once each fill their own array, up to its length" {
     let [none_rx, none_tx] = Stream::<u8>::new();
     let long = (move long_tx).start_write(counting(0, 6));
     let short = (move short_tx).start_write(counting(7, 2));
-    let streams: List<&Stream<u8>> = [&long_rx, &short_rx, &none_rx];
+    let streams = [move long_rx, move short_rx, move none_rx] as List<Stream<u8>>;
     let arrays = LinearArray::read_streams_prefix(&streams, &[5, 2, 0]);
     assert arrays[0].to_list() == counting(0, 5);
     assert arrays[1].to_list() == counting(7, 2);
@@ -240,7 +240,7 @@ test "streams read at once each fill their own array, up to its length" {
         (move writer).drop();
     }
     (move none_tx).drop();
-    for let stream of [move long_rx, move short_rx, move none_rx] {
+    for let stream of move streams {
         (move stream).drop();
     }
 }

@@ -4,6 +4,16 @@
 use { CUBIC_TOLERANCE, agrees_on_cpu } from "../operator_case.wado";
 use cases from "./cases/image.wado";
 
+test "ImageDecoder reads a file into the pixel format it is asked for" {
+    agrees_on_cpu::<cases::ImageDecoderBgrCase>();
+    agrees_on_cpu::<cases::ImageDecoderGrayscaleCase>();
+    agrees_on_cpu::<cases::ImageDecoderPreparedCase>();
+}
+
+test "ImageDecoder gives no pixel where it cannot decode" {
+    agrees_on_cpu::<cases::ImageDecoderNoImageCase>();
+}
+
 test "Resize places its samples as each coordinate transformation says" {
     agrees_on_cpu::<cases::ResizeHalfPixelCase>();
     agrees_on_cpu::<cases::ResizeHalfPixelSymmetricCase>();
@@ -119,6 +129,7 @@ test "GridSample of volumes" {
 
 test "RoiAlign averages the samples of each bin" {
     agrees_on_cpu::<cases::RoiAlignCase>();
+    agrees_on_cpu::<cases::RoiAlignEdgeCase>();
     agrees_on_cpu::<cases::RoiAlignUnshiftedCase>();
     agrees_on_cpu::<cases::RoiAlignScaledCase>();
 }
@@ -139,4 +150,10 @@ test "MaxRoiPool takes the greatest element of each bin" {
 
 test "GridSample before opset 20 calls its mode bilinear" {
     agrees_on_cpu::<cases::GridSampleBefore20Case>();
+}
+
+test "RoiAlign takes as many samples as each region is long" {
+    agrees_on_cpu::<cases::RoiAlignAdaptiveCase>();
+    agrees_on_cpu::<cases::RoiAlignAdaptiveUnshiftedCase>();
+    agrees_on_cpu::<cases::RoiAlignAdaptiveMaxCase>();
 }

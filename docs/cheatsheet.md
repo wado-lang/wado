@@ -28,6 +28,10 @@ use { foo as bar } from "./mod.wado";         // rename
 pub use { foo, bar } from "./internal.wado";  // re-export
 ```
 
+A relative path stays in its package, in `#include_str` and a Kiln clause too.
+Another package's file is named through a dependency, as `"acme:geo/a.txt"`. See
+[the spec](./spec-modules.md#paths-stay-in-their-package).
+
 A URL names a remote module. It is pinned by the digest of its content: the
 `use` writes the pin, or the package's `wado.lock` records it on the first
 read. See [the spec](./spec-modules.md#remote-modules).
@@ -2097,7 +2101,6 @@ let v = map["key"];           // index access (panics if absent)
 let opt = map.get("key");     // fallible access -> Option<V>
 map.get_str(view);            // String-keyed map: look up by a view, no key copy
 map.contains_key_str(view);   // likewise -> bool
-map.get_ref_str(view);        // likewise -> Option<&V>, when copying V would be waste
 map.remove("key");            // -> bool
 map.try_insert("k", 1);       // insert if absent -> bool
 map.get_or_insert("k", 1);    // the stored value, or the inserted one

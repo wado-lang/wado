@@ -12,7 +12,6 @@ use super::arena_query::{BodyView, local_written_by, promoted_reads_at};
 use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
-use crate::defs::DefKind;
 use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{
     BlockId, ExprId, ExprKind, NodeRef, Operand, PatId, PatKind, StmtId, StmtKind,
@@ -21,8 +20,8 @@ use crate::nir_engine::Engine;
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
 use crate::optimize::arena_query::{
-    Place, binary_parts, is_pure_nontrapping_expr_typed, is_pure_operand, operand_local,
-    operand_read_locals, place_path,
+    Place, binary_parts, body_contains_if, is_pure_nontrapping_expr_typed, is_pure_operand,
+    operand_local, operand_read_locals, place_path,
 };
 use crate::optimize::gate::{FunctionGate, GatedPass};
 use crate::optimize::writes::{
@@ -32,6 +31,12 @@ use crate::optimize::writes::{
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::{hashmap, nir_arena};
+
+/// Whether [`eliminate_at_root`] has anything to do in `body`: every check it
+/// drives to `false` is a [`panic_guard_check`], which only an `if` is.
+pub(super) fn may_hold_checks(body: &nir_arena::Body) -> bool {
+    body_contains_if(body)
+}
 
 /// Run condition implication at the body root on an existing engine session.
 /// In the combined `licm` session it runs after licm in document order, so it
@@ -81,7 +86,7 @@ pub(super) fn eliminate_post_promote(project: &mut NirPackage, gate: &mut Functi
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::CondImplPostPromote, len, |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
+        if !func.body.as_ref().is_some_and(may_hold_checks) {
             return false;
         }
         let id = func.id;
@@ -585,16 +590,11 @@ fn is_length_read(engine: &Engine, binds: &Binds, op: Operand) -> bool {
     if types.is_seq_container(receiver) {
         return field_index == SeqField::Len.index();
     }
-    // By its declared name, so a reordered struct loses the fact rather than
-    // lending it to another field.
-    types.is_compiler_item_type(receiver, CompilerItem::LinearArray)
-        && types.nominal_def(receiver).is_some_and(|def| {
-            let defs = types.defs();
-            defs.members(def)
-                .iter()
-                .filter(|&&m| defs.kind(m) == DefKind::Field)
-                .nth(field_index as usize)
-                .is_some_and(|&m| defs.name(m) == "len")
+    types
+        .try_peel_spelled_refs(receiver)
+        .and_then(|head| types.nominal_def(head))
+        .is_some_and(|owner| {
+            (types.compiler_items()).is_field(CompilerItem::LinearArrayLen, owner, field_index)
         })
 }
 
@@ -771,7 +771,7 @@ fn struct_field_init(
     engine: &Engine,
     binds: &Binds,
     recv: Operand,
-    field_name: &str,
+    field_index: u32,
 ) -> Option<Operand> {
     let mut cur = resolve(engine, binds, recv);
     for _ in 0..MAX_BIND_CHAIN {
@@ -790,7 +790,7 @@ fn struct_field_init(
     };
     fields
         .iter()
-        .find(|f| f.name == field_name)
+        .find(|f| f.field_index == field_index)
         .map(|f| f.value)
 }
 
@@ -807,17 +807,16 @@ fn bound_offset_over(
     };
     let ExprKind::FieldAccess {
         expr: recv,
-        field_name,
+        field_index,
         ..
     } = &engine.body.exprs[e].kind
     else {
         return None;
     };
-    let (recv, field_name) = (*recv, field_name.clone());
     if !is_seq_length(engine, binds, Operand::Expr(e)) {
         return None;
     }
-    let init = struct_field_init(engine, binds, recv, &field_name)?;
+    let init = struct_field_init(engine, binds, *recv, *field_index)?;
     match parse_var_offset(engine, binds, init) {
         Some((v, c)) if v == guard_var => Some(c),
         _ => None,

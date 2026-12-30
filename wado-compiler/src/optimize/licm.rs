@@ -10,8 +10,9 @@ use std::ops::ControlFlow;
 use crate::compiler_trace;
 
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::name::{LICM_HOIST, is_licm_hoist, minted_what};
-use crate::nir::{FuncParts, NirBinaryOp, NirUnaryOp};
+use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
 };
@@ -30,10 +31,10 @@ use crate::nir::NirLocal;
 use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
 use crate::optimize::arena_query::{
-    PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    stmt_diverges, storage_root,
+    EmptiableLocals, PureShape, body_contains_loop, is_hoistable_binop, is_hoistable_unop, is_loop,
+    is_pure_operand, local_available_at, stmt_diverges, storage_root,
 };
-use crate::optimize::condition_implication::eliminate_at_root;
+use crate::optimize::condition_implication::{eliminate_at_root, may_hold_checks};
 use crate::optimize::heap_effect::{
     Effect, FrameParam, HeapEffects, HeapEffectsCache, LazyHeapFrame,
 };
@@ -98,6 +99,8 @@ struct ModifiedVars {
     /// reaches no later iteration. A hoist serves a read in one only ahead of
     /// such a write ([`replace_in_exit_block`]).
     spared: IndexSet<BlockId>,
+    /// The [`EmptiableLocals`] the loop asks `is_moved` of outside `spared`.
+    maybe_moved: IndexSet<u32>,
 }
 
 impl ModifiedVars {
@@ -195,16 +198,20 @@ impl ModifiedVars {
     /// Returns true if hoisting `local_idx.field_idx` to the pre-header is
     /// legal: the local itself is not (re)bound inside the loop (a rebound
     /// local is out of scope at the pre-header), it is not fully modified,
-    /// and the specific field is not field-modified — considering all aliases
-    /// of the local. A `rebound` alias does not block: its binding rewrites
-    /// only the alias slot, never the shared pointee.
+    /// the specific field is not field-modified, and it holds an object for
+    /// sure — considering all aliases of the local. A `rebound` alias does not
+    /// block: its binding rewrites only the alias slot, never the shared
+    /// pointee.
     fn is_field_hoistable(&self, local_idx: u32, field_idx: u32) -> bool {
         if self.rebound.contains(&local_idx) {
             return false;
         }
         let aliases = self.alias_set(local_idx);
         for &idx in &aliases {
-            if self.fully.contains(&idx) || self.fields.contains(&(idx, field_idx)) {
+            if self.fully.contains(&idx)
+                || self.fields.contains(&(idx, field_idx))
+                || self.maybe_moved.contains(&idx)
+            {
                 return false;
             }
         }
@@ -232,14 +239,22 @@ pub fn apply_licm(
     let type_table = project.type_table.borrow();
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
+    let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
+    let structs = StructDecls::new(&project.structs);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
-        if func.body.is_none() {
+        let Some(body) = &func.body else {
+            return false;
+        };
+        let has_checks = may_hold_checks(body);
+        if !has_checks && !body_contains_loop(body) {
             return false;
         }
         let params = FrameParam::of(&func.params);
         let rule = LicmRule {
+            structs: &structs,
+            is_moved,
             effects: &effects,
             params: &params,
             applied: Cell::new(false),
@@ -261,7 +276,7 @@ pub fn apply_licm(
         // cond-impl runs after licm here — the same
         // document order as the standalone passes — so it still sees the hoisted
         // body.
-        let cond_changed = eliminate_at_root(&mut engine);
+        let cond_changed = has_checks && eliminate_at_root(&mut engine);
         if licm_changed || cond_changed {
             compiler_trace!(
                 "opt_loop",
@@ -275,6 +290,8 @@ pub fn apply_licm(
 /// Standalone-session rule whose single `apply_block` performs the whole-
 /// function LICM walk at the body root.
 pub(super) struct LicmRule<'a> {
+    structs: &'a StructDecls<'a>,
+    is_moved: Option<FuncId>,
     effects: &'a HeapEffects<'a>,
     params: &'a [FrameParam],
     applied: Cell<bool>,
@@ -291,6 +308,9 @@ impl Rule for LicmRule<'_> {
         let root = engine.body.root();
         let mut ctx = LicmCtx::new(
             engine.type_table(),
+            self.structs,
+            self.is_moved,
+            engine.body,
             self.effects,
             self.params,
             engine.locals(),
@@ -307,6 +327,9 @@ const ARITH_HOIST: &str = "arith";
 /// Per-function LICM session state, threaded through the whole walk.
 struct LicmCtx<'a> {
     type_table: &'a TypeTable,
+    structs: &'a StructDecls<'a>,
+    /// This session's hoists among them.
+    emptiable: EmptiableLocals,
     /// A local minted after the first query has no heap class and is answered
     /// for conservatively.
     heap: LazyHeapFrame<'a, 'a>,
@@ -320,6 +343,9 @@ struct LicmCtx<'a> {
 impl<'a> LicmCtx<'a> {
     fn new(
         type_table: &'a TypeTable,
+        structs: &'a StructDecls<'a>,
+        is_moved: Option<FuncId>,
+        body: &Body,
         effects: &'a HeapEffects<'a>,
         params: &'a [FrameParam],
         locals: &[NirLocal],
@@ -332,9 +358,26 @@ impl<'a> LicmCtx<'a> {
             .collect();
         Self {
             type_table,
+            structs,
+            emptiable: EmptiableLocals::of(body, is_moved),
             heap: LazyHeapFrame::new(effects, params.to_vec()),
             hoist_locals,
         }
+    }
+
+    /// [`Self::alloc_hoist`] of the field `candidate` reads, named after it.
+    fn alloc_field_hoist(
+        &mut self,
+        engine: &mut Engine,
+        candidate: &HoistCandidate,
+        is_mut: bool,
+    ) -> u32 {
+        let field = self.structs.field_name(
+            candidate.object_type,
+            candidate.field_index,
+            self.type_table,
+        );
+        self.alloc_hoist(engine, &field, candidate.type_id, is_mut)
     }
 
     /// Allocate a hoist local minted as [`LICM_HOIST`] narrowed by `what`,
@@ -342,6 +385,8 @@ impl<'a> LicmCtx<'a> {
     fn alloc_hoist(&mut self, engine: &mut Engine, what: &str, ty: TypeId, is_mut: bool) -> u32 {
         let index = engine.alloc_minted_local(&minted_what(LICM_HOIST, what), ty, is_mut);
         self.hoist_locals.insert(index);
+        // It holds a field, which a move may have emptied.
+        self.emptiable.insert(index);
         index
     }
 
@@ -560,12 +605,8 @@ fn licm_loop(
                 }
             };
 
-            let new_local_index = ctx.alloc_hoist(
-                engine,
-                &candidate.field_name,
-                candidate.type_id,
-                /* is_mut */ false,
-            );
+            let new_local_index =
+                ctx.alloc_field_hoist(engine, &candidate, /* is_mut */ false);
             let hoist_name = engine.local_name(new_local_index);
 
             // Build `local.field` as fresh arena nodes via the engine.
@@ -581,7 +622,6 @@ fn licm_loop(
                 ExprKind::FieldAccess {
                     expr: local_expr.into(),
                     field_index: candidate.field_index,
-                    field_name: candidate.field_name.clone(),
                 },
                 candidate.type_id,
                 Span::new(0, 0, 0, 0),
@@ -909,12 +949,7 @@ fn hoist_reloadable_field_loads(
         let watch = candidate
             .watch(engine, ctx)
             .expect("a candidate's call clobber was found by its object key");
-        let new_local_index = ctx.alloc_hoist(
-            engine,
-            &candidate.field_name,
-            candidate.type_id,
-            /* is_mut */ true,
-        );
+        let new_local_index = ctx.alloc_field_hoist(engine, candidate, /* is_mut */ true);
         let hoist_name = engine.local_name(new_local_index);
 
         let hoist_value = build_field_access(
@@ -923,7 +958,6 @@ fn hoist_reloadable_field_loads(
             &candidate.local_name,
             local_type_id,
             candidate.field_index,
-            &candidate.field_name,
             candidate.type_id,
         );
         let hoist_stmt = engine.alloc_stmt(
@@ -943,7 +977,6 @@ fn hoist_reloadable_field_loads(
             source_name: candidate.local_name.clone(),
             source_type: local_type_id,
             field_index: candidate.field_index,
-            field_name: candidate.field_name.clone(),
             field_type: candidate.type_id,
             watch,
             hoist_local: new_local_index,
@@ -1220,7 +1253,6 @@ struct ReloadSpec {
     source_name: String,
     source_type: TypeId,
     field_index: u32,
-    field_name: String,
     field_type: TypeId,
     watch: Watch,
     hoist_local: u32,
@@ -1234,7 +1266,6 @@ fn build_field_access(
     local_name: &str,
     local_type_id: TypeId,
     field_index: u32,
-    field_name: &str,
     field_type_id: TypeId,
 ) -> ExprId {
     let local_expr = engine.alloc_expr(
@@ -1249,7 +1280,6 @@ fn build_field_access(
         ExprKind::FieldAccess {
             expr: local_expr.into(),
             field_index,
-            field_name: field_name.to_string(),
         },
         field_type_id,
         Span::new(0, 0, 0, 0),
@@ -1289,7 +1319,6 @@ fn insert_reloads(
                     &spec.source_name,
                     spec.source_type,
                     spec.field_index,
-                    &spec.field_name,
                     spec.field_type,
                 );
                 let target = engine.alloc_expr(
@@ -1680,6 +1709,7 @@ fn modified_in(
     let mut modified = ModifiedVars {
         aliases: outer_aliases.to_vec(),
         spared: spared.clone(),
+        maybe_moved: ctx.emptiable.asked_in(body, loop_body, spared),
         ..ModifiedVars::default()
     };
     collect_modified_vars_in_block(body, loop_body, &mut modified, ctx.type_table);
@@ -2273,8 +2303,9 @@ fn collect_licm_ref_bindings(
 struct HoistCandidate {
     local_index: u32,
     local_name: String,
+    /// The type the field is read off.
+    object_type: TypeId,
     field_index: u32,
-    field_name: String,
     type_id: TypeId,
 }
 
@@ -2320,7 +2351,6 @@ fn find_hoist_candidates(
         && let ExprKind::FieldAccess {
             expr: inner,
             field_index,
-            field_name,
         } = &body.exprs[e].kind
         && let Some(inner_e) = inner.as_expr()
         && let ExprKind::Local { index, name } = &body.exprs[inner_e].kind
@@ -2332,8 +2362,8 @@ fn find_hoist_candidates(
                 candidates.push(HoistCandidate {
                     local_index: *index,
                     local_name: name.clone(),
+                    object_type: body.exprs[inner_e].type_id,
                     field_index,
-                    field_name: field_name.clone(),
                     type_id: body.exprs[e].type_id,
                 });
             }
@@ -2347,8 +2377,8 @@ fn find_hoist_candidates(
             candidates.push(HoistCandidate {
                 local_index: ref_binding.source_index,
                 local_name: ref_binding.source_name.clone(),
+                object_type: body.exprs[inner_e].type_id,
                 field_index,
-                field_name: field_name.clone(),
                 type_id: body.exprs[e].type_id,
             });
         }

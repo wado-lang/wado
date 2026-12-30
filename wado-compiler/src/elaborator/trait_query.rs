@@ -38,7 +38,7 @@ use super::util;
 use super::{AbstractSelection, Elaborator};
 use crate::ast::{AstId, Projections, SelfKind};
 use crate::elaborator::sig;
-use crate::elaborator::sig::{InstantiatedSig, TraitSig};
+use crate::elaborator::sig::{InstantiatedSig, TraitMethod, TraitSig};
 use crate::elaborator::synth::{ArgClass, ArgSource, param_takes};
 use crate::elaborator::trait_env::{BlanketReceiver, ImplHeader, TraitEnv, written_arg_nodes};
 use crate::elaborator::types::{RequiredTrait, StructFieldInfo, VariantInfo};
@@ -299,13 +299,9 @@ enum StructuralConformance {
 impl TypeSystem {
     /// The traits the compiler auto-derives for eligible aggregate types
     /// (`struct` / `variant` / `enum` / generic instance) and exposes through
-    /// method-call and operator dispatch, each paired with the method it
-    /// declares. The single source for the auto-derive method ↔ trait mapping:
-    /// the dispatch sites read it instead of hardcoding the `"eq"` / `"cmp"`
-    /// strings and the per-trait return type. Adding a new auto-derived trait
-    /// is one entry here (plus its synthesis in `synthesis::traits`).
-    const AUTO_DERIVED_METHODS: &'static [(CompilerItem, &'static str)] =
-        &[(CompilerItem::Eq, "eq"), (CompilerItem::Ord, "cmp")];
+    /// method-call and operator dispatch. Adding a new auto-derived trait is
+    /// one entry here (plus its synthesis in `synthesis::traits`).
+    const AUTO_DERIVED: [CompilerItem; 2] = [CompilerItem::Eq, CompilerItem::Ord];
 
     /// The return type an auto-derived trait fixes, regardless of what any user
     /// impl writes (`Eq` → `bool`, `Ord` → `Ordering`).
@@ -319,33 +315,16 @@ impl TypeSystem {
         }
     }
 
-    /// Resolve the auto-derived trait that declares `method_name`, returning its
-    /// trait name and fixed return type, or `None` when no auto-derived trait
-    /// declares that method.
+    /// Resolve the auto-derived trait whose method a call names `method_name`,
+    /// returning the trait and its fixed return type, or `None` when no
+    /// auto-derived trait declares that method.
     pub(super) fn auto_derive_by_method(
         &self,
         method_name: &str,
-    ) -> Option<(CompilerItem, String, TypeId)> {
-        let item = Self::AUTO_DERIVED_METHODS
-            .iter()
-            .find(|(_, m)| *m == method_name)
-            .map(|(it, _)| *it)?;
-        let trait_name = self
-            .type_table
-            .borrow()
-            .compiler_trait_name(item)
-            .to_string();
-        Some((item, trait_name, self.auto_derive_return_type(item)))
-    }
-
-    /// [`Self::auto_derive_by_method`] for operator dispatch, which knows the
-    /// trait: its compiler item and return type, if `trait_` is auto-derived.
-    pub(super) fn auto_derive_by_trait(&self, trait_: DefId) -> Option<(CompilerItem, TypeId)> {
-        let item = self.compiler_item_of_trait(trait_)?;
-        Self::AUTO_DERIVED_METHODS
-            .iter()
-            .any(|(derived, _)| *derived == item)
-            .then(|| (item, self.auto_derive_return_type(item)))
+    ) -> Option<(CompilerItem, TypeId)> {
+        let item = (Self::AUTO_DERIVED.into_iter())
+            .find(|&item| self.names_method_of(method_name, item))?;
+        Some((item, self.auto_derive_return_type(item)))
     }
 }
 
@@ -576,11 +555,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect();
         let projections = SlotProjections::from_iter([(self_slot, answers)]);
 
-        for method in &impl_block.methods {
-            let Some(declared) = trait_sig.method(&method.name) else {
+        let block = self.tysys.def_at(impl_block.id);
+        for method in (self.tysys).answering_methods(block, &impl_block.methods) {
+            let method_def = self.tysys.def_at(method.id);
+            let Some(declared) = (self.tysys.resolutions.defs())
+                .answered_method(trait_decl, method_def)
+                .and_then(|answered| trait_sig.method(answered))
+            else {
                 continue;
             };
-            let Some(written) = signatures.method_sig(self.tysys.def_at(method.id)) else {
+            let Some(written) = signatures.method_sig(method_def) else {
                 continue;
             };
             // A count disagreement is reported on its own, and leaves no
@@ -752,8 +736,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) {
         let signatures = Rc::clone(&self.tysys.signatures);
         let effect_name = self.tysys.resolutions.defs().name(handled).to_string();
-        for method in &impl_block.methods {
-            let Some(op) = signatures.resource_method_sig(handled, &method.name) else {
+        let block = self.tysys.def_at(impl_block.id);
+        for method in (self.tysys).answering_methods(block, &impl_block.methods) {
+            let Some(op) = self.tysys.answered_operation_sig(handled, method.id) else {
                 continue;
             };
             let Some(written) = signatures.method_sig(self.tysys.def_at(method.id)) else {
@@ -1638,8 +1623,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
         let sig = self
             .tysys
-            .trait_sig_of(key)
-            .and_then(|sig| sig.method(method_name))
+            .trait_method_named(*key, method_name)
             .expect("the decl pass records every trait method's signature")
             .sig
             .clone();
@@ -2099,6 +2083,28 @@ impl TypeSystem {
         self.signatures.trait_sig(*key)
     }
 
+    /// The method, or the reservation, a call naming `name` reaches on
+    /// `trait_`: the one place a written name finds a trait's method.
+    pub(super) fn trait_method_named(&self, trait_: DefId, name: &str) -> Option<&TraitMethod> {
+        self.signatures
+            .trait_sig(trait_)?
+            .method(self.answering_method(trait_, name)?)
+    }
+
+    /// The default bodies `block` takes from its trait: those of the methods it
+    /// neither writes nor reserves.
+    pub(super) fn inherited_default_bodies(&self, block: DefId) -> Vec<Rc<ast::Function>> {
+        let header = &self.trait_env.impl_headers[&block];
+        let Some(trait_sig) = (header.trait_def()).and_then(|trait_| self.trait_sig_of(&trait_))
+        else {
+            return Vec::new();
+        };
+        (trait_sig.methods.iter())
+            .filter(|(method, _)| header.answering_method(**method).is_none())
+            .filter_map(|(_, declared)| declared.default_body.clone())
+            .collect()
+    }
+
     /// The types a bound falls on at `type_arg`: each element where the bound
     /// is on a pack, `type_arg` itself otherwise.
     ///
@@ -2445,12 +2451,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
-    /// Check the bounds the decl pass met before the solver was built, each
+    /// Check the bounds the decl pass met before every declaration resolved, each
     /// in the frame it was met in.
     pub(super) fn check_deferred_decl_arg_bounds(&mut self) {
         assert!(
-            self.tysys.solver_built,
-            "deferred bounds wait for the solver"
+            self.tysys.decls_resolved,
+            "deferred bounds wait for the declarations"
         );
         let pending = std::mem::take(&mut self.sem.decls.pending_bounds);
         self.release_bounds(pending);
@@ -2638,14 +2644,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// Ask `bounds` where the frame can answer them: now, once the frame
-    /// holding them is complete, or once the solver is built.
+    /// holding them is complete, or once every declaration is resolved.
     fn owe_bounds(&mut self, bounds: OwedBounds) {
         // Any module's impl may answer a bound, so a decl pass leaves its
         // checks to `check_deferred_decl_arg_bounds`, with the frame placing
         // the parameters they name.
         let deferred = match &mut self.annotate_ctx.held_bounds {
             Some(held) => Some(held),
-            None if !self.tysys.solver_built => Some(&mut self.sem.decls.pending_bounds),
+            None if !self.tysys.decls_resolved => Some(&mut self.sem.decls.pending_bounds),
             None => None,
         };
         if let Some(deferred) = deferred {
@@ -2811,15 +2817,18 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .type_implements_trait(&self.annotate_ctx, type_arg, trait_);
         // Impls the order cannot tell apart answer no bound, and the tie is
         // what to report rather than an impl missing.
-        let tied = self.tysys.built_solver().map_or_else(Vec::new, |bridge| {
-            bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
-        });
+        let tied = self
+            .tysys
+            .selection_solver()
+            .map_or_else(Vec::new, |bridge| {
+                bridge.tied_through_bound(&self.tysys, &self.annotate_ctx, type_arg, trait_)
+            });
         if implements || !tied.is_empty() {
             self.report_tied_impls(&tied, trait_, type_arg, span);
             return true;
         }
         let type_name = self.tysys.type_id_to_string(type_arg);
-        let trait_ = &self.tysys.built_solver().map_or_else(
+        let trait_ = &self.tysys.selection_solver().map_or_else(
             || trait_.clone(),
             |bridge| bridge.named_at_members(&self.tysys, &self.annotate_ctx, type_arg, trait_),
         );
@@ -3066,7 +3075,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             return true;
         }
         drop(tt);
-        let solver = self.tysys.built_solver();
+        let solver = self.tysys.selection_solver();
         solver.and_then(|solver| solver.same_type(&self.tysys, &self.annotate_ctx, a, b))
             == Some(false)
     }
@@ -3080,8 +3089,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &mut self,
         struct_name: &str,
         lookup_type_id: TypeId,
-        trait_: DefId,
-        method_name: &str,
+        item: CompilerItem,
         rhs: Option<&ArgClass>,
     ) -> Option<ResolvedTraitMethod> {
         // `Eq` and `Ord` fix their return types whatever a user impl writes, and
@@ -3090,26 +3098,25 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         //
         // Retrying unselected is what leaves a lone impl to type-check the
         // operand and report a mismatch as one.
-        let auto_derive = self.tysys.auto_derive_by_trait(trait_);
+        let derived_return = TypeSystem::AUTO_DERIVED
+            .contains(&item)
+            .then(|| self.tysys.auto_derive_return_type(item));
         let written = rhs
-            .and_then(|rhs| {
-                self.find_arithmetic_trait_impl(lookup_type_id, trait_, method_name, Some(rhs))
-            })
-            .or_else(|| self.find_arithmetic_trait_impl(lookup_type_id, trait_, method_name, None));
+            .and_then(|rhs| self.find_arithmetic_trait_impl(lookup_type_id, item, Some(rhs)))
+            .or_else(|| self.find_arithmetic_trait_impl(lookup_type_id, item, None));
         if let Some(info) = written {
             let found = OperatorImpl {
                 info,
                 impl_name: struct_name.to_string(),
                 impl_type_id: lookup_type_id,
             };
-            let mut resolved =
-                ResolvedTraitMethod::of_operator_impl(&self.tysys, found, method_name);
-            if let Some((_, return_type)) = auto_derive {
+            let mut resolved = ResolvedTraitMethod::of_operator_impl(found, item);
+            if let Some(return_type) = derived_return {
                 resolved.return_type = return_type;
             }
             return Some(resolved);
         }
-        let (item, return_type) = auto_derive?;
+        let return_type = derived_return?;
         let derived = self.tysys.compiler_trait(item)?;
         if !self
             .tysys
@@ -3125,8 +3132,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // The `eq` a written `cmp` gives is dispatched as its block's own
         // method; any other derived impl names no block.
         let paired = eq_from_written_cmp(
-            &self.tysys.trait_env,
-            trait_,
+            derived.decl,
             lookup_type_id,
             &self.tysys.type_table.borrow(),
         );
@@ -3144,7 +3150,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some(ResolvedTraitMethod {
             method_def,
             trait_name: self.tysys.type_table.borrow().compiler_trait_fq(item),
-            method_name: method_name.to_string(),
+            item,
             impl_def,
             impl_name: struct_name.to_string(),
             impl_type_id: Some(lookup_type_id),
@@ -3168,7 +3174,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         receiver_type_id: TypeId,
         at: DerivedAt,
     ) -> Option<TraitMethodMatch> {
-        let (item, _, return_type) = self.tysys.auto_derive_by_method(method_name)?;
+        let (item, return_type) = self.tysys.auto_derive_by_method(method_name)?;
         let base_type_id = self.tysys.get_base_type(receiver_type_id);
         // The auto-derived trait is a compiler item, so it is named by the
         // declaration the registry holds, not by a spelling resolved here.
@@ -3184,10 +3190,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .impl_link(base_type_id, trait_decl)
             .and_then(|link| {
                 let tt = self.tysys.type_table.borrow();
-                Some((
-                    link,
-                    eq_from_written_cmp(&self.tysys.trait_env, trait_decl, link, &tt)?,
-                ))
+                Some((link, eq_from_written_cmp(trait_decl, link, &tt)?))
             });
         let (
             owner_link,

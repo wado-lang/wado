@@ -17,6 +17,7 @@ mod demanded_bits;
 mod elide_local;
 mod elide_struct;
 mod empty_work;
+mod freeze_unwritten_fields;
 mod liveness;
 mod local_coalesce;
 mod local_layout;
@@ -52,6 +53,7 @@ use demanded_bits::drop_undemanded_masks;
 use elide_local::elide_dead_stores;
 use elide_struct::{elide_adjacent_box_locals, flatten_seq_assignments, unwrap_box_locals};
 use empty_work::elide_empty_work;
+use freeze_unwritten_fields::freeze_unwritten_fields;
 use local_coalesce::coalesce_locals;
 use local_layout::{drop_unreferenced_locals, lay_out_locals};
 use local_nullability::relax_unset_nonnull_locals;
@@ -251,6 +253,11 @@ fn optimize_scoped(
         });
         wir_pass(scope, "cleanup_global_inits", module, profiler, |m| {
             cleanup_global_inits(m);
+        });
+        // Every write is in its final place by now, and the sharing asks which
+        // types have none.
+        wir_pass(scope, "freeze_unwritten_fields", module, profiler, |m| {
+            freeze_unwritten_fields(m);
         });
         // Before the dedupe, so a user global holding the same object merges in.
         wir_pass(scope, "share_constant_objects", module, profiler, |m| {

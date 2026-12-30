@@ -17,8 +17,9 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::loader::WasmAsset;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::FunctionId;
+use crate::param_roles::ParamRoles;
 use crate::pgo::HeatMap;
-use crate::synthesis::effect_dispatch::ResourceWrapperIndex;
+use crate::synthesis::effect_dispatch::{HandlerSlot, ResourceWrapperIndex};
 use crate::tir::{
     BuiltinDeclarations, StructDef, TirEnum, TirFlags, TirFunction, TirGlobal, TirStruct, TirTest,
     TirVariantDecl, TypeId,
@@ -49,6 +50,10 @@ pub struct FlatPackage {
     /// The effect-dispatch wrappers a resource `#[cm]` call routes through,
     /// for the calls that were still generic when the early pass ran.
     pub resource_wrappers: ResourceWrapperIndex,
+
+    /// The slots of the handler context, which `synthesis::handler_context`
+    /// lays out.
+    pub handler_slots: Vec<HandlerSlot>,
 
     /// All functions from all modules. Each `TirFunction` carries its own `module_source`.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,
@@ -125,6 +130,9 @@ pub struct FlatPackage {
     pub pruned: IndexSet<FunctionId>,
 }
 
+/// The listed structs, each under the declaration and type arguments it lowers.
+pub type ListedStructs<'a> = IndexMap<(StructDef, &'a [TypeId]), &'a TirStruct>;
+
 impl FlatPackage {
     /// Check if the project targets the synthetic test world.
     pub fn is_test_world(&self) -> bool {
@@ -136,14 +144,23 @@ impl FlatPackage {
         self.structs.iter().find(|s| s.represents(def, type_args))
     }
 
-    /// Erase newtypes and `flags`, and rewrite every type the functions,
-    /// globals, structs and variants hold to its erased id, so one type has
-    /// one id there, and one struct declaration: instances whose arguments
-    /// differed only by a newtype erase to one type. A `flags` declaration
-    /// keeps its own id: it declares that type rather than holding one.
-    pub fn erase_newtypes_and_flags(&mut self) {
+    /// [`Self::listed_struct`] for every struct, for a caller asking of many.
+    pub fn listed_structs(&self) -> ListedStructs<'_> {
+        self.structs
+            .iter()
+            .map(|s| ((s.def, s.type_args.as_slice()), s))
+            .collect()
+    }
+
+    /// Erase newtypes and `flags`, and the arguments `roles` says no value
+    /// holds, and rewrite every type the functions, globals, structs and
+    /// variants hold to its erased id, so one type has one id there, and one
+    /// struct declaration: instances whose values hold the same data erase to
+    /// one type. A `flags` declaration keeps its own id: it declares that type
+    /// rather than holding one.
+    pub fn erase_newtypes_and_flags(&mut self, roles: ParamRoles) {
         let table = Rc::clone(&self.type_table);
-        table.borrow_mut().erase_newtypes_and_flags();
+        table.borrow_mut().erase_newtypes_and_flags(roles);
         self.rewrite_erased(&mut table.borrow_mut());
     }
 
@@ -153,6 +170,14 @@ impl FlatPackage {
         cells::read_through_references(self);
         let table = Rc::clone(&self.type_table);
         table.borrow_mut().erase_cells();
+        self.rewrite_erased(&mut table.borrow_mut());
+    }
+
+    /// Give every function type a last parameter of type `context`, as
+    /// [`Self::erase_newtypes_and_flags`] rewrites the rest.
+    pub fn pass_context(&mut self, context: TypeId) {
+        let table = Rc::clone(&self.type_table);
+        table.borrow_mut().pass_context(context);
         self.rewrite_erased(&mut table.borrow_mut());
     }
 
@@ -171,7 +196,9 @@ impl FlatPackage {
             eraser.walk_global(global);
         }
         for decl in &mut self.structs {
+            let type_args = eraser.0.erase_arguments(decl.def, &decl.type_args);
             eraser.walk_struct(decl);
+            decl.type_args = type_args;
         }
         for decl in &mut self.variants {
             eraser.walk_variant_decl(decl);

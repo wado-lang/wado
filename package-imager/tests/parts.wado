@@ -1,0 +1,95 @@
+//! What the tests put a file together from.
+
+internal fn joined(parts: List<ByteList>) -> ByteList {
+    let mut bytes: ByteList = [];
+    for let part of parts {
+        bytes.extend(&part);
+    }
+    return bytes;
+}
+
+/// A marker segment, of a JPEG or a JPEG 2000.
+internal fn segment(marker: u8, data: &ByteList) -> ByteList {
+    let mut all: ByteList = [0xFF, marker];
+    all.push_be((data.len() + 2) as u16);
+    all.extend(data);
+    return all;
+}
+
+/// A WebP of `chunks`, each of a kind and data.
+internal fn webp(chunks: List<[ByteList, ByteList]>) -> ByteList {
+    let mut body: ByteList = b"WEBP";
+    for let [kind, data] of chunks {
+        body.extend(&kind);
+        body.push_le(data.len());
+        body.extend(&data);
+        if data.len() % 2 == 1 {
+            body.push(0);
+        }
+    }
+    let mut file: ByteList = b"RIFF";
+    file.push_le(body.len());
+    file.extend(&body);
+    return file;
+}
+
+/// A gray TIFF one pixel wide of `rows` strips, each of which is all of `data`.
+internal fn overlapping_strips(rows: i32, compression: i32, data: &ByteList) -> ByteList {
+    let lists_at = 8 + 2 + 8 * 12 + 4;
+    let mut file: ByteList = b"II*\x00\x08\x00\x00\x00\x08\x00";
+    for let [tag, count, value] of [
+        [256, 1, 1],
+        [257, 1, rows],
+        [258, 1, 8],
+        [259, 1, compression],
+        [262, 1, 1],
+        [273, rows, lists_at],
+        [278, 1, 1],
+        [279, rows, lists_at + rows * 4],
+    ] as List<[i32, i32, i32]> {
+        file.push_le(tag as u16);
+        file.push_le(4 as u16);
+        file.push_le(count);
+        file.push_le(value);
+    }
+    file.push_le(0);
+    for let value of [lists_at + rows * 8, data.len()] as List<i32> {
+        for let _ of 0..<rows {
+            file.push_le(value);
+        }
+    }
+    file.extend(data);
+    return file;
+}
+
+/// The size of a JPEG 2000 as a marker segment states it: of `side` pixels
+/// square, in tiles of `tile` square, of `components`, each its depth less 1
+/// and its steps.
+internal fn square(side: i32, tile: i32, components: List<ByteList>) -> ByteList {
+    let mut size: ByteList = b"\x00\x00";
+    for let value of [side, side, 0, 0, tile, tile, 0, 0] as List<i32> {
+        size.push_be(value);
+    }
+    size.push_be(components.len() as u16);
+    size.extend(&joined(components));
+    return size;
+}
+
+/// Part `index` of the first tile of a JPEG 2000.
+internal fn tile_part(index: u8, header: &ByteList, data: &ByteList) -> ByteList {
+    let mut content: ByteList = [0, 0];
+    content.push_be(14 + header.len() + data.len());
+    content.push(index);
+    content.push(0);
+    return joined([segment(0x90, &content), *header, b"\xff\x93", *data]);
+}
+
+internal fn codestream(size: &ByteList, coding: &ByteList, parts: List<ByteList>) -> ByteList {
+    return joined([
+        b"\xff\x4f",
+        segment(0x51, size),
+        *coding,
+        joined(parts),
+        b"\xff\xd9",
+    ]);
+}

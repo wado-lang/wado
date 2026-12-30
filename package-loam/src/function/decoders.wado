@@ -1,0 +1,428 @@
+//! The decoder a token search runs, alone or behind an encoder: what it reads
+//! for each token, and what it gives. The documentation names no operand of
+//! either, so their operands are what onnxruntime takes.
+
+use { kind_of_dtype } from "../element.wado";
+use { Graph, Node, ValueInfo, dims_of } from "../graph.wado";
+use { ElementKind } from "../runtime/tensor.wado";
+use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+
+/// How many operands of a decoder alone come before its past: the tokens, their
+/// positions and the mask of the tokens so far.
+global LEADING: i32 = 3;
+
+/// The graphs a search runs.
+internal struct Decoders {
+    /// The decoder of the tokens after the prompt's.
+    internal decoder: Graph<Node>,
+    /// The decoder of the prompt.
+    first: Graph<Node>,
+    encoder: Option<Encoder>,
+    /// How many tokens they score, where the node says.
+    vocabulary: Option<i64>,
+}
+
+/// The encoder a decoder reads the output of.
+struct Encoder {
+    graph: Graph<Node>,
+    /// Whether the encoder and the decoder read a mask of what the encoder reads.
+    is_masked: bool,
+    /// Whether the decoder reads the encoder's last states.
+    shows_states: bool,
+    /// Whether the encoder's graph reads the tokens the decoder starts at, and
+    /// so gives the scores of the first token.
+    starts: bool,
+}
+
+impl Decoders {
+    fn of(
+        decomposed: &mut Decomposed,
+        decoder: Graph<Node>,
+        first: Graph<Node>,
+        encoder: Option<Encoder>,
+    ) -> Result<Decoders, String> {
+        // "If not provided, it will be inferred from the decoder subgraph's
+        // output shape".
+        let vocabulary = if decomposed.attr("vocab_size") matches { Some(_) } {
+            Option::Some(decomposed.int_attr("vocab_size")?);
+        } else {
+            null;
+        };
+        let mut scoring = [first, decoder] as List<Graph<Node>>;
+        if let Some(encoder) = encoder && encoder.starts {
+            scoring.push(encoder.graph);
+        }
+        for let graph of &scoring {
+            let scores = &graph.outputs[0];
+            if let Some(count) = vocabulary
+                && let Some(dims) = dims_of(&scores.rank)
+                && !dims.is_empty()
+                && let Some(own) = dims[dims.len() - 1].as_static()
+                && own as i64 != count {
+                return Result::Err(
+                    `${decomposed.node.site()}: vocab_size is ${count}, and its decoder gives ${scores.name} of ${own} tokens`,
+                );
+            }
+        }
+        return Result::Ok(Decoders { decoder, first, encoder, vocabulary });
+    }
+
+    /// The decoder of `decomposed` where nothing comes before it.
+    internal fn alone(decomposed: &mut Decomposed) -> Result<Decoders, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        if decomposed.attr("encoder") matches { Some(_) } {
+            return Result::Err(`${site}: an encoder is given, which a model_type of 0 has not`);
+        }
+        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
+        // "If this attribute is missing, the `decoder` subgraph will be used for
+        // all decoding runs".
+        let first = if decomposed.attr("init_decoder") matches { Some(_) } {
+            decomposed.noted("init_decoder", node.graph_attr("init_decoder"))?;
+        } else {
+            decoder;
+        };
+        for let graph of [&first, &decoder] {
+            let [takes, gives] = [
+                graph.inputs.len(),
+                graph.outputs.len(),
+            ];
+            if takes <= LEADING || gives != takes - LEADING + 1 {
+                return Result::Err(
+                    `${site}: its decoder takes ${takes} tensors and gives ${gives}, and must take the tokens, their positions, a mask and a past for each layer, and give the scores and each layer's present`,
+                );
+            }
+        }
+        if first.inputs.len() != decoder.inputs.len() {
+            return Result::Err(
+                `${site}: init_decoder has ${first.inputs.len() - LEADING} layers, and its decoder ${decoder.inputs.len() - LEADING}`,
+            );
+        }
+        // "The id of the token that indicates decoding starts", which only a
+        // decoder behind an encoder starts at.
+        decomposed.attr("decoder_start_token_id");
+        return Decoders::of(decomposed, decoder, first, null);
+    }
+
+    /// The decoder of `decomposed` and the encoder before it, which read a mask
+    /// where `is_masked`.
+    internal fn behind_encoder(decomposed: &mut Decomposed, is_masked: bool) -> Result<Decoders, String> {
+        let node = decomposed.node;
+        let site = node.site();
+        // "This is relevant only for the GPT2 model."
+        if decomposed.attr("init_decoder") matches { Some(_) } {
+            return Result::Err(`${site}: init_decoder is given, which only a decoder alone runs`);
+        }
+        let encoder = decomposed.noted("encoder", node.graph_attr("encoder"))?;
+        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
+        // The keys and the values of each layer, of the tokens so far, and as
+        // many of what the encoder read.
+        let kept = decoder.outputs.len() - 1;
+        // onnxruntime shows a decoder without a mask states of zeros.
+        let [read, most_shown, leading] = if is_masked {
+            [2, 1, "the tokens, the encoder's mask, its last states or not"];
+        } else {
+            [1, 0, "the tokens"];
+        };
+        let shown = decoder.inputs.len() - 2 * kept - read;
+        if kept < 2 || kept % 2 != 0 || shown < 0 || shown > most_shown {
+            return Result::Err(
+                `${site}: its decoder takes ${decoder.inputs.len()} tensors and gives ${kept + 1}, and must take ${leading}, and the keys and values each layer has of the tokens and then of what the encoder read, and give the scores and each layer's keys and values of the tokens`,
+            );
+        }
+        let [takes, gives] = [
+            encoder.inputs.len(),
+            encoder.outputs.len(),
+        ];
+        let starts = takes == read + 1 && gives == 2 + 2 * kept;
+        let is_apart = is_masked && takes == read && gives == kept && shown == 0;
+        if !starts && !is_apart {
+            return Result::Err(
+                `${site}: its encoder takes ${takes} tensors and gives ${gives}, for a decoder of ${kept / 2} layers`,
+            );
+        }
+        // onnxruntime gives a decoder that declares any other length every token
+        // so far, beside a past that holds them already.
+        let tokens = &decoder.inputs[0];
+        let lengths = dims_of(&tokens.rank).unwrap_or([]);
+        if lengths.len() != 2 || lengths[1].as_static() != Option::Some(1) {
+            return Result::Err(
+                `${site}: its decoder declares ${tokens.name} of no single token for each row, and must read one at a time`,
+            );
+        }
+        return Decoders::of(decomposed, decoder, decoder, Option::Some(Encoder {
+            graph: encoder,
+            is_masked,
+            shows_states: shown == 1,
+            starts,
+        }));
+    }
+
+    internal fn has_encoder(&self) -> bool {
+        return self.encoder matches { Some(_) };
+    }
+
+    /// Whether the decoder reads the tokens its sequences start at, and so must
+    /// be given one: the encoder before it scores none.
+    internal fn starts_at_one(&self) -> bool {
+        return self.encoder matches { Some(encoder) && !encoder.starts };
+    }
+
+    /// The scores `[row, token]` of the token after `tokens`, the last of the
+    /// `scores` a graph gives for each of them.
+    fn last_scores(&self, body: &mut FunctionBody, scores: String, tokens: &String) -> String {
+        let mut last = body.node(_::Gather, [scores, body.whole(-1)], [int_holder("axis", 1)]);
+        if let Some(count) = self.vocabulary {
+            last = body.shaped(&last, [
+                body.extents(tokens, 0, Option::Some(1)),
+                body.ints([count]),
+            ]);
+        }
+        return body.cast_to(last, ElementKind::F32);
+    }
+}
+
+/// What a decoder is given for its next token besides the token.
+internal struct TokenWalk {
+    context: Context,
+    /// What each layer keeps of the tokens so far.
+    past: List<String>,
+}
+
+/// What stands before a decoder's past, and after it.
+variant Context {
+    /// Of a decoder alone.
+    Standing(Standing),
+    /// Of a decoder behind an encoder.
+    Heard(Heard),
+}
+
+struct Standing {
+    /// The position of each row's next token.
+    position: String,
+    /// `[row, place]`: the tokens so far that the decoder may read.
+    mask: String,
+}
+
+/// What an encoder gave, the same for every token.
+struct Heard {
+    /// The mask of what it read and its last states, where the decoder reads
+    /// them.
+    before: List<String>,
+    /// The keys and the values each layer has of what it read.
+    across: List<String>,
+}
+
+impl TokenWalk {
+    /// The walk of a decoder alone past the rows `prompt`, and the scores of the
+    /// token after them. A token's position is how many tokens other than
+    /// `padding` come before it. The mask is `given`, or bars the padding.
+    internal fn alone(
+        body: &mut FunctionBody,
+        decoders: &Decoders,
+        padding: i64,
+        prompt: &String,
+        given: Option<String>,
+    ) -> Result<[TokenWalk, String], String> {
+        let real = real_tokens(body, prompt, padding);
+        let counted = body.binary(_::CumSum, &real, &body.whole(1));
+        let positions = body.binary(_::Mul, &body.binary(_::Sub, &counted, &body.whole(1)), &real);
+        let first = &decoders.first;
+        let mut past: List<String> = [];
+        for let vi of first.inputs[LEADING..<first.inputs.len()].to_list() {
+            // The keys and the values of a layer are one tensor.
+            past.push(no_past(body, &vi, [2], prompt)?);
+        }
+        let position = body.node(_::ReduceSum, [real, body.ints([1])], []);
+        let mask = body.cast_to(given.unwrap_or(real), ElementKind::I64);
+        let mut walk = TokenWalk { context: Context::Standing(Standing { position, mask }), past };
+        let scores = walk.scored(body, decoders, "init", first, prompt, [positions, mask]);
+        return Result::Ok([walk, scores]);
+    }
+
+    /// The walk of a decoder behind an encoder past the tokens `starts`, and the
+    /// scores of the token after them: `beams` rows for each of what the encoder
+    /// reads, `x`. The mask of `x` is `given`, or bars the `padding`.
+    internal fn behind_encoder(
+        body: &mut FunctionBody,
+        decoders: &Decoders,
+        padding: i64,
+        x: String,
+        given: Option<String>,
+        starts: &String,
+        beams: &String,
+    ) -> Result<[TokenWalk, String], String> {
+        let Some(encoder) = &decoders.encoder else {
+            panic("the decoder is behind an encoder");
+        };
+        let mut read: List<String> = [x];
+        let mut before: List<String> = [];
+        if encoder.is_masked {
+            let mask = body.cast_to(given.unwrap_or(real_tokens(body, &x, padding)), ElementKind::I32);
+            read.push(mask);
+            before.push(widened(body, &mask, beams));
+        }
+        if encoder.starts {
+            read.push(body.cast_to(*starts, ElementKind::I32));
+        }
+        let gives = body.run("encoder", &encoder.graph, read);
+        let decoder = &decoders.decoder;
+        let kept = decoder.outputs.len() - 1;
+        let across = widened_each(body, gives[gives.len() - kept..<gives.len()].to_list(), beams);
+        if encoder.starts {
+            if encoder.shows_states {
+                before.push(widened(body, &gives[1], beams));
+            }
+            let past = widened_each(body, gives[2..<2 + kept].to_list(), beams);
+            let scores = decoders.last_scores(body, gives[0], starts);
+            return Result::Ok([
+                TokenWalk { context: Context::Heard(Heard { before, across }), past },
+                widened(body, &scores, beams),
+            ]);
+        }
+        let tokens = widened(body, starts, beams);
+        let mut past: List<String> = [];
+        for let vi of decoder.inputs[before.len() + 1..<before.len() + 1 + kept].to_list() {
+            past.push(no_past(body, &vi, [], &tokens)?);
+        }
+        let mut walk = TokenWalk { context: Context::Heard(Heard { before, across }), past };
+        let scores = walk.scored(body, decoders, "decoder", decoder, &tokens, before);
+        return Result::Ok([walk, scores]);
+    }
+
+    /// The walk whose `states` are `states`.
+    internal fn at(&self, states: List<String>) -> TokenWalk {
+        return match self.context {
+            Standing(_) => TokenWalk {
+                context: Context::Standing(Standing { position: states[0], mask: states[1] }),
+                past: states[2..<states.len()].to_list(),
+            },
+            Heard(heard) => TokenWalk { context: Context::Heard(heard), past: states },
+        };
+    }
+
+    /// What of the walk each token changes.
+    internal fn states(&self) -> List<String> {
+        let mut states: List<String> = [];
+        if let Standing(standing) = &self.context {
+            states.push(standing.position);
+            states.push(standing.mask);
+        }
+        states.extend(&self.past);
+        return states;
+    }
+
+    /// Goes on from the rows `from`.
+    internal fn follow(&mut self, body: &mut FunctionBody, from: &String) {
+        // A decoder alone keeps the keys and the values of a layer in one tensor,
+        // along its first axis.
+        let axis: i64 = if self.context matches { Standing(_) } { 1 } else { 0 };
+        for let x of &mut self.past {
+            *x = body.node(_::Gather, [*x, *from], [int_holder("axis", axis)]);
+        }
+    }
+
+    /// The scores `[row, token]` of the token after `tokens`, which `graph`, the
+    /// attribute `name`, reads with `leading`, and the past with them.
+    fn scored(
+        &mut self,
+        body: &mut FunctionBody,
+        decoders: &Decoders,
+        name: String,
+        graph: &Graph<Node>,
+        tokens: &String,
+        leading: List<String>,
+    ) -> String {
+        let mut operands: List<String> = [body.cast_to(*tokens, ElementKind::I32)];
+        match &self.context {
+            Standing(_) => {
+                for let x of leading {
+                    operands.push(body.cast_to(x, ElementKind::I32));
+                }
+                operands.extend(&self.past);
+            },
+            Heard(heard) => {
+                operands.extend(&leading);
+                operands.extend(&self.past);
+                operands.extend(&heard.across);
+            },
+        }
+        let given = body.run(name, graph, operands);
+        self.past = given[1..<given.len()].to_list();
+        return decoders.last_scores(body, given[0], tokens);
+    }
+
+    /// The scores of the token after `written`, whose last token the decoder has
+    /// not read.
+    internal fn advanced(&mut self, body: &mut FunctionBody, decoders: &Decoders, written: &String) -> String {
+        let last = body.sliced(written, 1, -1, i64::MAX);
+        let leading = match self.context {
+            Standing(standing) => {
+                let one = body.whole(1);
+                let seen = body.binary(_::Expand, &one, &body.unary(_::Shape, &standing.position));
+                let mask = body.node(_::Concat, [standing.mask, seen], [int_holder("axis", 1)]);
+                self.context = Context::Standing(Standing {
+                    position: body.binary(_::Add, &standing.position, &one),
+                    mask,
+                });
+                [standing.position, mask] as List<String>;
+            },
+            Heard(heard) => heard.before,
+        };
+        return self.scored(body, decoders, "decoder", &decoders.decoder, &last, leading);
+    }
+}
+
+/// `x`, a row for each prompt, as a row for each of its `beams`.
+internal fn widened(body: &mut FunctionBody, x: &String, beams: &String) -> String {
+    let [rows, along] = [
+        body.extents(x, 0, Option::Some(1)),
+        body.extents(x, 1, null),
+    ];
+    let each = body.binary(
+        _::Expand,
+        &body.binary(_::Unsqueeze, x, &body.ints([1])),
+        &body.joined([rows, *beams, along]),
+    );
+    return body.shaped(&each, [body.binary(_::Mul, &rows, beams), along]);
+}
+
+/// Each of `xs`, `widened`.
+fn widened_each(body: &mut FunctionBody, xs: List<String>, beams: &String) -> List<String> {
+    let mut wide: List<String> = [];
+    for let x of xs {
+        wide.push(widened(body, &x, beams));
+    }
+    return wide;
+}
+
+/// 1 for each of `tokens` other than `padding`, and 0 for it.
+fn real_tokens(body: &mut FunctionBody, tokens: &String, padding: i64) -> String {
+    let is_padding = body.binary(_::Equal, &body.cast_to(*tokens, ElementKind::I64), &body.whole(padding));
+    return body.cast_to(body.negated(&is_padding), ElementKind::I64);
+}
+
+/// The past of no token for each row of `tokens`, which a decoder declares as
+/// `vi`: `[..lead, row, head, 0, size]`.
+fn no_past(body: &mut FunctionBody, vi: &ValueInfo, lead: List<i64>, tokens: &String) -> Result<String, String> {
+    let dims = dims_of(&vi.rank).unwrap_or([]);
+    let row = lead.len();
+    if dims.len() != row + 4 {
+        return Result::Err(`its decoder declares ${vi.name} of ${dims.len()} axes, and a past has ${row + 4}`);
+    }
+    let [Some(heads), Some(size)] = [
+        dims[row + 1].as_static(),
+        dims[row + 3].as_static(),
+    ] else {
+        return Result::Err(`its decoder declares ${vi.name} without its heads or the size of each`);
+    };
+    let Some(element) = kind_of_dtype(&vi.dtype) else {
+        return Result::Err(`its decoder declares ${vi.name} of ${vi.dtype}`);
+    };
+    let shape = body.joined([
+        body.ints(lead),
+        body.extents(tokens, 0, Option::Some(1)),
+        body.ints([heads as i64, 0, size as i64]),
+    ]);
+    return Result::Ok(body.binary(_::Expand, &body.cast_to(body.constant(0.0), element), &shape));
+}

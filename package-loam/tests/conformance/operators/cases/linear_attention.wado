@@ -2449,3 +2449,631 @@ impl OperatorCase for GatedDeltaNetStateReplayKeyDecayCase {
         return Computed::floats(cpu.download(&output));
     }
 }
+
+use Mamba2VerifyGraph from "../Mamba2Verify.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyCase {
+}
+
+impl OperatorCase for Mamba2VerifyCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2Verify.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyGraph::Model::new(Mamba2VerifyGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyConvolvedGraph from "../Mamba2VerifyConvolved.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyConvolvedCase {
+}
+
+impl OperatorCase for Mamba2VerifyConvolvedCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyConvolved.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyConvolvedGraph::Model::new(Mamba2VerifyConvolvedGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyConvolvedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyConvolvedGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyConvolvedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(&inputs.floats(
+            1,
+        )), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyStatesGraph from "../Mamba2VerifyStates.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyStatesCase {
+}
+
+impl OperatorCase for Mamba2VerifyStatesCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyStates.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyStatesGraph::Model::new(Mamba2VerifyStatesGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyStatesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyStatesGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyStatesGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyMixedGraph from "../Mamba2VerifyMixed.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyMixedCase {
+}
+
+impl OperatorCase for Mamba2VerifyMixedCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyMixed.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyMixedGraph::Model::new(Mamba2VerifyMixedGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyMixedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyMixedGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyMixedGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyReadoutGraph from "../Mamba2VerifyReadout.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyReadoutCase {
+}
+
+impl OperatorCase for Mamba2VerifyReadoutCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyReadout.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyReadoutGraph::Model::new(Mamba2VerifyReadoutGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyReadoutGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyReadoutGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyReadoutGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyTrailingConvolvedGraph from "../Mamba2VerifyTrailingConvolved.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyTrailingConvolvedCase {
+}
+
+impl OperatorCase for Mamba2VerifyTrailingConvolvedCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyTrailingConvolved.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyTrailingConvolvedGraph::Model::new(
+            Mamba2VerifyTrailingConvolvedGraph::Params::embedded(backend),
+        );
+        return Computed::floats(Mamba2VerifyTrailingConvolvedGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyTrailingConvolvedGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyTrailingConvolvedGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyTrailingStatesGraph from "../Mamba2VerifyTrailingStates.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyTrailingStatesCase {
+}
+
+impl OperatorCase for Mamba2VerifyTrailingStatesCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyTrailingStates.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyTrailingStatesGraph::Model::new(Mamba2VerifyTrailingStatesGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::floats(Mamba2VerifyTrailingStatesGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyTrailingStatesGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyTrailingStatesGraph::build(cpu, &cpu.upload(&inputs.floats(0)), &cpu.upload(
+            &inputs.floats(1),
+        ), &cpu.upload(&inputs.floats(2)), &cpu.upload(&inputs.floats(3)), &cpu.upload(&inputs.floats(4)), &cpu.upload(
+            &inputs.floats(5),
+        ), &cpu.upload(&inputs.floats(6)), &cpu.upload(&inputs.floats(7)), &cpu.upload(&inputs.floats(8)), &params);
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifySingleGraph from "../Mamba2VerifySingle.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifySingleCase {
+}
+
+impl OperatorCase for Mamba2VerifySingleCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifySingle.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifySingleGraph::Model::new(Mamba2VerifySingleGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifySingleGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifySingleGraph::Params::embedded(cpu);
+        let output = Mamba2VerifySingleGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyStepsGraph from "../Mamba2VerifySteps.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyStepsCase {
+}
+
+impl OperatorCase for Mamba2VerifyStepsCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifySteps.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyStepsGraph::Model::new(Mamba2VerifyStepsGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyStepsGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyStepsGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyStepsGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyPastGraph from "../Mamba2VerifyPast.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyPastCase {
+}
+
+impl OperatorCase for Mamba2VerifyPastCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyPast.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyPastGraph::Model::new(Mamba2VerifyPastGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyPastGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyPastGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyPastGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyBeforeGraph from "../Mamba2VerifyBefore.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyBeforeCase {
+}
+
+impl OperatorCase for Mamba2VerifyBeforeCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyBefore.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyBeforeGraph::Model::new(Mamba2VerifyBeforeGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyBeforeGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyBeforeGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyBeforeGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}
+
+use Mamba2VerifyPastAllGraph from "../Mamba2VerifyPastAll.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct Mamba2VerifyPastAllCase {
+}
+
+impl OperatorCase for Mamba2VerifyPastAllCase {
+    fn oracle() -> String {
+        return #include_str("../Mamba2VerifyPastAll.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = Mamba2VerifyPastAllGraph::Model::new(Mamba2VerifyPastAllGraph::Params::embedded(backend));
+        return Computed::floats(Mamba2VerifyPastAllGraph::compute(
+            backend,
+            &inputs.floats(0),
+            &inputs.floats(1),
+            &inputs.floats(2),
+            &inputs.floats(3),
+            &inputs.floats(4),
+            &inputs.floats(5),
+            &inputs.floats(6),
+            &inputs.floats(7),
+            &inputs.floats(8),
+            &mut model,
+        ));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        let params = Mamba2VerifyPastAllGraph::Params::embedded(cpu);
+        let output = Mamba2VerifyPastAllGraph::build(
+            cpu,
+            &cpu.upload(&inputs.floats(0)),
+            &cpu.upload(&inputs.floats(1)),
+            &cpu.upload(&inputs.floats(2)),
+            &cpu.upload(&inputs.floats(3)),
+            &cpu.upload(&inputs.floats(4)),
+            &cpu.upload(&inputs.floats(5)),
+            &cpu.upload(&inputs.floats(6)),
+            &cpu.upload(&inputs.floats(7)),
+            &cpu.upload(&inputs.floats(8)),
+            &params,
+        );
+        return Computed::floats(cpu.download(&output));
+    }
+}

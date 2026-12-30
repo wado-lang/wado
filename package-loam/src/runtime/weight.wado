@@ -2,7 +2,7 @@
 //! stores it in.
 
 use { LinearArray } from "core:linear";
-use { Any, Untyped, data_of } from "./recorded.wado";
+use { Any, Untyped } from "./recorded.wado";
 use { CpuBackend, CpuTensor, Element, ElementKind, Tensor, element_count } from "./tensor.wado";
 
 /// A weight on the host as a checkpoint stores it: `kind` elements,
@@ -47,47 +47,16 @@ impl HostWeight {
     fn of_elements<E: Element>(data: &List<E>, extents: &List<i32>) -> HostWeight {
         let count = data.len();
         let mut bytes = LinearArray::<u8>::filled(stored_bytes(E::kind(), extents), 0);
-        match data_of(data) {
-            F32(values) => {
-                for let i of 0..<count {
-                    bytes.store_at::<u32>(4 * i, values[i].to_bits());
-                }
-            },
-            F16(values) => {
-                for let i of 0..<count {
-                    bytes.store_at::<u16>(2 * i, values[i].to_bits());
-                }
-            },
-            BF16(values) => {
-                for let i of 0..<count {
-                    bytes.store_at::<u16>(2 * i, values[i].to_bits());
-                }
-            },
-            U8(values) => {
-                for let i of 0..<count {
-                    bytes[i] = values[i];
-                }
-            },
-            I8(values) => {
-                for let i of 0..<count {
-                    bytes[i] = values[i] as u8;
-                }
-            },
-            I64(values) => {
-                for let i of 0..<count {
-                    bytes.store_at::<i64>(8 * i, values[i]);
-                }
-            },
-            I32(values) => {
-                for let i of 0..<count {
-                    bytes.store_at::<i32>(4 * i, values[i]);
-                }
-            },
-            Bool(values) => {
-                for let i of 0..<count {
-                    bytes[i] = values[i] as u8;
-                }
-            },
+        let width = E::kind().width();
+        for let i of 0..<count {
+            let bits = data[i].bits();
+            match width {
+                1 => bytes[i] = bits as u8,
+                2 => bytes.store_at::<u16>(2 * i, bits as u16),
+                4 => bytes.store_at::<u32>(4 * i, bits as u32),
+                8 => bytes.store_at::<i64>(8 * i, bits),
+                _ => unreachable(),
+            }
         }
         return HostWeight { kind: E::kind(), extents: *extents, bytes: move bytes };
     }
@@ -131,21 +100,21 @@ impl HostWeight {
     /// Element `i` as the f32 that holds it exactly: a float's value, or a
     /// `u8` or a bool as a number.
     pub fn value(&self, i: i32) -> f32
-        contract !self.kind.is_signed_integer()
+        contract self.kind.has_f32_value()
     {
         return match self.kind {
             _::F32 => f32::from_bits(self.bytes.load_at::<u32>(4 * i)),
             _::F16 => f16::from_bits(self.bytes.load_at::<u16>(2 * i)) as f32,
             _::BF16 => bf16::from_bits(self.bytes.load_at::<u16>(2 * i)) as f32,
             _::U8 | _::Bool => self.bytes[i] as f32,
-            _::I8 | _::I64 | _::I32 => unreachable(),
+            _::I8 | _::U16 | _::I16 | _::U32 | _::I64 | _::I32 => unreachable(),
         };
     }
 
     /// Elements `start..<end` as the bits of the f32s `value` gives, four
     /// bytes each, little-endian.
     pub fn f32_bits(&self, start: i32, end: i32) -> LinearArray<u8>
-        contract 0 <= start <= end <= self.count(), !self.kind.is_signed_integer()
+        contract 0 <= start <= end <= self.count(), self.kind.has_f32_value()
     {
         let count = end - start;
         let mut words = LinearArray::<u8>::filled(4 * count, 0);
@@ -167,6 +136,9 @@ impl HostWeight {
             _::BF16 => Any::BF16(self.values::<bf16>()),
             _::U8 => Any::U8(self.values::<u8>()),
             _::I8 => Any::I8(self.values::<i8>()),
+            _::U16 => Any::U16(self.values::<u16>()),
+            _::I16 => Any::I16(self.values::<i16>()),
+            _::U32 => Any::U32(self.values::<u32>()),
             _::I64 => Any::I64(self.values::<i64>()),
             _::I32 => Any::I32(self.values::<i32>()),
             _::Bool => Any::Bool(self.values::<bool>()),

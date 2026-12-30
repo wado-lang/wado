@@ -2,7 +2,8 @@
 
 use loam_oracle::model::Attr;
 
-use super::{Elements, Named, Spec, T, Values, f, float, floats, i, int64, ints, one, s};
+use super::image::SAMPLED;
+use super::{Elements, Named, Spec, T, Values, f, float, floats, i, int64, ints, named, one, s};
 
 pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     roi_align(add);
@@ -14,11 +15,11 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
     let regions = [
         0.5, 1.0, 5.0, 6.5, -3.0, -2.0, 4.0, 3.0, 4.0, 5.0, 12.0, 11.0, 2.0, 3.0, 2.0, 3.0,
     ];
-    let aligned = |opset: i64, attrs: &[(&str, Attr)]| {
+    let sampled = |ratio: i64, opset: i64, attrs: &[(&str, Attr)]| {
         let mut given = vec![
             ("output_height", i(2)),
             ("output_width", i(3)),
-            ("sampling_ratio", i(2)),
+            ("sampling_ratio", i(ratio)),
         ];
         given.extend_from_slice(attrs);
         Spec::new(
@@ -31,6 +32,7 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
         )
         .opset(opset)
     };
+    let aligned = |opset: i64, attrs: &[(&str, Attr)]| sampled(2, opset, attrs);
     add("RoiAlign", aligned(16, &[]));
     add(
         "RoiAlignUnshifted",
@@ -42,6 +44,40 @@ fn roi_align(add: &mut impl FnMut(&str, Spec)) {
     add("RoiAlignScaled", aligned(16, &[("spatial_scale", f(0.5))]));
     add("RoiAlignMax", aligned(16, &[("mode", s("max"))]));
     add("RoiAlignBefore16", aligned(10, &[]));
+    // A sample of this region stands on the image's far edge exactly, where one
+    // rounded a step past it would read 0.
+    let to_edge = [
+        ("output_height", i(3)),
+        ("output_width", i(1)),
+        ("sampling_ratio", i(3)),
+    ];
+    let mut edge = aligned(16, &[]);
+    edge.inputs = named(&[
+        ("A", float(&[1, 1, 6, 7])),
+        ("R", floats(&[1, 4], &[0.0, 0.0, 3.0, 9.0])),
+        ("I", int64(&[1], &[0])),
+    ]);
+    edge.nodes = one("RoiAlign", &["A", "R", "I"], &to_edge);
+    add("RoiAlignEdge", edge);
+    // As many samples as each region is long, of which these differ.
+    let adaptive = |opset: i64, attrs: &[(&str, Attr)]| sampled(0, opset, attrs);
+    add("RoiAlignAdaptive", adaptive(16, &[]).counted());
+    add(
+        "RoiAlignAdaptiveUnshifted",
+        adaptive(
+            16,
+            &[("coordinate_transformation_mode", s("output_half_pixel"))],
+        )
+        .counted(),
+    );
+    // The greatest sample keeps the rounding of its position, which an average
+    // of the samples spreads.
+    add(
+        "RoiAlignAdaptiveMax",
+        adaptive(16, &[("mode", s("max"))])
+            .counted()
+            .summed_within(SAMPLED),
+    );
 }
 
 fn max_roi_pool(add: &mut impl FnMut(&str, Spec)) {

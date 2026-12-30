@@ -712,9 +712,10 @@ Nodes are the top-level code items of every loaded module — free functions,
 impl methods, trait methods including default bodies, and globals — each keyed
 by its defining `AstId`. Stdlib items are nodes too, since user code reaches
 them, but only user-authored nodes are eligible for the dead set.
-`liveness::compute` builds a private `AstId → enclosing-item` map per module in
-one structural walk, so a use inside a closure maps to its enclosing top-level
-item.
+An item's edges are read off its bodies when a closure first reaches it, so a
+use inside a closure belongs to the enclosing top-level item. What an item reads
+is kept beside its module's facts (`item_reads::ReadCache`), so the compiles a
+snapshot serves work out a stdlib item once.
 
 Each recorded use-site becomes an edge `enclosing-item(use) → target`, from
 two sources: `bindings.references`, whose def-side is a node (free-function
@@ -722,12 +723,14 @@ calls, global reads, variant-case construction, and the method a spelled call
 dispatched to), and the dispatch facts in `types` for the sites that spell no
 name at all — an overloaded operator, a subscript read or write, a `From`
 conversion, a `for-of` iterator, a literal coercing through `From<Array<…>>`,
-and a handler binding, whose target is the whole `impl` block the dispatch
+a template hole, whose specifier selects the format trait, and a handler
+binding, whose target is the whole `impl` block the dispatch
 wrapper may route any of the effect's operations to. Each such fact carries the
 `DefId` dispatch selected, recorded at the same moment as the decision, so the
 edge names a declaration rather than re-deriving one from a mangled name.
-Reachability is a single BFS from the root set; the node set and edges are
-static, so no fixed point is needed.
+The closures behind the unused diagnostics are a BFS over these edges. The
+emitted one also asks which types the reached code holds, as "Impls wait for
+their type" below says.
 
 Fail-loud, not fail-safe: a dispatch fact that cannot be resolved to a
 defining `AstId` is a graph bug, not an over-approximation site. If the graph
@@ -742,11 +745,13 @@ A program reaching neither the method nor an impl of its trait therefore needs
 none of what the body calls. That is what keeps `core:prelude`'s parse and
 format closures out of a program that parses and formats nothing.
 
-A `pub` item is a root, being the package's external surface, and an offered
-trait's default body is part of it: an impl beyond the package may inherit the
-body. So the body is a root of the production closure, which decides what is
-reported dead, and stays a node of the emitted one, which still takes it only on
-a call.
+A `pub` item is a root of the production closure, which decides what is reported
+dead: it is the package's external surface. An offered trait's default body is
+part of it, since an impl beyond the package may inherit the body. Neither is a
+root of the emitted closure, which takes both only on a call. That closure's own
+roots are the modules the compile judges whole, every `export fn`, the globals
+of user code, whose initializer may trap, and what the compiler names itself. A
+stdlib global is emitted when a reached body reads it.
 
 Two kinds of declared method have no fact to ride, and each is a root:
 
@@ -755,19 +760,33 @@ Two kinds of declared method have no fact to ride, and each is a root:
 - a method with a parameter default, which reify materializes at every call
   that omits the argument.
 
-Three paths are undecidable at the source level, and each gets a stated rule
-rather than a blanket over every trait impl.
+#### Impls wait for their type
+
+Monomorphization picks an impl by the type a call lands on, and picks it only
+for a type the program holds. So in the emitted closure, an edge to a method of
+an impl written for a type waits until a reached item holds that type.
+`held_types::HeldTypes` collects them. A type is held where a reached signature
+or body records it, and so is every type it is built over: its arguments, its
+fields and payloads, a newtype's base, and what its impls bind an associated type
+to, once a held type projects that associated type. An impl whose target any
+type may match, a blanket or one for a reference, a tuple or a function, does not
+wait. The closures behind the diagnostics do not wait either.
+
+A type is told by its head alone, so `impl Tag for Box<i32>` waits for any
+`Box`.
+
+Four paths are undecidable at the source level, and each gets a stated rule.
+Each edge below waits as above.
 
 A trait method reached through a generic type parameter
 (`fn show<T: Display>(x: T) { x.fmt() }`, `C::from_iter(self)`, or a projection
 like `S::MapSerializer`): `annotate` records the edge to the trait method, and
 the concrete impl is selected during monomorphization, which the source graph
 does not run. So reaching a trait method reaches the corresponding method on
-every impl of that trait. Broader than "every _reachable_ impl" only because
-impl-block reachability is not itself a question this graph answers. It is also
-what carries the faces a derive expands into: the synthesised body is TIR this
-graph never sees, but the impls it calls are reached through the bound like any
-other, from a `T: Serialize` entry point down through `Serializer::begin_seq`.
+every impl of that trait. It is also what carries the faces a derive expands
+into: the synthesised body is TIR this graph never sees, but the impls it calls
+are reached through the bound like any other, from a `T: Serialize` entry point
+down through `Serializer::begin_seq`.
 
 A generic impl block standing beside one written for a single instantiation of
 the same head (`impl<T> Tag for Box<T>` and `impl Tag for Box<i32>`):
@@ -783,13 +802,16 @@ block of its trait. A call through the blanket's bound
 (`fn f<T: Shout>(x: T) { x.show() }`) reaches the blanket alone, yet lands on
 the receiver's own block.
 
-A trait whose calls a synthesis pass mints after this one runs: the format
-traits behind `${x:spec}`, whose callee is read from a specifier `annotate`
-does not interpret, and the reflection faces `reflect_bridge` mints per
-monomorphized type. No fact names either, so the methods of a block
-implementing one are roots. Membership is
+A trait whose calls a synthesis pass mints after this one runs: `Inspect`, which
+a derived body and an assertion's message call, and the reflection faces
+`reflect_bridge` mints per monomorphized type. No fact names either, so the
+methods of a block implementing one are roots. Membership is
 `CompilerItem::dispatched_by_synthesis`, so the registry states the rule once
 and a trait added later cannot be forgotten.
+
+An inherent method or a free function a later phase calls by its `CompilerItem`
+is a root too. A method waits for the type it is declared on, and a function that
+lowers a primitive's casts for that primitive (`CompilerItem::casts_primitive`).
 
 Gating is sound only where no check reads what the gate drops. A semantic
 diagnostic can fire on dead code (effect, stores, purity, world-export
@@ -807,8 +829,15 @@ never pass through `Semantics`. It retires only from diagnostic emission.
 `liveness` answers source-level reachability. `prelower_reach` asks the same
 question again over the monomorphized TIR, which holds a different population.
 It walks from the roots and drops every function no root reaches, so `lower`
-never translates it and `optimize` never walks it. On the Gale generator at
-`-O1`, timed against the same compile with `prune` skipped (three runs each):
+never translates it and `optimize` never walks it.
+
+It drops them in two steps, because `lower::check` reads bodies too. The prune
+before that check also roots every function of a module the compile judges
+whole, reached or not, so the check still reports on them. The one after it
+drops those.
+
+On the Gale generator at `-O1`, timed against the same compile with `prune`
+skipped (three runs each):
 
 | Functions after monomorphization | Pruned | `lower`, pruned / unpruned | `optimize`, pruned / unpruned |
 | -------------------------------: | -----: | -------------------------: | ----------------------------: |
@@ -821,7 +850,7 @@ WADO_TRACE=prelower_reach wado compile -O1 --world core:kiln/generator \
 
 The trace gives the counts and the `lower` and `optimize` spans the times. No
 switch skips `prune`: the unpruned arm is the same command on a build whose
-`prelower_reach::before_lower` leaves out its `prune(flat)` call.
+`prelower_reach::before_check` and `before_lower` leave out their `prune` calls.
 
 A root is a CM export, a `.wasm` asset's export, a compiler item, a per-type
 bridge, a global initializer, or the `Eq` or `Ord` impl of `String`, `i128` or
@@ -1387,37 +1416,13 @@ rather than refused, which is what
 `tests/fixtures/data_decl_non_real_type_param_slot.wado` and
 `tests/fixtures/impl_assoc_type_non_real_param_slot.wado` pin.
 
-### What the compiler names after liveness is not in one list
+### The component runtime is emitted whatever a program calls
 
-`pub` seeds both closures, so a `pub` stdlib function is emitted whether or not
-this program reaches it. Only the production closure needs it: `pub` is the
-package's external surface, which decides whether an item is reported dead, and
-`optimize/dce.rs` already drops a `pub` item the entry does not reach. Seeding
-the gate as well is what hides every entity the compiler reaches for by
-name after this pass, because the blanket keeps them all emitted.
-
-Demoting `pub` to `seed_export` shows what the blanket covers. Compiling
-`export fn run() {}` then panics on `core:rt::unreachable`, called by a body
-that synthesis mints. Rooting that reaches the allocator, whose block the
-compiler picks by `#[allocator]` at Phase 7. Past that, `core:builtin`'s
-bodyless declarations are gone from the package, and every call to one mints an
-extern stub instead. `CompilerItem` records some of these and nothing records
-the rest.
-
-Finishing it means that list, one entry per entity named after `liveness` runs,
-with the pass that names it stating its trigger. "The prune before `lower`"
-above answers the same question on the `lower` side, and says what a list alone
-does not settle.
-
-Two things bound the work. The rest of the closure is held by real edges from
-the format and parse impls that `CompilerItem::dispatched_by_synthesis` roots,
-so the list pays only once those roots narrow. And `Interner::resolve`'s
-shadowing assertion compares bare names across modules, calling `core:builtin`'s
-`unreachable` a shadow of `core:rt`'s. It reports the audit's own progress as a
-defect until it compares identities.
-
-`WADO_TRACE=prelower_reach` on `export fn run() {}` reports 1548 functions
-after monomorphization, 1183 of them bodied, of which the roots reach 198.
+Every `CompilerItem` function but a primitive's casts is a root of the emitted
+closure, so a program that awaits, reads and writes nothing still carries the
+stream, waitable and handle helpers up to the prune before `lower`. Finishing it
+means each such item stating what a program must hold or reach for a phase to
+call it, as `CompilerItem::casts_primitive` does for a cast.
 
 ### An argument check is a lookup away from being skipped
 

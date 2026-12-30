@@ -8,10 +8,14 @@
 //! counts as used so a function only it calls is not reported dead, but is
 //! emitted only when a call reaches it.
 
-use crate::ast::{
-    self, AstId, Block, Expr, Function, IdCollector, Item, Module, UseItem, Visibility,
-    type_head_name,
-};
+use std::rc::Rc;
+
+use super::held_types::{Head, HeldTypes};
+use super::item_reads::{Body, ItemReads};
+use super::orchestration::AnnotateState;
+use super::sem::DefaultMethodFacts;
+use crate::ast::{self, AstId, Function, Item, Module, UseItem, Visibility, type_head_name};
+use crate::defs::DefTable;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 
@@ -129,24 +133,13 @@ impl LivenessScope {
 pub(crate) fn compute(
     modules: &IndexMap<ModuleSource, Module>,
     entry: &ModuleSource,
-    references: &References<'_>,
+    state: &AnnotateState,
     world_export_names: &IndexSet<String>,
     compiler_named: &CompilerNamed,
-    trait_method_impls: &IndexMap<AstId, IndexSet<AstId>>,
+    trait_method_impls: &TraitMethodImpls,
     scope: &LivenessScope,
 ) -> Liveness {
-    let mut graph = Graph::default();
-
-    // Which impl a call through a generic bound reaches is settled by
-    // monomorphization, which this graph does not run, so a trait method
-    // reaches every impl's. See the WEP's Liveness section for the two rules.
-    for (trait_method, impl_methods) in trait_method_impls {
-        graph
-            .edges
-            .entry(*trait_method)
-            .or_default()
-            .extend(impl_methods);
-    }
+    let mut graph = Graph::new(state, trait_method_impls);
     let mut default_bodies: IndexMap<AstId, Vec<AstId>> = IndexMap::default();
     for module in modules.values() {
         for item in &module.items {
@@ -169,7 +162,7 @@ pub(crate) fn compute(
                     continue;
                 };
                 let impls = trait_method_impls.get(&held).into_iter().flatten();
-                for caller in std::iter::once(&held).chain(impls) {
+                for caller in std::iter::once(&held).chain(impls.map(|(id, _)| id)) {
                     graph.edges.entry(*caller).or_default().push(holder.id);
                 }
             }
@@ -190,23 +183,27 @@ pub(crate) fn compute(
             match item {
                 Item::Function(func) => {
                     let key = func.id;
-                    graph.add_function_edges(func, references, &key);
+                    graph.hold_function(func, source);
                     // Any module may be compiled as an entry of its own (a
                     // script `wado run` runs), so an `export` is a root
                     // wherever it is written. The last two catch roots with no
                     // visibility modifier (a misdeclared entry point, or a
                     // compiler item).
+                    let named = compiler_named.named_function(source, &func.name);
                     if roots.offers(func.visibility)
                         || func.is_export
                         || (roots.offers_pub && world_export_names.contains(&func.name))
-                        || compiler_named.names_function(source, &func.name)
+                        || named.is_some()
+                        || roots.undecided(func.visibility)
                     {
-                        graph.seed_world(key);
-                    } else if roots.undecided(func.visibility) {
                         graph.seed_export(key);
                     }
-                    if judged_whole {
+                    // What another module offers is emitted where a call
+                    // reaches it, like anything else.
+                    if judged_whole || func.is_export {
                         graph.seed_emit(key);
+                    } else if let Some(&head) = named {
+                        graph.held_emit_seeds.push((key, head));
                     }
                     // Bodyless functions are compiler builtins / imports, not
                     // user-authored code that could be "dead". `#[allow(dead_code)]`
@@ -221,20 +218,18 @@ pub(crate) fn compute(
                     }
                 }
                 Item::Global(global) => {
-                    // Reify emits every global, read or not, so its
-                    // initializer is a call site whatever the visibility. Only
-                    // one visible beyond its file is a *use*, so an unread
-                    // private global still reports dead without masking its
-                    // callees.
+                    // A global the user wrote is emitted, read or not: its
+                    // initializer may trap (`global _X = panic(…)`), and one
+                    // of the stdlib's does not. Only one visible beyond its
+                    // file is a *use*, so an unread private global still
+                    // reports dead without masking its callees.
                     let key = global.id;
-                    graph.add_expr_edges(&global.initializer, references, &key);
-                    if roots.offers(global.visibility) {
-                        graph.seed_world(key);
-                    } else {
+                    graph.hold(key, source, [Body::Expr(&global.initializer)]);
+                    if judged_whole || source.is_user_authored() {
                         graph.seed_emit(key);
-                        if roots.undecided(global.visibility) {
-                            graph.seed_export(key);
-                        }
+                    }
+                    if roots.offers(global.visibility) || roots.undecided(global.visibility) {
+                        graph.seed_export(key);
                     }
                     if candidates
                         && !module_allows_dead
@@ -247,57 +242,56 @@ pub(crate) fn compute(
                     // A field default is materialized by reify wherever the
                     // struct is built with the field omitted (and by the
                     // auto-derived `Default::default`), so any function it
-                    // references must stay live. We cannot cheaply tell whether
-                    // the struct is ever constructed, so seed the struct as a
-                    // root and edge it to its field defaults — sound against
-                    // dropping a reachable callee. Structs are not report
-                    // candidates, so the extra live entry is harmless.
-                    let mut has_default = false;
+                    // references is used whether or not the struct is, and is
+                    // emitted once a value of the struct is held. Structs are
+                    // not report candidates, so the extra live entry is
+                    // harmless.
                     let key = struct_decl.id;
-                    for field in &struct_decl.fields {
-                        if let Some(default) = &field.default {
-                            graph.add_expr_edges(default, references, &key);
-                            has_default = true;
+                    let defaults =
+                        || (struct_decl.fields.iter()).filter_map(|f| f.default.as_ref());
+                    graph.hold(key, source, defaults().map(Body::Expr));
+                    if defaults().next().is_some() {
+                        graph.seed_export(key);
+                        if judged_whole {
+                            graph.seed_emit(key);
                         }
-                    }
-                    if has_default {
-                        graph.seed_world(key);
                     }
                 }
                 Item::Impl(impl_block) => {
                     // A method rides the graph on the call that reaches it. It
                     // is a root only where that call is minted after this pass:
-                    // by synthesis reading a format specifier, or by the
-                    // compiler naming an inherent method itself.
-                    let synthesis_dispatched = compiler_named
-                        .synthesis_dispatched_impls
-                        .contains(&impl_block.id);
+                    // by synthesis dispatching the trait, or by the compiler
+                    // naming an inherent method itself, either on a value of
+                    // the type.
+                    let minted_for =
+                        (compiler_named.synthesis_dispatched_impls).get(&impl_block.id);
                     let self_name = type_head_name(&impl_block.ty);
                     for method in &impl_block.methods {
                         let key = method.id;
-                        graph.add_function_edges(method, references, &key);
-                        if synthesis_dispatched
-                            || compiler_named.names_method(self_name, &method.name)
-                        {
-                            graph.seed_world(key);
-                        } else {
-                            graph.seed_export(key);
+                        graph.hold_function(method, source);
+                        graph.seed_export(key);
+                        if judged_whole {
+                            graph.seed_emit(key);
+                        } else if compiler_named.names_method(self_name, &method.name) {
+                            let head = Head::of_impl(state, impl_block.id);
+                            graph.held_emit_seeds.push((key, head));
+                        } else if let Some(&head) = minted_for {
+                            graph.held_emit_seeds.push((key, head));
                         }
+                    }
+                    // A constant's body is materialized at every read, so what
+                    // it calls is emitted with a body reading it.
+                    for constant in &impl_block.constants {
+                        let key = constant.id;
+                        graph.hold(key, source, [Body::Expr(&constant.value)]);
+                        graph.seed_export(key);
                         if judged_whole {
                             graph.seed_emit(key);
                         }
                     }
-                    // A constant's body is materialized at every read, like a
-                    // struct field default above, and seeded a root for the same
-                    // reason: no module here knows whether it is read.
-                    for constant in &impl_block.constants {
-                        let key = constant.id;
-                        graph.add_expr_edges(&constant.value, references, &key);
-                        graph.seed_world(key);
-                    }
                 }
                 Item::Trait(trait_decl) => {
-                    seed_operations(&mut graph, &trait_decl.methods, references, Dispatch::Fact);
+                    seed_operations(&mut graph, &trait_decl.methods, source, Dispatch::Fact);
                     let visibility = trait_decl.visibility;
                     if roots.offers(visibility) || roots.undecided(visibility) {
                         graph.seed_offered(trait_decl.id, &default_bodies);
@@ -307,7 +301,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &interface_decl.methods,
-                        references,
+                        source,
                         Dispatch::MintedLater,
                     );
                 }
@@ -315,7 +309,7 @@ pub(crate) fn compute(
                     seed_operations(
                         &mut graph,
                         &resource_decl.methods,
-                        references,
+                        source,
                         Dispatch::MintedLater,
                     );
                 }
@@ -326,7 +320,7 @@ pub(crate) fn compute(
                     // rather than live, so genuinely dead production code is not
                     // masked by a lingering test reference.
                     let key = test.id;
-                    graph.add_block_edges(&test.body, references, &key);
+                    graph.hold(key, source, [Body::Block(&test.body)]);
                     graph.seed_test(key);
                 }
                 // What an offering module re-exports is offered too. Elsewhere
@@ -340,7 +334,8 @@ pub(crate) fn compute(
                         UseItem::Wildcard | UseItem::Namespace(_) => Vec::new(),
                     });
                     for site in sites {
-                        if let Some(def) = references.direct.get(&site) {
+                        let bindings = &state.module_semantics[source].bindings;
+                        if let Some(def) = bindings.references.get(&site) {
                             graph.seed_offered(*def, &default_bodies);
                         }
                     }
@@ -366,10 +361,10 @@ enum Dispatch {
 /// Add the edges of every declared method carrying a body or a parameter
 /// default, and root the two kinds no dispatch fact names: an operation, and
 /// one with a parameter default that reify materializes at the call.
-fn seed_operations(
-    graph: &mut Graph,
-    methods: &[Function],
-    references: &References<'_>,
+fn seed_operations<'a>(
+    graph: &mut Graph<'a>,
+    methods: &'a [Function],
+    source: &'a ModuleSource,
     dispatch: Dispatch,
 ) {
     for method in methods {
@@ -378,32 +373,38 @@ fn seed_operations(
             continue;
         }
         let key = method.id;
-        graph.add_function_edges(method, references, &key);
+        graph.hold_function(method, source);
         if dispatch == Dispatch::MintedLater || has_param_default {
             graph.seed_world(key);
         }
     }
 }
 
-/// The use→def edges liveness walks. A trait's default body is walked once per
-/// inheriting `impl`, so one use there has as many definitions as there are
-/// impls — `inherited` holds those sets, `direct` the single-definition edges
-/// every other body records.
-pub(crate) struct References<'a> {
-    pub(crate) direct: &'a IndexMap<AstId, AstId>,
-    pub(crate) inherited: &'a IndexMap<AstId, IndexSet<AstId>>,
-    /// Callees a dispatch fact names: an operator, a subscript, a `From`
-    /// conversion, a `for-of` iterator, a handler binding — and every method
-    /// call, since `direct` keeps one definition per node while a tuple
-    /// `for-of` resolves the same node once per element.
-    pub(crate) dispatch: &'a IndexMap<AstId, IndexSet<AstId>>,
+/// The impl methods a method stands for, each with the head whose values its
+/// block serves: monomorphization picks the block, and picks one only for a
+/// type the program holds. `None` where any type may take the block.
+pub(crate) type TraitMethodImpls = IndexMap<AstId, IndexMap<AstId, Option<Head>>>;
+
+/// What one item holds.
+struct Held<'a> {
+    source: &'a ModuleSource,
+    bodies: Vec<Body<'a>>,
+    /// Whether the item is outside the stdlib, and so may name a candidate. A
+    /// file of another package may, by importing back into the entry's.
+    user_authored: bool,
 }
 
-/// Call graph plus the two root sets and report candidates, assembled in one
-/// walk.
-#[derive(Default)]
-struct Graph {
-    /// `owner -> called items`.
+/// Call graph plus the root sets and report candidates, assembled in one
+/// walk. A body is read when a closure first reaches it.
+struct Graph<'a> {
+    state: &'a AnnotateState,
+    /// Which impls a method's body stands for. See the WEP's Liveness section.
+    stands_for: &'a TraitMethodImpls,
+    /// The bodies, by the item holding them.
+    held: IndexMap<AstId, Held<'a>>,
+    /// The walks of each trait default method, one per impl block inheriting it.
+    inherited: IndexMap<AstId, Vec<(AstId, &'a DefaultMethodFacts)>>,
+    /// `owner -> called items`, for the calls no body spells.
     edges: IndexMap<AstId, Vec<AstId>>,
     /// Production roots (world exports, `pub` / `export` / `internal` items,
     /// methods, struct-field defaults) — seeds of the `E` closure.
@@ -414,6 +415,9 @@ struct Graph {
     /// reified TIR is pruned to. Neither a subset nor a superset of [`Self::export_seeds`]: a
     /// method enters only when called, an unread private global enters anyway.
     emit_seeds: Vec<AstId>,
+    /// What the compiler calls after this pass: emitted once the head beside
+    /// each is held.
+    held_emit_seeds: Vec<(AstId, Option<Head>)>,
     /// User-authored free functions / globals eligible for dead reporting,
     /// in source order.
     report_candidates: Vec<AstId>,
@@ -422,7 +426,29 @@ struct Graph {
     test_code: IndexSet<AstId>,
 }
 
-impl Graph {
+impl<'a> Graph<'a> {
+    fn new(state: &'a AnnotateState, stands_for: &'a TraitMethodImpls) -> Self {
+        let mut inherited: IndexMap<AstId, Vec<(AstId, &DefaultMethodFacts)>> = IndexMap::default();
+        for sem in state.module_semantics.values() {
+            for (&(block, method), facts) in &sem.default_method_facts {
+                inherited.entry(method).or_default().push((block, facts));
+            }
+        }
+        Self {
+            state,
+            stands_for,
+            held: IndexMap::default(),
+            inherited,
+            edges: IndexMap::default(),
+            export_seeds: Vec::new(),
+            test_seeds: Vec::new(),
+            emit_seeds: Vec::new(),
+            held_emit_seeds: Vec::new(),
+            report_candidates: Vec::new(),
+            test_code: IndexSet::default(),
+        }
+    }
+
     fn add_candidate(&mut self, key: AstId, test_code: bool) {
         self.report_candidates.push(key);
         if test_code {
@@ -458,53 +484,57 @@ impl Graph {
         self.seed_emit(key);
     }
 
-    fn add_function_edges(&mut self, func: &Function, references: &References<'_>, owner: &AstId) {
-        if let Some(body) = &func.body {
-            self.add_block_edges(body, references, owner);
-        }
+    fn hold_function(&mut self, func: &'a Function, source: &'a ModuleSource) {
         // A parameter default is materialized by reify at every call site that
         // omits the argument, so anything it references is reachable whenever
-        // the function itself is. Edge from the function (not a seed) keeps that
-        // precise: a dead function's defaults stay dead too.
-        for param in &func.params {
-            if let Some(default) = &param.default {
-                self.add_expr_edges(default, references, owner);
-            }
+        // the function itself is. Holding it in the function (not a seed) keeps
+        // that precise: a dead function's defaults stay dead too.
+        let defaults = (func.params.iter()).filter_map(|p| p.default.as_ref().map(Body::Expr));
+        let bodies = (func.body.as_ref().map(Body::Block).into_iter()).chain(defaults);
+        self.hold(func.id, source, bodies);
+    }
+
+    fn hold(
+        &mut self,
+        owner: AstId,
+        source: &'a ModuleSource,
+        bodies: impl IntoIterator<Item = Body<'a>>,
+    ) {
+        let bodies: Vec<_> = bodies.into_iter().collect();
+        if !bodies.is_empty() {
+            let user_authored = source.is_user_authored();
+            self.held.insert(
+                owner,
+                Held {
+                    source,
+                    bodies,
+                    user_authored,
+                },
+            );
         }
     }
 
-    fn add_block_edges(&mut self, block: &Block, references: &References<'_>, owner: &AstId) {
-        let mut collector = IdCollector::default();
-        ast::walk_block(&mut collector, block);
-        self.link(&collector.ids, references, owner);
+    fn defs(&self) -> &'a DefTable {
+        self.state.tysys.resolutions.defs()
     }
 
-    fn add_expr_edges(&mut self, expr: &Expr, references: &References<'_>, owner: &AstId) {
-        let mut collector = IdCollector::default();
-        ast::walk_expr(&mut collector, expr);
-        self.link(&collector.ids, references, owner);
+    /// What the bodies `owner` holds read in their own module's walk.
+    fn reads(&self, owner: AstId, held: &Held<'_>) -> Rc<ItemReads> {
+        let sem = &self.state.module_semantics[held.source];
+        (sem.reads).item(self.defs(), owner, &held.bodies, &sem.bindings, &sem.types)
     }
 
-    /// For each id in the owner's body that resolves to a definition, add an
-    /// `owner -> def` edge.
-    fn link(&mut self, ids: &[AstId], references: &References<'_>, owner: &AstId) {
-        let edges = self.edges.entry(*owner).or_default();
-        for &id in ids {
-            edges.extend(references.direct.get(&id));
-            edges.extend(references.inherited.get(&id).into_iter().flatten());
-            edges.extend(references.dispatch.get(&id).into_iter().flatten());
-        }
+    /// What a trait's default `method` reads in the walk `facts` holds.
+    fn inherited_reads(&self, method: AstId, facts: &DefaultMethodFacts) -> Rc<ItemReads> {
+        let bodies = &self.held[&method].bodies;
+        (facts.reads).item(self.defs(), method, bodies, &facts.bindings, &facts.types)
     }
 
-    /// Run both reachability closures and classify each report candidate.
+    /// Run each reachability closure and classify each report candidate.
     fn finish(self) -> Liveness {
-        let production = self.closure(&self.export_seeds);
-        let tests = self.closure(&self.test_seeds);
-
-        let mut emit_live = self.closure(&self.emit_seeds);
-        for key in &tests {
-            emit_live.insert(*key);
-        }
+        let production = self.used_from(self.export_seeds.clone());
+        let tests = self.used_from(self.test_seeds.clone());
+        let emit_live = self.emitted();
 
         let mut dead_items = Vec::new();
         let mut test_only_items = Vec::new();
@@ -528,24 +558,87 @@ impl Graph {
         }
     }
 
-    /// BFS reachability from `seeds` over the call-graph edges.
-    fn closure(&self, seeds: &[AstId]) -> IndexSet<AstId> {
+    /// What `work` uses, as far as a report candidate may be used: a stdlib
+    /// body names nothing beyond the stdlib. It reaches further only by
+    /// dispatch to a method, which is a root of the production closure anyway.
+    fn used_from(&self, mut work: Vec<AstId>) -> IndexSet<AstId> {
         let mut reached: IndexSet<AstId> = IndexSet::default();
-        let mut work: Vec<AstId> = seeds.to_vec();
         while let Some(key) = work.pop() {
             if !reached.insert(key) {
                 continue;
             }
-            if let Some(targets) = self.edges.get(&key) {
-                for target in targets {
-                    if !reached.contains(target) {
-                        work.push(*target);
-                    }
+            work.extend(self.edges.get(&key).into_iter().flatten());
+            if let Some(impls) = self.stands_for.get(&key) {
+                work.extend(impls.keys());
+            }
+            if let Some(held) = self.held.get(&key).filter(|held| held.user_authored) {
+                work.extend(&self.reads(key, held).names);
+                for (_, facts) in self.inherited.get(&key).into_iter().flatten() {
+                    work.extend(&self.inherited_reads(key, facts).names);
                 }
             }
         }
         reached
     }
+
+    /// What the emitted program calls. An impl monomorphization may pick waits
+    /// until a reached item holds a type its block serves.
+    fn emitted(&self) -> IndexSet<AstId> {
+        let mut held_types = HeldTypes::new(self.state);
+        let mut reached: IndexSet<AstId> = IndexSet::default();
+        let mut waiting: IndexMap<Head, Vec<Picked<'a>>> = IndexMap::default();
+        let mut work: Vec<AstId> = [&self.emit_seeds[..], &self.test_seeds].concat();
+        let mut picked: Vec<(Picked<'a>, Option<Head>)> = (self.held_emit_seeds.iter())
+            .map(|&(id, head)| (Picked::Item(id), head))
+            .collect();
+        loop {
+            for head in held_types.take_new() {
+                let woken = waiting.swap_remove(&head).into_iter().flatten();
+                picked.extend(woken.map(|item| (item, None)));
+                // The defaults of a struct's fields go with it.
+                work.extend(held_types.declaration(head));
+            }
+            if let Some((item, head)) = picked.pop() {
+                match (head, item) {
+                    (Some(head), item) if !held_types.holds(head) => {
+                        waiting.entry(head).or_default().push(item);
+                    }
+                    (_, Picked::Item(id)) => work.push(id),
+                    (_, Picked::Inherited(method, facts)) => {
+                        let reads = self.inherited_reads(method, facts);
+                        work.extend(&reads.names);
+                        held_types.hold(&reads.types);
+                    }
+                }
+                continue;
+            }
+            let Some(key) = work.pop() else {
+                return reached;
+            };
+            if !reached.insert(key) {
+                continue;
+            }
+            work.extend(self.edges.get(&key).into_iter().flatten());
+            let impls = self.stands_for.get(&key).into_iter().flatten();
+            picked.extend(impls.map(|(&id, &head)| (Picked::Item(id), head)));
+            if let Some(held) = self.held.get(&key) {
+                let reads = self.reads(key, held);
+                work.extend(&reads.names);
+                held_types.hold(&reads.types);
+                for &(block, facts) in self.inherited.get(&key).into_iter().flatten() {
+                    let walk = Picked::Inherited(key, facts);
+                    picked.push((walk, Head::of_impl(self.state, block)));
+                }
+            }
+        }
+    }
+}
+
+/// What waits for a type its impl serves.
+enum Picked<'a> {
+    Item(AstId),
+    /// The walk of a trait's default method for one impl inheriting it.
+    Inherited(AstId, &'a DefaultMethodFacts),
 }
 
 /// What the compiler names by construction, so no edge in this graph reaches
@@ -556,11 +649,13 @@ pub(crate) struct CompilerNamed {
     /// Inherent methods, by the type that declares them.
     pub(crate) methods: IndexMap<String, IndexSet<String>>,
     /// Free functions, by the module that declares them — the CM ABI helpers.
-    pub(crate) functions: IndexMap<ModuleSource, IndexSet<String>>,
+    /// Beside each is the head its calls are minted for, where one is.
+    pub(crate) functions: IndexMap<ModuleSource, IndexMap<String, Option<Head>>>,
     /// `impl` blocks whose trait a synthesis pass dispatches — see
     /// [`crate::compiler_item::CompilerItem::dispatched_by_synthesis`]. Their
-    /// methods are roots: no edge here can name a call minted after this pass.
-    pub(crate) synthesis_dispatched_impls: IndexSet<AstId>,
+    /// methods are emitted once the head beside the block is held: no edge here
+    /// can name a call minted after this pass.
+    pub(crate) synthesis_dispatched_impls: IndexMap<AstId, Option<Head>>,
 }
 
 impl CompilerNamed {
@@ -572,9 +667,8 @@ impl CompilerNamed {
         })
     }
 
-    fn names_function(&self, source: &ModuleSource, name: &str) -> bool {
-        self.functions
-            .get(source)
-            .is_some_and(|names| names.contains(name))
+    /// The entry of [`Self::functions`] for `name`, `None` where it has none.
+    fn named_function(&self, source: &ModuleSource, name: &str) -> Option<&Option<Head>> {
+        self.functions.get(source)?.get(name)
     }
 }

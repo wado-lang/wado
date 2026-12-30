@@ -1,0 +1,159 @@
+//! From the coefficients of a JPEG's component to its samples.
+
+use { LinearArray } from "core:linear";
+use { f32x4, i16x8, i32x4, i64x2, i8x16 } from "core:simd";
+use { zigzag } from "./numbers.wado";
+use { PLANE_MARGIN, Plane, PlaneAxis } from "./plane.wado";
+use { transposed } from "./vectors.wado";
+
+/// A component of the image: samples of its own at a size of its own.
+pub affine struct Component {
+    /// `Hi` and `Vi`: its samples are `across` of `most` of the image's width,
+    /// and `down` of `most` of its height, without those that only complete a
+    /// block.
+    pub across: PlaneAxis,
+    pub down: PlaneAxis,
+    /// How many blocks of 8 by 8 samples a row holds, those that only complete
+    /// an MCU among them.
+    pub columns: i32,
+    /// The quantized coefficients of each block, each at its place of `PLACES`.
+    pub coefficients: LinearArray<i16>,
+    /// The quantization table, in zigzag order, once a scan has the component.
+    pub steps: List<i32>,
+}
+
+/// Where a block holds each coefficient of the zigzag sequence: a column after
+/// the other, so that a vector holds coefficients of one horizontal frequency.
+internal global PLACES: List<i32> = zigzag(8).into_iter().map(|place| place % 8 * 8 + place / 8).collect();
+
+impl Component {
+    /// The samples of every block, `columns` blocks to a row.
+    internal fn plane(self) -> Plane {
+        let Component { across, down, columns, coefficients, steps } = move self;
+        let stride = columns * 8;
+        let steps = scaled(&steps);
+        let coefficients = (move coefficients).cast::<i16x8>();
+        let blocks = coefficients.len() / 8;
+        let mut samples = LinearArray::<u8>::filled(blocks * 64 + PLANE_MARGIN, 0);
+        for let block of 0..<blocks {
+            let at = block / columns * stride * 8 + block % columns * 8;
+            invert(&coefficients, block * 8, &steps, &mut samples, at, stride);
+        }
+        return Plane { samples: move samples, start: 0, stride, across, down };
+    }
+}
+
+/// The steps in the order of `PLACES`, each times the factor `C_u / 2 * C_v / 2`
+/// of the transform.
+fn scaled(steps: &List<i32>) -> LinearArray<f32x4> {
+    let mut placed = LinearArray::<f32>::filled(64, 0.0);
+    // 1/√2 of a half for a frequency of 0.
+    let half = |frequency: i32| if frequency == 0 { f64::sqrt(0.125) } else { 0.5 };
+    for let [k, step] of steps.into_iter().enumerate() {
+        let place = PLACES[k];
+        placed[place] = (step as f64 * half(place / 8) * half(place % 8)) as f32;
+    }
+    return (move placed).cast::<f32x4>();
+}
+
+/// Eight vectors, one for each frequency or each place along an axis.
+type Eight = [f32x4, f32x4, f32x4, f32x4, f32x4, f32x4, f32x4, f32x4];
+
+/// The inverse DCT of the block whose coefficients are the eight vectors from
+/// `from`, into the rows of `samples` from `at`, `stride` apart.
+fn invert(
+    coefficients: &LinearArray<i16x8>,
+    from: i32,
+    steps: &LinearArray<f32x4>,
+    samples: &mut LinearArray<u8>,
+    at: i32,
+    stride: i32,
+) {
+    let upper = |u: i32| f32x4::convert_i32x4_s(i32x4::extend_low_i16x8_s(coefficients[from + u])) * steps[u * 2];
+    let lower = |u: i32| f32x4::convert_i32x4_s(i32x4::extend_high_i16x8_s(coefficients[from + u])) * steps[u * 2 + 1];
+    let a = inverse([
+        upper(0),
+        upper(1),
+        upper(2),
+        upper(3),
+        upper(4),
+        upper(5),
+        upper(6),
+        upper(7),
+    ]);
+    let b = inverse([
+        lower(0),
+        lower(1),
+        lower(2),
+        lower(3),
+        lower(4),
+        lower(5),
+        lower(6),
+        lower(7),
+    ]);
+    let [l0, l1, l2, l3] = turned(a.0, a.1, a.2, a.3);
+    let [l4, l5, l6, l7] = turned(b.0, b.1, b.2, b.3);
+    let [r0, r1, r2, r3] = turned(a.4, a.5, a.6, a.7);
+    let [r4, r5, r6, r7] = turned(b.4, b.5, b.6, b.7);
+    let l = inverse([l0, l1, l2, l3, l4, l5, l6, l7]);
+    let r = inverse([r0, r1, r2, r3, r4, r5, r6, r7]);
+    put(samples, at, stride, row_of(l.0, r.0), row_of(l.1, r.1));
+    put(samples, at + stride * 2, stride, row_of(l.2, r.2), row_of(l.3, r.3));
+    put(samples, at + stride * 4, stride, row_of(l.4, r.4), row_of(l.5, r.5));
+    put(samples, at + stride * 6, stride, row_of(l.6, r.6), row_of(l.7, r.7));
+}
+
+/// The nearest whole numbers to a row of samples, 128 up from where the
+/// transform centers them.
+fn row_of(left: f32x4, right: f32x4) -> i16x8 {
+    // To add a half and truncate rounds to the nearest of what is not negative,
+    // and the rest is clamped to 0.
+    let up = f32x4::splat(128.5);
+    let [low, high] = [
+        i32x4::trunc_sat_f32x4_s(left + up),
+        i32x4::trunc_sat_f32x4_s(right + up),
+    ];
+    return (low as i16x8).narrow_i32x4_s(&(high as i16x8));
+}
+
+/// Write two rows, clamped to a byte.
+fn put(samples: &mut LinearArray<u8>, at: i32, stride: i32, first: i16x8, second: i16x8) {
+    let bytes = (first as i8x16).narrow_i16x8_u(&(second as i8x16)) as i64x2;
+    samples.store_at(at, bytes.extract_lane(0));
+    samples.store_at(at + stride, bytes.extract_lane(1));
+}
+
+/// `cos(kπ / 16)` for each `k`.
+global C1: f32 = 0.98078528;
+global C2: f32 = 0.92387953;
+global C3: f32 = 0.83146961;
+global C4: f32 = 0.70710678;
+global C5: f32 = 0.55557023;
+global C6: f32 = 0.38268343;
+global C7: f32 = 0.19509032;
+
+/// The sums over `u` of `c.u * cos((2x + 1)uπ / 16)`, for each `x`. A cosine of
+/// an even `u` is the same at `7 - x`, and that of an odd `u` its negative.
+fn inverse(c: Eight) -> Eight {
+    let by = |v: f32x4, factor: f32| v * f32x4::splat(factor);
+    let [sum, difference] = [
+        c.0 + by(c.4, C4),
+        c.0 - by(c.4, C4),
+    ];
+    let [outer, inner] = [
+        by(c.2, C2) + by(c.6, C6),
+        by(c.2, C6) - by(c.6, C2),
+    ];
+    let [e0, e1, e2, e3] = [sum + outer, difference + inner, difference - inner, sum - outer];
+    let o0 = by(c.1, C1) + by(c.3, C3) + by(c.5, C5) + by(c.7, C7);
+    let o1 = by(c.1, C3) - by(c.3, C7) - by(c.5, C1) - by(c.7, C5);
+    let o2 = by(c.1, C5) - by(c.3, C1) + by(c.5, C7) + by(c.7, C3);
+    let o3 = by(c.1, C7) - by(c.3, C5) + by(c.5, C3) - by(c.7, C1);
+    return [e0 + o0, e1 + o1, e2 + o2, e3 + o3, e3 - o3, e2 - o2, e1 - o1, e0 - o0];
+}
+
+/// Four rows of four, as columns.
+fn turned(a: f32x4, b: f32x4, c: f32x4, d: f32x4) -> [f32x4, f32x4, f32x4, f32x4] {
+    let columns = transposed([a as v128, b as v128, c as v128, d as v128]);
+    return [columns.0 as f32x4, columns.1 as f32x4, columns.2 as f32x4, columns.3 as f32x4];
+}

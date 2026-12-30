@@ -9,7 +9,7 @@ use { HashMap } from "core:collections";
 use { assert_close, ints_of, one_file, tensor_of } from "./oracle.wado";
 use { StoredTensor, write_safetensors } from "wado-lang:loam/src/safetensors.wado";
 use gpt2 from "./tiny_gpt2.wado";
-use external from "../models/tiny-gpt2/external/model.onnx"
+use external from "wado-lang:loam/tests/models/tiny-gpt2/external/model.onnx"
     with {
         type: "onnx",
         generator: {
@@ -20,7 +20,7 @@ use external from "../models/tiny-gpt2/external/model.onnx"
             },
         },
     };
-use in_place from "../models/tiny-gpt2/model.onnx"
+use in_place from "wado-lang:loam/tests/models/tiny-gpt2/model.onnx"
     with {
         type: "onnx",
         generator: {
@@ -32,12 +32,12 @@ use in_place from "../models/tiny-gpt2/model.onnx"
             },
         },
     };
-use open_step from "../models/tiny-gpt2/with-past/model.onnx"
+use open_step from "wado-lang:loam/tests/models/tiny-gpt2/with-past/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
-use batched from "../models/tiny-gpt2/merged/model.onnx"
+use batched from "wado-lang:loam/tests/models/tiny-gpt2/merged/model.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
@@ -49,7 +49,7 @@ use batched from "../models/tiny-gpt2/merged/model.onnx"
 
 /// The checkpoint the build read.
 fn checkpoint() -> HashMap<String, ByteList> {
-    return one_file("model.safetensors", #include_bytes("../models/tiny-gpt2/model.safetensors"));
+    return one_file("model.safetensors", #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/model.safetensors"));
 }
 
 /// The logits the graph `build` adds to computes from one data set's inputs
@@ -69,17 +69,17 @@ fn reproduces(input_ids: ByteList, attention_mask: ByteList, logits: ByteList) {
 
 test "a tiny GPT-2 reproduces the logits onnxruntime computes for four tokens" {
     reproduces(
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/output_0.pb"),
     );
 }
 
 test "the same module reproduces them for seven" {
     reproduces(
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/output_0.pb"),
     );
 }
 
@@ -127,7 +127,10 @@ fn reproduces_external(input_ids: ByteList, attention_mask: ByteList, logits: By
     let [mask, mask_extents] = ints_of(attention_mask);
     let [want, want_extents] = tensor_of(logits);
 
-    let data = one_file("model.onnx_data", #include_bytes("../models/tiny-gpt2/external/model.onnx_data"));
+    let data = one_file(
+        "model.onnx_data",
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/external/model.onnx_data"),
+    );
     let mut cpu = CpuBackend {};
     let mut model = external::Model::new(external::Params::load(&mut cpu, &data).unwrap());
     let got = external::compute(
@@ -143,22 +146,22 @@ fn reproduces_external(input_ids: ByteList, attention_mask: ByteList, logits: By
 
 test "weights read in place from external data reproduce the logits for four tokens" {
     reproduces_external(
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/output_0.pb"),
     );
 }
 
 test "weights read in place from external data reproduce the logits for seven tokens" {
     reproduces_external(
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/output_0.pb"),
     );
 }
 
 test "a data file shorter than the weights the graph places in it stops the load before any is read" {
-    let data = #include_bytes("../models/tiny-gpt2/external/model.onnx_data");
+    let data = #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/external/model.onnx_data");
     let cut = data[0..<data.len() - 1].to_list() as ByteList;
     let e = external::Params::load(&mut CpuBackend {}, &one_file("model.onnx_data", cut)).unwrap_err();
     assert `${e}` == `model.onnx_data is ${data.len() - 1} bytes, and the graph places weights up to ${data.len()}`;
@@ -176,7 +179,7 @@ fn reproduces_in_place(input_ids: ByteList, attention_mask: ByteList, logits: By
     let mut model = in_place::Model::new(
         in_place::Params::load(
             &mut cpu,
-            &one_file("model.onnx", #include_bytes("../models/tiny-gpt2/model.onnx")),
+            &one_file("model.onnx", #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/model.onnx")),
         ).unwrap(),
     );
     let got = in_place::compute(
@@ -192,22 +195,22 @@ fn reproduces_in_place(input_ids: ByteList, attention_mask: ByteList, logits: By
 
 test "weights read in place from the model file reproduce the logits for four tokens" {
     reproduces_in_place(
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_0/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/output_0.pb"),
     );
 }
 
 test "weights read in place from the model file reproduce the logits for seven tokens" {
     reproduces_in_place(
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_0.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/input_1.pb"),
-        #include_bytes("../models/tiny-gpt2/test_data_set_1/output_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_0.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/input_1.pb"),
+        #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_1/output_0.pb"),
     );
 }
 
 test "a file of another length than the model the build read is refused" {
-    let model = #include_bytes("../models/tiny-gpt2/model.onnx");
+    let model = #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/model.onnx");
     let mut longer = model;
     longer.push(0);
     let e = in_place::Params::load(&mut CpuBackend {}, &one_file("model.onnx", longer)).unwrap_err();
@@ -287,8 +290,8 @@ fn row_of<Axes>(t: &Tensor<f32, Axes>, r: i32) -> List<f32> {
 }
 
 test "each row of a batch computes the logits it computes alone, its prompt and each step after it" {
-    let cpu = &mut CpuBackend {};
-    let mut model = batched::Model::new(batched::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let mut model = batched::Model::new(batched::Params::embedded(&mut cpu));
     let prompts: List<List<i64>> = [
         [1, 5, 42, 7, 9],
         [3, 8, 2, 77, 15],
@@ -297,10 +300,10 @@ test "each row of a batch computes the logits it computes alone, its prompt and 
         [11, 13],
         [12, 21],
     ];
-    let mut both = batched::Cache::empty(cpu, 2);
+    let mut both = batched::Cache::empty(&mut cpu, 2);
     let mut alone: List<batched::Cache<CpuBackend>> = [
-        batched::Cache::empty(cpu, 1),
-        batched::Cache::empty(cpu, 1),
+        batched::Cache::empty(&mut cpu, 1),
+        batched::Cache::empty(&mut cpu, 1),
     ];
     let mut past = 0;
     let mut padded = false;
@@ -313,9 +316,9 @@ test "each row of a batch computes the logits it computes alone, its prompt and 
                 [steps[1][at - 1]],
             ];
         };
-        let [logits, grown] = batched_run(cpu, rows, past, &both, &mut model);
+        let [logits, grown] = batched_run(&mut cpu, rows, past, &both, &mut model);
         for let r of 0..<rows.len() {
-            let [own, own_grown] = batched_run(cpu, [rows[r]], past, &alone[r], &mut model);
+            let [own, own_grown] = batched_run(&mut cpu, [rows[r]], past, &alone[r], &mut model);
             assert_close(&row_of(&logits, r), &own.data);
             alone[r] = own_grown;
         }
@@ -374,9 +377,9 @@ fn position_of<Axes>(t: &Tensor<f32, Axes>, r: i32, p: i32) -> List<f32> {
 }
 
 test "rows of their own lengths in one buffer each compute the logits they compute alone, their prompts and each step after" {
-    let cpu = &mut CpuBackend {};
-    let params = batched::Params::embedded(cpu);
-    let mut model = batched::Model::new(batched::Params::embedded(cpu));
+    let mut cpu = CpuBackend {};
+    let params = batched::Params::embedded(&mut cpu);
+    let mut model = batched::Model::new(batched::Params::embedded(&mut cpu));
     let prompts: List<List<i64>> = [
         [1, 5, 42, 7, 9],
         [3, 8, 2],
@@ -400,13 +403,13 @@ test "rows of their own lengths in one buffer each compute the logits they compu
         data: [false],
         extents: [1],
     });
-    let empty = batched::Cache::empty(cpu, 2);
+    let empty = batched::Cache::empty(&mut cpu, 2);
     let prompt_lengths = batched::Lengths {
-        dim_sequence_length: each_row(cpu, &lengths),
-        dim_past_sequence_length: each_row(cpu, &[0, 0]),
+        dim_sequence_length: each_row(&mut cpu, &lengths),
+        dim_past_sequence_length: each_row(&mut cpu, &[0, 0]),
     };
     let o = batched::build(
-        cpu,
+        &mut cpu,
         &ids,
         &mask,
         &without_past,
@@ -418,8 +421,8 @@ test "rows of their own lengths in one buffer each compute the logits they compu
     let prompt_logits = cpu.download(&o.logits);
     let mut alone: List<batched::Cache<CpuBackend>> = [];
     for let r of 0..<2 {
-        let empty_row = batched::Cache::empty(cpu, 1);
-        let [own, own_cache] = batched_run(cpu, [prompts[r]], 0, &empty_row, &mut model);
+        let empty_row = batched::Cache::empty(&mut cpu, 1);
+        let [own, own_cache] = batched_run(&mut cpu, [prompts[r]], 0, &empty_row, &mut model);
         for let p of 0..<lengths[r] {
             assert_close(&position_of(&prompt_logits, r, p), &position_of(&own, 0, p));
         }
@@ -427,7 +430,7 @@ test "rows of their own lengths in one buffer each compute the logits they compu
     }
     // The steps write each row's token after its own past, in one buffer.
     let capacity = 8;
-    let mut both = held_at(cpu, &o.cache, capacity);
+    let mut both = held_at(&mut cpu, &o.cache, capacity);
     for let at of 0..<steps[0].len() {
         let pasts = lengths;
         lengths = pasts.into_iter().map(|l| l + 1).collect();
@@ -448,11 +451,11 @@ test "rows of their own lengths in one buffer each compute the logits they compu
             extents: [1],
         });
         let step_lengths = batched::Lengths {
-            dim_sequence_length: each_row(cpu, &[1, 1]),
-            dim_past_sequence_length: each_row(cpu, &pasts),
+            dim_sequence_length: each_row(&mut cpu, &[1, 1]),
+            dim_past_sequence_length: each_row(&mut cpu, &pasts),
         };
         let stepped = batched::build(
-            cpu,
+            &mut cpu,
             &step_ids,
             &step_mask,
             &with_past,
@@ -463,7 +466,7 @@ test "rows of their own lengths in one buffer each compute the logits they compu
         );
         let step_logits = cpu.download(&stepped.logits);
         for let r of 0..<2 {
-            let [own, own_cache] = batched_run(cpu, [tokens[r]], pasts[r], &alone[r], &mut model);
+            let [own, own_cache] = batched_run(&mut cpu, [tokens[r]], pasts[r], &alone[r], &mut model);
             assert_close(&position_of(&step_logits, r, 0), &own.data);
             alone[r] = own_cache;
         }

@@ -9,7 +9,7 @@ use { opened } from "./gate.wado";
 use { one_for_each_token, width_of } from "./heads.wado";
 use { lp_normalized, rms_scaled } from "./normalization.wado";
 use { Requests } from "./packed.wado";
-use { Causal, MOST_STATES, channels_second, places_in, states_held } from "./window.wado";
+use { Causal, MOST_STATES, channels_second, places_in, states_held, updates_held } from "./window.wado";
 
 /// Which terms the `update_rule` keeps.
 struct Rule {
@@ -37,28 +37,28 @@ impl Rule {
 
 /// What each token gives the recurrence, in f32. The tokens are the first axis
 /// of each, and the batch the second where every row has as many.
-struct Tokens {
+internal struct Recurrence {
     /// `[.., states, queries, width]`: the queries that read each state.
-    query: String,
+    internal query: String,
     /// `[.., states, width]`.
-    key: String,
+    internal key: String,
     /// `[.., states, depth]`.
-    value: String,
+    internal value: String,
     /// What the state is multiplied by first, `[.., states, width]`, or 1 for
     /// the width.
-    kept: Option<String>,
+    internal kept: Option<String>,
     /// How much of the difference from what the state held is added, `[..,
     /// states]`, or 1 for the states.
-    rate: Option<String>,
+    internal rate: Option<String>,
     /// Which row of the states each token's is, where the rows' tokens lie one
     /// after another.
-    row: Option<String>,
+    internal row: Option<String>,
 }
 
-/// What `Tokens::run` gives beside the outputs and the last states.
-struct Asked {
+/// What `Recurrence::run` gives beside the outputs and the last states.
+internal struct Asked {
     /// Every token's state.
-    states: bool = false,
+    internal states: bool = false,
     /// What every token added to its state, less the key.
     deltas: bool = false,
     /// The states after this many of the last tokens, zeros for those before the
@@ -66,30 +66,30 @@ struct Asked {
     window: i64 = 0,
 }
 
-struct Ran {
+internal struct Ran {
     /// `[.., states, queries, depth]`, unscaled.
-    output: String,
-    /// `[batch, states, width, depth]`.
+    internal output: String,
+    /// `[.., states, width, depth]`.
     last: String,
-    states: Option<String>,
+    internal states: Option<String>,
     deltas: Option<String>,
     window: Option<String>,
 }
 
-impl Tokens {
-    /// The recurrence from the states `initial`, `[batch, states, width, depth]`:
+impl Recurrence {
+    /// The recurrence from the states `initial`, `[.., states, width, depth]`:
     ///
     /// - "D = exp(decay) * S"
     /// - "u = beta * (v - D^T k)"
     /// - "S_new = D + k outer u"
     /// - "o = scale * q^T S_new"
-    fn run(&self, body: &mut FunctionBody, initial: &String, asked: &Asked) -> Ran {
+    internal fn run(&self, body: &mut FunctionBody, initial: &String, asked: &Asked) -> Ran {
         let mut sequences: List<String> = [self.query, self.key, self.value];
         let mut given = |sequence: &Option<String>| -> Option<i32> {
-            let Some(s) = sequence else {
+            let Some(s) = *sequence else {
                 return null;
             };
-            sequences.push(*s);
+            sequences.push(s);
             return Option::Some(sequences.len() - 1);
         };
         let [kept, rate, row] = [
@@ -168,7 +168,7 @@ impl Tokens {
 }
 
 /// `x`, `[.., heads, width]`, with each head `times` over, beside itself.
-fn repeated(body: &mut FunctionBody, x: &String, count: i64, times: i64) -> String {
+internal fn repeated(body: &mut FunctionBody, x: &String, count: i64, times: i64) -> String {
     if times == 1 {
         return *x;
     }
@@ -269,7 +269,7 @@ internal fn linear_attention(decomposed: &mut Decomposed, body: &mut FunctionBod
     };
     let query = heads_by_token(decomposed, body, 0, [queries, width]);
     let key = heads_by_token(decomposed, body, 1, [keys, width]);
-    let tokens = Tokens {
+    let tokens = Recurrence {
         query: by_state(body, &query, queries, states),
         key: repeated(body, &key, keys, states / keys),
         value: heads_by_token(decomposed, body, 2, [states, depth]),
@@ -362,13 +362,8 @@ impl Laid {
                     body.extents(&part, 0, Option::Some(1)),
                     body.ints([size]),
                 ]);
-                let column = body.ints([1]);
-                let at = body.binary(
-                    _::Add,
-                    &body.binary(_::Unsqueeze, &requests.starts, &column),
-                    &body.counted_to(0, &body.ints([capacity])),
-                );
-                let own = body.binary(_::Less, &at, &body.binary(_::Unsqueeze, &requests.ends, &column));
+                let at = requests.leading(body, capacity);
+                let own = body.binary(_::Less, &at, &body.binary(_::Unsqueeze, &requests.ends, &body.ints([1])));
                 // The row of zeros after the last token.
                 let place = body.node(_::Where, [own, at, body.extent(&part, 0)], []);
                 body.binary(_::Gather, &body.resized(&flat, 0, [0, 1], &zero), &place);
@@ -377,8 +372,7 @@ impl Laid {
                     body.extents(&part, 0, Option::Some(2)),
                     body.ints([size]),
                 ]);
-                let leading = body.sliced(&body.resized(&flat, 0, [0, capacity], &zero), 0, 0, capacity);
-                body.permuted(&leading, [1, 0, 2]);
+                body.permuted(&body.leading(&flat, 0, capacity, &zero), [1, 0, 2]);
             };
             rows.push(body.shaped(&taken, [
                 body.extents(&taken, 0, Option::Some(1)),
@@ -461,8 +455,8 @@ impl Net {
     }
 
     /// What each token of `qkv` gives, as `by_head` lays them out.
-    fn tokens(&self, body: &mut FunctionBody, qkv: &[String, String, String]) -> Tokens {
-        return Tokens {
+    fn tokens(&self, body: &mut FunctionBody, qkv: &[String, String, String]) -> Recurrence {
+        return Recurrence {
             query: by_state(body, &qkv.0, self.shared, self.states),
             key: repeated(body, &qkv.1, self.shared, self.states / self.shared),
             value: qkv.2,
@@ -493,10 +487,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let gate = decomposed.string_attr("gate_activation")?;
     let lower = decomposed.float_attr("gate_lower_bound")?;
     let beta = decomposed.string_attr("beta_activation")?;
-    let capacity = updates_held(decomposed, CAPTURE_COUNT)?;
-    if node.has_output(2) && capacity == 0 {
-        return Result::Err(`${site}: names state_update, which no capture fills`);
-    }
+    let capacity = updates_held(decomposed, [2], Option::Some(CAPTURE_COUNT))?;
     let packed = !node.has_operand(1);
     if packed == node.has_operand(2) {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
@@ -623,7 +614,7 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
     let initial = if node.has_operand(STATE) {
         body.permuted(&node.inputs[STATE], [0, 1, 3, 2]);
     } else {
-        let Ragged(requests) = &laid else {
+        let Ragged(requests) = laid else {
             unreachable();
         };
         let extents = body.joined([
@@ -668,18 +659,6 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
         body.output(body.binary(_::CastLike, &rows, &node.inputs[0]), &node);
     }
     return Result::Ok(());
-}
-
-/// The node's `state_update_capacity`. Its `capture_count`, operand `count`, is
-/// "Required exactly when state_update_capacity is positive".
-fn updates_held(decomposed: &mut Decomposed, count: i32) -> Result<i64, String> {
-    let capacity = states_held(decomposed, "state_update_capacity")?;
-    if (capacity > 0) != decomposed.node.has_operand(count) {
-        return Result::Err(
-            `${decomposed.node.site()}: capture_count is given exactly where state_update_capacity is positive`,
-        );
-    }
-    return Result::Ok(capacity);
 }
 
 /// Owes that operand `index` has the first `lead` axes of operand 0, its tokens.
@@ -752,21 +731,12 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let epsilon = decomposed.float_attr("epsilon")?;
     let scale = decomposed.asked_scale()?;
     let turned = decomposed.int_attr("transpose_value_heads")? != 0;
-    let length = decomposed.int_attr("state_length")?;
-    let capacity = updates_held(decomposed, count)?;
-    if capacity == 0 && (node.has_output(3) || node.has_output(4)) {
-        return Result::Err(`${site}: names an update of a state, which no capture fills`);
-    }
+    let capacity = updates_held(decomposed, [3, 4], Option::Some(count))?;
     for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
         decomposed.required(index)?;
     }
     let mut causal = Causal::of(decomposed, 4, 1)?;
-    if length != 0 {
-        if length < causal.history {
-            return Result::Err(`${site}: state_length ${length} is under the ${causal.history} the convolution reads`);
-        }
-        causal.history = length;
-    }
+    causal.keeps_length(decomposed)?;
 
     // "Head counts and sizes come from the shapes".
     decomposed.ranked(a_log, 1)?;

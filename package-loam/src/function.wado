@@ -4,14 +4,34 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
+use { TEXT_DTYPE, dtype_name } from "./element.wado";
 use { Extent } from "./extent.wado";
-use { Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use { BodyStep, Decomposed, FunctionBody, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
-use { mat_mul_bnb4, mat_mul_mlp, mat_mul_qkv, mat_mul_qlora } from "./function/block_product.wado";
+use {
+    mat_mul_bnb4,
+    mat_mul_fp4,
+    mat_mul_fp8,
+    mat_mul_mlp,
+    mat_mul_n_bits,
+    mat_mul_qkv,
+    mat_mul_qlora,
+} from "./function/block_product.wado";
+use {
+    array_feature_extractor,
+    binarizer,
+    feature_vectorizer,
+    imputer,
+    label_encoder,
+    linear_classifier,
+    linear_regressor,
+    normalizer,
+    one_hot_encoder,
+    scaler,
+} from "./function/classical.wado";
 use {
     decoder_attention,
-    latent_attention,
     multi_head_attention,
     projected_attention,
     quantized_attention,
@@ -33,7 +53,20 @@ use {
     shrink,
     summed,
 } from "./function/elementwise.wado";
+use { flex_attention } from "./function/flex_attention.wado";
+use { beam_search, greedy_search, sampling, whisper_beam_search } from "./function/searches.wado";
 use { fused_conv, fused_gemm, fused_mat_mul, gemm_float8 } from "./function/fused.wado";
+use {
+    cast_of_texts,
+    cast_to_texts,
+    count_of_texts,
+    equal_texts,
+    hash_of_texts,
+    held_texts,
+    moved_texts,
+    unique_texts,
+} from "./function/texts.wado";
+use { grouped_attention, is_past_kernel, latent_attention } from "./function/group_attention.wado";
 use {
     bias_add,
     bias_softmax,
@@ -57,19 +90,23 @@ use {
 } from "./function/gate.wado";
 use { affine_grid, grid_sample, resize, upsample } from "./function/image.wado";
 use {
+    gather_block_quantized,
     gather_elements,
     gather_nd,
     reverse_sequence,
     scatter_elements,
     scatter_nd,
+    slice_between,
     tensor_scatter,
     top_k,
     torch_embedding,
 } from "./function/indexing.wado";
+use { integer_mat_mul, integer_mean, integer_power, integer_unary, stacked_gemm } from "./function/integer.wado";
 use {
     conv_integer,
     dynamic_quantize_mat_mul,
     mat_mul_integer,
+    mat_mul_integer16,
     mat_mul_integer_to_float,
     mul_integer,
     q_gemm,
@@ -77,6 +114,16 @@ use {
     q_linear_mat_mul,
     reduce_sum_integer,
 } from "./function/integer_product.wado";
+use {
+    bifurcation_detector,
+    compress,
+    contrib_unique,
+    dynamic_time_warping,
+    non_max_suppression,
+    non_zero,
+    remove_padding,
+    unique,
+} from "./function/kept.wado";
 use {
     center_crop_pad,
     contrib_pad,
@@ -142,6 +189,14 @@ use {
     q_linear_where,
 } from "./function/qlinear.wado";
 use { dequantize_linear, dynamic_quantize_linear, quantize_linear } from "./function/quantization.wado";
+use {
+    bernoulli,
+    multinomial,
+    random_normal,
+    random_normal_like,
+    random_uniform,
+    random_uniform_like,
+} from "./function/random.wado";
 use { attn_lstm, dynamic_quantize_lstm, gru, lstm, rnn } from "./function/recurrence.wado";
 use {
     arg_extreme,
@@ -154,7 +209,7 @@ use {
     reduce_log_sum_exp,
 } from "./function/reduction.wado";
 use { crop_and_resize, max_roi_pool, roi_align } from "./function/region.wado";
-use { moe, moe_group_router, moe_packed } from "./function/routing.wado";
+use { is_past_experts, moe, moe_group_router, moe_packed, quantized_moe } from "./function/routing.wado";
 use {
     contrib_rotary_embedding,
     gemma_rotary_embedding,
@@ -165,8 +220,13 @@ use {
 use { scan } from "./function/scan.wado";
 use { merged_selections } from "./function/selection.wado";
 use { cosine_window, dft, mel_weight_matrix, rfft, stft } from "./function/signal.wado";
+use { paged_attention, sparse_paged_attention } from "./function/paged_attention.wado";
 use { dynamic_sparse_attention, sparse_attention } from "./function/sparse_attention.wado";
-use { sparse_attention_indexer } from "./function/sparse_indexer.wado";
+use { packed_sparse_attention_indexer, sparse_attention_indexer } from "./function/sparse_indexer.wado";
+use { mamba2_verify } from "./function/state_space.wado";
+use { svm_classifier, svm_regressor } from "./function/support_vector.wado";
+use { tf_idf_vectorizer } from "./function/tf_idf.wado";
+use { tree_ensemble, tree_ensemble_classifier, tree_ensemble_regressor } from "./function/tree.wado";
 use {
     average_pool,
     causal_conv_with_state,
@@ -178,6 +238,7 @@ use {
     deform_conv,
     lp_pool,
     masked_max_pool,
+    max_pool,
     max_unpool,
     nhwc_max_pool,
     word_conv_embedding,
@@ -185,7 +246,7 @@ use {
 use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
-use { ElementKind } from "./runtime/tensor.wado";
+use { ElementKind, from_end } from "./runtime/tensor.wado";
 use { operator_form } from "./schema.wado";
 
 /// `node`, a function's, with each output `kept` does not hold left unnamed,
@@ -203,10 +264,17 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
     // Which operands a body reads depends on neither their elements, their
     // values nor their shapes. A body that needs one refuses without it, and
     // stays uncut.
-    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new(), &HashMap::new(), &HashMap::new()) else {
+    let Ok(Some(body)) = function_body(
+        &cut,
+        opset,
+        &HashMap::new(),
+        &HashSet::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+    ) else {
         return null;
     };
-    return Option::Some([cut, undefined_reads(&body.nodes, &mut HashSet::new())]);
+    return Option::Some([cut, undefined_reads(&body.steps, &mut HashSet::new())]);
 }
 
 /// An operator defined as a function of the core ones: how many leading
@@ -292,6 +360,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Reciprocal, needed: 1, stretched: [], write: activation },
     Function { op: _::Swish, needed: 1, stretched: [], write: activation },
     Function { op: _::ThresholdedRelu, needed: 1, stretched: [], write: activation },
+    Function { op: _::TfIdfVectorizer, needed: 1, stretched: [], write: tf_idf_vectorizer },
     Function { op: _::Shrink, needed: 1, stretched: [], write: shrink },
     Function { op: _::Sign, needed: 1, stretched: [], write: activation },
     Function { op: _::ReduceSumSquare, needed: 1, stretched: [], write: composite_reduction },
@@ -351,6 +420,14 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftSparseAttention, needed: 1, stretched: [], write: sparse_attention },
     Function { op: _::ComMicrosoftDynamicSparseAttention, needed: 1, stretched: [], write: dynamic_sparse_attention },
     Function { op: _::ComMicrosoftSparseAttentionIndexer, needed: 1, stretched: [], write: sparse_attention_indexer },
+    Function {
+        op: _::ComMicrosoftPackedSparseAttentionIndexer,
+        needed: 1,
+        stretched: [],
+        write: packed_sparse_attention_indexer,
+    },
+    Function { op: _::ComMicrosoftPagedAttention, needed: 1, stretched: [], write: paged_attention },
+    Function { op: _::ComMicrosoftSparsePagedAttention, needed: 1, stretched: [], write: sparse_paged_attention },
     Function { op: _::ReverseSequence, needed: 2, stretched: [], write: reverse_sequence },
     Function { op: _::CenterCropPad, needed: 2, stretched: [], write: center_crop_pad },
     Function { op: _::OneHot, needed: 3, stretched: [], write: one_hot },
@@ -398,6 +475,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftQLinearConcat, needed: 4, stretched: [], write: q_linear_concat },
     Function { op: _::ComMicrosoftQLinearConv, needed: 8, stretched: [], write: q_linear_conv },
     Function { op: _::ComMicrosoftMatMulIntegerToFloat, needed: 4, stretched: [], write: mat_mul_integer_to_float },
+    Function { op: _::ComMicrosoftMatMulInteger16, needed: 2, stretched: [], write: mat_mul_integer16 },
     Function { op: _::ComMicrosoftDynamicQuantizeMatMul, needed: 3, stretched: [], write: dynamic_quantize_mat_mul },
     Function { op: _::ComMicrosoftQGemm, needed: 6, stretched: [], write: q_gemm },
     Function { op: _::ComMicrosoftQLinearSoftmax, needed: 2, stretched: [], write: q_linear_softmax },
@@ -508,6 +586,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftNGramHashMapping, needed: 3, stretched: [], write: ngram_hash_mapping },
     Function { op: _::ComMicrosoftVarlenNGramHashMapping, needed: 4, stretched: [], write: varlen_ngram_hash_mapping },
     Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: murmur_hash3 },
+    Function { op: _::RandomNormal, needed: 0, stretched: [], write: random_normal },
+    Function { op: _::RandomNormalLike, needed: 1, stretched: [], write: random_normal_like },
+    Function { op: _::RandomUniform, needed: 0, stretched: [], write: random_uniform },
+    Function { op: _::RandomUniformLike, needed: 1, stretched: [], write: random_uniform_like },
+    Function { op: _::Bernoulli, needed: 1, stretched: [], write: bernoulli },
+    Function { op: _::Multinomial, needed: 1, stretched: [], write: multinomial },
     Function { op: _::ComMicrosoftRestorePadding, needed: 2, stretched: [], write: restore_padding },
     Function { op: _::ComMicrosoftQuantizeWithOrder, needed: 2, stretched: [], write: quantize_with_order },
     Function { op: _::ComMicrosoftDequantizeWithOrder, needed: 2, stretched: [], write: dequantize_with_order },
@@ -577,12 +661,105 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
     // The operand after its first is optional, and the body checks the rest.
     Function { op: _::ComMicrosoftEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
+    Function { op: _::AiOnnxMlArrayFeatureExtractor, needed: 2, stretched: [], write: array_feature_extractor },
+    Function { op: _::AiOnnxMlBinarizer, needed: 1, stretched: [], write: binarizer },
+    Function { op: _::AiOnnxMlFeatureVectorizer, needed: 1, stretched: [], write: feature_vectorizer },
+    Function { op: _::AiOnnxMlImputer, needed: 1, stretched: [], write: imputer },
+    Function { op: _::AiOnnxMlLabelEncoder, needed: 1, stretched: [], write: label_encoder },
+    Function { op: _::AiOnnxMlLinearClassifier, needed: 1, stretched: [], write: linear_classifier },
+    Function { op: _::AiOnnxMlLinearRegressor, needed: 1, stretched: [], write: linear_regressor },
+    Function { op: _::AiOnnxMlNormalizer, needed: 1, stretched: [], write: normalizer },
+    Function { op: _::AiOnnxMlOneHotEncoder, needed: 1, stretched: [], write: one_hot_encoder },
+    Function { op: _::AiOnnxMlScaler, needed: 1, stretched: [], write: scaler },
+    Function { op: _::AiOnnxMlSVMClassifier, needed: 1, stretched: [], write: svm_classifier },
+    Function { op: _::AiOnnxMlSVMRegressor, needed: 1, stretched: [], write: svm_regressor },
+    Function { op: _::AiOnnxMlTreeEnsemble, needed: 1, stretched: [], write: tree_ensemble },
+    Function { op: _::AiOnnxMlTreeEnsembleClassifier, needed: 1, stretched: [], write: tree_ensemble_classifier },
+    Function { op: _::AiOnnxMlTreeEnsembleRegressor, needed: 1, stretched: [], write: tree_ensemble_regressor },
+    Function { op: _::NonZero, needed: 1, stretched: [], write: non_zero },
+    Function { op: _::Compress, needed: 2, stretched: [], write: compress },
+    Function { op: _::Unique, needed: 1, stretched: [], write: unique },
+    Function { op: _::NonMaxSuppression, needed: 2, stretched: [], write: non_max_suppression },
+    Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: contrib_unique },
+    Function { op: _::ComMicrosoftRemovePadding, needed: 2, stretched: [], write: remove_padding },
+    Function { op: _::ComMicrosoftDynamicTimeWarping, needed: 1, stretched: [], write: dynamic_time_warping },
+    Function { op: _::ComMicrosoftBifurcationDetector, needed: 3, stretched: [], write: bifurcation_detector },
+    Function { op: _::AiOnnxPreviewFlexAttention, needed: 3, stretched: [], write: flex_attention },
+    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp4Weight, needed: 4, stretched: [], write: mat_mul_fp4 },
+    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp8Weight, needed: 3, stretched: [], write: mat_mul_fp8 },
+    Function { op: _::ComMicrosoftSparseToDenseMatMul, needed: 2, stretched: [], write: fused_mat_mul },
+    Function { op: _::ComMicrosoftMamba2Verify, needed: 10, stretched: [], write: mamba2_verify },
+    Function { op: _::ComMicrosoftGreedySearch, needed: 2, stretched: [], write: greedy_search },
+    Function { op: _::ComMicrosoftSampling, needed: 2, stretched: [], write: sampling },
+    Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
+    Function { op: _::ComMicrosoftWhisperBeamSearch, needed: 2, stretched: [], write: whisper_beam_search },
+];
+
+/// The core operators, as functions of each other, over what their kernels do not
+/// take (`is_past_core`).
+global PAST_CORE: List<Function> = [
+    Function { op: _::Abs, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Neg, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Relu, needed: 1, stretched: [], write: integer_unary },
+    Function { op: _::Pow, needed: 2, stretched: [], write: integer_power },
+    Function { op: _::ReduceMean, needed: 1, stretched: [], write: integer_mean },
+    Function { op: _::MatMul, needed: 2, stretched: [], write: integer_mat_mul },
+    Function { op: _::Gemm, needed: 2, stretched: [], write: stacked_gemm },
+    Function { op: _::MaxPool, needed: 1, stretched: [], write: max_pool },
+    Function { op: _::Slice, needed: 3, stretched: [], write: slice_between },
+    Function { op: _::ComMicrosoftGroupQueryAttention, needed: 1, stretched: [], write: grouped_attention },
+    Function { op: _::ComMicrosoftGatherBlockQuantized, needed: 3, stretched: [], write: gather_block_quantized },
+    Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
+    Function { op: _::ComMicrosoftQMoE, needed: 3, stretched: [], write: quantized_moe },
+];
+
+/// The operators over strings (`is_over_texts`), but for the ones whose own row
+/// or whose own operation of the host's reads them.
+global OVER_TEXTS: List<Function> = [
+    Function { op: _::Constant, needed: 0, stretched: [], write: held_texts },
+    Function { op: _::Size, needed: 1, stretched: [], write: count_of_texts },
+    Function { op: _::Equal, needed: 2, stretched: [], write: equal_texts },
+    Function { op: _::Unique, needed: 1, stretched: [], write: unique_texts },
+    Function { op: _::ComMicrosoftUnique, needed: 1, stretched: [], write: unique_texts },
+    Function { op: _::Cast, needed: 1, stretched: [], write: cast_of_texts },
+    Function { op: _::CastLike, needed: 2, stretched: [], write: cast_of_texts },
+    Function { op: _::ComMicrosoftMurmurHash3, needed: 1, stretched: [], write: hash_of_texts },
+    Function { op: _::Reshape, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Flatten, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Squeeze, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Unsqueeze, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftExpandDims, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Transpose, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Expand, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Tile, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Slice, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Split, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Concat, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Where, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::Gather, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::GatherElements, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::GatherND, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftGatherND, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::ComMicrosoftUnfoldTensor, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::Scatter, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::ScatterElements, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::ScatterND, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::TensorScatter, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Compress, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Pad, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::CenterCropPad, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::Trilu, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::ReverseSequence, needed: 2, stretched: [], write: moved_texts },
+    Function { op: _::DepthToSpace, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: moved_texts },
+    Function { op: _::OneHot, needed: 3, stretched: [], write: moved_texts },
+    Function { op: _::AiOnnxMlArrayFeatureExtractor, needed: 2, stretched: [], write: moved_texts },
 ];
 
 /// The operands of `node`, whose body is `body`, that its specification
 /// broadcasts unidirectionally to its first and the body reads: an output left
 /// unnamed may leave one unread. None where `node` is not a function's.
-pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
+internal fn stretched_operands(node: &Node, body: &List<BodyStep>) -> List<i32> {
     let Some(function) = function_of(node.op) else {
         return [];
     };
@@ -593,11 +770,11 @@ pub fn stretched_operands(node: &Node, body: &List<Node>) -> List<i32> {
 /// Every operator Loam lowers: the core ones and the functions of them. Each
 /// reads every attribute its forms declare, or refuses a value it does not
 /// compute, except those that change nothing it computes: `consumed_inputs`, a
-/// hint before opset 6; `Cast`'s `saturate` and `round_mode`,
-/// `QuantizeLinear`'s `saturate` and `MaxPool`'s `storage_order`, which only an
-/// f8 type or a second output reads, each refused; `accuracy_level`, which only
-/// permits a coarser product; and `GroupQueryAttention`'s norm epsilons and
-/// cache width, which only operands it refuses read.
+/// hint before opset 6; `Cast`'s `saturate` and `round_mode` and
+/// `QuantizeLinear`'s `saturate`, which only an f8 type reads, refused; what only
+/// an operand or an output the node leaves out reads, as `MaxPool`'s
+/// `storage_order`; `accuracy_level`, which only permits a coarser product; and a
+/// search's `decoder_start_token_id`, which only a `model_type` it refuses reads.
 pub global LOWERED: List<OnnxOp> = lowered_operators();
 
 fn lowered_operators() -> List<OnnxOp> {
@@ -636,15 +813,28 @@ pub fn is_lowered(op: OnnxOp) -> bool {
 ///   optional operand, or before opset 11 an optional attribute.
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
+/// - An operator of `PAST_CORE` is one only where `is_past_core` says so.
+/// - One of `OVER_TEXTS` is that function where `is_over_texts` says so, and
+///   `Cast` to strings another.
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
     elements: &HashMap<String, ElementKind>,
+    texts: &HashSet<String>,
     known: &HashMap<String, Known>,
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
-    let function = function_of(node.op);
+    let past = is_past_core(node, elements, known, extents);
+    let function = if gives_texts(node, texts) {
+        Option::Some(Function { op: node.op, needed: 1, stretched: [], write: cast_to_texts });
+    } else if is_over_texts(node, texts) && let Some(f) = row_of(&OVER_TEXTS, node.op) {
+        Option::Some(f);
+    } else if past {
+        row_of(&PAST_CORE, node.op);
+    } else {
+        function_of(node.op);
+    };
     if !packed && function matches { null } {
         return Result::Ok(null);
     }
@@ -653,32 +843,103 @@ internal fn function_body(
         node: *node,
         since: operator_form(node.op, opset).unwrap().since,
         elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+        texts: node.inputs.into_iter().map(|i| texts.contains(i)).collect(),
         known: node.inputs.into_iter().map(|i| known.get(i)).collect(),
         extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
     };
-    let nodes = match function {
+    let steps = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
-    return Result::Ok(Option::Some(WrittenBody { nodes, owed: decomposed.owed }));
+    return Result::Ok(Option::Some(WrittenBody { steps, owed: decomposed.owed }));
 }
 
 /// A function's body, and what it relies on its operands for.
 internal struct WrittenBody {
-    internal nodes: List<Node>,
+    internal steps: List<BodyStep>,
     internal owed: List<Condition> = [],
 }
 
 fn function_of(op: OnnxOp) -> Option<Function> {
-    return FUNCTIONS.into_iter().find(&|f| f.op == op);
+    return row_of(&FUNCTIONS, op);
+}
+
+fn row_of(functions: &List<Function>, op: OnnxOp) -> Option<Function> {
+    return (*functions).into_iter().find(&|f| f.op == op);
+}
+
+/// Whether `node` reads strings, or holds them.
+fn is_over_texts(node: &Node, texts: &HashSet<String>) -> bool {
+    return node.inputs.into_iter().any(&|x| texts.contains(x))
+        || node.op == OnnxOp::Constant
+            && node.attrs
+                .into_iter()
+                .any(&|a| a.text_tensor matches { Some(_) } || a.name == "value_string" || a.name == "value_strings");
+}
+
+/// Whether `node` casts to strings.
+fn gives_texts(node: &Node, texts: &HashSet<String>) -> bool {
+    return match node.op {
+        _::Cast => node.int_attr("to") matches { Ok(to) && dtype_name(to as i32) == Option::Some(TEXT_DTYPE) },
+        _::CastLike => node.has_operand(1) && texts.contains(node.inputs[1]),
+        _ => false,
+    };
+}
+
+/// Whether `node`, of a core operator, is over what its kernel does not take: an
+/// integer where the kernel takes a float alone, `Slice`'s bounds that the build
+/// has no numbers for, `MaxPool`'s indices as an output, a `Gemm`'s `A` of other
+/// than two axes, a `MatMulNBits`'s weight of no element or float zero points, or
+/// what `is_past_kernel` names of an attention, `is_past_experts` of a `QMoE` and
+/// `is_past_table` of a `GatherBlockQuantized`.
+fn is_past_core(
+    node: &Node,
+    elements: &HashMap<String, ElementKind>,
+    known: &HashMap<String, Known>,
+    extents: &HashMap<String, List<Extent>>,
+) -> bool {
+    let is_integer = |i: i32| node.has_operand(i) && elements.get(node.inputs[i]) matches { Some(e) && !e.is_float() };
+    return match node.op {
+        _::Slice => is_computed(node, 1, known) || is_computed(node, 2, known),
+        _::Abs | _::Neg | _::Relu | _::ReduceMean | _::MatMul => is_integer(0),
+        _::Pow => is_integer(0) || is_integer(1),
+        _::MaxPool => is_integer(0) || node.has_output(1),
+        _::Gemm => is_integer(0)
+            || node.has_operand(0) && extents.get(node.inputs[0]) matches { Some(e) && e.len() != 2 },
+        _::ComMicrosoftGroupQueryAttention => is_past_kernel(node, known, extents),
+        _::ComMicrosoftQMoE => is_past_experts(node),
+        _::ComMicrosoftGatherBlockQuantized => is_past_table(node, extents),
+        _::ComMicrosoftMatMulNBits => node.has_operand(3)
+            && elements.get(node.inputs[3]) matches { Some(e) && e.is_float() }
+            || node.has_operand(1) && extents.get(node.inputs[1]) matches { Some(e) && e.contains(&Extent::Static(0)) },
+        _ => false,
+    };
+}
+
+/// Whether the table of a `GatherBlockQuantized` is not one of two axes gathered
+/// along the first and quantized along the last.
+fn is_past_table(node: &Node, extents: &HashMap<String, List<Extent>>) -> bool {
+    if !node.has_operand(0) {
+        return false;
+    }
+    let Some(table) = extents.get(node.inputs[0]) else {
+        return false;
+    };
+    let is_along = |name: String, axis: i64| node.int_attr(name) matches { Ok(a) && from_end(a, 2) == axis };
+    return table.len() != 2 || !is_along("gather_axis", 0) || !is_along("quantize_axis", 1);
+}
+
+/// Whether `node` has an operand `index` that only the run computes.
+fn is_computed(node: &Node, index: i32, known: &HashMap<String, Known>) -> bool {
+    return node.has_operand(index) && !known.contains_key(node.inputs[index]);
 }
 
 fn body_written(
     decomposed: &mut Decomposed,
     needed: i32,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
-) -> Result<List<Node>, String> {
+) -> Result<List<BodyStep>, String> {
     let node = decomposed.node;
     let given = node.leading_operands();
     if given < needed {
@@ -686,14 +947,14 @@ fn body_written(
     }
     let mut body = FunctionBody::of(&node);
     write(decomposed, &mut body)?;
-    return Result::Ok(body.nodes);
+    return Result::Ok(body.steps);
 }
 
 /// The nodes of a `GroupQueryAttention` whose query packs the query, key and
 /// value as `[batch, sequence, (heads + 2 kv_heads) × head]`, each head's run in
 /// turn, the query's heads first: its heads split apart, and the attention
 /// given each part as an operand of its own.
-fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String> {
+fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<BodyStep>, String> {
     let node = decomposed.handed_on();
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
@@ -706,7 +967,7 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
         .into_iter()
         .map(|p| `${body.prefix}/${p}_heads`)
         .collect();
-    body.nodes.push(Node {
+    body.push(Node {
         op: _::Split,
         inputs: [by_head, body.ints([heads, kv_heads, kv_heads])],
         outputs: parts,
@@ -716,6 +977,6 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
     for let [i, part] of parts.into_iter().enumerate() {
         inputs[i] = body.node(_::Reshape, [part, body.ints([0, 0, -1])], []);
     }
-    body.nodes.push(Node { ..node, inputs });
-    return Result::Ok(body.nodes);
+    body.push(Node { ..node, inputs });
+    return Result::Ok(body.steps);
 }

@@ -1,0 +1,135 @@
+//! A limit refuses an image before a decoder makes anything of its size.
+
+use { Color, Image, Sample, decode, encode_png } from "../src/lib.wado";
+use { hex } from "./hex.wado";
+use { joined, overlapping_strips, segment, webp } from "./parts.wado";
+
+fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
+    return decode::<S>(file, max_bytes) matches { Err(_::TooLarge) };
+}
+
+/// Whether `file` decodes in as many bytes as its image has, and in none less.
+fn is_exact<S: Sample>(file: &ByteList, sample_bytes: i32) -> bool {
+    let bytes = (decode::<S>(file).unwrap().samples.len() * sample_bytes) as i64;
+    return decode::<S>(file, bytes) matches { Ok(_) } && is_too_large::<S>(file, bytes - 1);
+}
+
+test "the bytes of an image are what its limit counts" {
+    let files = [
+        #include_str("./images/checkerboard.bmp.hex"), #include_str("./images/checkerboard.pnm.hex"),
+        #include_str("./images/checkerboard.png.hex"), #include_str("./images/gradient-420.jpeg.hex"),
+        #include_str("./images/gradient-gray.jpeg.hex"), #include_str("./images/waves-lossy.webp.hex"),
+        #include_str("./images/waves-lossless.webp.hex"), #include_str("./images/random-lossless-1.webp.hex"),
+        #include_str("./images/samples-deep.tiff.hex"), #include_str("./images/samples-palette.tiff.hex"),
+        #include_str("./images/fading-styles.jp2.hex"), #include_str("./images/fading-tiles.jp2.hex"),
+        #include_str("./images/fading-deep.jp2.hex"),
+    ] as List<String>;
+    for let [i, text] of files.into_iter().enumerate() {
+        let file = hex(&text);
+        assert is_exact::<u8>(&file, 1), `${i}`;
+        assert is_exact::<u16>(&file, 2), `${i}`;
+    }
+    let clear = encode_png(&Image::<u8>::new(3, 5, Color::Rgba));
+    assert is_exact::<u8>(&clear, 1);
+}
+
+/// The bytes of `text` with `value` in place of those `skip` past the first
+/// `mark`.
+fn changed(text: &String, mark: ByteList, skip: i32, value: ByteList) -> ByteList {
+    let mut file = hex(text);
+    let mut at = 0;
+    while file.as_byte_slice().slice(at, at + mark.len()) != mark.as_byte_slice() {
+        at += 1;
+    }
+    for let i of 0..<value.len() {
+        file[at + skip + i] = value[i];
+    }
+    return file;
+}
+
+global DEEP: String = #include_str("./images/fading-deep.jp2.hex");
+
+test "a small file that states a huge image is too large" {
+    let files = [
+        changed(&#include_str("./images/gradient-420.jpeg.hex"), b"\xff\xc0", 5, b"\x10\x00\xff\xf0"),
+        changed(&#include_str("./images/waves-lossy.webp.hex"), b"\x9d\x01\x2a", 3, b"\xff\x3f\xff\x3f"),
+        changed(&#include_str("./images/waves-lossless.webp.hex"), b"VP8L", 9, b"\xfe\xbf\xff\x0f"),
+        // In one tile.
+        changed(
+            &DEEP,
+            b"\xff\x51",
+            6,
+            b"\x00\x00\x40\x00\x00\x00\x40\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x40\x01",
+        ),
+    ] as List<ByteList>;
+    for let [i, file] of files.into_iter().enumerate() {
+        assert decode::<u8>(&file) matches { Err(_::TooLarge) }, `${i}`;
+    }
+}
+
+test "the strips of a TIFF may each claim the same data" {
+    let rows = 20000;
+    let image = decode::<u8>(&overlapping_strips(rows, 1, &ByteList::filled(160000, 7))).unwrap();
+    assert image.samples.len() == rows && image.samples[rows - 1] == 7;
+}
+
+test "the prefix codes of a WebP count" {
+    // 4 by 4 pixels, no transform and no color cache, then an entropy image of
+    // one pixel, whose red and green are 255: the group 65535. Each code but
+    // those two is of the symbol 0, and so are all of the groups.
+    let mut bits: List<i32> = [];
+    let mut put = |value: i32, count: i32| {
+        for let i of 0..<count {
+            bits.push(value >> i & 1);
+        }
+    };
+    put(3, 14);
+    put(3, 14);
+    put(0, 4);
+    put(0, 2);
+    put(1, 1);
+    put(0, 3);
+    put(0, 1);
+    for let symbol of [255, 255, 0, 0, 0] as List<i32> {
+        put(0b101, 3);
+        put(symbol, 8);
+    }
+    for let _ of 0..<65536 * 5 {
+        put(0b0001, 4);
+    }
+    let mut chunk: ByteList = [0x2F];
+    for let i of 0..<bits.len() / 8 {
+        let mut byte = 0;
+        for let j of 0..<8 {
+            byte |= bits[i * 8 + j] << j;
+        }
+        chunk.push(byte as u8);
+    }
+    chunk.extend(&b"\x00\x00");
+    assert is_too_large::<u8>(&webp([
+        [b"VP8L", chunk],
+    ]), 1024);
+}
+
+test "the resolution levels of a JPEG 2000 count where they are empty" {
+    // One pixel, and 16384 components of which all but the first have none.
+    let mut size: ByteList = b"\x00\x00";
+    for let value of [2, 2, 1, 1, 2, 2, 0, 0] as List<i32> {
+        size.push_be(value);
+    }
+    size.push_be(16384 as u16);
+    size.extend(&b"\x07\x01\x01");
+    for let _ of 1..<16384 {
+        size.extend(&b"\x07\xff\xff");
+    }
+    let file = joined([
+        b"\xff\x4f",
+        segment(0x51, &size),
+        b"\xff\x5c\x00\x04\x40\x40",
+        b"\xff\x52\x00\x0c\x00\x00\x00\x01\x00\x20\x04\x04\x00\x01",
+        b"\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x01\xff\x93",
+        ByteList::filled(40000, 0),
+        b"\xff\xd9",
+    ]);
+    assert is_too_large::<u8>(&file, 1024);
+}

@@ -1,8 +1,8 @@
-//! The cases of the operators that sample an image between its elements.
+//! The cases of the operators on images.
 
 use loam_oracle::model::{Attr, FLOAT, INT32, node};
 
-use super::{Spec, T, f, float, floats, i, int64, ints, one, over_halves, s, to};
+use super::{Spec, T, decoded_images, f, float, floats, i, int64, ints, one, over_halves, s, to};
 
 /// What a sample may be off by where it rounds more than once. One by cubics
 /// over an image sums 16 terms of either sign, and the order it sums them in
@@ -16,6 +16,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     sizes(add);
     before_11(add);
     grids(add);
+    decoded_images::cases(add);
 }
 
 /// `Resize` of `a` by `scales`.

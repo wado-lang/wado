@@ -3,6 +3,7 @@
 use { simple_fold_closure } from "core:icu";
 use { Flag, Lookaround, Node, each_child } from "./ast.wado";
 use { MAX_CODE_POINT, complement, line_terminators, resolve } from "./charset.wado";
+use { Look } from "./look.wado";
 use { PatternError } from "./parse.wado";
 use { sequences } from "./utf8.wado";
 
@@ -14,24 +15,13 @@ use { sequences } from "./utf8.wado";
 #[param(name = "re.max_program")]
 internal global MAX_PROGRAM: i32 = 1_000_000;
 
-internal enum Look {
-    StartText,
-    EndText,
-    StartLine,
-    EndLine,
-    WordBoundary,
-    NotWordBoundary,
-    /// `\b` and `\B` under `i`, whose WordCharacters reach past ASCII.
-    FoldedWordBoundary,
-    FoldedNotWordBoundary,
-}
-
 internal variant Inst {
     /// One byte in the inclusive range, then the next instruction.
     Byte([u8, u8]),
     /// Both targets, the first preferred.
     Split([i32, i32]),
     Jump(i32),
+    /// Leaves the position in this slot, one end of a group.
     Save(i32),
     /// Unset the capture slots `[from, to)`, as each iteration of a quantified
     /// atom does (RepeatMatcher, step 4).
@@ -41,9 +31,16 @@ internal variant Inst {
     /// is not negative is the slot it leaves its position in, for the groups
     /// it holds to be read there once the match is known.
     Lookaround([i32, i32]),
-    /// Passes only past the position slot `k` holds: an optional iteration
-    /// that matched empty fails (RepeatMatcher, step 2.b).
-    Progress(i32),
+    /// Enters an optional iteration whose body can match empty, which the
+    /// `Progress` after that body leaves.
+    Enter,
+    /// Passes only a thread that consumed something since the `Enter` of its
+    /// iteration: an optional iteration that matched empty fails
+    /// (RepeatMatcher, step 2.b). A thread counts the iterations it entered at
+    /// its position. Each is one it cannot leave there, so they are the
+    /// innermost around it, and it entered this one there exactly when it
+    /// entered any.
+    Progress,
     /// What an empty set compiles to: no thread passes.
     Fail,
     Match,
@@ -61,26 +58,27 @@ impl Inst {
             Jump(target) => to.push(target),
             _::Fail | _::Match => {
             },
-            Byte(_) | Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to.push(pc + 1),
+            Byte(_) | Save(_) | Clear(_) | Assert(_) | Lookaround(_) | _::Enter | _::Progress => to.push(pc + 1),
         }
     }
 }
 
 internal struct Program {
     internal insts: List<Inst>,
-    /// Two per group, group 0 being the whole match, then one per
-    /// `Progress`.
+    /// Two per group, group 0 being the whole match.
     internal slots: i32,
-    /// How many of `slots` are the groups'.
-    internal captures: i32,
     /// Where each instruction's states start, then how many there are. A
     /// thread's state at an instruction is how many of the optional iterations
     /// around it it entered at the current position: past a `Progress`,
     /// threads that differ in that differ in what they can match.
     internal state_base: List<i32>,
-    /// How many bytes every match spans, where they all span as many.
-    internal match_len: Option<i32>,
+    /// How many bytes the shortest and the longest match may span, `i32::MAX`
+    /// for the longest where no count bounds it.
+    internal shortest: i32,
+    internal longest: i32,
     internal direction: Direction,
+    /// Whether an instruction reads an oracle.
+    internal looks: bool,
     /// The lookarounds whose instruction leaves a position in a slot.
     internal marked: List<i32>,
 }
@@ -89,6 +87,21 @@ impl Program {
     /// How many states a thread may be in.
     internal fn states(&self) -> i32 {
         return self.state_base[self.insts.len()];
+    }
+
+    /// How many bytes every match spans, where they all span as many.
+    internal fn match_len(&self) -> Option<i32> {
+        return if self.shortest == self.longest { Some(self.shortest) } else { null };
+    }
+
+    /// Whether an instruction asks about the text around it.
+    internal fn asserts(&self) -> bool {
+        for let inst of &self.insts {
+            if *inst matches { Assert(_) } {
+                return true;
+            }
+        }
+        return self.looks;
     }
 }
 
@@ -116,8 +129,16 @@ internal struct LookaroundPrograms {
     /// text, from where a match would end, tells every position it holds at.
     internal holds: Program,
     /// The body read in its own direction, for the groups it holds, which
-    /// only one that is not negated leaves set.
-    internal reads: Option<Reads>,
+    /// only one that is not negated leaves set: one, or none. It is no
+    /// `Option`, a `&` of which would copy the program for each match.
+    internal reads: List<Reads>,
+}
+
+impl LookaroundPrograms {
+    /// Whether it is a lookahead.
+    internal fn is_ahead(&self) -> bool {
+        return self.holds.direction == Direction::Reverse;
+    }
 }
 
 internal struct Reads {
@@ -136,29 +157,32 @@ internal fn compile(
     flags: Flag = Flag::none(),
     used: i32 = 0,
 ) -> Result<Program, PatternError> {
-    let captures = 2 * (groups + 1);
     let mut c = Compiler {
         insts: [],
         depths: [],
         state_base: [0],
         depth: 0,
         flags,
-        slots: captures,
         direction,
         used,
     };
     c.group(0, |c| c.node(node))?;
     c.push(Inst::Match)?;
-    let match_len = match_len(&c.insts);
+    let [shortest, longest] = match_lens(&c.insts);
+    let mut looks = false;
+    for let inst of &c.insts {
+        looks = looks || *inst matches { Lookaround(_) };
+    }
     let mut marked: List<i32> = [];
     collect_marked(node, &mut marked);
     return Ok(Program {
         insts: c.insts,
-        slots: c.slots,
-        captures,
+        slots: 2 * (groups + 1),
         state_base: c.state_base,
-        match_len,
+        shortest,
+        longest,
         direction,
+        looks,
         marked,
     });
 }
@@ -196,11 +220,11 @@ internal fn compile_lookarounds(
         };
         let holds = compile(&l.body, groups, against, *flags, used)?;
         used += holds.states();
-        let mut reads: Option<Reads> = null;
+        let mut reads: List<Reads> = [];
         if *keeps_groups && let Some([from, until]) = slots_read(l) {
             let program = compile(&l.body, groups, own, *flags, used)?;
             used += program.states();
-            reads = Some(Reads { program, from, until });
+            reads.push(Reads { program, from, until });
         }
         programs.push(LookaroundPrograms { negated: l.negated, holds, reads });
     }
@@ -234,45 +258,42 @@ fn slots_read(l: &Lookaround) -> Option<[i32, i32]> {
     return null;
 }
 
-/// How many bytes every match of `insts` spans, if they all span as many.
-fn match_len(insts: &List<Inst>) -> Option<i32> {
-    // From each instruction to `Match`: a length, or one of these.
-    let varies = -1;
-    let no_match = -2;
-    let merge = |a: i32, b: i32| {
-        return if a == no_match || a == b {
-            b;
-        } else if b == no_match {
-            a;
-        } else {
-            varies;
-        };
-    };
-    let mut to_match: List<i32> = List::filled(insts.len(), varies);
-    // A target that lies back is a loop, whose matches vary in length, so
-    // one pass from the end settles every instruction after those it needs.
-    let at = |target: i32, from: i32, known: &List<i32>| {
-        return if target > from { known[target] } else { varies };
+/// How many bytes the shortest and the longest match of `insts` span. The
+/// longest is `i32::MAX` where a loop leaves it unbounded, and below the
+/// shortest where nothing matches.
+fn match_lens(insts: &List<Inst>) -> [i32, i32] {
+    let no_match = [i32::MAX, -1];
+    // From each instruction to `Match`.
+    let mut to_match: List<[i32, i32]> = List::filled(insts.len(), no_match);
+    // A target that lies back is a loop: going round it again makes no match
+    // shorter, and leaves none the longest. So one pass from the end settles
+    // every instruction after those it needs.
+    let at = |target: i32, from: i32, known: &List<[i32, i32]>| {
+        return if target > from { known[target] } else { [i32::MAX, i32::MAX] };
     };
     for let back of 0..<insts.len() {
         let pc = insts.len() - 1 - back;
         to_match[pc] = match insts[pc] {
-            _::Match => 0,
+            _::Match => [0, 0],
             _::Fail => no_match,
             Byte(_) => {
-                let rest = to_match[pc + 1];
-                if rest >= 0 {
-                    rest + 1;
-                } else {
-                    rest;
-                }
+                let [shortest, longest] = to_match[pc + 1];
+                let counted = 0 <= longest < i32::MAX;
+                [i32::min(shortest, i32::MAX - 1) + 1, longest + counted as i32];
             },
             Jump(target) => at(target, pc, &to_match),
-            Split([first, second]) => merge(at(first, pc, &to_match), at(second, pc, &to_match)),
-            Save(_) | Clear(_) | Assert(_) | Lookaround(_) | Progress(_) => to_match[pc + 1],
+            Split([first, second]) => {
+                let a = at(first, pc, &to_match);
+                let b = at(second, pc, &to_match);
+                [
+                    i32::min(a.0, b.0),
+                    i32::max(a.1, b.1),
+                ];
+            },
+            Save(_) | Clear(_) | Assert(_) | Lookaround(_) | _::Enter | _::Progress => to_match[pc + 1],
         };
     }
-    return if to_match[0] >= 0 { Some(to_match[0]) } else { null };
+    return to_match[0];
 }
 
 struct Compiler {
@@ -283,7 +304,6 @@ struct Compiler {
     state_base: List<i32>,
     depth: i32,
     flags: Flag,
-    slots: i32,
     direction: Direction,
     /// How many states the pattern's programs before this one hold.
     used: i32,
@@ -317,7 +337,7 @@ fn can_match_empty(node: &Node) -> bool {
 }
 
 /// `inst` moved `delta` instructions on, its targets with it.
-fn relocate(inst: Inst, delta: i32) -> Inst {
+internal fn relocate(inst: Inst, delta: i32) -> Inst {
     return match inst {
         Split([a, b]) => Inst::Split([a + delta, b + delta]),
         Jump(target) => Inst::Jump(target + delta),
@@ -508,8 +528,8 @@ impl Compiler {
 
     fn repeat(&mut self, body: &Node, min: u32, max: Option<u32>, greedy: bool) -> Result<(), PatternError> {
         self.copies(min, |c| c.iteration(body))?;
-        let progress: Option<i32> = if can_match_empty(body) { Some(self.slot()) } else { null };
-        let optional = |c: &mut Compiler| c.optional_iteration(body, progress);
+        let guarded = can_match_empty(body);
+        let optional = |c: &mut Compiler| c.optional_iteration(body, guarded);
         let Some(max) = max else {
             // body*: L: split(body, end); body; jump L
             let top = self.pc();
@@ -531,16 +551,17 @@ impl Compiler {
     }
 
     /// An iteration a quantifier may skip, led by the split that skips it.
-    /// One whose body can match empty must consume something.
-    fn optional_iteration(&mut self, body: &Node, progress: Option<i32>) -> Result<(), PatternError> {
+    /// One that is `guarded`, as its body can match empty, must consume
+    /// something.
+    fn optional_iteration(&mut self, body: &Node, guarded: bool) -> Result<(), PatternError> {
         self.push(Inst::Split([0, 0]))?;
-        let Some(k) = progress else {
+        if !guarded {
             return self.iteration(body);
-        };
-        self.push(Inst::Save(k))?;
+        }
+        self.push(Inst::Enter)?;
         self.depth += 1;
         self.iteration(body)?;
-        self.push(Inst::Progress(k))?;
+        self.push(Inst::Progress)?;
         self.depth -= 1;
         return Ok(());
     }
@@ -565,11 +586,6 @@ impl Compiler {
             }
         }
         return Ok(to - from);
-    }
-
-    fn slot(&mut self) -> i32 {
-        self.slots += 1;
-        return self.slots - 1;
     }
 
     /// A choice among `set`'s UTF-8 sequences, lowest first.

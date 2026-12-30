@@ -11,7 +11,7 @@ fn round_trip(g: &Graph<Node>) -> Graph<Node> {
 
 test "a graph carrying every form the reader takes prints as itself" {
     let g = read(
-        `<ir_version: 8, opset_import: ["" : 14]>
+        `<ir_version: 8, opset_import: ["" : 14, "com.microsoft" : 1]>
         "my graph" (float[batch, ?, 4] "input.1", int64 Scalar, float[] Open) => (float[batch, ?, 3] "/out")
         <float[4, 3] W = {1.5, -2, 3e-8, 0, 1, 2, 3, 4, 5, 6, 7, 1e30}, float[3] B, int64[2] "onnx::Shape" = {1, -1}, int32[2] I = {5, -6}, bool[2] M = {1, 0}>
         {
@@ -27,6 +27,14 @@ test "a graph carrying every form the reader takes prints as itself" {
     assert round_trip(&g) == g;
 }
 
+test "a sequence, an optional and a map print as themselves" {
+    let g = read(
+        `<ir_version: 8, opset_import: ["" : 18]>
+        g (seq(float[?, 2]) S, optional(int64[N]) O, seq(map(string, float)) M) => (optional(seq(string[?])) T) { T = Optional(S) }`,
+    ).unwrap();
+    assert round_trip(&g) == g;
+}
+
 test "a string attribute that reads as a number prints quoted" {
     let g = read(
         `g (float[1] X) => (float[1] Y) {
@@ -35,6 +43,18 @@ test "a string attribute that reads as a number prints quoted" {
     ).unwrap();
     let text = print(&g).unwrap();
     assert text.contains(`<mode = "inf", tag = "3", names = ["1", "nan"], alpha = inf, n = 3>`);
+    assert round_trip(&g) == g;
+}
+
+test "tensors of strings print as themselves" {
+    let g = read(
+        `<ir_version: 8, opset_import: ["" : 18]>
+        g (int64[1] X) => (string[1] Y) <string[2] W = {"a", "3"}, string One = {""}> {
+            V = Constant <value = string[1, 2] {"b", "c d"}> ()
+            Y = Gather(W, X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].outputs == ["W"] && g.nodes.len() == 4;
     assert round_trip(&g) == g;
 }
 
@@ -101,10 +121,10 @@ test "an attribute with no text form stops the print, naming it" {
     assert `${print(&broken).unwrap_err()}` == "Y = Identity: attribute body has no text form";
 }
 
-test "a byte tensor prints each element, signed where its type is" {
+test "a narrow integer tensor prints each element, signed where its type is" {
     let g = read(
         `g (float[3] X) => (int8[3] Y)
-        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}>
+        <int8[3] W = {-128, -1, 127}, uint8[3] U = {0, 200, 255}, int16[2] S = {-32768, 5}, uint16[2] T = {0, 65535}>
         {
             S = Constant <value = float {0.5}> ()
             Z = Constant <value = int8 {-3}> ()

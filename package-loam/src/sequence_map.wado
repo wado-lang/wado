@@ -1,0 +1,77 @@
+//! How a `SequenceMap` becomes an operation of the host. Its samples differ in
+//! their lengths, so its body is a model of its own, which the host runs once
+//! for each.
+
+use { CoreNode, CoreOp, Holder, HostOp, Mapping } from "./core.wado";
+use { extents_in } from "./decompose.wado";
+use { Extent } from "./extent.wado";
+use { Form, Graph, Located, Node, ValueInfo } from "./graph.wado";
+use { sequence } from "./holder_ops.wado";
+use { HostBody, body_of, declared_over, whole } from "./host_body.wado";
+use { Checked, InferError, infer, refusal } from "./infer.wado";
+
+/// The operation `node`, a `SequenceMap` of the graph `around`, is.
+internal fn sequence_map(node: &Node, scope: &Checked, around: &Graph<Node>) -> Result<CoreNode<CoreOp>, InferError> {
+    let given = body_of(node)?;
+    sequence(node, scope)?;
+    // "The number of inputs and outputs, should match the one of the subgraph."
+    for let [what, own, its] of [
+        [
+            "inputs",
+            node.inputs.len(),
+            given.inputs.len(),
+        ],
+        [
+            "outputs",
+            node.outputs.len(),
+            given.outputs.len(),
+        ],
+    ] {
+        if own != its {
+            return Result::Err(refusal(node, `has ${own} ${what}, and its body ${its}`));
+        }
+    }
+    let mut samples: List<[String, ValueInfo]> = [];
+    for let [i, input] of node.inputs.into_iter().enumerate() {
+        samples.push([input, sample(node, &input, &given.inputs[i], scope)?]);
+    }
+    let body = HostBody::of(node, &given, &samples, scope, around)?;
+
+    let model = infer(body.graph).map_err(&|e| refusal(node, `in its body, ${e}`))?;
+    let mut gives: List<Holder> = [];
+    for let vi of &body.graph.outputs {
+        if let Some(h) = model.checked.holders.get(vi.name) {
+            return Result::Err(refusal(
+                node,
+                `its body gives ${vi.name}, a ${h.form.typed(h.dtype)}, and must give tensors`,
+            ));
+        }
+        let Some(dtype) = model.checked.dtype(&vi.name) else {
+            return Result::Err(refusal(node, `its body gives ${vi.name}, of no element type the build knows`));
+        };
+        let extents: List<Option<Extent>> = extents_in(&model.checked, &vi.name)
+            .into_iter()
+            .map(|e| if e matches { Static(_) } { Option::Some(e) } else { Option::<Extent>::None })
+            .collect();
+        gives.push(Holder { form: Form::Sequence, dtype, extents: Option::Some(extents) });
+    }
+    return Result::Ok(CoreNode {
+        op: CoreOp::Host(HostOp::Mapped(Mapping { body: body.graph, gives })),
+        operands: body.operands,
+        results: node.outputs,
+        origin: node.origin(),
+    });
+}
+
+/// The input `declared` of the body over the operand `name`: a tensor of the
+/// operand, where that is a sequence, and otherwise the operand.
+fn sample(node: &Node, name: &String, declared: &ValueInfo, scope: &Checked) -> Result<ValueInfo, InferError> {
+    let taken = whole(node, name, scope)?;
+    if !taken.form matches { _::Tensor | _::Sequence } {
+        return Result::Err(refusal(
+            node,
+            `${*name} is ${taken.form.typed(taken.dtype)}, and the operator reads a tensor or a sequence`,
+        ));
+    }
+    return declared_over(node, &ValueInfo { ..taken, form: Form::Tensor }, declared);
+}

@@ -243,7 +243,7 @@ fn register_wasi_imports(ctx: &mut WirContext<'_>) {
     let cm_interface_registry = &ctx.package.cm_interface_registry;
 
     for interface_info in cm_interface_registry.interfaces() {
-        for func in &interface_info.functions {
+        for func in interface_info.functions {
             let local_name = func.local_alias_name();
 
             // Only register functions that are actually used (per-function check).
@@ -484,14 +484,14 @@ fn register_single_function(
     //
     // - `Single`: a single Wasm result whose type is the TIR return type
     //   (or empty for unit/never). This is the historical behaviour.
-    // - `MultiValue { result_types, .. }`: a Wasm multi-value result with
+    // - `MultiValue { fields }`: a Wasm multi-value result with
     //   one slot per tuple element / struct field. Set by
     //   `optimize::multi_value_return` for aggregate-returning functions
     //   whose every call site destructures the result.
     let results: Vec<WirType> = match &tir_func.return_abi {
-        nir::ReturnAbi::MultiValue { result_types, .. } => result_types
+        nir::ReturnAbi::MultiValue { fields } => fields
             .iter()
-            .map(|&t| ctx.type_id_to_wir_type(type_table, t))
+            .map(|f| ctx.type_id_to_wir_type(type_table, f.type_id))
             .filter(|t| !matches!(t, WirType::Unit))
             .collect(),
         nir::ReturnAbi::Single => {

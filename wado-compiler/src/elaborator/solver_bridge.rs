@@ -285,6 +285,7 @@ impl Lowering {
                 | DefKind::FlagsMember
                 | DefKind::Impl
                 | DefKind::Method
+                | DefKind::ReservedMethod
                 | DefKind::Constant => {}
             }
         }
@@ -1061,6 +1062,7 @@ fn representative(
                 | DefKind::Trait
                 | DefKind::Impl
                 | DefKind::Method
+                | DefKind::ReservedMethod
                 | DefKind::Constant
                 | DefKind::World
                 | DefKind::Global
@@ -1160,6 +1162,12 @@ impl SolverBridge {
                 .map(|def| lowering.type_decl(def)),
         );
         types
+    }
+
+    /// Whether `other`, a solver over the same declarations, answers every
+    /// question as this one does.
+    pub(super) fn states_the_same(&self, other: &Self) -> bool {
+        self.program == other.program && self.lowering.source_impls == other.lowering.source_impls
     }
 
     /// The solver over every declaration, as the type table resolved them.

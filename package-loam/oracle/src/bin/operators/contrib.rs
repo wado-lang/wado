@@ -14,6 +14,7 @@ pub(super) fn cases(add: &mut impl FnMut(&str, Spec)) {
     gelus(add);
     skip_layer_norms(add);
     fused_products(add);
+    sparse_products(add);
     fused_convolutions(add);
     channels_last_convolutions(add);
     finite_checks(add);
@@ -248,6 +249,64 @@ fn over(op: &str, fed: Vec<T>, attrs: &[(&str, Attr)]) -> Spec {
     let names = &["A", "B", "C", "D"][..fed.len()];
     let inputs: Vec<(&str, T)> = names.iter().copied().zip(fed).collect();
     Spec::new(&inputs, one(&format!("com.microsoft.{op}"), names, attrs)).microsoft()
+}
+
+/// `SparseToDenseMatMul` by a matrix whose every third element is not 0. The
+/// oracle's onnxruntime reads one only out of a feed of its own kind, so it runs
+/// the product by the dense matrix.
+fn sparse_products(add: &mut impl FnMut(&str, Spec)) {
+    let product = |shape: &[i64], b: T, turned: bool, alpha: Option<f64>| {
+        let elements: Vec<f64> = (0..shape.iter().product::<i64>())
+            .map(|at| if at % 3 == 1 { (at - 5) as f64 } else { 0.0 })
+            .collect();
+        let mut attrs = Vec::new();
+        if turned {
+            attrs.extend([("transA", i(1)), ("transB", i(1))]);
+        }
+        if let Some(scale) = alpha {
+            attrs.push(("alpha", f(scale)));
+        }
+        let order = [("perm", ints(if turned { &[1, 0] } else { &[0, 1] }))];
+        let nodes = vec![
+            node("Transpose", &["S"], &["L"], &order),
+            node("Transpose", &["B"], &["R"], &order),
+            node("MatMul", &["L", "R"], &["P"], &[]),
+            node("Mul", &["P", "H"], &["Y"], &[]),
+        ];
+        let op = "com.microsoft.SparseToDenseMatMul";
+        Spec::new(&[("B", b)], one(op, &["S", "B"], &attrs))
+            .inits(&[("S", floats(shape, &elements))])
+            .microsoft()
+            .sparse("S")
+            .by(&[("H", floats(&[], &[alpha.unwrap_or(1.0)]))], nodes)
+    };
+    add(
+        "SparseToDense",
+        product(&[3, 4], float(&[4, 2]), false, None),
+    );
+    add(
+        "SparseToDenseTransposed",
+        product(&[4, 3], float(&[2, 4]), true, Some(0.5)),
+    );
+    let case = Spec::new(
+        &[("B", int64(&[3, 2], &[1, -2, 3, 4, -5, 6]))],
+        one(
+            "com.microsoft.SparseToDenseMatMul",
+            &["S", "B"],
+            &[("alpha", f(3.0))],
+        ),
+    );
+    let nodes = vec![
+        node("MatMul", &["S", "B"], &["P"], &[]),
+        node("Mul", &["P", "H"], &["Y"], &[]),
+    ];
+    let case = case
+        .inits(&[("S", int64(&[2, 3], &[0, 7, 0, -2, 0, 5]))])
+        .out(INT64)
+        .microsoft()
+        .sparse("S")
+        .by(&[("H", int64(&[], &[3]))], nodes);
+    add("SparseToDenseInt64", case);
 }
 
 fn fused_products(add: &mut impl FnMut(&str, Spec)) {
@@ -640,7 +699,8 @@ fn gelus(add: &mut impl FnMut(&str, Spec)) {
 
 /// `SkipLayerNormalization` of A and its skip B, scaled by G, with a shift E and
 /// a bias D where `optional` lists them. `output` names which result the case
-/// checks: the normalization, 0, or the sum it normalizes, 3.
+/// checks: the normalization, 0, its mean, 1, one over its deviation, 2, or the
+/// sum it normalizes, 3.
 fn skip_layer_norm(a: T, skip: T, optional: &[&str], output: usize) -> Spec {
     let given = |name: &'static str| if optional.contains(&name) { name } else { "" };
     let mut outputs = ["O", "", "", "Sum"];
@@ -672,6 +732,8 @@ fn skip_layer_norms(add: &mut impl FnMut(&str, Spec)) {
     let all = ["E", "D"];
     add("SkipLayerNorm", skip_layer_norm(x(), x(), &[], 0));
     add("SkipLayerNormShifted", skip_layer_norm(x(), x(), &all, 0));
+    add("SkipLayerNormMean", skip_layer_norm(x(), x(), &all, 1));
+    add("SkipLayerNormInverse", skip_layer_norm(x(), x(), &all, 2));
     add("SkipLayerNormSum", skip_layer_norm(x(), x(), &all, 3));
     // "or (1, sequence_length, hidden_size) or (sequence_length, hidden_size)".
     for (name, dims) in [("OneSkip", vec![1, 2, 3]), ("MatrixSkip", vec![2, 3])] {

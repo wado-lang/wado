@@ -169,7 +169,9 @@ theorem go_eats (h : Huffman) (len code first index : Nat) : Eats (Huffman.decod
     refine bit_eats.bind fun b => ?_
     split
     · exact pure_safe _
-    · exact (ih _ _ _ _ (by omega)).safe
+    · split
+      · exact throw_safe _ (by decide)
+      · exact (ih _ _ _ _ (by omega)).safe
 
 theorem decode_eats (h : Huffman) : Eats h.decode := go_eats h 1 0 0 0
 

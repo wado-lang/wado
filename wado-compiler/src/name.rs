@@ -12,6 +12,7 @@ pub use type_name::*;
 
 use crate::ast;
 use crate::ast::{AstId, TestMetadata};
+use crate::intrinsic::Intrinsic;
 use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
 use crate::nir_package::{FieldForm, ReturnShape};
@@ -163,29 +164,6 @@ pub fn contract_report_name(function: &FunctionId, ordinal: u32) -> String {
     format!("{}$contract_report{ordinal}", function.name)
 }
 
-/// The `core:builtin` intrinsic heading each `contract` clause of a function,
-/// `if $contract_clause() { … }`, which `lower::contract_checks` copies to
-/// each call and then unwraps. No source spells it.
-pub const CONTRACT_CLAUSE_INTRINSIC: &str = "$contract_clause";
-
-/// The `core:builtin` intrinsic a failed `contract` clause reports its
-/// position with, `$contract_site("module:line")`: `lower::contract_checks`
-/// answers the call's position where it copies the clause to a call, and the
-/// clause's own where a call reaches the function through a value.
-pub const CONTRACT_SITE_INTRINSIC: &str = "$contract_site";
-
-/// The `core:builtin` intrinsic marking a path rare: its branch is unlikely,
-/// and it is cold code.
-pub const COLD_PATH_INTRINSIC: &str = "cold_path";
-
-/// The `core:builtin` intrinsic a profile writes where a branch is unlikely but
-/// its path is not cold code.
-pub const UNLIKELY_PATH_INTRINSIC: &str = "unlikely_path";
-
-/// The `core:builtin` intrinsic a profile writes where a path is cold code but
-/// its branch is not unlikely.
-pub const COLD_CODE_INTRINSIC: &str = "cold_code";
-
 /// The name of the hidden default method a trait declares to hold the
 /// `contract` clauses of its method `method`, which every impl of the method
 /// calls at its head.
@@ -234,8 +212,7 @@ pub fn effect_default_impl_name(interface: &str, op: &str) -> String {
 const EFFECT_DEFAULT_PREFIX: &str = "$effect_default$";
 
 /// Whether `name` is an [`effect_default_impl_name`].
-#[must_use]
-pub fn is_effect_default(name: &str) -> bool {
+fn is_effect_default(name: &str) -> bool {
     name.starts_with(EFFECT_DEFAULT_PREFIX)
 }
 
@@ -554,17 +531,17 @@ impl MarkerBridge {
 
     /// The `builtin::` marker that `lower` rewrites into a call of this bridge.
     #[must_use]
-    pub const fn marker(self) -> &'static str {
+    pub const fn marker(self) -> Intrinsic {
         match self {
-            Self::CaseExtract => "variant_case_extract",
-            Self::CaseRef => "variant_case_ref",
-            Self::CaseConstruct => "variant_case_construct",
-            Self::FieldGet => "struct_field_get",
-            Self::FieldRef => "struct_field_ref",
-            Self::HoleGet => "hole_get",
-            Self::HoleRef => "hole_ref",
-            Self::TemplateSegment => "template_segment",
-            Self::HoleFmt => "hole_fmt",
+            Self::CaseExtract => Intrinsic::VariantCaseExtract,
+            Self::CaseRef => Intrinsic::VariantCaseRef,
+            Self::CaseConstruct => Intrinsic::VariantCaseConstruct,
+            Self::FieldGet => Intrinsic::StructFieldGet,
+            Self::FieldRef => Intrinsic::StructFieldRef,
+            Self::HoleGet => Intrinsic::HoleGet,
+            Self::HoleRef => Intrinsic::HoleRef,
+            Self::TemplateSegment => Intrinsic::TemplateSegment,
+            Self::HoleFmt => Intrinsic::HoleFmt,
         }
     }
 
@@ -816,6 +793,24 @@ impl ExternSlotAccess {
 /// The core function a CM import lowers to.
 pub fn cm_import_alias(cm_identifier: &str) -> String {
     format!("{INTERNAL_PREFIX}{cm_identifier}")
+}
+
+/// The component import that the core import `field` of `module` calls into, by
+/// the name the component imports it under: the interface, or a world function
+/// itself. `None` for one that calls none, such as a canonical built-in.
+pub fn cm_import_interface<'a>(module: &str, field: &'a str) -> Option<&'a str> {
+    if module == EXTERN_IMPORT_MODULE {
+        return None;
+    }
+    field.strip_prefix(INTERNAL_PREFIX).map(cm_interface_of)
+}
+
+/// The interface of the CM function `cm_identifier`, or a world function
+/// itself.
+pub fn cm_interface_of(cm_identifier: &str) -> &str {
+    cm_identifier
+        .split_once('#')
+        .map_or(cm_identifier, |(interface, _)| interface)
 }
 
 /// The binding of a CM import, which its call sites call.
@@ -1301,6 +1296,20 @@ pub fn template_hole_local(serial: u32, k: usize) -> String {
 /// passes treat it as a root, so producer and consumers share this name.
 pub const MODULE_INIT_FUNCTION: &str = "$initialize_module";
 
+/// What stands for [`MODULE_INIT_FUNCTION`] for `global` alone, in a program
+/// whose exports do not all need the same initializers.
+#[must_use]
+pub fn sole_init_function(global: &str) -> String {
+    format!("{MODULE_INIT_FUNCTION}{INTERNAL_PREFIX}{global}")
+}
+
+/// Whether `name` is [`MODULE_INIT_FUNCTION`] or a [`sole_init_function`].
+#[must_use]
+pub fn is_module_init_function(name: &str) -> bool {
+    name.strip_prefix(MODULE_INIT_FUNCTION)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(INTERNAL_PREFIX))
+}
+
 /// The global holding the value of a program's `index`th worker entry.
 #[must_use]
 pub fn worker_entry_global(index: usize) -> String {
@@ -1329,7 +1338,7 @@ pub fn global_init_target(name: &str) -> Option<&str> {
         .strip_prefix(INTERNAL_PREFIX)
 }
 
-/// Aggregate initializer that calls every module's [`MODULE_INIT_FUNCTION`].
+/// Aggregate initializer that calls each [`is_module_init_function`] one.
 /// Shares the [`MODULE_INIT_FUNCTION`] prefix, so a `starts_with`
 /// over the latter still covers both.
 pub const MODULES_INIT_FUNCTION: &str = "$initialize_modules";
@@ -1420,14 +1429,6 @@ pub fn split_local_method(name: &str) -> Option<(&str, &str)> {
     name.rsplit_once("::")
 }
 
-/// Build a local method name with trait from struct name, trait name, and method name.
-///
-/// Examples:
-/// - `mangle_local_trait_method("Point", "Display", "fmt")` → `"Point^Display::fmt"`
-pub fn mangle_local_trait_method(struct_name: &str, trait_name: &str, method_name: &str) -> String {
-    format!("{struct_name}^{trait_name}::{method_name}")
-}
-
 /// The namespace an `E::op()` call is rendered in, and the dispatch triple of
 /// `E` is named after: the interface qualified by its declaring module, as two
 /// modules may each declare an interface of one name.
@@ -1449,30 +1450,43 @@ pub fn dispatch_struct_name(label: &str) -> String {
     format!("$Dispatch_{label}")
 }
 
-/// Build the per-instantiation effect-dispatch global name.
-///
-/// Examples:
-/// - `dispatch_global_name("./c.wado/Counter")` → `"$effect_./c.wado/Counter"`
-pub fn dispatch_global_name(label: &str) -> String {
-    format!("$effect_{label}")
+/// The struct of the installed handlers, one field per effect.
+pub const CONTEXT_STRUCT: &str = "$Context";
+
+/// The parameter or local holding a `&$Context`.
+pub const CONTEXT_LOCAL: &str = "$context";
+
+/// The global holding the context of the web import being called, and null
+/// outside of one.
+pub const WEB_CALL_GLOBAL: &str = "$web_call";
+
+/// The global holding the context of the dependency's function being called, and
+/// null outside of one.
+pub const DEPENDENCY_CALL_GLOBAL: &str = "$dependency_call";
+
+/// The struct of one wait during which a dependency may call back, with the
+/// context the task waits in.
+pub const WAIT_STRUCT: &str = "$Wait";
+
+/// The global holding the latest `$Wait`, and null outside of one.
+pub const WAITS_GLOBAL: &str = "$waits";
+
+/// Whether the entry module's global `name` holds the contexts of the calls and
+/// waits during which the host may call back.
+pub fn is_host_call_global(name: &str) -> bool {
+    [WEB_CALL_GLOBAL, DEPENDENCY_CALL_GLOBAL, WAITS_GLOBAL].contains(&name)
 }
 
-/// The function that calls the suspending `import` with the effect-dispatch
-/// globals saved and emptied.
-pub fn suspension_wrapper_name(import: &str) -> String {
-    format!("$suspend/{import}")
-}
+/// The function ending a `$Wait`.
+pub const LEAVE_WAIT: &str = "$leave_wait";
 
-/// The function that calls the web `import` and puts the caller's
-/// effect-dispatch globals back.
-pub fn host_call_wrapper_name(import: &str) -> String {
-    format!("$host_call/{import}")
-}
+/// The function answering with the context a listener starts in.
+pub const WEB_CONTEXT: &str = "$web_context";
 
-/// The function the host calls `callback` through, which empties the
-/// effect-dispatch globals as it ends.
-pub fn callback_wrapper_name(callback: &str) -> String {
-    format!("$callback/{callback}")
+/// The function answering with the context a dependency's call to the handler
+/// `slot` holds starts in.
+pub fn dependency_context_name(slot: u32) -> String {
+    format!("$dependency_context__{slot}")
 }
 
 /// Build the per-operation effect-dispatch wrapper function name.
@@ -1517,29 +1531,49 @@ const TEST_PREFIX: &str = "$test";
 
 /// Build a test block's exported name: `$test_{index}[_{snake}]`, with the
 /// prefix encoding attributes — `$test_trap_…` for `#[expect_trap]`,
-/// `$test_todo_…` for `#[TODO]`, `$test_tm{seconds}_…` for `#[timeout]`, and
-/// combinations such as `$test_trap_tm{seconds}_…`. Both the annotate walk and
+/// `$test_todo_…` for `#[TODO]`, `$test_tm{seconds}s_…` for `#[timeout]`, and
+/// combinations such as `$test_trap_tm{seconds}s_…`. Both the annotate walk and
 /// reify call here, so the two cannot drift.
+///
+/// A letter follows each number, since [`cm_name_key`] drops what else parts it
+/// from the next: a name that opens with a digit is written `n{snake}`.
 pub fn test_function_name(meta: &TestMetadata, test_index: usize, name: Option<&str>) -> String {
     let prefix = match (meta.is_todo, meta.expect_trap, meta.timeout_seconds) {
-        (true, _, Some(seconds)) => format!("{TEST_PREFIX}_todo_tm{seconds}"),
+        (true, _, Some(seconds)) => format!("{TEST_PREFIX}_todo_tm{seconds}s"),
         (true, _, None) => format!("{TEST_PREFIX}_todo"),
-        (_, true, Some(seconds)) => format!("{TEST_PREFIX}_trap_tm{seconds}"),
+        (_, true, Some(seconds)) => format!("{TEST_PREFIX}_trap_tm{seconds}s"),
         (_, true, None) => format!("{TEST_PREFIX}_trap"),
-        (_, _, Some(seconds)) => format!("{TEST_PREFIX}_tm{seconds}"),
+        (_, _, Some(seconds)) => format!("{TEST_PREFIX}_tm{seconds}s"),
         (_, _, None) => TEST_PREFIX.to_string(),
     };
-    match name {
-        Some(name) => format!("{prefix}_{test_index}_{}", test_name_to_snake(name)),
-        None => format!("{prefix}_{test_index}"),
-    }
+    let Some(name) = name else {
+        return format!("{prefix}_{test_index}");
+    };
+    let snake = test_name_to_snake(name);
+    let opens_with_digit = snake
+        .trim_start_matches('_')
+        .starts_with(|c: char| c.is_ascii_digit());
+    let letter = if opens_with_digit { "n" } else { "" };
+    format!("{prefix}_{test_index}_{letter}{snake}")
 }
 
-/// Whether `name` is what [`test_function_name`] built, whatever attributes its
-/// prefix encodes.
+/// The name member `member` of a compile that runs several files' tests exports
+/// `function_name`, one of its tests, under: `$test_f{member}m_…`. Two members
+/// may name a test alike.
+pub fn member_test_name(member: usize, function_name: &str) -> String {
+    let rest = function_name
+        .strip_prefix(TEST_PREFIX)
+        .expect("a test function is named by `test_function_name`");
+    format!("{TEST_PREFIX}_f{member}m{rest}")
+}
+
+/// The member [`member_test_name`] put in the export name `export`, and the
+/// name the test has where its file is compiled alone.
 #[must_use]
-pub fn is_test_function(name: &str) -> bool {
-    test_expectation(name).is_some()
+pub fn test_export_member(export: &str) -> Option<(usize, String)> {
+    let rest = export.strip_prefix("test-f")?;
+    let (member, rest) = rest.split_once("m-")?;
+    Some((member.parse().ok()?, format!("test-{rest}")))
 }
 
 /// How a test block's run must end, as its name encodes it.
@@ -1580,6 +1614,16 @@ mod tests {
             "Box::map::{closure}::{closure}"
         );
         assert_eq!(profile_function_name("Box::map"), "Box::map");
+    }
+
+    #[test]
+    fn a_test_export_names_its_member() {
+        let export = test_export_name(&member_test_name(12, "$test_trap_tm5s_3_f4"));
+        assert_eq!(
+            test_export_member(&export),
+            Some((12, "test-trap-tm5s-3-f4".to_string()))
+        );
+        assert_eq!(test_export_member("test-3-f4"), None);
     }
 
     #[test]

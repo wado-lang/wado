@@ -2,7 +2,7 @@
 //! integers, the paddings of a batch of sequences, and the merge of the indices
 //! a sparse attention reads.
 
-use loam_oracle::model::{Attr, FLOAT, INT32, INT64, UINT8, node};
+use loam_oracle::model::{Attr, FLOAT, INT32, INT64, UINT8, UINT32, node};
 
 use super::quantization::{byte, scale};
 use super::{
@@ -37,7 +37,7 @@ fn over_ids(op: &str, fed: &[(&str, i32, T)], attrs: &[(&str, Attr)], checked: u
         inputs.push((*name, t.clone()));
     }
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
-    let mut outputs = ["R0", "R1", "R2"][..=checked].to_vec();
+    let mut outputs = ["R0", "R1", "R2", "R3"][..=checked].to_vec();
     outputs[checked] = "R";
     nodes.push(node(
         &format!("com.microsoft.{op}"),
@@ -149,7 +149,7 @@ fn hashes(add: &mut impl FnMut(&str, Spec)) {
 fn packed_hashes(add: &mut impl FnMut(&str, Spec)) {
     use Given::{End, Offsets, Past, PastSegments, Resets, Segments};
     let all = [Past, Offsets, End, Resets, Segments, PastSegments];
-    let cases: [(&str, i32, &[Given], usize); 8] = [
+    let cases: [(&str, i32, &[Given], usize); 10] = [
         ("", INT64, &[], 0),
         ("Past", INT32, &[Past, Offsets], 0),
         ("Reset", INT64, &[End, Resets], 0),
@@ -158,12 +158,14 @@ fn packed_hashes(add: &mut impl FnMut(&str, Spec)) {
         ("Present", INT32, &[], 1),
         ("PresentPast", INT64, &[Past], 1),
         ("PresentSegments", INT32, &all, 2),
+        ("Capture", INT32, &all, 3),
+        ("CaptureEnd", INT64, &[Segments, End], 3),
     ];
     for (name, ty, given, checked) in cases {
         let [multipliers, vocabularies, offsets] = tables();
         let name_of = |what, name| named(given, what, name);
         // Requests of 4, 1 and 3 tokens, the second shorter than its history.
-        let fed = [
+        let mut fed = vec![
             ("I", ty, int64(&[8], &[4, 9, 2, 6, 8, 5, 9, 1])),
             ("M", ty, multipliers),
             ("V", ty, vocabularies),
@@ -182,7 +184,12 @@ fn packed_hashes(add: &mut impl FnMut(&str, Spec)) {
                 int64(&[3, 2], &[0, 0, 1, 2, 5, 5]),
             ),
         ];
-        let attrs = hash_attrs(given.contains(&Resets));
+        let mut attrs = hash_attrs(given.contains(&Resets)).to_vec();
+        if checked == 3 {
+            // Past the capacity, past the end of the request, and within both.
+            fed.push(("N", INT32, int64(&[3], &[9, 2, 1])));
+            attrs.push(("state_update_capacity", i(3)));
+        }
         add(
             &format!("VarlenNGramHashMapping{name}"),
             over_ids("VarlenNGramHashMapping", &fed, &attrs, checked),
@@ -210,6 +217,20 @@ fn murmurs(add: &mut impl FnMut(&str, Spec)) {
             ),
         );
     }
+    // "If value is 1, output type is uint32_t", as it is by default.
+    let unsigned = |ty: i32| over_ids("MurmurHash3", &[("A", ty, int64(&[2, 3], &values))], &[], 0);
+    add("MurmurHash3Unsigned", unsigned(INT32));
+    add("MurmurHash3Uint32", unsigned(UINT32));
+    let nodes = vec![
+        node("com.microsoft.MurmurHash3", &["A"], &["R"], &[]),
+        node("Cast", &["R"], &["Y"], &[to(INT64)]),
+    ];
+    add(
+        "MurmurHash3Float",
+        Spec::new(&[("A", float(&[2, 3]))], nodes)
+            .out(INT64)
+            .microsoft(),
+    );
 }
 
 /// `RestorePadding` of 5 tokens in two sequences of 4, which the oracle writes

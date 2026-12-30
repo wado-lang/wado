@@ -19,7 +19,7 @@ use {
     shape_span,
     slice_bounds,
 } from "./fold.wado";
-use { AttrError, Known, Node, Origin } from "./graph.wado";
+use { AttrError, Elements, Known, Node, Origin } from "./graph.wado";
 use {
     AttentionOperands,
     AttentionOptions,
@@ -32,6 +32,7 @@ use {
     ExpertOptions,
     GATHERED_TABLE,
     GemmOptions,
+    HostOp,
     MAX_BLOCK,
     PRODUCT_G_IDX,
     PRODUCT_WEIGHT,
@@ -65,9 +66,14 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly } from "./poly.wado";
+use { expert_widths } from "./function/expert_weight.wado";
 use { OPERATORS } from "./schema.wado";
 use { Accumulation, Binary, Fold, RunningFold, Sorting } from "./runtime/hlo.wado";
+use { holder_op } from "./holder_ops.wado";
+use { PixelFormat } from "./runtime/image.wado";
+use { map_op } from "./map_ops.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
+use { text_ops } from "./text_ops.wado";
 use { Geometry, pool_kernel, window_over } from "./window.wado";
 
 /// Whether `node` is one Loam reads, with the outputs it may name and the
@@ -82,6 +88,9 @@ internal fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
     let several = node.op == OnnxOp::Split
         || node.op == OnnxOp::If
         || node.op == OnnxOp::Scan
+        || node.op == OnnxOp::SequenceMap
+        || node.op == OnnxOp::Loop
+        || node.op == OnnxOp::StringSplit
         || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
         builtin::cold_path();
@@ -120,6 +129,26 @@ internal fn decomposed(
             return Result::Ok([of_first(op)]);
         }
         return aligned(node, origin, scope, typed(op, [node.inputs[0], node.inputs[1]]));
+    }
+    if let Some(ops) = text_ops(node, scope)? {
+        return Result::Ok(
+            ops
+                .into_iter()
+                .map(|t| CoreNode {
+                    op: CoreOp::Host(HostOp::Texts(t.op)),
+                    operands: node.inputs,
+                    results: [t.result],
+                    origin: *origin,
+                    owed: t.owed,
+                })
+                .collect(),
+        );
+    }
+    if let Some([op, operands]) = holder_op(node, scope)? {
+        return Result::Ok([written(op, operands)]);
+    }
+    if let Some(op) = map_op(node, scope)? {
+        return Result::Ok([written(CoreOp::Host(HostOp::Maps(op)), node.inputs)]);
     }
     let rank = || rank_in(scope, &node.inputs[0]);
     let to = match node.op {
@@ -167,6 +196,53 @@ internal fn decomposed(
                 first,
             ]);
         },
+        // Only a function's body writes one, its condition a bool for each
+        // place along the axis. The places it keeps are sorted before the
+        // others, in order.
+        _::Compress => {
+            let axis = axis_within(node, rank())?;
+            let part = |name: String| `${node.outputs[0]}/${name}`;
+            // The build counts a condition it knows.
+            if let Some({ elements: Bools(kept), .. }) = scope.known.get(node.inputs[1]) {
+                let mut places: List<i64> = [];
+                for let [at, is_kept] of kept.into_iter().enumerate() {
+                    if is_kept {
+                        places.push(at as i64);
+                    }
+                }
+                let order = Known {
+                    extents: [places.len()],
+                    elements: Elements::Ints(places),
+                };
+                return Result::Ok([
+                    CoreNode {
+                        ..written(CoreOp::Constant(order), []),
+                        results: [part("order")],
+                    },
+                    typed(ComputedOp::Gather(axis), [node.inputs[0], part("order")]),
+                ]);
+            }
+            let step = |op: ComputedOp, operands: List<String>, result: String| CoreNode {
+                ..typed(op, operands),
+                results: [part(result)],
+            };
+            let sorting = Sorting { axis: 0, descending: true };
+            let sum = Reduction {
+                reducer: Reducer::Sum,
+                axes: [0],
+                keep: false,
+            };
+            return Result::Ok([
+                step(ComputedOp::Convert(ElementKind::I64), [node.inputs[1]], "flags"),
+                step(ComputedOp::ArgSort(sorting), [part("flags")], "order"),
+                step(ComputedOp::Gather(axis), [node.inputs[0], part("order")], "sorted"),
+                step(ComputedOp::Reduce(sum), [part("flags")], "count"),
+                written(CoreOp::Host(HostOp::Kept(axis)), [
+                    part("sorted"),
+                    part("count"),
+                ]),
+            ]);
+        },
         _::Softmax => {
             return Result::Ok([of_first(ComputedOp::Softmax(softmax_lane(node, rank(), opset)?))]);
         },
@@ -186,7 +262,13 @@ internal fn decomposed(
             if stash != 1 && scope.elements.get(node.inputs[0]) matches { Some(_::F16 | _::BF16) } {
                 return Result::Err(refusal(node, `stash_type ${stash} steps in the half, which is not supported`));
             }
+            if node.inputs.into_iter().any(&|x| !scope.known.contains_key(x)) {
+                return ranged(node, origin, scope);
+            }
             return Result::Ok([typed(ComputedOp::Range, node.inputs)]);
+        },
+        _::ImageDecoder => {
+            return Result::Ok([written(CoreOp::Host(HostOp::Image(pixel_format(node, rank())?)), node.inputs)]);
         },
         _::Reshape => {
             let input = read_extents_in(scope, &node.inputs[0]);
@@ -318,23 +400,23 @@ internal fn decomposed(
             to;
         },
         _::CastLike => known_element(node, 1, scope)?,
-        _::Identity => known_element(node, 0, scope)?,
+        _::Identity | _::OptionalGetElement => known_element(node, 0, scope)?,
         _::Where => {
             return Result::Ok([typed(ComputedOp::Select, node.inputs)]);
         },
         _::ComMicrosoftGroupQueryAttention => {
             let [options, operands] = grouped_attention(node, scope)?;
-            if node.has_output(3) {
-                return Result::Err(refusal(node, "the scores it attends by, its fourth output, are not supported"));
-            }
             let output = |index: i32| if node.has_output(index) { node.outputs[index] } else { "" };
+            // The kernel's call spells its positions by a present, so one is
+            // named whether the node does or not.
+            let named = node.has_output(1) || node.has_output(2);
             return Result::Ok([
                 CoreNode {
                     op: CoreOp::Attention(options),
                     operands: operands.listed(),
                     results: [
                         output(0),
-                        output(1),
+                        if named { output(1) } else { `${node.name()}/Present` },
                         output(2),
                     ],
                     origin: *origin,
@@ -345,7 +427,7 @@ internal fn decomposed(
             return Result::Ok([typed(ComputedOp::PackedMatMul(packed_product(node)?), node.inputs)]);
         },
         _::ComMicrosoftGatherBlockQuantized => {
-            return Result::Ok([typed(ComputedOp::PackedGather(packed_gather(node)?), node.inputs)]);
+            return Result::Ok([typed(ComputedOp::PackedGather(quantization(node)?), node.inputs)]);
         },
         _::ComMicrosoftQMoE => {
             let experts = ExpertMixture {
@@ -429,6 +511,60 @@ fn rank_in(scope: &Checked, tensor: &String) -> i32 {
     };
 }
 
+/// The `Range` `node` over a bound only the run knows, which the host computes
+/// in i64 or f32.
+fn ranged(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode<CoreOp>>, InferError> {
+    let Some(element) = scope.elements.get(node.inputs[0]) else {
+        return Result::Err(refusal(node, `operand ${node.inputs[0]} has no element type the build knows`));
+    };
+    let wide = if element matches { _::F32 | _::F16 | _::BF16 } { ElementKind::F32 } else { ElementKind::I64 };
+    let mut core: List<CoreNode<CoreOp>> = [];
+    let mut step = |op: CoreOp, operands: List<String>, result: String| {
+        core.push(CoreNode {
+            op,
+            operands,
+            results: [result],
+            origin: *origin,
+        });
+    };
+    let mut bounds: List<String> = [];
+    for let [i, x] of node.inputs.into_iter().enumerate() {
+        if scope.elements.get(x) != Option::Some(element) {
+            return Result::Err(refusal(node, "start, limit and delta are not one element type"));
+        }
+        let extents = extents_in(scope, &x);
+        if extents.len() > 1 || !extents.into_iter().all(&|e| e.is_one()) {
+            return Result::Err(refusal(node, "start, limit and delta are not each one element"));
+        }
+        let mut bound = x;
+        if !extents.is_empty() {
+            let single = Reduction {
+                reducer: Reducer::Sum,
+                axes: [0],
+                keep: false,
+            };
+            let lone = `${node.name()}/lone_${i}`;
+            step(CoreOp::Computed(ComputedOp::Reduce(single)), [bound], lone);
+            bound = lone;
+        }
+        if element != wide {
+            let widened = `${node.name()}/wide_${i}`;
+            step(CoreOp::Computed(ComputedOp::Convert(wide)), [bound], widened);
+            bound = widened;
+        }
+        bounds.push(bound);
+    }
+    let y = node.outputs[0];
+    if element == wide {
+        step(CoreOp::Host(HostOp::Ranged(wide)), bounds, y);
+    } else {
+        let values = `${node.name()}/values`;
+        step(CoreOp::Host(HostOp::Ranged(wide)), bounds, values);
+        step(CoreOp::Computed(ComputedOp::Convert(element)), [values], y);
+    }
+    return Result::Ok(core);
+}
+
 /// The extents of `tensor`, which `scope` holds, folded or not.
 internal fn extents_in(scope: &Checked, tensor: &String) -> List<Extent> {
     return match scope.shapes.get(*tensor) {
@@ -460,7 +596,7 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 }
 
 /// The `axis` attribute, naming one of `rank` axes.
-fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
+internal fn axis_within(node: &Node, rank: i32) -> Result<i32, InferError> {
     return axis_attr(node, rank, rank - 1);
 }
 
@@ -537,19 +673,16 @@ fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<Lis
     return operand.static_extents(&node.op.name(), classes).map_err(&|reason| refusal(node, reason));
 }
 
-/// A `GroupQueryAttention`'s options and operands, refusing an input or an
-/// attribute that asks for what the kernel does not compute. onnxruntime
+/// A `GroupQueryAttention`'s options and operands, of which `is_past_core`
+/// leaves the kernel no other than it computes. onnxruntime
 /// documents its inputs in this order: the query, key and value, the past key
 /// and value, `seqlens_k`, `total_sequence_length`, the cos and sin caches,
 /// the position ids, the bias and the head sink.
 fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, AttentionOperands], InferError> {
-    for let index of [1, 2, 3, 4] {
+    for let index of [1, 2] {
         if !node.has_operand(index) {
-            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed or pastless form leaves`));
+            return Result::Err(refusal(node, `operand ${index} is absent, which only a packed form leaves`));
         }
-    }
-    if node.has_operand(9) || node.inputs.len() > 12 {
-        return Result::Err(refusal(node, "position ids, cache scales and norm weights are not supported"));
     }
     let given = |index: i32| if node.has_operand(index) { Option::Some(node.inputs[index]) } else { null };
     let rotary = int_attr(node, "do_rotary")? != 0;
@@ -591,22 +724,11 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     let Static(width) = past[3] else {
         return Result::Err(refusal(node, "the head's extent must be a number"));
     };
-    for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
-        if int_attr(node, attr)? != 0 {
-            return Result::Err(refusal(node, `${attr} is not supported`));
-        }
-    }
-    for let attr of ["k_quant_type", "v_quant_type"] {
-        if let Some(a) = node.attr(attr) && attr_read(node, a.string())? != "NONE" {
-            return Result::Err(refusal(node, `a quantized cache (${attr}) is not supported`));
-        }
-    }
     let heads = int_attr(node, "num_heads")?;
     let kv_heads = int_attr(node, "kv_num_heads")?;
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {
         return Result::Err(refusal(node, `${heads} heads do not share ${kv_heads} key heads evenly`));
     }
-    let causal = int_attr(node, "causal")? != 0;
     let window = int_attr(node, "local_window_size")?;
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(node, `local_window_size ${window} is no window`));
@@ -618,17 +740,17 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
         scale: attr_read(node, node.asked_scale())?,
         softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
-        causal,
     };
     return Result::Ok([options, operands]);
 }
 
 /// A quantized operator's `bits` and `block_size`, which onnxruntime defines
-/// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
-/// bits `expert_weight_bits`.
+/// for 2, 4 or 8 bits in blocks of a power of two from 16. The products of a
+/// `QMoE` that `is_past_experts` leaves to its kernel share their bits.
 fn quantization(node: &Node) -> Result<Quantization, InferError> {
-    let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
-    let bits = int_attr(node, named)?;
+    let is_mixture = node.op == OnnxOp::ComMicrosoftQMoE;
+    let named = if is_mixture { "expert_weight_bits" } else { "bits" };
+    let bits = if is_mixture { attr_read(node, expert_widths(node))?[0] } else { int_attr(node, named)? };
     if !(bits == 2 || bits == 4 || bits == 8) {
         return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }
@@ -664,61 +786,8 @@ fn packed_product(node: &Node) -> Result<PackedProduct, InferError> {
     return Result::Ok(PackedProduct { q, k: sizes[0], n: sizes[1] });
 }
 
-/// A `GatherBlockQuantized`'s packing, refusing a table gathered or quantized
-/// along any axis but its rows.
-fn packed_gather(node: &Node) -> Result<Quantization, InferError> {
-    let q = quantization(node)?;
-    for let [attr, along] of [
-        ["gather_axis", 0],
-        ["quantize_axis", 1],
-    ] as List<[String, i64]> {
-        let written = int_attr(node, attr)?;
-        if from_end(written, 2) != along {
-            let what = if along == 0 { "gathered along its rows" } else { "quantized along its rows" };
-            return Result::Err(attribute_error(node, attr, `is ${written}, and a packed table is ${what}`));
-        }
-    }
-    return Result::Ok(q);
-}
-
-/// A `QMoE`'s options, refusing an attribute that asks for what the
-/// decomposition does not compute: anything but integer weights in blocks
-/// through an interleaved SwiGLU, routed by an unscaled softmax, the one form
-/// onnxruntime's CPU kernel runs.
+/// A `QMoE`'s options, of the form `is_past_core` leaves to the kernel.
 fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
-    for let [attr, wanted] of [
-        ["activation_type", "swiglu"],
-        ["quant_type", "int"],
-        ["routing_type", "softmax"],
-    ] as List<[String, String]> {
-        let given = string_attr(node, attr)?;
-        if given != wanted {
-            return Result::Err(refusal(node, `${attr} ${given} is not supported`));
-        }
-    }
-    for let [attr, wanted] of [
-        ["swiglu_fusion", 1],
-        ["use_sparse_mixer", 0],
-        ["swiglu_limit_after_activation", 0],
-    ] as List<[String, i64]> {
-        if int_attr(node, attr)? != wanted {
-            return Result::Err(refusal(node, `${attr} is not ${wanted}, which alone is supported`));
-        }
-    }
-    let scaling = float_attr(node, "routed_scaling_factor")?;
-    if scaling != 1.0 {
-        return Result::Err(refusal(node, `routed_scaling_factor ${scaling} is not supported`));
-    }
-    if int_attr(node, "weights_prepacked")? == 1 {
-        return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
-    }
-    // Each projection's bits are expert_weight_bits where it names none.
-    let bits = quantization(node)?.bits as i64;
-    for let attr of ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"] {
-        if let Some(a) = node.attr(attr) && attr_read(node, a.int())? != bits {
-            return Result::Err(refusal(node, `${attr} differs from expert_weight_bits, which is not supported`));
-        }
-    }
     let k = int_attr(node, "k")?;
     if !(1 <= k <= i32::MAX as i64) {
         return Result::Err(attribute_error(node, "k", `is ${k}, and a token picks at least one expert`));
@@ -768,6 +837,21 @@ internal fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, I
     };
 }
 
+/// `ImageDecoder`'s `pixel_format`, over a stream of `rank` axes.
+fn pixel_format(node: &Node, rank: i32) -> Result<PixelFormat, InferError> {
+    if rank != 1 {
+        return Result::Err(
+            refusal(node, `${node.inputs[0]} has rank ${rank}, and an encoded stream is a list of bytes`),
+        );
+    }
+    return match attr_read(node, node.string_attr("pixel_format"))? {
+        "RGB" => Result::Ok(PixelFormat::Rgb),
+        "BGR" => Result::Ok(PixelFormat::Bgr),
+        "Grayscale" => Result::Ok(PixelFormat::Grayscale),
+        other => Result::Err(attribute_error(node, "pixel_format", `is ${other}, and not RGB, BGR or Grayscale`)),
+    };
+}
+
 /// `Conv`'s `group`, which must divide the output channels, the weight's first
 /// extent.
 fn conv_group(node: &Node, output_channels: &Extent) -> Result<i32, InferError> {
@@ -814,10 +898,6 @@ fn float_attr(node: &Node, name: String) -> Result<f32, InferError> {
 
 fn int_attr(node: &Node, name: String) -> Result<i64, InferError> {
     return attr_read(node, node.int_attr(name));
-}
-
-fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
-    return attr_read(node, node.string_attr(name));
 }
 
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
@@ -928,13 +1008,22 @@ fn required_operands(op: OnnxOp) -> Option<i32> {
     }
     return match op {
         _::Constant => Option::Some(0),
-        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd => Option::Some(
+        _::Identity | _::Cast | _::BitCast | _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::AveragePool | _::ArgMax | _::LogCumSumExp | _::ReduceMean | _::ReduceSum | _::ReduceMax | _::ReduceMin | _::ReduceProd | _::ImageDecoder => Option::Some(
             1,
         ),
-        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK => Option::Some(
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike | _::BitShift | _::CumSum | _::CumProd | _::TopK | _::Compress => Option::Some(
             2,
         ),
         _::If | _::Scan => Option::Some(1),
+        _::SequenceEmpty | _::Optional | _::OptionalHasElement | _::Loop => Option::Some(0),
+        _::SequenceConstruct | _::SplitToSequence | _::SequenceErase | _::SequenceLength | _::ConcatFromSequence | _::OptionalGetElement => Option::Some(
+            1,
+        ),
+        _::SequenceAt | _::SequenceInsert | _::StringConcat => Option::Some(2),
+        _::StringNormalizer | _::StringSplit | _::RegexFullMatch | _::AiOnnxMlCategoryMapper | _::ComMicrosoftTokenizer => Option::Some(
+            1,
+        ),
+        _::SequenceMap | _::AiOnnxMlZipMap | _::AiOnnxMlDictVectorizer | _::AiOnnxMlCastMap => Option::Some(1),
         _::Range | _::Where | _::ScatterND => Option::Some(3),
         _ => null,
     };

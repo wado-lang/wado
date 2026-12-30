@@ -1,4 +1,5 @@
 import TranslatedAllocatorRealloc
+import TranslatedInflateCopy
 import TranslatedStep
 
 /-!
@@ -9,7 +10,7 @@ heap: hand out a block filled with one word, read an element, view the array,
 and give the block back.
 -/
 
-open Wado Translated TranslatedAllocator
+open Wado Translated TranslatedAllocator TranslatedInflateCopy
 
 namespace TranslatedLinear
 
@@ -30,6 +31,20 @@ structure HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop 
 /-- `input` holds `data`, fewer than `2^30` bytes. -/
 structure Rep (input : Bytes) (data : ByteArray) : Prop extends HoldsBytes input.repr input.used data where
   h30 : data.size < 2 ^ 30
+
+/-- The slice `as_byte_slice` makes of a list. -/
+def byteSlice (input : Bytes) : «core:prelude/slice.wado/Slice<u8>» :=
+  { repr := input.repr, start := 0, «end» := input.used }
+
+theorem input_slice (input : Bytes) :
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»
+      input = pure (byteSlice input) := rfl
+
+theorem byteSlice_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (byteSlice input) =
+      pure (Int32.ofNat data.size) := by
+  rw [byteSlice, hr.hu]
+  exact TranslatedStep.slice_len _ 0 _ (Nat.zero_le _) (by have := hr.h30; omega)
 
 /-! ## Blocks -/
 
@@ -76,32 +91,54 @@ theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem)
     simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
       realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure]
 
+/-- What a drop as `drop_ok` runs it leaves of memory: its size, its cells and
+every other block's bytes. -/
+theorem drop_keeps {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} {F P B : Nat}
+    (h : Heap bs bins fr mem) (ho : Owns mem P B)
+    (hd : «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
+      { ptr := Int32.ofNat P, bytes := Int32.ofNat B } mem F = .ok ((), mem')) :
+    mem'.bytes.size = mem.bytes.size ∧ mem'.cells = mem.cells ∧ KeepsOthers mem mem' P := by
+  simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN», pure_bind]
+    at hd
+  rcases ho with hb | ⟨rfl, rfl⟩
+  · obtain ⟨m1, -, -, hr, -, -, hsz, hc, -, -, hk, -⟩ := realloc_free_ok mem F P B h hb (Int32.ofNat B) 16
+    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure,
+      Except.ok.injEq, Prod.mk.injEq, true_and] at hd
+    subst hd
+    exact ⟨hsz, hc, hk⟩
+  · simp only [bind, StateT.bind, ReaderT.bind, Except.bind, show Int32.ofNat 0 = 0 from rfl,
+      realloc_null_ok mem F h, pure, StateT.pure, ReaderT.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq,
+      true_and] at hd
+    subst hd
+    exact ⟨rfl, rfl, fun _ _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩
+
+
 /-! ## Reading an element -/
 
-theorem input_at_yields (data : ByteArray) (input : Lin) (P k F : Nat)
+theorem input_at_returns (data : ByteArray) (input : Lin) (P k F : Nat)
     (hp : input.block.ptr = Int32.ofNat P) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at$unchecked» input (Int32.ofNat k)) data[k]!
+    Returns F («core:linear/core:linear/LinearArray<u8>::at$unchecked» input (Int32.ofNat k)) data[k]!
       (Holds P data 0 data.size) := by
   simp only [«core:linear/core:linear/LinearArray<u8>::at$unchecked», hp, Builtin.size_of,
     show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, pure_bind]
-  exact load_u8_yields P k data 0 data.size F (Nat.zero_le _) hk
+  exact load_u8_returns P k data 0 data.size F (Nat.zero_le _) hk
 
 theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (k F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hk : k < data.size) :
-    Yields F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
+    Returns F («core:linear/core:linear/LinearArray<u8>::at» lowered (Int32.ofNat k)) data[k]!
       (Holds P data 0 data.size) := by
   simp only [«core:linear/core:linear/LinearArray<u8>::at», «core:linear/core:linear/LinearArray<u8>::len», hlen]
   wado_step
-  exact input_at_yields data lowered P k F hp hk
+  exact input_at_returns data lowered P k F hp hk
 
-theorem at_yields (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Nat → Option Nat)
+theorem at_returns (t : «core:linear/LinearArray<i32>») (Q k v F : Nat) (f : Nat → Option Nat)
     (hp : t.block.ptr = Int32.ofNat Q) (hk : f k = some v) :
-    Yields F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)
+    Returns F («core:linear/core:linear/LinearArray<i32>::at$unchecked» t (Int32.ofNat k)) (Int32.ofNat v)
       (Words Q f) := by
   simp only [«core:linear/core:linear/LinearArray<i32>::at$unchecked», hp, Builtin.size_of,
     show Bits.width Int32 = 4 from rfl, i32_mul, i32_add, pure_bind, Nat.mul_comm k 4]
-  exact load_word_yields Q k v F f hk
+  exact load_word_returns Q k v F f hk
 
 /-! ## Viewing an array -/
 
@@ -284,5 +321,63 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
   · have hq' := hap q m hq
     rw [(ht.2.2.2.2.2 j (by omega)).1, (ht.2.2.2.2.2 j (by omega)).2]
     exact hko q m hq hqQ j hj1 hj2
+
+
+/-! ## Writes -/
+
+/-- `write_bytes` of `len` bytes of a view from `start`, to `at` in an array
+of `n` bytes at `P`, within both: the view's bytes copied to memory. -/
+theorem write_bytes_eq (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofNat P) (hl : lin.len = Int32.ofNat n)
+    (r : Array UInt8) (a b «at» start len : Nat) (hab : a ≤ b) (hb : b < 2 ^ 31) (hs : start + len ≤ b - a)
+    (ha : «at» + len ≤ n) (hn : n < 2 ^ 31) :
+    «core:linear/core:linear/LinearArray<u8>::write_bytes» lin (Int32.ofNat «at»)
+        { repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } (Int32.ofNat start) (Int32.ofNat len) =
+      («core:rt/gc_array_to_memory» r (Int32.ofNat (a + start)) (Int32.ofNat (P + «at»)) (Int32.ofNat len) >>=
+        fun _ => pure ((), lin)) := by
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::write_bytes»,
+    «core:linear/core:linear/LinearArray<u8>::write_bytes$unchecked»,
+    «core:linear/core:linear/LinearArray<u8>::len», TranslatedStep.slice_len,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start», hp, hl, i32_add, i32_sub,
+    show (0 : Int32) = Int32.ofNat 0 from rfl, i32_le, Nat.zero_le, decide_true, Bool.true_and,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, bind_assoc, show len ≤ b - a - start by omega,
+    show «at» ≤ n - len by omega]
+
+/-- `write_bytes` of a view's `d.size` bytes from `start`, which hold `d`, to
+`at` in an array of `n` bytes at `P`: `d` copied there. -/
+theorem write_bytes_runs (lin : Lin) (P n : Nat) (hp : lin.block.ptr = Int32.ofNat P)
+    (hl : lin.len = Int32.ofNat n) (r : Array UInt8) (a b «at» start : Nat) (d : ByteArray) (F : Nat) (mem0 : Mem)
+    (hd : ∀ k, k < d.size → r[a + start + k]! = d[k]!) (hab : a ≤ b) (hb : b < 2 ^ 30)
+    (hs : start + d.size ≤ b - a) (hr : b ≤ r.size) (ha : «at» + d.size ≤ n) (hn : n < 2 ^ 31)
+    (hP : P + «at» + d.size < 2 ^ 32) (hF : d.size < F) :
+    Runs F («core:linear/core:linear/LinearArray<u8>::write_bytes» lin (Int32.ofNat «at»)
+        { repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } (Int32.ofNat start) (Int32.ofNat d.size))
+      ((), lin) (Copied (P + «at») d 0 d.size mem0) (Copied (P + «at») d d.size d.size mem0) := by
+  rw [write_bytes_eq lin P n hp hl r a b «at» start d.size hab (by omega) hs ha hn]
+  exact Runs.bind (to_memory_runs r d (a + start) (P + «at») F mem0 hd (by omega) (by omega) hP hF)
+    (Runs.pure _ _ _)
+
+/-- `unwritten` of `n` bytes hands out a block `realloc` allocates, as
+`realloc_alloc_ok` says. -/
+theorem unwritten_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat)
+    (h : Heap bs bins fr mem) (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F)
+    (hroom : fr + wide n < 2 ^ 32) :
+    ∃ mem' p bs' bins' fr', «core:linear/core:linear/LinearArray<u8>::unwritten» (Int32.ofNat n) mem F =
+        .ok (linAt p n, mem') ∧ Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide n ∧
+      mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧ p + n < 2 ^ 32 ∧
+      mem.bytes.size ≤ mem'.bytes.size ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧
+      mem'.cells = mem.cells ∧ KeepsOthers mem mem' p := by
+  obtain ⟨mem', p, bs', bins', fr', hR, hH, hfr, hbl, hpb, hsz, hap, -, hc, -, hk, -⟩ :=
+    realloc_alloc_ok mem F n h (Int32.ofNat 0) (Int32.ofNat 16) hn0 hn hF hroom
+  have hb := hH.block (show (p, n) ∈ mem'.blocks by rw [hbl]; exact List.mem_cons_self)
+  have hdiv : (WDiv.div (Int32.ofNat 2147483647) (Int32.ofNat 1) : M Int32) = pure (Int32.ofNat 2147483647) := rfl
+  refine ⟨mem', p, bs', bins', fr', ?_, hH, hfr, hbl, hpb, hb.2.2.2, hsz, hap, hc, hk⟩
+  simp (disch := omega) only [«core:linear/core:linear/LinearArray<u8>::unwritten», hdiv,
+    «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
+    show Bits.width UInt8 = 1 from rfl, i32_lit, i32_le, i32_mul, Nat.zero_le, Nat.mul_one, decide_true,
+    Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, show n ≤ 2147483647 by omega]
+  rw [show (0 : Int32) = Int32.ofNat 0 from rfl] at hR
+  simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR, cast_u32_i32, pure, StateT.pure, ReaderT.pure,
+    Except.pure]
 
 end TranslatedLinear

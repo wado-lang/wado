@@ -21,6 +21,7 @@ mod condition_implication;
 mod const_branch_prune;
 mod const_folding;
 mod const_object_globalization;
+mod construction;
 mod container_sroa;
 mod copy_elision;
 mod copy_prop;
@@ -49,6 +50,7 @@ mod load_reuse;
 mod loop_version_bce;
 mod match_to_bitset;
 mod match_to_switch;
+mod merge_instances;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
@@ -104,9 +106,9 @@ use copy_elision::elide_value_copies;
 use copy_prop::propagate_copies;
 use dae::eliminate_dead_arguments;
 use dce::{
-    Initializers, ReachabilityCache, analyze_dce, drop_self_feeding_globals, filter_bytes_literals,
-    filter_string_literals, remove_unreachable_closure_functors, remove_unreachable_functions,
-    remove_unreachable_globals, remove_unreachable_types, unhoist_unobserved_globals,
+    Initializers, ReachabilityCache, analyze_dce, filter_bytes_literals, filter_string_literals,
+    remove_unreachable_closure_functors, remove_unreachable_functions, remove_unreachable_globals,
+    remove_unreachable_types, unhoist_unobserved_globals,
 };
 use drve::eliminate_dead_return_values;
 use field_scalarize::scalarize_hot_fields;
@@ -276,6 +278,11 @@ pub fn optimize(
     // which lets a constant string global promote to an eager Wasm constant.
     project.string_inline_max_bytes = string_inline_max_bytes(opt_level);
     census::report(&project, "post-lower");
+    if config.is_some() {
+        run_pass("nir/merge_instances", &mut project, profiler, |p| {
+            merge_instances::merge_instances(p)
+        });
+    }
     // One table for the whole of optimization: a descriptor names a function and
     // says nothing about its body, so clearing bodies leaves every entry current
     // and only an appended function needs a new one.
@@ -426,9 +433,6 @@ fn run_dce(
                     // A rewritten body only lost work, so its real summary
                     // shrank, and the stale table refuses deletions nothing
                     // has a reason to refuse.
-                    summaries = summarize(project, exec).0;
-                }
-                if drop_self_feeding_globals(project, &summaries, exec) {
                     summaries = summarize(project, exec).0;
                 }
                 let analysis = analyze_dce(project, descriptors, exec);
@@ -1148,7 +1152,9 @@ fn run_optimization_passes(
             // collapse — where the env-free half runs in `nir/peephole`. It absorbs
             // `field_forward`, which used to alternate one statement per round and
             // left `-O3` non-convergent. No `cse` pass: hash-consing already shares.
-            gated!("nir/const_fold", GatedPass::ConstFold, fold_constants);
+            gated!("nir/const_fold", GatedPass::ConstFold, |p, g| {
+                fold_constants(p, g, &mut heap_effects)
+            });
             // After `const_fold`, which forwards the stored constants, so what
             // is left to reuse is a value only a local can carry.
             gated!("nir/load_reuse", GatedPass::LoadReuse, |p, g| {
@@ -1267,7 +1273,9 @@ fn settle_after_loop(
         profiler,
         exec,
         |p, g| {
-            forward_stores_to_loads(p, g) | fold_constants_all(p, g) | prune_constant_branches(p, g)
+            forward_stores_to_loads(p, g)
+                | fold_constants_all(p, g, heap_effects)
+                | prune_constant_branches(p, g)
         },
     );
     // Body globalization: hoist constant, read-only aggregate `let` bindings
@@ -1296,7 +1304,7 @@ fn settle_after_loop(
         project,
         profiler,
         exec,
-        |p, g| fold_constants_all(p, g) | prune_constant_branches(p, g),
+        |p, g| fold_constants_all(p, g, heap_effects) | prune_constant_branches(p, g),
     );
     // Forward the inliner's leftover single-use pure-scalar value-parameter
     // temps into their uses. Runs last, after every scalarization / globalization

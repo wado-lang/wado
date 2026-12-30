@@ -127,7 +127,8 @@ decomposition does not read is an error in the decomposition.
 ### Where a Failure Is Reported
 
 A core operation keeps the ONNX node it came from. Every refusal names that
-node and its operator, never the core operation alone.
+node and its operator, never the core operation alone. So does a run that stops
+in a step of the host, such as one given a category the model does not list.
 
 ## The Probe
 
@@ -197,6 +198,120 @@ axis keeps the WEP's signature.
 
 `compute` retains the cache before it begins. A caller that drives `build`
 itself calls `retain_fields(&mut backend, &cache)` there.
+
+## Lengths the Run Counts
+
+`NonZero`, `Compress`, `Unique`, `NonMaxSuppression` and their like return a
+tensor as long as a value they compute. A device compiles a program for extents
+it is given, so Loam ends the program there and starts another.
+
+The operator puts the elements it keeps first, in a tensor as long as they could
+ever be, and counts them. The core operation `Kept` cuts that tensor to the
+count. The length it leaves is a symbol of its own, so two tensors cut by two
+counts are of two axes. A condition between the two is checked where a stage
+reads both, as one between two inputs is.
+
+A length may also be a number the graph is given or computes, as the target of a
+`Reshape` or a search's `max_length` is. The host operation `Length` makes a
+counted length of each number an operator reads as one, and the operator is given
+those symbols in place of its operand. A list joined of numbers the build knows
+and numbers it does not keeps the ones it knows. A `Range` over a bound only the
+run knows is as long as the host counts too, so a `Slice` between such bounds
+gathers the positions of one, and a function that computes with a length reads
+the extent of one. A counted length that must equal a number owes that it does,
+since no caller's `dims` could bind it.
+
+`Kept` is one of the host operations, `HostOp`, which no device computes.
+`Image` is another: the host decodes a file into an image, by `wado-lang:imager`,
+and counts its height and its width.
+`stages.wado` cuts the graph at them. A stage is the host operations whose
+operands are held, and then a program of every device operation that can run
+after them, so cuts that do not read one another share a stage. A cut no output
+reads is dropped, by its elements and by its length alike, and the pass then
+stays one program. The generator writes a module for each program, and an entry
+module whose `compute` runs the stages in order: it computes the host operations
+over what the programs before returned, and hands the results on. A stage's
+program is kept by the extents it is given, as any pass's is, so a run that
+counts what an earlier one did compiles nothing.
+
+The other way is a buffer of the longest length and a count beside it, carried
+through every operation after. It keeps one program, but each kernel then
+computes over elements nobody kept, and each reduction, product and softmax
+needs a mask. A stage boundary costs one read of the device instead, and leaves
+every other operation as it is.
+
+### Strings, Sequences and Optionals
+
+The operators on strings are host operations too, since no device holds a
+string. A program may still read how long a tensor of strings is, so it takes a
+bool tensor of the same extents in its place, `outline`. A function over strings
+or labels computes over their places in a list: a `CategoryMapper` turns a string
+into a place ahead of the body, or a place into a string after it. An operator
+that moves elements without reading them, as a `Gather` does, moves the places
+of its strings the same way, and place 0 is the empty string a `Pad` fills with.
+
+The patterns of the operators on strings are RE2's, which `re2.wado` writes in
+the syntax `wado-lang:re` matches at build time.
+
+So are the operators on sequences and optionals. A sequence is a list of tensors
+of one element type and rank, and an optional is an `Option`, in `compute`'s
+signature as in the stages between. The build knows a `Holder` of each: the
+extents its tensors share, and none along an axis where they may differ. A
+tensor taken out has a counted length along such an axis, as a cut one has. In
+the type of a tensor that stays in a sequence, the axis is `Each`.
+
+A holder has no shape in the checked graph, so an operator on tensors cannot
+read one for a tensor. `holder_ops.wado` names the operators that read them, and
+the build refuses one given to any other.
+
+A map is held as a sequence is, a `Holder` of single elements by int64 or string
+keys, and `map_ops.wado` names what computes over one.
+
+The samples of a `SequenceMap` differ in their lengths, so no one program
+computes them all. Its body is a model of its own, compiled as the graph is, and
+the host runs it once for each sample. What the body reads around it is an input
+of that model, or a constant or a weight of its own where the build knows it.
+
+A `Loop` runs its body the same way, each run over what the last one left, until
+its count or its condition ends it. What it carries may grow in each run, so the
+build looks for the lengths that every run keeps, and leaves the others open.
+Where the build knows the count, each run keeps every length, and the body needs
+no step of the host, the loop is a `Scan` over the numbers of its runs, which a
+device runs whole.
+
+`GreedySearch`, `Sampling`, `BeamSearch` and `WhisperBeamSearch` are functions
+whose bodies hold such a loop. The decoder the model gives reads the prompt once
+ahead of the loop and one token in each run. An encoder before it runs once,
+ahead of the loop too. Their nodes are the model's own, so a body holds nodes of
+two kinds: the core ones the function writes, and those of a graph of the
+model's, which are expanded in turn.
+
+## Random Numbers
+
+A random number is a function of a key and of its place in the tensor, so a
+draw keeps no state. The function is SplitMix64, whose stream of a key any
+place can be computed in alone. It is int64 arithmetic, so every backend draws
+the same words, and what follows, such as the logarithm of a normal number,
+differs by its rounding.
+
+The key of a node starts at the seed of the run and splits by which of the
+graph's drawing nodes it is, or starts at the seed the node states. Either way
+it then splits by the number of the run of each loop around the node. So nodes
+without a seed draw apart, two of one seed draw alike, and no run of a loop
+repeats another. `random.wado` gives each node these operands ahead of shape
+inference. The number of a `Loop`'s run is its body's first input, and a `Scan`
+is given a state that counts its own.
+
+The seed of the run is an input of the graph like any other, so stages and
+bodies hand it on as a tensor. Only the `compute` a program calls takes it as a
+number.
+
+`Multinomial` and `Sampling` pick a class by the greatest of its logarithmic
+chances, each with a number of Gumbel's distribution added. `Sampling` takes the
+documentation's reading in two places where onnxruntime does otherwise. Without
+a `top_p` it cuts no token, where onnxruntime cuts them all and draws each alike.
+Its `presence_penalty` weighs the tokens the mask marks, where onnxruntime weighs
+token 0 of the first row once for each mark.
 
 ## Weight Sources
 

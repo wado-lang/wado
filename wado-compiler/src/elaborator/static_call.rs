@@ -1132,11 +1132,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             .collect::<Vec<_>>();
         let resource_static = self
             .tysys
-            .trait_env
-            .resource_static(key, method_name)
-            .and_then(|(name, _, decl, _)| {
-                Some(self.tysys.signatures.resource_method_sig(*decl, name)?.def)
-            });
+            .static_operation_sig(key, method_name)
+            .map(|sig| sig.def);
         let inherited = match key {
             ImplTargetKey::Decl(def) => self
                 .tysys
@@ -1481,7 +1478,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             _ => (receiver, None),
         };
         let method = self.tysys.resolutions.defs().name(candidates[0].method_id);
-        let bridge = self.tysys.built_solver()?;
+        let bridge = self.tysys.selection_solver()?;
         let (ordered, commitment) = bridge.select(
             &self.tysys,
             &self.annotate_ctx,

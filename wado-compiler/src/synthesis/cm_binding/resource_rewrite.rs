@@ -12,6 +12,7 @@ use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::CmInterfaceRegistry;
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::intrinsic::Intrinsic;
 use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::CmChannelHelper::{
     FutureBeginRead, FutureLift, FutureRead, FutureWrite, StreamLift, StreamLiftValue, StreamRead,
@@ -21,8 +22,8 @@ use crate::name::{LocalMethodName, minted_name};
 use crate::package::Package;
 use crate::tir::{
     CallArg, FrameLocals, FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ResolvedType,
-    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam, TirStmt,
-    TirStmtKind, TypeId,
+    TemplateId, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirParam,
+    TirStmt, TirStmtKind, TypeId,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -40,6 +41,7 @@ use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, cm_item_of_type, cm_layout_i32,
     type_id_to_ast_type,
 };
+use crate::ast;
 use crate::ast::{GenericType, Visibility};
 use crate::component_model::{
     classify_future_payload, classify_stream_payload, cm_payload_type_from_type_id,
@@ -52,7 +54,6 @@ use crate::synthesis::cm_binding::lower::{
 use crate::synthesis::cm_binding::{
     PayloadsValidated, future_stream_payload_site, receiver_payload,
 };
-use crate::{ast, tir};
 
 /// CM async built-ins (`stream-read`, `stream-write`, `future-read`, …)
 /// pack their result as `(count << 4) | status`, with `-1` meaning BLOCKED.
@@ -136,7 +137,7 @@ impl<K, F: Fn(&TypeTable, &TirExpr) -> Option<(String, K)>> TirRefVisitor
 /// The bodies a binding pass walks and the state it synthesizes against. A
 /// `Package` and a `FlatPackage` both present it, so the passes run over either.
 pub(super) struct BindingSites<'a> {
-    /// Every function whose body may hold an unrewritten `#[cm]` call.
+    /// Every function whose body holds a `#[cm]` call.
     pub functions: Vec<Rc<RefCell<TirFunction>>>,
     /// The package-wide type table every module shares.
     pub type_table: Rc<RefCell<TypeTable>>,
@@ -160,11 +161,9 @@ impl<'a> BindingSites<'a> {
                 .iter()
                 .map(|f| f.borrow().name.clone())
                 .collect(),
-            functions: project
-                .tir_modules
-                .values()
-                .flat_map(|m| m.functions.iter().cloned())
-                .collect(),
+            functions: holding_cm_calls(
+                (project.tir_modules.values()).flat_map(|m| m.functions.iter()),
+            ),
             type_table: entry.type_table.clone(),
             cm_interface_registry: &project.cm_interface_registry,
             interner: &project.interner,
@@ -176,7 +175,7 @@ impl<'a> BindingSites<'a> {
     /// already.
     fn from_flat(flat: &'a FlatPackage, from: usize) -> Self {
         Self {
-            functions: flat.functions[from..].to_vec(),
+            functions: holding_cm_calls(&flat.functions[from..]),
             existing: flat
                 .functions
                 .iter()
@@ -193,12 +192,38 @@ impl<'a> BindingSites<'a> {
     }
 }
 
-/// Shared driver for the `synthesize_*` binding passes: walk every TIR
-/// function body with `find` (an exhaustive [`TirRefVisitor`] traversal whose
-/// coverage matches the rewriter's, so a call nested in an `if`-expression
-/// branch still gets its helper generated), dedupe matches by helper name, and
-/// synthesize one function per key. The helpers belong to the entry module,
-/// which is where `rewrite_cm_resource_methods` points its `entry_call`s.
+/// Those of `functions` whose body holds a `#[cm]` call, the one thing every
+/// binding pass looks for.
+fn holding_cm_calls<'a>(
+    functions: impl IntoIterator<Item = &'a Rc<RefCell<TirFunction>>>,
+) -> Vec<Rc<RefCell<TirFunction>>> {
+    struct Finder(bool);
+    impl TirRefVisitor for Finder {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            self.0 |= cm_name_of(expr).is_some();
+            if !self.0 {
+                self.walk_expr(expr);
+            }
+        }
+    }
+    (functions.into_iter())
+        .filter(|func| {
+            let mut finder = Finder(false);
+            if let Some(body) = &func.borrow().body {
+                finder.visit_block(body);
+            }
+            finder.0
+        })
+        .cloned()
+        .collect()
+}
+
+/// Shared driver for the `synthesize_*` binding passes: walk each body of
+/// `sites` with `find` (an exhaustive [`TirRefVisitor`] traversal whose coverage
+/// matches the rewriter's, so a call nested in an `if`-expression branch still
+/// gets its helper generated), dedupe matches by helper name, and synthesize one
+/// function per key. The helpers belong to the entry module, which is where
+/// `rewrite_cm_resource_methods` points its `entry_call`s.
 fn synthesize_bindings<K>(
     sites: &BindingSites<'_>,
     find: impl Fn(&TypeTable, &TirExpr) -> Option<(String, K)>,
@@ -564,19 +589,16 @@ fn synthesize_stream_write_func(elem_type_id: TypeId, ctx: &SynthCtx) -> TirFunc
     stmts.push(return_stmt(Some(started_copy_literal(
         started_type_id,
         CompilerItem::StartedWrite,
-        vec![
-            (
-                "buffer",
-                copy_buffer(
-                    local_ref(handle_idx, "handle", TypeTable::I32),
-                    packed,
-                    local_ref(ptr_local, "$list_base", TypeTable::I32),
-                    byte_count,
-                    elem_align,
-                    type_table,
-                ),
+        [
+            copy_buffer(
+                local_ref(handle_idx, "handle", TypeTable::I32),
+                packed,
+                local_ref(ptr_local, "$list_base", TypeTable::I32),
+                byte_count,
+                elem_align,
+                type_table,
             ),
-            ("data", local_ref(data_idx, "data", list_type_id)),
+            local_ref(data_idx, "data", list_type_id),
         ],
         type_table,
     ))));
@@ -775,10 +797,7 @@ fn synthesize_future_write_func(payload_type_id: TypeId, ctx: &SynthCtx) -> TirF
     stmts.push(return_stmt(Some(struct_literal(
         write_type_id,
         write_name,
-        [
-            ("rest", rest()),
-            ("result", future_write_result_of(written(), type_table)),
-        ],
+        [rest(), future_write_result_of(written(), type_table)],
     ))));
 
     binding_function(
@@ -1175,22 +1194,16 @@ fn synthesize_stream_read_funcs(
     let started = started_copy_literal(
         started_type_id,
         CompilerItem::StartedRead,
-        vec![
-            (
-                "buffer",
-                copy_buffer(
-                    handle(),
-                    packed,
-                    ptr(),
-                    byte_count(),
-                    elem_align,
-                    type_table,
-                ),
+        [
+            copy_buffer(
+                handle(),
+                packed,
+                ptr(),
+                byte_count(),
+                elem_align,
+                type_table,
             ),
-            (
-                "items",
-                list_with_capacity(elem_type_id, i32_const(0), type_table),
-            ),
+            list_with_capacity(elem_type_id, i32_const(0), type_table),
         ],
         type_table,
     );
@@ -1423,7 +1436,7 @@ fn copy_buffer(
 fn started_copy_literal(
     type_id: TypeId,
     item: CompilerItem,
-    fields: Vec<(&str, TirExpr)>,
+    fields: [TirExpr; 2],
     type_table: &RefCell<TypeTable>,
 ) -> TirExpr {
     let struct_name = type_table.borrow().compiler_struct_name(item).to_string();
@@ -1483,7 +1496,6 @@ fn binding_function(
         locals,
         address_taken_locals: IndexSet::default(),
         is_cm_binding: true,
-        is_dispatch_wrapper: false,
         is_cm_export: false,
         inline_hint: InlineHint::Auto,
         compiler_item: None,
@@ -1491,7 +1503,6 @@ fn binding_function(
         export_name: None,
         allocator_tag: None,
         kind: FunctionKind::Regular,
-        return_abi: tir::ReturnAbi::default(),
     }
 }
 
@@ -1762,7 +1773,7 @@ impl CmMethodRewriter<'_> {
             .expect("a drop takes its resource")
             .expr;
         if self.tt.is_hostless_resource_type(receiver.type_id) {
-            *expr = builtin_call("forget", vec![receiver], TypeTable::UNIT);
+            *expr = builtin_call(Intrinsic::Forget, vec![receiver], TypeTable::UNIT);
             return;
         }
         *expr = cm_canonical_call(
@@ -1914,7 +1925,12 @@ pub(crate) fn resource_drop_call(
     let func = FunctionRef {
         module_source: tt.def_module(def).clone(),
         name: info.to_mangled_name(),
-        template: None,
+        template: tt
+            .resource_release(def)
+            .map(|release| TemplateId::Declared {
+                def: release.operation,
+                block: None,
+            }),
         monomorph_info: None,
         method_info: Some(info),
     };

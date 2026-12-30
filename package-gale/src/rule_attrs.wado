@@ -75,7 +75,7 @@ fn token_counts(elements: &List<Element>) -> HashMap<String, i32> {
     let mut out = HashMap::<String, i32>::new();
     for let e of elements {
         for let [name, n] of token_counts_in(e).entries() {
-            out[*name] = out.get_str(name).unwrap_or(0) + *n;
+            out[name] = out.get_str(name).unwrap_or(0) + n;
         }
     }
     return out;
@@ -96,7 +96,7 @@ fn token_counts_in(e: &Element) -> HashMap<String, i32> {
             } else {
                 let mut twice = HashMap::<String, i32>::new();
                 for let [name, n] of once.entries() {
-                    twice[*name] = 2 * *n;
+                    twice[name] = 2 * n;
                 }
                 twice;
             }
@@ -105,7 +105,7 @@ fn token_counts_in(e: &Element) -> HashMap<String, i32> {
             let mut most = HashMap::<String, i32>::new();
             for let a of &g.alternatives {
                 for let [name, n] of token_counts(&a.elements).entries() {
-                    most[*name] = i32::max(most.get_str(name).unwrap_or(0), *n);
+                    most[name] = i32::max(most.get_str(name).unwrap_or(0), n);
                 }
             }
             most;

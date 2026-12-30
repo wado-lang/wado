@@ -30,15 +30,25 @@ the design.
   `find_iter` with `.*a|b` over a run of `b` reads the rest of the text for each
   match, which is quadratic in all. So is `captures_iter` with `(?=(a*))a` over
   a run of `a`, where each match reads its lookahead's group to the text's end.
-- **A lookaround reads the whole text first.** A search for a pattern with one
-  answers only after that, even where a lookbehind is the only one and the match
-  lies near the start. Only an iterator keeps what it read, so a caller's own
-  loop over `find_from` or `find_at`, or their `captures_` forms, reads the text
-  once for each call.
+- **Some lookarounds read the whole text first.** A search for a pattern with a
+  lookahead that may match other than one byte, such as `(?=ab)`, `(?=a+)` or
+  `(?!é)`, answers only after that, even where the match lies near the start.
+  So does one with a lookbehind that may match more than 64 bytes, may match the
+  empty text, or holds an assertion, and one with a negated lookaround that can
+  match the empty text, such as `(?!a)\w*`. Only an iterator keeps what it read, so a
+  caller's own loop over `find_from` or `find_at`, or their `captures_` forms,
+  reads the text once for each call.
+- **Reading a match's start or groups past a lookaround allocates a table as long
+  as the text.** Little of it is filled, but a caller's own loop over
+  `find_from` allocates it for each call.
 - **Some patterns are matched by the Pike VM alone**: one with `\b` or `\B`, one
-  with `^` or `$` under `m`, and one of more than three lookarounds. A
+  with `^` or `$` under `m`, and one of more than six lookarounds. A
   lookaround whose body holds such an assertion is marked by a scan as slow as
   the Pike VM.
+- **The first search with several lookarounds builds wide tables, however short
+  its text.** For `(?!the)(?!and)(?!was)(?!for)(?!not)(?!you)[a-z]+` over
+  `the cat sat` that takes many times what the Pike VM would. Later searches find
+  them built.
 - **CI does not hold Re's fuel to a baseline.** `benchmark/fuel.json` records
   the benchmarks under the repository's `benchmark/` only.
 
