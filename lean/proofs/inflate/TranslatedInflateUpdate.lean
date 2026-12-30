@@ -263,4 +263,37 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx w F :
       rw [ByteArray.append_assoc (a := out)] at hout hO
       exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE, hf, hout, hO⟩
 
+/-- `keep_window` on a paused stream whose output starts at 0 keeps it paused,
+on its last `keptOf` bytes: the spec's run from there is the run from the whole
+output, with the bytes dropped put back. -/
+theorem Paused.keep {data : ByteArray} {c Q : Nat} {o : Output} {base mx w F : Nat} {E : List (Nat × Nat)}
+    {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
+    (h : Paused data c Q o base 0 mx w .empty E run0 X t out z mem) (oq : Outq o .empty 0 mx w) (hw15 : w ≤ 2 ^ 15)
+    (hroom : base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273) < 2 ^ 32) (hF : 2 ^ 30 < F) :
+    ∃ bytes' mem' run1, «core:deflate/core:deflate/Output::keep_window» z.output mem F =
+        .ok (((), outWith o bytes' (TranslatedInflateWindow.keptOf w out.size)), mem') ∧
+      (∀ more, run0 more = Zlib.Window.Result.prepend
+        (out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size)) (run1 more)) ∧
+      Paused data c Q o (base + 8 * (out.size + 273) + 1024 + wide (3 * w + 273)) 0 mx w .empty E run1 X t
+        (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size)
+        { z with output := outWith o bytes' (TranslatedInflateWindow.keptOf w out.size) } mem' := by
+  obtain ⟨a, bytes, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨hk1, -, hk3⟩ := TranslatedInflateWindow.keptOf_le w out.size
+  obtain ⟨bytes', mem', e, hO, hcells, hsz, hQ⟩ := TranslatedInflateWindow.keep_window_ok oq hw15
+    (fun _ _ _ _ _ => trivial) h12 hroom hF
+  have hsplit : out = out.extract 0 (out.size - TranslatedInflateWindow.keptOf w out.size) ++
+      out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size := by
+    rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right (Nat.sub_le _ _),
+      ByteArray.extract_zero_size]
+  have hxs : (out.extract (out.size - TranslatedInflateWindow.keptOf w out.size) out.size).size =
+      TranslatedInflateWindow.keptOf w out.size := by simp; omega
+  rw [hsplit] at h11
+  obtain ⟨run1, hr, hS⟩ := Stop.drop h11 (by
+    rcases hk3 with hk | hk
+    · exact .inl (by simp; omega)
+    · exact .inr (by rw [hxs, hk]; exact Nat.le_refl w))
+  refine ⟨bytes', mem', run1, by rw [h7, Nat.zero_add]; exact e, hr, a, bytes', h1, h2, h3, h4, h5, h6,
+    by rw [hxs, Nat.zero_add], h8, h9, by rw [hxs]; omega,
+    Supported.tabs (Stop.supported (List.mem_singleton_self _)) hS hsz hQ, hO⟩
+
 end TranslatedInflateUpdate
