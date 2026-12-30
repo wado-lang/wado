@@ -517,8 +517,8 @@ pub struct OptOverrides {
     pub iterations: Option<u32>,
     /// The clones constant-argument specialization may mint over the module.
     pub specializations: Option<usize>,
-    /// The closures a large function may be specialized for. One that more
-    /// reach is specialized for none.
+    /// The clones a large function may get for the closures passed to it outside
+    /// any loop. One that would need more gets none of them.
     pub closure_specializations: Option<usize>,
     /// The share of a branch's runs past which the branch is predictable.
     pub predictable_branch_threshold: Option<pgo::Percent>,

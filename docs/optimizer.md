@@ -50,9 +50,10 @@ cap. Reaching it is a remark under `--log-level info`, naming the first callee
 that kept its general version.
 
 Lowering, at every level, compiles a copy of a function for each closure passed
-to it, so the copy calls the closure directly. A large function that more than
-four closures reach is compiled once instead, and calls them indirectly.
-`--optimize-closure-specializations <n>` sets that limit.
+to it, so the copy calls the closure directly. A large function that would need
+more than four copies is compiled once instead, and calls its closures
+indirectly. `--optimize-closure-specializations <n>` sets that limit. Copies for
+a closure that a loop runs do not count toward it, and are always made.
 
 A pass reports a change only when it made one, because the fixed-point loop
 stops once no pass reports a change. At `-O2`, `-O3`, and `-Os` the loop must

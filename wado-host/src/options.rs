@@ -634,7 +634,7 @@ impl CompileKnobOpt {
                 long: Some("optimize-closure-specializations"),
                 short: None,
                 value: Some("<n>"),
-                desc: "Override how many closures a large function may be compiled a\ncopy for; one that more reach is compiled once (default: 4)",
+                desc: "Override how many copies of a large function may be compiled for\nthe closures passed to it outside any loop; one that would need\nmore is compiled once (default: 4)",
             },
             Self::OptThreads => OptSpec {
                 long: Some("optimize-threads"),

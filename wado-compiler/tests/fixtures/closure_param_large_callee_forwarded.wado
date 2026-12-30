@@ -1,0 +1,99 @@
+// Five closures reach `outer`, so it is compiled once and passes `inner` the
+// canonical form it was given. That leaves `inner` one closure of its own, and
+// a copy of it is made for that one.
+use { println, Stdout } from "core:cli";
+
+#[inline(never)]
+fn inner(n: i32, at: fn(i32) -> i32) -> i32 {
+    let a0 = at(n);
+    let a1 = a0 + n;
+    let a2 = a1 ^ a0;
+    let a3 = a2 + a1;
+    let a4 = a3 ^ a2;
+    let a5 = a4 + a3;
+    let a6 = a5 ^ a4;
+    let a7 = a6 + a5;
+    let a8 = a7 ^ a6;
+    let a9 = a8 + a7;
+    let b0 = a9 ^ a8;
+    let b1 = b0 + a9;
+    let b2 = b1 ^ b0;
+    let b3 = b2 + b1;
+    let b4 = b3 ^ b2;
+    let b5 = b4 + b3;
+    let b6 = b5 ^ b4;
+    let b7 = b6 + b5;
+    let b8 = b7 ^ b6;
+    let b9 = b8 + b7;
+    let c0 = b9 ^ b8;
+    let c1 = c0 + b9;
+    let c2 = c1 ^ c0;
+    let c3 = c2 + c1;
+    let c4 = c3 ^ c2;
+    let c5 = c4 + c3;
+    let c6 = c5 ^ c4;
+    let c7 = c6 + c5;
+    let c8 = c7 ^ c6;
+    let c9 = c8 + c7;
+    return c9 & 1023;
+}
+
+#[inline(never)]
+fn outer(n: i32, at: fn(i32) -> i32) -> i32 {
+    let a0 = inner(n, at);
+    let a1 = a0 + n;
+    let a2 = a1 ^ a0;
+    let a3 = a2 + a1;
+    let a4 = a3 ^ a2;
+    let a5 = a4 + a3;
+    let a6 = a5 ^ a4;
+    let a7 = a6 + a5;
+    let a8 = a7 ^ a6;
+    let a9 = a8 + a7;
+    let b0 = a9 ^ a8;
+    let b1 = b0 + a9;
+    let b2 = b1 ^ b0;
+    let b3 = b2 + b1;
+    let b4 = b3 ^ b2;
+    let b5 = b4 + b3;
+    let b6 = b5 ^ b4;
+    let b7 = b6 + b5;
+    let b8 = b7 ^ b6;
+    let b9 = b8 + b7;
+    let c0 = b9 ^ b8;
+    let c1 = c0 + b9;
+    let c2 = c1 ^ c0;
+    let c3 = c2 + c1;
+    let c4 = c3 ^ c2;
+    let c5 = c4 + c3;
+    let c6 = c5 ^ c4;
+    let c7 = c6 + c5;
+    let c8 = c7 ^ c6;
+    let c9 = c8 + c7;
+    return c9 & 1023;
+}
+
+export fn run() with Stdout {
+    let k = builtin::black_box(3);
+    let n = builtin::black_box(4);
+    println(`${inner(n, |i| i + k + 1)}`);
+    println(`${outer(n, |i| i + k)}`);
+    println(`${outer(n, |i| i - k)}`);
+    println(`${outer(n, |i| i * k)}`);
+    println(`${outer(n, |i| i ^ k)}`);
+    println(`${outer(n, |i| i | k)}`);
+}
+
+__DATA__
+{
+    "stdout": "868\n600\n720\n156\n600\n600\n",
+    "wir_contrast": {"O2": [
+        {"    println(`${inner(n, |i| i + k + 1)}`);\n": ""},
+        {
+            "    println(`${inner(n, |i| i + k + 1)}`);\n": "",
+            "    println(`${outer(n, |i| i | k)}`);\n": ""
+        }
+    ]},
+    "wir_expect:O2": ["inner$$Closure_", "call_ref"],
+    "wir_not_expect:O2": ["outer$$Closure_"]
+}
