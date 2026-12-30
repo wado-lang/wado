@@ -27,9 +27,9 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<i64> (mut i64);  // TypeId(5)
+array Array<u8> (mut u8);  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
+array Array<i64> (mut i64);  // TypeId(6)
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(7)
 
@@ -51,9 +51,9 @@ type "functype//./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.
 
 type "functype//./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count" = fn(i32, i64);  // TypeId(16)
 
-type "functype//./attr_workload.wado/$cm_export__$test_tm10_0_fib_to_20" = fn();  // TypeId(17)
+type "functype//./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20" = fn();  // TypeId(17)
 
-type "functype//./attr_workload.wado/$test_tm10_0_fib_to_20$cold0" = fn(i32);  // TypeId(18)
+type "functype//./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0" = fn(i32);  // TypeId(18)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(19)
 
@@ -178,7 +178,7 @@ fn "./attr_workload.wado/$cm_binding__core:coverage/coverage-host@0.1.0#count"(i
     "wasi/$core:coverage/coverage-host@0.1.0#count"(id, runs);
 }
 
-fn "./attr_workload.wado/$cm_export__$test_tm10_0_fib_to_20"() {
+fn "./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20"() {
     let id: i32;
     let $v_0: i32;
     let runs: i64;
@@ -190,7 +190,7 @@ fn "./attr_workload.wado/$cm_export__$test_tm10_0_fib_to_20"() {
     };
     if @unlikely(local.tee $v_0("./attr_workload.wado/fib"(20)) != 6765) {
         cold_path;
-        "./attr_workload.wado/$test_tm10_0_fib_to_20$cold0"($v_0);
+        "./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0"($v_0);
         unreachable;
     }
     $v_0 = builtin::array_len(global:core:rt::COVERAGE_COUNTS);
@@ -208,11 +208,11 @@ fn "./attr_workload.wado/$cm_export__$test_tm10_0_fib_to_20"() {
     "wasi/task-return"(0);
 }
 
-fn "./attr_workload.wado/$test_tm10_0_fib_to_20$cold0"($v_0) {
+fn "./attr_workload.wado/$test_tm10s_0_fib_to_20$cold0"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_tm10_0_fib_to_20 at ./attr_workload.wado:14
+    "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_tm10s_0_fib_to_20 at ./attr_workload.wado:14
 condition: fib(20) == 6765
-fib(20): "), used: 106 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+fib(20): "), used: 107 }, "core:rt/core:rt/inspect_slot_value<i32>"($v_0), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
     unreachable;
 }
 
@@ -699,4 +699,4 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
-export fn "./attr_workload.wado/$cm_export__$test_tm10_0_fib_to_20" as "$test_tm10_0_fib_to_20"
+export fn "./attr_workload.wado/$cm_export__$test_tm10s_0_fib_to_20" as "$test_tm10s_0_fib_to_20"
