@@ -7,9 +7,9 @@ use crate::ast::Type;
 use crate::compiler_item::CompilerItem;
 use crate::component_model::{CmInterfaceRegistry, cm_primitive_of};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::module_source::ModuleSource;
 use crate::name::{test_export_name, to_cm_name};
-use crate::package::TestSelection;
-use crate::tir::TirTest;
+use crate::package::ExportedTest;
 use crate::world_registry::{ComponentExport, GuestCallback};
 use wasm_encoder::PrimitiveValType;
 
@@ -161,10 +161,13 @@ pub enum CmExportType {
 /// A test function to export from the component.
 #[derive(Debug, Clone)]
 pub struct TestExportPlan {
-    /// Internal function name (e.g., "$`test_0_simple`", "$`test_trap_0_panics`", or "$`test_todo_0_not_yet`")
+    /// The core export's name (e.g., "$`test_0_simple`", "$`test_trap_0_panics`", or "$`test_todo_0_not_yet`")
     pub function_name: String,
-    /// Core function name in Wasm module (adapter name if adapter exists, otherwise same as `function_name`)
+    /// The adapter, in the entry module
     pub core_func_name: String,
+    /// The module declaring the test: the entry, or a member of a compile that
+    /// exports the tests of several.
+    pub module: ModuleSource,
     /// Component export name in kebab-case (e.g., "test-0-simple", "test-trap-0-panics", "test-todo-0-not-yet")
     pub export_name: String,
     /// Original, lossless `test "name"` string (`None` for unnamed tests).
@@ -183,16 +186,14 @@ pub struct TestExportPlan {
 
 /// Build a `ComponentPlan` from pre-link data.
 ///
-/// Scans entry module tests and world registry to determine what the component needs.
+/// Scans the exported tests and world registry to determine what the component needs.
 /// Called by [`crate::link::link`] before constructing `NirPackage`.
 ///
 /// Canonical intrinsics are NOT collected here — they are discovered lazily
 /// during WIR translation via `WirContext::ensure_canonical`.
 pub fn build_component_plan(
-    is_test_world: bool,
     exports: &[ComponentExport<'_>],
-    tests: &[TirTest],
-    test_selection: &TestSelection,
+    tests: &[ExportedTest<'_>],
     export_binding_names: &IndexMap<String, String>,
     post_return_binding_names: &IndexMap<String, String>,
     cm_interface_registry: &CmInterfaceRegistry,
@@ -213,35 +214,19 @@ pub fn build_component_plan(
         })
         .collect();
 
-    // Build test exports (only when targeting the test world)
-    let test_exports: Vec<TestExportPlan> = if is_test_world {
-        tests
-            .iter()
-            // Keep the same selection as `synthesis::cm_binding` step 6, so the
-            // exports we plan match the adapters that survived early DCE.
-            // Unselected tests have no adapter and were dropped; planning them
-            // here would reference a function that no longer exists.
-            .filter(|test| test_selection.selects(test))
-            .map(|test| {
-                let export_name = test_export_name(&test.function_name);
-                let core_func_name = export_binding_names
-                    .get(&test.function_name)
-                    .cloned()
-                    .unwrap_or_else(|| test.function_name.clone());
-                TestExportPlan {
-                    function_name: test.function_name.clone(),
-                    core_func_name,
-                    export_name,
-                    original_name: test.name.clone(),
-                    expect_trap: test.expect_trap,
-                    is_todo: test.is_todo,
-                    timeout_seconds: test.timeout_seconds,
-                }
-            })
-            .collect()
-    } else {
-        vec![]
-    };
+    let test_exports: Vec<TestExportPlan> = tests
+        .iter()
+        .map(|ExportedTest { name, module, test }| TestExportPlan {
+            function_name: name.clone(),
+            core_func_name: export_binding_names[name].clone(),
+            module: (*module).clone(),
+            export_name: test_export_name(name),
+            original_name: test.name.clone(),
+            expect_trap: test.expect_trap,
+            is_todo: test.is_todo,
+            timeout_seconds: test.timeout_seconds,
+        })
+        .collect();
 
     let guest_callbacks = guest_callbacks
         .iter()
@@ -435,12 +420,12 @@ mod tests {
         );
         assert_eq!(test_export_name("$test_todo_2"), "test-todo-2");
         // timeout tests
-        assert_eq!(test_export_name("$test_tm20_0_slow"), "test-tm20-0-slow");
+        assert_eq!(test_export_name("$test_tm20s_0_slow"), "test-tm20s-0-slow");
         assert_eq!(
-            test_export_name("$test_trap_tm5_0_panics"),
-            "test-trap-tm5-0-panics"
+            test_export_name("$test_trap_tm5s_0_panics"),
+            "test-trap-tm5s-0-panics"
         );
-        assert_eq!(test_export_name("$test_todo_tm30_1"), "test-todo-tm30-1");
+        assert_eq!(test_export_name("$test_todo_tm30s_1"), "test-todo-tm30s-1");
         // A capital in the test's string is lowercased, as a label requires
         assert_eq!(
             test_export_name("$test_4_parses_JSON_input"),

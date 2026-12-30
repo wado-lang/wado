@@ -15,6 +15,8 @@ use wado_compiler::TestSelection;
 use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
+use wado_compiler::name::test_export_member;
+use wado_compiler::test_names::{self, TestEntry};
 use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
 use wado_manifest::DevDependencies;
 use wasmtime::component::{Component, Linker};
@@ -22,7 +24,7 @@ use wasmtime::{Engine, GuestProfiler};
 
 use crate::affected::Affected;
 use crate::args::{self, CliExit};
-use crate::compile::{self, CompileFlags};
+use crate::compile::{self, CompileFlags, CompiledTests};
 use crate::compile_threads::CompileThreads;
 use crate::coverage_report::{
     CoverageFormats, CoverageOptions, CoverageRun, Measurement, Registration,
@@ -48,7 +50,7 @@ use crate::test_report::{
     VerboseReporter,
 };
 use crate::test_runner::{RemoteModule, Runner};
-use crate::test_selection::take_imported;
+use crate::test_selection::{Bundle, Sources, bundle, take_imported};
 use wado_host::fingerprint::Input;
 use wado_host::input_cache::outcome_deciding_import;
 use wado_host::process_host::ProcessGrant;
@@ -169,8 +171,13 @@ impl TestOptions {
     /// no pass to record. A pass on one host says nothing of another, so a run
     /// `--on` a runner runs them all too.
     fn caches_results(&self) -> bool {
-        !self.no_run
-            && self.measurement.is_none()
+        !self.no_run && self.bundles_files()
+    }
+
+    /// Whether files may compile together: what a run measures is each file's
+    /// own compile, and a runner is handed one file's module at a time.
+    fn bundles_files(&self) -> bool {
+        self.measurement.is_none()
             && matches!(self.profile, ProfileMode::None)
             && !self.runtime.report_fuel
             && self.on.is_none()
@@ -836,13 +843,14 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
 /// Compile-stage output. Flows into the load stage, or — under `--no-run`
 /// — is dropped after kiln-cache side-effects have been written.
 struct CompiledArtifact {
-    path: String,
+    /// The files whose tests it exports.
+    bundle: Bundle,
     /// Shared with the load that reads it.
     wasm: Arc<[u8]>,
     is_todo_module: bool,
-    /// What the compile read, where none of it is untracked.
-    reads: Option<Vec<Input>>,
-    /// The file's place in `PipelineBudget::files`, held until its load ends.
+    /// What each file's outcome depends on, where none of it is untracked.
+    reads: Option<Vec<Vec<Input>>>,
+    /// Its place in `PipelineBudget::files`, held until its load ends.
     _file_permit: OwnedSemaphorePermit,
 }
 
@@ -857,7 +865,6 @@ struct CompiledArtifact {
 /// `_module_permit` caps simultaneously-live `Component`s — the heaviest
 /// in-flight resource — independent of how channels between stages buffer.
 struct LoadedModule {
-    path: String,
     /// Where the tests run.
     host: ModuleHost,
     /// What each test's store preopens.
@@ -908,7 +915,7 @@ pub(crate) struct LoadFailure {
 /// that per-stage buffer sizes and the number of packages can't multiply.
 /// `core:eval`, whose compiles can outlive a package, shares it too.
 ///
-/// `files` caps the files between the start of their compile and the end of
+/// `files` caps the bundles between the start of their compile and the end of
 /// their load. `cpu` serves in turn, so without it every package's queued
 /// compiles would run ahead of the first load, their output held meanwhile.
 /// `memory` stops those that would outgrow it together.
@@ -986,6 +993,8 @@ impl StageObserver {
 struct TestJob {
     module: Arc<LoadedModule>,
     eval_host: Arc<EvalHost>,
+    /// The file declaring the test.
+    path: String,
     test_name: String,
     display_name: String,
     expect_trap: bool,
@@ -1053,7 +1062,7 @@ enum TestKind {
     Todo,
 }
 
-/// Parser for `test-(trap-|todo-)?(tm{N}-)?{index}(-{name})?` exports.
+/// Parser for `test-(trap-|todo-)?(tm{N}s-)?{index}(-{name})?` exports.
 /// Tolerant of two edges so a stray name doesn't drop a test from the
 /// run: malformed `tm…-` (e.g. `tmfoo-…`) falls into the index/name
 /// branch, and trailing-dash names (`test-0-`) render as `<test {index}>`.
@@ -1099,20 +1108,17 @@ fn parse_test_export(name: &str) -> Option<TestExportName> {
     })
 }
 
-/// Strip an optional `tm{N}-` segment, returning the timeout of `N` seconds
-/// (if any) and the remainder. A malformed `tm…` (no trailing dash, non-numeric
+/// Strip an optional `tm{N}s-` segment, returning the timeout of `N` seconds
+/// (if any) and the remainder. A malformed `tm…` (no trailing `s-`, non-numeric
 /// N) is treated as part of the name rather than a timeout.
 fn parse_timeout_segment(rest: &str) -> (Option<Duration>, &str) {
-    let Some(after_tm) = rest.strip_prefix("tm") else {
-        return (None, rest);
-    };
-    let Some(dash) = after_tm.find('-') else {
-        return (None, rest);
-    };
-    let Ok(seconds) = after_tm[..dash].parse::<u64>() else {
-        return (None, rest);
-    };
-    (Some(Duration::from_secs(seconds)), &after_tm[dash + 1..])
+    let split = rest
+        .strip_prefix("tm")
+        .and_then(|after| after.split_once("s-"));
+    match split.map(|(seconds, after)| (seconds.parse(), after)) {
+        Some((Ok(seconds), after)) => (Some(Duration::from_secs(seconds)), after),
+        Some((Err(_), _)) | None => (None, rest),
+    }
 }
 
 /// A `#![TODO]` module that failed to compile.
@@ -1129,33 +1135,49 @@ pub(crate) struct CompileFailure {
     pub(crate) message: Option<String>,
 }
 
-/// Per-file outcome from the **compile** stage.
+/// Per-bundle outcome from the **compile** stage.
 enum CompileOutcome {
     Compiled(CompiledArtifact),
+    /// Several files failed to compile as one, which says nothing of any of
+    /// them: each compiles alone next.
+    Apart(Bundle),
     TodoCompileError(TodoCompileError),
     CompileFailure(CompileFailure),
 }
 
-/// Per-file outcome from the **load** stage.
+/// Per-bundle outcome from the **load** stage.
 enum LoadOutcome {
     Loaded {
         module: Arc<LoadedModule>,
-        /// What the compile read, where those reads decide every test's
-        /// outcome, so a pass can be cached, or why they do not. The load stage's alone: the
-        /// execute stage never reads it.
-        cache_reads: Result<Vec<Input>, Uncached>,
+        /// One for each file. The load stage's alone: the execute stage never
+        /// reads them.
+        files: Vec<LoadedFile>,
     },
-    LoadFailure(LoadFailure),
+    /// One for each file.
+    LoadFailures(Vec<LoadFailure>),
+}
+
+/// A file whose tests a loaded module holds.
+struct LoadedFile {
+    path: String,
+    tests: usize,
+    /// What the compile read, where those reads decide every test's outcome,
+    /// so a pass can be cached, or why they do not.
+    cache_reads: Result<Vec<Input>, Uncached>,
 }
 
 /// One discovered test export, paired with its raw export name.
 struct ParsedTest {
+    /// The file declaring it.
+    path: String,
     export_name: String,
     parsed: TestExportName,
     /// Original `test "name"` string recovered from the `org.wado-lang.test-names`
     /// custom section (`None` for unnamed tests). Preferred over
     /// `parsed.display` for output because it is lossless.
     original_name: Option<String>,
+    /// The component imports it may call, from the same section.
+    imports: Vec<String>,
 }
 
 impl ParsedTest {
@@ -1179,7 +1201,7 @@ async fn joined_testing<T>(task: JoinHandle<T>, path: String) -> T {
     joined(result)
 }
 
-/// **Stage 1 worker** — run the wado compiler over one source file and
+/// **Stage 1 worker** — run the wado compiler over one bundle and
 /// emit the wasm bytes. No wasmtime touched here, so `--no-run` can cut
 /// the pipeline immediately after this stage and pay zero Cranelift cost.
 ///
@@ -1187,7 +1209,7 @@ async fn joined_testing<T>(task: JoinHandle<T>, path: String) -> T {
 /// scheduling they interleave across workers, but the leading `[elapsed]`
 /// prefix records actual completion time.
 async fn compile_artifact(
-    path: String,
+    bundle: Bundle,
     flags: Arc<CompileFlags>,
     observer: Arc<StageObserver>,
     run_cache: Arc<RunCache>,
@@ -1197,20 +1219,38 @@ async fn compile_artifact(
 ) -> CompileOutcome {
     let compile_start = Instant::now();
     let scope = run_cache.scoped();
-    let compile_result =
-        compile::try_compile_with_run_cache(&path, &flags, Some(Arc::clone(&scope)), Some(&memory))
-            .await;
+    let compile_result = if let [path] = &*bundle.members {
+        let cache = Some(Arc::clone(&scope));
+        compile::try_compile_with_run_cache(path, &flags, cache, Some(&memory))
+            .await
+            .map(|result| CompiledTests {
+                wasm: result.wasm,
+                is_todo_module: result.is_todo_module,
+                reads: scope.reads().map(|reads| vec![reads]),
+            })
+    } else {
+        let files: Vec<&Path> = bundle.members.iter().map(Path::new).collect();
+        let compiled = compile::try_compile_tests(&files, &flags, scope, &memory);
+        let Some(compiled) = compiled.await else {
+            observer.add_work(compile_start.elapsed());
+            return CompileOutcome::Apart(bundle);
+        };
+        Ok(compiled)
+    };
     let compile_duration = compile_start.elapsed();
     observer.add_work(compile_duration);
 
+    let path = bundle.label().to_string();
     match compile_result {
-        Ok(result) => {
-            reporter.on_compile(&path, CompileEvent::Ok, compile_duration);
+        Ok(compiled) => {
+            for member in &bundle.members {
+                reporter.on_compile(member, CompileEvent::Ok, compile_duration);
+            }
             CompileOutcome::Compiled(CompiledArtifact {
-                path,
-                wasm: Arc::from(result.wasm),
-                is_todo_module: result.is_todo_module,
-                reads: scope.reads(),
+                bundle,
+                wasm: Arc::from(compiled.wasm),
+                is_todo_module: compiled.is_todo_module,
+                reads: compiled.reads,
                 _file_permit: file_permit,
             })
         }
@@ -1276,6 +1316,23 @@ fn load_into_wado(
     Ok((module, interface))
 }
 
+/// The import of the component `interface` describes that can decide how one of
+/// `tests` ends, so no pass of theirs is cached.
+fn deciding_import<'a>(tests: &[&ParsedTest], interface: &'a Interface) -> Option<&'a str> {
+    let called: IndexSet<&str> = tests
+        .iter()
+        .flat_map(|test| &test.imports)
+        .map(String::as_str)
+        .collect();
+    // An import the component does not have is a world function a dependency
+    // provides, and nothing says which imports that dependency calls.
+    let composed = called
+        .iter()
+        .any(|name| !interface.imports.iter().any(|import| import == name));
+    let imports = interface.imports.iter().map(String::as_str);
+    outcome_deciding_import(imports.filter(|name| composed || called.contains(name)))
+}
+
 /// **Stage 2's end** — discover the test exports of the module `loaded` holds,
 /// or report why it did not load.
 ///
@@ -1299,27 +1356,31 @@ fn load_module(
             // the compiler embeds. Keyed by kebab export name. The compiler
             // emits an entry for every test export, so a discovered test
             // export missing here is an internal inconsistency → panic.
-            let original_names: wado_compiler::hashmap::IndexMap<String, Option<String>> =
-                wado_compiler::test_names::read_from_component(wasm)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .collect();
+            let mut entries: IndexMap<String, TestEntry> = test_names::read_from_component(wasm)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|entry| (entry.export_name.clone(), entry))
+                .collect();
 
+            let members = &artifact.bundle.members;
             let mut tests: Vec<ParsedTest> = Vec::new();
             for name in &interface.exports {
-                if let Some(parsed) = parse_test_export(name) {
-                    let original_name = original_names.get(name).cloned().unwrap_or_else(|| {
+                let (member, alone) = test_export_member(name).unwrap_or_else(|| (0, name.clone()));
+                if let Some(parsed) = parse_test_export(&alone) {
+                    let entry = entries.swap_remove(name).unwrap_or_else(|| {
                         panic!(
                             "test export {name:?} has no entry in the {:?} custom section \
                              of {} — compiler/runner test-name encoding is out of sync",
-                            wado_compiler::test_names::SECTION_NAME,
-                            artifact.path,
+                            test_names::SECTION_NAME,
+                            artifact.bundle.label(),
                         )
                     });
                     tests.push(ParsedTest {
+                        path: members[member].clone(),
                         export_name: name.clone(),
                         parsed,
-                        original_name,
+                        original_name: entry.original_name,
+                        imports: entry.imports,
                     });
                 }
             }
@@ -1330,28 +1391,40 @@ fn load_module(
                 .filter(|run| run.measures(tests.len()))
                 .and_then(|run| {
                     let plans = read_from_component(wasm)?;
-                    Some((Arc::clone(run), run.register(&artifact.path, &plans)?))
+                    let label = artifact.bundle.label();
+                    Some((Arc::clone(run), run.register(label, &plans)?))
                 });
-            // A file without tests runs nothing, so what it imports cannot
-            // decide its outcome.
-            let cache_reads = artifact.reads.ok_or(Uncached::Untracked).and_then(|reads| {
-                let deciding =
-                    outcome_deciding_import(interface.imports.iter().map(String::as_str));
-                match deciding {
-                    Some(name) if !tests.is_empty() => Err(Uncached::Imports(name.to_string())),
-                    _ => Ok(reads),
-                }
-            });
-            reporter.on_load(
-                &artifact.path,
-                LoadEvent::Ok {
-                    test_count: tests.len(),
-                },
-                load_duration,
-            );
+            let paths = artifact.bundle.members;
+            let reads: Vec<Option<Vec<Input>>> = match artifact.reads {
+                Some(reads) => reads.into_iter().map(Some).collect(),
+                None => vec![None; paths.len()],
+            };
+            let files: Vec<LoadedFile> = paths
+                .into_iter()
+                .zip(reads)
+                .map(|(path, reads)| {
+                    let own: Vec<&ParsedTest> = tests.iter().filter(|t| t.path == path).collect();
+                    let cache_reads = match (reads, deciding_import(&own, &interface)) {
+                        (None, _) => Err(Uncached::Untracked),
+                        (Some(_), Some(name)) => Err(Uncached::Imports(name.to_string())),
+                        (Some(reads), None) => Ok(reads),
+                    };
+                    reporter.on_load(
+                        &path,
+                        LoadEvent::Ok {
+                            test_count: own.len(),
+                        },
+                        load_duration,
+                    );
+                    LoadedFile {
+                        tests: own.len(),
+                        path,
+                        cache_reads,
+                    }
+                })
+                .collect();
             LoadOutcome::Loaded {
                 module: Arc::new(LoadedModule {
-                    path: artifact.path,
                     host,
                     grants,
                     tests,
@@ -1359,18 +1432,16 @@ fn load_module(
                     coverage,
                     _module_permit: module_permit,
                 }),
-                cache_reads,
+                files,
             }
         }
         Err(e) => {
-            reporter.on_load(
-                &artifact.path,
-                LoadEvent::Failed { detail: Some(e) },
-                load_duration,
-            );
-            LoadOutcome::LoadFailure(LoadFailure {
-                path: artifact.path,
-            })
+            let failures = artifact.bundle.members.into_iter().map(|path| {
+                let detail = Some(e.clone());
+                reporter.on_load(&path, LoadEvent::Failed { detail }, load_duration);
+                LoadFailure { path }
+            });
+            LoadOutcome::LoadFailures(failures.collect())
         }
     }
 }
@@ -1390,22 +1461,22 @@ fn receiver_stream<T: Send + 'static>(
     }))
 }
 
-/// **Stage 1 driver** — fan paths out over the shared CPU budget, run
-/// the wado compiler on each, and route each per-file outcome to its
-/// sink. Returns when the input is exhausted; the senders dropped on
-/// return signal stage completion to downstream stages.
+/// **Stage 1 driver** — fan bundles out over the shared CPU budget, run
+/// the wado compiler on each, and route each outcome to its sink. Returns
+/// when the input is exhausted, the files of a bundle that failed included;
+/// the senders dropped on return signal stage completion to downstream
+/// stages.
 ///
 /// The compile future borrows `Cell`/`RefCell` internals (non-Send), so
 /// we can't `tokio::spawn` it onto the multi-thread runtime. Instead,
-/// each file is driven by a current-thread runtime of its own on one of the
+/// each bundle is driven by a current-thread runtime of its own on one of the
 /// run's compile threads — the non-Send state never crosses threads.
 ///
-/// Returns `(stage_wall_clock, compiled_count)`. `compiled_count`
-/// counts every `CompileOutcome::Compiled` emitted (irrespective of
-/// what happens downstream), so the caller can compute `compile_ok`
-/// additively even when `--no-run` drains the load stage.
+/// Returns how many files compiled, irrespective of what happens downstream,
+/// so the caller can compute `compile_ok` additively even when `--no-run`
+/// drains the load stage.
 async fn run_compile_stage(
-    paths: Vec<String>,
+    mut bundles: Vec<Bundle>,
     flags: Arc<CompileFlags>,
     parallelism: usize,
     budget: Arc<PipelineBudget>,
@@ -1418,67 +1489,71 @@ async fn run_compile_stage(
 ) -> usize {
     let mut compiled_count = 0_usize;
 
-    let mut stream = stream::iter(paths)
-        .map(|path| {
-            observer.record_input();
-            let flags = Arc::clone(&flags);
-            let observer_inner = Arc::clone(&observer);
-            let budget = Arc::clone(&budget);
-            let run_cache = Arc::clone(&run_cache);
-            let reporter = Arc::clone(&reporter);
-            let testing = path.clone();
-            // Spawn each per-fixture worker as an independent task so
-            // its progress is not gated by `buffer_unordered`'s outer
-            // polling state. If the outer loop is briefly parked on
-            // `artifact_tx.send` (channel full), the spawned tasks
-            // still progress and release their CPU permit on completion.
-            let task = tokio::spawn(async move {
-                let file_permit = Arc::clone(&budget.files)
-                    .acquire_owned()
-                    .await
-                    .expect("files semaphore closed");
-                budget.memory.opened().await;
-                let memory = Arc::clone(&budget.memory);
-                // Acquire one CPU permit (shared across all three
-                // stages) — held for the entire compile body so the
-                // pipeline's total in-flight CPU work is `≤ cpus`,
-                // regardless of how compile/load/execute overlap.
-                let _cpu_permit = budget.cpu.acquire().await.expect("cpu semaphore closed");
-                budget
-                    .threads
-                    .run(move || {
-                        current_thread_runtime().block_on(compile_artifact(
-                            path,
-                            flags,
-                            observer_inner,
-                            run_cache,
-                            reporter,
-                            file_permit,
-                            memory,
-                        ))
-                    })
-                    .await
-            });
-            joined_testing(task, testing)
-        })
-        .buffer_unordered(parallelism.max(1));
+    // Again for the files of each bundle that failed, one at a time.
+    while !bundles.is_empty() {
+        let mut stream = stream::iter(std::mem::take(&mut bundles))
+            .map(|bundle| {
+                observer.record_input();
+                let flags = Arc::clone(&flags);
+                let observer_inner = Arc::clone(&observer);
+                let budget = Arc::clone(&budget);
+                let run_cache = Arc::clone(&run_cache);
+                let reporter = Arc::clone(&reporter);
+                let testing = bundle.label().to_string();
+                // Spawn each per-fixture worker as an independent task so
+                // its progress is not gated by `buffer_unordered`'s outer
+                // polling state. If the outer loop is briefly parked on
+                // `artifact_tx.send` (channel full), the spawned tasks
+                // still progress and release their CPU permit on completion.
+                let task = tokio::spawn(async move {
+                    let file_permit = Arc::clone(&budget.files)
+                        .acquire_owned()
+                        .await
+                        .expect("files semaphore closed");
+                    budget.memory.opened().await;
+                    let memory = Arc::clone(&budget.memory);
+                    // Acquire one CPU permit (shared across all three
+                    // stages) — held for the entire compile body so the
+                    // pipeline's total in-flight CPU work is `≤ cpus`,
+                    // regardless of how compile/load/execute overlap.
+                    let _cpu_permit = budget.cpu.acquire().await.expect("cpu semaphore closed");
+                    budget
+                        .threads
+                        .run(move || {
+                            current_thread_runtime().block_on(compile_artifact(
+                                bundle,
+                                flags,
+                                observer_inner,
+                                run_cache,
+                                reporter,
+                                file_permit,
+                                memory,
+                            ))
+                        })
+                        .await
+                });
+                joined_testing(task, testing)
+            })
+            .buffer_unordered(parallelism.max(1));
 
-    while let Some(outcome) = stream.next().await {
-        match outcome {
-            CompileOutcome::Compiled(a) => {
-                compiled_count += 1;
-                if artifact_tx.send(a).await.is_ok() {
-                    observer.record_output();
+        while let Some(outcome) = stream.next().await {
+            match outcome {
+                CompileOutcome::Compiled(a) => {
+                    compiled_count += a.bundle.members.len();
+                    if artifact_tx.send(a).await.is_ok() {
+                        observer.record_output();
+                    }
                 }
-            }
-            CompileOutcome::TodoCompileError(t) => {
-                if todo_tx.send(t).await.is_ok() {
-                    observer.record_output();
+                CompileOutcome::Apart(bundle) => bundles.extend(bundle.apart()),
+                CompileOutcome::TodoCompileError(t) => {
+                    if todo_tx.send(t).await.is_ok() {
+                        observer.record_output();
+                    }
                 }
-            }
-            CompileOutcome::CompileFailure(f) => {
-                if cfail_tx.send(f).await.is_ok() {
-                    observer.record_output();
+                CompileOutcome::CompileFailure(f) => {
+                    if cfail_tx.send(f).await.is_ok() {
+                        observer.record_output();
+                    }
                 }
             }
         }
@@ -1528,7 +1603,7 @@ async fn run_load_stage(
             let profile_for_load = profile.clone();
             let slot_for_load = profiler_slot.clone();
             let coverage_for_load = coverage_run.clone();
-            let testing = artifact.path.clone();
+            let testing = artifact.bundle.label().to_string();
             let runtime_knobs = runtime_knobs.clone();
             let runner = runner.clone();
             let grants = Arc::clone(&grants);
@@ -1544,12 +1619,14 @@ async fn run_load_stage(
                     .acquire_owned()
                     .await
                     .expect("modules semaphore closed");
-                let grants = grants.for_file(&artifact.path);
+                // The files of one bundle are of one package, and so are
+                // granted the same.
+                let grants = grants.for_file(artifact.bundle.label());
                 let wasm = Arc::clone(&artifact.wasm);
                 let load_start = Instant::now();
                 let loaded = if let Some(runner) = runner {
                     runner
-                        .load(&artifact.path, wasm, grants.clone())
+                        .load(artifact.bundle.label(), wasm, grants.clone())
                         .await
                         .map(|(module, interface)| (ModuleHost::Runner(module), interface))
                 } else {
@@ -1592,17 +1669,8 @@ async fn run_load_stage(
 
     while let Some(outcome) = stream.next().await {
         match outcome {
-            LoadOutcome::Loaded {
-                module,
-                cache_reads,
-            } => {
-                tally.ok += 1;
-                if module.tests.is_empty() {
-                    tally.skip += 1;
-                }
-                tally
-                    .cache_reads
-                    .push((module.path.clone(), cache_reads, module.tests.len()));
+            LoadOutcome::Loaded { module, files } => {
+                tally.files.extend(files);
                 if let ModuleHost::Wado(wado) = &module.host {
                     epoch_ticker.register(&wado.engine);
                 }
@@ -1610,9 +1678,11 @@ async fn run_load_stage(
                     observer.record_output();
                 }
             }
-            LoadOutcome::LoadFailure(f) => {
-                if lfail_tx.send(f).await.is_ok() {
-                    observer.record_output();
+            LoadOutcome::LoadFailures(failures) => {
+                for f in failures {
+                    if lfail_tx.send(f).await.is_ok() {
+                        observer.record_output();
+                    }
                 }
             }
         }
@@ -1620,17 +1690,17 @@ async fn run_load_stage(
     tally
 }
 
-type CacheReads = (String, Result<Vec<Input>, Uncached>, usize);
-
 /// What the load stage passed on.
 #[derive(Default)]
 struct LoadTally {
-    ok: usize,
-    /// Of `ok`, the files declaring no `test` block.
-    skip: usize,
-    /// Each file of `ok`: its path, what its compile read where a pass could
-    /// be cached for it, and how many tests it declares.
-    cache_reads: Vec<CacheReads>,
+    files: Vec<LoadedFile>,
+}
+
+impl LoadTally {
+    /// The files that run no test.
+    fn skipped(&self) -> usize {
+        self.files.iter().filter(|file| file.tests == 0).count()
+    }
 }
 
 /// **Stage 3 driver** — consume `LoadedModule`s as they stream in,
@@ -1664,6 +1734,7 @@ async fn run_execute_stage(
             .map(|t| TestJob {
                 module: module.clone(),
                 eval_host: Arc::clone(&eval_host),
+                path: t.path.clone(),
                 test_name: t.export_name.clone(),
                 display_name: t.display_name(),
                 expect_trap: t.parsed.kind == TestKind::ExpectTrap,
@@ -1682,7 +1753,7 @@ async fn run_execute_stage(
         .map(|job| {
             observer.record_input();
             let cpu_budget = Arc::clone(&cpu_budget);
-            let testing = job.module.path.clone();
+            let testing = job.path.clone();
             // Spawn each test as an independent task. Dropping the
             // outer stream does NOT cancel a running guest wasm
             // function — but `EpochTicker`'s background epoch
@@ -1732,15 +1803,15 @@ impl StageTimings {
 /// sorted into the bucket the caller needs for reporting, plus the
 /// per-stage wall-clock breakdown.
 ///
-/// `compiled_count` is the number of `CompileOutcome::Compiled` items
-/// emitted by stage 1 — needed so `compile_ok` can be derived
-/// additively in both run and `--no-run` modes from the same formula:
+/// `compiled_count` is the number of files stage 1 compiled — needed so
+/// `compile_ok` can be derived additively in both run and `--no-run` modes
+/// from the same formula:
 /// `compile_ok = compiled_count + todo_compile_errors.len()`.
 ///
-/// `load.ok` is the count of modules that cleared the load stage (and
-/// therefore reached the execute stage); it's tracked explicitly because
-/// modules with zero `#[test]` exports leave no trace in `test_results`,
-/// and under `--no-run` the load stage doesn't run so `load.ok = 0`.
+/// `load.files` holds the files that cleared the load stage (and therefore
+/// reached the execute stage); it's tracked explicitly because files with
+/// zero `#[test]` exports leave no trace in `test_results`, and under
+/// `--no-run` the load stage doesn't run so it is empty.
 struct PipelineOutcome {
     compiled_count: usize,
     load: LoadTally,
@@ -1771,7 +1842,7 @@ struct PipelineOutcome {
 /// compile stage producers don't block on a full channel — all the work
 /// after stage 1 disappears.
 async fn run_pipeline(
-    paths: &[String],
+    bundles: Vec<Bundle>,
     flags: Arc<CompileFlags>,
     budget: Arc<PipelineBudget>,
     compile_jobs: usize,
@@ -1816,9 +1887,8 @@ async fn run_pipeline(
     } else {
         1
     };
-    let paths_owned: Vec<String> = paths.to_vec();
     let compile_future = run_compile_stage(
-        paths_owned,
+        bundles,
         flags.clone(),
         compile_jobs,
         budget.clone(),
@@ -1922,7 +1992,7 @@ async fn collect_into_vec<T>(mut rx: mpsc::Receiver<T>) -> Vec<T> {
 /// Build a `TestResult` for a setup-time failure (store/linker/instance/etc.).
 fn fail_result(job: &TestJob, error: String, duration: Duration, fuel: Option<u64>) -> TestResult {
     TestResult {
-        file_path: job.module.path.clone(),
+        file_path: job.path.clone(),
         test_name: job.test_name.clone(),
         display_name: job.display_name.clone(),
         outcome: TestOutcome::Fail,
@@ -2013,12 +2083,12 @@ async fn run_single_test(job: &TestJob, cpu_budget: Arc<Semaphore>) -> TestResul
     };
 
     if let (Some((run, registration)), Some(coverage)) = (&module.coverage, &ran.coverage) {
-        let test = format!("{}::{}", module.path, job.display_name);
+        let test = format!("{}::{}", job.path, job.display_name);
         run.record(registration, coverage, &test);
     }
 
     TestResult {
-        file_path: module.path.clone(),
+        file_path: job.path.clone(),
         test_name: job.test_name.clone(),
         display_name: job.display_name.clone(),
         outcome,
@@ -2039,7 +2109,7 @@ async fn run_in_wado(
     cpu_permit: OwnedSemaphorePermit,
     start: Instant,
 ) -> Result<RanTest, String> {
-    let path = &job.module.path;
+    let path = &job.path;
     let clock = Arc::new(TestClock::new(start.into()));
     let (store, stdout, stderr) = runtime::create_test_store(
         &wado.engine,
@@ -2460,6 +2530,7 @@ fn tally_test_results(results: &[TestResult]) -> (u32, u32, u32, u32) {
 /// `--report-fuel`, its test results.
 async fn run_one_package(
     pkg_run: &PackageRun,
+    bundles: Vec<Bundle>,
     flags: Arc<CompileFlags>,
     budget: Arc<PipelineBudget>,
     compile_jobs: usize,
@@ -2493,7 +2564,7 @@ async fn run_one_package(
     }
 
     let outcome = run_pipeline(
-        &pkg_run.paths,
+        bundles,
         flags,
         budget,
         compile_jobs,
@@ -2522,8 +2593,10 @@ async fn run_one_package(
         timings,
     } = outcome;
 
+    let load_ok = load.files.len();
+    let skip_files = load.skipped();
     if let Some(cache) = test_cache {
-        store_passes(cache, load.cache_reads, &test_results);
+        store_passes(cache, load.files, &test_results);
         for failure in &compile_failures {
             cache.store(&failure.path, Err(Uncached::CompileFailed));
         }
@@ -2566,9 +2639,9 @@ async fn run_one_package(
         PackageTotals {
             compile_ok,
             compile_failed,
-            load_ok: load.ok,
+            load_ok,
             load_failed,
-            skip_files: load.skip,
+            skip_files,
             imported_files: imported.len(),
             cached_files: cached.len(),
             test_passed: test_passed + cached_tests.passed,
@@ -2593,10 +2666,9 @@ async fn run_one_package(
     (totals, report_fuel.then_some(test_results))
 }
 
-/// Cache each file in `cache_reads` that can be cached and whose every test
-/// passed, or trapped as a pending TODO, so a later run with nothing changed
-/// skips it.
-fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[TestResult]) {
+/// Cache each of `files` that can be cached and whose every test passed, or
+/// trapped as a pending TODO, so a later run with nothing changed skips it.
+fn store_passes(cache: &TestCache, files: Vec<LoadedFile>, results: &[TestResult]) {
     let mut outcomes: IndexMap<&str, Vec<TestOutcome>> = IndexMap::default();
     for result in results {
         outcomes
@@ -2604,10 +2676,15 @@ fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[Test
             .or_default()
             .push(result.outcome);
     }
-    for (path, reads, tests) in cache_reads {
+    for file in files {
+        let path = &file.path;
         let file_outcomes = outcomes.get(path.as_str()).map_or(&[][..], Vec::as_slice);
-        assert_eq!(file_outcomes.len(), tests, "every test of {path} reported");
-        let passed = reads.and_then(|reads| {
+        assert_eq!(
+            file_outcomes.len(),
+            file.tests,
+            "every test of {path} reported"
+        );
+        let passed = file.cache_reads.and_then(|reads| {
             let mut tally = Tally::default();
             for outcome in file_outcomes {
                 match outcome {
@@ -2620,17 +2697,17 @@ fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[Test
             }
             Ok((reads, tally))
         });
-        cache.store(&path, passed);
+        cache.store(path, passed);
     }
 }
 
-/// How many workers are worth prewarming for `total_files` of compile work.
+/// How many workers are worth prewarming for `compiles` of compile work.
 ///
 /// A worker builds its snapshot on the first compile it takes, so warming more
-/// workers than there are files leaves snapshots nothing will ever use, each
+/// workers than there are compiles leaves snapshots nothing will ever use, each
 /// costing a build and the memory to hold it.
-fn prewarm_workers(compile_jobs: usize, total_files: usize) -> usize {
-    compile_jobs.min(total_files).max(1)
+fn prewarm_workers(compile_jobs: usize, compiles: usize) -> usize {
+    compile_jobs.min(compiles).max(1)
 }
 
 /// Report the source files that changed while the run was in progress, and
@@ -2705,6 +2782,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let multi_pkg = opts.package_runs.len() > 1;
     let format = opts.format;
     let flags = Arc::new(opts.compile_flags());
+    let bundles_files = opts.bundles_files();
     let caches_results = opts.caches_results();
     if opts.explain_cache && !caches_results {
         eprintln!("test cache: off: this run neither reads nor records results");
@@ -2752,11 +2830,12 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     // hit are compiled too.
     let markdown = audit_markdown(&package_runs, &run_cache);
 
+    let mut sources = Sources::new(Arc::clone(&run_cache));
     // Before the hits go: a cached file answers for what it imports too, since
     // an edit to that would have made it miss.
     let imported: Vec<Vec<String>> = package_runs
         .iter_mut()
-        .map(|run| take_imported(&mut run.paths, &run.named, &run_cache))
+        .map(|run| take_imported(&mut run.paths, &run.named, &mut sources))
         .collect();
     let imported_files: usize = imported.iter().map(Vec::len).sum();
 
@@ -2769,6 +2848,18 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         })
         .collect();
 
+    let bundles: Vec<Vec<Bundle>> = package_runs
+        .iter()
+        .map(|run| {
+            if bundles_files {
+                bundle(&run.paths, jobs, &mut sources)
+            } else {
+                run.paths.iter().cloned().map(Bundle::alone).collect()
+            }
+        })
+        .collect();
+    let compiles: usize = bundles.iter().map(Vec::len).sum();
+
     let total_files: usize = package_runs.iter().map(|r| r.paths.len()).sum();
     let cached_files: usize = cached.iter().map(Vec::len).sum();
 
@@ -2777,7 +2868,7 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let coverage = flags.coverage;
     budget
         .threads
-        .run_on_each(prewarm_workers(compile_jobs, total_files), move || {
+        .run_on_each(prewarm_workers(compile_jobs, compiles), move || {
             wado_compiler::prewarm_stdlib_snapshot(coverage);
         })
         .await;
@@ -2820,12 +2911,11 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     };
     // One package alone leaves cores idle while its last files finish.
     let left_out = imported.iter().zip(&cached);
-    let packages = package_runs
-        .iter()
-        .zip(left_out)
-        .map(|(pkg_run, (imported, cached))| {
+    let packages = package_runs.iter().zip(bundles).zip(left_out).map(
+        |((pkg_run, bundles), (imported, cached))| {
             run_one_package(
                 pkg_run,
+                bundles,
                 Arc::clone(&flags),
                 Arc::clone(&budget),
                 compile_jobs,
@@ -2846,7 +2936,8 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
                 imported,
                 cached,
             )
-        });
+        },
+    );
     let mut grand = PackageTotals::default();
     let mut metered = runtime_knobs.report_fuel.then(Vec::new);
     for (totals, results) in futures::future::join_all(packages).await {
@@ -2945,9 +3036,9 @@ mod tests {
     #[test]
     fn parses_timeout() {
         let seconds = |n| Some(Duration::from_secs(n));
-        assert_eq!(parse("test-tm20-0-slow").timeout, seconds(20));
-        assert_eq!(parse("test-trap-tm5-0-panics").timeout, seconds(5));
-        assert_eq!(parse("test-todo-tm30-1").timeout, seconds(30));
+        assert_eq!(parse("test-tm20s-0-slow").timeout, seconds(20));
+        assert_eq!(parse("test-trap-tm5s-0-panics").timeout, seconds(5));
+        assert_eq!(parse("test-todo-tm30s-1").timeout, seconds(30));
         assert_eq!(parse("test-0-simple").timeout, None);
         assert_eq!(parse("test-trap-0-panics").timeout, None);
         assert_eq!(parse("test-todo-2").timeout, None);
@@ -2958,11 +3049,11 @@ mod tests {
         assert_eq!(parse("test-0-simple").display, "simple");
         assert_eq!(parse("test-trap-0-panics").display, "panics");
         assert_eq!(parse("test-todo-0-not-yet").display, "not_yet");
-        assert_eq!(parse("test-tm20-0-slow").display, "slow");
-        assert_eq!(parse("test-trap-tm5-0-panics").display, "panics");
+        assert_eq!(parse("test-tm20s-0-slow").display, "slow");
+        assert_eq!(parse("test-trap-tm5s-0-panics").display, "panics");
         assert_eq!(parse("test-1").display, "<test 1>");
         assert_eq!(parse("test-trap-3").display, "<test 3>");
-        assert_eq!(parse("test-todo-tm30-1").display, "<test 1>");
+        assert_eq!(parse("test-todo-tm30s-1").display, "<test 1>");
     }
 
     #[test]
@@ -2973,7 +3064,7 @@ mod tests {
 
     #[test]
     fn malformed_timeout_segment_is_kept_as_name() {
-        // `tm` not followed by digits-then-dash should fall through into the
+        // `tm` not followed by digits-then-`s-` should fall through into the
         // index/name branch instead of being silently swallowed as a timeout.
         let parsed = parse("test-tmfoo-0-x");
         assert_eq!(parsed.timeout, None);
@@ -2986,7 +3077,7 @@ mod tests {
         // string — fall back to the bare-index form.
         assert_eq!(parse("test-0-").display, "<test 0>");
         assert_eq!(parse("test-trap-3-").display, "<test 3>");
-        assert_eq!(parse("test-tm20-0-").display, "<test 0>");
+        assert_eq!(parse("test-tm20s-0-").display, "<test 0>");
     }
 
     fn discovered_names(dir: &Path) -> std::collections::BTreeSet<String> {

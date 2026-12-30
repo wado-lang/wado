@@ -795,6 +795,24 @@ pub fn cm_import_alias(cm_identifier: &str) -> String {
     format!("{INTERNAL_PREFIX}{cm_identifier}")
 }
 
+/// The component import that the core import `field` of `module` calls into, by
+/// the name the component imports it under: the interface, or a world function
+/// itself. `None` for one that calls none, such as a canonical built-in.
+pub fn cm_import_interface<'a>(module: &str, field: &'a str) -> Option<&'a str> {
+    if module == EXTERN_IMPORT_MODULE {
+        return None;
+    }
+    field.strip_prefix(INTERNAL_PREFIX).map(cm_interface_of)
+}
+
+/// The interface of the CM function `cm_identifier`, or a world function
+/// itself.
+pub fn cm_interface_of(cm_identifier: &str) -> &str {
+    cm_identifier
+        .split_once('#')
+        .map_or(cm_identifier, |(interface, _)| interface)
+}
+
 /// The binding of a CM import, which its call sites call.
 pub fn cm_binding_func_name(cm_identifier: &str) -> String {
     format!("{INTERNAL_PREFIX}cm_binding__{cm_identifier}")
@@ -1278,6 +1296,20 @@ pub fn template_hole_local(serial: u32, k: usize) -> String {
 /// passes treat it as a root, so producer and consumers share this name.
 pub const MODULE_INIT_FUNCTION: &str = "$initialize_module";
 
+/// What stands for [`MODULE_INIT_FUNCTION`] for `global` alone, in a program
+/// whose exports do not all need the same initializers.
+#[must_use]
+pub fn sole_init_function(global: &str) -> String {
+    format!("{MODULE_INIT_FUNCTION}{INTERNAL_PREFIX}{global}")
+}
+
+/// Whether `name` is [`MODULE_INIT_FUNCTION`] or a [`sole_init_function`].
+#[must_use]
+pub fn is_module_init_function(name: &str) -> bool {
+    name.strip_prefix(MODULE_INIT_FUNCTION)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(INTERNAL_PREFIX))
+}
+
 /// The global holding the value of a program's `index`th worker entry.
 #[must_use]
 pub fn worker_entry_global(index: usize) -> String {
@@ -1306,7 +1338,7 @@ pub fn global_init_target(name: &str) -> Option<&str> {
         .strip_prefix(INTERNAL_PREFIX)
 }
 
-/// Aggregate initializer that calls every module's [`MODULE_INIT_FUNCTION`].
+/// Aggregate initializer that calls each [`is_module_init_function`] one.
 /// Shares the [`MODULE_INIT_FUNCTION`] prefix, so a `starts_with`
 /// over the latter still covers both.
 pub const MODULES_INIT_FUNCTION: &str = "$initialize_modules";
@@ -1499,29 +1531,49 @@ const TEST_PREFIX: &str = "$test";
 
 /// Build a test block's exported name: `$test_{index}[_{snake}]`, with the
 /// prefix encoding attributes — `$test_trap_…` for `#[expect_trap]`,
-/// `$test_todo_…` for `#[TODO]`, `$test_tm{seconds}_…` for `#[timeout]`, and
-/// combinations such as `$test_trap_tm{seconds}_…`. Both the annotate walk and
+/// `$test_todo_…` for `#[TODO]`, `$test_tm{seconds}s_…` for `#[timeout]`, and
+/// combinations such as `$test_trap_tm{seconds}s_…`. Both the annotate walk and
 /// reify call here, so the two cannot drift.
+///
+/// A letter follows each number, since [`cm_name_key`] drops what else parts it
+/// from the next: a name that opens with a digit is written `n{snake}`.
 pub fn test_function_name(meta: &TestMetadata, test_index: usize, name: Option<&str>) -> String {
     let prefix = match (meta.is_todo, meta.expect_trap, meta.timeout_seconds) {
-        (true, _, Some(seconds)) => format!("{TEST_PREFIX}_todo_tm{seconds}"),
+        (true, _, Some(seconds)) => format!("{TEST_PREFIX}_todo_tm{seconds}s"),
         (true, _, None) => format!("{TEST_PREFIX}_todo"),
-        (_, true, Some(seconds)) => format!("{TEST_PREFIX}_trap_tm{seconds}"),
+        (_, true, Some(seconds)) => format!("{TEST_PREFIX}_trap_tm{seconds}s"),
         (_, true, None) => format!("{TEST_PREFIX}_trap"),
-        (_, _, Some(seconds)) => format!("{TEST_PREFIX}_tm{seconds}"),
+        (_, _, Some(seconds)) => format!("{TEST_PREFIX}_tm{seconds}s"),
         (_, _, None) => TEST_PREFIX.to_string(),
     };
-    match name {
-        Some(name) => format!("{prefix}_{test_index}_{}", test_name_to_snake(name)),
-        None => format!("{prefix}_{test_index}"),
-    }
+    let Some(name) = name else {
+        return format!("{prefix}_{test_index}");
+    };
+    let snake = test_name_to_snake(name);
+    let opens_with_digit = snake
+        .trim_start_matches('_')
+        .starts_with(|c: char| c.is_ascii_digit());
+    let letter = if opens_with_digit { "n" } else { "" };
+    format!("{prefix}_{test_index}_{letter}{snake}")
 }
 
-/// Whether `name` is what [`test_function_name`] built, whatever attributes its
-/// prefix encodes.
+/// The name member `member` of a compile that runs several files' tests exports
+/// `function_name`, one of its tests, under: `$test_f{member}m_…`. Two members
+/// may name a test alike.
+pub fn member_test_name(member: usize, function_name: &str) -> String {
+    let rest = function_name
+        .strip_prefix(TEST_PREFIX)
+        .expect("a test function is named by `test_function_name`");
+    format!("{TEST_PREFIX}_f{member}m{rest}")
+}
+
+/// The member [`member_test_name`] put in the export name `export`, and the
+/// name the test has where its file is compiled alone.
 #[must_use]
-pub fn is_test_function(name: &str) -> bool {
-    test_expectation(name).is_some()
+pub fn test_export_member(export: &str) -> Option<(usize, String)> {
+    let rest = export.strip_prefix("test-f")?;
+    let (member, rest) = rest.split_once("m-")?;
+    Some((member.parse().ok()?, format!("test-{rest}")))
 }
 
 /// How a test block's run must end, as its name encodes it.
@@ -1562,6 +1614,16 @@ mod tests {
             "Box::map::{closure}::{closure}"
         );
         assert_eq!(profile_function_name("Box::map"), "Box::map");
+    }
+
+    #[test]
+    fn a_test_export_names_its_member() {
+        let export = test_export_name(&member_test_name(12, "$test_trap_tm5s_3_f4"));
+        assert_eq!(
+            test_export_member(&export),
+            Some((12, "test-trap-tm5s-3-f4".to_string()))
+        );
+        assert_eq!(test_export_member("test-3-f4"), None);
     }
 
     #[test]

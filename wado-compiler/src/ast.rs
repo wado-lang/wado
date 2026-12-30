@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
@@ -1445,6 +1445,46 @@ impl Module {
     #[must_use]
     pub fn names_its_world(&self) -> bool {
         self.functions().any(|func| !func.export_targets.is_empty())
+    }
+
+    /// Whether an `impl` here may answer in a program that never imports this
+    /// module: one whose trait and whose type other modules declare. An impl is
+    /// visible everywhere, but reaching any other takes a name only this
+    /// module gives.
+    #[must_use]
+    pub fn has_impl_between_others(&self) -> bool {
+        let declared: IndexSet<&str> = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Trait(d) => Some(d.name.as_str()),
+                Item::Interface(d) => Some(d.name.as_str()),
+                Item::Resource(d) => Some(d.name.as_str()),
+                Item::TupleTypeDecl(_)
+                | Item::BuiltinTypeDecl(_)
+                | Item::Struct(_)
+                | Item::Enum(_)
+                | Item::Variant(_)
+                | Item::Flags(_)
+                | Item::Newtype(_)
+                | Item::Use(_)
+                | Item::Function(_)
+                | Item::Impl(_)
+                | Item::World(_)
+                | Item::Test(_)
+                | Item::Global(_)
+                | Item::Error(_) => item.type_decl().map(|decl| decl.name),
+            })
+            .collect();
+        self.items.iter().any(|item| match item {
+            Item::Impl(block) => !std::iter::once(&block.ty)
+                .chain(&block.trait_type)
+                .filter_map(Type::head_base_name)
+                .any(|head| {
+                    declared.contains(head) && !block.type_params.iter().any(|p| p.name == head)
+                }),
+            _ => false,
+        })
     }
 
     /// Returns true if the module has the `#![no_prelude]` attribute.

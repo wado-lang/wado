@@ -267,6 +267,12 @@ own.
 An error in a function no test calls fails each file of the package that imports
 it, by [what a compile checks](./spec-diagnostics.md).
 
+A run may compile test files of one package as one program where most of what
+each loads is shared. Every file is still reported, counted and cached by
+itself. Where such a program fails to compile, each of its files compiles alone,
+and what that compile reports is the file's result. A run with `--coverage`,
+`--pgo`, `--profile`, `--report-fuel` or `--on` compiles every file alone.
+
 ### `[test]` in `wado.toml`
 
 ```toml

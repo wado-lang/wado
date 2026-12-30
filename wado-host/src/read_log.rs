@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fs, io};
 
 use indexmap::map::Entry;
-use wado_compiler::hashmap::IndexMap;
+use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_lsp::host::discovery::absolute;
 use wado_lsp::host::is_absent;
 
@@ -19,11 +19,21 @@ use crate::sync::lock;
 #[derive(Debug, Default)]
 pub struct ReadLog {
     inputs: Mutex<IndexMap<InputKey, Input>>,
+    /// The inputs read some other way than as a module of the program, such as
+    /// for an `#include_str` or by a generator.
+    beyond_modules: Mutex<IndexSet<InputKey>>,
     untracked: AtomicBool,
 }
 
 impl ReadLog {
     pub fn record(&self, input: Input) {
+        lock(&self.beyond_modules).insert(input.key());
+        self.record_module(input);
+    }
+
+    /// Record a read of a module of the program, which only what loads that
+    /// module depends on.
+    pub fn record_module(&self, input: Input) {
         let mut inputs = lock(&self.inputs);
         match inputs.entry(input.key()) {
             Entry::Occupied(first) if *first.get() != input => self.untrack(),
@@ -34,10 +44,17 @@ impl ReadLog {
         }
     }
 
+    /// Whether every read of `key` was as a module of the program.
+    #[must_use]
+    pub fn is_only_module(&self, key: &InputKey) -> bool {
+        !lock(&self.beyond_modules).contains(key)
+    }
+
     /// Record that `path` holds `bytes`, written by the compile itself, in
     /// place of what it held when first read.
     pub fn wrote(&self, path: &Path, bytes: &[u8]) {
         let input = file_input(path, Some(bytes));
+        lock(&self.beyond_modules).insert(input.key());
         lock(&self.inputs).insert(input.key(), input);
     }
 

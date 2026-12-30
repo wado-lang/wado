@@ -9,7 +9,12 @@
 
 mod common;
 
+<<<<<<< HEAD
 mod affected;
+||||||| 1f1d39c1f
+=======
+mod bundled_files;
+>>>>>>> origin/main
 mod cli;
 mod cli_parse;
 mod coverage;
