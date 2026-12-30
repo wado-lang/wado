@@ -1,0 +1,53 @@
+//! Bluesky's public API, as an effect a test can answer in the network's place.
+
+use { HttpClient } from "core:http_client";
+use { Value } from "core:value";
+use { Client } from "wasi:http";
+
+/// Serves every read this package makes without signing in.
+/// `public.api.bsky.app` refuses `app.bsky.feed.searchPosts`.
+global ORIGIN: String = "https://api.bsky.app";
+
+/// A thread with a few hundred replies runs to 300 KB.
+global MAX_RESPONSE_BYTES: i32 = 8_000_000;
+
+pub interface Bluesky {
+    /// Run the XRPC query `nsid`, or say why it failed.
+    fn query(nsid: String, params: List<[String, String]>) -> Result<Value, String>;
+}
+
+/// The API itself, over HTTP.
+pub struct AppView {
+}
+
+impl Bluesky for AppView {
+    fn query(&self, nsid: String, params: List<[String, String]>) -> Result<Value, String> with Client {
+        resume fetch(&nsid, params);
+    }
+}
+
+struct ApiError {
+    error: String = "",
+    message: String = "",
+}
+
+fn fetch(nsid: &String, params: List<[String, String]>) -> Result<Value, String> with Client {
+    let client = HttpClient::new(ORIGIN, {
+        headers: { accept: "application/json", "user-agent": "wado-bluesky-mcp" },
+    }).unwrap();
+    let mut response = match client.request(`/xrpc/${nsid}`, { query: params }) {
+        Ok(response) => move response,
+        Err(e) => {
+            return Result::Err(`Bluesky could not be reached: ${e}`);
+        },
+    };
+    if response.ok() {
+        return response.json::<Value>(MAX_RESPONSE_BYTES).map_err(&|e| `Bluesky's answer could not be read: ${e}`);
+    }
+    let status = response.status;
+    let reason = match response.json::<ApiError>(MAX_RESPONSE_BYTES) {
+        Ok(e) => `${e.error}: ${e.message}`,
+        Err(_) => "no reason given",
+    };
+    return Result::Err(`Bluesky answered ${status} (${reason})`);
+}

@@ -23,6 +23,13 @@ curl -X POST -d '{"a":1}' localhost:8787/post
 `npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
 builds and serves the Worker with the `wrangler` installed beside it.
 
+## Rate limit
+
+`cloudflare.config.ts` allows each client address 60 requests a minute, and
+`worker.mjs` answers `429` past that. Cloudflare counts per location and
+approximately. Its `namespace` is shared by every Worker of the account that
+names the same one.
+
 ## What the platform requires
 
 - **`--instantiation async`.** jco's default output initializes under a

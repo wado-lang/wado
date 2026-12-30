@@ -1,0 +1,589 @@
+//! The tools: what each one takes, which API query it runs, and which fields
+//! of the answer it can return.
+//!
+//! A tool is a table. Its input schema, the check of a call's arguments, and
+//! the cut of the API's answer are all read from that one table.
+
+use { HashMap } from "core:collections";
+use { to_string } from "core:json";
+use { Value } from "core:value";
+use { Bluesky } from "./bluesky.wado";
+use { at, default_names, Field, project } from "./projection.wado";
+
+variant ParamKind {
+    Text,
+    /// An `at://` URI, or the `bsky.app` link people paste.
+    PostUri,
+    OneOf(List<String>),
+    Integer(IntegerRange),
+}
+
+struct IntegerRange {
+    min: i64,
+    max: i64,
+    default: i64,
+}
+
+struct Param {
+    name: String,
+    /// The query parameter it becomes; empty where the API takes none.
+    query: String,
+    kind: ParamKind,
+    description: String,
+    required: bool = false,
+}
+
+/// Where a tool's items are in the API's answer.
+variant Shape {
+    /// The answer is the item.
+    Item,
+    /// The key of the list, and the path of the item inside an element, empty
+    /// where the element is the item.
+    Page([String, String]),
+    /// A post, the posts above it, and the replies below it.
+    Thread,
+}
+
+pub struct Tool {
+    pub name: String,
+    title: String,
+    description: String,
+    nsid: String,
+    fixed: List<[String, String]> = [],
+    params: List<Param>,
+    shape: Shape,
+    fields: List<Field>,
+}
+
+global POST_FIELDS: List<Field> = [
+    Field {
+        name: "uri",
+        paths: ["uri"],
+        is_default: true,
+    },
+    Field {
+        name: "author",
+        paths: ["author.handle"],
+        is_default: true,
+    },
+    Field {
+        name: "text",
+        paths: ["record.text"],
+        is_default: true,
+    },
+    Field {
+        name: "created_at",
+        paths: ["record.createdAt"],
+        is_default: true,
+    },
+    Field {
+        name: "author_name",
+        paths: ["author.displayName"],
+    },
+    Field {
+        name: "author_did",
+        paths: ["author.did"],
+    },
+    Field {
+        name: "like_count",
+        paths: ["likeCount"],
+    },
+    Field {
+        name: "repost_count",
+        paths: ["repostCount"],
+    },
+    Field {
+        name: "reply_count",
+        paths: ["replyCount"],
+    },
+    Field {
+        name: "quote_count",
+        paths: ["quoteCount"],
+    },
+    Field {
+        name: "reply_to",
+        paths: ["record.reply.parent.uri"],
+    },
+    Field {
+        name: "quoted_uri",
+        paths: ["record.embed.record.uri", "record.embed.record.record.uri"],
+    },
+    Field {
+        name: "links",
+        paths: ["record.facets.*.features.*.uri", "record.embed.external.uri"],
+    },
+    Field {
+        name: "image_alts",
+        paths: ["record.embed.images.*.alt", "record.embed.media.images.*.alt"],
+    },
+    Field {
+        name: "langs",
+        paths: ["record.langs"],
+    },
+];
+
+global ACTOR_FIELDS: List<Field> = [
+    Field {
+        name: "handle",
+        paths: ["handle"],
+        is_default: true,
+    },
+    Field {
+        name: "display_name",
+        paths: ["displayName"],
+        is_default: true,
+    },
+    Field {
+        name: "description",
+        paths: ["description"],
+        is_default: true,
+    },
+    Field {
+        name: "did",
+        paths: ["did"],
+    },
+    Field {
+        name: "created_at",
+        paths: ["createdAt"],
+    },
+    Field {
+        name: "avatar",
+        paths: ["avatar"],
+    },
+];
+
+global PROFILE_FIELDS: List<Field> = joined(ACTOR_FIELDS, [
+    Field {
+        name: "followers_count",
+        paths: ["followersCount"],
+    },
+    Field {
+        name: "follows_count",
+        paths: ["followsCount"],
+    },
+    Field {
+        name: "posts_count",
+        paths: ["postsCount"],
+    },
+    Field {
+        name: "pinned_post",
+        paths: ["pinnedPost.uri"],
+    },
+]);
+
+fn joined(first: List<Field>, second: List<Field>) -> List<Field> {
+    let mut all = first;
+    for let field of second {
+        all.push(field);
+    }
+    return all;
+}
+
+global CURSOR: Param = Param {
+    name: "cursor",
+    query: "cursor",
+    kind: ParamKind::Text,
+    description: "The `cursor` of the previous page, to read the next one.",
+};
+
+global LIMIT: Param = Param {
+    name: "limit",
+    query: "limit",
+    kind: ParamKind::Integer(IntegerRange { min: 1, max: 50, default: 10 }),
+    description: "How many to return.",
+};
+
+/// Every tool, in the order `tools/list` gives them.
+pub global TOOLS: List<Tool> = [
+    Tool {
+        name: "search_posts",
+        title: "Search Bluesky posts",
+        description: "Search public posts. All words must match; quote a phrase, and write a hashtag as `#tag`. " + "For older hits, search again with `until` set to the last `created_at`. " + "Read the replies of a hit by passing its `uri` to get_post_thread.",
+        nsid: "app.bsky.feed.searchPosts",
+        params: [
+            Param {
+                name: "query",
+                query: "q",
+                kind: ParamKind::Text,
+                description: "What to search for.",
+                required: true,
+            },
+            Param {
+                name: "sort",
+                query: "sort",
+                kind: ParamKind::OneOf(["latest", "top"]),
+                description: "Default `latest`.",
+            },
+            Param {
+                name: "author",
+                query: "author",
+                kind: ParamKind::Text,
+                description: "Only posts by this handle or DID.",
+            },
+            Param {
+                name: "lang",
+                query: "lang",
+                kind: ParamKind::Text,
+                description: "Only posts in this language, such as `ja`.",
+            },
+            Param {
+                name: "since",
+                query: "since",
+                kind: ParamKind::Text,
+                description: "Earliest date or timestamp, such as `2026-07-28`.",
+            },
+            Param {
+                name: "until",
+                query: "until",
+                kind: ParamKind::Text,
+                description: "Date or timestamp to stop at.",
+            },
+            Param {
+                ..LIMIT,
+                kind: ParamKind::Integer(IntegerRange { min: 1, max: 100, default: 10 }),
+            },
+        ],
+        shape: Shape::Page(["posts", ""]),
+        fields: POST_FIELDS,
+    },
+    Tool {
+        name: "get_post_thread",
+        title: "Read a Bluesky thread",
+        description: "Read a post, the posts it replies to (oldest first), and its direct replies. " + "For the replies to a reply, call again with that reply's `uri`.",
+        nsid: "app.bsky.feed.getPostThread",
+        fixed: [
+            ["depth", "1"],
+            ["parentHeight", "20"],
+        ],
+        params: [
+            Param {
+                name: "uri",
+                query: "uri",
+                kind: ParamKind::PostUri,
+                description: "The post's `at://` URI, or its https://bsky.app link.",
+                required: true,
+            },
+            Param {
+                name: "limit",
+                query: "",
+                kind: ParamKind::Integer(IntegerRange { min: 0, max: 100, default: 10 }),
+                description: "How many replies to return.",
+            },
+        ],
+        shape: Shape::Thread,
+        fields: POST_FIELDS,
+    },
+    Tool {
+        name: "get_author_feed",
+        title: "Read a Bluesky account's posts",
+        description: "List an account's posts, newest first. A repost is listed too, under its original `author`.",
+        nsid: "app.bsky.feed.getAuthorFeed",
+        params: [
+            Param {
+                name: "actor",
+                query: "actor",
+                kind: ParamKind::Text,
+                description: "Handle such as `bsky.app`, or DID.",
+                required: true,
+            },
+            Param {
+                name: "filter",
+                query: "filter",
+                kind: ParamKind::OneOf(["posts_with_replies", "posts_no_replies", "posts_with_media"]),
+                description: "Default `posts_with_replies`.",
+            },
+            LIMIT,
+            CURSOR,
+        ],
+        shape: Shape::Page(["feed", "post"]),
+        fields: POST_FIELDS,
+    },
+    Tool {
+        name: "search_actors",
+        title: "Search Bluesky accounts",
+        description: "Find accounts by name, handle or profile text. Follower counts are in get_profile.",
+        nsid: "app.bsky.actor.searchActors",
+        params: [
+            Param {
+                name: "query",
+                query: "q",
+                kind: ParamKind::Text,
+                description: "What to search for.",
+                required: true,
+            },
+            LIMIT,
+            CURSOR,
+        ],
+        shape: Shape::Page(["actors", ""]),
+        fields: ACTOR_FIELDS,
+    },
+    Tool {
+        name: "get_profile",
+        title: "Read a Bluesky profile",
+        description: "Read one account's profile.",
+        nsid: "app.bsky.actor.getProfile",
+        params: [
+            Param {
+                name: "actor",
+                query: "actor",
+                kind: ParamKind::Text,
+                description: "Handle such as `bsky.app`, or DID.",
+                required: true,
+            },
+        ],
+        shape: Shape::Item,
+        fields: PROFILE_FIELDS,
+    },
+];
+
+pub fn find_tool(name: &String) -> Option<Tool> {
+    return TOOLS.iter_value().find(&|t| t.name == *name);
+}
+
+fn strings(items: &List<String>) -> Value {
+    return Value::List(items.iter_value().map(|s| Value::String(s)).collect());
+}
+
+impl Param {
+    fn schema(&self) -> Value {
+        let description = Value::String(self.description);
+        match &self.kind {
+            _::Text | _::PostUri => {
+                return { type: "string", description };
+            },
+            OneOf(choices) => {
+                return { type: "string", enum: strings(choices), description };
+            },
+            Integer(r) => {
+                return {
+                    type: "integer",
+                    minimum: Value::Int(r.min),
+                    maximum: Value::Int(r.max),
+                    default: Value::Int(r.default),
+                    description,
+                };
+            },
+        }
+    }
+
+    /// `given` as the text of a query parameter, or what is wrong with it.
+    fn read(&self, given: &Value) -> Result<String, String> {
+        return match &self.kind {
+            _::Text => match given {
+                String(text) && !text.trim_ascii().is_empty() => Result::Ok(*text),
+                _ => Result::Err(`\`${self.name}\` must be a non-empty string`),
+            },
+            _::PostUri => {
+                let uri = if let String(text) = given {
+                    post_uri(text);
+                } else {
+                    null;
+                };
+                uri.ok_or(
+                    `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
+                );
+            },
+            OneOf(choices) => match given {
+                String(text) && choices.contains(text) => Result::Ok(*text),
+                _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
+            },
+            Integer(r) => match integer(given) {
+                Some(n) && r.min <= n <= r.max => Result::Ok(`${n}`),
+                _ => Result::Err(`\`${self.name}\` must be an integer from ${r.min} to ${r.max}`),
+            },
+        };
+    }
+}
+
+fn integer(value: &Value) -> Option<i64> {
+    return match value {
+        Int(n) => Option::Some(*n),
+        UInt(n) && *n <= i64::MAX as u64 => Option::Some(*n as i64),
+        Float(x) && *x as i64 as f64 == *x => Option::Some(*x as i64),
+        _ => null,
+    };
+}
+
+/// The `at://` URI of a post, given as that or as a `bsky.app` link.
+pub fn post_uri(text: &String) -> Option<String> {
+    let [rest, collection] = if let Some(rest) = text.strip_prefix("at://") {
+        [rest, "app.bsky.feed.post"];
+    } else if let Some(rest) = text.strip_prefix("https://bsky.app/profile/") {
+        [rest, "post"];
+    } else {
+        return null;
+    };
+    let parts: List<String> = rest.split("/").map(|p| p.to_string()).collect();
+    if parts.len() != 3 || parts[0].is_empty() || parts[1] != collection || parts[2].is_empty() {
+        return null;
+    }
+    return Option::Some(`at://${parts[0]}/app.bsky.feed.post/${parts[2]}`);
+}
+
+impl Tool {
+    /// The tool as `tools/list` describes it.
+    pub fn definition(&self) -> Value {
+        let mut properties = HashMap::<String, Value>::new();
+        let mut required: List<String> = [];
+        for let param of &self.params {
+            properties[param.name] = param.schema();
+            if param.required {
+                required.push(param.name);
+            }
+        }
+        properties["fields"] = {
+            type: "array",
+            items: { type: "string", enum: strings(&self.field_names()) },
+            default: strings(&default_names(&self.fields)),
+            description: "Exactly the fields to return. Ask for no more than you need.",
+        };
+        return {
+            name: Value::String(self.name),
+            title: Value::String(self.title),
+            description: Value::String(self.description),
+            inputSchema: {
+                type: "object",
+                properties: Value::Object(properties),
+                required: strings(&required),
+                additionalProperties: false,
+            },
+            annotations: { readOnlyHint: true, openWorldHint: true },
+        };
+    }
+
+    fn field_names(&self) -> List<String> {
+        return self.fields.iter_value().map(|f| f.name).collect();
+    }
+
+    /// Run the tool: the JSON text for the model, or a reason it can act on.
+    pub fn call(&self, arguments: &HashMap<String, Value>) -> Result<String, String> with Bluesky {
+        for let [name, _] of arguments.entries() {
+            if name != "fields" && !self.takes(name) {
+                let known: List<String> = self.params.iter_value().map(|p| p.name).collect();
+                return Result::Err(`unknown argument \`${name}\`; this tool takes ${known.join(", ")}, fields`);
+            }
+        }
+        let names = self.requested_fields(arguments)?;
+        let mut query = self.fixed;
+        let mut limit = 0;
+        for let param of &self.params {
+            let given = match arguments.get(param.name) {
+                Some(value) => value,
+                null => match &param.kind {
+                    Integer(r) => Value::Int(r.default),
+                    _ => {
+                        if param.required {
+                            return Result::Err(`\`${param.name}\` is required`);
+                        }
+                        continue;
+                    },
+                },
+            };
+            let text = param.read(&given)?;
+            if param.kind matches { Integer(_) } {
+                limit = i32::from_str(text).unwrap();
+            }
+            if !param.query.is_empty() {
+                query.push([param.query, text]);
+            }
+        }
+        let answer = Bluesky::query(self.nsid, query)?;
+        let cut = |item: &Value| project(item, &self.fields, &names);
+        let result = match &self.shape {
+            _::Item => cut(&answer),
+            Page([key, item]) => page(&answer, key, item, self.takes("cursor"), &cut),
+            _::Thread => thread(&answer, limit, &cut)?,
+        };
+        return Result::Ok(to_string(&result).unwrap());
+    }
+
+    fn takes(&self, name: String) -> bool {
+        return self.params.iter_value().any(&|p| p.name == name);
+    }
+
+    fn requested_fields(&self, arguments: &HashMap<String, Value>) -> Result<List<String>, String> {
+        let known = self.field_names();
+        let Some(given) = arguments.get("fields") else {
+            return Result::Ok(default_names(&self.fields));
+        };
+        let mut names: List<String> = [];
+        if let List(items) = &given {
+            for let item of items {
+                if let String(name) = item && known.contains(name) {
+                    names.push(*name);
+                } else {
+                    return Result::Err(`unknown field ${to_string(item).unwrap()}; the fields are ${known.join(", ")}`);
+                }
+            }
+        }
+        if names.is_empty() {
+            return Result::Err(`\`fields\` must be a non-empty list of ${known.join(", ")}`);
+        }
+        return Result::Ok(names);
+    }
+}
+
+/// The elements of the list `key` holds, none where it holds no list.
+fn elements(source: &Value, key: &String) -> List<Value> {
+    return match at(source, key) {
+        Some(List(items)) => items,
+        _ => [],
+    };
+}
+
+/// The items of a page. Its cursor goes only to a tool that takes one back:
+/// signed out, `searchPosts` hands a cursor out and then refuses it.
+fn page(answer: &Value, key: &String, item: &String, takes_cursor: bool, cut: &fn(&Value) -> Value) -> Value {
+    let mut items: List<Value> = [];
+    for let element of &elements(answer, key) {
+        if item.is_empty() {
+            items.push(cut(element));
+        } else if let Some(inner) = at(element, item) {
+            items.push(cut(&inner));
+        }
+    }
+    let mut out = HashMap::<String, Value>::new();
+    out["items"] = Value::List(items);
+    if takes_cursor && let Some(cursor) = at(answer, &"cursor") {
+        out["cursor"] = cursor;
+    }
+    return Value::Object(out);
+}
+
+/// A thread's `post`, the `parents` above it and at most `limit` `replies`. A
+/// post deleted or blocked is left out.
+fn thread(answer: &Value, limit: i32, cut: &fn(&Value) -> Value) -> Result<Value, String> {
+    let Some(post) = at(answer, &"thread.post") else {
+        return Result::Err("this post is deleted or hidden from signed-out readers");
+    };
+    let mut parents: List<Value> = [];
+    let mut above = at(answer, &"thread.parent");
+    while let Some(node) = above {
+        if let Some(parent) = at(&node, &"post") {
+            parents.push(cut(&parent));
+        }
+        above = at(&node, &"parent");
+    }
+    parents.reverse();
+    let mut replies: List<Value> = [];
+    let mut omitted = 0;
+    for let node of &elements(answer, &"thread.replies") {
+        if let Some(reply) = at(node, &"post") {
+            if replies.len() < limit {
+                replies.push(cut(&reply));
+            } else {
+                omitted += 1;
+            }
+        }
+    }
+    let mut out = HashMap::<String, Value>::new();
+    if !parents.is_empty() {
+        out["parents"] = Value::List(parents);
+    }
+    out["post"] = cut(&post);
+    out["replies"] = Value::List(replies);
+    if omitted > 0 {
+        out["replies_omitted"] = Value::Int(omitted as i64);
+    }
+    return Result::Ok(Value::Object(out));
+}

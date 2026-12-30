@@ -1,0 +1,81 @@
+//! Picks the fields a caller asked for out of an API response.
+
+use { HashMap } from "core:collections";
+use { Value } from "core:value";
+
+/// One field a tool can return.
+pub struct Field {
+    pub name: String,
+    /// Where the value may be, first match wins: object keys joined with `.`,
+    /// a `*` standing for every element of a list.
+    pub paths: List<String>,
+    /// Returned when the caller names no fields.
+    pub is_default: bool = false,
+}
+
+pub fn default_names(fields: &List<Field>) -> List<String> {
+    return fields.iter_value().filter(|f| f.is_default).map(|f| f.name).collect();
+}
+
+/// `source` reduced to the fields `names` lists, in the order of `fields`. One
+/// the source lacks is left out.
+pub fn project(source: &Value, fields: &List<Field>, names: &List<String>) -> Value {
+    let mut out = HashMap::<String, Value>::new();
+    for let field of fields {
+        if !names.contains(&field.name) {
+            continue;
+        }
+        for let path of &field.paths {
+            if let Some(value) = at(source, path) {
+                out[field.name] = value;
+                break;
+            }
+        }
+    }
+    return Value::Object(out);
+}
+
+/// The value at `path`: a list where the path holds a `*`. An empty string or
+/// list is no value.
+pub fn at(source: &Value, path: &String) -> Option<Value> {
+    let keys: List<String> = path.split(".").map(|k| k.to_string()).collect();
+    let mut found: List<Value> = [];
+    collect(source, &keys, 0, &mut found);
+    if found.is_empty() {
+        return null;
+    }
+    if path.contains("*") {
+        return Option::Some(Value::List(found));
+    }
+    return Option::Some(found[0]);
+}
+
+fn collect(source: &Value, keys: &List<String>, depth: i32, found: &mut List<Value>) {
+    if depth == keys.len() {
+        let is_empty = match source {
+            _::Null => true,
+            String(text) => text.is_empty(),
+            List(items) => items.is_empty(),
+            _ => false,
+        };
+        if !is_empty {
+            found.push(*source);
+        }
+        return;
+    }
+    let key = keys[depth];
+    match source {
+        List(items) && key == "*" => {
+            for let item of items {
+                collect(item, keys, depth + 1, found);
+            }
+        },
+        Object(entries) => {
+            if let Some(value) = entries.get(key) {
+                collect(&value, keys, depth + 1, found);
+            }
+        },
+        _ => {
+        },
+    }
+}

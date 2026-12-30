@@ -1,0 +1,85 @@
+//! Serves the MCP endpoint at `/mcp`.
+
+use {
+    Client,
+    ErrorCode,
+    FieldName,
+    Fields,
+    FieldValue,
+    Headers,
+    Request,
+    Response,
+    StatusCode,
+    Trailers,
+} from "wasi:http";
+use { AppView, Bluesky } from "./bluesky.wado";
+use { answer, Reply, RequestHeaders } from "./mcp.wado";
+
+/// A call's arguments are a few short strings.
+global MAX_REQUEST_BYTES: i32 = 65_536;
+
+export async fn handle(request: Request) -> Result<Response, ErrorCode> with (Request, Response, Client) {
+    let reply = reply_to(move request);
+    let [trailers_rx, trailers_tx] = Future::<Result<Option<Trailers>, ErrorCode>>::new();
+    let [body_rx, body_tx] = Stream::<u8>::new();
+    let mut fields: List<[FieldName, FieldValue]> = [];
+    if !reply.body.is_empty() {
+        fields.push(["content-type", b"application/json"]);
+    }
+    if reply.status == 405 {
+        fields.push(["allow", b"POST"]);
+    }
+    let [response, _sent] = Response::new(
+        Headers::from_list(fields).unwrap(),
+        Option::<Stream<u8>>::Some(move body_rx),
+        move trailers_rx,
+    );
+    response.set_status_code(reply.status as StatusCode).unwrap();
+
+    task return Result::<Response, ErrorCode>::Ok(move response);
+
+    body_tx.write_all(reply.body.bytes().collect());
+    (move body_tx).drop();
+    (move trailers_tx).write(Result::<Option<Trailers>, ErrorCode>::Ok(null));
+}
+
+fn reply_to(request: Request) -> Reply with (Request, Client) {
+    let headers = request.get_headers();
+    if header(&headers, "origin") matches { Some(_) } {
+        // Only a browser names an origin, and no web page is a client of this
+        // server: one that calls it is rebinding DNS.
+        return Reply { status: 403 };
+    }
+    let path = request.get_path_with_query().unwrap_or("/");
+    if path != "/mcp" {
+        return Reply { status: 404 };
+    }
+    if !request.get_method() matches { _::Post } {
+        return Reply { status: 405 };
+    }
+    let read = RequestHeaders {
+        protocol_version: header(&headers, "mcp-protocol-version"),
+        method: header(&headers, "mcp-method"),
+        name: header(&headers, "mcp-name"),
+    };
+    let [consumed, consumed_tx] = Future::<Result<(), ErrorCode>>::new();
+    let [body_stream, _trailers] = Request::consume_body(move request, move consumed);
+    let body = body_stream.read_to_end_bytes();
+    (move body_stream).drop();
+    (move consumed_tx).write(Result::Ok(()));
+    if body.len() > MAX_REQUEST_BYTES {
+        return Reply { status: 413 };
+    }
+    let api = AppView {};
+    return with Bluesky => &api do {
+        answer(&read, &body);
+    };
+}
+
+fn header(headers: &Headers, name: FieldName) -> Option<String> with Fields {
+    let values = headers.get(name);
+    if values.is_empty() {
+        return null;
+    }
+    return Option::Some(values.iter_value().map(|v| String::from_utf8_lossy(v)).collect::<List<String>>().join(", "));
+}

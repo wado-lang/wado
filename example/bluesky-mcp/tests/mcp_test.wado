@@ -1,0 +1,225 @@
+//! The protocol and the tools, with Bluesky's API answered from fixtures.
+
+use { from_string } from "core:json";
+use { Value } from "core:value";
+use { Bluesky } from "../src/bluesky.wado";
+use { answer, Reply, RequestHeaders } from "../src/mcp.wado";
+use { post_uri } from "../src/tools.wado";
+
+/// Answers every query with one body, and keeps what it was asked.
+struct Canned {
+    body: String = "{}",
+    asked: List<String> = [],
+}
+
+impl Bluesky for Canned {
+    fn query(&mut self, nsid: String, params: List<[String, String]>) -> Result<Value, String> {
+        let pairs: List<String> = params.iter_value().map(|p| `${p.0}=${p.1}`).collect();
+        self.asked.push(`${nsid}?${pairs.join("&")}`);
+        resume Result::Ok(from_string::<Value>(self.body).unwrap());
+    }
+}
+
+global META: String = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`;
+
+fn headers(method: String, name: Option<String> = null) -> RequestHeaders {
+    return RequestHeaders {
+        protocol_version: Option::<String>::Some("2026-07-28"),
+        method: Option::<String>::Some(method),
+        name,
+    };
+}
+
+fn send(given: RequestHeaders, body: String) -> Reply {
+    let mut api = Canned {};
+    return with Bluesky => &mut api do {
+        answer(&given, &body.bytes().collect());
+    };
+}
+
+fn call(api: &mut Canned, name: String, arguments: String) -> String {
+    let body = `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"${name}","arguments":${arguments},${META}}}`;
+    let reply = with Bluesky => move api do {
+        answer(&headers("tools/call", Option::<String>::Some(name)), &body.bytes().collect());
+    };
+    assert reply.status == 200;
+    return reply.body;
+}
+
+/// The text a call returned to the model, after whether it failed.
+fn called(api: &mut Canned, name: String, arguments: String) -> [bool, String] {
+    struct Content {
+        text: String,
+    }
+
+    struct Result_ {
+        content: List<Content>,
+        #[wire(name = "isError")]
+        is_error: bool,
+    }
+
+    struct Message {
+        result: Result_,
+    }
+
+    let message = from_string::<Message>(call(api, name, arguments)).unwrap();
+    return [message.result.is_error, message.result.content[0].text];
+}
+
+global POST: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","cid":"c","likeCount":3,"author":{"did":"did:plc:a","handle":"a.example","displayName":""},"record":{"text":"hi","createdAt":"2026-12-30T00:00:00Z","embed":{"$type":"app.bsky.embed.recordWithMedia","record":{"record":{"uri":"at://q"}},"media":{"images":[{"alt":"a cat"},{"alt":""}]}}}}`;
+
+global POST_CUT: String = `{"uri":"at://did:plc:a/app.bsky.feed.post/1","author":"a.example","text":"hi","created_at":"2026-12-30T00:00:00Z"}`;
+
+test "server/discover names the one version, and may be cached" {
+    let reply = send(
+        headers("server/discover"),
+        `{"jsonrpc":"2.0","id":"d","method":"server/discover","params":{${META}}}`,
+    );
+    assert reply.status == 200;
+    assert reply.body.contains(`"id":"d"`);
+    assert reply.body.contains(`"supportedVersions":["2026-07-28"]`);
+    assert reply.body.contains(`"resultType":"complete"`);
+    assert reply.body.contains(`"cacheScope":"public"`);
+    assert reply.body.contains(`"ttlMs":3600000`);
+}
+
+test "tools/list states the fields a tool offers and those it returns unasked" {
+    let reply = send(headers("tools/list"), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{${META}}}`);
+    assert reply.status == 200;
+    for let name of ["search_posts", "get_post_thread", "get_author_feed", "search_actors", "get_profile"] as List<String> {
+        assert reply.body.contains(`"name":"${name}"`);
+    }
+    assert reply.body.contains(`"default":["uri","author","text","created_at"]`);
+    assert reply.body.contains(`"required":["query"],"additionalProperties":false`);
+}
+
+test "an initialize handshake is told which version to speak" {
+    let reply = send(
+        RequestHeaders {},
+        `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{}}}`,
+    );
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32022`);
+    assert reply.body.contains(`"data":{"supported":["2026-07-28"],"requested":"2025-11-25"}`);
+}
+
+test "headers that disagree with the body are refused" {
+    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{${META}}}`;
+    for let wrong of [
+        RequestHeaders {},
+        headers("tools/call"),
+        RequestHeaders {
+            ..headers("tools/list"),
+            protocol_version: Option::<String>::Some("2025-11-25"),
+        },
+    ] as List<RequestHeaders> {
+        let reply = send(wrong, body);
+        assert reply.status == 400;
+        assert reply.body.contains(`"code":-32020`);
+    }
+}
+
+test "a request for another version is refused" {
+    let meta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}`;
+    let reply = send(
+        RequestHeaders {
+            ..headers("tools/list"),
+            protocol_version: Option::<String>::Some("2099-01-01"),
+        },
+        `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{${meta}}}`,
+    );
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32022`);
+}
+
+test "a request without its metadata is refused" {
+    let reply = send(headers("tools/list"), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`);
+    assert reply.status == 400;
+    assert reply.body.contains(`"code":-32602`);
+}
+
+test "what is no request gets the JSON-RPC error for it" {
+    let parse = send(RequestHeaders {}, "{");
+    assert parse.status == 400 && parse.body.contains(`"code":-32700`);
+    let batch = send(RequestHeaders {}, "[]");
+    assert batch.status == 400 && batch.body.contains(`"code":-32600`);
+    let null_id = send(RequestHeaders {}, `{"jsonrpc":"2.0","id":null,"method":"tools/list"}`);
+    assert null_id.status == 400 && null_id.body.contains(`"code":-32600`);
+    let unknown = send(headers("ping"), `{"jsonrpc":"2.0","id":1,"method":"ping","params":{${META}}}`);
+    assert unknown.status == 404 && unknown.body.contains(`"code":-32601`);
+    let notification = send(RequestHeaders {}, `{"jsonrpc":"2.0","method":"notifications/cancelled"}`);
+    assert notification.status == 202 && notification.body.is_empty();
+}
+
+test "Mcp-Name is compared once unwrapped, and must be there" {
+    let body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_profile","arguments":{"actor":"a"},${META}}}`;
+    assert send(headers("tools/call", Option::<String>::Some("=?base64?Z2V0X3Byb2ZpbGU=?=")), body).status == 200;
+    assert send(headers("tools/call"), body).status == 400;
+    assert send(headers("tools/call", Option::<String>::Some("search_posts")), body).status == 400;
+}
+
+test "an unknown tool is a protocol error" {
+    let mut api = Canned {};
+    assert call(&mut api, "nope", "{}").contains(`"code":-32602`);
+}
+
+test "a search returns the default fields, and no cursor it could not take back" {
+    let mut api = Canned { body: `{"posts":[${POST}],"cursor":"next"}` };
+    let [failed, text] = called(&mut api, "search_posts", `{"query":"x","since":"2026-01-01"}`);
+    assert !failed;
+    assert text == `{"items":[${POST_CUT}]}`;
+    assert api.asked[0] == "app.bsky.feed.searchPosts?q=x&since=2026-01-01&limit=10";
+}
+
+test "named fields replace the defaults, and an absent one is left out" {
+    let mut api = Canned { body: `{"feed":[{"post":${POST}}],"cursor":"next"}` };
+    let [failed, text] = called(
+        &mut api,
+        "get_author_feed",
+        `{"actor":"a.example","fields":["like_count","author_name","quoted_uri","image_alts"]}`,
+    );
+    assert !failed;
+    assert text == `{"items":[{"like_count":3,"quoted_uri":"at://q","image_alts":["a cat"]}],"cursor":"next"}`;
+}
+
+test "a thread runs from the root down, its replies cut to the limit" {
+    let mut api = Canned {
+        body: `{"thread":{"post":${POST},"parent":{"post":{"uri":"p1"},"parent":{"post":{"uri":"p0"}}},"replies":[{"notFound":true},{"post":{"uri":"r1"}},{"post":{"uri":"r2"}},{"post":{"uri":"r3"}}]}}`,
+    };
+    let [failed, text] = called(
+        &mut api,
+        "get_post_thread",
+        `{"uri":"https://bsky.app/profile/a.example/post/1","limit":1,"fields":["uri"]}`,
+    );
+    assert !failed;
+    assert text == `{"parents":[{"uri":"p0"},{"uri":"p1"}],"post":{"uri":"at://did:plc:a/app.bsky.feed.post/1"},"replies":[{"uri":"r1"}],"replies_omitted":2}`;
+    assert api.asked[0] == "app.bsky.feed.getPostThread?depth=1&parentHeight=20&uri=at://a.example/app.bsky.feed.post/1";
+}
+
+test "a bad argument is a tool error saying what would do, and asks nothing" {
+    let mut api = Canned {};
+    for let [arguments, reason] of [
+        [`{}`, "`query` is required"],
+        [`{"query":""}`, "`query` must be a non-empty string"],
+        [`{"query":"x","limit":101}`, "`limit` must be an integer from 1 to 100"],
+        [`{"query":"x","limit":1.5}`, "`limit` must be an integer from 1 to 100"],
+        [`{"query":"x","sort":"new"}`, "`sort` must be one of latest, top"],
+        [`{"query":"x","count":5}`, "unknown argument `count`; this tool takes query, sort"],
+        [`{"query":"x","fields":["like"]}`, "unknown field \"like\"; the fields are uri, author"],
+        [`{"query":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
+    ] as List<[String, String]> {
+        let [failed, text] = called(&mut api, "search_posts", arguments);
+        assert failed;
+        assert text.starts_with(reason);
+    }
+    assert api.asked.is_empty();
+}
+
+test "a post is named by its URI or its link" {
+    let uri = Option::<String>::Some("at://a.example/app.bsky.feed.post/1");
+    assert post_uri(&"at://a.example/app.bsky.feed.post/1") == uri;
+    assert post_uri(&"https://bsky.app/profile/a.example/post/1") == uri;
+    assert post_uri(&"at://a.example/app.bsky.feed.like/1") matches { null };
+    assert post_uri(&"https://bsky.app/profile/a.example") matches { null };
+    assert post_uri(&"a.example") matches { null };
+}
