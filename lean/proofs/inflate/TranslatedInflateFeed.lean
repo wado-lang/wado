@@ -1,0 +1,145 @@
+import TranslatedInflateOpen
+
+/-!
+# A raw stream fed its input in pieces
+
+`Fed` is a raw stream after some calls of `update`, tied to the spec's run over
+all the input so far: what the calls returned is what the spec writes, and the
+stream holds only the input it has yet to decode and the output a match may
+still reach back into.
+-/
+
+open Wado Translated Zlib TranslatedAllocator TranslatedLinear TranslatedInflateBits TranslatedInflateCodes
+  TranslatedInflateBlocks TranslatedInflateGrow TranslatedInflateOutput TranslatedInflatePiece TranslatedInflateFast
+  TranslatedInflateUpdate TranslatedInflateOpen
+
+namespace TranslatedInflateFeed
+
+open Zlib.Shift (Result.unshift)
+open Zlib.Window (Result.prepend)
+
+theorem unshift_prepend (D O : ByteArray) (r : Zlib.Result Unit) :
+    Result.unshift D (Result.prepend O r) = Result.prepend O (Result.unshift D r) := by
+  cases r <;> rfl
+
+theorem prepend_prepend (O O' : ByteArray) (r : Zlib.Result Unit) :
+    Result.prepend O (Result.prepend O' r) = Result.prepend (O ++ O') r := by
+  cases r <;> simp only [Result.prepend, ByteArray.append_assoc]
+
+theorem unshift_unshift (D D' : ByteArray) (r : Zlib.Result Unit) :
+    Result.unshift D (Result.unshift D' r) = Result.unshift (D ++ D') r := by
+  cases r <;> simp only [Result.unshift, ByteArray.size_append, Nat.mul_add, Nat.add_assoc, Nat.add_comm (8 * D'.size)]
+
+/-- A raw stream that `update` was fed `P` in pieces, returning `Y`: its
+output, from `0`, keeps at most `2 * w` bytes of `Y`, and the spec's run on `P`
+and whatever follows it, from the stream's start, is the run the stream pauses
+in, past the input `D` and the output `O` it dropped. Its frontier is past `fb`. -/
+def Fed (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y : ByteArray) (z : IS) (mem : Mem) : Prop :=
+  ∃ data c o mx D O run X t kept, P = D ++ data ∧ Y = O ++ kept ∧ kept.size ≤ 2 * w ∧ Outq o .empty 0 mx w ∧
+    (∀ more, inflateRun (P ++ more) 0 w = Result.unshift D (Result.prepend O (run more))) ∧
+    Paused data c Q o fb 0 mx w .empty E run X t kept z mem
+
+/-- `InflateStream::new` opens a raw stream fed nothing. -/
+theorem new_fed (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
+    (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hF2 : 5800 < F)
+    (hroom : fr + wide 5800 < 2 ^ 32) {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E) :
+    ∃ mem' Q fr', fr' ≤ fr + wide 5800 ∧
+      «core:deflate/core:deflate/InflateStream::new» .Raw (Int32.ofNat wb) mem F =
+        .ok (TranslatedDecompress.newStream .Raw Q (winOut wb), mem') ∧
+      Fed (2 ^ wb) E Q fr' .empty .empty (TranslatedDecompress.newStream .Raw Q (winOut wb)) mem' := by
+  obtain ⟨mem', Q, fr', hfr, e, hP⟩ := new_raw_ok wb h8 h15 mem F h hF hF2 hroom hall
+  have hw : 2 ^ wb ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) h15
+  refine ⟨mem', Q, fr', hfr, e, .empty, 0, winOut wb, 0, .empty, .empty, _, .empty, 0, .empty, rfl, rfl,
+    Nat.zero_le _, ⟨rfl, Nat.le_refl _, rfl, rfl, by omega, by decide⟩, fun more => ?_, hP⟩
+  rw [ByteArray.empty_append, Zlib.Resume.inflateRun_rest, Nat.zero_mul]
+  cases Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩ <;> simp [Result.unshift, Result.prepend]
+
+/-- An error a run allows, past the output `O` it dropped, is one the run with
+`O` put back allows past `O`. -/
+theorem errOk_shift {R : Zlib.Result Unit} {mx : Nat} {e : «core:deflate/DeflateError»} (D O : ByteArray)
+    (h : ErrOk R 0 mx e) : ErrOk (Result.unshift D (Result.prepend O R)) 0 (O.size + mx) e := by
+  cases R with
+  | ok a st =>
+    obtain ⟨h1, h2⟩ := h
+    simp only [Result.unshift, Result.prepend, ErrOk, ByteArray.size_append] at h1 ⊢
+    exact ⟨by omega, h2⟩
+  | error err st =>
+    simp only [Result.unshift, Result.prepend, ErrOk, ByteArray.size_append] at h ⊢
+    intro ht
+    rcases h ht with h | ⟨h1, h2⟩
+    · exact .inl h
+    · exact .inr ⟨by omega, h2⟩
+
+theorem extract_split (x : ByteArray) {d : Nat} (h : d ≤ x.size) : x.extract 0 d ++ x.extract d x.size = x := by
+  rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right h, ByteArray.extract_zero_size]
+
+theorem room_le' {a b b' c c' q : Nat} (hb : b ≤ b') (hc : c ≤ c') :
+    a + b + 8 * (c + 273) + 1024 + q ≤ a + b' + 8 * (c' + 273) + 1024 + q := by
+  omega
+
+/-- The frontier a stream fed `P` and then `input`, with `more` allowed, is past. -/
+def nextFb (fb w more : Nat) (P input : ByteArray) : Nat :=
+  fb + input.size * wide (P ++ input).size + 8 * (2 * w + more + 273) + 1024 + wide (3 * w + 273)
+
+/-- How a call of `update` on `input`, allowed `more`, leaves a stream fed `P`
+that returned `Y`: fed `P ++ input`, all of `input` consumed, its output
+returned; or ended where the spec ends on a prefix of `input`, all the spec
+wrote returned; or failed where the spec fails, or passes the bound, on one. -/
+def FedOut (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y input : ByteArray) (more : Nat) :
+    Ret × IS → Mem → Prop
+  | (.Ok r, z'), mem =>
+      (∃ y, r.output = listOf y ∧ r.consumed = Int32.ofNat input.size ∧ Fed w E Q fb (P ++ input) (Y ++ y) z' mem) ∨
+      ∃ j st y, j ≤ input.size ∧ inflateRun (P ++ input.extract 0 j) 0 w = .ok () st ∧ st.out = Y ++ y ∧
+        r.output = listOf y ∧ z'.part = .End
+  | (.Err e, z'), _ => ∃ j m, j ≤ input.size ∧ m ≤ more ∧
+      ErrOk (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + m) e ∧ z'.failed = true
+
+/-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
+says, where all the input so far stays under 1 GiB and the call's blocks fit
+past the frontier. -/
+theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : ByteArray} {z : IS} {mem : Mem}
+    {more F : Nat} (h : Fed w E Q fb P Y z mem) (hw15 : w ≤ 2 ^ 15)
+    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (P ++ input).size < 2 ^ 30)
+    (hmore : more < 2 ^ 31) (hroom : nextFb fb w more P input < 2 ^ 32)
+    (hFd : 2 * ((P ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
+    ∃ res mem', «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
+        { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) } (Int32.ofNat more) mem F =
+        .ok (res, mem') ∧
+      FedOut w E Q (nextFb fb w more P input) P Y input more res mem' := by
+  obtain ⟨data, c, o, mx, D, O, run, X, t, kept, hPD, hYO, hk2, oq, hrun, hPa⟩ := h
+  have hsz : (data ++ input).size ≤ (P ++ input).size := by
+    simp only [hPD, ByteArray.size_append]; omega
+  have hT' : (data ++ input).size < 2 ^ 30 := by omega
+  have hFd' : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hsz) _)) hFd
+  have hal : allowed kept.size more ≤ 2 * w + more := by unfold allowed; omega
+  have hle : fb + input.size * wide (data ++ input).size + 8 * (allowed kept.size more + 273) + 1024 +
+      wide (3 * w + 273) ≤ nextFb fb w more P input :=
+    room_le' (Nat.mul_le_mul_left _ (wide_mono hsz)) hal
+  obtain ⟨res, mem', e, hco⟩ := update_ok r a0 hd hb0 hr hn0 hT' hPa oq hw15 hmore
+    (Nat.lt_of_le_of_lt hle hroom) hFd' hFo hFn
+  refine ⟨res, mem', e, ?_⟩
+  obtain ⟨rr | er, z'⟩ := res
+  · rcases hco with ⟨c', y, run1, hout, hcons, hr1, hP1⟩ | ⟨j, pos, y, hj, hrj, hout, hpart⟩
+    · have hc' : c' ≤ (data ++ input).size := hP1.choose_spec.choose_spec.2.1
+      obtain ⟨d, run2, hdc, hr2, hP2⟩ := Paused.shift hP1
+      have hkk := TranslatedInflateWindow.keptOf_le w (kept ++ y).size
+      refine .inl ⟨y, hout, hcons, _, _, _, _, D ++ (data ++ input).extract 0 d,
+        O ++ (kept ++ y).extract 0 ((kept ++ y).size - TranslatedInflateWindow.keptOf w (kept ++ y).size), run2, _, _,
+        _, ?_, ?_, ?_, Outq.allow oq kept.size more (by omega), fun more' => ?_, Paused.base_le hP2 hle⟩
+      · rw [hPD, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (by omega)]
+      · rw [hYO, ByteArray.append_assoc, ByteArray.append_assoc, extract_split _ (Nat.sub_le _ _)]
+      · simp only [ByteArray.size_extract]; omega
+      · rw [ByteArray.append_assoc, hrun, hr1, hr2, prepend_prepend, ← unshift_prepend, unshift_unshift]
+    · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrun, hrj]; rfl, ?_, hout, hpart⟩
+      rw [hYO, ByteArray.append_assoc]
+  · obtain ⟨j, hj, hE, hf⟩ := hco
+    have hE' := errOk_shift D O hE
+    rw [← hrun] at hE'
+    refine ⟨j, min more (2147483647 - 273 - kept.size), hj, Nat.min_le_left _ _, ?_, hf⟩
+    rw [show Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more by
+      rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc]]
+    exact hE'
+
+end TranslatedInflateFeed
