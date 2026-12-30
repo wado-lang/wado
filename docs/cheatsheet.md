@@ -28,6 +28,9 @@ use { foo as bar } from "./mod.wado";         // rename
 pub use { foo, bar } from "./internal.wado";  // re-export
 ```
 
+Modules may import each other. See
+[the spec](./spec-modules.md#circular-imports).
+
 A relative path stays in its package, in `#include_str` and a Kiln clause too.
 Another package's file is named through a dependency, as `"acme:geo/a.txt"`. See
 [the spec](./spec-modules.md#paths-stay-in-their-package).
