@@ -967,14 +967,23 @@ test "the predictors of a lossless WebP are 14" {
 }
 
 test "a lossless WebP uses each transform only once" {
-    // The one that subtracts green.
-    assert is_damaged(&lossless_of(1, [
-        [1, 1],
-        [2, 2],
-        [1, 1],
-        [2, 2],
-        [0, 32],
-    ]));
+    // The one that subtracts green, `times` times, then an image of one color.
+    let of = |times: i32| {
+        let mut fields: List<[i32, i32]> = [];
+        for let _ of 0..<times {
+            fields.extend(&([
+                [1, 1],
+                [2, 2],
+            ] as List<[i32, i32]>));
+        }
+        fields.push([0, 3]);
+        for let _ of 0..<5 {
+            fields.extend(&ZERO);
+        }
+        return lossless_of(1, fields);
+    };
+    assert rows(&of(1)) == ["000000"] as List<String>;
+    assert is_damaged(&of(2));
 }
 
 // TIFF
