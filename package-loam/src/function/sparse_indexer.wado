@@ -423,6 +423,7 @@ impl Pending {
         most: i64,
     ) -> Result<String, String> {
         let node = self.node;
+        decomposed.required(16)?;
         let column = body.ints([1]);
         let mut by_request = |x: &String| body.binary(_::Unsqueeze, x, &column);
         let mut is_captured = body.binary(

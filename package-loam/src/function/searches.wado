@@ -271,7 +271,7 @@ internal fn sampling(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
         Option::<String>::None;
     };
     let draw = if drawn_after(&node) matches { Some(_) } {
-        Option::Some(Draw::of(decomposed, body)?);
+        Option::Some(Draw::of(decomposed, body, decomposed.float_given("seed")?)?);
     } else {
         Option::<Draw>::None;
     };

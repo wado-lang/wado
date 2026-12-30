@@ -783,7 +783,7 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     body.computes_in(ElementKind::F32);
     let gate = second_half(decomposed, body, [0, z], [causal.channels, states * depth])?;
     let rates = second_half(decomposed, body, [decay, beta], [states, states])?;
-    let gate = opened(decomposed, body, &body.cast(gate), "norm_activation")?;
+    let gate = opened(decomposed, body, &body.cast(gate), "norm_activation", decomposed.string_attr("norm_activation")?)?;
 
     let projected = body.sliced(&given, 2, 0, causal.channels);
     let joined = causal.joined(

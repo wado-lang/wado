@@ -14,7 +14,6 @@ use {
     Known,
     Node,
     Rank,
-    TextTensor,
     ValueInfo,
     absent,
     at_node,
@@ -109,24 +108,6 @@ impl Decomposed {
     /// The value of operand `index`, where the build folded it.
     internal fn known_of<O: Operand>(&self, index: O) -> Option<Known> {
         return self.known[index.index_in(&self.node)];
-    }
-
-    /// The strings a `Constant` holds.
-    internal fn held_texts(&mut self) -> Result<TextTensor, String> {
-        if let Some(a) = self.attr("value") && let Some(held) = a.text_tensor {
-            return Result::Ok(held);
-        }
-        if self.attr("value_string") matches { Some(_) } {
-            return Result::Ok(TextTensor {
-                extents: [],
-                texts: [self.string_attr("value_string")?],
-            });
-        }
-        let texts = self.strings_attr("value_strings")?;
-        return Result::Ok(TextTensor {
-            extents: [texts.len()],
-            texts,
-        });
     }
 
     /// Operand `index`, which the node cannot do without. It comes after one the
@@ -283,32 +264,35 @@ impl Decomposed {
         return polys_of(&k).map_err(&|reason| `${self.node.site()}: ${reason}`);
     }
 
-    /// Each position along axis `axis` of operand 1, broadcast along it against
-    /// a tensor of `rank`: where the body reads or writes the data, operand 0,
-    /// along the same axis. Owes that operand 1's axis fits the data's as `fit`
+    /// Each position along axis `axis` of `beside.0`, broadcast along it against
+    /// a tensor of `rank`: where the body reads or writes the data, `beside.1`,
+    /// along the same axis. Owes that the first's axis fits the data's as `fit`
     /// says.
     internal fn own_positions(
         &mut self,
         body: &mut FunctionBody,
+        beside: [String, String],
         axis: i32,
         rank: i32,
         fit: Fit,
     ) -> Result<String, String> {
-        self.fitted([1, axis], [0, axis], fit)?;
-        return Result::Ok(body.positions_along(&self.node.inputs[1], axis, rank));
+        let [given, data] = beside;
+        self.fitted([given, axis], [data, axis], fit)?;
+        return Result::Ok(body.positions_along(&given, axis, rank));
     }
 
-    /// `own_positions` along each axis of the first `count`, which operand 1
+    /// `own_positions` along each axis of the first `count`, which `beside.0`
     /// shares with the data.
     internal fn leading_positions(
         &mut self,
         body: &mut FunctionBody,
+        beside: [String, String],
         count: i32,
         rank: i32,
     ) -> Result<List<String>, String> {
         let mut positions: List<String> = [];
         for let axis of 0..<count {
-            positions.push(self.own_positions(body, axis, rank, _::Equal)?);
+            positions.push(self.own_positions(body, beside, axis, rank, _::Equal)?);
         }
         return Result::Ok(positions);
     }
@@ -449,11 +433,6 @@ impl Decomposed {
         return Result::Ok(p);
     }
 
-    /// The `reduction` of a scatter, which has one from opset 16 on.
-    internal fn reduction(&mut self) -> Result<String, String> {
-        return if self.since < 16 { Result::Ok("none") } else { self.string_attr("reduction") };
-    }
-
     /// The indices, operand 1, in i64, which a position is computed in.
     internal fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
         return self.indices_of(body, 1);
@@ -467,12 +446,11 @@ impl Decomposed {
         return Result::Ok(body.cast_to(given, ElementKind::I64));
     }
 
-    /// How many axes each tuple of operand 1, along its last axis, indexes, of
+    /// How many axes each tuple of `indices`, along its last axis, indexes, of
     /// `most`, `fewest` or more.
-    internal fn tuple_length(&self, fewest: i32, most: i32) -> Result<i32, String> {
+    internal fn tuple_length(&self, indices: String, fewest: i32, most: i32) -> Result<i32, String> {
         let site = self.node.site();
-        let indices = self.node.inputs[1];
-        let given = self.extents_of(1)?;
+        let given = self.extents_of(indices)?;
         if given.is_empty() {
             return Result::Err(`${site}: ${indices} is a scalar, which holds no tuple`);
         }
@@ -722,6 +700,10 @@ internal fn ordinals(count: i32) -> List<i64> {
 
 internal fn strings_holder(name: String, values: &List<String>) -> Attr {
     return Attr { name, values: *values, is_list: true, is_string: true };
+}
+
+internal fn graph_holder(name: String, graph: Graph<Node>) -> Attr {
+    return Attr { name, values: [], is_list: false, graph: Option::Some(graph) };
 }
 
 /// One step of a function's body.
@@ -1647,7 +1629,7 @@ impl FunctionBody {
             inputs,
             outputs,
             attrs: [
-                Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
+                graph_holder("body", graph),
                 int_holder("num_scan_inputs", sequences.len() as i64),
             ],
         });
@@ -1685,9 +1667,7 @@ impl FunctionBody {
             op: _::Loop,
             inputs,
             outputs,
-            attrs: [
-                Attr { name: "body", values: [], is_list: false, graph: Option::Some(graph) },
-            ],
+            attrs: [graph_holder("body", graph)],
         });
         return outputs;
     }
@@ -1734,12 +1714,18 @@ impl FunctionBody {
     /// node names it.
     internal fn output_as(&mut self, y: String, name: &Option<String>) {
         let last = self.steps.len() - 1;
-        if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
-            self.steps[last] = BodyStep::One(Node {
-                ..node,
-                outputs: [*named],
-            });
-            return;
+        if let Some(named) = name && last >= 0 && self.steps[last].writes() == [y] as List<String> {
+            if let One(node) = self.steps[last] {
+                self.steps[last] = BodyStep::One(Node {
+                    ..node,
+                    outputs: [*named],
+                });
+                return;
+            }
+            if let Text(step) = self.steps[last] {
+                self.steps[last] = BodyStep::Text(TextStep { ..step, result: *named });
+                return;
+            }
         }
         self.kept_as(&y, name);
     }

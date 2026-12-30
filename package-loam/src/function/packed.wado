@@ -4,7 +4,7 @@
 
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, Operand, int_holder } from "./body.wado";
 use { added_to_scores, beside, hidden_sizes } from "./contrib_attention.wado";
 use { Heads, packed, scored } from "./heads.wado";
 use { activated, updates_counted, weight_extents } from "./window.wado";
@@ -81,16 +81,20 @@ internal struct Requests {
 }
 
 impl Requests {
-    /// The requests operand `index` bounds, of "shape (batch_size + 1)".
-    internal fn of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<Requests, String> {
-        decomposed.ranked(index, 1)?;
-        let bounded = decomposed.extent_of(index, 0)?.poly();
+    /// The requests that `cumulative`, of "shape (batch_size + 1)", bounds.
+    internal fn of<O: Operand>(
+        decomposed: &Decomposed,
+        body: &mut FunctionBody,
+        cumulative: O,
+    ) -> Result<Requests, String> {
+        decomposed.ranked(cumulative, 1)?;
+        let bounded = decomposed.extent_of(cumulative, 0)?.poly();
         let count = bounded
             .try_sub(&Poly::constant(1))
             .ok_or(
                 `${decomposed.node.site()}: ${bounded} - 1 leaves i64`,
             )?;
-        let bounds = body.cast_to(decomposed.node.inputs[index], ElementKind::I64);
+        let bounds = body.cast_to(decomposed.tensor_of(cumulative), ElementKind::I64);
         return Result::Ok(Requests {
             count,
             starts: body.sliced(&bounds, 0, 0, -1),
@@ -151,19 +155,19 @@ impl Requests {
         );
     }
 
-    /// Which of the `leading` elements of each request operand `index`, a
-    /// `capture_count`, takes: "[0, clamp(capture_count[b], 0,
-    /// min(state_update_capacity, sequence_length[b])))".
-    internal fn captured(
+    /// Which of the `leading` elements of each request `capture_count` takes: "[0,
+    /// clamp(capture_count[b], 0, min(state_update_capacity,
+    /// sequence_length[b])))".
+    internal fn captured<O: Operand>(
         &self,
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
-        index: i32,
+        capture_count: O,
         capacity: i64,
     ) -> Result<String, String> {
-        let asked = body.cast_to(decomposed.required(index)?, ElementKind::I64);
-        decomposed.ranked(index, 1)?;
-        decomposed.extent_is([index, 0], &self.count)?;
+        let asked = body.cast_to(decomposed.tensor_of(capture_count), ElementKind::I64);
+        decomposed.ranked(capture_count, 1)?;
+        decomposed.extent_is([capture_count, 0], &self.count)?;
         let place = body.counted_to(0, &body.ints([capacity]));
         let mut is_within = |counts: &String| {
             return body.binary(_::Less, &place, &body.binary(_::Unsqueeze, counts, &body.ints([1])));
