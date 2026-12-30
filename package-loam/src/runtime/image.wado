@@ -34,99 +34,6 @@ pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Ten
     };
 }
 
-<<<<<<< HEAD
-fn decode_image(file: &ByteSlice) -> Option<Raster> {
-    if is_marked(&file, 0, &PNG_SIGNATURE) {
-        return decode_png(&file);
-    }
-    if is_marked(&file, 0, &b"\xff\xd8\xff") {
-        return decode_jpeg(&file);
-    }
-    if is_marked(&file, 0, &b"BM") {
-        return decode_bmp(&file);
-    }
-    if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
-        return decode_netpbm(&file);
-    }
-    if is_marked(&file, 0, &b"RIFF") && is_marked(&file, 8, &b"WEBP") {
-        return decode_webp(&file);
-    }
-    if is_marked(&file, 0, &b"II*\x00") {
-        return decode_tiff(&file, ByteOrder::LeastFirst);
-    }
-    if is_marked(&file, 0, &b"MM\x00*") {
-        return decode_tiff(&file, ByteOrder::MostFirst);
-    }
-    if is_marked(&file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
-        return decode_jp2(&file);
-    }
-    if is_marked(&file, 0, &b"\xff\x4f\xff\x51") {
-        return decode_j2k(&file);
-    }
-    return null;
-}
-
-fn is_marked(file: &ByteSlice, at: i32, mark: &ByteList) -> bool {
-    let end = at + mark.len();
-    return file.len() >= end && file.slice(at, end) == mark.as_byte_slice();
-}
-
-fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
-    let pixels = raster.area.pixels();
-    let mut samples = List::<u8>::with_capacity(pixels * format.channels());
-    for let pixel of 0..<pixels {
-        let color = |channel: i32| if raster.channels == 1 {
-            raster.samples[pixel];
-        } else {
-            raster.samples[pixel * 3 + channel];
-        };
-||||||| 1f1d39c1f67
-fn decode_image(file: &ByteSlice) -> Option<Raster> {
-    if is_marked(file, 0, &PNG_SIGNATURE) {
-        return decode_png(file);
-    }
-    if is_marked(file, 0, &b"\xff\xd8\xff") {
-        return decode_jpeg(file);
-    }
-    if is_marked(file, 0, &b"BM") {
-        return decode_bmp(file);
-    }
-    if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
-        return decode_netpbm(file);
-    }
-    if is_marked(file, 0, &b"RIFF") && is_marked(file, 8, &b"WEBP") {
-        return decode_webp(file);
-    }
-    if is_marked(file, 0, &b"II*\x00") {
-        return decode_tiff(file, ByteOrder::LeastFirst);
-    }
-    if is_marked(file, 0, &b"MM\x00*") {
-        return decode_tiff(file, ByteOrder::MostFirst);
-    }
-    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
-        return decode_jp2(file);
-    }
-    if is_marked(file, 0, &b"\xff\x4f\xff\x51") {
-        return decode_j2k(file);
-    }
-    return null;
-}
-
-fn is_marked(file: &ByteSlice, at: i32, mark: &ByteList) -> bool {
-    let end = at + mark.len();
-    return file.len() >= end && file.slice(at, end) == mark.as_byte_slice();
-}
-
-fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
-    let pixels = raster.area.pixels();
-    let mut samples = List::<u8>::with_capacity(pixels * format.channels());
-    for let pixel of 0..<pixels {
-        let color = |channel: i32| if raster.channels == 1 {
-            raster.samples[pixel];
-        } else {
-            raster.samples[pixel * 3 + channel];
-        };
-=======
 /// The samples of `image` in `format`, its opacity left out, as the output has no
 /// channel for it. A color is the pixel's own, also where the file holds it
 /// multiplied by the opacity.
@@ -136,7 +43,6 @@ fn samples_in(image: &Image<u8>, format: PixelFormat) -> List<u8> {
     let mut samples = List::<u8>::with_capacity(image.width * image.height * format.channels());
     for let mut pixel = 0; pixel < image.samples.len(); pixel += stride {
         let color = |channel: i32| image.samples[pixel + if is_gray { 0 } else { channel }];
->>>>>>> origin/main
         let [red, green, blue] = [
             color(0),
             color(1),

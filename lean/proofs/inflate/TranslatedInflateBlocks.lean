@@ -478,23 +478,6 @@ def Stop (data : ByteArray) (a w : Nat) (run0 : Run) (Q : Nat) (st : St) (blk : 
     FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧ Cont st Q mem pos b blk lb k ∧
     ∀ more, run0 more = k ⟨data ++ more, w⟩ ⟨pos, out⟩
 
-<<<<<<< HEAD
-||||||| 1f1d39c1f67
-/-- A stop reads no cell. -/
-theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
-    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
-    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
-  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
-  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
-
-=======
-/-- A stop reads no cell. -/
-theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
-    {out : ByteArray} {mem : Mem} (c : Array Int) (h : Stop data a w run0 Q st blk lb out mem) :
-    Stop data a w run0 Q st blk lb out { mem with cells := c } :=
-  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
-  ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
-
 /-- What is left of a block reads only the table block. -/
 theorem Cont.supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (pos b : Nat) (blk : OB) (lb : Bool)
     (k : Dec Unit) (hQ : (Q, 5800) ∈ S) : Supported (fun mem => Cont st Q mem pos b blk lb k) S := by
@@ -519,7 +502,6 @@ theorem Stop.supported {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {
   ⟨pos, b, k, h1, hB, fixedTabs_supported st hQ mem mem' hT hsz hS, h2, h3, h4,
     Cont.supported st pos b blk lb k hQ mem mem' hk hsz hS, h5⟩
 
->>>>>>> origin/main
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
 still the state's, at a `Stop` within `max` where the input ran out; or at the byte boundary
 past the final block where the spec ends. Either way, with the output `out0`

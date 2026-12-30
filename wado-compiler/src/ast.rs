@@ -12,14 +12,8 @@ use std::sync::Arc;
 use crate::canonical::{CanonicalIntrinsic, RESOURCE_DROP};
 use crate::defs::DefId;
 use crate::escape::escape_string;
-<<<<<<< HEAD
-use crate::hashmap::IndexMap;
-use crate::intrinsic::Intrinsic;
-||||||| 1f1d39c1f67
-use crate::hashmap::IndexMap;
-=======
 use crate::hashmap::{IndexMap, IndexSet};
->>>>>>> origin/main
+use crate::intrinsic::Intrinsic;
 use crate::lexer::{LexError, WILDCARD};
 use crate::name::{RefKind, UNIT_TYPE_NAME, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;

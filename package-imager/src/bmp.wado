@@ -76,17 +76,9 @@ fn compression_of(bytes: &ByteSlice, header_size: i32) -> i64 {
 /// The image whose pixels are as `form` says, or null where the file breaks its
 /// format.
 fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm, masks: &List<i64>) -> Option<Image<S>> {
-<<<<<<< HEAD
-    let pixels_at = unsigned(&bytes, 10, 4);
-    if pixels_at > bytes.len() as i64 {
-||||||| 1f1d39c1f67
-    let pixels_at = unsigned(bytes, 10, 4);
-    if pixels_at > bytes.len() as i64 {
-=======
     let colors_at = FILE_HEADER + header_size;
-    let pixels_at = unsigned(bytes, 10, 4);
+    let pixels_at = unsigned(&bytes, 10, 4);
     if !(colors_at as i64 <= pixels_at <= bytes.len() as i64) {
->>>>>>> origin/main
         return null;
     }
     let pixels = bytes.slice(pixels_at as i32, bytes.len());
@@ -97,16 +89,8 @@ fn read_pixels<S: Sample>(bytes: &ByteSlice, header_size: i32, form: &PixelForm,
     let is_core = header_size == CORE_HEADER;
     let used = if is_core { 0 } else { unsigned(&bytes, 46, 4) };
     let colors = Colors {
-<<<<<<< HEAD
         bytes: bytes,
-        at: FILE_HEADER + header_size,
-||||||| 1f1d39c1f67
-        bytes: *bytes,
-        at: FILE_HEADER + header_size,
-=======
-        bytes: *bytes,
         at: colors_at,
->>>>>>> origin/main
         size: if is_core { 3 } else { 4 },
         count: if used == 0 { 1 << depth as i64 } else { used },
     };

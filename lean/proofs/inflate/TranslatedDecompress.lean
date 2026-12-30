@@ -744,16 +744,8 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
     {E : List (Nat × Nat)} {W : Except Error (ByteArray × Nat)} (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q)
     (hmx : mx + 273 < 2 ^ 31) (hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
     (hds : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (n : Nat) (s : LoopSt) :
-<<<<<<< HEAD
     Reaches F («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
-        (sliceOf inp) s) (MInv data p Q mx Lc base E W n s)
-||||||| 1f1d39c1f67
-    Reaches F («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
-        (sliceOf inp) s) (MInv data p Q mx Lc base E W n s)
-=======
-    Reaches F («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
         (byteSlice inp) s) (MInv data p Q mx Lc base E W n s)
->>>>>>> origin/main
       (fun r mem => match r with
         | .next s' => ∃ n', n' < n ∧ MInv data p Q mx Lc base E W n' s' mem
         | .done e z => LPost .Gzip W data p Q mx base E (e, z) mem) := by
@@ -975,16 +967,8 @@ theorem loop_reaches {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {fmt :
     (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q) (hmx : mx + 273 < 2 ^ 31)
     (hmem : base + 8 * (min mx (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
     (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (s : LoopSt) :
-<<<<<<< HEAD
     Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» fmt
-        (sliceOf inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
-||||||| 1f1d39c1f67
-    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
-        (sliceOf inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
-=======
-    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
         (byteSlice inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
->>>>>>> origin/main
   have hn : data.size < F := Nat.lt_of_le_of_lt (show data.size ≤ 2 ^ 31 + data.size * 8 by omega) hF
   cases fmt with
   | Gzip =>
