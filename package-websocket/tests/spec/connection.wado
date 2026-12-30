@@ -280,9 +280,9 @@ fn is_text(data: &ByteList) -> bool {
 /// first byte RFC 3629 allows takes one of them, whole or its end.
 fn may_become_text(data: &ByteList) -> bool {
     let endings: List<ByteList> = [b"", b"\x80", b"\x80\x80", b"\x80\x80\x80", b"\xA0\x80", b"\x90\x80\x80"];
-    return endings.iter_ref().any(&|ending| {
+    return endings.into_iter().any(&|ending| {
         let mut whole = *data;
-        whole.extend(ending);
+        whole.extend(&ending);
         return is_text(&whole);
     });
 }

@@ -70,7 +70,7 @@ struct Change {
 
 impl Hunk {
     fn count(&self, side: Side) -> i32 {
-        return self.lines.iter_ref().filter(|l| l.side == Side::Kept || l.side == side).count();
+        return self.lines.into_iter().filter(|l| l.side == Side::Kept || l.side == side).count();
     }
 
     /// Whether line `i` is the last of every side it is on.
@@ -78,7 +78,7 @@ impl Hunk {
         let side = self.lines[i].side;
         return self.lines
             .slice(i + 1, self.lines.len())
-            .iter_ref()
+            .into_iter()
             .all(&|l| side != Side::Kept && l.side != Side::Kept && l.side != side);
     }
 
@@ -245,7 +245,7 @@ fn holds(change: &Change) {
         assert added.files().contains(&part.path) == !numbers.is_empty(), diff;
         for let first of 0..=6 {
             for let last of first..=6 {
-                let inside = numbers.iter_ref().any(&|n| first <= *n <= last);
+                let inside = numbers.into_iter().any(&|n| first <= n <= last);
                 assert added.touches(&part.path, first, last) == inside, diff;
             }
         }
