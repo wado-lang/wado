@@ -16,7 +16,7 @@
 //!     fn wait_on(&self) -> WaitOn {
 //!         return match self {
 //!             Self::A($member) => $member.wait_on(),
-//!             Self::B => WaitOn::Settled(ReadyEvent::Unreported),
+//!             Self::B => _::Settled(_::Unreported),
 //!         };
 //!     }
 //! }
@@ -26,7 +26,8 @@
 //! parameters, found by a bound, monomorphized per instance. For `From`, the
 //! builtin picks the one case of `V` carrying a `P` and reports a marker with
 //! none, or with more than one. `Waitable` is sealed, and the written-out impl
-//! is the one a user module may hold.
+//! is the one a user module may hold. `WaitOn` is named by its declaration
+//! ([`Module::item_ident`]), so the module need not have it in scope.
 //!
 //! It runs between the symbol table and reference resolution: the marker's
 //! trait is known by the declaration it names, and the method it adds is
@@ -34,10 +35,10 @@
 
 use crate::ast::{
     AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
-    MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern, ReturnKeyword,
-    ReturnStmt, SelfKind, Stmt, Type, Visibility,
+    INFERRED_QUALIFIER, MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern,
+    ReturnKeyword, ReturnStmt, SelfKind, Stmt, Type, Visibility,
 };
-use crate::compiler_item::{CompilerItem, parse_compiler_item_attrs};
+use crate::compiler_item::{CompilerItem, declaration_of};
 use crate::defs::DefTable;
 use crate::hashmap::IndexMap;
 use crate::intrinsic::Intrinsic;
@@ -107,8 +108,8 @@ fn derived_markers(
     }
     let defs = DefTable::build(modules, symbols);
     let heads = TraitHeads::new(modules, symbols, &defs);
-    let from = trait_decl(modules, CompilerItem::From).map(|id| defs.def_at(id));
-    let waitable = trait_decl(modules, CompilerItem::Waitable).map(|id| defs.def_at(id));
+    let from = declaration_of(modules, CompilerItem::From).map(|id| defs.def_at(id));
+    let waitable = declaration_of(modules, CompilerItem::Waitable).map(|id| defs.def_at(id));
     candidates
         .into_iter()
         .filter_map(|(source, at, block)| {
@@ -124,19 +125,6 @@ fn derived_markers(
             Some((source.clone(), at, derived))
         })
         .collect()
-}
-
-/// The trait declared `#[compiler_item(...)]` as `item`.
-fn trait_decl(modules: &IndexMap<ModuleSource, Module>, item: CompilerItem) -> Option<AstId> {
-    modules
-        .values()
-        .flat_map(|m| &m.items)
-        .find_map(|it| match it {
-            Item::Trait(decl) if parse_compiler_item_attrs(&decl.attrs).0.contains(&item) => {
-                Some(decl.id)
-            }
-            _ => None,
-        })
 }
 
 /// Each case of the variant declared at `decl`, and whether it carries a
@@ -298,9 +286,9 @@ fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) ->
             } else {
                 let settled = Expr::Call(Box::new(CallExpr {
                     id: fresh(),
-                    callee: path(&mut fresh, ["WaitOn", "Settled"], span),
+                    callee: path(&mut fresh, [INFERRED_QUALIFIER, "Settled"], span),
                     type_args: Vec::new(),
-                    args: vec![path(&mut fresh, ["ReadyEvent", "Unreported"], span)],
+                    args: vec![path(&mut fresh, [INFERRED_QUALIFIER, "Unreported"], span)],
                     has_trailing_comma: false,
                     span,
                 }));
@@ -340,6 +328,7 @@ fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) ->
         default: None,
         span,
     };
-    let return_type = named_type(fresh(), "WaitOn", span);
+    let wait_on = module.item_ident(CompilerItem::WaitOn, span);
+    let return_type = Type::Named(NamedType::new(wait_on.id, wait_on.name, span));
     method(module, WAIT_ON, vec![self_param], return_type, value, span)
 }

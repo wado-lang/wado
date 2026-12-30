@@ -1,0 +1,29 @@
+#![no_prelude]
+// `impl Waitable for V;` stands for a method naming `WaitOn` and `ReadyEvent`.
+// It reaches them whatever this module imports, or declares under their names.
+
+use { AsyncCall, Selector, Waitable } from "core:prelude";
+use { MonotonicClock } from "wasi:clocks";
+
+affine variant Timer {
+    Pending(AsyncCall<()>),
+    Done,
+}
+
+impl Waitable for Timer;
+
+struct WaitOn {
+    seconds: i32,
+}
+
+struct ReadyEvent {}
+
+test "a case without a payload is ready first" {
+    let mut set = Selector::<Timer>::new();
+    set.insert(Timer::Pending(MonotonicClock::wait_for(60_000_000_000)));
+    set.insert(Timer::Done);
+    assert set.wait().member matches { _::Done };
+    let own = WaitOn { seconds: 1 };
+    let _event = ReadyEvent {};
+    assert own.seconds == 1;
+}

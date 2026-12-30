@@ -12,6 +12,7 @@ pub use type_name::*;
 
 use crate::ast;
 use crate::ast::{AstId, TestMetadata};
+use crate::compiler_item::CompilerItem;
 use crate::intrinsic::Intrinsic;
 use crate::lexer::is_ident_continue;
 use crate::module_source::ModuleSource;
@@ -1337,15 +1338,11 @@ pub const MODULES_INIT_FUNCTION: &str = "$initialize_modules";
 /// component re-runs no initializer.
 pub const MODULES_INIT_FLAG: &str = "$modules_initialized";
 
-/// The namespace a Kiln generator's request adapter imports `core:kiln` under,
-/// so what it names cannot meet a name the generator declares or imports.
-pub const KILN_ADAPTER_NAMESPACE: &str = "$kiln";
-
-/// `item` of `core:kiln`, as the request adapter spells it: the alias the
-/// namespace import registers, which a type name resolves by as any name does.
+/// How code the compiler writes into a module spells the declaration of `item`.
+/// Its resolution is recorded, so nothing looks the spelling up.
 #[must_use]
-pub fn kiln_adapter_path(item: &str) -> String {
-    namespace_member_alias(KILN_ADAPTER_NAMESPACE, item)
+pub fn compiler_item_name(item: CompilerItem) -> String {
+    format!("{INTERNAL_PREFIX}{}", item.attr_name())
 }
 
 /// The export a Kiln generator provides, and the name its author gives it.

@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use crate::ast::{AstId, Attribute};
+use crate::ast::{AstId, Attribute, Item, Module};
 use crate::attribute::COMPILER_ITEM;
 use crate::defs::DefId;
 use crate::hashmap;
@@ -140,6 +140,11 @@ pub enum CompilerItem {
     /// `NoOptions` — `Request`'s default options. The adapter drops it, so it
     /// never crosses the component boundary.
     KilnNoOptions,
+    /// `InputFile` — the type of the adapter's `primary` and `inputs`.
+    KilnInputFile,
+    /// `KilnLogSink` — the `core:log` handler the adapter runs a generator
+    /// under.
+    KilnLogSink,
     /// `String` — the GC-backed UTF-8 string struct. Synthesised
     /// codegen (CM binding, serde, format) refers to it through this
     /// item so the Rust side never hard-codes the struct name.
@@ -303,6 +308,8 @@ pub enum CompilerItem {
     /// `Waitable` — what a `Selector` holds, sealed: the standard library
     /// implements it, and a variant derives it from its cases.
     Waitable,
+    /// `WaitOn` — what [`Self::Waitable`]'s method answers.
+    WaitOn,
     /// `Copyable` — sealed marker of a type no value of which is affine: what
     /// an impl's parameter not declared `affine` admits (WEP: Affine Types).
     Copyable,
@@ -866,9 +873,12 @@ impl CompilerItem {
         Self::RangeInclusive,
         Self::KilnRequest,
         Self::KilnNoOptions,
+        Self::KilnInputFile,
+        Self::KilnLogSink,
         Self::String,
         Self::StrSlice,
         Self::Option,
+        Self::WaitOn,
         Self::Result,
         Self::Ordering,
         Self::CopyResult,
@@ -1213,9 +1223,12 @@ impl CompilerItem {
             Self::RangeInclusive => "range_inclusive",
             Self::KilnRequest => "kiln_request",
             Self::KilnNoOptions => "kiln_no_options",
+            Self::KilnInputFile => "kiln_input_file",
+            Self::KilnLogSink => "kiln_log_sink",
             Self::String => "string",
             Self::StrSlice => "str_slice",
             Self::Option => "option",
+            Self::WaitOn => "wait_on",
             Self::Result => "result",
             Self::Ordering => "ordering",
             Self::CopyResult => "copy_result",
@@ -1651,6 +1664,7 @@ impl CompilerItem {
             | Self::String
             | Self::StrSlice
             | Self::Option
+            | Self::WaitOn
             | Self::Result
             | Self::Ordering
             | Self::CopyResult
@@ -1822,7 +1836,10 @@ impl CompilerItem {
             | Self::IntoIterator
             | Self::ForOf => true,
             // Kiln generator world only.
-            Self::KilnRequest | Self::KilnNoOptions => generator_world,
+            Self::KilnRequest
+            | Self::KilnNoOptions
+            | Self::KilnInputFile
+            | Self::KilnLogSink => generator_world,
             // Loaded only when a module imports `core:linear`, which every one
             // declaring a `&ListView<T>` parameter does.
             Self::ListArg
@@ -2045,6 +2062,8 @@ impl CompilerItem {
             | Self::RangeInclusive
             | Self::KilnRequest
             | Self::KilnNoOptions
+            | Self::KilnInputFile
+            | Self::KilnLogSink
             | Self::String
             | Self::StrSlice
             | Self::ReflectVariantCase
@@ -2069,7 +2088,7 @@ impl CompilerItem {
             | Self::WaitableSet
             | Self::ExternObject => CompilerItemKind::Resource,
             Self::ByteList | Self::ByteSlice => CompilerItemKind::Newtype,
-            Self::Option | Self::Result => CompilerItemKind::Variant,
+            Self::Option | Self::Result | Self::WaitOn => CompilerItemKind::Variant,
             Self::Ordering
             | Self::Alignment
             | Self::CaseStyle
@@ -3187,6 +3206,19 @@ pub fn parse_compiler_item_attrs(attrs: &[Attribute]) -> (Vec<CompilerItem>, Vec
         }
     }
     (items, unknown)
+}
+
+/// The node declaring `item`, for a pass that runs ahead of the
+/// [`CompilerItems`] registry. `None` where no module of `modules` declares it.
+pub fn declaration_of(
+    modules: &hashmap::IndexMap<ModuleSource, Module>,
+    item: CompilerItem,
+) -> Option<AstId> {
+    modules
+        .values()
+        .flat_map(|module| &module.items)
+        .find(|decl| parse_compiler_item_attrs(decl.attrs()).0.contains(&item))
+        .map(Item::id)
 }
 
 #[cfg(test)]

@@ -3,17 +3,16 @@
 use crate::ast::{
     AttrArg, Attribute, Block, CallExpr, EffectHandlerBinding, EffectName, Expr, ExprStmt,
     Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
-    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StrLit, StructLiteralExpr, StructLiteralField, Type,
-    TypePath, UnaryExpr, UnaryOp, UseDecl, UseItem, Visibility, WithHandlerExpr, bound_name,
+    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StructLiteralExpr, StructLiteralField, Type,
+    TypePath, UnaryExpr, UnaryOp, UseItem, Visibility, WithHandlerExpr, bound_name,
 };
 use crate::attribute::COVERAGE;
 use crate::compiler_host::CompilerHost;
+use crate::compiler_item::CompilerItem;
 use crate::component_model::{CmInterfaceRegistry, SourceInterfaceBatch};
 use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
-use crate::name::{
-    KILN_ADAPTER_GENERATE, KILN_ADAPTER_NAMESPACE, KILN_GENERATE, kiln_adapter_path,
-};
+use crate::name::{KILN_ADAPTER_GENERATE, KILN_GENERATE};
 use crate::token::Span;
 
 /// The shared CM interface FQ that carries `InputFile` / `Response` / `Error`.
@@ -27,8 +26,8 @@ pub const KILN_TYPES_INTERFACE: &str = "core:kiln/types@0.1.0";
 /// `options`, an empty record having no CM form. The call runs under
 /// `core:kiln`'s `KilnLogSink`, which keeps an event's level as a diagnostic's,
 /// where `core:log`'s default sink would write every event to stderr, each line
-/// a warning. What the rewrite names of `core:kiln` it reaches through
-/// [`KILN_ADAPTER_NAMESPACE`].
+/// a warning. What the rewrite names of the stdlib it names by declaration
+/// ([`Module::item_ident`]), so nothing in the author's scope answers for it.
 pub fn inject_kiln_request_adapter(
     target_world: Option<&str>,
     entry_module: &ModuleSource,
@@ -80,22 +79,12 @@ pub fn inject_kiln_request_adapter(
         return;
     };
 
-    let has_options = matches!(request_options, RequestOptions::Explicit(_));
-    let options_type = match request_options {
-        RequestOptions::Explicit(ty) => ty.refreshed(&mut || module.alloc_ast_id()),
-        RequestOptions::Default => Type::Named(NamedType::new(
-            module.alloc_ast_id(),
-            kiln_adapter_path("NoOptions"),
-            span,
-        )),
-    };
-
     // Without its `core:kiln/types` source, CM resolution takes `InputFile` for a
     // generator-local type and lifts a `List<InputFile>` element as an i32 handle.
     let mut input_file_ty = |module: &mut Module| {
-        let named = NamedType::new(module.alloc_ast_id(), kiln_adapter_path("InputFile"), span);
+        let named = module.item_ident(CompilerItem::KilnInputFile, span);
         source_interfaces.insert(named.id, KILN_TYPES_INTERFACE.to_string());
-        Type::Named(named)
+        Type::Named(NamedType::new(named.id, named.name, span))
     };
     let param = |module: &mut Module, name: &str, ty: Type| Param {
         id: module.alloc_ast_id(),
@@ -112,21 +101,24 @@ pub fn inject_kiln_request_adapter(
     let primary_ty = input_file_ty(module);
     let primary_param = param(module, "primary", primary_ty);
     let inputs_elem = input_file_ty(module);
+    let list = module.item_ident(CompilerItem::List, span);
     let inputs_ty = Type::Generic(GenericType {
-        id: module.alloc_ast_id(),
-        name: "List".to_string(),
+        id: list.id,
+        name: list.name,
         name_span: span,
         args: vec![inputs_elem],
         span,
     });
     let inputs_param = param(module, "inputs", inputs_ty);
-    let module_ty = Type::Named(NamedType::new(
-        module.alloc_ast_id(),
-        "String".to_string(),
-        span,
-    ));
+    let module_ty = item_type(module, CompilerItem::String, span);
     let module_param = param(module, "module", module_ty);
-    let options_param = has_options.then(|| param(module, "options", options_type));
+    let options_param = match request_options {
+        RequestOptions::Explicit(ty) => {
+            let ty = ty.refreshed(&mut || module.alloc_ast_id());
+            Some(param(module, "options", ty))
+        }
+        RequestOptions::Default => None,
+    };
 
     // `let <param_name>: <the author's type> = Request { primary: move primary,
     // inputs: move inputs, … }`, where `options` is the typed `options` argument
@@ -143,7 +135,7 @@ pub fn inject_kiln_request_adapter(
     let primary_field = ident_field(module, "primary");
     let inputs_field = ident_field(module, "inputs");
     let module_field = ident_field(module, "module");
-    let options_field = if has_options {
+    let options_field = if options_param.is_some() {
         ident_field(module, "options")
     } else {
         StructLiteralField {
@@ -151,14 +143,14 @@ pub fn inject_kiln_request_adapter(
             quoted: None,
             name_id: module.alloc_ast_id(),
             name_span: span,
-            value: empty_struct_literal(module, "NoOptions", span),
+            value: empty_struct_literal(module, CompilerItem::KilnNoOptions, span),
             is_shorthand: false,
             span,
         }
     };
     let request_lit = Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        path: Some(adapter_type_path(module, "Request", span)),
+        path: Some(item_path(module, CompilerItem::KilnRequest, span)),
         type_args: Vec::new(),
         fields: vec![primary_field, inputs_field, module_field, options_field],
         spreads: Vec::new(),
@@ -186,7 +178,7 @@ pub fn inject_kiln_request_adapter(
     let sink = Expr::Unary(Box::new(UnaryExpr {
         id: module.alloc_ast_id(),
         op: UnaryOp::MutRef,
-        expr: empty_struct_literal(module, "KilnLogSink", span),
+        expr: empty_struct_literal(module, CompilerItem::KilnLogSink, span),
         span,
     }));
     let mut with_sink = WithHandlerExpr {
@@ -206,23 +198,6 @@ pub fn inject_kiln_request_adapter(
         span,
     };
     let with_stmt_id = module.alloc_ast_id();
-    let kiln_use = UseDecl {
-        id: module.alloc_ast_id(),
-        attrs: Vec::new(),
-        visibility: Visibility::Private,
-        is_export: false,
-        source: StrLit::new("core:kiln"),
-        source_span: span,
-        source_id: module.alloc_ast_id(),
-        items: vec![UseItem::Namespace(Ident {
-            id: module.alloc_ast_id(),
-            name: KILN_ADAPTER_NAMESPACE.to_string(),
-            span,
-        })],
-        items_span: Some(span),
-        attributes: None,
-        span,
-    };
 
     let Some(Item::Function(author)) = module.items.get_mut(item_idx) else {
         unreachable!("the first pass found `generate` at this index");
@@ -306,7 +281,6 @@ pub fn inject_kiln_request_adapter(
     module
         .items
         .insert(item_idx + 1, Item::Function(wire_generate));
-    module.items.insert(0, Item::Use(kiln_use));
 }
 
 fn ident_expr(module: &mut Module, name: &str, span: Span) -> Expr {
@@ -323,20 +297,22 @@ fn moved(module: &mut Module, name: &str, span: Span) -> Expr {
     }))
 }
 
-/// `core:kiln`'s type `name`, as a struct literal names it.
-fn adapter_type_path(module: &mut Module, name: &str, span: Span) -> TypePath {
-    TypePath::new(vec![Ident {
-        id: module.alloc_ast_id(),
-        name: kiln_adapter_path(name),
-        span,
-    }])
+/// The type `item` declares, as a type position names it.
+fn item_type(module: &mut Module, item: CompilerItem, span: Span) -> Type {
+    let named = module.item_ident(item, span);
+    Type::Named(NamedType::new(named.id, named.name, span))
 }
 
-/// `core:kiln`'s `name {}`, for a struct with no fields.
-fn empty_struct_literal(module: &mut Module, name: &str, span: Span) -> Expr {
+/// The type `item` declares, as a struct literal names it.
+fn item_path(module: &mut Module, item: CompilerItem, span: Span) -> TypePath {
+    TypePath::new(vec![module.item_ident(item, span)])
+}
+
+/// `item {}`, for a struct with no fields.
+fn empty_struct_literal(module: &mut Module, item: CompilerItem, span: Span) -> Expr {
     Expr::StructLiteral(Box::new(StructLiteralExpr {
         id: module.alloc_ast_id(),
-        path: Some(adapter_type_path(module, name, span)),
+        path: Some(item_path(module, item, span)),
         type_args: Vec::new(),
         fields: Vec::new(),
         spreads: Vec::new(),
