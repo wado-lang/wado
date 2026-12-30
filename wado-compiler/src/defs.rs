@@ -308,7 +308,8 @@ impl DefTable {
         Self::build_seeded(None, &IndexSet::default(), modules, symbols)
     }
 
-    /// [`Self::build`], over the table of the snapshot serving `served`: each declaration of theirs keeps its [`DefId`], and only the rest are
+    /// [`Self::build`], over the table of the snapshot serving `served`: each
+    /// declaration of theirs keeps its [`DefId`], and only the rest are
     /// identified here, by the ids that follow. `symbols` is layered alike.
     #[must_use]
     pub fn build_seeded(

@@ -2740,10 +2740,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Populate `TypeTable::type_by_symbol` / `symbol_by_type` by walking every
-    /// type-declaring symbol no snapshot holds and looking up the `TypeId` minted for it. A
-    /// post-pass rather than instrumentation at each `make_*` call site: those
-    /// are spread across five elaborator modules, and threading an `AstId`
-    /// through all of them would churn ~40 sites for a walk that is O(symbols).
+    /// type-declaring symbol no snapshot holds and looking up the `TypeId`
+    /// minted for it. A post-pass rather than instrumentation at each `make_*`
+    /// call site: threading an `AstId` through all of them would reach far for a
+    /// walk that is O(symbols).
     fn register_symbol_key_type_indices(
         symbols: &SymbolTable,
         type_table: &Rc<RefCell<TypeTable>>,
