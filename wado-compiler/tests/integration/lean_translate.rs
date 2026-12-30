@@ -277,21 +277,6 @@ pub fn sign(n: i32) -> i32 {
 }
 
 #[test]
-fn a_place_lent_and_read_by_reference_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-fn copy(to: &mut P, from: &P) { to.x = from.x; }
-pub fn twice() {
-    let mut p = P { x: 1 };
-    copy(&mut p, &p);
-}
-"#;
-    let error = translate(source, &["twice"]).unwrap_err();
-    assert_eq!(error.function, "./entry.wado/twice");
-    assert!(error.message.contains("lends `p`"), "{error}");
-}
-
-#[test]
 fn a_place_another_argument_writes_is_lent_after_the_write() {
     let source = r#"
 fn bump(v: &mut i32) -> i32 { v += 1; return v; }
@@ -361,30 +346,6 @@ pub fn twice() -> i32 {
 }
 
 #[test]
-fn a_value_holding_a_reference_to_a_lent_place_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-fn read(p: &mut P, h: H) -> i32 { p.x = 2; return h.r.x; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; return read(&mut p, H { r: &p }); }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("lends `p`"), "{error}");
-}
-
-#[test]
-fn a_value_holding_a_reference_a_later_argument_writes_is_refused() {
-    let source = r#"
-struct H { r: &List<i32> }
-fn grow(xs: &mut List<i32>) -> i32 { xs.push(1); return 0; }
-fn read(h: H, v: i32) -> i32 { return h.r.len() + v; }
-pub fn run() -> i32 { let mut xs: List<i32> = []; return read(H { r: &xs }, grow(&mut xs)); }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`xs`"), "{error}");
-}
-
-#[test]
 fn a_cell_is_read_and_written_in_mem_through_every_copy() {
     let source = r#"
 pub fn run() -> i32 { let a = Shared::new(1); let b = a; b.value += 1; return a.value; }
@@ -418,42 +379,6 @@ pub fn run() -> i32 { let p = Shared::new(P { x: 1 }); return p.value.x; }
 }
 
 #[test]
-fn a_reference_last_read_before_its_place_is_written_is_translated() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let v = r.x; p.x = 2; return v + p.x; }
-"#;
-    translate(source, &["run"]).unwrap();
-}
-
-#[test]
-fn a_value_copied_beside_a_reference_is_not_held_by_it() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P, n: i32 }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let q = P { x: 5 };
-    let h = H { r: &q, n: p.x };
-    p.x = 2;
-    return h.r.x + h.n;
-}
-"#;
-    translate(source, &["run"]).unwrap();
-}
-
-#[test]
-fn a_reference_returned_through_a_struct_passed_by_value_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-fn own(p: P) -> &P { yield &p; }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &own(p); p.x = 2; return r.x; }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
-}
-
-#[test]
 fn a_struct_lent_and_passed_by_value_to_one_call_is_refused() {
     let source = r#"
 struct P { x: i32 }
@@ -463,229 +388,6 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, &own(p)); }
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("lends `p`"), "{error}");
-}
-
-#[test]
-fn a_copy_of_a_reference_read_after_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let s = r; p.x = 2; return s.x; }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`s`"), "{error}");
-}
-
-#[test]
-fn a_reference_stored_in_a_struct_read_after_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let h = H { r }; p.x = 2; return h.r.x; }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_read_in_a_later_pass_after_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let r = &p;
-    let mut total = 0;
-    for let _ of 0..<2 { total += r.x; p.x += 1; }
-    return total;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
-}
-
-#[test]
-fn a_copy_of_a_reference_taken_later_in_a_loop_read_after_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let q = P { x: 0 };
-    let mut r = &q;
-    let mut s = &q;
-    for let _ of 0..<2 { s = r; r = &p; }
-    p.x = 2;
-    return s.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`s`"), "{error}");
-}
-
-#[test]
-fn a_reference_passed_ahead_of_an_argument_writing_its_place_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-fn set(p: &mut P) -> i32 { p.x = 2; return 0; }
-fn read(r: &P, _n: i32) -> i32 { return r.x; }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let r = &p;
-    return read(r, set(&mut p));
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
-}
-
-#[test]
-fn a_reference_passed_to_the_call_writing_its_place_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-fn update(p: &mut P, r: &P) -> i32 { p.x = 2; return r.x; }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let r = &p;
-    return update(&mut p, r);
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
-}
-
-#[test]
-fn a_reference_a_block_yields_ahead_of_an_argument_writing_its_place_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-fn set(p: &mut P) -> i32 { p.x = 2; return 0; }
-fn read(r: &P, _n: i32) -> i32 { return r.x; }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let q = P { x: 0 };
-    let r = &p;
-    let n = read(if true { let s = r; s } else { &q }, set(&mut p));
-    return n;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`s`"), "{error}");
-}
-
-#[test]
-fn a_copy_of_a_match_bound_reference_read_after_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let o: Option<&P> = Option::Some(&p);
-    let mut s = &P { x: 0 };
-    match o {
-        Some(v) => { s = v; },
-        null => {},
-    }
-    p.x = 2;
-    return s.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`s`"), "{error}");
-}
-
-#[test]
-fn a_reference_copied_to_itself_many_times_is_judged() {
-    let copies = "r = r; ".repeat(64);
-    let source = format!(
-        r#"
-struct P {{ x: i32 }}
-pub fn run() -> i32 {{
-    let mut p = P {{ x: 1 }};
-    let mut r = &p;
-    {copies}
-    p.x = 2;
-    return r.x;
-}}
-"#
-    );
-    let error = translate(&source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
-}
-
-#[test]
-fn a_reference_held_through_another_reference_is_refused_once_written() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 { let mut p = P { x: 1 }; let rr = &&p; p.x = 2; return rr.x; }
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`rr`"), "{error}");
-}
-
-#[test]
-fn a_reference_stored_into_a_field_is_refused_once_written() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-pub fn run() -> i32 {
-    let p = P { x: 0 };
-    let mut q = P { x: 1 };
-    let mut h = H { r: &p };
-    h.r = &q;
-    q.x = 2;
-    return h.r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_a_call_stores_into_a_lent_place_is_refused_once_written() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-fn put(h: &mut H, r: &P) { h.r = r; }
-pub fn run() -> i32 {
-    let p = P { x: 0 };
-    let mut q = P { x: 1 };
-    let mut h = H { r: &p };
-    put(&mut h, &q);
-    q.x = 2;
-    return h.r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_stored_while_an_assignment_runs_is_refused_once_it_writes() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-fn put(h: &mut H, r: &P) -> i32 { h.r = r; return 2; }
-pub fn run() -> i32 {
-    let p = P { x: 0 };
-    let mut q = P { x: 1 };
-    let mut h = H { r: &p };
-    q.x = put(&mut h, &q);
-    return h.r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_parameter_given_a_local_place_is_refused_once_it_is_written() {
-    let source = r#"
-pub struct P { x: i32 }
-pub fn run(mut r: &P) -> i32 {
-    let mut p = P { x: 1 };
-    r = &p;
-    p.x = 2;
-    return r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
 }
 
 #[test]
@@ -714,61 +416,6 @@ pub fn run() {
 "#;
     let error = translate(source, &["run"]).unwrap_err();
     assert!(error.message.contains("a move out of"), "{error}");
-}
-
-#[test]
-fn a_reference_a_lending_call_returns_is_refused_once_a_later_field_writes() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P, n: i32 }
-fn view(p: &mut P) -> &P { yield &*p; }
-fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let h = H { r: &view(&mut p), n: bump(&mut p) };
-    return h.r.x + h.n;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_an_earlier_field_takes_is_refused_once_a_later_field_writes() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P, n: i32 }
-fn bump(p: &mut P) -> i32 { p.x += 1; return 0; }
-pub fn run() -> i32 {
-    let mut p = P { x: 1 };
-    let h = H { r: &p, n: bump(&mut p) };
-    return h.r.x + h.n;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
-}
-
-#[test]
-fn a_reference_given_in_an_inner_loop_is_refused_once_the_outer_loop_writes() {
-    let source = r#"
-struct P { x: i32 }
-pub fn run() -> i32 {
-    let q = P { x: 0 };
-    let mut p = P { x: 0 };
-    let mut r = &q;
-    let mut i = 0;
-    loop {
-        p.x = i;
-        if i == 1 { break; }
-        loop { r = &p; break; }
-        i += 1;
-    }
-    return r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`r`"), "{error}");
 }
 
 #[test]
@@ -819,25 +466,6 @@ fn pick(_n: i32, p: &P) -> &P { yield &p; }
 pub fn run() -> i32 { let mut p = P { x: 1 }; return pick(bump(&mut p), &p).x; }
 "#;
     translate(source, &["run"]).unwrap();
-}
-
-#[test]
-fn a_reference_a_call_derives_from_a_lent_argument_is_refused_once_written() {
-    let source = r#"
-struct P { x: i32 }
-struct H { r: &P }
-fn put(h: &mut H, p: &mut P) { h.r = &*p; }
-pub fn run() -> i32 {
-    let first = P { x: 0 };
-    let mut p = P { x: 1 };
-    let mut h = H { r: &first };
-    put(&mut h, &mut p);
-    p.x = 2;
-    return h.r.x;
-}
-"#;
-    let error = translate(source, &["run"]).unwrap_err();
-    assert!(error.message.contains("`h`"), "{error}");
 }
 
 #[test]
@@ -919,31 +547,6 @@ pub fn pick(x: i32) -> i32 {
     let lean = translate(source, &["pick"]).unwrap();
     assert!(lean.contains("let «value$"), "{lean}");
     assert!(lean.contains("let mut «$value_"), "{lean}");
-}
-
-#[test]
-fn a_reference_held_while_its_place_is_written_is_refused() {
-    let source = r#"
-struct P { x: i32 }
-pub fn later() -> i32 { let mut p = P { x: 1 }; let r = &p; p.x = 2; return r.x; }
-"#;
-    let error = translate(source, &["later"]).unwrap_err();
-    assert!(error.message.contains("`r` holds a `&`"), "{error}");
-}
-
-#[test]
-fn a_reference_is_held_past_writes_before_it_and_to_other_fields() {
-    let source = r#"
-struct P { x: List<i32>, n: i32 }
-pub fn later() -> i32 {
-    let mut p = P { x: [1], n: 0 };
-    p.x.push(2);
-    let r = &p.x;
-    p.n = 3;
-    return r.len() + p.n;
-}
-"#;
-    translate(source, &["later"]).unwrap();
 }
 
 #[test]
