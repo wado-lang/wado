@@ -263,6 +263,24 @@ theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx w F :
       rw [ByteArray.append_assoc (a := out)] at hout hO
       exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE, hf, hout, hO⟩
 
+/-- A paused stream is `Mid` before its loop consumes anything. -/
+theorem Mid.start {data input : ByteArray} {c Q : Nat} {o : Output} {base W s mx w : Nat} {pre : ByteArray}
+    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {z : IS} {mem : Mem}
+    (h : Paused data c Q o base s mx w pre E run0 X t out z mem) :
+    Mid data input 0 Q o base W s mx w pre E run0 X t out z mem := by
+  refine ⟨c, .empty, base, by omega, ?_⟩
+  have he : input.extract 0 0 = .empty := ByteArray.extract_eq_empty_iff.mpr (by omega)
+  have hr : (fun more => run0 (ByteArray.empty ++ more)) = run0 :=
+    funext fun more => by rw [ByteArray.empty_append]
+  rw [he, ByteArray.append_empty, hr, ByteArray.append_empty, ByteArray.append_empty, ByteArray.size_empty]
+  simpa using h
+
+/-- The bound `allow` sets leaves room for a symbol under `i32`. -/
+theorem Outq.allow {o : Output} {pre : ByteArray} {s mx w : Nat} (oq : Outq o pre s mx w) (n more : Nat)
+    (hn : n + 273 < 2 ^ 31) :
+    Outq { o with max := Int32.ofNat (allowed n more) } pre s (allowed n more) w :=
+  ⟨oq.hs, oq.hpre, rfl, oq.hwin, oq.hw31, by unfold allowed; omega⟩
+
 /-- `keep_window` on a paused stream whose output starts at 0 keeps it paused,
 on its last `keptOf` bytes: the spec's run from there is the run from the whole
 output, with the bytes dropped put back. -/
