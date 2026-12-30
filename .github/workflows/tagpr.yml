@@ -7,9 +7,12 @@ on:
 permissions:
   contents: read
 
+# tagpr releases only in the run of the push that merged the release pull
+# request, so every push gets its run. A run that waits is by default replaced by
+# the next one; `queue: max` keeps it.
 concurrency:
   group: tagpr
-  cancel-in-progress: true
+  queue: max
 
 jobs:
   tagpr:
