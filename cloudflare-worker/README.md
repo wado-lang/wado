@@ -14,9 +14,9 @@ npx cf dev
 ```
 
 ```sh
-curl localhost:8787/get
+curl --compressed localhost:8787/get
 curl localhost:8787/status/418
-curl -X POST -d '{"a":1}' localhost:8787/post
+curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 ```
 
 `./build.sh path/to/service.wado` builds a different program. Deploy with
