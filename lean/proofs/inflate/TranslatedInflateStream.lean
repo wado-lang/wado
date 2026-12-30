@@ -565,7 +565,8 @@ def RawFrom (B : RU × IS → Mem → Prop) : RU × IS → Mem → Prop
   | (.Err e, z'), mem => B (.Err e, z') mem
 
 /-- `decode_parts`, on a raw stream `z` stopped in its body as
-`decode_body_resumes` takes it, decodes on as that does, to the stream's end. -/
+`decode_body_resumes` takes it, decodes on as that does: past the stream's end
+where the blocks end, and where they fail, with the failure that leaves. -/
 theorem decode_parts_raw_resumes {a w : Nat} (L : Loop input data a Pi mi Q o base s mx Lc w F pre)
     (R : Zlib.Result Unit) (hc : CapOk R s Lc) {st : St} {pos b : Nat} {out : ByteArray} {bytes : Arr} {k : Dec Unit}
     (z : IS) (X : ByteArray) (t : UInt32) (hfmt : z.format = .Raw) (hpart : z.part = .Body) (hst : z.state = st)

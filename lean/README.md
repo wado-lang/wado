@@ -450,8 +450,9 @@ toolchain that the libraries the task builds import, those included.
   the member's checksum and size so far (`BodyFrom`, `chkOf`), and keeps the
   `Stop` where the blocks ran out of input. `decode_body_runs` is the member
   decoded whole, from its first block (`BodyDone`).
-  `decode_parts_raw_resumes` runs a raw stream on from such a stop to its end
-  (`RawFrom`).
+  `decode_parts_raw_resumes` runs a raw stream on from such a stop: past the
+  stream's end where the blocks end, at another `Stop` where the input runs out
+  first, and on any other error as `decode_body_resumes` leaves it (`RawFrom`).
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),
