@@ -995,7 +995,7 @@ test "a reduction axis outside the operand stops the build" {
 }
 
 test "a function short of the operands its body reads stops the build" {
-    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
+    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: is given no operand 0, which it needs";
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: is given no operand 1, which it needs";
 }
 

@@ -92,13 +92,18 @@ impl Decomposed {
 
     /// Whether operand `index` is known to be an integer, which must stay
     /// itself where a float may be computed in f32.
-    internal fn is_integer_operand(&self, index: i32) -> bool {
-        return self.elements[index] matches { Some(e) && !e.is_float() };
+    internal fn is_integer_operand<O: Operand>(&self, index: O) -> bool {
+        return self.elements[index.index_in(&self.node)] matches { Some(e) && !e.is_float() };
     }
 
     /// Whether operand `index` holds strings.
-    internal fn is_text(&self, index: i32) -> bool {
-        return self.texts[index];
+    internal fn is_text<O: Operand>(&self, index: O) -> bool {
+        return self.texts[index.index_in(&self.node)];
+    }
+
+    /// The value of operand `index`, where the build folded it.
+    internal fn known_of<O: Operand>(&self, index: O) -> Option<Known> {
+        return self.known[index.index_in(&self.node)];
     }
 
     /// The strings a `Constant` holds.
@@ -128,7 +133,6 @@ impl Decomposed {
         return Result::Ok(self.node.inputs[index]);
     }
 
-    /// Refused where the node gives any of `operands`, each at its index and of
     /// The tensor `operand` is.
     internal fn tensor_of<O: Operand>(&self, operand: O) -> String {
         return self.node.inputs[operand.index_in(&self.node)];
@@ -172,6 +176,7 @@ impl Decomposed {
         return value.ok_or(at_node(&self.node, absent(name)));
     }
 
+    /// Refused where the node gives any of `operands`, each at its index and of
     /// its documented name, which the body does not read.
     internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
         for let [index, name] of operands {
@@ -213,7 +218,8 @@ impl Decomposed {
 
     /// How many elements operand `index` holds along `axes`, all of its other
     /// axes at one place.
-    internal fn elements_along(&self, index: i32, axes: RangeExclusive<i32>) -> Result<Poly, String> {
+    internal fn elements_along<O: Operand>(&self, operand: O, axes: RangeExclusive<i32>) -> Result<Poly, String> {
+        let index = operand.index_in(&self.node);
         let mut count = Poly::constant(1);
         for let axis of axes {
             count = count
@@ -237,8 +243,8 @@ impl Decomposed {
 
     /// Operand `index`, of rank `needed`, or of one less and read as a batch of
     /// one.
-    internal fn batched(&self, body: &mut FunctionBody, index: i32, needed: i32) -> Result<String, String> {
-        let given = self.node.inputs[index];
+    internal fn batched<O: Operand>(&self, body: &mut FunctionBody, index: O, needed: i32) -> Result<String, String> {
+        let given = self.tensor_of(index);
         if self.extents_of(index)?.len() == needed {
             return Result::Ok(given);
         }
@@ -248,19 +254,19 @@ impl Decomposed {
 
     /// The last axis of operand `index`, along which it holds its elements.
     /// Refused where it is a scalar.
-    internal fn last_axis(&self, index: i32) -> Result<i32, String> {
+    internal fn last_axis<O: Operand>(&self, index: O) -> Result<i32, String> {
         let rank = self.extents_of(index)?.len();
         if rank == 0 {
-            return Result::Err(`${self.node.site()}: ${self.node.inputs[index]} has no axis to hold its elements`);
+            return Result::Err(`${self.node.site()}: ${self.tensor_of(index)} has no axis to hold its elements`);
         }
         return Result::Ok(rank - 1);
     }
 
     /// The integers operand `index` holds, which the build must know, symbolic
     /// or not.
-    internal fn polys_of(&self, index: i32) -> Result<List<Poly>, String> {
-        let input = self.node.inputs[index];
-        let Some(k) = self.known[index] else {
+    internal fn polys_of<O: Operand>(&self, index: O) -> Result<List<Poly>, String> {
+        let input = self.tensor_of(index);
+        let Some(k) = self.known_of(index) else {
             return Result::Err(`${self.node.site()}: ${known_at_run_time(&input)}`);
         };
         return polys_of(&k).map_err(&|reason| `${self.node.site()}: ${reason}`);
@@ -344,7 +350,8 @@ impl Decomposed {
 
     /// Owes that operand `index` is unidirectionally broadcastable to a tensor
     /// whose axes are `into`, each an operand and an axis of it.
-    internal fn stretches(&mut self, index: i32, into: List<[i32, i32]>) -> Result<(), String> {
+    internal fn stretches<A: Operand, B: Operand>(&mut self, operand: A, into: List<[B, i32]>) -> Result<(), String> {
+        let index = operand.index_in(&self.node);
         let shape = self.extents_of(index)?;
         let missing = into.len() - shape.len();
         if missing < 0 {
@@ -377,7 +384,8 @@ impl Decomposed {
     }
 
     /// The extent of axis `axis` of operand `index`, which the build must know.
-    internal fn known_extent(&self, index: i32, axis: i32) -> Result<i64, String> {
+    internal fn known_extent<O: Operand>(&self, operand: O, axis: i32) -> Result<i64, String> {
+        let index = operand.index_in(&self.node);
         return self.extent_of(index, axis)?
             .poly()
             .as_constant()
@@ -389,7 +397,12 @@ impl Decomposed {
     /// The axis attribute `name` gives, of `rank`, a negative one counted from
     /// the end.
     internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
-        let axes = axis_indices(&[self.int_attr(name)?], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
+        return self.axis_of(self.int_attr(name)?, rank);
+    }
+
+    /// `axis` of `rank`, a negative one counted from the end.
+    internal fn axis_of(&self, axis: i64, rank: i32) -> Result<i32, String> {
+        let axes = axis_indices(&[axis], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
     }
 
@@ -455,7 +468,7 @@ impl Decomposed {
     }
 
     /// `polys_of` where the build must know each as a number.
-    internal fn numbers_of(&self, index: i32) -> Result<List<i64>, String> {
+    internal fn numbers_of<O: Operand>(&self, index: O) -> Result<List<i64>, String> {
         let mut numbers: List<i64> = [];
         for let p of self.polys_of(index)? {
             numbers.push(p.as_constant().ok_or(`${self.node.site()}: only the run knows ${p}, and the build reads it`)?);
@@ -464,24 +477,24 @@ impl Decomposed {
     }
 
     /// The number operand `index` holds, a scalar, which the build must know.
-    internal fn number_of(&self, index: i32) -> Result<i64, String> {
+    internal fn number_of<O: Operand>(&self, index: O) -> Result<i64, String> {
         return Result::Ok(self.numbers_of(index)?[0]);
     }
 
     /// The number operand `index` holds, a scalar, or `null` where only the run
     /// knows it.
-    internal fn constant_of(&self, index: i32) -> Result<Option<i64>, String> {
-        if self.known[index] matches { null } {
+    internal fn constant_of<O: Operand>(&self, index: O) -> Result<Option<i64>, String> {
+        if self.known_of(index) matches { null } {
             return Result::Ok(null);
         }
         return Result::Ok(self.polys_of(index)?[0].as_constant());
     }
 
     /// The floats operand `index` holds, which the build must know.
-    internal fn floats_of(&self, index: i32) -> Result<List<f32>, String> {
+    internal fn floats_of<O: Operand>(&self, index: O) -> Result<List<f32>, String> {
         let site = self.node.site();
-        let input = self.node.inputs[index];
-        return match self.known[index] {
+        let input = self.tensor_of(index);
+        return match self.known_of(index) {
             Some({ elements: Floats(values), .. }) => Result::Ok(values),
             Some(_) => Result::Err(`${site}: operand ${input} holds no floats`),
             null => Result::Err(`${site}: ${known_at_run_time(&input)}`),
@@ -1555,15 +1568,15 @@ impl FunctionBody {
     }
 
     /// Operand `index` in the element the body then computes in.
-    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
+    internal fn widened<O: Operand>(&mut self, decomposed: &Decomposed, index: O) -> String {
         self.computes_widened(decomposed, index);
-        return self.cast(decomposed.node.inputs[index]);
+        return self.cast(decomposed.tensor_of(index));
     }
 
     /// Sets the element the body computes in by operand `index`'s: i64 for an
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
-    internal fn computes_widened(&mut self, decomposed: &Decomposed, index: i32) {
+    internal fn computes_widened<O: Operand>(&mut self, decomposed: &Decomposed, index: O) {
         self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
     }
 
@@ -1699,6 +1712,11 @@ impl FunctionBody {
             return;
         }
         self.kept_as(&y, name);
+    }
+
+    /// `output_as` of `y` in the element of `like`.
+    internal fn output_like(&mut self, y: &String, like: &String, name: &Option<String>) {
+        self.output_as(self.binary(_::CastLike, y, like), name);
     }
 
     /// `output_as` of a value the body goes on to read.
