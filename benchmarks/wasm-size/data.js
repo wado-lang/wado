@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798618240803,
+  "lastUpdate": 1798619522582,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106845,6 +106845,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b9bbc546dee85066cda73a0dc7c3307a476ef2a2"
         },
         "date": 1798618240291,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "63be29424dda39a0d11588db034ec7f850c87d97",
+          "message": "Merge pull request #3408 from wado-lang/gfx/gracious-meitner-miqgfy\n\nfix!: Unidiff reads four forms of `git` and `diff` output it got wrong",
+          "timestamp": "2026-12-30T07:14:36Z",
+          "tree_id": "fc96ba42e0c3128010e174ac22bc3b763c41097c",
+          "url": "https://github.com/wado-lang/wado/commit/63be29424dda39a0d11588db034ec7f850c87d97"
+        },
+        "date": 1798619521622,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
