@@ -100,7 +100,7 @@ test "a frame breaking the framing rules is refused" {
 test "a payload past the limit is refused before it arrives" {
     let mut decoder = FrameDecoder::new(Sender::Server, 125);
     decoder.push(&([0x82, 0x7E, 0x00, 0x7E] as ByteList));
-    assert decoder.next() matches { Err(FrameError::TooLarge) };
+    assert decoder.next() matches { Err(FrameError::TooLarge(_::Binary)) };
 }
 
 test "a length near the largest limit waits for its payload" {

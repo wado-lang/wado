@@ -1,0 +1,102 @@
+//! Walks the specification of a connection (`tests/spec/connection.wado`) one
+//! input at a time, for a person to judge its answers:
+//!
+//! ```sh
+//! wado run package-websocket/tools/walk.wado text=a.. ping close=1000
+//! ```
+//!
+//! After the last input it says what each input there is would do next, those
+//! that do the same together.
+
+use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
+use { HashMap } from "core:collections";
+use { Command } from "wasi:cli";
+use { Answer, inputs, START, State, step } from "../tests/spec/connection.wado";
+
+/// Bytes as text where they read as it, and otherwise in hexadecimal.
+fn shown(bytes: &ByteList) -> String {
+    let mut hex = "";
+    for let b of *bytes {
+        hex.push_str(`${b:02X} `);
+    }
+    return match String::try_from_utf8(*bytes) {
+        Ok(text) && text.chars().all(&|c| ' ' <= c <= '~') => `"${text}"`,
+        _ && bytes.len() > 8 => `${bytes.len()} bytes`,
+        _ => `[${hex.trim()}]`,
+    };
+}
+
+fn state_line(state: &State) -> String {
+    let stage = match state.stage {
+        _::Open => "open",
+        _::Closing => "closing: this end has sent its Close",
+        _::Closed => "closed",
+    };
+    return if let Some(message) = &state.message {
+        let kind = if message.text { "text" } else { "binary" };
+        `${stage}, inside a ${kind} message: ${shown(&message.data)}`;
+    } else {
+        stage;
+    };
+}
+
+fn joined(parts: List<String>, separator: String) -> String {
+    return parts.into_iter().fold("", &|all, part| if all.is_empty() { part } else { `${all}${separator}${part}` });
+}
+
+fn answer_line(answer: &Answer) -> String {
+    let mut parts: List<String> = [];
+    for let [opcode, payload] of answer.sent {
+        let kind = match opcode {
+            0x1 => "text",
+            0x2 => "binary",
+            0x8 => "Close",
+            0x9 => "Ping",
+            _ => "Pong",
+        };
+        parts.push(`sends ${kind} ${shown(&payload)}`);
+    }
+    if let Some({ code, told }) = answer.failed {
+        parts.push(`fails with ${code}${if told { ", sending a Close" } else { "" }}`);
+    }
+    if let Some(event) = answer.event {
+        parts.push(match event {
+            Message(Text(text)) => `reports text "${text}"`,
+            Message(Binary(data)) => `reports binary ${shown(&data)}`,
+            Pong(data) => `reports Pong ${shown(&data)}`,
+            Closed(c) => `reports closed, ${c.code} "${c.reason}", ${if c.clean { "clean" } else { "not clean" }}`,
+        });
+    }
+    if answer.refused {
+        parts.push("refuses the program's send");
+    }
+    if parts.is_empty() {
+        parts.push("nothing to see");
+    }
+    let what = joined(parts, "; ");
+    return if answer.why.is_empty() { what } else { `${what}  (${answer.why})` };
+}
+
+export(Command::run) fn run() with (Environment, Exit, Stderr, Stdout) {
+    let all = inputs();
+    let mut state = START;
+    println(`start\n    ${state_line(&state)}`);
+    for let name of args() {
+        let Some([_, input]) = all.into_iter().find(&|i| i.0 == name) else {
+            eprintln(`no input is named ${name}`);
+            exit(1);
+        };
+        let [next, answer] = step(&state, &input);
+        println(`${name}\n    ${answer_line(&answer)}\n    ${state_line(&next)}`);
+        state = next;
+    }
+    let mut next = HashMap::<String, List<String>>::new();
+    for let [name, input] of all {
+        let [reached, answer] = step(&state, &input);
+        next.update(`${answer_line(&answer)}\n      ${state_line(&reached)}`, [], &|names| names.push(name));
+    }
+    println("\nnext:");
+    for let [outcome, names] of next.entries() {
+        println(`  ${joined(names, ", ")}\n      ${outcome}`);
+    }
+}
