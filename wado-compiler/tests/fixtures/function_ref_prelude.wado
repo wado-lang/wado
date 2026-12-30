@@ -1,0 +1,20 @@
+// The prelude puts its functions in scope in every module, so one is a value
+// as a function the module declares is.
+
+fn fail(halt: &fn(String) -> !) {
+    halt("boom");
+}
+
+test "a prelude function has its declared type" {
+    let halt: fn(String) -> ! = panic;
+    let stop = unreachable;
+    if builtin::black_box(false) {
+        halt("never");
+        stop();
+    }
+}
+
+#[expect_trap]
+test "a prelude function passed as an argument" {
+    fail(&panic);
+}

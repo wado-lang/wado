@@ -18,7 +18,7 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, expr_stmt, i32_const, if_stmt,
-    internal_call, let_mut_stmt, let_stmt, linear_free, local_ref, loop_stmt,
+    let_mut_stmt, let_stmt, linear_free, local_ref, loop_stmt, rt_call, synth_span,
 };
 
 use super::export_adapter::FlatLocal;
@@ -204,30 +204,33 @@ fn payload_case(ty: &Type, offset: u32, registry: &CmInterfaceRegistry) -> Optio
 pub(super) fn synthesize_free_cm_value(
     shape: &CmShape,
     addr: &TirExpr,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
     match shape {
         CmShape::Scalar => vec![],
-        CmShape::ExternSlot => vec![free_extern_slot(load_ptr(addr))],
+        CmShape::ExternSlot => vec![free_extern_slot(load_ptr(addr), tt)],
         CmShape::Str => free_buffer(
             &byte_element(),
             load_ptr(addr),
             load_len(addr),
+            tt,
             next_local,
             locals,
         ),
         CmShape::List(elem) => {
-            free_buffer(elem, load_ptr(addr), load_len(addr), next_local, locals)
+            free_buffer(elem, load_ptr(addr), load_len(addr), tt, next_local, locals)
         }
         CmShape::Record(fields) => fields
             .iter()
             .filter(|f| f.owns_memory())
             .flat_map(|f| {
-                synthesize_free_cm_value(&f.shape, &at_offset(addr, f.offset), next_local, locals)
+                let addr = at_offset(addr, f.offset);
+                synthesize_free_cm_value(&f.shape, &addr, tt, next_local, locals)
             })
             .collect(),
-        CmShape::Variant(cases) => free_variant_in_memory(cases, addr, next_local, locals),
+        CmShape::Variant(cases) => free_variant_in_memory(cases, addr, tt, next_local, locals),
     }
 }
 
@@ -274,6 +277,7 @@ pub(super) fn synthesize_free_cm_flat(
     ty: &Type,
     slots: &[FlatSlot],
     registry: &CmInterfaceRegistry,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
@@ -284,7 +288,7 @@ pub(super) fn synthesize_free_cm_flat(
          lowered into; the free walk would index the wrong slots",
         slots.len(),
     );
-    free_flat(&cm_shape(ty, registry), 0, slots, next_local, locals)
+    free_flat(&cm_shape(ty, registry), 0, slots, tt, next_local, locals)
 }
 
 /// Free the buffers of a value occupying `slots[base..]`, in the slot order
@@ -293,16 +297,18 @@ fn free_flat(
     shape: &CmShape,
     base: usize,
     slots: &[FlatSlot],
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
     match shape {
         CmShape::Scalar => vec![],
-        CmShape::ExternSlot => vec![free_extern_slot(slot_i32(slots, base))],
+        CmShape::ExternSlot => vec![free_extern_slot(slot_i32(slots, base), tt)],
         CmShape::Str => free_buffer(
             &byte_element(),
             slot_i32(slots, base),
             slot_i32(slots, base + 1),
+            tt,
             next_local,
             locals,
         ),
@@ -310,6 +316,7 @@ fn free_flat(
             elem,
             slot_i32(slots, base),
             slot_i32(slots, base + 1),
+            tt,
             next_local,
             locals,
         ),
@@ -318,13 +325,16 @@ fn free_flat(
             let mut cursor = base;
             for field in fields {
                 if field.owns_memory() {
-                    stmts.extend(free_flat(&field.shape, cursor, slots, next_local, locals));
+                    let freed = free_flat(&field.shape, cursor, slots, tt, next_local, locals);
+                    stmts.extend(freed);
                 }
                 cursor += field.flat_slots;
             }
             stmts
         }
-        CmShape::Variant(cases) => free_variant_in_slots(cases, base, slots, next_local, locals),
+        CmShape::Variant(cases) => {
+            free_variant_in_slots(cases, base, slots, tt, next_local, locals)
+        }
     }
 }
 
@@ -354,11 +364,13 @@ fn byte_element() -> CmField {
     }
 }
 
-fn free_extern_slot(index: TirExpr) -> TirStmt {
-    expr_stmt(internal_call(
-        CompilerItem::ExternSlotFree.attr_name(),
+fn free_extern_slot(index: TirExpr, tt: &TypeTable) -> TirStmt {
+    expr_stmt(rt_call(
+        tt,
+        CompilerItem::ExternSlotFree,
         vec![index],
         TypeTable::UNIT,
+        synth_span(),
     ))
 }
 
@@ -385,6 +397,7 @@ fn free_buffer(
     elem: &CmField,
     ptr: TirExpr,
     len: TirExpr,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
@@ -396,7 +409,8 @@ fn free_buffer(
     let len_ref = || local_ref(len_local, "$free_len", TypeTable::I32);
 
     if elem.owns_memory() {
-        stmts.extend(free_elements(elem, &ptr_ref, &len_ref, next_local, locals));
+        let freed = free_elements(elem, &ptr_ref, &len_ref, tt, next_local, locals);
+        stmts.extend(freed);
     }
 
     let size = if elem.size == 1 {
@@ -430,6 +444,7 @@ fn free_elements(
     elem: &CmField,
     ptr_ref: &dyn Fn() -> TirExpr,
     len_ref: &dyn Fn() -> TirExpr,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
@@ -459,6 +474,7 @@ fn free_elements(
     body.extend(synthesize_free_cm_value(
         &elem.shape,
         &local_ref(elem_addr_local, "$free_elem_addr", TypeTable::I32),
+        tt,
         next_local,
         locals,
     ));
@@ -477,6 +493,7 @@ fn free_elements(
 fn free_variant_in_memory(
     cases: &[Option<CmField>],
     addr: &TirExpr,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
@@ -500,6 +517,7 @@ fn free_variant_in_memory(
         let payload = synthesize_free_cm_value(
             &field.shape,
             &at_offset(addr, field.offset),
+            tt,
             next_local,
             locals,
         );
@@ -519,13 +537,14 @@ fn free_variant_in_slots(
     cases: &[Option<CmField>],
     base: usize,
     slots: &[FlatSlot],
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
     owning_cases(cases)
         .into_iter()
         .map(|(index, field)| {
-            let payload = free_flat(&field.shape, base + 1, slots, next_local, locals);
+            let payload = free_flat(&field.shape, base + 1, slots, tt, next_local, locals);
             case_guard(slot_i32(slots, base), index, payload)
         })
         .collect()

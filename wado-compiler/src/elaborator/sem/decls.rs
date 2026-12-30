@@ -4,7 +4,7 @@
 //! [`crate::ast::AstId`] belongs in [`super::types::TypeAnnotations`], and an
 //! import fact in [`super::imports::ModuleImports`].
 
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::tir::TypeId;
 use crate::token::Span;
@@ -86,12 +86,6 @@ pub(crate) struct ModuleDecls {
     /// Canonical signatures of this module's own free functions, behind `Rc`
     /// so the program-wide assembly shares each rather than deep-cloning it.
     pub(crate) function_sigs: IndexMap<DefId, std::rc::Rc<FunctionSig>>,
-    /// `func_name → return TypeId` for functions defined in this module.
-    pub(crate) function_return_types: IndexMap<String, TypeId>,
-    /// Names visible via `use` declarations in this module (the union of
-    /// imported function names, effect function names, and namespace-import
-    /// members), used by call resolution to recognise non-local names.
-    pub(crate) imported_functions: IndexSet<String>,
     /// `name → (TypeId, is_mut)` for globals declared in this module.
     pub(crate) current_module_globals: IndexMap<String, (TypeId, bool)>,
     /// `local_name → (source, original_name, TypeId, is_mut)` for globals
@@ -123,11 +117,6 @@ pub(crate) struct ModuleDecls {
     /// trait's own frame (`Self` at slot 0) and keyed by the declaration, so
     /// a use site instantiates instead of re-resolving the trait method AST.
     pub(crate) trait_sigs: IndexMap<DefId, TraitSig>,
-    /// `mangled_name → type_params` for generic methods.
-    pub(crate) generic_method_params: IndexMap<String, Vec<(String, TypeId)>>,
-    /// `mangled_name → resolved param TypeIds` for generic methods. Resolved
-    /// in the method's own type-param scope.
-    pub(crate) generic_method_resolved_param_types: IndexMap<String, Vec<TypeId>>,
 
     /// Anonymous structs synthesised from struct literals during expression
     /// resolution. Reify reads them back into the [`crate::tir::TirModule`]

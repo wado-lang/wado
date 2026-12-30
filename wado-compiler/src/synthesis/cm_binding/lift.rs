@@ -18,8 +18,8 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, expr_stmt,
-    generic_method_call, generic_static_call, i32_const, if_stmt, internal_call, let_mut_stmt,
-    let_stmt, linear_free, local_ref, loop_stmt, option_none, option_some, struct_literal,
+    generic_method_call, generic_static_call, i32_const, if_stmt, let_mut_stmt, let_stmt,
+    linear_free, local_ref, loop_stmt, option_none, option_some, rt_call, struct_literal,
     synth_span,
 };
 
@@ -99,18 +99,22 @@ pub(super) fn synthesize_lift_into(
             locals,
             ctx,
         ),
-        _ if ctx.type_table.borrow().is_extern_handle(target) => take_extern_slot(addr, target),
+        _ if ctx.type_table.borrow().is_extern_handle(target) => {
+            take_extern_slot(addr, target, &ctx.type_table.borrow())
+        }
         _ => synthesize_lift(ty, addr, next_local, stmts, locals, ctx),
     }
 }
 
 /// The extern handle of type `handle` in the slot whose index is at `addr`.
 /// Taking it frees the slot (WEP: Extern Handles).
-fn take_extern_slot(addr: TirExpr, handle: TypeId) -> TirExpr {
-    internal_call(
-        CompilerItem::ExternSlotTake.attr_name(),
+fn take_extern_slot(addr: TirExpr, handle: TypeId, tt: &TypeTable) -> TirExpr {
+    rt_call(
+        tt,
+        CompilerItem::ExternSlotTake,
         vec![builtin_call(Intrinsic::I32Load, vec![addr], TypeTable::I32)],
         handle,
+        synth_span(),
     )
 }
 
@@ -124,16 +128,19 @@ pub(super) fn lift_string_and_free(
     next_local: &mut u32,
     stmts: &mut Vec<TirStmt>,
     locals: &mut Vec<TirLocal>,
+    tt: &TypeTable,
 ) -> TirExpr {
     let string_local = alloc_local(next_local, locals, string_type_id);
     stmts.push(let_stmt(
         "$lifted_string",
         string_local,
         string_type_id,
-        internal_call(
-            CompilerItem::MemoryToGcString.attr_name(),
+        rt_call(
+            tt,
+            CompilerItem::MemoryToGcString,
             vec![ptr.clone(), len.clone()],
             string_type_id,
+            synth_span(),
         ),
     ));
     // The lowering side allocates nothing for an empty string.
@@ -214,6 +221,7 @@ fn synthesize_lift_inner(
                     next_local,
                     stmts,
                     locals,
+                    &ctx.type_table.borrow(),
                 );
             }
             match named_name {
@@ -333,7 +341,7 @@ fn lift_handle(ty: &Type, addr: TirExpr, ctx: &LiftContext<'_>) -> TirExpr {
         ctx.cm_interface_registry,
     );
     if ctx.cm_interface_registry.extern_handle(ty).is_some() {
-        return take_extern_slot(addr, resource);
+        return take_extern_slot(addr, resource, &ctx.type_table.borrow());
     }
     let (load, loaded) = handle_load_op(ty, ctx.cm_interface_registry);
     cast(
@@ -803,10 +811,12 @@ fn synthesize_lift_list(
         && pass_dump::decides("synthesis/cm_lift_bulk")
     {
         let copied = if number == "u8" {
-            internal_call(
-                CompilerItem::MemoryToByteList.attr_name(),
+            rt_call(
+                &ctx.type_table.borrow(),
+                CompilerItem::MemoryToByteList,
                 vec![buffer.base_ref(), buffer.count_ref()],
                 array_type_id,
+                synth_span(),
             )
         } else {
             generic_static_call(

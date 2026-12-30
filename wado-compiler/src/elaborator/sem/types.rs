@@ -384,8 +384,6 @@ pub(crate) struct TypeAnnotations {
     /// The result `task return` delivers, per `async` function / method, keyed
     /// by [`AstId`]. Reify sets `TirFunction::task_return_type` from it, so
     /// resource-store inference sees the `Response` in a `Result<Response, _>`.
-    /// The name-keyed `function_return_types` cannot serve: a later
-    /// registration of the same name overwrites it.
     pub(crate) function_task_returns: IndexMap<AstId, TypeId>,
     /// Impl-level type parameters as `Elaborator::resolve_method` (the
     /// battle-tested original path) computed them, keyed per impl-method

@@ -3185,7 +3185,7 @@ fn written_cmps(module: &TirModule, tt: &TypeTable) -> Vec<WrittenCmp> {
 /// What a derived `Eq` compares, by the kind of declaration it is for.
 enum EqMembers {
     /// An `enum` or `flags` value, or a handle: `same` compares two of it.
-    Scalar(TypeId, fn(TirExpr, TirExpr, Span) -> TirExpr),
+    Scalar(TypeId, fn(TirExpr, TirExpr, &TypeTable, Span) -> TirExpr),
     Fields(TypeId, Vec<FieldInfo>),
     Cases(TypeId, Vec<VariantCaseInfo>),
     /// A newtype, whose `==` is its base's, reached through the newtype chain.
@@ -3330,7 +3330,7 @@ fn eq_targets(
                     let ids = make_type_param_ids(def, &r.type_params, tt);
                     tt.make_generic_instance(def, ids)
                 };
-                EqMembers::Scalar(ty, |a, b, _| common::handle_eq(a, b))
+                EqMembers::Scalar(ty, |a, b, tt, _| common::handle_eq(a, b, tt))
             },
         ));
     }
@@ -4122,10 +4122,12 @@ fn extern_handle_inspect_body(
 ) -> TirBlock {
     let static_name = common::string_lit(type_name, string_type, synth_span());
     let inspect = |name| {
-        common::expr_stmt(common::internal_call(
-            CompilerItem::InspectHandle.attr_name(),
+        common::expr_stmt(common::rt_call(
+            tt,
+            CompilerItem::InspectHandle,
             vec![fmt, name],
             TypeTable::UNIT,
+            synth_span(),
         ))
     };
     if tt.handle_classes(def).is_none() {
@@ -4159,7 +4161,7 @@ fn extern_handle_inspect_body(
             "$class",
             class_local,
             TypeTable::I32,
-            common::handle_class(handle),
+            common::handle_class(handle, tt),
         ),
         inspect(name),
     ])
@@ -4252,10 +4254,8 @@ struct FnSignature {
     receiver: FqTypeName,
 }
 
-/// Generate `Name^Eq::eq(&self, &Self) -> bool` for a type that compares as
-/// the scalar `scalar` maps each dereferenced operand to.
 /// `a == b` on two values that are one Wasm scalar each.
-fn scalars_equal(a: TirExpr, b: TirExpr, span: Span) -> TirExpr {
+fn scalars_equal(a: TirExpr, b: TirExpr, _: &TypeTable, span: Span) -> TirExpr {
     TirExpr::new(
         TirExprKind::Binary {
             left: Box::new(a),
@@ -4267,6 +4267,8 @@ fn scalars_equal(a: TirExpr, b: TirExpr, span: Span) -> TirExpr {
     )
 }
 
+/// Generate `Name^Eq::eq(&self, &Self) -> bool` for a type whose dereferenced
+/// operands `same` compares.
 fn generate_scalar_eq_fn(
     receiver: &FqTypeName,
     impl_type_params: &[TirTypeParam],
@@ -4274,13 +4276,13 @@ fn generate_scalar_eq_fn(
     ref_type: TypeId,
     tt: &TypeTable,
     span: Span,
-    same: fn(TirExpr, TirExpr, Span) -> TirExpr,
+    same: fn(TirExpr, TirExpr, &TypeTable, Span) -> TirExpr,
 ) -> TirFunction {
     let method_info = (tt.compiler_items()).trait_method_on(CompilerItem::Eq, receiver.clone());
     let qualified_name = method_info.to_mangled_name();
 
     let operand = |index, name| deref_local(index, name, ref_type, ty, span);
-    let comparison = same(operand(0, "self"), operand(1, "other"), span);
+    let comparison = same(operand(0, "self"), operand(1, "other"), tt, span);
     let body = TirBlock::new(vec![return_stmt(comparison, span)], span);
 
     let mut function = make_synthetic_method(

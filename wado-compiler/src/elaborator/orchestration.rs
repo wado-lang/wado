@@ -39,7 +39,6 @@ use super::types::{
 };
 use super::tysys::TypeSystem;
 use super::{AbstractSelectionCache, BodyFaults, Elaborator};
-use crate::ast::UseItem;
 use crate::compiler_item::{CompilerItemKind, Resolved};
 use crate::component_model::SourceInterfaceBatch;
 use crate::defs::{DefId, DefKind, DefTable};
@@ -74,7 +73,6 @@ use crate::stdlib_snapshot::{
     Rehydrate, is_building, is_snapshot_kind, judged_modules, kept_by, prune_globals,
     rehydrate_tir_module, snapshot_sources,
 };
-use crate::symbol::SymbolKind;
 use crate::tir::{StructDef, TirFunction};
 use crate::token::Span;
 use crate::unparse::unparse_type_into;
@@ -2303,48 +2301,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let module = modules.get(module_source).expect("module should exist");
 
             let namespace_imports = state.namespace_imports(module_source);
-            // Imported function names (namespace type members already in scope).
-            let mut imported_functions = IndexSet::default();
-            for use_decl in module.use_decls() {
-                for use_item in &use_decl.items {
-                    match use_item {
-                        UseItem::Simple { name, alias, .. } => {
-                            // Add both original name and alias (if any)
-                            imported_functions.insert(name.clone());
-                            if let Some(a) = alias {
-                                imported_functions.insert(a.name.clone());
-                            }
-                        }
-                        UseItem::InterfaceFunctions { functions, .. } => {
-                            // Effect functions are imported by their function name
-                            for func_item in functions {
-                                imported_functions.insert(func_item.name.clone());
-                                if let Some(a) = &func_item.alias {
-                                    imported_functions.insert(a.name.clone());
-                                }
-                            }
-                        }
-                        UseItem::Namespace(ns) => {
-                            let source = resolve_loaded_import(
-                                &mut state.interner.borrow_mut(),
-                                module_source,
-                                use_decl,
-                                Some(&entry_module_source),
-                                &state.invocations,
-                            );
-                            for (name, sym) in symbols.reachable_members(module_source, &source) {
-                                if matches!(sym.kind, SymbolKind::Function(_)) {
-                                    imported_functions
-                                        .insert(namespace_member_alias(&ns.name, &name));
-                                }
-                            }
-                        }
-                        UseItem::Wildcard => {
-                            // Wildcard import: no individual function names to collect
-                        }
-                    }
-                }
-            }
 
             // A declaration that fails faults no body here; a body typing
             // something with its error type faults itself (`as_body`).
@@ -2356,7 +2312,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 &entry_module_source,
                 |elaborator| {
                     elaborator.sem.imports.namespace_imports = namespace_imports;
-                    elaborator.sem.decls.imported_functions = imported_functions;
                     elaborator.annotate_module_decls(module, module_source.clone());
                     // What each trait declares of its parameters and its
                     // associated types. The elaborator builds one on asking,
@@ -2626,7 +2581,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         // The plan reads which callee names `core:rt`'s `unreachable`, so it
         // waits for the bodies to resolve.
         let unreachable_calls = if coverage.is_some() || profile.is_some() {
-            rt_unreachable_calls(state, symbols)
+            rt_unreachable_calls(state)
         } else {
             IndexSet::default()
         };
@@ -2697,7 +2652,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                     state.tysys.clone(),
                     sem_ref,
                     &state.module_semantics,
-                    symbols,
                     modules,
                     &left_out,
                 );
@@ -2904,16 +2858,11 @@ fn is_snapshot_hit(snapshot: Option<&Semantics>, ms: &ModuleSource) -> bool {
 /// The sites whose name the body walk bound to `core:rt`'s `unreachable`. A
 /// local binder taking the name binds its own uses, which the resolver's
 /// declaration-only answer cannot tell.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "`core:rt`'s `unreachable` is named by the module that declares it"
-)]
-pub(crate) fn rt_unreachable_calls(
-    state: &AnnotateState,
-    symbols: &SymbolTable,
-) -> IndexSet<ast::AstId> {
-    let Some(rt_unreachable) = symbols.lookup_in_module(&ModuleSource::rt(), "unreachable") else {
-        return IndexSet::default();
+pub(crate) fn rt_unreachable_calls(state: &AnnotateState) -> IndexSet<ast::AstId> {
+    let rt_unreachable = {
+        let tt = state.tysys.type_table.borrow();
+        let def = tt.compiler_items().function_def(CompilerItem::Unreachable);
+        tt.defs().ast_id(def)
     };
     // A trait's default body is walked once per impl inheriting it.
     (state.module_semantics.values())
@@ -2922,7 +2871,7 @@ pub(crate) fn rt_unreachable_calls(
             std::iter::once(&sem.bindings).chain(inherited)
         })
         .flat_map(|bindings| &bindings.references)
-        .filter(|&(_, &def)| def == rt_unreachable.defined_at)
+        .filter(|&(_, &def)| def == rt_unreachable)
         .map(|(&site, _)| site)
         .collect()
 }

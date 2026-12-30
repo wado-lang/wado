@@ -659,7 +659,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// [`Self::decl_in_module`] as a callee identity.
     #[expect(
         clippy::disallowed_methods,
-        reason = "`builtin::f`, `ns::f` and a synthesized `panic` name the module they read"
+        reason = "`builtin::f` and `ns::f` name the module they read"
     )]
     fn callee_in_module(&self, module: &ModuleSource, name: &str) -> Option<callee::CalleeRef> {
         Some(self.tysys.callee_of(self.decl_in_module(module, name)?))
