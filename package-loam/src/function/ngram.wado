@@ -228,8 +228,8 @@ internal fn ngram_hash_mapping(
     };
     let shifted = |body: &mut FunctionBody, whole: &String| {
         let mut back: List<String> = [];
-        for let by of 0..=before {
-            back.push(body.sliced(whole, 1, before - by, from_last(-by)));
+        for let steps of 0..=before {
+            back.push(body.sliced(whole, 1, before - steps, from_last(-steps)));
         }
         return back;
     };
@@ -317,8 +317,8 @@ internal fn varlen_ngram_hash_mapping(
     let last = requests.trailing(body, before);
     let shifted = |body: &mut FunctionBody, x: &String, history: &History| {
         let mut back: List<String> = [];
-        for let by of 0..=before {
-            back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(by))));
+        for let steps of 0..=before {
+            back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(steps))));
         }
         return back;
     };

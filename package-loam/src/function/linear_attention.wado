@@ -2,9 +2,16 @@
 //! which its query then reads. ONNX's operator and onnxruntime's run one
 //! recurrence over inputs laid out in their own ways, in f32.
 
+use {
+    ComMicrosoftGatedDeltaNetMixerOp,
+    ComMicrosoftGatedDeltaNetOp,
+    ComMicrosoftGatedDeltaNetStateReplayOp,
+    ComMicrosoftLinearAttentionOp,
+    LinearAttentionOp,
+} from "./operators.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
-use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { Decomposed, FunctionBody, asked_scale, int_holder } from "./body.wado";
 use { opened } from "./gate.wado";
 use { one_for_each_token, width_of } from "./heads.wado";
 use { lp_normalized, rms_scaled } from "./normalization.wado";
@@ -22,8 +29,8 @@ struct Rule {
 }
 
 impl Rule {
-    fn of(decomposed: &mut Decomposed) -> Result<Rule, String> {
-        return match decomposed.string_attr("update_rule")? {
+    fn of(decomposed: &Decomposed, name: String) -> Result<Rule, String> {
+        return match name {
             "linear" => Result::Ok(Rule { decays: false, retrieves: false }),
             "gated" => Result::Ok(Rule { decays: true, retrieves: false }),
             "delta" => Result::Ok(Rule { decays: false, retrieves: true }),
@@ -197,131 +204,249 @@ fn by_state(body: &mut FunctionBody, query: &String, count: i64, states: i64) ->
     ]);
 }
 
-/// Operand `index`, `[batch, tokens, count * width]`, in f32 as `[tokens, batch,
-/// count, width]`.
-fn heads_by_token(decomposed: &Decomposed, body: &mut FunctionBody, index: i32, shape: List<i64>) -> String {
-    return Laid::Apart.by_token(body, &body.cast(decomposed.node.inputs[index]), shape);
+/// `x`, `[batch, tokens, count * width]`, in f32 as `[tokens, batch, count,
+/// width]`.
+fn heads_by_token(body: &mut FunctionBody, x: String, shape: List<i64>) -> String {
+    return Laid::Apart.by_token(body, &body.cast(x), shape);
 }
 
-/// `LinearAttention`, ONNX's and onnxruntime's: "Unified recurrent linear
-/// attention for prefill and autoregressive decoding". A term the rule leaves
-/// out is not read where the node gives it.
-internal fn linear_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let contrib = node.op matches { _::ComMicrosoftLinearAttention };
-    // "chunk_size (default 64) is an implementation hint and does not change
-    // results."
-    decomposed.attr("chunk_size");
-    let rule = Rule::of(decomposed)?;
-    let scale = decomposed.asked_scale()?;
-    let queries = decomposed.count_attr("q_num_heads")?;
-    let keys = decomposed.count_attr("kv_num_heads")?;
-    let window = if contrib {
-        states_held(decomposed, "state_window", decomposed.int_given("state_window")?)?;
-    } else {
-        0 as i64;
-    };
-    let apart = if !contrib && decomposed.since >= 29 { decomposed.int_attr("v_num_heads")? } else { 0 as i64 };
+/// `LinearAttention`: "Unified recurrent linear attention for prefill and
+/// autoregressive decoding".
+internal fn linear_attention(
+    op: LinearAttentionOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        query,
+        key,
+        value,
+        past_state,
+        decay,
+        beta,
+        // "chunk_size (default 64) is an implementation hint and does not change
+        // results."
+        chunk_size: _,
+        kv_num_heads,
+        q_num_heads,
+        scale,
+        update_rule,
+        v_num_heads,
+        output,
+        present_state,
+        states,
+    } = op;
+    let site = decomposed.node.site();
+    let apart = v_num_heads.unwrap_or(0);
     if apart < 0 {
         return Result::Err(`${site}: v_num_heads ${apart} is negative`);
     }
-    if apart > 0 && queries != keys {
-        return Result::Err(`${site}: v_num_heads is given, and ${queries} query heads are not the ${keys} of the key`);
+    if apart > 0 && q_num_heads != kv_num_heads {
+        return Result::Err(
+            `${site}: v_num_heads is given, and ${q_num_heads} query heads are not the ${kv_num_heads} of the key`,
+        );
     }
-    let states = if apart > 0 { apart } else { keys };
-    if states % keys != 0 {
-        return Result::Err(`${site}: ${states} value heads do not share the ${keys} of the key`);
-    }
-    // onnxruntime: "inverse GQA, where H_kv exceeds H_q, emits one per KV head".
-    if queries % states != 0 && !((contrib || apart > 0) && states % queries == 0) {
-        return Result::Err(`${site}: ${queries} query heads do not share ${states} states`);
-    }
-    for let index of 0..<3 {
-        decomposed.ranked(index, 3)?;
-        one_for_each_token(decomposed, index, 0)?;
-    }
-    let width = width_of(decomposed, &node.inputs[0], decomposed.known_extent(0, 2)?, queries)?;
-    let depth = width_of(decomposed, &node.inputs[2], decomposed.known_extent(2, 2)?, states)?;
-    decomposed.extent_is([1, 2], &Poly::constant(keys * width))?;
-    let shape: List<i64> = [states, width, depth];
+    let attention = LinearAttention {
+        query,
+        key,
+        value,
+        past_state,
+        decay,
+        beta,
+        rule: Rule::of(decomposed, update_rule)?,
+        queries: q_num_heads,
+        keys: kv_num_heads,
+        states: if apart > 0 { apart } else { kv_num_heads },
+        widens: apart > 0,
+        window: 0,
+        scale: asked_scale(Option::Some(scale)),
+        output,
+        present_state,
+        every_state: states,
+    };
+    return attention.write(decomposed, body);
+}
 
-    body.computes_in(ElementKind::F32);
-    let kept = if rule.decays {
-        decomposed.required(4)?;
-        decomposed.ranked(4, 3)?;
-        one_for_each_token(decomposed, 4, 0)?;
-        // "[B,T,H_v] for per-head decay or [B,T,H_v*d_k] for per-key-element
-        // decay".
-        let each = if decomposed.known_extent(4, 2)? == states { 1 as i64 } else { width };
-        decomposed.extent_is([4, 2], &Poly::constant(states * each))?;
-        Option::Some(body.unary(_::Exp, &heads_by_token(decomposed, body, 4, [states, each])));
-    } else {
-        null;
+/// onnxruntime's `LinearAttention`, which may keep a window of its states.
+internal fn contrib_linear_attention(
+    op: ComMicrosoftLinearAttentionOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        query,
+        key,
+        value,
+        past_state,
+        decay,
+        beta,
+        // It is a hint, which changes no result.
+        chunk_size: _,
+        kv_num_heads,
+        q_num_heads,
+        scale,
+        state_window,
+        update_rule,
+        output,
+        present_state,
+    } = op;
+    let attention = LinearAttention {
+        query,
+        key,
+        value,
+        past_state,
+        decay,
+        beta,
+        rule: Rule::of(decomposed, update_rule)?,
+        queries: q_num_heads,
+        keys: kv_num_heads,
+        states: kv_num_heads,
+        // "inverse GQA, where H_kv exceeds H_q, emits one per KV head".
+        widens: true,
+        window: states_held(decomposed, "state_window", Option::Some(state_window))?,
+        scale: asked_scale(scale),
+        output,
+        present_state,
+        every_state: null,
     };
-    let rate = if rule.retrieves {
-        decomposed.required(5)?;
-        decomposed.ranked(5, 3)?;
-        one_for_each_token(decomposed, 5, 0)?;
-        // "[B,T,H_v] for per-head rates or [B,T,1] shared by all heads".
-        if decomposed.known_extent(5, 2)? != 1 {
-            decomposed.extent_is([5, 2], &Poly::constant(states))?;
+    return attention.write(decomposed, body);
+}
+
+/// What the two `LinearAttention`s compute. A term the rule leaves out is not
+/// read where the node gives it.
+struct LinearAttention {
+    query: String,
+    key: String,
+    value: String,
+    past_state: Option<String>,
+    decay: Option<String>,
+    beta: Option<String>,
+    rule: Rule,
+    /// The heads of the query, of the key, and of the value and the state.
+    queries: i64,
+    keys: i64,
+    states: i64,
+    /// Whether several states may read one query head.
+    widens: bool,
+    /// How many states it keeps along a first axis, 0 for one without the axis.
+    window: i64,
+    scale: Option<f32>,
+    output: Option<String>,
+    present_state: Option<String>,
+    every_state: Option<String>,
+}
+
+impl LinearAttention {
+    fn write(&self, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+        let {
+            query,
+            key,
+            value,
+            past_state,
+            decay,
+            beta,
+            rule,
+            queries,
+            keys,
+            states,
+            widens,
+            window,
+            scale,
+            output,
+            present_state,
+            every_state,
+        } = *self;
+        let site = decomposed.node.site();
+        decomposed.positive("q_num_heads", queries)?;
+        decomposed.positive("kv_num_heads", keys)?;
+        if states % keys != 0 {
+            return Result::Err(`${site}: ${states} value heads do not share the ${keys} of the key`);
         }
-        Option::Some(body.permuted(&body.cast(node.inputs[5]), [1, 0, 2]));
-    } else {
-        null;
-    };
-    let query = heads_by_token(decomposed, body, 0, [queries, width]);
-    let key = heads_by_token(decomposed, body, 1, [keys, width]);
-    let tokens = Recurrence {
-        query: by_state(body, &query, queries, states),
-        key: repeated(body, &key, keys, states / keys),
-        value: heads_by_token(decomposed, body, 2, [states, depth]),
-        kept,
-        rate,
-        row: null,
-    };
-    let initial = if node.has_operand(3) {
-        // onnxruntime: "(W, B, H_kv, d_k, d_v) when state_window = W > 0, in
-        // which case only slot W-1 is read".
-        let before = if window > 0 { 1 } else { 0 };
-        decomposed.ranked(3, 4 + before)?;
-        decomposed.fitted([3, before], [0, 0], _::Equal)?;
-        for let [i, extent] of shape.into_iter().enumerate() {
-            decomposed.extent_is([3, before + 1 + i], &Poly::constant(extent))?;
+        if queries % states != 0 && !(widens && states % queries == 0) {
+            return Result::Err(`${site}: ${queries} query heads do not share ${states} states`);
         }
-        let mut past = node.inputs[3];
-        if window > 0 {
-            decomposed.extent_is([3, 0], &Poly::constant(window))?;
-            past = body.element(&past, window as i32 - 1);
+        for let given of [query, key, value] as List<String> {
+            decomposed.ranked(given, 3)?;
+            one_for_each_token(decomposed, given, 0)?;
         }
-        body.cast(past);
-    } else {
-        let extents = body.joined([
-            body.extents(&node.inputs[0], 0, Option::Some(1)),
-            body.ints(shape),
-        ]);
-        body.binary(_::Expand, &body.constant(0.0), &extents);
-    };
-    let ran = tokens.run(body, &initial, &Asked { states: node.has_output(2), window });
-    // "The state outputs have past_state's element type when supplied, otherwise
-    // query's element type."
-    let like = if node.has_operand(3) { node.inputs[3] } else { node.inputs[0] };
-    if node.has_output(1) {
-        body.output_to(_::CastLike, [ran.window.unwrap_or(ran.last), like], node.outputs[1]);
+        let width = width_of(decomposed, &query, decomposed.known_extent(query, 2)?, queries)?;
+        let depth = width_of(decomposed, &value, decomposed.known_extent(value, 2)?, states)?;
+        decomposed.extent_is([key, 2], &Poly::constant(keys * width))?;
+        let shape: List<i64> = [states, width, depth];
+
+        body.computes_in(ElementKind::F32);
+        let kept = if rule.decays {
+            let decay = decomposed.given("decay", decay)?;
+            decomposed.ranked(decay, 3)?;
+            one_for_each_token(decomposed, decay, 0)?;
+            // "[B,T,H_v] for per-head decay or [B,T,H_v*d_k] for per-key-element
+            // decay".
+            let each = if decomposed.known_extent(decay, 2)? == states { 1 as i64 } else { width };
+            decomposed.extent_is([decay, 2], &Poly::constant(states * each))?;
+            Option::Some(body.unary(_::Exp, &heads_by_token(body, decay, [states, each])));
+        } else {
+            null;
+        };
+        let rate = if rule.retrieves {
+            let beta = decomposed.given("beta", beta)?;
+            decomposed.ranked(beta, 3)?;
+            one_for_each_token(decomposed, beta, 0)?;
+            // "[B,T,H_v] for per-head rates or [B,T,1] shared by all heads".
+            if decomposed.known_extent(beta, 2)? != 1 {
+                decomposed.extent_is([beta, 2], &Poly::constant(states))?;
+            }
+            Option::Some(body.permuted(&body.cast(beta), [1, 0, 2]));
+        } else {
+            null;
+        };
+        let tokens = Recurrence {
+            query: by_state(body, &heads_by_token(body, query, [queries, width]), queries, states),
+            key: repeated(body, &heads_by_token(body, key, [keys, width]), keys, states / keys),
+            value: heads_by_token(body, value, [states, depth]),
+            kept,
+            rate,
+            row: null,
+        };
+        let initial = if let Some(given) = past_state {
+            // onnxruntime: "(W, B, H_kv, d_k, d_v) when state_window = W > 0, in
+            // which case only slot W-1 is read".
+            let before = if window > 0 { 1 } else { 0 };
+            decomposed.ranked(given, 4 + before)?;
+            decomposed.fitted([given, before], [query, 0], _::Equal)?;
+            for let [i, extent] of shape.into_iter().enumerate() {
+                decomposed.extent_is([given, before + 1 + i], &Poly::constant(extent))?;
+            }
+            let mut past = given;
+            if window > 0 {
+                decomposed.extent_is([given, 0], &Poly::constant(window))?;
+                past = body.element(&past, window as i32 - 1);
+            }
+            body.cast(past);
+        } else {
+            let extents = body.joined([
+                body.extents(&query, 0, Option::Some(1)),
+                body.ints(shape),
+            ]);
+            body.binary(_::Expand, &body.constant(0.0), &extents);
+        };
+        let ran = tokens.run(body, &initial, &Asked { states: every_state matches { Some(_) }, window });
+        // "The state outputs have past_state's element type when supplied, otherwise
+        // query's element type."
+        let like = past_state.unwrap_or(query);
+        body.output_like(&ran.window.unwrap_or(ran.last), &like, &present_state);
+        if let Some(every) = ran.states {
+            body.output_like(&body.permuted(&every, [1, 0, 2, 3, 4]), &like, &every_state);
+        }
+        if output matches { Some(_) } {
+            let y = scaled(body, &body.permuted(&ran.output, [1, 0, 2, 3, 4]), scale, width);
+            let rows = body.shaped(&y, [
+                body.extents(&y, 0, Option::Some(2)),
+                body.ints([i64::max(queries, states) * depth]),
+            ]);
+            body.output_like(&rows, &query, &output);
+        }
+        return Result::Ok(());
     }
-    if let Some(every) = ran.states {
-        body.output_to(_::CastLike, [body.permuted(&every, [1, 0, 2, 3, 4]), like], node.outputs[2]);
-    }
-    if node.has_output(0) {
-        let y = scaled(body, &body.permuted(&ran.output, [1, 0, 2, 3, 4]), scale, width);
-        let rows = body.shaped(&y, [
-            body.extents(&y, 0, Option::Some(2)),
-            body.ints([i64::max(queries, states) * depth]),
-        ]);
-        body.output(body.binary(_::CastLike, &rows, &node.inputs[0]), &node);
-    }
-    return Result::Ok(());
 }
 
 /// `y` times the `scale` asked for: "When 0.0 (default) uses
@@ -427,12 +552,12 @@ impl Net {
         return Result::Ok(Net { shared, states, width, depth });
     }
 
-    /// Owes that operand `index` is a state, `[batch, states, depth, width]`.
-    fn owes_state(&self, decomposed: &mut Decomposed, index: i32) -> Result<(), String> {
-        decomposed.ranked(index, 4)?;
+    /// Owes that `state` is one, `[batch, states, depth, width]`.
+    fn owes_state(&self, decomposed: &mut Decomposed, state: String) -> Result<(), String> {
+        decomposed.ranked(state, 4)?;
         let extents: List<i64> = [self.states, self.depth, self.width];
         for let [i, extent] of extents.into_iter().enumerate() {
-            decomposed.extent_is([index, i + 1], &Poly::constant(extent))?;
+            decomposed.extent_is([state, i + 1], &Poly::constant(extent))?;
         }
         return Result::Ok(());
     }
@@ -480,122 +605,141 @@ fn softplus_kept(body: &mut FunctionBody, raw: &String, a_log: &String, bias: &S
 
 /// `GatedDeltaNet`: "Packed (token-major) gated delta network / linear attention
 /// with an explicit recurrent state".
-internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    // "Tuning hint for the chunk-parallel prefill algorithm."
-    decomposed.attr("chunk_size");
-    let rule = Rule::of(decomposed)?;
-    let scale = decomposed.asked_scale()?;
-    let unit = decomposed.int_attr("qk_l2_norm")? != 0;
-    let gate = decomposed.string_attr("gate_activation")?;
-    let lower = decomposed.float_attr("gate_lower_bound")?;
-    let beta = decomposed.string_attr("beta_activation")?;
-    let capacity = updates_counted(
-        decomposed,
-        decomposed.int_given("state_update_capacity")?,
-        [decomposed.output(2)],
-        &decomposed.optional(CAPTURE_COUNT),
-    )?;
-    let packed = !node.has_operand(1);
-    if packed == node.has_operand(2) {
+internal fn gated_delta_net(
+    op: ComMicrosoftGatedDeltaNetOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        query,
+        key,
+        value,
+        cu_seqlens,
+        decay,
+        beta,
+        initial_state,
+        a_log,
+        dt_bias,
+        capture_count,
+        state_update_active,
+        beta_activation,
+        // "Tuning hint for the chunk-parallel prefill algorithm."
+        chunk_size: _,
+        gate_activation,
+        gate_lower_bound,
+        qk_l2_norm,
+        scale,
+        state_update_capacity,
+        update_rule,
+        output,
+        final_state,
+        state_update,
+    } = op;
+    let site = decomposed.node.site();
+    let rule = Rule::of(decomposed, update_rule)?;
+    let capacity = updates_counted(decomposed, Option::Some(state_update_capacity), [state_update], &capture_count)?;
+    if key matches { Some(_) } != value matches { Some(_) } {
         return Result::Err(`${site}: is given one of the key and the value without the other`);
     }
-    let ragged = node.has_operand(LENGTH_SUMS);
+    let packed = key matches { null };
+    let ragged = cu_seqlens matches { Some(_) };
     if packed || !ragged {
-        decomposed.required(STATE)?;
+        decomposed.given("initial_state", initial_state)?;
     }
-    let lead = decomposed.extents_of(0)?.len() - if packed { 1 } else { 2 };
+    let lead = decomposed.extents_of(query)?.len() - if packed { 1 } else { 2 };
     if lead != 1 && (lead != 2 || ragged) {
-        return Result::Err(`${site}: ${node.inputs[0]} has ${lead} axes of tokens`);
+        return Result::Err(`${site}: ${query} has ${lead} axes of tokens`);
     }
 
-    let net = if packed {
+    let net = if let Some(key) = key && let Some(value) = value {
+        decomposed.shaped_as(key, query)?;
+        decomposed.ranked(value, lead + 2)?;
+        owes_tokens(decomposed, value, query, lead)?;
+        let known = |operand: String, axis: i32| decomposed.known_extent(operand, lead + axis);
+        Net::of(decomposed, [
+            known(query, 0)?,
+            known(value, 0)?,
+        ], [
+            known(query, 1)?,
+            known(value, 1)?,
+        ])?;
+    } else {
+        let state = decomposed.given("initial_state", initial_state)?;
         let [states, depth, width] = [
-            decomposed.known_extent(STATE, 1)?,
-            decomposed.known_extent(STATE, 2)?,
-            decomposed.known_extent(STATE, 3)?,
+            decomposed.known_extent(state, 1)?,
+            decomposed.known_extent(state, 2)?,
+            decomposed.known_extent(state, 3)?,
         ];
-        let both = decomposed.known_extent(0, lead)? - states * depth;
+        let both = decomposed.known_extent(query, lead)? - states * depth;
         if width <= 0 || both % (2 * width) != 0 {
-            return Result::Err(`${site}: ${node.inputs[0]} holds no query and key of ${width} beside the value`);
+            return Result::Err(`${site}: ${query} holds no query and key of ${width} beside the value`);
         }
         Net::of(decomposed, [both / (2 * width), states], [width, depth])?;
-    } else {
-        decomposed.shaped_as(1, 0)?;
-        decomposed.ranked(2, lead + 2)?;
-        owes_tokens(decomposed, 2, lead)?;
-        let mut known = |index: i32, axis: i32| decomposed.known_extent(index, lead + axis);
-        Net::of(decomposed, [
-            known(0, 0)?,
-            known(2, 0)?,
-        ], [
-            known(0, 1)?,
-            known(2, 1)?,
-        ])?;
     };
-    if node.has_operand(STATE) {
-        net.owes_state(decomposed, STATE)?;
+    if let Some(state) = initial_state {
+        net.owes_state(decomposed, state)?;
     }
     body.computes_in(ElementKind::F32);
-    let laid = if ragged {
-        let requests = Requests::of(decomposed, body, LENGTH_SUMS)?;
-        for let index of [STATE, CAPTURE_COUNT] as List<i32> {
-            if node.has_operand(index) {
-                decomposed.extent_is([index, 0], &requests.count)?;
+    let laid = if let Some(lengths) = cu_seqlens {
+        let requests = Requests::of(decomposed, body, lengths)?;
+        for let given of [initial_state, capture_count] {
+            if let Some(name) = given {
+                decomposed.extent_is([name, 0], &requests.count)?;
             }
         }
         Laid::Ragged(requests);
     } else {
+        let state = decomposed.given("initial_state", initial_state)?;
         if lead == 2 {
-            decomposed.fitted([STATE, 0], [0, 0], _::Equal)?;
+            decomposed.fitted([state, 0], [query, 0], _::Equal)?;
         }
-        if node.has_operand(CAPTURE_COUNT) {
-            decomposed.spans(CAPTURE_COUNT, STATE, [0])?;
+        if let Some(count) = capture_count {
+            decomposed.spans(count, state, [0])?;
         }
         if lead == 2 {
             Laid::Apart;
         } else {
-            Laid::Joined(body.extents(&node.inputs[STATE], 0, Option::Some(1)));
+            Laid::Joined(body.extents(&state, 0, Option::Some(1)));
         }
     };
 
-    let given: [String, String, String] = if packed {
-        net.unpacked(body, &node.inputs[0], lead);
+    let given: [String, String, String] = if let Some(key) = key && let Some(value) = value {
+        [query, key, value];
     } else {
-        [node.inputs[0], node.inputs[1], node.inputs[2]];
+        net.unpacked(body, &query, lead);
     };
-    let qkv = net.by_head(body, &laid, given, unit);
+    let qkv = net.by_head(body, &laid, given, qk_l2_norm != 0);
     let mut tokens = net.tokens(body, &qkv);
     if let Ragged(requests) = &laid {
-        let positions = body.counted_to(0, &body.extents(&node.inputs[0], 0, Option::Some(1)));
+        let positions = body.counted_to(0, &body.extents(&query, 0, Option::Some(1)));
         tokens.row = Option::Some(requests.of_tokens(body, &positions).request);
     }
     let mut decay_width = net.states;
     if rule.decays {
-        decomposed.required(DECAY)?;
-        let by_key = decomposed.extents_of(DECAY)?.len() != lead + 1;
+        let decay = decomposed.given("decay", decay)?;
+        let by_key = decomposed.extents_of(decay)?.len() != lead + 1;
         let each = if by_key { net.width } else { 1 as i64 };
         if by_key {
-            decomposed.ranked(DECAY, lead + 2)?;
-            decomposed.extent_is([DECAY, lead + 1], &Poly::constant(each))?;
+            decomposed.ranked(decay, lead + 2)?;
+            decomposed.extent_is([decay, lead + 1], &Poly::constant(each))?;
         }
-        decomposed.extent_is([DECAY, lead], &Poly::constant(net.states))?;
-        owes_tokens(decomposed, DECAY, lead)?;
+        decomposed.extent_is([decay, lead], &Poly::constant(net.states))?;
+        owes_tokens(decomposed, decay, query, lead)?;
         decay_width *= each;
-        let raw = laid.by_token(body, &body.cast(node.inputs[DECAY]), [net.states, each]);
+        let raw = laid.by_token(body, &body.cast(decay), [net.states, each]);
+        let gate = [a_log, dt_bias] as [Option<String>, Option<String>];
         tokens.kept = Option::Some(
-            match gate {
+            match gate_activation {
                 "none" => body.unary(_::Exp, &raw),
                 "softplus" | "qwen" => {
-                    let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
-                    softplus_kept(body, &raw, &a_log, &bias);
+                    let [log, bias] = gate_parameters(decomposed, body, &net, each, gate)?;
+                    softplus_kept(body, &raw, &log, &bias);
                 },
                 "sigmoid" | "kda" => {
                     // "g = gate_lower_bound * Sigmoid(exp(a_log) * (decay + dt_bias))".
-                    let [a_log, bias] = gate_parameters(decomposed, body, &net, each)?;
-                    let line = body.binary(_::Mul, &body.unary(_::Exp, &a_log), &body.binary(_::Add, &raw, &bias));
-                    let g = body.binary(_::Mul, &body.constant(lower), &body.unary(_::Sigmoid, &line));
+                    let [log, bias] = gate_parameters(decomposed, body, &net, each, gate)?;
+                    let line = body.binary(_::Mul, &body.unary(_::Exp, &log), &body.binary(_::Add, &raw, &bias));
+                    let g = body.binary(_::Mul, &body.constant(gate_lower_bound), &body.unary(_::Sigmoid, &line));
                     body.unary(_::Exp, &g);
                 },
                 other => {
@@ -607,12 +751,12 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
         );
     }
     if rule.retrieves {
-        decomposed.required(BETA)?;
-        decomposed.ranked(BETA, lead + 1)?;
-        decomposed.extent_is([BETA, lead], &Poly::constant(net.states))?;
-        owes_tokens(decomposed, BETA, lead)?;
-        let raw = laid.by_token(body, &body.cast(node.inputs[BETA]), [net.states]);
-        tokens.rate = Option::Some(match beta {
+        let beta = decomposed.given("beta", beta)?;
+        decomposed.ranked(beta, lead + 1)?;
+        decomposed.extent_is([beta, lead], &Poly::constant(net.states))?;
+        owes_tokens(decomposed, beta, query, lead)?;
+        let raw = laid.by_token(body, &body.cast(beta), [net.states]);
+        tokens.rate = Option::Some(match beta_activation {
             "none" => raw,
             "sigmoid" => body.unary(_::Sigmoid, &raw),
             other => {
@@ -620,8 +764,8 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
             },
         });
     }
-    let initial = if node.has_operand(STATE) {
-        body.permuted(&node.inputs[STATE], [0, 1, 3, 2]);
+    let initial = if let Some(state) = initial_state {
+        body.permuted(&state, [0, 1, 3, 2]);
     } else {
         let Ragged(requests) = laid else {
             unreachable();
@@ -632,10 +776,10 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
         ]);
         body.binary(_::Expand, &body.constant(0.0), &extents);
     };
-    let captures = node.has_output(2);
+    let captures = state_update matches { Some(_) };
     let ran = tokens.run(body, &initial, &Asked { deltas: captures });
-    if node.has_output(1) {
-        body.output_to(_::Identity, [body.permuted(&ran.last, [0, 1, 3, 2])], node.outputs[1]);
+    if final_state matches { Some(_) } {
+        body.output_as(body.permuted(&ran.last, [0, 1, 3, 2]), &final_state);
     }
     if captures {
         let kept = tokens.kept.unwrap_or(body.binary(
@@ -648,52 +792,53 @@ internal fn gated_delta_net(decomposed: &mut Decomposed, body: &mut FunctionBody
             [qkv.1, net.shared * net.width],
             [ran.deltas.unwrap(), net.states * net.depth],
         ]);
-        if node.has_operand(CAPTURE_ACTIVE) {
-            decomposed.lists(CAPTURE_ACTIVE, 1)?;
-            let active = body.cast_to(node.inputs[CAPTURE_ACTIVE], ElementKind::I64);
+        if let Some(flag) = state_update_active {
+            decomposed.lists(flag, 1)?;
+            let active = body.cast_to(flag, ElementKind::I64);
             update = body.node(_::Where, [
                 body.binary(_::Equal, &active, &body.whole(0)),
                 body.constant(0.0),
                 update,
             ], []);
         }
-        body.output_to(_::Identity, [update], node.outputs[2]);
+        body.output_as(update, &state_update);
     }
-    if node.has_output(0) {
+    if output matches { Some(_) } {
         let y = if ragged { ran.output } else { body.permuted(&ran.output, [1, 0, 2, 3, 4]) };
-        let rows = body.shaped(&scaled(body, &y, scale, net.width), [
-            body.extents(&node.inputs[0], 0, Option::Some(lead as i64)),
+        let rows = body.shaped(&scaled(body, &y, asked_scale(scale), net.width), [
+            body.extents(&query, 0, Option::Some(lead as i64)),
             body.ints([net.states, net.depth]),
         ]);
-        body.output(body.binary(_::CastLike, &rows, &node.inputs[0]), &node);
+        body.output_like(&rows, &query, &output);
     }
     return Result::Ok(());
 }
 
-/// Owes that operand `index` has the first `lead` axes of operand 0, its tokens.
-fn owes_tokens(decomposed: &mut Decomposed, index: i32, lead: i32) -> Result<(), String> {
+/// Owes that `given` has the first `lead` axes of `query`, its tokens.
+fn owes_tokens(decomposed: &mut Decomposed, given: String, query: String, lead: i32) -> Result<(), String> {
     for let axis of 0..<lead {
-        decomposed.fitted([index, axis], [0, axis], _::Equal)?;
+        decomposed.fitted([given, axis], [query, axis], _::Equal)?;
     }
     return Result::Ok(());
 }
 
 /// `GatedDeltaNet`'s `a_log`, "(num_heads_v)", and `dt_bias`, "(num_heads_v) or
-/// (num_heads_v, head_size_qk) / (num_heads_v * head_size_qk)", each broadcast
-/// against a decay of `each` elements a head.
+/// (num_heads_v, head_size_qk) / (num_heads_v * head_size_qk)", the operands
+/// `given`, each broadcast against a decay of `each` elements a head.
 fn gate_parameters(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     net: &Net,
     each: i64,
+    given: [Option<String>, Option<String>],
 ) -> Result<[String, String], String> {
     let [a_log, bias] = [
-        decomposed.required(A_LOG)?,
-        decomposed.required(DT_BIAS)?,
+        decomposed.given("a_log", given.0)?,
+        decomposed.given("dt_bias", given.1)?,
     ];
-    decomposed.lists(A_LOG, net.states)?;
+    decomposed.lists(a_log, net.states)?;
     let column = body.ints([net.states, 1]);
-    let shape = decomposed.extents_of(DT_BIAS)?;
+    let shape = decomposed.extents_of(bias)?;
     if shape.len() == 1 && shape[0].poly() == Poly::constant(net.states) {
         return Result::Ok([
             body.binary(_::Reshape, &a_log, &column),
@@ -704,11 +849,11 @@ fn gate_parameters(
         return Result::Err(`${decomposed.node.site()}: dt_bias holds a bias for each key element, and decay one a head`);
     }
     if shape.len() == 1 {
-        decomposed.lists(DT_BIAS, net.states * net.width)?;
+        decomposed.lists(bias, net.states * net.width)?;
     } else {
-        decomposed.ranked(DT_BIAS, 2)?;
-        decomposed.extent_is([DT_BIAS, 0], &Poly::constant(net.states))?;
-        decomposed.extent_is([DT_BIAS, 1], &Poly::constant(net.width))?;
+        decomposed.ranked(bias, 2)?;
+        decomposed.extent_is([bias, 0], &Poly::constant(net.states))?;
+        decomposed.extent_is([bias, 1], &Poly::constant(net.width))?;
     }
     return Result::Ok([
         body.binary(_::Reshape, &a_log, &column),
@@ -716,83 +861,88 @@ fn gate_parameters(
     ]);
 }
 
-/// The operands of `GatedDeltaNet` after its query, key and value.
-global LENGTH_SUMS: i32 = 3;
-global DECAY: i32 = 4;
-global BETA: i32 = 5;
-global STATE: i32 = 6;
-global A_LOG: i32 = 7;
-global DT_BIAS: i32 = 8;
-global CAPTURE_COUNT: i32 = 9;
-global CAPTURE_ACTIVE: i32 = 10;
-
 /// `GatedDeltaNetMixer`: "the causal convolution of the projected query, key and
 /// value, the gated delta rule recurrence, and the gated RMS normalization of
 /// the recurrence output". "Values are rounded to T wherever the composition
 /// rounds them (the convolution output and the recurrence output)."
-internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let given = node.inputs[0];
-    let [z, decay, beta, conv_state, state, a_log, dt_bias, norm, count]: [i32, i32, i32, i32, i32, i32, i32, i32, i32] = [
-        1, 2, 3, 6, 7, 8, 9, 10, 11,
-    ];
-    let epsilon = decomposed.float_attr("epsilon")?;
-    let scale = decomposed.asked_scale()?;
-    let turned = decomposed.int_attr("transpose_value_heads")? != 0;
+internal fn gated_delta_net_mixer(
+    op: ComMicrosoftGatedDeltaNetMixerOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        projected: given,
+        z,
+        decay,
+        beta,
+        conv_weight,
+        conv_bias,
+        past_conv_state,
+        past_recurrent_state,
+        a_log,
+        dt_bias,
+        norm_weight,
+        capture_count,
+        epsilon,
+        norm_activation,
+        scale,
+        state_length,
+        state_update_capacity,
+        transpose_value_heads,
+        output,
+        present_conv_state,
+        present_recurrent_state,
+        conv_state_update,
+        recurrent_state_update,
+    } = op;
+    let site = decomposed.node.site();
     let capacity = updates_counted(
         decomposed,
-        decomposed.int_given("state_update_capacity")?,
-        [
-            decomposed.output(3),
-            decomposed.output(4),
-        ],
-        &decomposed.optional(count),
+        Option::Some(state_update_capacity),
+        [conv_state_update, recurrent_state_update],
+        &capture_count,
     )?;
-    for let index of [decay, 4, conv_state, state, a_log, dt_bias, norm] {
-        decomposed.required(index)?;
-    }
-    let mut causal = Causal::of(decomposed, node.inputs[4], decomposed.optional(5), 1)?;
-    causal.keeps_length(decomposed, decomposed.int_given("state_length")?)?;
+    let mut causal = Causal::of(decomposed, conv_weight, conv_bias, 1)?;
+    causal.keeps_length(decomposed, Option::Some(state_length))?;
 
     // "Head counts and sizes come from the shapes".
     decomposed.ranked(a_log, 1)?;
-    decomposed.ranked(norm, 1)?;
-    decomposed.ranked(state, 4)?;
+    decomposed.ranked(norm_weight, 1)?;
+    decomposed.ranked(past_recurrent_state, 4)?;
     let [states, depth, width] = [
         decomposed.known_extent(a_log, 0)?,
-        decomposed.known_extent(norm, 0)?,
-        decomposed.known_extent(state, 3)?,
+        decomposed.known_extent(norm_weight, 0)?,
+        decomposed.known_extent(past_recurrent_state, 3)?,
     ];
     let both = causal.channels - states * depth;
     if width <= 0 || both % (2 * width) != 0 {
         return Result::Err(`${site}: the convolution's ${causal.channels} channels hold no query and key of ${width}`);
     }
     let net = Net::of(decomposed, [both / (2 * width), states], [width, depth])?;
-    net.owes_state(decomposed, state)?;
-    decomposed.fitted([state, 0], [0, 0], _::Equal)?;
-    decomposed.ranked(0, 3)?;
+    net.owes_state(decomposed, past_recurrent_state)?;
+    decomposed.fitted([past_recurrent_state, 0], [given, 0], _::Equal)?;
+    decomposed.ranked(given, 3)?;
     decomposed.lists(dt_bias, states)?;
-    decomposed.ranked(conv_state, 3)?;
-    decomposed.fitted([conv_state, 0], [0, 0], _::Equal)?;
-    decomposed.extent_is([conv_state, 1], &Poly::constant(causal.channels))?;
-    decomposed.extent_is([conv_state, 2], &Poly::constant(causal.history))?;
-    if node.has_operand(count) {
-        decomposed.spans(count, 0, [0])?;
+    decomposed.ranked(past_conv_state, 3)?;
+    decomposed.fitted([past_conv_state, 0], [given, 0], _::Equal)?;
+    decomposed.extent_is([past_conv_state, 1], &Poly::constant(causal.channels))?;
+    decomposed.extent_is([past_conv_state, 2], &Poly::constant(causal.history))?;
+    if let Some(count) = capture_count {
+        decomposed.spans(count, given, [0])?;
     }
     body.computes_in(ElementKind::F32);
-    let gate = second_half(decomposed, body, [0, z], [causal.channels, states * depth])?;
+    let shut = second_half(decomposed, body, [given, z], [causal.channels, states * depth])?;
     let rates = second_half(decomposed, body, [decay, beta], [states, states])?;
-    let gate = opened(decomposed, body, &body.cast(gate), "norm_activation", decomposed.string_attr("norm_activation")?)?;
+    let gate = opened(decomposed, body, &body.cast(shut), "norm_activation", norm_activation)?;
 
     let projected = body.sliced(&given, 2, 0, causal.channels);
     let joined = causal.joined(
         body,
         &channels_second(body, &projected, causal.channels),
-        &Option::Some(node.inputs[conv_state]),
+        &Option::Some(past_conv_state),
     );
-    if node.has_output(1) {
-        body.output_to(_::Identity, [causal.state(body, &joined, 0)], node.outputs[1]);
+    if present_conv_state matches { Some(_) } {
+        body.output_as(causal.state(body, &joined, 0), &present_conv_state);
     }
     let convolved = causal.convolved(decomposed, body, &joined, &"silu")?;
     let rows = body.cast(body.binary(_::CastLike, &body.permuted(&convolved, [0, 2, 1]), &given));
@@ -800,41 +950,38 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
     let qkv = net.by_head(body, &laid, net.unpacked(body, &rows, 2), true);
     let mut tokens = net.tokens(body, &qkv);
     let column = body.ints([states, 1]);
-    let raw = laid.by_token(body, &body.sliced(&body.cast(node.inputs[decay]), 2, 0, states), [states, 1]);
+    let raw = laid.by_token(body, &body.sliced(&body.cast(decay), 2, 0, states), [states, 1]);
     tokens.kept = Option::Some(softplus_kept(
         body,
         &raw,
-        &body.binary(_::Reshape, &node.inputs[a_log], &column),
-        &body.binary(_::Reshape, &node.inputs[dt_bias], &column),
+        &body.binary(_::Reshape, &a_log, &column),
+        &body.binary(_::Reshape, &dt_bias, &column),
     ));
     tokens.rate = Option::Some(body.unary(_::Sigmoid, &body.permuted(&body.cast(rates), [1, 0, 2])));
-    let ran = tokens.run(
-        body,
-        &body.permuted(&node.inputs[state], [0, 1, 3, 2]),
-        &Asked { deltas: node.has_output(4) },
-    );
-    if node.has_output(2) {
-        body.output_to(_::Identity, [body.permuted(&ran.last, [0, 1, 3, 2])], node.outputs[2]);
+    let captures = recurrent_state_update matches { Some(_) };
+    let ran = tokens.run(body, &body.permuted(&past_recurrent_state, [0, 1, 3, 2]), &Asked { deltas: captures });
+    if present_recurrent_state matches { Some(_) } {
+        body.output_as(body.permuted(&ran.last, [0, 1, 3, 2]), &present_recurrent_state);
     }
-    if node.has_output(3) {
+    if conv_state_update matches { Some(_) } {
         let zero = body.binary(_::CastLike, &body.constant(0.0), &given);
         let filled = body.resized(&projected, 1, [0, capacity], &zero);
-        body.output_to(_::Identity, [body.sliced(&filled, 1, 0, capacity)], node.outputs[3]);
+        body.output_as(body.sliced(&filled, 1, 0, capacity), &conv_state_update);
     }
-    if node.has_output(4) {
+    if captures {
         let update = laid.updates(body, capacity, [
             [tokens.kept.unwrap(), states],
             [qkv.1, net.shared * width],
             [ran.deltas.unwrap(), states * depth],
         ]);
-        body.output_to(_::Identity, [update], node.outputs[4]);
+        body.output_as(update, &recurrent_state_update);
     }
-    if !node.has_output(0) {
+    if output matches { null } {
         return Result::Ok(());
     }
-    let core = scaled(body, &body.permuted(&ran.output, [1, 0, 2, 3, 4]), scale, width);
+    let core = scaled(body, &body.permuted(&ran.output, [1, 0, 2, 3, 4]), asked_scale(scale), width);
     let mut heads = body.cast(body.binary(_::CastLike, &core, &given));
-    if turned {
+    if transpose_value_heads != 0 {
         // "the (num_heads_qk, G) grid of value heads is transposed".
         let grid = body.shaped(&heads, [
             body.extents(&heads, 0, Option::Some(2)),
@@ -842,38 +989,37 @@ internal fn gated_delta_net_mixer(decomposed: &mut Decomposed, body: &mut Functi
         ]);
         heads = body.permuted(&grid, [0, 1, 3, 2, 4]);
     }
-    let normalized = rms_scaled(body, &heads, &body.ints([-1]), epsilon, &body.cast(node.inputs[norm]));
+    let normalized = rms_scaled(body, &heads, &body.ints([-1]), epsilon, &body.cast(norm_weight));
     let flat = body.shaped(&normalized, [
         body.extents(&given, 0, Option::Some(2)),
         body.ints([states * depth]),
     ]);
-    body.output(body.binary(_::CastLike, &body.binary(_::Mul, &flat, &gate), &given), &node);
+    body.output_like(&body.binary(_::Mul, &flat, &gate), &given, &output);
     return Result::Ok(());
 }
 
 /// What a `GatedDeltaNetMixer` gives as the operand `from.1`, or "after"
-/// `widths.0` elements in each row of operand `from.0`, which then has no such
+/// `widths.0` elements in each row of the operand `from.0`, where it gives no such
 /// operand: `[batch, tokens, widths.1]`.
 fn second_half(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
-    from: [i32, i32],
+    from: [String, Option<String>],
     widths: [i64, i64],
 ) -> Result<String, String> {
     let [whole, apart] = from;
     let [first, second] = widths;
-    let node = decomposed.node;
     decomposed.ranked(whole, 3)?;
     one_for_each_token(decomposed, whole, 0)?;
-    if node.has_operand(apart) {
+    if let Some(own) = apart {
         decomposed.extent_is([whole, 2], &Poly::constant(first))?;
-        decomposed.ranked(apart, 3)?;
-        one_for_each_token(decomposed, apart, 0)?;
-        decomposed.extent_is([apart, 2], &Poly::constant(second))?;
-        return Result::Ok(node.inputs[apart]);
+        decomposed.ranked(own, 3)?;
+        one_for_each_token(decomposed, own, 0)?;
+        decomposed.extent_is([own, 2], &Poly::constant(second))?;
+        return Result::Ok(own);
     }
     decomposed.extent_is([whole, 2], &Poly::constant(first + second))?;
-    return Result::Ok(body.sliced(&node.inputs[whole], 2, first, first + second));
+    return Result::Ok(body.sliced(&whole, 2, first, first + second));
 }
 
 /// `GatedDeltaNetStateReplay`: "Replay one request's captured GatedDeltaNet
@@ -883,14 +1029,23 @@ fn second_half(
 ///
 /// - "s *= decay[t,h] (or decay[t,h,i] for per-key-dimension decay)"
 /// - "s += key[t,hk,i] * delta[t,h,v]"
-internal fn gated_delta_net_state_replay(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    for let index of 0..<3 {
-        decomposed.ranked(index, 1)?;
+internal fn gated_delta_net_state_replay(
+    op: ComMicrosoftGatedDeltaNetStateReplayOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        source_backing: source,
+        capsule_backing: capsule,
+        destination_backing: destination,
+        metadata: fields,
+        destination_out,
+    } = op;
+    for let backing of [source, capsule, destination] as List<String> {
+        decomposed.ranked(backing, 1)?;
     }
-    decomposed.lists(3, 11)?;
-    let [source, capsule, destination] = [node.inputs[0], node.inputs[1], node.inputs[2]];
-    let metadata = body.cast_to(node.inputs[3], ElementKind::I64);
+    decomposed.lists(fields, 11)?;
+    let metadata = body.cast_to(fields, ElementKind::I64);
     let mut field = |at: i32| body.element(&metadata, at);
     let [from, to, decays, keys, deltas] = [
         field(0),
@@ -960,6 +1115,6 @@ internal fn gated_delta_net_state_replay(decomposed: &mut Decomposed, body: &mut
         );
         return [step.node(_::Where, [step.binary(_::Less, &token[0], &count), next, state[0]], [])];
     });
-    body.output(body.node(_::Where, [is_replayed, replayed[0], destination], []), &node);
+    body.output_as(body.node(_::Where, [is_replayed, replayed[0], destination], []), &destination_out);
     return Result::Ok(());
 }

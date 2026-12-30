@@ -183,8 +183,8 @@ fn pooled(
     body.computes_in(ElementKind::F32);
     let given = dequantized(decomposed, body, x)?;
     let second = if last { body.moved(&given, spatial + 2, spatial + 1, 1) } else { given };
-    let pooled = means(decomposed, body, &second)?;
-    let placed = if last { body.moved(&pooled, spatial + 2, 1, spatial + 1) } else { pooled };
+    let averaged = means(decomposed, body, &second)?;
+    let placed = if last { body.moved(&averaged, spatial + 2, 1, spatial + 1) } else { averaged };
     body.output_as(quantized_like(decomposed, body, &placed, into, &x.codes)?, y);
     return Result::Ok(());
 }

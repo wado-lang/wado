@@ -39,9 +39,7 @@ each opset version it changed in, written as Wado values of the types in
 defaults, and how many operands and outputs it takes. The third holds a struct
 for each operator, whose fields are its operands, attributes and outputs by
 their documented names. A function's body reads its node as that struct, so the
-documentation alone says which place an operand has. The bodies move onto the
-structs a file at a time, and one not moved yet reads its operands by index.
-The task reads ONNX's
+documentation alone says which place an operand has. The task reads ONNX's
 `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
 `docs/ContribOperators.md`, which it fetches at the commit it pins.
 `tools/onnx_schema.wado` writes the first two files, and
@@ -55,8 +53,8 @@ The reader stops at an operator `OnnxOp` lacks. It checks each node of an
 operator Loam lowers against its form at the model's opset, and stops at an
 attribute, an operand or an output the form does not take. A node read as a
 decomposition also stops the read where it carries an attribute the
-decomposition does not read. A body that reads its node as a struct names every
-field, which `tests/schema_test.wado` holds it to.
+decomposition does not read. A body names every field of its node's struct,
+which `tests/schema_test.wado` holds it to.
 
 ## Testing
 

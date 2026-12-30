@@ -110,8 +110,7 @@ impl Decomposed {
         return self.known[index.index_in(&self.node)];
     }
 
-    /// Operand `index`, which the node cannot do without. It comes after one the
-    /// node may leave out, so a function's `needed` does not count it.
+    /// Operand `index`, which the documentation calls required.
     internal fn required(&self, index: i32) -> Result<String, String> {
         if !self.node.has_operand(index) {
             return Result::Err(`${self.node.site()}: is given no operand ${index}, which it needs`);
@@ -168,11 +167,11 @@ impl Decomposed {
         return operand.ok_or(`${self.node.site()}: is given no ${name}, which it needs`);
     }
 
-    /// Refused where the node gives any of `operands`, each at its index and of
-    /// its documented name, which the body does not read.
-    internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
-        for let [index, name] of operands {
-            if self.node.has_operand(index) {
+    /// Refused where the node gives any of `operands`, each beside its documented
+    /// name, which the body does not read.
+    internal fn refused(&self, operands: List<[String, Option<String>]>) -> Result<(), String> {
+        for let [name, operand] of operands {
+            if operand matches { Some(_) } {
                 return Result::Err(`${self.node.site()}: ${name} is not compiled`);
             }
         }
@@ -389,21 +388,10 @@ impl Decomposed {
             );
     }
 
-    /// The axis attribute `name` gives, of `rank`, a negative one counted from
-    /// the end.
-    internal fn axis_attr(&mut self, name: String, rank: i32) -> Result<i32, String> {
-        return self.axis_of(self.int_attr(name)?, rank);
-    }
-
     /// `axis` of `rank`, a negative one counted from the end.
     internal fn axis_of(&self, axis: i64, rank: i32) -> Result<i32, String> {
         let axes = axis_indices(&[axis], rank).map_err(&|reason| `${self.node.site()}: ${reason}`)?;
         return Result::Ok(axes[0]);
-    }
-
-    /// The attribute `name`, a count, which must be positive.
-    internal fn count_attr(&mut self, name: String) -> Result<i64, String> {
-        return self.positive(name, self.int_attr(name)?);
     }
 
     /// `count`, the attribute `name`, which must be positive.
@@ -414,9 +402,9 @@ impl Decomposed {
         return Result::Ok(count);
     }
 
-    /// The attribute `block_size`, how many codes of a weight share a scale.
-    internal fn block_attr(&mut self) -> Result<i64, String> {
-        let block = self.int_attr("block_size")?;
+    /// `block`, the attribute `block_size`: how many codes of a weight share a
+    /// scale.
+    internal fn block_held(&self, block: i64) -> Result<i64, String> {
         if !is_block(block) {
             return Result::Err(`${self.node.site()}: block_size ${block} is not a power of 2 from 16`);
         }
@@ -431,11 +419,6 @@ impl Decomposed {
             return Result::Err(`${self.node.site()}: p ${p} is not positive`);
         }
         return Result::Ok(p);
-    }
-
-    /// The indices, operand 1, in i64, which a position is computed in.
-    internal fn indices(&self, body: &mut FunctionBody) -> Result<String, String> {
-        return self.indices_of(body, 1);
     }
 
     /// `operand`, indices, in i64, which a position is computed in.
@@ -563,11 +546,6 @@ impl Decomposed {
         return self.noted(name, self.node.float_attr(name));
     }
 
-    /// `Node::asked_scale`.
-    internal fn asked_scale(&mut self) -> Result<Option<f32>, String> {
-        return self.noted("scale", self.node.asked_scale());
-    }
-
     internal fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
         return self.noted(name, self.node.ints_attr(name));
     }
@@ -582,11 +560,6 @@ impl Decomposed {
 
     internal fn strings_attr(&mut self, name: String) -> Result<List<String>, String> {
         return self.noted(name, self.node.strings_attr(name));
-    }
-
-    /// The element attribute `name` numbers.
-    internal fn element_attr(&mut self, name: String) -> Result<ElementKind, String> {
-        return self.element_numbered(name, self.int_attr(name)?);
     }
 
     /// The element `number`, the attribute `name`, is of.
@@ -1703,15 +1676,9 @@ impl FunctionBody {
         };
     }
 
-    /// Names `y` the function's output, the body's last act: the node that
-    /// computed it last takes the name, or an `Identity` where it is an operand
-    /// handed through.
-    internal fn output(&mut self, y: String, function: &Node) {
-        self.output_as(y, &Option::Some(function.outputs[0]));
-    }
-
     /// Names `y`, which nothing in the body reads, the output `name`, where the
-    /// node names it.
+    /// node names it: the node that computed it last takes the name, or an
+    /// `Identity` where another did.
     internal fn output_as(&mut self, y: String, name: &Option<String>) {
         let last = self.steps.len() - 1;
         if let Some(named) = name && last >= 0 && self.steps[last].writes() == [y] as List<String> {
@@ -1739,16 +1706,6 @@ impl FunctionBody {
     internal fn kept_as(&mut self, value: &String, name: &Option<String>) {
         if let Some(named) = name {
             self.output_to(_::Identity, [*value], *named);
-        }
-    }
-
-    /// Names `values` the outputs of `function` past its first, in order, each
-    /// where the node names it.
-    internal fn outputs_after(&mut self, function: &Node, values: List<String>) {
-        for let [i, value] of values.into_iter().enumerate() {
-            if function.has_output(i + 1) {
-                self.output_to(_::Identity, [value], function.outputs[i + 1]);
-            }
         }
     }
 

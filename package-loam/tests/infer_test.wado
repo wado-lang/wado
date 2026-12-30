@@ -3784,7 +3784,7 @@ test "a MoE takes tokens the run counts, and refuses a router of others" {
 test "a MoE refuses a form no expert has" {
     let expert = |operands: String, attrs: String| refused(mixture("6", "6, 4", operands, attrs));
     let apart = expert(`U, "", D`, `activation_type = "swiglu"`);
-    assert apart == "Y = com.microsoft.MoE: is given no operand 6, which it needs", apart;
+    assert apart == "Y = com.microsoft.MoE: is given no fc3_experts_weights, which it needs", apart;
     let geglu = expert(`U, "", D`, `activation_type = "geglu"`);
     assert geglu == "Y = com.microsoft.MoE: geglu requires its gate fused, by a swiglu_fusion of 1 or 2", geglu;
     let third = expert(`U, "", D, "", U`, `activation_type = "relu"`);
@@ -3924,7 +3924,7 @@ test "a packed attention refuses tokens and layouts that do not fit" {
     let absent = refused(
         "g (float[7, 6] Q, int32[3, 4] O, int32[4] C) => (float[?, ?] Y) { Y = com.microsoft.PackedMultiHeadAttention <num_heads = 2> (Q, Q, \"\", \"\", O, C) }",
     );
-    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no operand 2, which it needs", absent;
+    assert absent == "Y = com.microsoft.PackedMultiHeadAttention: is given no value, which it needs", absent;
 }
 
 test "a convolution of packed sequences refuses what it does not compute" {
@@ -3936,7 +3936,7 @@ test "a convolution of packed sequences refuses what it does not compute" {
     let cut_state = convolved("state_slice_offset = 1", "3, 2, 2", "Y, S");
     assert cut_state == "Y = com.microsoft.VarlenCausalConvWithState: channels 1 to 3 are not among the 2 of its state", cut_state;
     let bare = convolved("state_slice_offset = 1, total_state_channels = 3", "3, 3, 2", "Y, S");
-    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no operand 9, which it needs", bare;
+    assert bare == "Y = com.microsoft.VarlenCausalConvWithState: is given no base_final_state, which it needs", bare;
     let own = convolved("total_state_channels = 3", "3, 2, 2", "Y, S");
     assert own == "Y = com.microsoft.VarlenCausalConvWithState: axis 1 of P must be 3, and it is not", own;
     let captured = convolved("dilation = 1", "3, 2, 2", "Y, S, U");
@@ -4099,7 +4099,7 @@ test "a LinearAttention refuses heads that do not share, and what its rule lacks
     let rule = of(`${even}, update_rule = "sum"`, "\"\", D, D");
     assert rule == "Y = LinearAttention: update_rule sum is none of linear, gated, delta and gated_delta", rule;
     let bare = of(`${even}, update_rule = "gated"`, "\"\", \"\", D");
-    assert bare == "Y = LinearAttention: is given no operand 4, which it needs", bare;
+    assert bare == "Y = LinearAttention: is given no decay, which it needs", bare;
     let rate = of(even, "\"\", D, R");
     assert rate == "Y = LinearAttention: axis 2 of R must be 4, and it is not", rate;
     let inverse = of("q_num_heads = 2, kv_num_heads = 4", "\"\", D, D");
@@ -4136,7 +4136,7 @@ test "a GatedDeltaNet refuses operands that do not go together" {
     let one = of(unit, "Q, Q, \"\", \"\", D, D, S");
     assert one == "Y = com.microsoft.GatedDeltaNet: is given one of the key and the value without the other", one;
     let stateless = of(unit, "Q, Q, V, \"\", D, D");
-    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no operand 6, which it needs", stateless;
+    assert stateless == "Y = com.microsoft.GatedDeltaNet: is given no initial_state, which it needs", stateless;
     let shared = of(unit, "V, V, Q, \"\", D, D, S");
     assert shared == "Y = com.microsoft.GatedDeltaNet: 2 value heads of 2 do not share 4 query heads of 3", shared;
     let counted = of(unit, "Q, Q, V, \"\", D, D, S, \"\", \"\", N");

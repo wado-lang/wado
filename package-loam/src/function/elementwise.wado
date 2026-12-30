@@ -120,27 +120,27 @@ fn biased(decomposed: &Decomposed, body: &mut FunctionBody, x: &String, bias: &O
 }
 
 internal fn max(op: MaxOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let { data_0, max } = op;
-    body.output_as(body.folded(_::Max, data_0), &max);
+    let { data_0, max: output } = op;
+    body.output_as(body.folded(_::Max, data_0), &output);
     return Result::Ok(());
 }
 
 internal fn min(op: MinOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let { data_0, min } = op;
-    body.output_as(body.folded(_::Min, data_0), &min);
+    let { data_0, min: output } = op;
+    body.output_as(body.folded(_::Min, data_0), &output);
     return Result::Ok(());
 }
 
 internal fn sum(op: SumOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let { data_0, sum } = op;
-    body.output_as(body.folded(_::Add, data_0), &sum);
+    let { data_0, sum: output } = op;
+    body.output_as(body.folded(_::Add, data_0), &output);
     return Result::Ok(());
 }
 
 internal fn mean(op: MeanOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let { data_0, mean } = op;
+    let { data_0, mean: output } = op;
     let count = body.constant(data_0.len() as f32);
-    body.output_as(body.binary(_::Div, &body.folded(_::Add, data_0), &count), &mean);
+    body.output_as(body.binary(_::Div, &body.folded(_::Add, data_0), &count), &output);
     return Result::Ok(());
 }
 
@@ -238,8 +238,8 @@ internal fn celu(op: CeluOp, decomposed: &mut Decomposed, body: &mut FunctionBod
     let { x, alpha, y } = op;
     return activated(decomposed, body, &x, &y, &|body, x| {
         let a = body.constant(alpha);
-        let expm1 = body.binary(_::Sub, &body.unary(_::Exp, &body.binary(_::Div, x, &a)), &body.constant(1.0));
-        let below = body.binary(_::Min, &body.binary(_::Mul, &expm1, &a), &body.constant(0.0));
+        let grown = body.binary(_::Sub, &body.unary(_::Exp, &body.binary(_::Div, x, &a)), &body.constant(1.0));
+        let below = body.binary(_::Min, &body.binary(_::Mul, &grown, &a), &body.constant(0.0));
         return body.binary(_::Add, &body.unary(_::Relu, x), &below);
     });
 }
@@ -478,11 +478,11 @@ internal fn shrink(op: ShrinkOp, _decomposed: &mut Decomposed, body: &mut Functi
 /// `Clip`, `Min(Max(x, min), max)`, each bound an operand from opset 11 on and
 /// an attribute before.
 internal fn clip(op: ClipOp, _decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let { input, min, max, min_attr, max_attr, output } = op;
+    let { input, min: least, max: most, min_attr, max_attr, output } = op;
     let mut y = input;
     for let [bound, attr, by] of [
-        [min, min_attr, OnnxOp::Max],
-        [max, max_attr, OnnxOp::Min],
+        [least, min_attr, OnnxOp::Max],
+        [most, max_attr, OnnxOp::Min],
     ] {
         if let Some(limit) = bound {
             y = body.binary(by, &y, &limit);

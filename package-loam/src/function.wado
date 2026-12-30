@@ -17,6 +17,8 @@ use {
     mat_mul_n_bits,
     mat_mul_qkv,
     mat_mul_qlora,
+    mat_mul_qlora_mlp,
+    mat_mul_qlora_qkv,
 } from "./function/block_product.wado";
 use {
     array_feature_extractor,
@@ -190,6 +192,7 @@ use {
     unfold_tensor,
 } from "./function/layout.wado";
 use {
+    contrib_linear_attention,
     gated_delta_net,
     gated_delta_net_mixer,
     gated_delta_net_state_replay,
@@ -309,7 +312,7 @@ use {
     nhwc_max_pool,
     word_conv_embedding,
 } from "./function/window.wado";
-use { Known, Node, operands_short, undefined_reads } from "./graph.wado";
+use { Known, Node, undefined_reads } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition } from "./poly.wado";
 use { ElementKind, from_end } from "./runtime/tensor.wado";
@@ -343,12 +346,11 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
     return Option::Some([cut, undefined_reads(&body.steps, &mut HashSet::new())]);
 }
 
-/// An operator defined as a function of the core ones: how many leading
-/// operands its body reads, the operands its specification broadcasts
-/// unidirectionally to its first, and what writes it.
+/// An operator defined as a function of the core ones: the operands its
+/// specification broadcasts unidirectionally to its first, and what writes its
+/// body.
 struct Function {
     op: OnnxOp,
-    needed: i32,
     stretched: List<i32>,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 }
@@ -361,7 +363,6 @@ fn typed<T: Operator>(
 ) -> Function {
     return Function {
         op: T::op(),
-        needed: 0,
         stretched,
         write: |decomposed, body| write(T::read(decomposed)?, decomposed, body),
     };
@@ -370,7 +371,7 @@ fn typed<T: Operator>(
 /// The function `moved_texts` writes of `op`, whose node it hands on whole: what
 /// that lacks is refused where the node is read.
 fn moving(op: OnnxOp) -> Function {
-    return Function { op, needed: 0, stretched: [], write: moved_texts };
+    return Function { op, stretched: [], write: moved_texts };
 }
 
 global FUNCTIONS: List<Function> = [
@@ -493,9 +494,9 @@ global FUNCTIONS: List<Function> = [
     typed(softmax_cross_entropy_loss),
     typed(quantize_linear),
     typed(dequantize_linear),
-    Function { op: _::DequantizePacked, needed: 1, stretched: [], write: dequantize_packed },
-    Function { op: _::Pack, needed: 1, stretched: [], write: pack },
-    Function { op: _::Unpack, needed: 2, stretched: [], write: unpack },
+    typed(dequantize_packed),
+    typed(pack),
+    typed(unpack),
     typed(dynamic_quantize_linear),
     typed(mat_mul_integer),
     typed(conv_integer),
@@ -547,35 +548,21 @@ global FUNCTIONS: List<Function> = [
     typed(is_all_finite),
     typed(echoed),
     typed(rfft),
-    Function { op: _::ComMicrosoftPackedAttention, needed: 5, stretched: [], write: packed_attention },
-    // Its key, value and bias are optional, and its layout follows them.
-    Function {
-        op: _::ComMicrosoftPackedMultiHeadAttention,
-        needed: 1,
-        stretched: [],
-        write: packed_multi_head_attention,
-    },
-    Function { op: _::ComMicrosoftVarlenCausalConvWithState, needed: 3, stretched: [], write: varlen_causal_conv },
-    Function { op: _::ComMicrosoftMatMulBnb4, needed: 3, stretched: [], write: mat_mul_bnb4 },
-    Function { op: _::ComMicrosoftMatMulNBitsQLoRA, needed: 7, stretched: [], write: mat_mul_qlora },
-    // The skip, the scale and the biases among their operands are optional.
-    Function { op: _::ComMicrosoftMatMulNBitsMlp, needed: 1, stretched: [], write: mat_mul_mlp },
-    Function { op: _::ComMicrosoftMatMulNBitsQLoRAMlp, needed: 1, stretched: [], write: mat_mul_mlp },
-    Function { op: _::ComMicrosoftMatMulNBitsQkv, needed: 1, stretched: [], write: mat_mul_qkv },
-    Function { op: _::ComMicrosoftMatMulNBitsQLoRAQkv, needed: 1, stretched: [], write: mat_mul_qkv },
-    Function { op: _::ComMicrosoftMoEGroupRouter, needed: 2, stretched: [], write: moe_group_router },
-    // Its first bias is optional, and its second weight follows it.
-    Function { op: _::ComMicrosoftMoE, needed: 3, stretched: [], write: moe },
-    Function { op: _::ComMicrosoftGatherPacked, needed: 2, stretched: [], write: gather_packed },
-    Function { op: _::ComMicrosoftMatMulPacked, needed: 2, stretched: [], write: mat_mul_packed },
-    // Its up weights are optional, and its down weights follow them.
-    Function { op: _::ComMicrosoftMoEPacked, needed: 3, stretched: [], write: moe_packed },
-    Function {
-        op: _::ComMicrosoftPackedAttentionProjection,
-        needed: 9,
-        stretched: [],
-        write: packed_attention_projection,
-    },
+    typed(packed_attention),
+    typed(packed_multi_head_attention),
+    typed(varlen_causal_conv),
+    typed(mat_mul_bnb4),
+    typed(mat_mul_qlora),
+    typed(mat_mul_mlp),
+    typed(mat_mul_qlora_mlp),
+    typed(mat_mul_qkv),
+    typed(mat_mul_qlora_qkv),
+    typed(moe_group_router),
+    typed(moe),
+    typed(gather_packed),
+    typed(mat_mul_packed),
+    typed(moe_packed),
+    typed(packed_attention_projection),
     typed(conv_state_replay),
     typed(gemm_float8),
     typed(merged_selections),
@@ -623,17 +610,11 @@ global FUNCTIONS: List<Function> = [
     typed(lstm),
     typed(dynamic_quantize_lstm),
     typed(attn_lstm),
-    Function { op: _::LinearAttention, needed: 3, stretched: [], write: linear_attention },
-    Function { op: _::ComMicrosoftLinearAttention, needed: 3, stretched: [], write: linear_attention },
-    Function { op: _::ComMicrosoftGatedDeltaNet, needed: 1, stretched: [], write: gated_delta_net },
-    // Its gate may be in its first operand, and the rest follow it.
-    Function { op: _::ComMicrosoftGatedDeltaNetMixer, needed: 1, stretched: [], write: gated_delta_net_mixer },
-    Function {
-        op: _::ComMicrosoftGatedDeltaNetStateReplay,
-        needed: 4,
-        stretched: [],
-        write: gated_delta_net_state_replay,
-    },
+    typed(linear_attention),
+    typed(contrib_linear_attention),
+    typed(gated_delta_net),
+    typed(gated_delta_net_mixer),
+    typed(gated_delta_net_state_replay),
     typed(scan),
     typed(inverse),
     typed(masked_max_pool),
@@ -663,14 +644,14 @@ global FUNCTIONS: List<Function> = [
     typed(dynamic_time_warping),
     typed(bifurcation_detector),
     typed(flex_attention),
-    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp4Weight, needed: 4, stretched: [], write: mat_mul_fp4 },
-    Function { op: _::ComMicrosoftMatMulBlockQuantizedFp8Weight, needed: 3, stretched: [], write: mat_mul_fp8 },
+    typed(mat_mul_fp4),
+    typed(mat_mul_fp8),
     typed(sparse_to_dense_mat_mul),
     typed(mamba2_verify),
-    Function { op: _::ComMicrosoftGreedySearch, needed: 2, stretched: [], write: greedy_search },
-    Function { op: _::ComMicrosoftSampling, needed: 2, stretched: [], write: sampling },
-    Function { op: _::ComMicrosoftBeamSearch, needed: 2, stretched: [], write: beam_search },
-    Function { op: _::ComMicrosoftWhisperBeamSearch, needed: 2, stretched: [], write: whisper_beam_search },
+    typed(greedy_search),
+    typed(sampling),
+    typed(beam_search),
+    typed(whisper_beam_search),
 ];
 
 /// The core operators, as functions of each other, over what their kernels do not
@@ -687,8 +668,8 @@ global PAST_CORE: List<Function> = [
     typed(slice_between),
     typed(grouped_attention),
     typed(gather_block_quantized),
-    Function { op: _::ComMicrosoftMatMulNBits, needed: 3, stretched: [], write: mat_mul_n_bits },
-    Function { op: _::ComMicrosoftQMoE, needed: 3, stretched: [], write: quantized_moe },
+    typed(mat_mul_n_bits),
+    typed(quantized_moe),
 ];
 
 /// The operators over strings (`is_over_texts`, `gives_texts`), but for the ones
@@ -825,7 +806,7 @@ internal fn function_body(
         extents: node.inputs.into_iter().map(|i| extents.get(i)).collect(),
     };
     let steps = match function {
-        Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
+        Some(f) => body_written(&mut decomposed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
@@ -914,15 +895,9 @@ fn is_computed(node: &Node, index: i32, known: &HashMap<String, Known>) -> bool 
 
 fn body_written(
     decomposed: &mut Decomposed,
-    needed: i32,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 ) -> Result<List<BodyStep>, String> {
-    let node = decomposed.node;
-    let given = node.leading_operands();
-    if given < needed {
-        return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
-    }
-    let mut body = FunctionBody::of(&node);
+    let mut body = FunctionBody::of(&decomposed.node);
     write(decomposed, &mut body)?;
     return Result::Ok(body.steps);
 }

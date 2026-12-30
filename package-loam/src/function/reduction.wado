@@ -248,8 +248,8 @@ impl Ranking {
         let axis = decomposed.axis_of(self.axis, decomposed.extents_of(*x)?.len())?;
         let mut ranked = if decomposed.is_integer_operand(*x) {
             let reduction: OnnxOp = if self.greatest { _::ReduceMax } else { _::ReduceMin };
-            let extreme = body.binary(reduction, x, &body.ints([axis as i64]));
-            body.cast_to(body.binary(_::Equal, x, &extreme), ElementKind::F32);
+            let sought = body.binary(reduction, x, &body.ints([axis as i64]));
+            body.cast_to(body.binary(_::Equal, x, &sought), ElementKind::F32);
         } else if self.greatest {
             *x;
         } else {

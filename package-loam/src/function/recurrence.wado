@@ -504,7 +504,7 @@ impl Layer {
                 0;
             },
             backward,
-            activations: activations(decomposed, &given, &kind.activations, backward.len())?,
+            activations: activations_of(decomposed, &given, &kind.activations, backward.len())?,
             batchwise: given.layout.unwrap_or(0) != 0,
         };
         layer.shaped(decomposed)?;
@@ -1003,7 +1003,7 @@ global ACTIVATIONS: List<[String, bool, bool]> = [
 /// The activations `given` names for each of `directions`, or `defaults` for
 /// each. "The values are consumed in the order of activation functions": each
 /// takes the next alpha and the next beta where it reads one.
-fn activations(
+fn activations_of(
     decomposed: &Decomposed,
     given: &Given,
     defaults: &List<String>,
