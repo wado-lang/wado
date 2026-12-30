@@ -1739,6 +1739,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let seed = snapshot_state.map(|s| s.tysys.resolutions.as_ref());
             let defs = std::sync::Arc::new(DefTable::build_seeded(
                 seed.map(|r| r.defs().as_ref()),
+                &served,
                 modules,
                 symbols,
             ));
@@ -1746,10 +1747,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             // declaration it carries, so it reads the same identities.
             type_table.borrow_mut().attach_defs(defs.clone());
             Rc::new(Resolutions::build_seeded(
-                seed.map(|r| (r, &served)),
-                modules,
-                symbols,
-                defs,
+                seed, &served, modules, symbols, defs,
             ))
         };
         for redeclaration in resolutions.redeclarations() {
@@ -2720,7 +2718,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     }
 
     /// Populate `TypeTable::type_by_symbol` / `symbol_by_type` by walking every
-    /// type-declaring symbol and looking up the `TypeId` minted for it. A
+    /// type-declaring symbol no snapshot holds and looking up the `TypeId` minted for it. A
     /// post-pass rather than instrumentation at each `make_*` call site: those
     /// are spread across five elaborator modules, and threading an `AstId`
     /// through all of them would churn ~40 sites for a walk that is O(symbols).
@@ -2729,7 +2727,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         type_table: &Rc<RefCell<TypeTable>>,
     ) {
         let mut tt = type_table.borrow_mut();
-        for symbol in symbols.all_symbols() {
+        for (_, symbol) in symbols.iter_own() {
             if !symbol.kind.declares_type() {
                 continue;
             }

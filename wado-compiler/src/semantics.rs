@@ -22,6 +22,7 @@ use crate::compiler_trace;
 use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_binding};
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
+use crate::dependency_snapshot::order_by_layer;
 use crate::effect_check::{BodyFacts, CheckedBodies};
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
@@ -1887,6 +1888,14 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     dependencies: Option<Rc<Semantics>>,
     provided_import_fqs: &IndexSet<String>,
 ) -> Semantics {
+    let stdlib = {
+        let _span = logger.span("stdlib_snapshot");
+        get_or_init_snapshot(coverage, profile)
+    };
+    if let Some(stdlib) = &stdlib {
+        order_by_layer(&mut load_result, stdlib);
+    }
+
     // Before any phase reports: a diagnostic's span names the file it indexes
     // by looking its parse up here.
     let space_modules = ParseModules::of(&load_result.modules);
@@ -1908,28 +1917,36 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
     // called from inside the stdlib snapshot builder itself (re-entry
     // guard); a fresh full pipeline runs in that case.
     let snapshot = {
-        let _span = logger.span("stdlib_snapshot");
         let parsed_alike =
             |snap: &Rc<Semantics>| reparsed_snapshot_module(snap, &load_result.modules).is_none();
         let dependencies = dependencies.filter(parsed_alike);
         if dependencies.is_some() {
             compiler_trace!("dependency_snapshot", "seeds the compile");
         }
-        dependencies.or_else(|| get_or_init_snapshot(coverage, profile).filter(parsed_alike))
+        dependencies.or_else(|| stdlib.filter(parsed_alike))
     };
-    let snapshot_modules = snapshot.as_deref().map_or_else(IndexSet::default, |snap| {
-        snapshot_sources(snap)
-            .into_iter()
-            .filter(|source| load_result.modules.contains_key(source))
-            .collect()
-    });
+    let snapshot_modules = snapshot
+        .as_deref()
+        .map(snapshot_sources)
+        .unwrap_or_default();
+    if let Some(snap) = &snapshot {
+        // A pass below writes into the parse, and the snapshot holds the
+        // modules it serves as written.
+        for source in &snapshot_modules {
+            let module = (load_result.modules.get_mut(source))
+                .expect("a compile loads every module its snapshot serves");
+            module.items = snap.modules[source].items.clone();
+        }
+    }
 
     let (symbols, analyze_ok) = {
         let _span = logger.span("analyze");
         let mut analyzer = Analyzer::new(logger)
             .with_invocations(load_result.invocations.clone())
-            .with_interner(interner.clone())
-            .with_served(snapshot_modules.clone());
+            .with_interner(interner.clone());
+        if let Some(snap) = &snapshot {
+            analyzer = analyzer.over(&snap.symbols, snapshot_modules.clone());
+        }
         // Bail is converted to `analyze_ok = false`; we still consume the
         // analyzer so partial symbol entries (whatever was recorded before
         // the bail) survive into the returned Semantics.
@@ -1943,10 +1960,17 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         (analyzer.into_symbols(), ok)
     };
     if analyze_ok {
-        for module in load_result.modules.values_mut() {
-            module.items.spell_out_bare_packs();
+        for (source, module) in &mut load_result.modules {
+            if !snapshot_modules.contains(source) {
+                module.items.spell_out_bare_packs();
+            }
         }
-        write_out_markers(&mut load_result.modules, &symbols);
+        write_out_markers(
+            snapshot.as_deref().and_then(Semantics::resolutions),
+            &snapshot_modules,
+            &mut load_result.modules,
+            &symbols,
+        );
     }
 
     // Set up once the AST is final, and before anything can bail, so cursor
@@ -2061,6 +2085,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         .resolutions
         .defs()
         .adopted_by(&load_result.entry_module_source)
+        .into_iter()
         .map(|(def, name)| (def, name.to_string()))
         .collect();
     let checked = snapshot

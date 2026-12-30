@@ -569,13 +569,10 @@ pub struct Analyzer<'a, H: CompilerHost> {
     /// [`resolve_use_decl_source`] so analyze-phase imports get
     /// canonicalized identities.
     interner: Rc<RefCell<ModuleSourceInterner>>,
-    /// The names two items of one rank of a component share, which import
-    /// neither, each with the items as a `use` reaches them.
-    ambiguous_names: hashmap::IndexMap<(ModuleSource, String), Vec<String>>,
     /// The name each package's `export use` publishes an adopted type under.
     adopted_names: hashmap::IndexMap<(PackageId, AstId), String>,
-    /// The modules a snapshot serves, whose build made every check that reads
-    /// one module alone. Empty when no snapshot seeds the compile.
+    /// The modules a snapshot serves, whose build entered and checked them.
+    /// Empty when no snapshot seeds the compile.
     served: hashmap::IndexSet<ModuleSource>,
 }
 
@@ -589,16 +586,16 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             entry_module_source: ModuleSource::entry_point_uninitialized(),
             invocations: InvocationIndex::new(),
             interner: Rc::new(RefCell::new(ModuleSourceInterner::new())),
-            ambiguous_names: hashmap::IndexMap::default(),
             adopted_names: hashmap::IndexMap::default(),
             served: hashmap::IndexSet::default(),
         }
     }
 
-    /// Leave the checks of the modules in `served` to the snapshot serving
-    /// them.
+    /// Analyze over `beneath`, the table of the snapshot serving `served`,
+    /// which holds those modules.
     #[must_use]
-    pub fn with_served(mut self, served: hashmap::IndexSet<ModuleSource>) -> Self {
+    pub fn over(mut self, beneath: &SymbolTable, served: hashmap::IndexSet<ModuleSource>) -> Self {
+        self.symbols = SymbolTable::over(beneath);
         self.served = served;
         self
     }
@@ -1036,7 +1033,10 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         self.implicit_modules = implicit_modules;
         self.entry_module_source = entry_source.clone();
 
-        let (reaches, faults) = Reaches::build(modules, &self.interner.borrow());
+        let judged: Vec<(&ModuleSource, &Module)> = judged_modules(modules, &self.served).collect();
+
+        let (reaches, faults) =
+            Reaches::build(self.symbols.reaches(), &judged, &self.interner.borrow());
         for (source, fault) in faults {
             match fault.severity {
                 Severity::Warning => {
@@ -1056,16 +1056,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         }
         self.symbols.set_reaches(reaches);
 
-        for (source, module) in modules {
+        for &(source, module) in &judged {
             self.collect_definitions(module, source);
         }
 
         // Re-exports need every module's symbols collected.
-        for (source, module) in modules {
+        for &(source, module) in &judged {
             self.process_reexports(module, source, modules);
         }
-
-        let judged: Vec<(&ModuleSource, &Module)> = judged_modules(modules, &self.served).collect();
 
         // `is_prelude_type` resolves re-exports from core:prelude, so this
         // follows the re-export pass.
@@ -1084,12 +1082,12 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             }
         }
 
-        for (source, module) in judged {
+        for &(source, module) in &judged {
             self.check_attributes(module, source);
             self.check_import_attributes(module, source);
         }
 
-        let _ = self.validate_all_imports(modules);
+        let _ = self.validate_all_imports(&judged, modules);
 
         self.logger.ok_or_bail(())
     }
@@ -1191,9 +1189,10 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
 
     fn validate_all_imports(
         &mut self,
+        judged: &[(&ModuleSource, &Module)],
         modules: &hashmap::IndexMap<ModuleSource, Module>,
     ) -> Result<(), Bail> {
-        for (source, module) in modules {
+        for &(source, module) in judged {
             self.validate_imports(module, source, modules)?;
         }
         Ok(())
@@ -1343,8 +1342,8 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                             }
                         })
                         .collect();
-                    self.ambiguous_names
-                        .insert((module_source.clone(), bare), candidates);
+                    self.symbols
+                        .register_ambiguous(module_source, bare, candidates);
                 }
             }
         }
@@ -1372,8 +1371,8 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         }
         for (basename, candidates) in sharing {
             assert!(candidates.len() > 1, "a basename no item takes is shared");
-            self.ambiguous_names
-                .insert((module_source.clone(), basename), candidates);
+            self.symbols
+                .register_ambiguous(module_source, basename, candidates);
         }
     }
 
@@ -1472,12 +1471,11 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
     ) -> Result<(), Bail> {
         let name_span = specifier.name_span;
         let Some(symbol) = self.symbols.lookup_in_module(module_source, lookup_name) else {
-            let key = (module_source.clone(), lookup_name.to_string());
-            let error = match self.ambiguous_names.get(&key) {
+            let error = match self.symbols.ambiguous(module_source, lookup_name) {
                 Some(candidates) => AnalyzeError::AmbiguousName {
                     module_source: module_source.clone(),
                     name: lookup_name.to_string(),
-                    candidates: candidates.clone(),
+                    candidates: candidates.to_vec(),
                     span: name_span,
                 },
                 None => AnalyzeError::ImportNotFound {

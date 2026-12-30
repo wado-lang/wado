@@ -13,10 +13,12 @@ use crate::component_model::cm_definition;
 use crate::hashmap::{IndexMap, IndexSet};
 use std::sync::Arc;
 
-use crate::module_source::ModuleSource;
+use crate::layered::{LayeredMap, LayeredTable};
+use crate::module_source::{CmNamespace, ModuleSource};
 use crate::name::TUPLE_TYPE_NAME;
 use crate::primitive::PrimitiveType;
 use crate::reach::{Reach, Reaches};
+use crate::stdlib_snapshot::judged_modules;
 use crate::symbol::{SymbolKind, SymbolTable};
 use crate::token::Span;
 
@@ -244,6 +246,8 @@ struct Def {
     parent: Option<DefId>,
     /// Members declared inside this one, in source order.
     members: Vec<DefId>,
+    /// Whether a `#[cm(…)]` binds this type to an interface of its own.
+    cm_bound: bool,
     /// Declared inside a function body rather than at module level. Two sibling
     /// functions may each declare a `struct Point`, and the mangled namespaces
     /// downstream are name-keyed, so a renderer applies
@@ -252,19 +256,46 @@ struct Def {
     function_local: bool,
 }
 
+/// The Component Model coordinate a module's declaration is addressed by: its
+/// name, the module's namespace, which a `core:` module has none of, and the
+/// module's name in it.
+type CmCoordinate = (String, Option<CmNamespace>, String);
+
+/// [`CmCoordinate`] of `name` in `module`; `None` where `module` declares
+/// nothing at that boundary.
+fn cm_coordinate(name: &str, module: &ModuleSource) -> Option<CmCoordinate> {
+    match module {
+        ModuleSource::Binding {
+            namespace,
+            interface,
+        } => Some((
+            name.to_string(),
+            Some(*namespace),
+            interface.as_str().to_string(),
+        )),
+        ModuleSource::Core { name: cm_name } => {
+            Some((name.to_string(), None, cm_name.as_str().to_string()))
+        }
+        _ => None,
+    }
+}
+
 /// Every declaration in the program, by [`DefId`]. Hands back what a declaration
 /// *is*; what a *name* means needs a module scope, which only
 /// [`crate::resolve`] runs.
 #[derive(Debug, Default, Clone)]
 pub struct DefTable {
-    defs: Vec<Def>,
-    by_ast_id: IndexMap<AstId, DefId>,
+    defs: LayeredTable<Def>,
+    by_ast_id: LayeredMap<AstId, DefId>,
+    /// Each type declaration by its name and module. A function-local one
+    /// yields to the module's own of that name.
+    types_by_name: LayeredMap<(String, ModuleSource), DefId>,
+    /// The same by the module's Component Model coordinate.
+    types_by_cm_name: LayeredMap<CmCoordinate, DefId>,
     /// Each type a package's Component Model interface publishes, with the
     /// modules publishing it and the name each publishes it under: its own
     /// where it is declared `export`, and each one whose `export use` adopts it.
-    publishers: IndexMap<DefId, Vec<(ModuleSource, String)>>,
-    /// The types a `#[cm(…)]` binds to an interface of their own.
-    cm_bound: IndexSet<DefId>,
+    publishers: LayeredMap<DefId, Vec<(ModuleSource, String)>>,
     /// What every visibility reaches, as the symbol table resolved it.
     reaches: Arc<Reaches>,
 }
@@ -274,27 +305,28 @@ impl DefTable {
     /// symbol table collected, then the members each of them declares.
     #[must_use]
     pub fn build(modules: &IndexMap<ModuleSource, Module>, symbols: &SymbolTable) -> Self {
-        Self::build_seeded(None, modules, symbols)
+        Self::build_seeded(None, &IndexSet::default(), modules, symbols)
     }
 
-    /// [`Self::build`], continuing an earlier table so a cached declaration fact
-    /// stays readable: a declaration the seed identifies keeps its [`DefId`], and
-    /// only what the seed never saw is minted here.
-    ///
-    /// The stdlib AST is parsed once per process and shared, so an [`AstId`] means
-    /// the same node in both tables.
+    /// [`Self::build`], over the table of the snapshot serving `served`: each declaration of theirs keeps its [`DefId`], and only the rest are
+    /// identified here, by the ids that follow. `symbols` is layered alike.
     #[must_use]
     pub fn build_seeded(
         seed: Option<&Self>,
+        served: &IndexSet<ModuleSource>,
         modules: &IndexMap<ModuleSource, Module>,
         symbols: &SymbolTable,
     ) -> Self {
-        let mut table = seed.cloned().unwrap_or_default();
+        let mut table = seed.map_or_else(Self::default, |beneath| Self {
+            defs: LayeredTable::over(&beneath.defs),
+            by_ast_id: LayeredMap::over(&beneath.by_ast_id),
+            types_by_name: LayeredMap::over(&beneath.types_by_name),
+            types_by_cm_name: LayeredMap::over(&beneath.types_by_cm_name),
+            publishers: LayeredMap::over(&beneath.publishers),
+            reaches: Arc::default(),
+        });
         table.reaches = Arc::clone(symbols.reaches());
-        for (ast_id, symbol) in symbols.iter() {
-            if table.by_ast_id.contains_key(ast_id) {
-                continue;
-            }
+        for (ast_id, symbol) in symbols.iter_own() {
             table.declare(Def {
                 ast_id: *ast_id,
                 module: symbol.module_source().clone(),
@@ -305,16 +337,17 @@ impl DefTable {
                 parent: None,
                 function_local: false,
                 members: Vec::new(),
+                cm_bound: false,
             });
         }
-        for (module, ast) in modules {
+        for (module, ast) in judged_modules(modules, served) {
             // The tuple family declares a type the symbol table skips — it has
             // no written name, only the `[]` every mangler spells it with — so
             // it would otherwise be the one type in the language with no
             // declaration to name it.
             for item in &ast.items {
                 match item {
-                    Item::TupleTypeDecl(decl) if !table.by_ast_id.contains_key(&decl.id) => {
+                    Item::TupleTypeDecl(decl) => {
                         table.declare(Def {
                             ast_id: decl.id,
                             module: module.clone(),
@@ -325,6 +358,7 @@ impl DefTable {
                             parent: None,
                             function_local: false,
                             members: Vec::new(),
+                            cm_bound: false,
                         });
                     }
                     Item::Impl(block) => table.declare_impl_block(module, block, false),
@@ -350,6 +384,17 @@ impl DefTable {
     fn declare(&mut self, def: Def) -> DefId {
         let id = DefId(u32::try_from(self.defs.len()).expect("DefId space exhausted"));
         self.by_ast_id.insert(def.ast_id, id);
+        if def.kind.is_type() {
+            if let Some(key) = cm_coordinate(&def.name, &def.module)
+                && !self.types_by_cm_name.contains_key(&key)
+            {
+                self.types_by_cm_name.insert(key, id);
+            }
+            let key = (def.name.clone(), def.module.clone());
+            if !self.types_by_name.contains_key(&key) {
+                self.types_by_name.insert(key, id);
+            }
+        }
         self.defs.push(def);
         id
     }
@@ -383,6 +428,7 @@ impl DefTable {
             parent: None,
             function_local,
             members: Vec::new(),
+            cm_bound: false,
         });
     }
 
@@ -419,39 +465,66 @@ impl DefTable {
             && let Some(def) = self.of_ast_id(item.id())
             && self.kind(def).is_type()
         {
-            self.cm_bound.insert(def);
+            self.own_mut(def).cm_bound = true;
         }
     }
 
     fn publish(&mut self, def: DefId, module: &ModuleSource, name: &str) {
         let declared_in = self.module(def).clone();
-        let publishers = self.publishers.entry(def).or_default();
-        if let Some((publisher, earlier)) =
-            publishers.iter_mut().find(|(m, _)| m.same_package(module))
-        {
-            assert_eq!(
-                earlier, name,
-                "analyze rejects an `export use` publishing a type under a second name"
-            );
-            if *module == declared_in {
-                *publisher = declared_in;
-            }
+        let earlier = (self.publishers.gathered(&def)).find(|(m, _)| m.same_package(module));
+        let Some((_, earlier)) = earlier else {
+            self.publishers
+                .gather(def, (module.clone(), name.to_string()));
             return;
+        };
+        assert_eq!(
+            earlier, name,
+            "analyze rejects an `export use` publishing a type under a second name"
+        );
+        if *module == declared_in {
+            let (publisher, _) = (self.publishers.own_or_default(def).iter_mut())
+                .find(|(m, _)| m.same_package(module))
+                .expect("a type is published after it is declared");
+            *publisher = declared_in;
         }
-        publishers.push((module.clone(), name.to_string()));
     }
 
     /// The types `module`'s package publishes by `export use`, each with the
-    /// name it publishes it under. A type its own declaration publishes by
-    /// `export` is not among them, even where an `export use` names it too.
-    pub fn adopted_by<'a>(
-        &'a self,
-        module: &'a ModuleSource,
-    ) -> impl Iterator<Item = (DefId, &'a str)> + 'a {
-        self.publishers.iter().filter_map(move |(def, publishers)| {
-            let (publisher, name) = publishers.iter().find(|(p, _)| p.same_package(module))?;
-            (publisher != self.module(*def)).then_some((*def, name.as_str()))
-        })
+    /// name it publishes it under, by that name. A type its own declaration
+    /// publishes by `export` is not among them, even where an `export use` names
+    /// it too.
+    #[must_use]
+    pub fn adopted_by(&self, module: &ModuleSource) -> Vec<(DefId, &str)> {
+        let mut adopted: Vec<(DefId, &str)> = (self.publishers.iter())
+            .filter_map(|(def, publishers)| {
+                let (publisher, name) = publishers.iter().find(|(p, _)| p.same_package(module))?;
+                (publisher != self.module(*def)).then_some((*def, name.as_str()))
+            })
+            .collect();
+        adopted.sort_by_key(|&(_, name)| name);
+        adopted
+    }
+
+    /// The type `module` declares under `name`.
+    #[must_use]
+    pub fn type_named(&self, name: &str, module: &ModuleSource) -> Option<DefId> {
+        self.types_by_name
+            .get(&(name.to_string(), module.clone()))
+            .copied()
+    }
+
+    /// [`Self::type_named`], for the module `module_name` in `namespace`; a
+    /// `core:` module has none.
+    #[must_use]
+    pub fn type_at_cm_name(
+        &self,
+        name: &str,
+        namespace: Option<CmNamespace>,
+        module_name: &str,
+    ) -> Option<DefId> {
+        self.types_by_cm_name
+            .get(&(name.to_string(), namespace, module_name.to_string()))
+            .copied()
     }
 
     /// Whether an `export fn` in `module` may name `def` in its signature:
@@ -461,12 +534,12 @@ impl DefTable {
     /// `type byte-list = list<u8>`).
     #[must_use]
     pub fn crosses_cm_boundary_from(&self, def: DefId, module: &ModuleSource) -> bool {
-        self.cm_bound.contains(&def)
+        self.get(def).cm_bound
             || (self.kind(def) == DefKind::Newtype && self.module(def).is_core())
             || self
                 .publishers
-                .get(&def)
-                .is_some_and(|publishers| publishers.iter().any(|(p, _)| p.same_package(module)))
+                .gathered(&def)
+                .any(|(p, _)| p.same_package(module))
     }
 
     /// Identify a function-local item (`Stmt::Item`) and its members.
@@ -502,6 +575,7 @@ impl DefTable {
             parent: None,
             function_local: true,
             members: Vec::new(),
+            cm_bound: false,
         });
         self.declare_item_members(module, item);
     }
@@ -562,7 +636,7 @@ impl DefTable {
                 // A seed already linked it; linking again lists it twice.
                 Some(id) if self.get(id).parent == Some(owner) => continue,
                 Some(id) => {
-                    let def = &mut self.defs[id.0 as usize];
+                    let def = self.own_mut(id);
                     def.parent = Some(owner);
                     def.kind = member.kind;
                     def.name = member.name;
@@ -578,14 +652,19 @@ impl DefTable {
                     parent: Some(owner),
                     function_local: false,
                     members: Vec::new(),
+                    cm_bound: false,
                 }),
             };
-            self.defs[owner.0 as usize].members.push(id);
+            self.own_mut(owner).members.push(id);
         }
     }
 
     fn get(&self, def: DefId) -> &Def {
-        &self.defs[def.0 as usize]
+        self.defs.get(def.0 as usize)
+    }
+
+    fn own_mut(&mut self, def: DefId) -> &mut Def {
+        self.defs.own_mut(def.0 as usize)
     }
 
     /// The module that declares `def`.
@@ -608,7 +687,7 @@ impl DefTable {
     /// tell them apart unless the rendering does.
     #[must_use]
     pub fn is_function_local(&self, def: DefId) -> bool {
-        self.defs[def.0 as usize].function_local
+        self.get(def).function_local
     }
 
     /// The node that declares `def`.
@@ -741,7 +820,7 @@ impl DefTable {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.defs.is_empty()
+        self.len() == 0
     }
 
     /// Every declaration, in collect order.
@@ -1006,7 +1085,9 @@ mod tests {
             impl Point { pub fn len(&self) -> i32 { return self.x; } }
         "#;
         let (seed, modules, symbols, _) = analyze_source(source);
-        let again = DefTable::build_seeded(Some(&seed), &modules, &symbols);
+        let served = modules.keys().cloned().collect();
+        let again =
+            DefTable::build_seeded(Some(&seed), &served, &modules, &SymbolTable::over(&symbols));
 
         assert_eq!(again.len(), seed.len());
         for def in seed.iter() {

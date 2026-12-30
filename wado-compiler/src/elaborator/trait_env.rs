@@ -973,6 +973,9 @@ impl TraitEnv {
 
         let mut violations =
             check_all_orphan_rules(defs, &impl_headers, &tuple_decls, &resolve_written);
+        if violations.is_empty() {
+            assert_impls_state_their_layer(&impl_headers, &tuple_decls, resolutions, served);
+        }
 
         // The bound's own site says which trait it names, so an aliased
         // supertrait (`use { Base as B }; trait Extra: B`) keys on `Base`'s
@@ -2146,6 +2149,87 @@ fn check_all_orphan_rules(
     }
 
     violations
+}
+
+/// Assert that each impl outside `served` states something of its own layer, so
+/// it answers no question the layers beneath have settled: a trait impl names a
+/// declaration of the layer in its trait, its target or its trait's arguments,
+/// and an inherent one is for a type of the layer. The orphan rule gives this
+/// for a user's package. It judges no stdlib module, whose impl belongs beside
+/// the trait or the type.
+fn assert_impls_state_their_layer(
+    impl_headers: &IndexMap<DefId, ImplHeader>,
+    tuple_decls: &[DefId],
+    resolutions: &Resolutions,
+    served: &IndexSet<ModuleSource>,
+) {
+    let mut layer = LayerDecls {
+        resolutions,
+        served,
+        declares_tuple: false,
+        found: false,
+    };
+    layer.declares_tuple = tuple_decls.iter().any(|&def| layer.declares(def));
+    for header in impl_headers.values() {
+        if served.contains(&header.module) {
+            continue;
+        }
+        let states_its_layer = match &header.trait_ {
+            Some(trait_) => {
+                trait_.def.is_some_and(|def| layer.declares(def))
+                    || layer.named_in(&header.ty)
+                    || written_arg_nodes(&trait_.ty)
+                        .iter()
+                        .any(|arg| layer.named_in(arg))
+            }
+            None => layer.declares_head(&header.ty),
+        };
+        assert!(
+            states_its_layer,
+            "`{}` in `{}` belongs in the module of its trait or its type: a snapshot \
+             serves both without it",
+            header_as_written(header),
+            header.module
+        );
+    }
+}
+
+/// Whether a written type names a declaration of the layer being built.
+struct LayerDecls<'a> {
+    resolutions: &'a Resolutions,
+    served: &'a IndexSet<ModuleSource>,
+    declares_tuple: bool,
+    found: bool,
+}
+
+impl LayerDecls<'_> {
+    fn declares(&self, def: DefId) -> bool {
+        !self.served.contains(self.resolutions.defs().module(def))
+    }
+
+    fn declares_head(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Tuple(_) => self.declares_tuple,
+            Type::Reference(inner) | Type::MutReference(inner) => self.declares_head(inner),
+            _ => self
+                .resolutions
+                .head_decl(ty)
+                .is_some_and(|def| self.declares(def)),
+        }
+    }
+
+    fn named_in(&mut self, ty: &Type) -> bool {
+        self.found = false;
+        self.visit_type(ty);
+        self.found
+    }
+}
+
+impl AstVisitor<'_> for LayerDecls<'_> {
+    fn visit_type(&mut self, ty: &Type) {
+        self.found = self.found || self.declares_head(ty);
+        ast::walk_type(self, ty);
+    }
 }
 
 /// The argument nodes a written trait reference carries, empty for a bare
