@@ -152,7 +152,7 @@ def BodyFrom (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s 
       z' = { withB z st o' blk lb with checksum := chkOf z.format (X ++ y), total := t + UInt32.ofNat y.size } ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + (out0 ++ y).size) ∧
       OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes (out0 ++ y) mem ∧
-      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb (out0 ++ y) mem)
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb (out0 ++ y) mem ∧ s + (out0 ++ y).size ≤ mx)
   | (.Ok, z'), mem => ∃ st pos b bytes y, R = .ok () ⟨pos, out0 ++ y⟩ ∧ s + (out0 ++ y).size ≤ mx ∧
       Base st data a Q ∧ FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = { withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + (out0 ++ y).size)) .None true
@@ -167,7 +167,7 @@ def BodyDone (data : ByteArray) (a Pi mi Q : Nat) (z : IS) (o : Output) (base s 
       z' = { withB z st o' blk lb with checksum := ck, total := tot } ∧
       st.codes = codesAt Q ∧ st.«$moved» = false ∧ o' = outWith o bytes (s + out.size) ∧
       OutG base s pre (blks Pi mi Q) E (Piece data a Pi) bytes out mem ∧
-      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem)
+      (e = .TruncatedDeflateData → Stop data a w run0 Q st blk lb out mem ∧ s + out.size ≤ mx)
   | (.Ok, z'), mem => ∃ st pos b out bytes, R = .ok () ⟨pos, out⟩ ∧ s + out.size ≤ mx ∧ Base st data a Q ∧
       FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
       z' = { withB z (seekIn st data a ((pos + 7) / 8 * 8) 0) (outWith o bytes (s + out.size)) .None true with
@@ -224,7 +224,7 @@ theorem decode_body_resumes (L : Loop input data a Pi mi Q o base s mx Lc w F pr
     simp only [withB, outWith, hout, hck, hlen]
     rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hx]
     refine ⟨_, _, rfl, he, st', _, blk, lb, bytes', y, ?_, hc', hm', rfl,
-      OutG.recells (fun _ _ h => h) hO c, fun h => (hS h).recells c⟩
+      OutG.recells (fun _ _ h => h) hO c, fun h => ⟨(hS h).1.recells c, (hS h).2⟩⟩
     simp only [withB, outWith, htot, cast_i32_u32 _ hy]
 
 /-- `decode_body`, on a member's stream `z` whose blocks start at `pos` in the

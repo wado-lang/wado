@@ -16,7 +16,7 @@ namespace TranslatedInflateCodesRun
 
 /-- `inflate_codes`' result for the spec's result `R`, run from `s0`: the
 state and output where the spec ends, within `max`; or an error `ErrOk` allows,
-with `s0`'s output and more, and on short input at a point from which
+with `s0`'s output and more, and on short input within `max` at a point from which
 `codesRest` on the input followed by any more ends as it does from `s0`. -/
 def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o : Output) (base s mx : Nat)
     (pre : ByteArray) (S E : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Zlib.Result Unit)
@@ -26,7 +26,7 @@ def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (a : Nat) (o
         o' = outWith o bytes (s + out.size) ∧ OutG base s pre S E Fr bytes out mem
   | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, (∃ x, out = s0.out ++ x) ∧
       Kept st (outWith o bytes (s + out.size)) (st', o') ∧ OutG base s pre S E Fr bytes out mem ∧
-      (e = .TruncatedDeflateData → ∃ pos b, FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
+      (e = .TruncatedDeflateData → s + out.size ≤ mx ∧ ∃ pos b, FitsIn data a pos b ∧ 8 * a ≤ pos + b ∧ b < 8 ∧
         st' = seekIn st data a pos b ∧ Rel lt dt data w R s0 pos out)
 
 /-- The loop's state: the buffer at `pos`, `out` written, the spec's run from
@@ -80,7 +80,7 @@ theorem slow_step (cc : Codes st input data a Pi Q lt dt Fr) (oq : Outq o pre s 
     have hk1 : st' = _ := hk.1
     exact ⟨_, mem, rfl, rfl, hR.err hsym s mx he, bytes', out, hR.2.2, ⟨by rw [hk1], hk.2⟩,
       ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hmvb, hO'⟩,
-      fun _ => ⟨pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
+      fun _ => ⟨hs, pos, b, hf, hlo, hb, by rw [hk1]; rfl, hR⟩⟩
   | ok ended st' =>
     obtain ⟨pos', out'⟩ := st'
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
