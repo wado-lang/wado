@@ -22,6 +22,7 @@ use wado_manifest::DevDependencies;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler};
 
+use crate::affected::Affected;
 use crate::args::{self, CliExit};
 use crate::compile::{self, CompileFlags, CompiledTests};
 use crate::compile_threads::CompileThreads;
@@ -217,6 +218,7 @@ enum Opt {
     Filter,
     TestName,
     Exclude,
+    Since,
     Parallel,
     Format,
     Dir,
@@ -237,6 +239,7 @@ impl Opt {
         Self::Filter,
         Self::TestName,
         Self::Exclude,
+        Self::Since,
         Self::Parallel,
         Self::Format,
         Self::Dir,
@@ -294,6 +297,14 @@ impl Opt {
                 short: None,
                 value: Some("<pattern>"),
                 desc: "Drop files whose path from the working directory matches the path pattern (repeatable)",
+            },
+            Self::Since => args::OptSpec {
+                long: Some("since"),
+                short: None,
+                value: Some("<revision>"),
+                desc: "Keep only files of the workspace's packages that a change since the\n\
+                       branch parted from the git <revision> reaches, through path\n\
+                       dependencies too; a change to wado itself is not followed",
             },
             Self::Parallel => args::OptSpec {
                 long: Some("parallel"),
@@ -540,6 +551,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut filters: Vec<String> = Vec::new();
     let mut test_name_filters: Vec<String> = Vec::new();
     let mut cli_excludes: Vec<String> = Vec::new();
+    let mut since: Option<String> = None;
     let mut jobs: Option<usize> = None;
     let mut dirs = args::DirGrants::default();
     let mut no_run = false;
@@ -588,6 +600,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                 Opt::Exclude => {
                     cli_excludes.push(args::require_string(&mut parser)?);
                 }
+                Opt::Since => since = Some(args::require_string(&mut parser)?),
                 Opt::Parallel => {
                     let val = args::require_string(&mut parser)?;
                     match val.parse::<usize>() {
@@ -642,9 +655,14 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     if pgo {
         // A profile is one package's whole set of workloads, so a run that
         // leaves some out would overwrite it with part of them.
-        if !filters.is_empty() || !test_name_filters.is_empty() || !cli_excludes.is_empty() {
+        if !filters.is_empty()
+            || !test_name_filters.is_empty()
+            || !cli_excludes.is_empty()
+            || since.is_some()
+        {
             return Err(CliExit::error(
-                "--pgo records every workload, so it takes no --filter, --test-name or --exclude",
+                "--pgo records every workload, so it takes no --filter, --test-name, --exclude \
+                 or --since",
             ));
         }
         if coverage.is_some() {
@@ -690,6 +708,13 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             patterns.retain(&mut run.markdown)?;
         }
     }
+    if let Some(revision) = &since {
+        let mut affected = Affected::since(revision)?;
+        for run in &mut package_runs {
+            affected.retain(&mut run.paths)?;
+            affected.retain(&mut run.markdown)?;
+        }
+    }
     package_runs.retain(|run| !run.paths.is_empty() || !run.markdown.is_empty());
     let pgo_profiles = if pgo {
         Some(pgo_profiles(&package_runs)?)
@@ -698,7 +723,9 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     };
 
     if package_runs.is_empty() {
-        let message = if filters.is_empty() {
+        let message = if let Some(revision) = since {
+            format!("No file is affected since {revision}\n")
+        } else if filters.is_empty() {
             "No .wado files found under the project root\n".to_owned()
         } else {
             format!("No .wado files match --filter {filters:?}\n")

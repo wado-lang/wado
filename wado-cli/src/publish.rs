@@ -36,8 +36,8 @@ use crate::build::{BuildTarget, build_world_components, declared_worlds};
 use crate::compile::world_path_segment;
 use crate::knobs::{CompileKnobs, EmbedOptions, GraphKnobOpt, GraphKnobs, OptLevel};
 use crate::manifest::{
-    ProjectManifest, discover, emit_manifest_warnings, governing_workspace_root_dir, workspace_in,
-    workspace_member_dirs,
+    ProjectManifest, discover, emit_manifest_warnings, enclosing_workspace,
+    governing_workspace_root_dir, workspace_in, workspace_member_dirs,
 };
 use crate::metadata_embed::working_tree_dirty;
 
@@ -137,10 +137,7 @@ pub async fn run(opts: PublishOptions) -> Result<(), CliExit> {
         return publish_workspace(&cwd, &workspace, opts.dry_run).await;
     }
     let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? else {
-        let enclosing = cwd
-            .ancestors()
-            .find(|dir| dir.join(WORKSPACE_FILENAME).is_file());
-        return Err(CliExit::error(match enclosing {
+        return Err(CliExit::error(match enclosing_workspace(&cwd) {
             Some(root) => format!(
                 "no wado.toml found; to publish the workspace, run `wado publish` from its \
                  root:\n  {}",

@@ -336,6 +336,7 @@ fn pgo_runs_every_workload_of_a_package() {
         ["--filter", "*bench*"],
         ["--test-name", "warm"],
         ["--exclude", "other_test.wado"],
+        ["--since", "main"],
     ] {
         wado_in(tmp.path())
             .args(["test", "--pgo"])
@@ -343,7 +344,8 @@ fn pgo_runs_every_workload_of_a_package() {
             .assert()
             .failure()
             .stderr(predicate::str::contains(
-                "--pgo records every workload, so it takes no --filter, --test-name or --exclude",
+                "--pgo records every workload, so it takes no --filter, --test-name, --exclude \
+                 or --since",
             ));
     }
     wado_in(tmp.path())

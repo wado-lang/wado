@@ -118,7 +118,7 @@ impl Cmd {
             Self::Doc => "[options] <file.wado | module>...",
             Self::Spec => "[options] [<name>[#section]]",
             Self::New => "<dir> [options]",
-            Self::Workspace => "<init | new | add> [options]",
+            Self::Workspace => "<init | new | add | affected> [options]",
             Self::Init
             | Self::Update
             | Self::Fetch
@@ -137,7 +137,7 @@ impl Cmd {
         match self {
             Self::Init => "Create a package in the current directory",
             Self::New => "Create a directory and a package in it",
-            Self::Workspace => "Create a workspace, or add a package to its members",
+            Self::Workspace => "Create or extend a workspace, or print what a change to it reaches",
             Self::Update => "Resolve dependencies and write wado.lock",
             Self::Fetch => "Download the project's dependencies and build-dependencies",
             Self::Clean => "Evict derived cache state (git worktrees)",
