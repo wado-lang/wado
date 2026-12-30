@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798639772944,
+  "lastUpdate": 1798643010121,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107285,6 +107285,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/52563d87bf3792b6b9a311dbcf8106f0a1ee035d"
         },
         "date": 1798639771864,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ad82289c753aec621dc03d00df5e96a6b96634af",
+          "message": "Merge pull request #3421 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove streaming inflate under update's default max_output",
+          "timestamp": "2026-12-30T14:45:54Z",
+          "tree_id": "f7b24b3f482c61f0efaaa360778e3cb584fc20dc",
+          "url": "https://github.com/wado-lang/wado/commit/ad82289c753aec621dc03d00df5e96a6b96634af"
+        },
+        "date": 1798643009366,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
