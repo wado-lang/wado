@@ -216,16 +216,20 @@ theorem Kept.whole {data : ByteArray} {Pi Q : Nat} {st : St} {mem : Mem} (h : Ke
     Holds Pi data 0 data.size mem :=
   piece_zero.mp h.1
 
-theorem kept_supported {data : ByteArray} {a Pi mi Q : Nat} (st : St) (hdi : data.size - a ≤ mi) :
-    Supported (Kept data a Pi Q st) (blks Pi mi Q) := by
-  refine Supported.and (piece_supported data a Pi mi Q hdi) ?_
+/-- The fixed tables read only the table block. -/
+theorem fixedTabs_supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (hQ : (Q, 5800) ∈ S) :
+    Supported (fun mem => st.fixed = true → FixedTabs st st Q mem) S := by
   intro mem mem' h hsz hS hfx
   obtain ⟨la0, wa0, wr, h1, h2, h3, hC1, hC2, hW1, hW2⟩ := h hfx
   refine ⟨la0, wa0, wr, h1, h2, h3, hC1, hC2, ?_, ?_⟩
-  · exact words_supported (by simp [blks]) (fun k v hk => by have := lit_dom hC1 k v hk; omega) mem mem' hW1 hsz hS
-  · refine words_supported (by simp [blks]) (fun k v hk => ?_) mem mem' hW2 hsz hS
+  · exact words_supported hQ (fun k v hk => by have := lit_dom hC1 k v hk; omega) mem mem' hW1 hsz hS
+  · refine words_supported hQ (fun k v hk => ?_) mem mem' hW2 hsz hS
     refine dist_dom (ts := litEnd (litLa la0) wa0 288) (.inl hC2) ?_ k v (by rw [(hC2.dist _).1]; exact hk)
     have := hC1.used_le 0; simp only [enoughOf, ↓reduceIte] at this; exact this
+
+theorem kept_supported {data : ByteArray} {a Pi mi Q : Nat} (st : St) (hdi : data.size - a ≤ mi) :
+    Supported (Kept data a Pi Q st) (blks Pi mi Q) :=
+  Supported.and (piece_supported data a Pi mi Q hdi) (fixedTabs_supported st (by simp [blks]))
 
 @[simp] theorem seekIn_moved (st : St) (data : ByteArray) (a pos b : Nat) :
     (seekIn st data a pos b).«$moved» = st.«$moved» := rfl
@@ -485,6 +489,31 @@ theorem Stop.recells {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {bl
     Stop data a w run0 Q st blk lb out { mem with cells := c } :=
   let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
   ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk.recells c, h5⟩
+
+/-- What is left of a block reads only the table block. -/
+theorem Cont.supported {Q : Nat} {S : List (Nat × Nat)} (st : St) (pos b : Nat) (blk : OB) (lb : Bool)
+    (k : Dec Unit) (hQ : (Q, 5800) ∈ S) : Supported (fun mem => Cont st Q mem pos b blk lb k) S := by
+  intro mem mem' h hsz hS
+  cases blk with
+  | None => exact h
+  | Stored => exact h
+  | Coded =>
+    obtain ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, hW1, hW2, h9, h10⟩ := h
+    refine ⟨lt, dt, h1, h2, h3, h4, h5, h6, h7, h8, ?_, words_supported hQ (dist_dom h2 h4) mem mem' hW2 hsz hS,
+      h9, h10⟩
+    refine words_supported hQ (fun k v hk => ?_) mem mem' hW1 hsz hS
+    simp only [Tab.words, h3] at hk
+    have := lit_dom h1 k v hk
+    omega
+
+/-- A stop reads only the table block. -/
+theorem Stop.supported {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {out : ByteArray} {S : List (Nat × Nat)} (hQ : (Q, 5800) ∈ S) :
+    Supported (Stop data a w run0 Q st blk lb out) S := fun mem mem' h hsz hS =>
+  let ⟨pos, b, k, h1, hB, hT, h2, h3, h4, hk, h5⟩ := h
+  ⟨pos, b, k, h1, hB, fixedTabs_supported st hQ mem mem' hT hsz hS, h2, h3, h4,
+    Cont.supported st pos b blk lb k hQ mem mem' hk hsz hS, h5⟩
+
 
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
 still the state's, at a `Stop` where the input ran out; or at the byte boundary
