@@ -739,21 +739,13 @@ fn grouped_attention(node: &Node, scope: &Checked) -> Result<[AttentionOptions, 
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(&node, `local_window_size ${window} is no window`));
     }
-    let scale = if node.attr("scale") matches { null } { null } else { Option::Some(float_attr(node, "scale")?) };
+    let scale = if node.attr("scale") matches { null } { null } else { Option::Some(float_attr(&node, "scale")?) };
     let options = AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         width,
-<<<<<<< HEAD
-        scale: attr_read(&node, node.asked_scale())?,
-        softcap: float_attr(&node, "softcap")?,
-||||||| 997066bb66b
-        scale: attr_read(node, node.asked_scale())?,
-        softcap: float_attr(node, "softcap")?,
-=======
         scale: asked_scale(scale),
-        softcap: float_attr(node, "softcap")?,
->>>>>>> origin/main
+        softcap: float_attr(&node, "softcap")?,
         window: i32::max(window as i32, -1),
     };
     return Result::Ok([options, operands]);

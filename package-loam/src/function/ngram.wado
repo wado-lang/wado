@@ -45,13 +45,7 @@ internal fn ngram_repeat_block(
         ], []);
     }
     let rows = body.positions_along(&ids, 0, 2);
-<<<<<<< HEAD
-    body.output(body.scattered_at(&decomposed, &scores, [rows, ends], [], &most, "min"), &node);
-||||||| 997066bb66b
-    body.output(body.scattered_at(decomposed, &scores, [rows, ends], [], &most, "min"), &node);
-=======
-    body.output_as(body.scattered_at(decomposed, &scores, [rows, ends], [], &most, "min"), &scores_out);
->>>>>>> origin/main
+    body.output_as(body.scattered_at(&decomposed, &scores, [rows, ends], [], &most, "min"), &scores_out);
     return Result::Ok(());
 }
 
@@ -102,16 +96,8 @@ impl Hashing {
             `axis 0 of ${by.multipliers} must be at least ${longest}`,
         )?;
         body.computes_in(ElementKind::I64);
-<<<<<<< HEAD
-        let end = if node.has_operand(past + 2) {
-            Option::Some(body.cast(single(&mut decomposed, &mut body, past + 2)?));
-||||||| 997066bb66b
-        let end = if node.has_operand(past + 2) {
-            Option::Some(body.cast(single(decomposed, body, past + 2)?));
-=======
         let end = if let Some(id) = by.eos_token_id {
-            Option::Some(body.cast(single(decomposed, body, id)?));
->>>>>>> origin/main
+            Option::Some(body.cast(single(&mut decomposed, &mut body, id)?));
         } else {
             null;
         };
@@ -153,13 +139,7 @@ impl Hashing {
     fn hashed(&self, body: &mut FunctionBody, ids: List<String>, segments: Option<List<String>>) -> String {
         let heads = self.by.n_head_per_ngram;
         let mut scaled = |id: &String, at: i32| {
-<<<<<<< HEAD
-            let product = body.binary(_::Mul, &id, &body.cast(body.element(&node.inputs[1], at)));
-||||||| 997066bb66b
-            let product = body.binary(_::Mul, id, &body.cast(body.element(&node.inputs[1], at)));
-=======
-            let product = body.binary(_::Mul, id, &body.cast(body.element(&self.by.multipliers, at)));
->>>>>>> origin/main
+            let product = body.binary(_::Mul, &id, &body.cast(body.element(&self.by.multipliers, at)));
             return body.cast(body.cast_to(product, self.element));
         };
         let mut mix = scaled(&ids[0], 0);
@@ -180,7 +160,7 @@ impl Hashing {
             }
             mix = body.binary(_::BitwiseXor, &mix, &scaled(&id, back));
             let end = back as i64 * heads;
-            let mut of_heads = |list: &String| body.cast(body.sliced(list, 0, end - heads, end));
+            let mut of_heads = |list: &String| body.cast(body.sliced(&list, 0, end - heads, end));
             let mixed = body.binary(_::Unsqueeze, &mix, &body.ints([-1]));
             let mut hash = body.wrapped(&mixed, &of_heads(&self.by.vocab_sizes));
             if let Some(offsets) = self.by.head_offsets {
@@ -188,15 +168,7 @@ impl Hashing {
             }
             hashes.push(hash);
         }
-<<<<<<< HEAD
-        let y = body.node(_::Concat, hashes, [int_holder("axis", -1)]);
-        body.output(body.cast_to(y, self.element), &node);
-||||||| 997066bb66b
-        let y = body.node(_::Concat, hashes, [int_holder("axis", -1)]);
-        body.output(body.cast_to(y, self.element), node);
-=======
         return body.cast_to(body.node(_::Concat, hashes, [int_holder("axis", -1)]), self.element);
->>>>>>> origin/main
     }
 }
 
@@ -229,11 +201,6 @@ internal fn ngram_hash_mapping(
         decomposed.ranked(past, 2)?;
         decomposed.fitted([past, 0], [input_ids, 0], _::Equal)?;
     }
-<<<<<<< HEAD
-    let hashing = Hashing::of(&mut decomposed, &mut body, 3)?;
-||||||| 997066bb66b
-    let hashing = Hashing::of(decomposed, body, 3)?;
-=======
     let by = HashedBy {
         input_ids,
         multipliers,
@@ -245,8 +212,7 @@ internal fn ngram_hash_mapping(
         pad_id,
         reset_on_eos,
     };
-    let hashing = Hashing::of(decomposed, body, by)?;
->>>>>>> origin/main
+    let hashing = Hashing::of(&mut decomposed, &mut body, by)?;
     let before = hashing.before;
     let history_shape = body.joined([
         body.extents(&input_ids, 0, Option::Some(1)),
@@ -257,40 +223,18 @@ internal fn ngram_hash_mapping(
     };
     let shifted = |body: &mut FunctionBody, whole: &String| {
         let mut back: List<String> = [];
-<<<<<<< HEAD
-        for let by of 0..=before {
-            back.push(body.sliced(&whole, 1, before - by, from_last(-by)));
-||||||| 997066bb66b
-        for let by of 0..=before {
-            back.push(body.sliced(whole, 1, before - by, from_last(-by)));
-=======
         for let steps of 0..=before {
-            back.push(body.sliced(whole, 1, before - steps, before_last(steps)));
->>>>>>> origin/main
+            back.push(body.sliced(&whole, 1, before - steps, before_last(steps)));
         }
         return back;
     };
-<<<<<<< HEAD
-    let history = if let Some(p) = hashing.given(&mut decomposed, &mut body, 3)? {
-||||||| 997066bb66b
-    let history = if let Some(p) = hashing.given(decomposed, body, 3)? {
-=======
-    let history = if let Some(p) = hashing.given(decomposed, body, past_ids)? {
->>>>>>> origin/main
+    let history = if let Some(p) = hashing.given(&mut decomposed, &mut body, past_ids)? {
         p;
     } else {
         body.binary(_::Expand, &hashing.missing, &history_shape);
     };
-<<<<<<< HEAD
-    let ids = after(&mut body, history, body.cast(node.inputs[0]));
-    if node.has_output(1) {
-||||||| 997066bb66b
-    let ids = after(body, history, body.cast(node.inputs[0]));
-    if node.has_output(1) {
-=======
-    let ids = after(body, history, body.cast(input_ids));
+    let ids = after(&mut body, history, body.cast(input_ids));
     if let Some(present) = present_ids {
->>>>>>> origin/main
         let trailing = body.sliced(&ids, 1, -before, i64::MAX);
         body.output_to(_::CastLike, [trailing, input_ids], present);
     }
@@ -304,35 +248,12 @@ internal fn ngram_hash_mapping(
         let first = body.binary(_::Expand, &body.sliced(&own, 1, 0, 1), &history_shape);
         segments = Option::Some(shifted(&mut body, &after(&mut body, first, own)));
     }
-<<<<<<< HEAD
-    hashing.hashed(&node, &mut body, shifted(&mut body, &ids), segments);
-||||||| 997066bb66b
-    hashing.hashed(&node, body, shifted(body, &ids), segments);
-=======
-    body.output_as(hashing.hashed(body, shifted(body, &ids), segments), &hash_ids);
->>>>>>> origin/main
+    body.output_as(hashing.hashed(&mut body, shifted(&mut body, &ids), segments), &hash_ids);
     return Result::Ok(());
 }
 
 /// `VarlenNGramHashMapping`, `ngram_hash_mapping` of sequences packed along one
 /// axis. `past_segment_ids` keeps the "segment boundaries across calls".
-<<<<<<< HEAD
-internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    decomposed.ranked(0, 1)?;
-    let capacity = updates_held(&mut decomposed, [3], Option::Some(9))?;
-    if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
-        return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
-||||||| 997066bb66b
-internal fn varlen_ngram_hash_mapping(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    decomposed.ranked(0, 1)?;
-    let capacity = updates_held(decomposed, [3], Option::Some(9))?;
-    if node.has_operand(8) && !node.has_operand(7) || node.has_output(2) && !node.has_operand(7) {
-        return Result::Err(`${site}: is given no segment_ids to follow past_segment_ids`);
-=======
 internal fn varlen_ngram_hash_mapping(
     op: ComMicrosoftVarlenNGramHashMappingOp,
     decomposed: &mut Decomposed,
@@ -360,38 +281,18 @@ internal fn varlen_ngram_hash_mapping(
         state_update,
     } = op;
     decomposed.ranked(input_ids, 1)?;
-    let capacity = updates_counted(decomposed, Option::Some(state_update_capacity), [state_update], &capture_count)?;
+    let capacity = updates_counted(&decomposed, Option::Some(state_update_capacity), [state_update], &capture_count)?;
     let follows_segments = past_segment_ids matches { Some(_) } || present_segment_ids matches { Some(_) };
     if follows_segments && segment_ids matches { null } {
         return Result::Err(`${decomposed.node.site()}: is given no segment_ids to follow past_segment_ids`);
->>>>>>> origin/main
     }
-<<<<<<< HEAD
-    let requests = Requests::of(&decomposed, &mut body, 3)?;
-    for let index of [4, 8] as List<i32> {
-        if node.has_operand(index) {
-            decomposed.ranked(index, 2)?;
-            decomposed.extent_is([index, 0], &requests.count)?;
-||||||| 997066bb66b
-    let requests = Requests::of(decomposed, body, 3)?;
-    for let index of [4, 8] as List<i32> {
-        if node.has_operand(index) {
-            decomposed.ranked(index, 2)?;
-            decomposed.extent_is([index, 0], &requests.count)?;
-=======
-    let requests = Requests::of(decomposed, body, cumulative_sequence_length)?;
+    let requests = Requests::of(&decomposed, &mut body, cumulative_sequence_length)?;
     for let past of [past_ids, past_segment_ids] as List<Option<String>> {
         if let Some(held) = past {
             decomposed.ranked(held, 2)?;
             decomposed.extent_is([held, 0], &requests.count)?;
->>>>>>> origin/main
         }
     }
-<<<<<<< HEAD
-    let hashing = Hashing::of(&mut decomposed, &mut body, 4)?;
-||||||| 997066bb66b
-    let hashing = Hashing::of(decomposed, body, 4)?;
-=======
     let by = HashedBy {
         input_ids,
         multipliers,
@@ -403,154 +304,78 @@ internal fn varlen_ngram_hash_mapping(
         pad_id,
         reset_on_eos,
     };
-    let hashing = Hashing::of(decomposed, body, by)?;
->>>>>>> origin/main
+    let hashing = Hashing::of(&mut decomposed, &mut body, by)?;
     let before = hashing.before;
-<<<<<<< HEAD
-    let positions = body.counted_to(0, &body.unary(_::Shape, &node.inputs[0]));
+    let positions = body.counted_to(0, &body.unary(_::Shape, &input_ids));
     let of_tokens = requests.of_tokens(&mut body, &positions);
     let of_requests = requests.of_requests(&mut body);
     let last = requests.trailing(&mut body, before);
-||||||| 997066bb66b
-    let positions = body.counted_to(0, &body.unary(_::Shape, &node.inputs[0]));
-    let of_tokens = requests.of_tokens(body, &positions);
-    let of_requests = requests.of_requests(body);
-    let last = requests.trailing(body, before);
-=======
-    let positions = body.counted_to(0, &body.unary(_::Shape, &input_ids));
-    let of_tokens = requests.of_tokens(body, &positions);
-    let of_requests = requests.of_requests(body);
-    let last = requests.trailing(body, before);
->>>>>>> origin/main
     let shifted = |body: &mut FunctionBody, x: &String, history: &History| {
         let mut back: List<String> = [];
-<<<<<<< HEAD
-        for let by of 0..=before {
-            back.push(
-                of_tokens.read(&mut body, &x, &history, before, &body.binary(_::Sub, &positions, &body.whole(by))),
-            );
-||||||| 997066bb66b
-        for let by of 0..=before {
-            back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(by))));
-=======
         for let steps of 0..=before {
-            back.push(of_tokens.read(body, x, history, before, &body.binary(_::Sub, &positions, &body.whole(steps))));
->>>>>>> origin/main
+            back.push(of_tokens.read(&mut body, &x, &history, before, &body.binary(_::Sub, &positions, &body.whole(
+                steps,
+            ))));
         }
         return back;
     };
-<<<<<<< HEAD
-    // Operand `of.0` and its history, operand `of.1` or else `absent`, whose
-    // trailing elements output `of.2` hands to the next call.
-    let carried = |decomposed: &mut Decomposed, body: &mut FunctionBody, of: [i32, i32, i32], absent: History| -> Result<[String, History], String> {
-        let [at, past, present] = of;
-        let own = body.cast(node.inputs[at]);
-        let history = if let Some(p) = hashing.given(&mut decomposed, &mut body, past)? {
-||||||| 997066bb66b
-    // Operand `of.0` and its history, operand `of.1` or else `absent`, whose
-    // trailing elements output `of.2` hands to the next call.
-    let carried = |decomposed: &mut Decomposed, body: &mut FunctionBody, of: [i32, i32, i32], absent: History| -> Result<[String, History], String> {
-        let [at, past, present] = of;
-        let own = body.cast(node.inputs[at]);
-        let history = if let Some(p) = hashing.given(decomposed, body, past)? {
-=======
     // `given` and its history, `past` or else `absent`, whose trailing elements
     // the output `present` hands to the next call.
     let carried = |decomposed: &mut Decomposed, body: &mut FunctionBody, given: String, past: Option<String>, present: Option<String>, absent: History| -> Result<[String, History], String> {
         let own = body.cast(given);
-        let history = if let Some(p) = hashing.given(decomposed, body, past)? {
->>>>>>> origin/main
+        let history = if let Some(p) = hashing.given(&mut decomposed, &mut body, past)? {
             History::Given(p);
         } else {
             absent;
         };
-<<<<<<< HEAD
-        if node.has_output(present) {
-            let trailing = of_requests.read(&mut body, &own, &history, before, &last);
-            body.output_to(_::CastLike, [trailing, node.inputs[at]], node.outputs[present]);
-||||||| 997066bb66b
-        if node.has_output(present) {
-            let trailing = of_requests.read(body, &own, &history, before, &last);
-            body.output_to(_::CastLike, [trailing, node.inputs[at]], node.outputs[present]);
-=======
         if let Some(name) = present {
-            let trailing = of_requests.read(body, &own, &history, before, &last);
+            let trailing = of_requests.read(&mut body, &own, &history, before, &last);
             body.output_to(_::CastLike, [trailing, given], name);
->>>>>>> origin/main
         }
         return Result::Ok([own, history]);
     };
-<<<<<<< HEAD
-    let [ids, history] = carried(&mut decomposed, &mut body, [0, 4, 1], History::Alike(hashing.missing))?;
-    if node.has_output(3) {
-||||||| 997066bb66b
-    let [ids, history] = carried(decomposed, body, [0, 4, 1], History::Alike(hashing.missing))?;
-    if node.has_output(3) {
-=======
     let [ids, history] = carried(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         input_ids,
         past_ids,
         present_ids,
         History::Alike(hashing.missing),
     )?;
     if let Some(update) = state_update {
->>>>>>> origin/main
         // "Optional trailing id states after each captured prefix token". "Unused
         // slots are pad_id."
         let ends = body.binary(_::Unsqueeze, &requests.leading(&mut body, capacity), &body.ints([2]));
         let window = body.binary(_::Add, &ends, &body.counted_to(1 - before, &body.ints([1])));
         let by_request = body.ints([0, capacity * before]);
-<<<<<<< HEAD
         let read = of_requests.read(&mut body, &ids, &history, before, &body.binary(_::Reshape, &window, &by_request));
-||||||| 997066bb66b
-        let read = of_requests.read(body, &ids, &history, before, &body.binary(_::Reshape, &window, &by_request));
-=======
-        let read = of_requests.read(body, &ids, &history, before, &body.binary(_::Reshape, &window, &by_request));
         let counts = decomposed.given("capture_count", capture_count)?;
->>>>>>> origin/main
         let slots = body.node(_::Where, [
-<<<<<<< HEAD
-            body.binary(_::Unsqueeze, &requests.captured(&mut decomposed, &mut body, 9, capacity)?, &body.ints([2])),
-||||||| 997066bb66b
-            body.binary(_::Unsqueeze, &requests.captured(decomposed, body, 9, capacity)?, &body.ints([2])),
-=======
-            body.binary(_::Unsqueeze, &requests.captured(decomposed, body, counts, capacity)?, &body.ints([2])),
->>>>>>> origin/main
+            body.binary(
+                _::Unsqueeze,
+                &requests.captured(&mut decomposed, &mut body, counts, capacity)?,
+                &body.ints([2]),
+            ),
             body.binary(_::Reshape, &read, &body.unary(_::Shape, &window)),
             body.whole(pad_id),
         ], []);
         body.output_to(_::CastLike, [slots, input_ids], update);
     }
     let mut segments: Option<List<String>> = null;
-<<<<<<< HEAD
-    if node.has_operand(7) {
-        decomposed.shaped_as(7, 0)?;
-        let [own, past] = carried(&mut decomposed, &mut body, [7, 8, 2], History::First)?;
-        segments = Option::Some(shifted(&mut body, &own, &past));
-||||||| 997066bb66b
-    if node.has_operand(7) {
-        decomposed.shaped_as(7, 0)?;
-        let [own, past] = carried(decomposed, body, [7, 8, 2], History::First)?;
-        segments = Option::Some(shifted(body, &own, &past));
-=======
     if let Some(given) = segment_ids {
         decomposed.shaped_as(given, input_ids)?;
-        let [own, past] = carried(decomposed, body, given, past_segment_ids, present_segment_ids, History::First)?;
-        segments = Option::Some(shifted(body, &own, &past));
->>>>>>> origin/main
+        let [own, past] = carried(
+            &mut decomposed,
+            &mut body,
+            given,
+            past_segment_ids,
+            present_segment_ids,
+            History::First,
+        )?;
+        segments = Option::Some(shifted(&mut body, &own, &past));
     }
-<<<<<<< HEAD
-    if node.has_output(0) {
-        hashing.hashed(&node, &mut body, shifted(&mut body, &ids, &history), segments);
-||||||| 997066bb66b
-    if node.has_output(0) {
-        hashing.hashed(&node, body, shifted(body, &ids, &history), segments);
-=======
     if hash_ids matches { Some(_) } {
-        body.output_as(hashing.hashed(body, shifted(body, &ids, &history), segments), &hash_ids);
->>>>>>> origin/main
+        body.output_as(hashing.hashed(&mut body, shifted(&mut body, &ids, &history), segments), &hash_ids);
     }
     return Result::Ok(());
 }
@@ -572,24 +397,10 @@ internal fn murmur_hash3(
     body.computes_in(ElementKind::I64);
     let bits = if given matches { _::F32 } { body.bit_cast(&x, ElementKind::U32) } else { x };
     let words = Words { low: body.whole(0xFFFF_FFFF) };
-<<<<<<< HEAD
-    let x = body.cast(bits);
-    let mut blocks = [words.held(&mut body, &x)] as List<String>;
-||||||| 997066bb66b
-    let x = body.cast(bits);
-    let mut blocks = [words.held(body, &x)] as List<String>;
-=======
     let wide = body.cast(bits);
-    let mut blocks = [words.held(body, &wide)] as List<String>;
->>>>>>> origin/main
+    let mut blocks = [words.held(&mut body, &wide)] as List<String>;
     if given matches { _::I64 } {
-<<<<<<< HEAD
-        blocks.push(words.held(&mut body, &body.shifted_right(&x, 32)));
-||||||| 997066bb66b
-        blocks.push(words.held(body, &body.shifted_right(&x, 32)));
-=======
-        blocks.push(words.held(body, &body.shifted_right(&wide, 32)));
->>>>>>> origin/main
+        blocks.push(words.held(&mut body, &body.shifted_right(&wide, 32)));
     }
     let mut hash = body.whole(seed & 0xFFFF_FFFF);
     for let block of &blocks {
@@ -605,16 +416,8 @@ internal fn murmur_hash3(
     ] as List<[i64, i64]> {
         hash = words.times(&mut body, &words.xor(&mut body, &hash, &body.shifted_right(&hash, by)), factor);
     }
-<<<<<<< HEAD
     hash = words.xor(&mut body, &hash, &body.shifted_right(&hash, 16));
-    body.output(body.cast_to(hash, to), &node);
-||||||| 997066bb66b
-    hash = words.xor(body, &hash, &body.shifted_right(&hash, 16));
-    body.output(body.cast_to(hash, to), &node);
-=======
-    hash = words.xor(body, &hash, &body.shifted_right(&hash, 16));
     body.output_as(body.cast_to(hash, hash_element(positive)), &y);
->>>>>>> origin/main
     return Result::Ok(());
 }
 

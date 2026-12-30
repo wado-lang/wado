@@ -63,44 +63,18 @@ fn stacked(body: &mut FunctionBody, parts: List<String>, axis: i64) -> String {
 /// `NonZero`: "the indices of the elements that are non-zero (in row-major order
 /// - by dimension)", a row for each axis. "For scalar input, NonZero produces
 /// output shape (0, N)".
-<<<<<<< HEAD
-internal fn non_zero(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let rank = decomposed.extents_of(0)?.len();
-    let elements = flat(&mut body, &x);
-    let flags = if decomposed.element_of(0)? == ElementKind::Bool {
-||||||| 997066bb66b
-internal fn non_zero(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let rank = decomposed.extents_of(0)?.len();
-    let elements = flat(body, &x);
-    let flags = if decomposed.element_of(0)? == ElementKind::Bool {
-=======
 internal fn non_zero(op: NonZeroOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, y } = op;
     let rank = decomposed.extents_of(x)?.len();
-    let elements = flat(body, &x);
+    let elements = flat(&mut body, &x);
     let flags = if decomposed.element_of(x)? == ElementKind::Bool {
->>>>>>> origin/main
         elements;
     } else {
         body.negated(&body.binary(_::Equal, &elements, &body.constant(0.0)));
     };
-<<<<<<< HEAD
     let places = places_kept(&mut body, &flags);
-    let y = if rank == 0 {
-        body.sliced(&stacked(&mut body, [places], 0), 0, 0, 0);
-||||||| 997066bb66b
-    let places = places_kept(body, &flags);
-    let y = if rank == 0 {
-        body.sliced(&stacked(body, [places], 0), 0, 0, 0);
-=======
-    let places = places_kept(body, &flags);
     let indices = if rank == 0 {
-        body.sliced(&stacked(body, [places], 0), 0, 0, 0);
->>>>>>> origin/main
+        body.sliced(&stacked(&mut body, [places], 0), 0, 0, 0);
     } else {
         stacked(&mut body, unflattened(&mut body, places, &x, rank), 0);
     };
@@ -112,27 +86,6 @@ internal fn non_zero(op: NonZeroOp, decomposed: &mut Decomposed, body: &mut Func
 /// condition evaluates to True". "In case axis is not provided, input is
 /// flattened". "Slices or elements exceeding the condition length are
 /// discarded."
-<<<<<<< HEAD
-internal fn compress(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [x, condition] = [node.inputs[0], node.inputs[1]];
-    let rank = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, 1)?;
-    if decomposed.attr("axis") matches { Some(_) } {
-        let axis = decomposed.axis_attr("axis", rank)?;
-        decomposed.fitted([1, 0], [0, axis], Fit::AtMost)?;
-        body.output(kept(&mut body, &x, &condition, axis), &node);
-||||||| 997066bb66b
-internal fn compress(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [x, condition] = [node.inputs[0], node.inputs[1]];
-    let rank = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, 1)?;
-    if decomposed.attr("axis") matches { Some(_) } {
-        let axis = decomposed.axis_attr("axis", rank)?;
-        decomposed.fitted([1, 0], [0, axis], Fit::AtMost)?;
-        body.output(kept(body, &x, &condition, axis), &node);
-=======
 internal fn compress(op: CompressOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input: x, condition, axis, output } = op;
     let rank = decomposed.extents_of(x)?.len();
@@ -140,8 +93,7 @@ internal fn compress(op: CompressOp, decomposed: &mut Decomposed, body: &mut Fun
     if let Some(given) = axis {
         let along = decomposed.axis_of(given, rank)?;
         decomposed.fitted([condition, 0], [x, along], Fit::AtMost)?;
-        body.output_as(kept(body, &x, &condition, along), &output);
->>>>>>> origin/main
+        body.output_as(kept(&mut body, &x, &condition, along), &output);
         return Result::Ok(());
     }
     decomposed.at_most(
@@ -149,13 +101,7 @@ internal fn compress(op: CompressOp, decomposed: &mut Decomposed, body: &mut Fun
         &decomposed.elements_along(x, 0..<rank)?,
         `${condition} must be at most as long as ${x} has elements`,
     )?;
-<<<<<<< HEAD
-    body.output(kept(&mut body, &flat(&mut body, &x), &condition, 0), &node);
-||||||| 997066bb66b
-    body.output(kept(body, &flat(body, &x), &condition, 0), &node);
-=======
-    body.output_as(kept(body, &flat(body, &x), &condition, 0), &output);
->>>>>>> origin/main
+    body.output_as(kept(&mut body, &flat(&mut body, &x), &condition, 0), &output);
     return Result::Ok(());
 }
 
@@ -186,33 +132,11 @@ internal fn remove_padding(
     let mut whole = |value: String| body.cast_to(value, ElementKind::I32);
     let order = body.first_sorted(&whole(present), &tokens, 0, true);
     let ends = body.binary(_::CumSum, &counts, &body.whole(0));
-<<<<<<< HEAD
-    body.outputs_after(&node, [
-        whole(body.shaped(&order, [body.extents(&x, 0, Option::Some(2))])),
-        whole(body.joined([body.ints([0]), ends])),
-        whole(body.node(_::ReduceMax, [counts], [int_holder("keepdims", 1)])),
-    ]);
-    if node.has_output(0) {
-        let rows = body.shaped(&x, [tokens, body.extents(&x, 2, null)]);
-        body.output(kept(&mut body, &rows, &present, 0), &node);
-    }
-||||||| 997066bb66b
-    body.outputs_after(&node, [
-        whole(body.shaped(&order, [body.extents(&x, 0, Option::Some(2))])),
-        whole(body.joined([body.ints([0]), ends])),
-        whole(body.node(_::ReduceMax, [counts], [int_holder("keepdims", 1)])),
-    ]);
-    if node.has_output(0) {
-        let rows = body.shaped(&x, [tokens, body.extents(&x, 2, null)]);
-        body.output(kept(body, &rows, &present, 0), &node);
-    }
-=======
     body.output_as(whole(body.shaped(&order, [body.extents(&x, 0, Option::Some(2))])), &token_offset);
     body.output_as(whole(body.joined([body.ints([0]), ends])), &cumulated_seq_len);
     body.output_as(whole(body.node(_::ReduceMax, [counts], [int_holder("keepdims", 1)])), &max_seq_len);
     let rows = body.shaped(&x, [tokens, body.extents(&x, 2, null)]);
-    body.output_as(kept(body, &rows, &present, 0), &output);
->>>>>>> origin/main
+    body.output_as(kept(&mut body, &rows, &present, 0), &output);
     return Result::Ok(());
 }
 
@@ -279,27 +203,12 @@ internal fn unique(op: UniqueOp, decomposed: &mut Decomposed, body: &mut Functio
     } else {
         null;
     };
-<<<<<<< HEAD
-    return unique_outputs(&mut decomposed, &mut body, axis, sorted == 1, [0, 1, 2, 3]);
-||||||| 997066bb66b
-    return unique_outputs(decomposed, body, axis, sorted == 1, [0, 1, 2, 3]);
-=======
     let named = UniqueOutputs { y, indices, inverse_indices, counts };
-    return unique_outputs(decomposed, body, x, along, sorted == 1, &named);
->>>>>>> origin/main
+    return unique_outputs(&mut decomposed, &mut body, x, along, sorted == 1, &named);
 }
 
 /// onnxruntime's `Unique`, of "a 1-D input", "sorted in the same order that they
 /// occur in the input". It has no output of places.
-<<<<<<< HEAD
-internal fn contrib_unique(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    decomposed.ranked(0, 1)?;
-    return unique_outputs(&mut decomposed, &mut body, null, false, [0, 2, 3]);
-||||||| 997066bb66b
-internal fn contrib_unique(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    decomposed.ranked(0, 1)?;
-    return unique_outputs(decomposed, body, null, false, [0, 2, 3]);
-=======
 internal fn contrib_unique(
     op: ComMicrosoftUniqueOp,
     decomposed: &mut Decomposed,
@@ -308,8 +217,7 @@ internal fn contrib_unique(
     let { x, y, idx: inverse_indices, counts } = op;
     decomposed.ranked(x, 1)?;
     let named = UniqueOutputs { y, indices: null, inverse_indices, counts };
-    return unique_outputs(decomposed, body, x, null, false, &named);
->>>>>>> origin/main
+    return unique_outputs(&mut decomposed, &mut body, x, null, false, &named);
 }
 
 /// The outputs of a `Unique`, each where the node names it.
@@ -334,13 +242,7 @@ fn unique_outputs(
 ) -> Result<(), String> {
     let rank = decomposed.extents_of(given)?.len();
     let sliced_along = axis.unwrap_or(0);
-<<<<<<< HEAD
-    let x = if axis matches { Some(_) } { node.inputs[0] } else { flat(&mut body, &node.inputs[0]) };
-||||||| 997066bb66b
-    let x = if axis matches { Some(_) } { node.inputs[0] } else { flat(body, &node.inputs[0]) };
-=======
-    let x = if axis matches { Some(_) } { given } else { flat(body, &given) };
->>>>>>> origin/main
+    let x = if axis matches { Some(_) } { given } else { flat(&mut body, &given) };
     // No kernel sorts a bool.
     let keys = if decomposed.element_of(given)? matches { _::Bool } { body.cast_to(x, ElementKind::I32) } else { x };
     let ranked = if axis matches { Some(_) } && rank > 1 {
@@ -484,16 +386,8 @@ internal fn dynamic_time_warping(
         forward(&walked[3]),
     ];
     let is_point = body.negated(&body.binary(_::Less, &columns, &zero));
-<<<<<<< HEAD
     let path = kept(&mut body, &stacked(&mut body, [rows, columns], 0), &is_point, 1);
-    body.output(body.cast_to(path, ElementKind::I32), &node);
-||||||| 997066bb66b
-    let path = kept(body, &stacked(body, [rows, columns], 0), &is_point, 1);
-    body.output(body.cast_to(path, ElementKind::I32), &node);
-=======
-    let path = kept(body, &stacked(body, [rows, columns], 0), &is_point, 1);
     body.output_as(body.cast_to(path, ElementKind::I32), &output);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -528,40 +422,24 @@ internal fn non_max_suppression(
     decomposed.fitted([scores, 2], [boxes, 1], Fit::Equal)?;
     decomposed.extent_is([boxes, 2], &Poly::constant(4))?;
     // "Default to 0, which means no output", and 0 for the overlap too.
-<<<<<<< HEAD
-    let most = if node.has_operand(2) { single(&mut decomposed, &mut body, 2)? } else { body.whole(0) };
-    let overlap = if node.has_operand(3) { single(&mut decomposed, &mut body, 3)? } else { body.constant(0.0) };
-||||||| 997066bb66b
-    let most = if node.has_operand(2) { single(decomposed, body, 2)? } else { body.whole(0) };
-    let overlap = if node.has_operand(3) { single(decomposed, body, 3)? } else { body.constant(0.0) };
-=======
     let most = if let Some(given) = max_output_boxes_per_class {
-        single(decomposed, body, given)?;
+        single(&mut decomposed, &mut body, given)?;
     } else {
         body.whole(0);
     };
     let overlap = if let Some(given) = iou_threshold {
-        single(decomposed, body, given)?;
+        single(&mut decomposed, &mut body, given)?;
     } else {
         body.constant(0.0);
     };
->>>>>>> origin/main
 
     let ordered = body.first_sorted(&scores, &body.extents(&scores, 2, null), 2, true);
     // Each box beside every class: `[batch, 1, box]`.
     let all = Sides::of(&mut body, &body.binary(_::Unsqueeze, &boxes, &body.ints([1])), centered);
     let shape = body.unary(_::Shape, &scores);
     let mut eligible = body.binary(_::Expand, &body.truth(true), &shape);
-<<<<<<< HEAD
-    if node.has_operand(4) {
-        eligible = body.negated(&body.binary(_::Less, &scores, &single(&mut decomposed, &mut body, 4)?));
-||||||| 997066bb66b
-    if node.has_operand(4) {
-        eligible = body.negated(&body.binary(_::Less, &scores, &single(decomposed, body, 4)?));
-=======
     if let Some(given) = score_threshold {
-        eligible = body.negated(&body.binary(_::Less, &scores, &single(decomposed, body, given)?));
->>>>>>> origin/main
+        eligible = body.negated(&body.binary(_::Less, &scores, &single(&mut decomposed, &mut body, given)?));
     }
     let taken = body.binary(_::Expand, &body.whole(0), &body.extents(&scores, 0, Option::Some(2)));
     let batch = body.positions_along(&scores, 0, 2);
@@ -589,22 +467,10 @@ internal fn non_max_suppression(
         },
     );
     let selected = body.permuted(&scanned[2], [1, 2, 0]);
-<<<<<<< HEAD
     let places = places_kept(&mut body, &flat(&mut body, &selected));
     let mut coordinates = unflattened(&mut body, places, &scores, 3);
     coordinates[2] = body.binary(_::Gather, &flat(&mut body, &ordered), &places);
-    body.output(stacked(&mut body, coordinates, 1), &node);
-||||||| 997066bb66b
-    let places = places_kept(body, &flat(body, &selected));
-    let mut coordinates = unflattened(body, places, &scores, 3);
-    coordinates[2] = body.binary(_::Gather, &flat(body, &ordered), &places);
-    body.output(stacked(body, coordinates, 1), &node);
-=======
-    let places = places_kept(body, &flat(body, &selected));
-    let mut coordinates = unflattened(body, places, &scores, 3);
-    coordinates[2] = body.binary(_::Gather, &flat(body, &ordered), &places);
-    body.output_as(stacked(body, coordinates, 1), &selected_indices);
->>>>>>> origin/main
+    body.output_as(stacked(&mut body, coordinates, 1), &selected_indices);
     return Result::Ok(());
 }
 
@@ -709,38 +575,18 @@ internal fn bifurcation_detector(
         body.whole(1),
     ];
     let mut tokens = current;
-<<<<<<< HEAD
-    if node.has_operand(3) {
-        let predicted = node.inputs[3];
-        let at = body.binary(_::Add, &places_of(&mut body, &predicted), &node.inputs[2]);
-        let follows = matching(&mut body, [source, predicted], [at, places_of(&mut body, &predicted)]);
-||||||| 997066bb66b
-    if node.has_operand(3) {
-        let predicted = node.inputs[3];
-        let at = body.binary(_::Add, &places_of(body, &predicted), &node.inputs[2]);
-        let follows = matching(body, [&source, &predicted], [&at, &places_of(body, &predicted)]);
-=======
     if let Some(predicted) = pred_tokens {
         decomposed.ranked(predicted, 1)?;
-        let at = body.binary(_::Add, &places_of(body, &predicted), &prev_suffix_match_idx);
-        let follows = matching(body, [&source, &predicted], [&at, &places_of(body, &predicted)]);
->>>>>>> origin/main
+        let at = body.binary(_::Add, &places_of(&mut body, &predicted), &prev_suffix_match_idx);
+        let follows = matching(&mut body, [source, predicted], [at, places_of(&mut body, &predicted)]);
         let parts = body.binary(_::Sub, &one, &body.cast_to(follows, ElementKind::I64));
         // How many tokens before each part from the source.
         let parted = body.node(_::CumSum, [parts, zero], [int_holder("exclusive", 1)]);
         let taken = kept(&mut body, &predicted, &body.binary(_::Equal, &parted, &zero), 0);
         tokens = body.joined([current, taken]);
     }
-<<<<<<< HEAD
-    if node.has_output(1) {
-        let places = places_of(&mut body, &source);
-||||||| 997066bb66b
-    if node.has_output(1) {
-        let places = places_of(body, &source);
-=======
     if suffix_match_idx matches { Some(_) } {
-        let places = places_of(body, &source);
->>>>>>> origin/main
+        let places = places_of(&mut body, &source);
         let last = body.binary(_::Sub, &body.extent(&tokens, 0), &one);
         let every = body.binary(_::Expand, &body.truth(true), &body.unary(_::Shape, &source));
         let none = body.ints([-1]);

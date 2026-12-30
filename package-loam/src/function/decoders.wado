@@ -80,30 +80,8 @@ impl Decoders {
         if encoder matches { Some(_) } {
             return Result::Err(`${site}: an encoder is given, which a model_type of 0 has not`);
         }
-<<<<<<< HEAD
-        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
-        // "If this attribute is missing, the `decoder` subgraph will be used for
-        // all decoding runs".
-        let first = if decomposed.attr("init_decoder") matches { Some(_) } {
-            decomposed.noted("init_decoder", node.graph_attr("init_decoder"))?;
-        } else {
-            decoder;
-        };
-        for let graph of [first, decoder] {
-||||||| 997066bb66b
-        let decoder = decomposed.noted("decoder", node.graph_attr("decoder"))?;
-        // "If this attribute is missing, the `decoder` subgraph will be used for
-        // all decoding runs".
-        let first = if decomposed.attr("init_decoder") matches { Some(_) } {
-            decomposed.noted("init_decoder", node.graph_attr("init_decoder"))?;
-        } else {
-            decoder;
-        };
-        for let graph of [&first, &decoder] {
-=======
         let first = init_decoder.unwrap_or(decoder);
-        for let graph of [&first, &decoder] {
->>>>>>> origin/main
+        for let graph of [first, decoder] {
             let [takes, gives] = [
                 graph.inputs.len(),
                 graph.outputs.len(),
@@ -119,19 +97,7 @@ impl Decoders {
                 `${site}: init_decoder has ${first.inputs.len() - LEADING} layers, and its decoder ${decoder.inputs.len() - LEADING}`,
             );
         }
-<<<<<<< HEAD
-        // "The id of the token that indicates decoding starts", which only a
-        // decoder behind an encoder starts at.
-        decomposed.attr("decoder_start_token_id");
-        return Decoders::of(&mut decomposed, decoder, first, null);
-||||||| 997066bb66b
-        // "The id of the token that indicates decoding starts", which only a
-        // decoder behind an encoder starts at.
-        decomposed.attr("decoder_start_token_id");
-        return Decoders::of(decomposed, decoder, first, null);
-=======
-        return Decoders::of(decomposed, decoder, first, null, vocabulary);
->>>>>>> origin/main
+        return Decoders::of(&decomposed, decoder, first, null, vocabulary);
     }
 
     /// The decoder of `graphs` and the encoder before it, which read a mask where
@@ -179,24 +145,8 @@ impl Decoders {
                 `${site}: its decoder declares ${tokens.name} of no single token for each row, and must read one at a time`,
             );
         }
-<<<<<<< HEAD
-        return Decoders::of(&mut decomposed, decoder, decoder, Option::Some(Encoder {
-            graph: encoder,
-            is_masked,
-            shows_states: shown == 1,
-            starts,
-        }));
-||||||| 997066bb66b
-        return Decoders::of(decomposed, decoder, decoder, Option::Some(Encoder {
-            graph: encoder,
-            is_masked,
-            shows_states: shown == 1,
-            starts,
-        }));
-=======
         let heard = Encoder { graph: encoder, is_masked, shows_states: shown == 1, starts };
-        return Decoders::of(decomposed, decoder, decoder, Option::Some(heard), vocabulary);
->>>>>>> origin/main
+        return Decoders::of(&decomposed, decoder, decoder, Option::Some(heard), vocabulary);
     }
 
     internal fn has_encoder(&self) -> bool {

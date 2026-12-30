@@ -37,37 +37,6 @@ internal fn bias_add(
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-/// `BiasDropout` and `BitmaskBiasDropout`, "Dropout(data + bias, ratio) +
-/// residual", and `BitmaskDropout`, none of which drops anything in inference.
-/// Its mask is then all ones, which the bitmask ones pack in a uint32.
-internal fn fused_dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
-    let biased = node.op != OnnxOp::ComMicrosoftBitmaskDropout;
-    // A seed only draws the numbers training reads.
-    decomposed.attr("seed");
-    infers(&decomposed, if biased { 4 } else { 2 })?;
-    if node.has_output(1) {
-        if node.op != OnnxOp::ComMicrosoftBiasDropout {
-            return Result::Err(`${node.site()}: its mask, which packs bits in a uint32, is not compiled`);
-        }
-||||||| 997066bb66b
-/// `BiasDropout` and `BitmaskBiasDropout`, "Dropout(data + bias, ratio) +
-/// residual", and `BitmaskDropout`, none of which drops anything in inference.
-/// Its mask is then all ones, which the bitmask ones pack in a uint32.
-internal fn fused_dropout(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
-    let biased = node.op != OnnxOp::ComMicrosoftBitmaskDropout;
-    // A seed only draws the numbers training reads.
-    decomposed.attr("seed");
-    infers(decomposed, if biased { 4 } else { 2 })?;
-    if node.has_output(1) {
-        if node.op != OnnxOp::ComMicrosoftBiasDropout {
-            return Result::Err(`${node.site()}: its mask, which packs bits in a uint32, is not compiled`);
-        }
-=======
 /// `BiasDropout`, "Dropout(data + bias, ratio) + residual", which drops nothing
 /// in inference, its mask then all ones.
 internal fn bias_dropout(
@@ -77,15 +46,14 @@ internal fn bias_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, bias, residual, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
+    infers(&decomposed, &training_mode)?;
     if let Some(name) = mask {
->>>>>>> origin/main
         body.output_to(_::Expand, [
             body.truth(true),
             body.unary(_::Shape, &data),
         ], name);
     }
-    return bias_and_residual(decomposed, body, &data, [bias, residual], &output);
+    return bias_and_residual(&mut decomposed, &mut body, &data, [bias, residual], &output);
 }
 
 /// `BitmaskBiasDropout`, `BiasDropout` with its mask packed in a uint32.
@@ -96,9 +64,9 @@ internal fn bitmask_bias_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, bias, residual, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
-    without_bitmask(decomposed, &mask)?;
-    return bias_and_residual(decomposed, body, &data, [bias, residual], &output);
+    infers(&decomposed, &training_mode)?;
+    without_bitmask(&decomposed, &mask)?;
+    return bias_and_residual(&mut decomposed, &mut body, &data, [bias, residual], &output);
 }
 
 /// `BitmaskDropout`, a dropout with its mask packed in a uint32.
@@ -109,14 +77,14 @@ internal fn bitmask_dropout(
 ) -> Result<(), String> {
     // Only the numbers training draws read a ratio and a seed.
     let { data, ratio: _, training_mode, seed: _, output, mask } = op;
-    infers(decomposed, &training_mode)?;
-    without_bitmask(decomposed, &mask)?;
+    infers(&decomposed, &training_mode)?;
+    without_bitmask(&decomposed, &mask)?;
     body.output_as(data, &output);
     return Result::Ok(());
 }
 
 fn without_bitmask(decomposed: &Decomposed, mask: &Option<String>) -> Result<(), String> {
-    if *mask matches { Some(_) } {
+    if mask matches { Some(_) } {
         return Result::Err(`${decomposed.node.site()}: its mask, which packs bits in a uint32, is not compiled`);
     }
     return Result::Ok(());
@@ -131,23 +99,23 @@ fn bias_and_residual(
     added: [String, Option<String>],
     output: &Option<String>,
 ) -> Result<(), String> {
-    if *output matches { null } {
+    if output matches { null } {
         return Result::Ok(());
     }
     let [bias, residual] = added;
     // "a vector with the same shape as last dim of data OR same shape with data".
     if decomposed.extents_of(bias)?.len() == 1 {
-        decomposed.spans(bias, *data, [decomposed.last_axis(*data)?])?;
+        decomposed.spans(bias, data, [decomposed.last_axis(data)?])?;
     } else {
-        decomposed.shaped_as(bias, *data)?;
+        decomposed.shaped_as(bias, data)?;
     }
     body.computes_in(ElementKind::F32);
-    let mut sum = body.binary(_::Add, &body.cast(*data), &body.cast(bias));
+    let mut sum = body.binary(_::Add, &body.cast(data), &body.cast(bias));
     if let Some(rest) = residual {
-        decomposed.shaped_as(rest, *data)?;
+        decomposed.shaped_as(rest, data)?;
         sum = body.binary(_::Add, &sum, &body.cast(rest));
     }
-    body.output_like(&sum, data, output);
+    body.output_like(&sum, &data, &output);
     return Result::Ok(());
 }
 
@@ -232,19 +200,6 @@ internal fn gemm_fast_gelu(
 /// onnxruntime's `SwiGLU`, a `Gating` applied to two operands or to the halves of
 /// one: "`gate` carries both halves of one `[.., 2 * inter]` projection -- gate
 /// first, then up".
-<<<<<<< HEAD
-internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
-    let rounds = decomposed.int_attr("round_activation")? != 0;
-    let gating = Gating::asked(&mut decomposed)?;
-||||||| 997066bb66b
-internal fn contrib_swiglu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let given = node.inputs[0];
-    let rounds = decomposed.int_attr("round_activation")? != 0;
-    let gating = Gating::asked(decomposed)?;
-=======
 internal fn contrib_swiglu(
     op: ComMicrosoftSwiGLUOp,
     decomposed: &mut Decomposed,
@@ -252,7 +207,6 @@ internal fn contrib_swiglu(
 ) -> Result<(), String> {
     let { gate, up, activation_alpha, activation_beta, limit, round_activation, output } = op;
     let gating = Gating::asked(limit, decomposed.needed("activation_alpha", activation_alpha)?, activation_beta);
->>>>>>> origin/main
     body.computes_in(ElementKind::F32);
     let halves = if let Some(other) = up {
         decomposed.shaped_as(other, gate)?;
@@ -263,16 +217,8 @@ internal fn contrib_swiglu(
     } else {
         body.halved(&body.cast(gate));
     };
-<<<<<<< HEAD
-    let y = gating.applied(&mut body, halves, if rounds { Option::Some(given) } else { null });
-    body.output(body.binary(_::CastLike, &y, &given), &node);
-||||||| 997066bb66b
-    let y = gating.applied(body, halves, if rounds { Option::Some(given) } else { null });
-    body.output(body.binary(_::CastLike, &y, &given), &node);
-=======
-    let y = gating.applied(body, halves, if round_activation != 0 { Option::Some(gate) } else { null });
+    let y = gating.applied(&mut body, halves, if round_activation != 0 { Option::Some(gate) } else { null });
     body.output_like(&y, &gate, &output);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -299,27 +245,11 @@ internal fn router_gate_up_proj(
     if activation != "swiglu" {
         return Result::Err(`${site}: activation ${activation} is not swiglu, the only one defined`);
     }
-<<<<<<< HEAD
-    let gating = Gating::asked(&mut decomposed)?;
-    decomposed.ranked(1, 2)?;
-    let columns = decomposed.known_extent(1, 1)?;
-    let router = decomposed.int_attr("router_size")?;
-    if !(0 <= router <= columns) || (columns - router) % 2 != 0 {
-        return Result::Err(`${site}: ${columns} columns are not ${router} of a router and two halves`);
-||||||| 997066bb66b
-    let gating = Gating::asked(decomposed)?;
-    decomposed.ranked(1, 2)?;
-    let columns = decomposed.known_extent(1, 1)?;
-    let router = decomposed.int_attr("router_size")?;
-    if !(0 <= router <= columns) || (columns - router) % 2 != 0 {
-        return Result::Err(`${site}: ${columns} columns are not ${router} of a router and two halves`);
-=======
     let gating = Gating::asked(limit, decomposed.needed("activation_alpha", activation_alpha)?, activation_beta);
     decomposed.ranked(w, 2)?;
     let columns = decomposed.known_extent(w, 1)?;
     if !(0 <= router_size <= columns) || (columns - router_size) % 2 != 0 {
         return Result::Err(`${site}: ${columns} columns are not ${router_size} of a router and two halves`);
->>>>>>> origin/main
     }
     body.computes_in(ElementKind::F32);
     let product = body.binary(_::MatMul, &body.cast(x), &body.cast(w));
@@ -327,19 +257,9 @@ internal fn router_gate_up_proj(
     if router matches { Some(_) } {
         body.kept_as(&body.sliced(&rounded, -1, 0, router_size), &router);
     }
-<<<<<<< HEAD
-    if node.has_output(1) {
-        let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router, columns)));
-        body.output_to(_::CastLike, [gating.applied(&mut body, halves, null), given], node.outputs[1]);
-||||||| 997066bb66b
-    if node.has_output(1) {
-        let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router, columns)));
-        body.output_to(_::CastLike, [gating.applied(body, halves, null), given], node.outputs[1]);
-=======
     if activated matches { Some(_) } {
         let halves = body.halved(&body.cast(body.sliced(&rounded, -1, router_size, columns)));
-        body.output_like(&gating.applied(body, halves, null), &x, &activated);
->>>>>>> origin/main
+        body.output_like(&gating.applied(&mut body, halves, null), &x, &activated);
     }
     return Result::Ok(());
 }

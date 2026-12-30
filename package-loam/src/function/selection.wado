@@ -102,7 +102,7 @@ internal fn merged_selections(
     let succeeded = body.binary(_::Equal, &status, &zero);
     let column = body.binary(_::Unsqueeze, &succeeded, &body.ints([1]));
     let mut written = |value: String, name: &Option<String>| {
-        body.output_as(body.cast_to(value, ElementKind::I32), name);
+        body.output_as(body.cast_to(value, ElementKind::I32), &name);
     };
     written(body.node(_::Where, [succeeded, total, zero], []), &selected_counts);
     written(status, &status_given);

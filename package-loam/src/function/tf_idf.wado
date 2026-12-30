@@ -63,28 +63,16 @@ impl Pool {
     ) -> Result<Pool, String> {
         let [shortest, longest] = lengths;
         if shortest > longest || skipped < 0 {
-            return Result::Err(`${*site}: n-grams of ${shortest} to ${longest} items, skipping ${skipped}`);
+            return Result::Err(`${site}: n-grams of ${shortest} to ${longest} items, skipping ${skipped}`);
         }
-<<<<<<< HEAD
-        let starts = decomposed.ints_attr("ngram_counts")?;
-        let indexes = decomposed.ints_attr("ngram_indexes")?;
-        let [items, digits] = numbered(&Labels::of(&mut decomposed, "pool_int64s", "pool_strings")?);
-        // "The starting indexes of 1-grams, 2-grams, and so on in pool."
-||||||| 997066bb66b
-        let starts = decomposed.ints_attr("ngram_counts")?;
-        let indexes = decomposed.ints_attr("ngram_indexes")?;
-        let [items, digits] = numbered(&Labels::of(decomposed, "pool_int64s", "pool_strings")?);
-        // "The starting indexes of 1-grams, 2-grams, and so on in pool."
-=======
-        let [items, digits] = numbered(listed);
->>>>>>> origin/main
+        let [items, digits] = numbered(&listed);
         let mut grams: List<Grams> = [];
         let mut first = 0;
         for let [i, start] of starts.into_iter().enumerate() {
             let length = i + 1;
             let end = if length < starts.len() { starts[length] } else { digits.len() as i64 };
             if !(0 <= start <= end <= digits.len() as i64) || (end - start) % length as i64 != 0 {
-                return Result::Err(`${*site}: the ${length}-grams of the pool are from ${start} to ${end}`);
+                return Result::Err(`${site}: the ${length}-grams of the pool are from ${start} to ${end}`);
             }
             let own = Grams { digits: digits.slice(start as i32, end as i32).to_list(), length, first };
             first += own.len();
@@ -93,9 +81,9 @@ impl Pool {
             }
         }
         if indexes.len() != first || indexes.is_empty() {
-            return Result::Err(`${*site}: ${indexes.len()} ngram_indexes for ${first} n-grams`);
+            return Result::Err(`${site}: ${indexes.len()} ngram_indexes for ${first} n-grams`);
         }
-        let width = width_of(&indexes).map_err(&|reason| `${*site}: ${reason}`)?;
+        let width = width_of(&indexes).map_err(&|reason| `${site}: ${reason}`)?;
         return Result::Ok(Pool { items, grams, indexes, width, skipped });
     }
 
@@ -115,21 +103,6 @@ impl Pool {
 /// `TfIdfVectorizer`: "The output vector (denoted by Y) stores the count of each
 /// n-gram", where "we may consider all skips up to S when generating the
 /// n-grams". An n-gram of one item skips none, so it is counted once.
-<<<<<<< HEAD
-internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let pool = Pool::of(&mut decomposed)?;
-    let weights = weights_of(&mut decomposed, &pool)?;
-    let mode = decomposed.string_attr("mode")?;
-||||||| 997066bb66b
-internal fn tf_idf_vectorizer(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let pool = Pool::of(decomposed)?;
-    let weights = weights_of(decomposed, &pool)?;
-    let mode = decomposed.string_attr("mode")?;
-=======
 internal fn tf_idf_vectorizer(
     op: TfIdfVectorizerOp,
     decomposed: &mut Decomposed,
@@ -153,27 +126,20 @@ internal fn tf_idf_vectorizer(
         decomposed.positive("min_gram_length", min_gram_length)?,
         decomposed.positive("max_gram_length", max_gram_length)?,
     ];
-    let listed = Labels::of(decomposed, pool_strings, "pool_int64s", pool_int64s)?;
+    let listed = Labels::of(&decomposed, pool_strings, "pool_int64s", pool_int64s)?;
     let pool = Pool::of(&site, lengths, max_skip_count, ngram_counts, ngram_indexes, &listed)?;
     let by_column = if let Some(own) = weights {
         Option::Some(weights_of(&site, &own, &pool)?);
     } else {
         null;
     };
->>>>>>> origin/main
     if !(["TF", "IDF", "TFIDF"] as List<String>).contains(&mode) {
         return Result::Err(`${site}: mode ${mode} is not TF, IDF or TFIDF`);
     }
     body.computes_in(ElementKind::F32);
     let last = decomposed.last_axis(x)?;
     // Numbered first: no device adds an axis to strings.
-<<<<<<< HEAD
-    let mut digits = pool.digits(&decomposed, &mut body, &node.inputs[0])?;
-||||||| 997066bb66b
-    let mut digits = pool.digits(decomposed, body, &node.inputs[0])?;
-=======
-    let mut digits = pool.digits(decomposed, body, &x)?;
->>>>>>> origin/main
+    let mut digits = pool.digits(&decomposed, &mut body, &x)?;
     if last == 0 {
         digits = body.binary(_::Unsqueeze, &digits, &body.ints([0]));
     } else {
@@ -193,13 +159,7 @@ internal fn tf_idf_vectorizer(
         let columns = body.node(_::Concat, found, [int_holder("axis", 1)]);
         let ones = body.binary(_::Expand, &body.constant(1.0), &body.unary(_::Shape, &columns));
         let at_rows = body.positions_along(&columns, 0, 2);
-<<<<<<< HEAD
-        y = body.scattered_at(&decomposed, &empty, [at_rows, columns], [], &ones, "add");
-||||||| 997066bb66b
-        y = body.scattered_at(decomposed, &empty, [at_rows, columns], [], &ones, "add");
-=======
-        counts = body.scattered_at(decomposed, &empty, [at_rows, columns], [], &ones, "add");
->>>>>>> origin/main
+        counts = body.scattered_at(&decomposed, &empty, [at_rows, columns], [], &ones, "add");
     }
     counts = body.sliced(&counts, 1, 0, width);
     if mode == "IDF" {
@@ -219,7 +179,7 @@ internal fn tf_idf_vectorizer(
 /// is the weight of the i-th n-gram in pool."
 fn weights_of(site: &String, weights: &List<f32>, pool: &Pool) -> Result<List<f32>, String> {
     if weights.len() != pool.indexes.len() {
-        return Result::Err(`${*site}: ${weights.len()} weights for ${pool.indexes.len()} n-grams`);
+        return Result::Err(`${site}: ${weights.len()} weights for ${pool.indexes.len()} n-grams`);
     }
     let mut by_column = List::<f32>::filled(pool.width as i32, 1.0);
     for let [i, at] of pool.indexes.into_iter().enumerate() {

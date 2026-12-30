@@ -20,19 +20,9 @@ internal fn flex_attention(
     let mut heads: List<Heads> = [];
     for let operand of [query, key, value] as List<String> {
         // "Input Shapes (MUST be rank-4 tensors)".
-<<<<<<< HEAD
-        decomposed.ranked(index, 4)?;
-        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        heads.push(split_by_head(&decomposed, &mut body, index, null)?);
-||||||| 997066bb66b
-        decomposed.ranked(index, 4)?;
-        decomposed.fitted([index, 0], [0, 0], _::Equal)?;
-        heads.push(split_by_head(decomposed, body, index, null)?);
-=======
         decomposed.ranked(operand, 4)?;
         decomposed.fitted([operand, 0], [query, 0], _::Equal)?;
-        heads.push(split_by_head(decomposed, body, operand, null)?);
->>>>>>> origin/main
+        heads.push(split_by_head(&decomposed, &mut body, operand, null)?);
     }
     let [q, k, v] = [heads[0], heads[1], heads[2]];
     grouped(&site, &q, &k, &v)?;
@@ -47,30 +37,12 @@ internal fn flex_attention(
     }
 
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
     let scores = body.cast_to(scored(&mut body, &q, &k, scale), precision);
-    let scores = modified(&mut decomposed, &mut body, "score_mod", scores)?;
-||||||| 997066bb66b
-    let scores = body.cast_to(scored(body, &q, &k, scale), precision);
-    let scores = modified(decomposed, body, "score_mod", scores)?;
-=======
-    let scores = body.cast_to(scored(body, &q, &k, scale), precision);
-    let scores = modified(decomposed, body, "score_mod", score_mod, scores)?;
->>>>>>> origin/main
+    let scores = modified(&decomposed, &mut body, "score_mod", score_mod, scores)?;
     let chances = body.node(_::Softmax, [scores], [int_holder("axis", -1)]);
-<<<<<<< HEAD
-    let chances = modified(&mut decomposed, &mut body, "prob_mod", chances)?;
-    let y = by_group(&mut body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-||||||| 997066bb66b
-    let chances = modified(decomposed, body, "prob_mod", chances)?;
-    let y = by_group(body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-=======
-    let chances = modified(decomposed, body, "prob_mod", prob_mod, chances)?;
-    let read = by_group(body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
+    let chances = modified(&decomposed, &mut body, "prob_mod", prob_mod, chances)?;
+    let read = by_group(&mut body, &Heads { ..q, tensor: body.cast(chances) }, k.count, &body.cast(v.tensor));
     body.output_like(&read, &query, &y);
->>>>>>> origin/main
     return Result::Ok(());
 }
 

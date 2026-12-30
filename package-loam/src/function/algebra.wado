@@ -27,37 +27,17 @@ internal fn einsum(op: EinsumOp, decomposed: &mut Decomposed, body: &mut Functio
     for let x of inputs {
         ranks.push(decomposed.extents_of(x)?.len());
     }
-<<<<<<< HEAD
-    let written = decomposed.string_attr("equation")?;
-    let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${site}: ${reason}`)?;
-    equation.fitted(&mut decomposed)?;
-    let integers = decomposed.is_integer_operand(0);
-    body.computes_widened(&decomposed, 0);
-||||||| 997066bb66b
-    let written = decomposed.string_attr("equation")?;
-    let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${site}: ${reason}`)?;
-    equation.fitted(decomposed)?;
-    let integers = decomposed.is_integer_operand(0);
-    body.computes_widened(decomposed, 0);
-=======
     let equation = Equation::parsed(&written, &ranks).map_err(&|reason| `${decomposed.node.site()}: ${reason}`)?;
-    equation.fitted(decomposed, &inputs)?;
+    equation.fitted(&mut decomposed, &inputs)?;
     let integers = decomposed.is_integer_operand(inputs[0]);
-    body.computes_widened(decomposed, inputs[0]);
->>>>>>> origin/main
+    body.computes_widened(&decomposed, inputs[0]);
     let mut product: Option<Named> = null;
     for let [i, axes] of equation.operands.into_iter().enumerate() {
         let mut read = equation.output;
         for let later of equation.operands.into_iter().skip(i + 1) {
             read.extend(&later);
         }
-<<<<<<< HEAD
-        let factor = diagonal(&mut body, Named { tensor: body.cast(node.inputs[i]), axes });
-||||||| 997066bb66b
-        let factor = diagonal(body, Named { tensor: body.cast(node.inputs[i]), axes });
-=======
-        let factor = diagonal(body, Named { tensor: body.cast(inputs[i]), axes });
->>>>>>> origin/main
+        let factor = diagonal(&mut body, Named { tensor: body.cast(inputs[i]), axes });
         product = Option::Some(match &product {
             null => factor.summed(&mut body, &read),
             Some(so_far) => {
@@ -67,16 +47,8 @@ internal fn einsum(op: EinsumOp, decomposed: &mut Decomposed, body: &mut Functio
             },
         });
     }
-<<<<<<< HEAD
     let y = product.unwrap().ordered(&mut body, &equation.output);
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-||||||| 997066bb66b
-    let y = product.unwrap().ordered(body, &equation.output);
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-=======
-    let y = product.unwrap().ordered(body, &equation.output);
     body.output_like(&y, &inputs[0], &output);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -464,13 +436,7 @@ impl Matrices {
 internal fn det(op: DetOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x: given, y: output } = op;
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let mut x = Matrices::square(&mut decomposed, &mut body)?;
-||||||| 997066bb66b
-    let mut x = Matrices::square(decomposed, body)?;
-=======
-    let mut x = Matrices::square(decomposed, body, given)?;
->>>>>>> origin/main
+    let mut x = Matrices::square(&mut decomposed, &mut body, given)?;
     let one = body.constant(1.0);
     let mut product = one;
     loop {
@@ -502,16 +468,8 @@ internal fn inverse(
 ) -> Result<(), String> {
     let { x: given, y } = op;
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let x = Matrices::square(&mut decomposed, &mut body)?;
-    body.output(body.binary(_::CastLike, &inverted(&mut body, &x.tensor, x.rank, x.rows), &given), &node);
-||||||| 997066bb66b
-    let x = Matrices::square(decomposed, body)?;
-    body.output(body.binary(_::CastLike, &inverted(body, &x.tensor, x.rank, x.rows), &given), &node);
-=======
-    let x = Matrices::square(decomposed, body, given)?;
-    body.output_like(&inverted(body, &x.tensor, x.rank, x.rows), &given, &y);
->>>>>>> origin/main
+    let x = Matrices::square(&mut decomposed, &mut body, given)?;
+    body.output_like(&inverted(&mut body, &x.tensor, x.rank, x.rows), &given, &y);
     return Result::Ok(());
 }
 

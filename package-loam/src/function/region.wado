@@ -13,25 +13,6 @@ use { Kernel, Place, beyond, cropped_position, positions, sampled, taps } from "
 /// of grid points are used (computed as ceil(roi_width / output_width), and
 /// likewise for height)". Opset 16 adds
 /// `coordinate_transformation_mode`, before which no sample shifts by a half.
-<<<<<<< HEAD
-internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(&mut decomposed, 4)?;
-    decomposed.ranked(2, 1)?;
-    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
-    let ratio = decomposed.int_attr("sampling_ratio")?;
-||||||| 997066bb66b
-internal fn roi_align(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(decomposed, 4)?;
-    decomposed.ranked(2, 1)?;
-    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
-    let ratio = decomposed.int_attr("sampling_ratio")?;
-=======
 internal fn roi_align(op: RoiAlignOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let {
         x: given,
@@ -46,9 +27,8 @@ internal fn roi_align(op: RoiAlignOp, decomposed: &mut Decomposed, body: &mut Fu
         y: output,
     } = op;
     let site = decomposed.node.site();
-    regions(decomposed, given, rois, 4)?;
+    regions(&mut decomposed, given, rois, 4)?;
     decomposed.spans(batch_indices, rois, [0])?;
->>>>>>> origin/main
     if ratio < 0 {
         return Result::Err(`${site}: sampling_ratio ${ratio} is negative`);
     }
@@ -135,16 +115,8 @@ internal fn roi_align(op: RoiAlignOp, decomposed: &mut Decomposed, body: &mut Fu
         });
     }
     let image = body.moved(&body.cast(given), 4, 1, 3);
-<<<<<<< HEAD
-    let batch = body.followed(&node.inputs[2], &body.ints([3]));
-    let samples = sampled(&mut body, &image, [batch], 3, read, sampling);
-||||||| 997066bb66b
-    let batch = body.followed(&node.inputs[2], &body.ints([3]));
-    let samples = sampled(body, &image, [batch], 3, read, sampling);
-=======
     let batch = body.followed(&batch_indices, &body.ints([3]));
-    let samples = sampled(body, &image, [batch], 3, read, sampling);
->>>>>>> origin/main
+    let samples = sampled(&mut body, &image, [batch], 3, read, sampling);
     let binned = body.shaped(&samples, [
         body.extents(&samples, 0, Option::Some(1)),
         body.ints([counts[0]]),
@@ -169,25 +141,6 @@ internal fn roi_align(op: RoiAlignOp, decomposed: &mut Decomposed, body: &mut Fu
 /// 1 the last element of an axis, "resized (with bilinear or nearest neighbor
 /// interpolation) to a fixed size = [crop_height, crop_width]", "corner
 /// aligned". A sample outside the image is `extrapolation_value`.
-<<<<<<< HEAD
-internal fn crop_and_resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(&mut decomposed, 4)?;
-    decomposed.ranked(2, 1)?;
-    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
-    let counts = decomposed.numbers_of(3)?;
-||||||| 997066bb66b
-internal fn crop_and_resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(decomposed, 4)?;
-    decomposed.ranked(2, 1)?;
-    decomposed.fitted([2, 0], [1, 0], _::Equal)?;
-    let counts = decomposed.numbers_of(3)?;
-=======
 internal fn crop_and_resize(
     op: ComMicrosoftCropAndResizeOp,
     decomposed: &mut Decomposed,
@@ -195,10 +148,9 @@ internal fn crop_and_resize(
 ) -> Result<(), String> {
     let { x: given, rois, batch_indices, crop_size, extrapolation_value, mode, y: output } = op;
     let site = decomposed.node.site();
-    regions(decomposed, given, rois, 4)?;
+    regions(&mut decomposed, given, rois, 4)?;
     decomposed.spans(batch_indices, rois, [0])?;
     let counts = decomposed.numbers_of(crop_size)?;
->>>>>>> origin/main
     if counts.len() != 2 || counts[0] <= 0 || counts[1] <= 0 {
         return Result::Err(`${site}: crop_size ${counts:?} is no positive height and width`);
     }
@@ -240,16 +192,8 @@ internal fn crop_and_resize(
         read.push(Place { at: body.held_within(&at, &length), inside: null, weight });
     }
     let image = body.moved(&body.cast(given), 4, 1, 3);
-<<<<<<< HEAD
-    let batch = body.followed(&body.cast_to(node.inputs[2], ElementKind::I64), &body.ints([3]));
-    let samples = sampled(&mut body, &image, [batch], 3, read);
-||||||| 997066bb66b
-    let batch = body.followed(&body.cast_to(node.inputs[2], ElementKind::I64), &body.ints([3]));
-    let samples = sampled(body, &image, [batch], 3, read);
-=======
     let batch = body.followed(&body.cast_to(batch_indices, ElementKind::I64), &body.ints([3]));
-    let samples = sampled(body, &image, [batch], 3, read);
->>>>>>> origin/main
+    let samples = sampled(&mut body, &image, [batch], 3, read);
     let missed = body.binary(_::Unsqueeze, &body.folded(_::Or, outside), &body.ints([-1]));
     let value = body.constant(extrapolation_value);
     let y = body.moved(&body.node(_::Where, [missed, value, samples], []), 4, 3, 1);
@@ -283,26 +227,10 @@ fn sides(body: &mut FunctionBody, corners: &String, first: i64, axis: i32) -> [S
 /// Bins differ in size, so each is covered by two runs along each axis, of the
 /// longest power of two it holds, out of tables that hold the greatest element
 /// of every run of each such length.
-<<<<<<< HEAD
-internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(&mut decomposed, 5)?;
-    let counts = decomposed.ints_attr("pooled_shape")?;
-||||||| 997066bb66b
-internal fn max_roi_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, rois] = [node.inputs[0], node.inputs[1]];
-    regions(decomposed, 5)?;
-    let counts = decomposed.ints_attr("pooled_shape")?;
-=======
 internal fn max_roi_pool(op: MaxRoiPoolOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x: given, rois, pooled_shape: counts, spatial_scale, y: output } = op;
     let site = decomposed.node.site();
-    regions(decomposed, given, rois, 5)?;
->>>>>>> origin/main
+    regions(&mut decomposed, given, rois, 5)?;
     if counts.len() != 2 {
         return Result::Err(`${site}: pooled_shape has ${counts.len()} extents, and a region has a height and a width`);
     }

@@ -159,18 +159,6 @@ impl Decomposed {
         return value.ok_or(at_node(&self.node, absent(name)));
     }
 
-<<<<<<< HEAD
-    /// Refused where the node gives any of `operands`, each at its index and of
-    /// its documented name, which the body does not read.
-    internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
-        for let [index, name] of operands {
-            if self.node.has_operand(index) {
-||||||| 997066bb66b
-    /// its documented name, which the body does not read.
-    internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
-        for let [index, name] of operands {
-            if self.node.has_operand(index) {
-=======
     /// `operand`, documented as `name`, which the body needs though the
     /// documentation does not call it required.
     internal fn given(&self, name: String, operand: Option<String>) -> Result<String, String> {
@@ -182,7 +170,6 @@ impl Decomposed {
     internal fn refused(&self, operands: List<[String, Option<String>]>) -> Result<(), String> {
         for let [name, operand] of operands {
             if operand matches { Some(_) } {
->>>>>>> origin/main
                 return Result::Err(`${self.node.site()}: ${name} is not compiled`);
             }
         }
@@ -302,13 +289,7 @@ impl Decomposed {
     ) -> Result<List<String>, String> {
         let mut positions: List<String> = [];
         for let axis of 0..<count {
-<<<<<<< HEAD
-            positions.push(self.own_positions(&mut body, axis, rank, _::Equal)?);
-||||||| 997066bb66b
-            positions.push(self.own_positions(body, axis, rank, _::Equal)?);
-=======
-            positions.push(self.own_positions(body, beside, axis, rank, _::Equal)?);
->>>>>>> origin/main
+            positions.push(self.own_positions(&mut body, beside, axis, rank, _::Equal)?);
         }
         return Result::Ok(positions);
     }
@@ -815,26 +796,8 @@ impl FunctionBody {
     /// write a constant: through `CastLike` to the first operand where the body
     /// computes in its element.
     internal fn constant(&mut self, value: f32) -> String {
-<<<<<<< HEAD
-        let written = self.node(_::Constant, [], [
-            Attr {
-                name: "value_float",
-                values: [`${value}`],
-                is_list: false,
-            },
-        ]);
-        let operand = self.operand;
-||||||| 997066bb66b
-        let written = self.node(_::Constant, [], [
-            Attr {
-                name: "value_float",
-                values: [`${value}`],
-                is_list: false,
-            },
-        ]);
-=======
         let written = self.node(_::Constant, [], [float_holder("value_float", value)]);
->>>>>>> origin/main
+        let operand = self.operand;
         return match self.element {
             Some(_) => self.cast(written),
             null => self.binary(_::CastLike, &written, &operand),
@@ -1145,13 +1108,7 @@ impl FunctionBody {
         if before >= 0 && after >= 0 {
             return y;
         }
-<<<<<<< HEAD
-        return self.sliced(&y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
-||||||| 997066bb66b
-        return self.sliced(y, axis, i64::max(-before, 0), if after < 0 { after } else { i64::MAX });
-=======
-        return self.sliced(y, axis, i64::max(-before, 0), before_last(i64::max(-after, 0)));
->>>>>>> origin/main
+        return self.sliced(&y, axis, i64::max(-before, 0), before_last(i64::max(-after, 0)));
     }
 
     /// The elements of `x` along `axis` from `start` up to `end`, a negative one
@@ -1570,19 +1527,9 @@ impl FunctionBody {
     }
 
     /// Operand `index` in the element the body then computes in.
-<<<<<<< HEAD
-    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        self.computes_widened(&decomposed, index);
-        return self.cast(decomposed.node.inputs[index]);
-||||||| 997066bb66b
-    internal fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        self.computes_widened(decomposed, index);
-        return self.cast(decomposed.node.inputs[index]);
-=======
     internal fn widened<O: Operand>(&mut self, decomposed: &Decomposed, index: O) -> String {
-        self.computes_widened(decomposed, index);
+        self.computes_widened(&decomposed, index);
         return self.cast(decomposed.tensor_of(index));
->>>>>>> origin/main
     }
 
     /// Sets the element the body computes in by operand `index`'s: i64 for an
@@ -1708,41 +1655,25 @@ impl FunctionBody {
     /// `Identity` where another did.
     internal fn output_as(&mut self, y: String, name: &Option<String>) {
         let last = self.steps.len() - 1;
-<<<<<<< HEAD
-        if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
-            self.steps[last] = BodyStep::One(Node {
-                ..node,
-                outputs: [named],
-            });
-            return;
-||||||| 997066bb66b
-        if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
-            self.steps[last] = BodyStep::One(Node {
-                ..node,
-                outputs: [*named],
-            });
-            return;
-=======
         if let Some(named) = name && last >= 0 && self.steps[last].writes() == [y] as List<String> {
             if let One(node) = self.steps[last] {
                 self.steps[last] = BodyStep::One(Node {
                     ..node,
-                    outputs: [*named],
+                    outputs: [named],
                 });
                 return;
             }
             if let Text(step) = self.steps[last] {
-                self.steps[last] = BodyStep::Text(TextStep { ..step, result: *named });
+                self.steps[last] = BodyStep::Text(TextStep { ..step, result: named });
                 return;
             }
->>>>>>> origin/main
         }
         self.kept_as(&y, &name);
     }
 
     /// `output_as` of `y` in the element of `like`.
     internal fn output_like(&mut self, y: &String, like: &String, name: &Option<String>) {
-        self.output_as(self.binary(_::CastLike, y, like), name);
+        self.output_as(self.binary(_::CastLike, &y, &like), &name);
     }
 
     /// `output_as` of a value the body goes on to read.

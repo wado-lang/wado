@@ -75,27 +75,11 @@ internal fn integer_power(op: PowOp, decomposed: &mut Decomposed, body: &mut Fun
 /// `ReduceMean`, whose mean truncates toward zero as onnxruntime's does. The sum
 /// is in i64, so it is exact. An axis of 0 it keeps leaves no mean to divide, and
 /// the count is still one number, divided by 1.
-<<<<<<< HEAD
-internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.handed_on();
-    let mut inputs = node.inputs;
-    inputs[0] = body.widened(&decomposed, 0);
-    let sum = body.node(_::ReduceSum, inputs, node.attrs);
-    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, &x), [0]);
-||||||| 997066bb66b
-internal fn integer_mean(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.handed_on();
-    let mut inputs = node.inputs;
-    inputs[0] = body.widened(decomposed, 0);
-    let sum = body.node(_::ReduceSum, inputs, node.attrs);
-    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
-=======
 internal fn integer_mean(op: ReduceMeanOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, axes, keepdims, noop_with_empty_axes, axes_attr, reduced } = op;
-    let wide = body.widened(decomposed, data);
-    let sum = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes }.sum(body, wide);
-    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, x), [0]);
->>>>>>> origin/main
+    let wide = body.widened(&decomposed, data);
+    let sum = Reduced { axes, axes_attr, keepdims, noop_with_empty_axes }.sum(&mut body, wide);
+    let mut elements = |x: &String| body.reduced_away(_::ReduceProd, &body.unary(_::Shape, &x), [0]);
     let means = body.binary(_::Max, &elements(&sum), &body.whole(1));
     let count = body.binary(_::Div, &elements(&wide), &means);
     body.output_like(&body.binary(_::Div, &sum, &count), &data, &reduced);
@@ -109,18 +93,8 @@ internal fn integer_mat_mul(op: MatMulOp, decomposed: &mut Decomposed, body: &mu
         decomposed.last_axis(a)?,
         decomposed.last_axis(b)?,
     ];
-<<<<<<< HEAD
-    decomposed.fitted([1, i32::max(right - 1, 0)], [0, left], _::Equal)?;
-    let y = summed_products(&mut body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
-    body.output(y, &node);
-||||||| 997066bb66b
-    decomposed.fitted([1, i32::max(right - 1, 0)], [0, left], _::Equal)?;
-    let y = summed_products(body, &node.inputs[0], &node.inputs[1], [left + 1, right + 1]);
-    body.output(y, &node);
-=======
     decomposed.fitted([b, i32::max(right - 1, 0)], [a, left], _::Equal)?;
-    body.output_as(summed_products(body, &a, &b, [left + 1, right + 1]), &y);
->>>>>>> origin/main
+    body.output_as(summed_products(&mut body, &a, &b, [left + 1, right + 1]), &y);
     return Result::Ok(());
 }
 
@@ -166,22 +140,10 @@ internal fn stacked_gemm(op: GemmOp, decomposed: &mut Decomposed, body: &mut Fun
     if flips_b {
         b = body.permuted(&b, [1, 0]);
     }
-<<<<<<< HEAD
     let product = if integers { summed_products(&mut body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
-    let mut y = scaled(&decomposed, &mut body, product, ["alpha", alpha])?;
-    if node.has_operand(2) {
-        let mut into: List<[i32, i32]> = [];
-||||||| 997066bb66b
-    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
-    let mut y = scaled(decomposed, body, product, ["alpha", alpha])?;
-    if node.has_operand(2) {
-        let mut into: List<[i32, i32]> = [];
-=======
-    let product = if integers { summed_products(body, &a, &b, [rank, 2]) } else { body.binary(_::MatMul, &a, &b) };
-    let mut sum = scaled(decomposed, body, product, ["alpha", alpha])?;
+    let mut sum = scaled(&decomposed, &mut body, product, ["alpha", alpha])?;
     if let Some(added) = c {
         let mut into: List<[String, i32]> = [];
->>>>>>> origin/main
         for let axis of 0..<rank {
             if axis != summed {
                 into.push([given_a, axis]);
@@ -191,13 +153,7 @@ internal fn stacked_gemm(op: GemmOp, decomposed: &mut Decomposed, body: &mut Fun
         decomposed.stretches(added, into)?;
         // "When beta is zero, C does not contribute to the result."
         if beta != 0.0 {
-<<<<<<< HEAD
-            y = body.binary(_::Add, &y, &scaled(&decomposed, &mut body, read(2), ["beta", beta])?);
-||||||| 997066bb66b
-            y = body.binary(_::Add, &y, &scaled(decomposed, body, read(2), ["beta", beta])?);
-=======
-            sum = body.binary(_::Add, &sum, &scaled(decomposed, body, read(added), ["beta", beta])?);
->>>>>>> origin/main
+            sum = body.binary(_::Add, &sum, &scaled(&decomposed, &mut body, read(added), ["beta", beta])?);
         }
     }
     body.output_as(if integers { sum } else { body.binary(_::CastLike, &sum, &given_a) }, &y);

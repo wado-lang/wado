@@ -153,69 +153,25 @@ internal fn mamba2_verify(
         kept: Option::Some(beside(&body.unary(_::Exp, &body.binary(_::Mul, &a_negative, &steps)))),
         rate: null,
         row: null,
-<<<<<<< HEAD
-    }.run(&mut body, &start.of(&mut body, &ssm_state), &Asked { states: node.has_output(2) });
-||||||| 997066bb66b
-    }.run(body, &start.of(body, &ssm_state), &Asked { states: node.has_output(2) });
-=======
-    }.run(body, &start.of(body, &ssm_state), &Asked { states: ssm_snapshots matches { Some(_) } });
->>>>>>> origin/main
+    }.run(&mut body, &start.of(&mut body, &ssm_state), &Asked { states: ssm_snapshots matches { Some(_) } });
     let rows = [tokens, body.ints([inner])] as List<String>;
     let skipped = body.binary(_::Mul, &beside(&d), &x);
     let sum = body.binary(_::Add, &skipped, &body.shaped(&ran.output, [tokens, body.ints([heads, width])]));
     let readout = body.shaped(&sum, rows);
-<<<<<<< HEAD
-    body.outputs_after(&node, [
-        if node.has_output(1) {
-            let mut held: List<String> = [];
-            for let tap of 1..<TAPS {
-                held.push(beside(&body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap))));
-            }
-            let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
-            latest(&mut body, &every, &conv_state, 3);
-        } else {
-            "";
-        }, if let Some(every) = ran.states {
-            latest(&mut body, &every, &ssm_state, 4);
-        } else {
-            "";
-        }, xbc, readout,
-    ]);
-    if node.has_output(0) {
-||||||| 997066bb66b
-    body.outputs_after(&node, [
-        if node.has_output(1) {
-            let mut held: List<String> = [];
-            for let tap of 1..<TAPS {
-                held.push(beside(&body.sliced(&history, 0, tap, from_last(TAPS - 1 - tap))));
-            }
-            let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
-            latest(body, &every, &conv_state, 3);
-        } else {
-            "";
-        }, if let Some(every) = ran.states {
-            latest(body, &every, &ssm_state, 4);
-        } else {
-            "";
-        }, xbc, readout,
-    ]);
-    if node.has_output(0) {
-=======
     if conv_snapshots matches { Some(_) } {
         let mut held: List<String> = [];
         for let tap of 1..<TAPS {
             held.push(beside(&body.sliced(&history, 0, tap, before_last(TAPS - 1 - tap))));
         }
         let every = body.node(_::Concat, held, [int_holder("axis", 2)]);
-        body.output_as(latest(body, &every, &conv_state, 3), &conv_snapshots);
+        body.output_as(latest(&mut body, &every, &conv_state, 3), &conv_snapshots);
     }
     if let Some(every) = ran.states {
-        body.output_as(latest(body, &every, &ssm_state, 4), &ssm_snapshots);
+        body.output_as(latest(&mut body, &every, &ssm_state, 4), &ssm_snapshots);
     }
     body.kept_as(&xbc, &mixed_given);
     body.kept_as(&readout, &readout_given);
     if y matches { Some(_) } {
->>>>>>> origin/main
         // "Readout is gated by FP32 SiLU(gate), normalized per group, scaled by
         // norm_weight and rounded to BF16."
         let gated = body.binary(_::Mul, &readout, &body.silu(&gate));

@@ -21,27 +21,9 @@ internal fn by_head(
     name: String,
     counted: Option<i64>,
 ) -> Result<Heads, String> {
-<<<<<<< HEAD
-    let mut count: Option<i64> = null;
-    if decomposed.extents_of(index)?.len() == 4 {
-        decomposed.attr(counted);
-    } else {
-        count = Option::Some(decomposed.int_attr(counted)?);
-    }
-    return split_by_head(&decomposed, &mut body, index, count);
-||||||| 997066bb66b
-    let mut count: Option<i64> = null;
-    if decomposed.extents_of(index)?.len() == 4 {
-        decomposed.attr(counted);
-    } else {
-        count = Option::Some(decomposed.int_attr(counted)?);
-    }
-    return split_by_head(decomposed, body, index, count);
-=======
     let is_split = decomposed.extents_of(operand)?.len() == 4;
     let count = if is_split { null } else { Option::Some(decomposed.needed(name, counted)?) };
-    return split_by_head(decomposed, body, operand, count);
->>>>>>> origin/main
+    return split_by_head(&decomposed, &mut body, operand, count);
 }
 
 /// Operand `index` as `by_head` reads it, its heads `counted` where it is 3D.
@@ -87,16 +69,8 @@ internal fn split(
 /// Operand `index`, a row for each token: `[batch, sequence, hidden]`, or the
 /// tokens of every request packed, `[tokens, hidden]`, which this reads as one
 /// batch.
-<<<<<<< HEAD
-internal fn rows_of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    return decomposed.batched(&mut body, index, 3);
-||||||| 997066bb66b
-internal fn rows_of(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    return decomposed.batched(body, index, 3);
-=======
 internal fn rows_of<O: Operand>(decomposed: &Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
-    return decomposed.batched(body, index, 3);
->>>>>>> origin/main
+    return decomposed.batched(&mut body, index, 3);
 }
 
 /// Operand `index`, which owes a row of `count * width` for each token of

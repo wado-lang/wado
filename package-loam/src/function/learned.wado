@@ -9,16 +9,8 @@ use { nan_in } from "./elementwise.wado";
 
 /// Operand `index`, rows of features, as floats: "of shape [N,C] or [C]. In the
 /// latter case, it will be treated as [1,C]".
-<<<<<<< HEAD
-internal fn rows(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    return Result::Ok(body.cast(decomposed.batched(&mut body, index, 2)?));
-||||||| 997066bb66b
-internal fn rows(decomposed: &Decomposed, body: &mut FunctionBody, index: i32) -> Result<String, String> {
-    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
-=======
 internal fn rows<O: Operand>(decomposed: &Decomposed, body: &mut FunctionBody, index: O) -> Result<String, String> {
-    return Result::Ok(body.cast(decomposed.batched(body, index, 2)?));
->>>>>>> origin/main
+    return Result::Ok(body.cast(decomposed.batched(&mut body, index, 2)?));
 }
 
 /// The numbers an attribute lists.
@@ -102,36 +94,11 @@ impl Numbers {
         if self.len() <= 1 {
             return self.scalar(&decomposed, &mut body, name);
         }
-<<<<<<< HEAD
-        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
+        decomposed.extent_is([x, decomposed.last_axis(x)?], &Poly::constant(self.len() as i64))?;
         return Result::Ok(self.list(&mut body));
-||||||| 997066bb66b
-        decomposed.extent_is([0, decomposed.last_axis(0)?], &Poly::constant(self.len() as i64))?;
-        return Result::Ok(self.list(body));
-=======
-        decomposed.extent_is([*x, decomposed.last_axis(*x)?], &Poly::constant(self.len() as i64))?;
-        return Result::Ok(self.list(body));
->>>>>>> origin/main
     }
 }
 
-<<<<<<< HEAD
-/// The floats of the attribute `name`, or none where the node leaves it out.
-/// From `ai.onnx.ml` 3 on a tensor may take its place, as `<name>_as_tensor`.
-internal fn floats_or_none(decomposed: &mut Decomposed, name: String) -> Result<List<f32>, String> {
-    if let Some(a) = decomposed.attr(`${name}_as_tensor`) {
-        return floats_of(&decomposed, &a);
-    }
-    return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
-||||||| 997066bb66b
-/// The floats of the attribute `name`, or none where the node leaves it out.
-/// From `ai.onnx.ml` 3 on a tensor may take its place, as `<name>_as_tensor`.
-internal fn floats_or_none(decomposed: &mut Decomposed, name: String) -> Result<List<f32>, String> {
-    if let Some(a) = decomposed.attr(`${name}_as_tensor`) {
-        return floats_of(decomposed, &a);
-    }
-    return if decomposed.attr(name) matches { Some(_) } { decomposed.floats_attr(name) } else { Result::Ok([]) };
-=======
 /// The floats `tensor` holds, which from `ai.onnx.ml` 3 on may take the place of
 /// `listed`, or none where the node gives neither.
 internal fn floats_given(
@@ -140,11 +107,10 @@ internal fn floats_given(
     tensor: &Option<Attr>,
 ) -> Result<List<f32>, String> {
     return if let Some(a) = tensor {
-        floats_of(decomposed, a);
+        floats_of(&decomposed, &a);
     } else {
         Result::Ok(listed.unwrap_or([]));
     };
->>>>>>> origin/main
 }
 
 /// The floats that `a`, a tensor, holds.
@@ -159,15 +125,6 @@ internal variant Labels {
 }
 
 impl Labels {
-<<<<<<< HEAD
-    internal fn of(decomposed: &mut Decomposed, integers: String, strings: String) -> Result<Labels, String> {
-        if let Some(texts) = strings_or_none(&mut decomposed, strings)? {
-            return Result::Ok(Labels::Texts(texts));
-||||||| 997066bb66b
-    internal fn of(decomposed: &mut Decomposed, integers: String, strings: String) -> Result<Labels, String> {
-        if let Some(texts) = strings_or_none(decomposed, strings)? {
-            return Result::Ok(Labels::Texts(texts));
-=======
     /// `texts`, or else `integers`, the attribute `name`.
     internal fn of(
         decomposed: &Decomposed,
@@ -177,7 +134,6 @@ impl Labels {
     ) -> Result<Labels, String> {
         if let Some(own) = texts {
             return Result::Ok(Labels::Texts(own));
->>>>>>> origin/main
         }
         return Result::Ok(Labels::Integers(decomposed.needed(name, integers)?));
     }
@@ -415,25 +371,6 @@ internal fn above(body: &mut FunctionBody, own: &String, limit: f32) -> String {
     return body.cast_to(body.binary(_::Squeeze, &is_above, &body.ints([1])), ElementKind::I64);
 }
 
-<<<<<<< HEAD
-/// The outputs of a classifier: the one of `labels` at `best` for each example,
-/// and `scores`.
-internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels: Labels, best: &String, scores: String) {
-    let node = decomposed.node;
-    body.outputs_after(&node, [scores]);
-    if node.has_output(0) {
-        body.output(labels.chosen(&mut body, &best), &node);
-    }
-||||||| 997066bb66b
-/// The outputs of a classifier: the one of `labels` at `best` for each example,
-/// and `scores`.
-internal fn classified(decomposed: &Decomposed, body: &mut FunctionBody, labels: Labels, best: &String, scores: String) {
-    let node = decomposed.node;
-    body.outputs_after(&node, [scores]);
-    if node.has_output(0) {
-        body.output(labels.chosen(body, best), &node);
-    }
-=======
 /// Names the outputs of a classifier, `y` the one of `labels` at `best` for each
 /// example and `z` its `scores`.
 internal fn classified(
@@ -445,6 +382,5 @@ internal fn classified(
 ) {
     let [y, z] = outputs;
     body.kept_as(&scores, &z);
-    body.output_as(labels.chosen(body, best), &y);
->>>>>>> origin/main
+    body.output_as(labels.chosen(&mut body, &best), &y);
 }

@@ -134,25 +134,13 @@ internal fn equal_texts(op: EqualOp, _decomposed: &mut Decomposed, body: &mut Fu
 /// bytes, as onnxruntime has it.
 internal fn unique_texts(op: UniqueOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { x, axis, sorted, y, indices, inverse_indices, counts } = op;
-    let found = by_rank(body, &x, sorted, axis, [indices, inverse_indices, counts]);
+    let found = by_rank(&mut body, &x, sorted, axis, [indices, inverse_indices, counts]);
     if y matches { Some(_) } {
         let one = body.ints([1]);
-<<<<<<< HEAD
-        let rank = decomposed.extents_of(0)?.len();
-        let taken = if node.attr("axis") matches { Some(_) } {
-            let axis = decomposed.axis_attr("axis", rank)? as i64;
-            body.node(_::Gather, [places(&mut body, &x, rank, &one), found[1]], [int_holder("axis", axis)]);
-||||||| 997066bb66b
-        let rank = decomposed.extents_of(0)?.len();
-        let taken = if node.attr("axis") matches { Some(_) } {
-            let axis = decomposed.axis_attr("axis", rank)? as i64;
-            body.node(_::Gather, [places(body, &x, rank, &one), found[1]], [int_holder("axis", axis)]);
-=======
         let taken = if let Some(given) = axis {
             let rank = decomposed.extents_of(x)?.len();
             let along = decomposed.axis_of(given, rank)? as i64;
-            body.node(_::Gather, [places(body, &x, rank, &one), found], [int_holder("axis", along)]);
->>>>>>> origin/main
+            body.node(_::Gather, [places(&mut body, &x, rank, &one), found], [int_holder("axis", along)]);
         } else {
             body.binary(_::Add, &found, &one);
         };
@@ -170,7 +158,7 @@ internal fn contrib_unique_texts(
 ) -> Result<(), String> {
     let { x, y, idx, counts } = op;
     decomposed.ranked(x, 1)?;
-    let found = by_rank(body, &x, 0, null, [null, idx, counts]);
+    let found = by_rank(&mut body, &x, 0, null, [null, idx, counts]);
     if y matches { Some(_) } {
         let taken = body.binary(_::Add, &found, &body.ints([1]));
         body.output_as(body.text(_::At, [taken, x]), &y);
@@ -192,7 +180,7 @@ fn by_rank(
     if let Some(a) = axis {
         attrs.push(int_holder("axis", a));
     }
-    let ranks = body.text(_::Rank, [*x]);
+    let ranks = body.text(_::Rank, [x]);
     let found = body.applied(&Node {
         op: _::Unique,
         inputs: [ranks],
@@ -227,7 +215,7 @@ internal fn cast_texts(op: CastOp, decomposed: &mut Decomposed, body: &mut Funct
     } else {
         Option::Some(decomposed.element_numbered("to", number)?);
     };
-    return cast_between(decomposed, body, input, element, output);
+    return cast_between(&decomposed, &mut body, input, element, output);
 }
 
 /// `CastLike` to strings or of them.
@@ -241,7 +229,7 @@ internal fn cast_texts_like(op: CastLikeOp, decomposed: &mut Decomposed, body: &
         output,
     } = op;
     let element = if decomposed.is_text(target_type) { null } else { Option::Some(decomposed.element_of(target_type)?) };
-    return cast_between(decomposed, body, input, element, output);
+    return cast_between(&decomposed, &mut body, input, element, output);
 }
 
 /// Names `x` in the element `to`, or as strings without one, the output `named`:

@@ -25,19 +25,6 @@ use {
 } from "./operators.wado";
 
 /// `DepthToSpace`, the reshape, transpose and reshape its specification writes.
-<<<<<<< HEAD
-/// Before opset 11 it has no `mode`, and moves blocks as `DCR` does.
-internal fn depth_to_space(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let [block, depth_first] = blocks_read(&mut decomposed)?;
-||||||| 997066bb66b
-/// Before opset 11 it has no `mode`, and moves blocks as `DCR` does.
-internal fn depth_to_space(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let [block, depth_first] = blocks_read(decomposed)?;
-=======
 internal fn depth_to_space(
     op: DepthToSpaceOp,
     decomposed: &mut Decomposed,
@@ -45,8 +32,7 @@ internal fn depth_to_space(
 ) -> Result<(), String> {
     let { input, blocksize, mode, output } = op;
     let block = decomposed.positive("blocksize", blocksize)?;
-    let depth_first = is_depth_first(decomposed, mode)?;
->>>>>>> origin/main
+    let depth_first = is_depth_first(&decomposed, mode)?;
     let sides = body.ints([block, block]);
     let batch = body.extents(&input, 0, Option::Some(1));
     let channels = body.binary(_::Div, &body.extents(&input, 1, Option::Some(2)), &body.ints([block * block]));
@@ -64,21 +50,6 @@ internal fn depth_to_space(
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-/// `SpaceToDepth`, `DepthToSpace` undone in the same `mode`, which it takes from
-/// opset 28 and is `DCR` before.
-internal fn space_to_depth(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let [block, depth_first] = blocks_read(&mut decomposed)?;
-||||||| 997066bb66b
-/// `SpaceToDepth`, `DepthToSpace` undone in the same `mode`, which it takes from
-/// opset 28 and is `DCR` before.
-internal fn space_to_depth(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let x = node.inputs[0];
-    let [block, depth_first] = blocks_read(decomposed)?;
-=======
 /// `SpaceToDepth`, `DepthToSpace` undone in the same `mode`.
 internal fn space_to_depth(
     op: SpaceToDepthOp,
@@ -87,8 +58,7 @@ internal fn space_to_depth(
 ) -> Result<(), String> {
     let { input, blocksize, mode, output } = op;
     let block = decomposed.positive("blocksize", blocksize)?;
-    let depth_first = is_depth_first(decomposed, mode)?;
->>>>>>> origin/main
+    let depth_first = is_depth_first(&decomposed, mode)?;
     let side = body.ints([block]);
     let batch = body.extents(&input, 0, Option::Some(1));
     let channels = body.extents(&input, 1, Option::Some(2));
@@ -113,35 +83,6 @@ fn is_depth_first(decomposed: &Decomposed, mode: Option<String>) -> Result<bool,
     };
 }
 
-<<<<<<< HEAD
-/// `Pad`, one axis at a time. A negative count removes elements. Before opset 11
-/// the counts and the value are attributes.
-internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    if decomposed.since >= 11 {
-        let given = decomposed.node.inputs[1];
-        return padded(&mut decomposed, &mut body, &given);
-    }
-    let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
-    let value = body.constant(decomposed.float_attr("value")?);
-    return padded_by(
-        &mut decomposed,
-        &mut body,
-        &body.ints(given),
-        given.into_iter().map(|n| Poly::constant(n)).collect(),
-        value,
-    );
-||||||| 997066bb66b
-/// `Pad`, one axis at a time. A negative count removes elements. Before opset 11
-/// the counts and the value are attributes.
-internal fn pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    if decomposed.since >= 11 {
-        let given = decomposed.node.inputs[1];
-        return padded(decomposed, body, &given);
-    }
-    let given = decomposed.ints_attr(if decomposed.since < 2 { "paddings" } else { "pads" })?;
-    let value = body.constant(decomposed.float_attr("value")?);
-    return padded_by(decomposed, body, &body.ints(given), given.into_iter().map(|n| Poly::constant(n)).collect(), value);
-=======
 /// `Pad`. Before opset 11 the counts and the value are attributes.
 internal fn pad(op: PadOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { data, pads, constant_value, axes, mode, pads_attr, value, paddings, output } = op;
@@ -163,50 +104,13 @@ internal fn pad(op: PadOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
             value: Option::Some(filled),
         };
     };
-    return padding.written(decomposed, body, &data, &output);
->>>>>>> origin/main
+    return padding.written(&mut decomposed, &mut body, &data, &output);
 }
 
 /// onnxruntime's `Pad`, whose counts "should be a 1D tensor of shape
 /// [2 * input_rank] or a 2D tensor of shape [1, 2 * input_rank]".
-<<<<<<< HEAD
-internal fn contrib_pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let given = body.binary(_::Reshape, &decomposed.node.inputs[1], &body.ints([-1]));
-    return padded(&mut decomposed, &mut body, &given);
-}
-
-/// Operand 0 padded by operand 1, which `pads` lists, with the value operand 2
-/// holds.
-fn padded(decomposed: &mut Decomposed, body: &mut FunctionBody, pads: &String) -> Result<(), String> {
-    let node = decomposed.node;
-    let value = if node.has_operand(2) { node.inputs[2] } else { "" };
-    return padded_by(&mut decomposed, &mut body, &pads, decomposed.polys_of(1)?, value);
-}
-
-/// Operand 0 padded by `pads`, which hold `counts`, with `given`, or with 0
-/// where that names nothing.
-fn padded_by(
-||||||| 997066bb66b
-internal fn contrib_pad(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let given = body.binary(_::Reshape, &decomposed.node.inputs[1], &body.ints([-1]));
-    return padded(decomposed, body, &given);
-}
-
-/// Operand 0 padded by operand 1, which `pads` lists, with the value operand 2
-/// holds.
-fn padded(decomposed: &mut Decomposed, body: &mut FunctionBody, pads: &String) -> Result<(), String> {
-    let node = decomposed.node;
-    let value = if node.has_operand(2) { node.inputs[2] } else { "" };
-    return padded_by(decomposed, body, pads, decomposed.polys_of(1)?, value);
-}
-
-/// Operand 0 padded by `pads`, which hold `counts`, with `given`, or with 0
-/// where that names nothing.
-fn padded_by(
-=======
 internal fn contrib_pad(
     op: ComMicrosoftPadOp,
->>>>>>> origin/main
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
 ) -> Result<(), String> {
@@ -217,78 +121,7 @@ internal fn contrib_pad(
         mode,
         value,
     };
-<<<<<<< HEAD
-    if counts.len() != 2 * axes.len() {
-        return Result::Err(`${site}: ${counts.len()} pads are given for ${axes.len()} axes`);
-    }
-    for let count of &counts {
-        // A crop is written only where the build knows its count.
-        if count.as_constant() matches { null } {
-            owe(&mut decomposed.owed, &site, &count, `the count of pads ${count} must not be negative`).map_err(
-                &|reason| `${site}: ${reason}`,
-            )?;
-        }
-    }
-    if mode == "constant" && value == "" {
-        value = body.constant(0.0);
-    }
-    let mut y = node.inputs[0];
-    for let [k, axis] of axes.into_iter().enumerate() {
-        let sides = [
-            [k, counts[k].as_constant()],
-            [
-                axes.len() + k,
-                counts[axes.len() + k].as_constant(),
-            ],
-        ] as List<[i32, Option<i64>]>;
-        y = body.cropped(&y, axis, &sides);
-        if sides.into_iter().all(&|side| side[1] matches { Some(n) && n <= 0 }) {
-            continue;
-        }
-        if mode == "constant" {
-            y = body.filled_around(&y, axis, &pads, &sides, &value);
-            continue;
-        }
-        let extent = body.extent(&y, axis);
-        let mut added = |side: i32| if sides[side][1] matches { Some(n) && n <= 0 } {
-            body.whole(0);
-||||||| 997066bb66b
-    if counts.len() != 2 * axes.len() {
-        return Result::Err(`${site}: ${counts.len()} pads are given for ${axes.len()} axes`);
-    }
-    for let count of &counts {
-        // A crop is written only where the build knows its count.
-        if count.as_constant() matches { null } {
-            owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
-                &|reason| `${site}: ${reason}`,
-            )?;
-        }
-    }
-    if mode == "constant" && value == "" {
-        value = body.constant(0.0);
-    }
-    let mut y = node.inputs[0];
-    for let [k, axis] of axes.into_iter().enumerate() {
-        let sides = [
-            [k, counts[k].as_constant()],
-            [
-                axes.len() + k,
-                counts[axes.len() + k].as_constant(),
-            ],
-        ] as List<[i32, Option<i64>]>;
-        y = body.cropped(&y, axis, &sides);
-        if sides.into_iter().all(&|side| side[1] matches { Some(n) && n <= 0 }) {
-            continue;
-        }
-        if mode == "constant" {
-            y = body.filled_around(&y, axis, pads, &sides, &value);
-            continue;
-        }
-        let extent = body.extent(&y, axis);
-        let mut added = |side: i32| if sides[side][1] matches { Some(n) && n <= 0 } {
-            body.whole(0);
-=======
-    return padding.written(decomposed, body, &data, &output);
+    return padding.written(&mut decomposed, &mut body, &data, &output);
 }
 
 /// What a `Pad` puts around its data, one axis at a time.
@@ -312,20 +145,13 @@ impl Padding {
         data: &String,
         output: &Option<String>,
     ) -> Result<(), String> {
-        let { counts, pads, mode, .. } = *self;
+        let { counts, pads, mode, .. } = self;
         let site = decomposed.node.site();
-        let rank = decomposed.extents_of(*data)?.len();
+        let rank = decomposed.extents_of(data)?.len();
         let axes = if let Some(named) = self.axes {
             axis_indices(&decomposed.numbers_of(named)?, rank).map_err(&|reason| `${site}: ${reason}`)?;
->>>>>>> origin/main
         } else {
-<<<<<<< HEAD
-            body.element(&pads, sides[side][0]);
-||||||| 997066bb66b
-            body.element(pads, sides[side][0]);
-=======
             (0..<rank).into_iter().collect::<List<i32>>();
->>>>>>> origin/main
         };
         if counts.len() != 2 * axes.len() {
             return Result::Err(`${site}: ${counts.len()} pads are given for ${axes.len()} axes`);
@@ -333,7 +159,7 @@ impl Padding {
         for let count of &counts {
             // A crop is written only where the build knows its count.
             if count.as_constant() matches { null } {
-                owe(&mut decomposed.owed, &site, count, `the count of pads ${*count} must not be negative`).map_err(
+                owe(&mut decomposed.owed, &site, &count, `the count of pads ${count} must not be negative`).map_err(
                     &|reason| `${site}: ${reason}`,
                 )?;
             }
@@ -345,7 +171,7 @@ impl Padding {
         } else {
             Option::Some(body.constant(0.0));
         };
-        let mut y = *data;
+        let mut y = data;
         for let [k, axis] of axes.into_iter().enumerate() {
             let sides = [
                 [k, counts[k].as_constant()],
@@ -387,7 +213,7 @@ impl Padding {
             };
             y = body.node(_::Gather, [y, read], [int_holder("axis", axis as i64)]);
         }
-        body.output_as(y, output);
+        body.output_as(y, &output);
         return Result::Ok(());
     }
 }
@@ -480,16 +306,8 @@ internal fn restore_padding(
     ], []);
     let at = body.binary(_::Unsqueeze, &body.cast_to(places, ElementKind::I64), &body.ints([1]));
     let blank = body.binary(_::Expand, &body.constant(0.0), &body.joined([count, width]));
-<<<<<<< HEAD
     let restored = body.scattered(&decomposed, &blank, &at, &tokens, "none");
-    body.output(body.shaped(&restored, [body.unary(_::Shape, &offsets), width]), &node);
-||||||| 997066bb66b
-    let restored = body.scattered(decomposed, &blank, &at, &tokens, "none");
-    body.output(body.shaped(&restored, [body.unary(_::Shape, &offsets), width]), &node);
-=======
-    let restored = body.scattered(decomposed, &blank, &at, &tokens, "none");
     body.output_as(body.shaped(&restored, [body.unary(_::Shape, &offsets), width]), &output);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -532,13 +350,7 @@ internal fn center_crop_pad(
             let before = added / 2;
             body.resized(&y, axis, [before, added - before], &zero);
         } else {
-<<<<<<< HEAD
-            centered(&mut body, &y, axis, &body.binary(_::Gather, &node.inputs[1], &body.ints([k as i64])), &zero);
-||||||| 997066bb66b
-            centered(body, &y, axis, &body.binary(_::Gather, &node.inputs[1], &body.ints([k as i64])), &zero);
-=======
-            centered(body, &y, axis, &body.binary(_::Gather, &shape, &body.ints([k as i64])), &zero);
->>>>>>> origin/main
+            centered(&mut body, &y, axis, &body.binary(_::Gather, &shape, &body.ints([k as i64])), &zero);
         };
     }
     body.output_as(y, &output_data);
@@ -657,7 +469,7 @@ internal fn unfold_tensor(
 /// `Trilu`.
 internal fn trilu(op: TriluOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { input, k, upper, output } = op;
-    return triangle(decomposed, body, &input, k, upper != 0, &output);
+    return triangle(&mut decomposed, &mut body, &input, k, upper != 0, &output);
 }
 
 /// onnxruntime's `Trilu`, which is ONNX's.
@@ -667,7 +479,7 @@ internal fn contrib_trilu(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { x, k, upper, y } = op;
-    return triangle(decomposed, body, &x, k, upper != 0, &y);
+    return triangle(&mut decomposed, &mut body, &x, k, upper != 0, &y);
 }
 
 /// A triangle of each matrix of `x`: "The upper triangular part consists of the
@@ -682,9 +494,9 @@ fn triangle(
     upper: bool,
     output: &Option<String>,
 ) -> Result<(), String> {
-    let rank = decomposed.extents_of(*x)?.len();
+    let rank = decomposed.extents_of(x)?.len();
     if rank < 2 {
-        return Result::Err(`${decomposed.node.site()}: ${*x} has rank ${rank}, which holds no matrix`);
+        return Result::Err(`${decomposed.node.site()}: ${x} has rank ${rank}, which holds no matrix`);
     }
     let diagonal = if let Some(own) = k {
         body.binary(_::Reshape, &own, &body.ints([]));
@@ -693,11 +505,11 @@ fn triangle(
     };
     let kept: OnnxOp = if upper { _::GreaterOrEqual } else { _::LessOrEqual };
     let y = body.node(_::Where, [
-        body.binary(kept, &body.diagonals(x, rank), &diagonal),
-        *x,
+        body.binary(kept, &body.diagonals(&x, rank), &diagonal),
+        x,
         body.constant(0.0),
     ], []);
-    body.output_as(y, output);
+    body.output_as(y, &output);
     return Result::Ok(());
 }
 

@@ -784,21 +784,9 @@ internal fn function_body(
     extents: &HashMap<String, List<Extent>>,
 ) -> Result<Option<WrittenBody>, String> {
     let packed = node.op == OnnxOp::ComMicrosoftGroupQueryAttention && !node.has_operand(1);
-<<<<<<< HEAD
     let past = is_past_core(&node, &elements, &known, &extents);
-    let function = if gives_texts(&node, &texts) {
-        Option::Some(Function { op: node.op, needed: 1, stretched: [], write: cast_to_texts });
-    } else if is_over_texts(&node, &texts) && let Some(f) = row_of(&OVER_TEXTS, node.op) {
-||||||| 997066bb66b
-    let past = is_past_core(node, elements, known, extents);
-    let function = if gives_texts(node, texts) {
-        Option::Some(Function { op: node.op, needed: 1, stretched: [], write: cast_to_texts });
-    } else if is_over_texts(node, texts) && let Some(f) = row_of(&OVER_TEXTS, node.op) {
-=======
-    let past = is_past_core(node, elements, known, extents);
-    let is_textual = gives_texts(node, texts) || is_over_texts(node, texts);
+    let is_textual = gives_texts(&node, &texts) || is_over_texts(&node, &texts);
     let function = if is_textual && let Some(f) = row_of(&OVER_TEXTS, node.op) {
->>>>>>> origin/main
         Option::Some(f);
     } else if past {
         row_of(&PAST_CORE, node.op);
@@ -908,26 +896,8 @@ fn body_written(
     decomposed: &mut Decomposed,
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 ) -> Result<List<BodyStep>, String> {
-<<<<<<< HEAD
-    let node = decomposed.node;
-    let given = node.leading_operands();
-    if given < needed {
-        return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
-    }
-    let mut body = FunctionBody::of(&node);
-    write(&mut decomposed, &mut body)?;
-||||||| 997066bb66b
-    let node = decomposed.node;
-    let given = node.leading_operands();
-    if given < needed {
-        return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
-    }
-    let mut body = FunctionBody::of(&node);
-    write(decomposed, &mut body)?;
-=======
     let mut body = FunctionBody::of(&decomposed.node);
-    write(decomposed, &mut body)?;
->>>>>>> origin/main
+    write(&mut decomposed, &mut body)?;
     return Result::Ok(body.steps);
 }
 

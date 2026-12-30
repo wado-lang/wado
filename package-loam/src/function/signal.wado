@@ -23,7 +23,7 @@ global LONGEST_DIRECT: i64 = 64;
 /// `HannWindow`.
 internal fn hann_window(op: HannWindowOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { size, output_datatype, periodic, output } = op;
-    return CosineWindow { size, output_datatype, periodic }.written(decomposed, body, [0.5, -0.5], &output);
+    return CosineWindow { size, output_datatype, periodic }.written(&decomposed, &mut body, [0.5, -0.5], &output);
 }
 
 /// `HammingWindow`, which reads its coefficients from opset 29 on, and before it
@@ -38,7 +38,7 @@ internal fn hamming_window(
         alpha.unwrap_or(25.0 / 46.0),
         -beta.unwrap_or(21.0 / 46.0),
     ];
-    return CosineWindow { size, output_datatype, periodic }.written(decomposed, body, terms, &output);
+    return CosineWindow { size, output_datatype, periodic }.written(&decomposed, &mut body, terms, &output);
 }
 
 /// `BlackmanWindow`.
@@ -48,7 +48,7 @@ internal fn blackman_window(
     body: &mut FunctionBody,
 ) -> Result<(), String> {
     let { size, output_datatype, periodic, output } = op;
-    return CosineWindow { size, output_datatype, periodic }.written(decomposed, body, [0.42, -0.5, 0.08], &output);
+    return CosineWindow { size, output_datatype, periodic }.written(&decomposed, &mut body, [0.42, -0.5, 0.08], &output);
 }
 
 /// A window that is a sum of cosines, which turn 0, 1 and 2 times over it.
@@ -82,7 +82,7 @@ impl CosineWindow {
             let wave = body.unary(_::Cos, &body.binary(_::Mul, &angle, &body.constant(k as f32)));
             y = body.binary(_::Add, &y, &body.binary(_::Mul, &wave, &body.constant(terms[k])));
         }
-        body.output_as(body.cast_to(y, element), output);
+        body.output_as(body.cast_to(y, element), &output);
         return Result::Ok(());
     }
 }
@@ -181,18 +181,8 @@ internal fn dft(op: DFTOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
     if axis == rank - 1 {
         return Result::Err(`${site}: axis ${axis} holds the real and imaginary parts, and no signal`);
     }
-<<<<<<< HEAD
-    let inverse = decomposed.int_attr("inverse")? != 0;
-    let onesided = decomposed.int_attr("onesided")? != 0;
-    let is_complex = holds_complex(&decomposed)?;
-||||||| 997066bb66b
-    let inverse = decomposed.int_attr("inverse")? != 0;
-    let onesided = decomposed.int_attr("onesided")? != 0;
-    let is_complex = holds_complex(decomposed)?;
-=======
     let [inverse, onesided] = [is_inverse != 0, is_onesided != 0];
-    let is_complex = holds_complex(decomposed, input)?;
->>>>>>> origin/main
+    let is_complex = holds_complex(&decomposed, input)?;
     if onesided && is_complex != inverse {
         return Result::Err(`${site}: a one-sided transform reads a real signal, or with inverse a complex spectrum`);
     }
@@ -227,16 +217,8 @@ internal fn dft(op: DFTOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
     };
 
     let last = rank - 2;
-<<<<<<< HEAD
-    let mut x = parted(&mut body, &node.inputs[0], is_complex).each(&mut |part| {
+    let mut x = parted(&mut body, &input, is_complex).each(&mut |part| {
         let turned = body.moved(&part, rank - 1, axis, last);
-||||||| 997066bb66b
-    let mut x = parted(body, &node.inputs[0], is_complex).each(&mut |part| {
-        let turned = body.moved(part, rank - 1, axis, last);
-=======
-    let mut x = parted(body, &input, is_complex).each(&mut |part| {
-        let turned = body.moved(part, rank - 1, axis, last);
->>>>>>> origin/main
         return body.resized(&turned, last, [0, added], &body.constant(0.0));
     });
     if halved {
@@ -248,16 +230,8 @@ internal fn dft(op: DFTOp, decomposed: &mut Decomposed, body: &mut FunctionBody)
         let count = body.cast(n.list);
         y = y.each(&mut |part| body.binary(_::Div, &part, &count));
     }
-<<<<<<< HEAD
     y = y.each(&mut |part| body.moved(&part, rank - 1, last, axis));
-    joined_output(&mut body, &y, &node);
-||||||| 997066bb66b
-    y = y.each(&mut |part| body.moved(part, rank - 1, last, axis));
-    joined_output(body, &y, &node);
-=======
-    y = y.each(&mut |part| body.moved(part, rank - 1, last, axis));
-    joined_output(body, &y, &input, &output);
->>>>>>> origin/main
+    joined_output(&mut body, &y, &input, &output);
     return Result::Ok(());
 }
 
@@ -282,56 +256,22 @@ internal fn rfft(op: ComMicrosoftRfftOp, decomposed: &mut Decomposed, body: &mut
         list: body.extents(&x, -1, null),
         known: decomposed.extent_of(x, rank - 1)?.poly().as_constant(),
     };
-<<<<<<< HEAD
-    let signal = Complex { re: body.cast(node.inputs[0]), im: null };
+    let signal = Complex { re: body.cast(x), im: null };
     let kept = half_of(&mut body, &n);
     let y = transformed(&mut body, &signal, rank, &n, Option::Some(kept), false, false);
-    joined_output(&mut body, &y, &node);
-||||||| 997066bb66b
-    let signal = Complex { re: body.cast(node.inputs[0]), im: null };
-    let kept = half_of(body, &n);
-    let y = transformed(body, &signal, rank, &n, Option::Some(kept), false, false);
-    joined_output(body, &y, &node);
-=======
-    let signal = Complex { re: body.cast(x), im: null };
-    let kept = half_of(body, &n);
-    let y = transformed(body, &signal, rank, &n, Option::Some(kept), false, false);
-    joined_output(body, &y, &x, &output);
->>>>>>> origin/main
+    joined_output(&mut body, &y, &x, &output);
     return Result::Ok(());
 }
 
 /// `STFT`: the transform of each frame of `signal`, one every `frame_step`
 /// elements, weighed by `window`: "`frames = floor((signal_length -
 /// frame_length) / frame_step) + 1`".
-<<<<<<< HEAD
-internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let signal = node.inputs[0];
-    decomposed.ranked(0, 3)?;
-    let is_complex = holds_complex(&decomposed)?;
-    let onesided = decomposed.int_attr("onesided")? != 0;
-    if onesided && is_complex {
-        return Result::Err(`${site}: a one-sided transform reads a real signal`);
-||||||| 997066bb66b
-internal fn stft(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let signal = node.inputs[0];
-    decomposed.ranked(0, 3)?;
-    let is_complex = holds_complex(decomposed)?;
-    let onesided = decomposed.int_attr("onesided")? != 0;
-    if onesided && is_complex {
-        return Result::Err(`${site}: a one-sided transform reads a real signal`);
-=======
 internal fn stft(op: STFTOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let { signal, frame_step, window, frame_length, onesided, output } = op;
     decomposed.ranked(signal, 3)?;
-    let is_complex = holds_complex(decomposed, signal)?;
+    let is_complex = holds_complex(&decomposed, signal)?;
     if onesided != 0 && is_complex {
         return Result::Err(`${decomposed.node.site()}: a one-sided transform reads a real signal`);
->>>>>>> origin/main
     }
     let held = decomposed.extent_of(signal, 1)?.poly();
     let whole = body.extents(&signal, 1, Option::Some(2));
@@ -363,37 +303,17 @@ internal fn stft(op: STFTOp, decomposed: &mut Decomposed, body: &mut FunctionBod
         body.listed(frame_step),
     ], []);
     let at = body.binary(_::Add, &body.followed(&starts, &body.ints([2])), &body.counted_to(0, &n.list));
-<<<<<<< HEAD
     let framed = parted(&mut body, &signal, is_complex).each(&mut |part| {
         let read = body.node(_::Gather, [part, at], [int_holder("axis", 1)]);
-        return if windowed { body.binary(_::Mul, &read, &body.cast(node.inputs[2])) } else { read };
-||||||| 997066bb66b
-    let framed = parted(body, &signal, is_complex).each(&mut |part| {
-        let read = body.node(_::Gather, [*part, at], [int_holder("axis", 1)]);
-        return if windowed { body.binary(_::Mul, &read, &body.cast(node.inputs[2])) } else { read };
-=======
-    let framed = parted(body, &signal, is_complex).each(&mut |part| {
-        let read = body.node(_::Gather, [*part, at], [int_holder("axis", 1)]);
         return if let Some(own) = window {
             body.binary(_::Mul, &read, &body.cast(own));
         } else {
             read;
         };
->>>>>>> origin/main
     });
-<<<<<<< HEAD
-    let kept = if onesided { Option::Some(half_of(&mut body, &n)) } else { null };
+    let kept = if onesided != 0 { Option::Some(half_of(&mut body, &n)) } else { null };
     let y = transformed(&mut body, &framed, 3, &n, kept, false, false);
-    joined_output(&mut body, &y, &node);
-||||||| 997066bb66b
-    let kept = if onesided { Option::Some(half_of(body, &n)) } else { null };
-    let y = transformed(body, &framed, 3, &n, kept, false, false);
-    joined_output(body, &y, &node);
-=======
-    let kept = if onesided != 0 { Option::Some(half_of(body, &n)) } else { null };
-    let y = transformed(body, &framed, 3, &n, kept, false, false);
-    joined_output(body, &y, &signal, &output);
->>>>>>> origin/main
+    joined_output(&mut body, &y, &signal, &output);
     return Result::Ok(());
 }
 
@@ -436,22 +356,10 @@ fn parted(body: &mut FunctionBody, x: &String, is_complex: bool) -> Complex {
     return Complex { re: part(0), im: if is_complex { Option::Some(part(1)) } else { null } };
 }
 
-<<<<<<< HEAD
-/// Names the function's output the numbers `y` holds, their parts listed along
-/// an axis past its own.
-fn joined_output(body: &mut FunctionBody, y: &Complex, node: &Node) {
-    let mut listed = |part: &String| body.binary(_::Unsqueeze, &part, &body.ints([-1]));
-||||||| 997066bb66b
-/// Names the function's output the numbers `y` holds, their parts listed along
-/// an axis past its own.
-fn joined_output(body: &mut FunctionBody, y: &Complex, node: &Node) {
-    let mut listed = |part: &String| body.binary(_::Unsqueeze, part, &body.ints([-1]));
-=======
 /// Names `output` the numbers `y` holds, their parts listed along an axis past
 /// its own, in the element of `like`.
 fn joined_output(body: &mut FunctionBody, y: &Complex, like: &String, output: &Option<String>) {
-    let mut listed = |part: &String| body.binary(_::Unsqueeze, part, &body.ints([-1]));
->>>>>>> origin/main
+    let mut listed = |part: &String| body.binary(_::Unsqueeze, &part, &body.ints([-1]));
     let re = listed(&y.re);
     let numbers = match &y.im {
         Some(im) => {
@@ -460,13 +368,7 @@ fn joined_output(body: &mut FunctionBody, y: &Complex, like: &String, output: &O
         },
         null => re,
     };
-<<<<<<< HEAD
-    body.output(body.binary(_::CastLike, &numbers, &node.inputs[0]), &node);
-||||||| 997066bb66b
-    body.output(body.binary(_::CastLike, &numbers, &node.inputs[0]), node);
-=======
-    body.output_like(&numbers, like, output);
->>>>>>> origin/main
+    body.output_like(&numbers, &like, &output);
 }
 
 /// How many bins of the spectrum of `n` real elements are its own, the rest

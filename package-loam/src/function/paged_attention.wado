@@ -88,49 +88,14 @@ internal fn paged_attention(
             return Result::Err(`${site}: kv_cache_layout ${other} is neither SEPARATE nor LATENT`);
         },
     };
-<<<<<<< HEAD
-    let value_width = decomposed.int_attr("v_head_size")?;
-    let is_causal = decomposed.int_attr("is_causal")? != 0;
-    let window = decomposed.int_attr("local_window_size")?;
-    let scale = decomposed.asked_scale()?;
-    let softcap = decomposed.float_attr("softcap")?;
-    decomposed.attr("qk_norm_epsilon");
-    let rotation = Rotation::asked(&mut decomposed, [8, 9])?;
-||||||| 997066bb66b
-    let value_width = decomposed.int_attr("v_head_size")?;
-    let is_causal = decomposed.int_attr("is_causal")? != 0;
-    let window = decomposed.int_attr("local_window_size")?;
-    let scale = decomposed.asked_scale()?;
-    let softcap = decomposed.float_attr("softcap")?;
-    decomposed.attr("qk_norm_epsilon");
-    let rotation = Rotation::asked(decomposed, [8, 9])?;
-=======
     let scale = asked_scale(scale);
-    let rotation = Rotation::asked(decomposed, [do_rotary, rotary_offset, rotary_interleaved], [cos_cache, sin_cache])?;
->>>>>>> origin/main
+    let rotation = Rotation::asked(&decomposed, [do_rotary, rotary_offset, rotary_interleaved], [cos_cache, sin_cache])?;
     let stored = [
-<<<<<<< HEAD
-        Stored::of(&mut decomposed, 3, 14, "k")?,
-        Stored::of(&mut decomposed, 4, 15, "v")?,
-||||||| 997066bb66b
-        Stored::of(decomposed, 3, 14, "k")?,
-        Stored::of(decomposed, 4, 15, "v")?,
-=======
-        Stored::of(decomposed, ["k", "key_cache"], Option::Some(key_cache), k_cache_dtype, [k_quant_type, k_scale])?,
-        Stored::of(decomposed, ["v", "value_cache"], value_cache, v_cache_dtype, [v_quant_type, v_scale])?,
->>>>>>> origin/main
+        Stored::of(&decomposed, ["k", "key_cache"], Option::Some(key_cache), k_cache_dtype, [k_quant_type, k_scale])?,
+        Stored::of(&decomposed, ["v", "value_cache"], value_cache, v_cache_dtype, [v_quant_type, v_scale])?,
     ];
-<<<<<<< HEAD
-    let relative = Relative::of(&mut decomposed)?;
-    for let index of [5, 6, 7] as List<i32> {
-        decomposed.required(index)?;
-||||||| 997066bb66b
-    let relative = Relative::of(decomposed)?;
-    for let index of [5, 6, 7] as List<i32> {
-        decomposed.required(index)?;
-=======
     let relative = Relative::of(
-        decomposed,
+        &decomposed,
         rel_query,
         RelativeOperands {
             table: rel_pos_table,
@@ -144,9 +109,9 @@ internal fn paged_attention(
             warmth: [log_scale_alpha, log_scale_floor],
         },
     )?;
-    returns_cache(decomposed, "key_cache_out", &key_cache_out)?;
+    returns_cache(&decomposed, "key_cache_out", &key_cache_out)?;
     if !latent {
-        returns_cache(decomposed, "value_cache_out", &value_cache_out)?;
+        returns_cache(&decomposed, "value_cache_out", &value_cache_out)?;
     }
     if relative matches { Some(_) } {
         if latent {
@@ -157,45 +122,22 @@ internal fn paged_attention(
         if rotation matches { Some(_) } || softcap != 0.0 || is_normalized {
             return Result::Err(`${site}: relative positions beside a rotation, a softcap or a norm are not compiled`);
         }
->>>>>>> origin/main
     }
-<<<<<<< HEAD
-    returns_cache(&decomposed, if latent { 1 } else { 2 })?;
-||||||| 997066bb66b
-    returns_cache(decomposed, if latent { 1 } else { 2 })?;
-=======
->>>>>>> origin/main
 
     let counts = [num_heads, kv_num_heads];
     let [mut q, mut k, mut v] = if latent {
-<<<<<<< HEAD
-        latent_heads(&mut decomposed, &mut body)?;
-    } else if relative matches { Some(_) } && node.has_operand(1) && !node.has_operand(2) {
-        joined_heads(&mut decomposed, &mut body)?;
-||||||| 997066bb66b
-        latent_heads(decomposed, body)?;
-    } else if relative matches { Some(_) } && node.has_operand(1) && !node.has_operand(2) {
-        joined_heads(decomposed, body)?;
-=======
-        let [count, groups] = grouped_heads(decomposed, counts)?;
+        let [count, groups] = grouped_heads(&decomposed, counts)?;
         // "'value' and 'value_cache' must be absent, 'kv_num_heads' must be 1".
         let apart: List<Option<String>> = [value, value_cache, value_cache_out];
         if groups != 1 || apart.into_iter().any(&|name| name matches { Some(_) }) {
             return Result::Err(`${site}: a LATENT cache holds one head, and no value apart from it`);
         }
-        let q = queries(decomposed, body, query, count)?;
-        [q, split_beside(decomposed, body, decomposed.given("key", key)?, 1, q.width)?, null];
+        let q = queries(&decomposed, &mut body, query, count)?;
+        [q, split_beside(&mut decomposed, &mut body, decomposed.given("key", key)?, 1, q.width)?, null];
     } else if relative matches { Some(_) } && value matches { null } && let Some(both) = key {
-        joined_heads(decomposed, body, [query, both], counts)?;
->>>>>>> origin/main
+        joined_heads(&mut decomposed, &mut body, [query, both], counts)?;
     } else {
-<<<<<<< HEAD
-        let [q, k, v] = projected(&mut decomposed, &mut body, 2)?;
-||||||| 997066bb66b
-        let [q, k, v] = projected(decomposed, body, 2)?;
-=======
-        let [q, k, v] = projected(decomposed, body, [query, key, value], counts, 2)?;
->>>>>>> origin/main
+        let [q, k, v] = projected(&mut decomposed, &mut body, [query, key, value], counts, 2)?;
         [q, k, Option::Some(v)];
     };
     let width = if value_width == 0 { q.width } else { value_width };
@@ -206,19 +148,13 @@ internal fn paged_attention(
     }
 
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let paged = Paged::of(&mut decomposed, &mut body, 10)?;
-||||||| 997066bb66b
-    let paged = Paged::of(decomposed, body, 10)?;
-=======
     let paged = Paged::of(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         key_cache,
         [cumulative_sequence_length, past_seqlens, block_table],
         slot_mapping,
     )?;
->>>>>>> origin/main
     let mut added: Option<String> = null;
     let mut gate: Option<String> = null;
     if let Some(r) = relative {
@@ -229,27 +165,13 @@ internal fn paged_attention(
         added = Option::Some(prepared.by_distance(&mut body, &paged.back(&mut body)));
         gate = prepared.gate;
     } else {
-<<<<<<< HEAD
-        [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], [12, 13], &rotation, &paged)?;
-||||||| 997066bb66b
-        [q, k] = turned_and_normalized(decomposed, body, [q, k], [12, 13], &rotation, &paged)?;
-=======
         let norms = [q_norm_weight, k_norm_weight];
-        [q, k] = turned_and_normalized(decomposed, body, [q, k], norms, qk_norm_epsilon, &rotation, &paged)?;
->>>>>>> origin/main
+        [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], norms, qk_norm_epsilon, &rotation, &paged)?;
     }
 
     let keys = paged.stored(&mut decomposed, &mut body, &stored.0, &k)?;
     let values = if let Some(own) = v {
-<<<<<<< HEAD
-        decomposed.shaped_as(4, 3)?;
         paged.stored(&mut decomposed, &mut body, &stored.1, &own)?;
-||||||| 997066bb66b
-        decomposed.shaped_as(4, 3)?;
-        paged.stored(decomposed, body, &stored.1, &own)?;
-=======
-        paged.stored(decomposed, body, &stored.1, &own)?;
->>>>>>> origin/main
     } else {
         // "V for every head is the leading 'v_head_size' channels of the same
         // 'key_cache' row that supplies K."
@@ -263,34 +185,12 @@ internal fn paged_attention(
     if output matches { null } {
         return Result::Ok(());
     }
-<<<<<<< HEAD
-    let sink = if node.has_operand(11) {
-        Option::Some(sinks(&mut decomposed, &mut body, 11, q.count, added matches { Some(_) })?);
-    } else {
-        null;
-    };
-||||||| 997066bb66b
-    let sink = if node.has_operand(11) {
-        Option::Some(sinks(decomposed, body, 11, q.count, added matches { Some(_) })?);
-    } else {
-        null;
-    };
-=======
->>>>>>> origin/main
     let reading = Reading {
         q,
         k: keys.heads,
         v: values.heads,
-<<<<<<< HEAD
-        reads: paged.visible(&mut body, is_causal, window),
-        sink,
-||||||| 997066bb66b
-        reads: paged.visible(body, is_causal, window),
-        sink,
-=======
-        reads: paged.visible(body, is_causal != 0, window),
-        sink: sinks(decomposed, body, head_sink, q.count, added matches { Some(_) })?,
->>>>>>> origin/main
+        reads: paged.visible(&mut body, is_causal != 0, window),
+        sink: sinks(&mut decomposed, &mut body, head_sink, q.count, added matches { Some(_) })?,
         added,
         softcap,
     };
@@ -302,103 +202,32 @@ internal fn paged_attention(
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-/// The queries and the keys of a `LATENT` cache, which holds no value apart:
-/// "'value' and 'value_cache' must be absent, 'kv_num_heads' must be 1".
-fn latent_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let node = decomposed.node;
-    let [count, groups] = grouped_heads(&mut decomposed)?;
-    decomposed.required(1)?;
-    if groups != 1 || node.has_operand(2) || node.has_operand(4) || node.has_output(2) {
-        return Result::Err(`${node.site()}: a LATENT cache holds one head, and no value apart from it`);
-    }
-    let q = queries(&decomposed, &mut body, count)?;
-    return Result::Ok([q, split_beside(&mut decomposed, &mut body, 1, 1, q.width)?, null]);
-}
-
-/// The queries, and the keys and the values that operand 1 holds beside each
-/// other: "'key' holds packed K and V with shape (num_tokens, 2 *
-||||||| 997066bb66b
-/// The queries and the keys of a `LATENT` cache, which holds no value apart:
-/// "'value' and 'value_cache' must be absent, 'kv_num_heads' must be 1".
-fn latent_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let node = decomposed.node;
-    let [count, groups] = grouped_heads(decomposed)?;
-    decomposed.required(1)?;
-    if groups != 1 || node.has_operand(2) || node.has_operand(4) || node.has_output(2) {
-        return Result::Err(`${node.site()}: a LATENT cache holds one head, and no value apart from it`);
-    }
-    let q = queries(decomposed, body, count)?;
-    return Result::Ok([q, split_beside(decomposed, body, 1, 1, q.width)?, null]);
-}
-
-/// The queries, and the keys and the values that operand 1 holds beside each
-/// other: "'key' holds packed K and V with shape (num_tokens, 2 *
-=======
 /// The queries of `from.0`, and the keys and the values that `from.1` holds
 /// beside each other: "'key' holds packed K and V with shape (num_tokens, 2 *
->>>>>>> origin/main
 /// kv_hidden_size)".
-<<<<<<< HEAD
-fn joined_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let [count, groups] = grouped_heads(&mut decomposed)?;
-    let q = queries(&decomposed, &mut body, count)?;
-    let both = split_beside(&mut decomposed, &mut body, 1, 2 * groups, q.width)?;
-||||||| 997066bb66b
-fn joined_heads(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let [count, groups] = grouped_heads(decomposed)?;
-    let q = queries(decomposed, body, count)?;
-    let both = split_beside(decomposed, body, 1, 2 * groups, q.width)?;
-=======
 fn joined_heads(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
     from: [String, String],
     counts: [i64, i64],
 ) -> Result<[Heads, Heads, Option<Heads>], String> {
-    let [count, groups] = grouped_heads(decomposed, counts)?;
-    let q = queries(decomposed, body, from.0, count)?;
-    let both = split_beside(decomposed, body, from.1, 2 * groups, q.width)?;
->>>>>>> origin/main
+    let [count, groups] = grouped_heads(&decomposed, counts)?;
+    let q = queries(&decomposed, &mut body, from.0, count)?;
+    let both = split_beside(&mut decomposed, &mut body, from.1, 2 * groups, q.width)?;
     let k = Heads { ..both, tensor: body.sliced(&both.tensor, 1, 0, groups), count: groups };
     let v = Heads { ..k, tensor: body.sliced(&both.tensor, 1, groups, 2 * groups) };
     return Result::Ok([q, k, Option::Some(v)]);
 }
 
-<<<<<<< HEAD
-/// The `count` heads of the queries that operand 0 holds alone.
-fn queries(decomposed: &Decomposed, body: &mut FunctionBody, count: i64) -> Result<Heads, String> {
-    decomposed.ranked(0, 2)?;
-    return split(&decomposed, &mut body, &rows_of(&decomposed, &mut body, 0)?, decomposed.known_extent(0, 1)?, count);
-||||||| 997066bb66b
-/// The `count` heads of the queries that operand 0 holds alone.
-fn queries(decomposed: &Decomposed, body: &mut FunctionBody, count: i64) -> Result<Heads, String> {
-    decomposed.ranked(0, 2)?;
-    return split(decomposed, body, &rows_of(decomposed, body, 0)?, decomposed.known_extent(0, 1)?, count);
-=======
 /// The `count` heads of the queries that `query` holds alone.
 fn queries(decomposed: &Decomposed, body: &mut FunctionBody, query: String, count: i64) -> Result<Heads, String> {
     decomposed.ranked(query, 2)?;
-    let rows = rows_of(decomposed, body, query)?;
-    return split(decomposed, body, &rows, decomposed.known_extent(query, 1)?, count);
->>>>>>> origin/main
+    let rows = rows_of(&decomposed, &mut body, query)?;
+    return split(&decomposed, &mut body, &rows, decomposed.known_extent(query, 1)?, count);
 }
 
 /// `SparsePagedAttention`: "Selected-index attention over the PagedAttention
 /// main K/V cache".
-<<<<<<< HEAD
-internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let beside_window = reads_beside_window(&mut decomposed)?;
-    let layout = decomposed.string_attr("auxiliary_cache_layout")?;
-||||||| 997066bb66b
-internal fn sparse_paged_attention(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let beside_window = reads_beside_window(decomposed)?;
-    let layout = decomposed.string_attr("auxiliary_cache_layout")?;
-=======
 internal fn sparse_paged_attention(
     op: ComMicrosoftSparsePagedAttentionOp,
     decomposed: &mut Decomposed,
@@ -449,122 +278,47 @@ internal fn sparse_paged_attention(
         value_cache_out,
     } = op;
     let site = decomposed.node.site();
-    let beside_window = reads_beside_window(decomposed, attention_mode, selected_kv_source)?;
->>>>>>> origin/main
+    let beside_window = reads_beside_window(&decomposed, attention_mode, selected_kv_source)?;
     if layout != "contiguous" {
         return Result::Err(`${site}: auxiliary_cache_layout ${layout} is not contiguous`);
     }
-<<<<<<< HEAD
-    let shared = decomposed.int_attr("auxiliary_kv_shared")? != 0;
-    let is_causal = decomposed.int_attr("is_causal")? != 0;
-    let window = decomposed.int_attr("local_window_size")?;
-    let scale = decomposed.asked_scale()?;
-    let softcap = decomposed.float_attr("softcap")?;
-    let rotation = Rotation::asked(&mut decomposed, [14, 15])?;
-||||||| 997066bb66b
-    let shared = decomposed.int_attr("auxiliary_kv_shared")? != 0;
-    let is_causal = decomposed.int_attr("is_causal")? != 0;
-    let window = decomposed.int_attr("local_window_size")?;
-    let scale = decomposed.asked_scale()?;
-    let softcap = decomposed.float_attr("softcap")?;
-    let rotation = Rotation::asked(decomposed, [14, 15])?;
-=======
     let causal = is_causal != 0;
-    let rotation = Rotation::asked(decomposed, [do_rotary, rotary_offset, rotary_interleaved], [cos_cache, sin_cache])?;
->>>>>>> origin/main
+    let rotation = Rotation::asked(&decomposed, [do_rotary, rotary_offset, rotary_interleaved], [cos_cache, sin_cache])?;
     let stored = [
-<<<<<<< HEAD
-        Stored::of(&mut decomposed, 3, 19, "k")?,
-        Stored::of(&mut decomposed, 4, 20, "v")?,
-||||||| 997066bb66b
-        Stored::of(decomposed, 3, 19, "k")?,
-        Stored::of(decomposed, 4, 20, "v")?,
-=======
-        Stored::of(decomposed, ["k", "key_cache"], Option::Some(key_cache), "", [k_quant_type, k_scale])?,
-        Stored::of(decomposed, ["v", "value_cache"], Option::Some(value_cache), "", [v_quant_type, v_scale])?,
->>>>>>> origin/main
+        Stored::of(&decomposed, ["k", "key_cache"], Option::Some(key_cache), "", [k_quant_type, k_scale])?,
+        Stored::of(&decomposed, ["v", "value_cache"], Option::Some(value_cache), "", [v_quant_type, v_scale])?,
     ];
-<<<<<<< HEAD
-    for let index of [5, 6, 7, 9, 10] as List<i32> {
-        decomposed.required(index)?;
-    }
-    returns_cache(&decomposed, 2)?;
-||||||| 997066bb66b
-    for let index of [5, 6, 7, 9, 10] as List<i32> {
-        decomposed.required(index)?;
-    }
-    returns_cache(decomposed, 2)?;
-=======
-    returns_cache(decomposed, "key_cache_out", &key_cache_out)?;
-    returns_cache(decomposed, "value_cache_out", &value_cache_out)?;
->>>>>>> origin/main
+    returns_cache(&decomposed, "key_cache_out", &key_cache_out)?;
+    returns_cache(&decomposed, "value_cache_out", &value_cache_out)?;
 
-<<<<<<< HEAD
-    let [mut q, mut k, v] = projected(&mut decomposed, &mut body, 2)?;
-||||||| 997066bb66b
-    let [mut q, mut k, v] = projected(decomposed, body, 2)?;
-=======
-    let [mut q, mut k, v] = projected(decomposed, body, [query, key, value], [num_heads, kv_num_heads], 2)?;
->>>>>>> origin/main
+    let [mut q, mut k, v] = projected(&mut decomposed, &mut body, [query, key, value], [num_heads, kv_num_heads], 2)?;
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let paged = Paged::of(&mut decomposed, &mut body, 8)?;
-    [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], [17, 18], &rotation, &paged)?;
-    decomposed.shaped_as(4, 3)?;
-    let keys = paged.stored(&mut decomposed, &mut body, &stored.0, &k)?;
-    let values = paged.stored(&mut decomposed, &mut body, &stored.1, &v)?;
-    body.outputs_after(&node, [keys.present, values.present]);
-    if !node.has_output(0) {
-||||||| 997066bb66b
-    let paged = Paged::of(decomposed, body, 8)?;
-    [q, k] = turned_and_normalized(decomposed, body, [q, k], [17, 18], &rotation, &paged)?;
-    decomposed.shaped_as(4, 3)?;
-    let keys = paged.stored(decomposed, body, &stored.0, &k)?;
-    let values = paged.stored(decomposed, body, &stored.1, &v)?;
-    body.outputs_after(&node, [keys.present, values.present]);
-    if !node.has_output(0) {
-=======
     let paged = Paged::of(
-        decomposed,
-        body,
+        &mut decomposed,
+        &mut body,
         key_cache,
         [cumulative_sequence_length, past_seqlens, block_table],
         slot_mapping,
     )?;
     let norms = [q_norm_weight, k_norm_weight];
-    [q, k] = turned_and_normalized(decomposed, body, [q, k], norms, qk_norm_epsilon, &rotation, &paged)?;
-    let keys = paged.stored(decomposed, body, &stored.0, &k)?;
-    let values = paged.stored(decomposed, body, &stored.1, &v)?;
+    [q, k] = turned_and_normalized(&mut decomposed, &mut body, [q, k], norms, qk_norm_epsilon, &rotation, &paged)?;
+    let keys = paged.stored(&mut decomposed, &mut body, &stored.0, &k)?;
+    let values = paged.stored(&mut decomposed, &mut body, &stored.1, &v)?;
     body.kept_as(&keys.present, &key_cache_out);
     body.kept_as(&values.present, &value_cache_out);
     if output matches { null } {
->>>>>>> origin/main
         return Result::Ok(());
     }
 
-<<<<<<< HEAD
-    let [entries, is_used] = listed(&mut decomposed, &mut body, 9)?;
-    decomposed.fitted([9, 0], [0, 0], _::Equal)?;
-||||||| 997066bb66b
-    let [entries, is_used] = listed(decomposed, body, 9)?;
-    decomposed.fitted([9, 0], [0, 0], _::Equal)?;
-=======
-    let [entries, is_used] = listed(decomposed, body, [selected_indices, selected_counts])?;
+    let [entries, is_used] = listed(&mut decomposed, &mut body, [selected_indices, selected_counts])?;
     decomposed.fitted([selected_indices, 0], [query, 0], _::Equal)?;
->>>>>>> origin/main
     let requests = body.binary(_::Unsqueeze, &paged.tokens.request, &body.ints([1]));
     let mut sources = [keys.heads, values.heads];
     let mut reads = "";
     if beside_window {
-<<<<<<< HEAD
-        let auxiliary = Auxiliary::of(&mut decomposed, &mut body, &paged, &k, shared)?;
-||||||| 997066bb66b
-        let auxiliary = Auxiliary::of(decomposed, body, &paged, &k, shared)?;
-=======
         let shared = auxiliary_kv_shared != 0;
         let given = [auxiliary_key, auxiliary_value, auxiliary_lengths];
-        let auxiliary = Auxiliary::of(decomposed, body, given, &paged, &k, shared)?;
->>>>>>> origin/main
+        let auxiliary = Auxiliary::of(&mut decomposed, &mut body, given, &paged, &k, shared)?;
         let mut after = |held: &Heads, more: &String| Heads {
             ..held,
             tensor: body.node(_::Concat, [held.tensor, more], [int_holder("axis", 2)]),
@@ -573,51 +327,19 @@ internal fn sparse_paged_attention(
             after(&sources.0, &auxiliary.keys),
             after(&sources.1, &auxiliary.values),
         ];
-<<<<<<< HEAD
         let chosen = auxiliary.chosen(&decomposed, &mut body, [entries, is_used], &requests);
-        reads = body.node(_::Concat, [paged.visible(&mut body, is_causal, window), chosen], [int_holder("axis", 1)]);
-||||||| 997066bb66b
-        let chosen = auxiliary.chosen(decomposed, body, [entries, is_used], &requests);
-        reads = body.node(_::Concat, [paged.visible(body, is_causal, window), chosen], [int_holder("axis", 1)]);
-=======
-        let chosen = auxiliary.chosen(decomposed, body, [entries, is_used], &requests);
-        reads = body.node(_::Concat, [paged.visible(body, causal, window), chosen], [int_holder("axis", 1)]);
->>>>>>> origin/main
+        reads = body.node(_::Concat, [paged.visible(&mut body, causal, window), chosen], [int_holder("axis", 1)]);
     } else {
         let slots = paged.slots(&mut body, &requests, &entries);
         let is_held = body.binary(_::And, &is_used, &body.binary(_::LessOrEqual, &body.whole(0), &slots));
         let chosen = marked(&decomposed, &mut body, [slots, is_held], &paged.length);
         // A window is of `local_plus_selected` alone.
-<<<<<<< HEAD
-        reads = body.binary(_::And, &chosen, &paged.visible(&mut body, is_causal, -1));
-||||||| 997066bb66b
-        reads = body.binary(_::And, &chosen, &paged.visible(body, is_causal, -1));
-=======
-        reads = body.binary(_::And, &chosen, &paged.visible(body, causal, -1));
->>>>>>> origin/main
+        reads = body.binary(_::And, &chosen, &paged.visible(&mut body, causal, -1));
     }
-<<<<<<< HEAD
-    let sink = if node.has_operand(16) {
-        Option::Some(sinks(&mut decomposed, &mut body, 16, q.count, false)?);
-    } else {
-        null;
-    };
-||||||| 997066bb66b
-    let sink = if node.has_operand(16) { Option::Some(sinks(decomposed, body, 16, q.count, false)?) } else { null };
-=======
-    let sink = sinks(decomposed, body, head_sink, q.count, false)?;
->>>>>>> origin/main
+    let sink = sinks(&mut decomposed, &mut body, head_sink, q.count, false)?;
     let reading = Reading { q, k: sources.0, v: sources.1, reads, sink, softcap };
-<<<<<<< HEAD
-    let y = body.binary(_::Squeeze, &reading.read(&mut body, scale), &body.ints([0]));
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-||||||| 997066bb66b
-    let y = body.binary(_::Squeeze, &reading.read(body, scale), &body.ints([0]));
-    body.output(body.binary(_::CastLike, &y, &node.inputs[0]), &node);
-=======
-    let y = body.binary(_::Squeeze, &reading.read(body, asked_scale(scale)), &body.ints([0]));
+    let y = body.binary(_::Squeeze, &reading.read(&mut body, asked_scale(scale)), &body.ints([0]));
     body.output_like(&y, &query, &output);
->>>>>>> origin/main
     return Result::Ok(());
 }
 
@@ -645,19 +367,9 @@ fn turned_and_normalized(
     if weights.0 matches { Some(_) } != weights.1 matches { Some(_) } {
         return Result::Err(`${decomposed.node.site()}: is given one of q_norm_weight and k_norm_weight`);
     }
-<<<<<<< HEAD
-    let mut q = normalized_heads(&mut decomposed, &mut body, heads.0, weights.0, null)?;
-    let mut k = normalized_heads(&mut decomposed, &mut body, heads.1, weights.1, null)?;
-    if let Some(turn) = &rotation {
-||||||| 997066bb66b
-    let mut q = normalized_heads(decomposed, body, heads.0, weights.0, null)?;
-    let mut k = normalized_heads(decomposed, body, heads.1, weights.1, null)?;
+    let mut q = normalized_heads(&mut decomposed, &mut body, heads.0, weights.0, Option::Some(epsilon))?;
+    let mut k = normalized_heads(&mut decomposed, &mut body, heads.1, weights.1, Option::Some(epsilon))?;
     if let Some(turn) = rotation {
-=======
-    let mut q = normalized_heads(decomposed, body, heads.0, weights.0, Option::Some(epsilon))?;
-    let mut k = normalized_heads(decomposed, body, heads.1, weights.1, Option::Some(epsilon))?;
-    if let Some(turn) = rotation {
->>>>>>> origin/main
         let places = body.binary(_::Unsqueeze, &paged.positions, &body.ints([0]));
         q = turn.applied(&mut decomposed, &mut body, &q, &places)?;
         k = turn.applied(&mut decomposed, &mut body, &k, &places)?;
@@ -680,7 +392,7 @@ fn sinks(
         let by_head = body.permuted(&body.cast(sink), [1, 0]);
         return Result::Ok(Option::Some(body.binary(_::Unsqueeze, &by_head, &body.ints([2]))));
     }
-    return sink_of(decomposed, body, given, count, false);
+    return sink_of(&mut decomposed, &mut body, given, count, false);
 }
 
 /// A cache and how it holds its elements.
@@ -722,13 +434,7 @@ impl Stored {
             }
         }
         let form = if logical == "int4" { CodeForm::Nibble } else { CodeForm::Byte };
-<<<<<<< HEAD
-        let scales = CacheScales::asked(&mut decomposed, name, scales, form)?;
-||||||| 997066bb66b
-        let scales = CacheScales::asked(decomposed, name, scales, form)?;
-=======
-        let scales = CacheScales::asked(decomposed, short, quantized.0, quantized.1, form)?;
->>>>>>> origin/main
+        let scales = CacheScales::asked(&decomposed, short, quantized.0, quantized.1, form)?;
         if scales matches { Some(_) } {
             decomposed.given(name, cache)?;
         }
@@ -775,29 +481,6 @@ struct Paged {
 }
 
 impl Paged {
-<<<<<<< HEAD
-    /// The ones operands 5 to 7 describe over the cache operand 3, whose tokens
-    /// operand `mapping` stores where the node has it.
-    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, mapping: i32) -> Result<Paged, String> {
-        let node = decomposed.node;
-        decomposed.ranked(3, 4)?;
-        let requests = Requests::of(&decomposed, &mut body, 5)?;
-        decomposed.ranked(6, 1)?;
-        decomposed.extent_is([6, 0], &requests.count)?;
-        decomposed.ranked(7, 2)?;
-        decomposed.extent_is([7, 0], &requests.count)?;
-||||||| 997066bb66b
-    /// The ones operands 5 to 7 describe over the cache operand 3, whose tokens
-    /// operand `mapping` stores where the node has it.
-    fn of(decomposed: &mut Decomposed, body: &mut FunctionBody, mapping: i32) -> Result<Paged, String> {
-        let node = decomposed.node;
-        decomposed.ranked(3, 4)?;
-        let requests = Requests::of(decomposed, body, 5)?;
-        decomposed.ranked(6, 1)?;
-        decomposed.extent_is([6, 0], &requests.count)?;
-        decomposed.ranked(7, 2)?;
-        decomposed.extent_is([7, 0], &requests.count)?;
-=======
     /// The ones over the cache `key_cache` that `sequences` describe:
     /// `cumulative_sequence_length`, `past_seqlens` and `block_table`. The operand
     /// `mapping` says where the tokens are stored, where the node has it.
@@ -810,28 +493,17 @@ impl Paged {
     ) -> Result<Paged, String> {
         let [cumulative, past_seqlens, block_table] = sequences;
         decomposed.ranked(key_cache, 4)?;
-        let requests = Requests::of(decomposed, body, cumulative)?;
+        let requests = Requests::of(&decomposed, &mut body, cumulative)?;
         decomposed.ranked(past_seqlens, 1)?;
         decomposed.extent_is([past_seqlens, 0], &requests.count)?;
         decomposed.ranked(block_table, 2)?;
         decomposed.extent_is([block_table, 0], &requests.count)?;
->>>>>>> origin/main
 
         let zero = body.whole(0);
         let none = body.whole(-1);
-<<<<<<< HEAD
-        let token = body.counted_to(0, &body.extents(&node.inputs[0], 0, Option::Some(1)));
-        let tokens = requests.of_tokens(&mut body, &token);
-        let past = body.binary(_::Gather, &body.cast_to(node.inputs[6], ElementKind::I64), &tokens.request);
-||||||| 997066bb66b
-        let token = body.counted_to(0, &body.extents(&node.inputs[0], 0, Option::Some(1)));
-        let tokens = requests.of_tokens(body, &token);
-        let past = body.binary(_::Gather, &body.cast_to(node.inputs[6], ElementKind::I64), &tokens.request);
-=======
         let token = body.counted_to(0, &body.extents(&decomposed.tensor_of(0), 0, Option::Some(1)));
-        let tokens = requests.of_tokens(body, &token);
+        let tokens = requests.of_tokens(&mut body, &token);
         let past = body.binary(_::Gather, &body.cast_to(past_seqlens, ElementKind::I64), &tokens.request);
->>>>>>> origin/main
         let positions = body.binary(_::Add, &past, &body.binary(_::Sub, &token, &tokens.start));
         let lengths = body.binary(_::Sub, &requests.ends, &requests.starts);
         let totals = body.binary(_::Add, &past, &body.binary(_::Gather, &lengths, &tokens.request));
@@ -873,16 +545,8 @@ impl Paged {
             decomposed.spans(slots, 0, [0])?;
             body.cast_to(slots, ElementKind::I64);
         } else {
-<<<<<<< HEAD
-            paged.own = paged.slots(&mut body, &tokens.request, &positions);
-        }
-||||||| 997066bb66b
-            paged.own = paged.slots(body, &tokens.request, &positions);
-        }
-=======
-            paged.slots(body, &tokens.request, &positions);
+            paged.slots(&mut body, &tokens.request, &positions);
         };
->>>>>>> origin/main
         return Result::Ok(paged);
     }
 
@@ -911,17 +575,9 @@ impl Paged {
         at: &Stored,
         heads: &Heads,
     ) -> Result<Kept, String> {
-<<<<<<< HEAD
-        let cache = decomposed.required(at.index)?;
-        let new = CacheRows::of(&mut decomposed, &mut body, at.index, &heads, &at.scales)?;
-||||||| 997066bb66b
-        let cache = decomposed.required(at.index)?;
-        let new = CacheRows::of(decomposed, body, at.index, heads, &at.scales)?;
-=======
         let cache = decomposed.given(at.name, at.cache)?;
         decomposed.shaped_as(cache, self.keys)?;
-        let new = CacheRows::of(decomposed, body, &at.cache, heads, &at.scales)?;
->>>>>>> origin/main
+        let new = CacheRows::of(&mut decomposed, &mut body, &at.cache, &heads, &at.scales)?;
         let { tensor: rows, width, .. } = new.heads;
         decomposed.extent_is([cache, 2], &Poly::constant(heads.count))?;
         decomposed.extent_is([cache, 3], &Poly::constant(width))?;
@@ -1125,31 +781,15 @@ impl Relative {
         body: &mut FunctionBody,
         heads: [Heads, Heads, Heads],
     ) -> Result<Prepared, String> {
-        let { query, table, gate: gated, scales, positions, preparation } = *self;
+        let { query, table, gate: gated, scales, positions, preparation } = self;
         let { clips, value_epsilon, warmth } = preparation;
         let [q, k, v] = heads;
-<<<<<<< HEAD
-        decomposed.ranked(17, 2)?;
-        decomposed.fitted([17, 0], [0, 0], _::Equal)?;
-        let hidden = decomposed.known_extent(17, 1)?;
-        let r = split(&decomposed, &mut body, &rows_of(&decomposed, &mut body, 17)?, hidden, q.count)?;
-        decomposed.ranked(18, 2)?;
-        decomposed.extent_is([18, 0], &Poly::constant(r.width))?;
-||||||| 997066bb66b
-        decomposed.ranked(17, 2)?;
-        decomposed.fitted([17, 0], [0, 0], _::Equal)?;
-        let hidden = decomposed.known_extent(17, 1)?;
-        let r = split(decomposed, body, &rows_of(decomposed, body, 17)?, hidden, q.count)?;
-        decomposed.ranked(18, 2)?;
-        decomposed.extent_is([18, 0], &Poly::constant(r.width))?;
-=======
         decomposed.ranked(query, 2)?;
         decomposed.fitted([query, 0], [0, 0], _::Equal)?;
         let hidden = decomposed.known_extent(query, 1)?;
-        let r = split(decomposed, body, &rows_of(decomposed, body, query)?, hidden, q.count)?;
+        let r = split(&decomposed, &mut body, &rows_of(&decomposed, &mut body, query)?, hidden, q.count)?;
         decomposed.ranked(table, 2)?;
         decomposed.extent_is([table, 0], &Poly::constant(r.width))?;
->>>>>>> origin/main
         let mut warm: Option<String> = null;
         if let Some(places) = positions {
             decomposed.spans(places, 0, [0])?;
@@ -1177,19 +817,9 @@ impl Relative {
             }
             return Result::Ok(Heads { ..heads, tensor: x });
         };
-<<<<<<< HEAD
-        let q = asked(&q, 20, self.clips.0)?;
-        let r = asked(&r, 21, self.clips.1)?;
-        let k = Heads { ..k, tensor: clipped(&mut body, &body.cast(k.tensor), self.clips.0) };
-||||||| 997066bb66b
-        let q = asked(&q, 20, self.clips.0)?;
-        let r = asked(&r, 21, self.clips.1)?;
-        let k = Heads { ..k, tensor: clipped(body, &body.cast(k.tensor), self.clips.0) };
-=======
         let q = asked(&q, scales.0, clips.0)?;
         let r = asked(&r, scales.1, clips.1)?;
-        let k = Heads { ..k, tensor: clipped(body, &body.cast(k.tensor), clips.0) };
->>>>>>> origin/main
+        let k = Heads { ..k, tensor: clipped(&mut body, &body.cast(k.tensor), clips.0) };
         let mut v = v;
         if let Some(epsilon) = value_epsilon {
             v.tensor = body.rms_normalized(&body.cast(v.tensor), &body.ints([-1]), epsilon);

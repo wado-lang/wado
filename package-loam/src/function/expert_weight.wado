@@ -80,32 +80,18 @@ impl ExpertProduct {
         body: &mut FunctionBody,
         x: &String,
     ) -> Result<String, String> {
-        let weight = self.weight_of(decomposed)?;
+        let weight = self.weight_of(&decomposed)?;
         decomposed.ranked(weight, 3)?;
         decomposed.fitted([weight, 0], [1, 1], _::Equal)?;
         let reals = match &self.codes {
-<<<<<<< HEAD
-            Some(codes) => codes.reals(&mut decomposed, &mut body, self.weight)?,
-||||||| 997066bb66b
-            Some(codes) => codes.reals(decomposed, body, self.weight)?,
-=======
             Some(codes) => {
                 let scales = decomposed.given(`${self.name}_scales`, codes.scales)?;
-                codes.reals(decomposed, body, weight, scales)?;
+                codes.reals(&mut decomposed, &mut body, weight, scales)?;
             },
->>>>>>> origin/main
             null => body.cast(weight),
         };
-<<<<<<< HEAD
         let product = body.binary(_::MatMul, &x, &body.permuted(&reals, [0, 2, 1]));
-        if !decomposed.node.has_operand(self.bias) {
-||||||| 997066bb66b
-        let product = body.binary(_::MatMul, x, &body.permuted(&reals, [0, 2, 1]));
-        if !decomposed.node.has_operand(self.bias) {
-=======
-        let product = body.binary(_::MatMul, x, &body.permuted(&reals, [0, 2, 1]));
         let Some(bias) = self.bias else {
->>>>>>> origin/main
             return Result::Ok(product);
         };
         decomposed.spans(bias, weight, [0, 1])?;
@@ -124,76 +110,10 @@ impl WeightCodes {
         scales: String,
     ) -> Result<String, String> {
         let site = decomposed.node.site();
-<<<<<<< HEAD
-        for let name of WIDTHS {
-            decomposed.attr(name);
-        }
-        let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
-        let block = match decomposed.attr("block_size") {
-            Some(_) => Option::Some(decomposed.block_attr()?),
-            null => null,
-        };
-        let mut products: List<ExpertProduct> = [];
-        for let [i, bits] of widths.into_iter().enumerate() {
-            if !bits matches { 2 | 3 | 4 | 8 } {
-                return Result::Err(`${site}: codes of ${bits} bits are not of 2, 3, 4 or 8`);
-            }
-            let weight = FIRST_WEIGHT + 3 * i;
-            products.push(ExpertProduct {
-                weight,
-                bias: weight + 2,
-                codes: Option::Some(WeightCodes { scales: weight + 1, zero_points: 11 + i, bits, block }),
-            });
-        }
-        return Result::Ok(products);
-    }
-
-    /// The weight operand `at` holds the codes of, in f32.
-    fn reals(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        let { scales, zero_points, bits, block } = self;
-        integer_of(&decomposed, at, &([ElementKind::U8] as List<ElementKind>))?;
-        let rows = decomposed.known_extent(at, 1)?;
-        let bytes = decomposed.known_extent(at, 2)?;
-||||||| 997066bb66b
-        for let name of WIDTHS {
-            decomposed.attr(name);
-        }
-        let widths = decomposed.noted("expert_weight_bits", expert_widths(&decomposed.node))?;
-        let block = match decomposed.attr("block_size") {
-            Some(_) => Option::Some(decomposed.block_attr()?),
-            null => null,
-        };
-        let mut products: List<ExpertProduct> = [];
-        for let [i, bits] of widths.into_iter().enumerate() {
-            if !bits matches { 2 | 3 | 4 | 8 } {
-                return Result::Err(`${site}: codes of ${bits} bits are not of 2, 3, 4 or 8`);
-            }
-            let weight = FIRST_WEIGHT + 3 * i;
-            products.push(ExpertProduct {
-                weight,
-                bias: weight + 2,
-                codes: Option::Some(WeightCodes { scales: weight + 1, zero_points: 11 + i, bits, block }),
-            });
-        }
-        return Result::Ok(products);
-    }
-
-    /// The weight operand `at` holds the codes of, in f32.
-    fn reals(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, at: i32) -> Result<String, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        let { scales, zero_points, bits, block } = *self;
-        integer_of(decomposed, at, &([ElementKind::U8] as List<ElementKind>))?;
-        let rows = decomposed.known_extent(at, 1)?;
-        let bytes = decomposed.known_extent(at, 2)?;
-=======
-        let { zero_points, bits, block, .. } = *self;
-        integer_of(decomposed, weight, &([ElementKind::U8] as List<ElementKind>))?;
+        let { zero_points, bits, block, .. } = self;
+        integer_of(&decomposed, weight, &([ElementKind::U8] as List<ElementKind>))?;
         let rows = decomposed.known_extent(weight, 1)?;
         let bytes = decomposed.known_extent(weight, 2)?;
->>>>>>> origin/main
         let columns = bytes * 8 / bits;
         let size = block.unwrap_or(columns);
         if columns * bits != bytes * 8 || columns % size != 0 {
@@ -214,39 +134,17 @@ impl WeightCodes {
             // Without blocks, the zero points of an expert's rows are one row.
             let last = if block matches { null } { 1 } else { 2 };
             let held = if block matches { null } { rows } else { blocks };
-<<<<<<< HEAD
-            integer_of(&decomposed, zero_points, &([ElementKind::U8] as List<ElementKind>))?;
-            decomposed.ranked(zero_points, last + 1)?;
-||||||| 997066bb66b
-            integer_of(decomposed, zero_points, &([ElementKind::U8] as List<ElementKind>))?;
-            decomposed.ranked(zero_points, last + 1)?;
-=======
-            integer_of(decomposed, zeros, &([ElementKind::U8] as List<ElementKind>))?;
+            integer_of(&decomposed, zeros, &([ElementKind::U8] as List<ElementKind>))?;
             decomposed.ranked(zeros, last + 1)?;
->>>>>>> origin/main
             for let axis of 0..<last {
                 decomposed.fitted([zeros, axis], [weight, axis], _::Equal)?;
             }
-<<<<<<< HEAD
-            decomposed.extent_is([zero_points, last], &Poly::constant((held * bits).div_ceil(8)))?;
-            body.shaped(&codes_of(&mut body, &node.inputs[zero_points], last, bits, held), [leading, one_each]);
-||||||| 997066bb66b
-            decomposed.extent_is([zero_points, last], &Poly::constant((held * bits).div_ceil(8)))?;
-            body.shaped(&codes_of(body, &node.inputs[zero_points], last, bits, held), [leading, one_each]);
-=======
             decomposed.extent_is([zeros, last], &Poly::constant((held * bits).div_ceil(8)))?;
-            body.shaped(&codes_of(body, &zeros, last, bits, held), [leading, one_each]);
->>>>>>> origin/main
+            body.shaped(&codes_of(&mut body, &zeros, last, bits, held), [leading, one_each]);
         } else {
             body.whole(1 << bits - 1);
         };
-<<<<<<< HEAD
-        let codes = codes_of(&mut body, &node.inputs[at], 2, bits, columns);
-||||||| 997066bb66b
-        let codes = codes_of(body, &node.inputs[at], 2, bits, columns);
-=======
-        let codes = codes_of(body, &weight, 2, bits, columns);
->>>>>>> origin/main
+        let codes = codes_of(&mut body, &weight, 2, bits, columns);
         let by_block = body.shaped(&codes, [leading, body.ints([blocks, size])]);
         let steps = body.shaped(&body.cast(scales), [leading, one_each]);
         let reals = body.binary(_::Mul, &body.cast(body.binary(_::Sub, &by_block, &zero)), &steps);

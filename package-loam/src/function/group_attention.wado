@@ -112,18 +112,7 @@ internal fn grouped_attention(
     if slides && !(window > 0 && has_past) {
         return Result::Err(`${site}: sliding_window_cache needs a cache and a local_window_size above 0`);
     }
-<<<<<<< HEAD
-    let scales = cache_scales(&mut decomposed)?;
-    let scores_given = decomposed.int_attr("qk_output")?;
-    if node.has_output(3) && scores_given != 1 && scores_given != 2 {
-        return Result::Err(`${site}: names output_qk, which qk_output ${scores_given} does not give`);
-||||||| 997066bb66b
-    let scales = cache_scales(decomposed)?;
-    let scores_given = decomposed.int_attr("qk_output")?;
-    if node.has_output(3) && scores_given != 1 && scores_given != 2 {
-        return Result::Err(`${site}: names output_qk, which qk_output ${scores_given} does not give`);
-=======
-    let scales = cache_scales(decomposed, [k_quant_type, v_quant_type], [k_scale, v_scale], kv_cache_bit_width)?;
+    let scales = cache_scales(&decomposed, [k_quant_type, v_quant_type], [k_scale, v_scale], kv_cache_bit_width)?;
     if output_qk matches { Some(_) } {
         if qk_output != 1 && qk_output != 2 {
             return Result::Err(`${site}: names output_qk, which qk_output ${qk_output} does not give`);
@@ -133,7 +122,6 @@ internal fn grouped_attention(
                 `${site}: output_qk of a windowed cache is not compiled: the documentation does not say which position each of its columns is`,
             );
         }
->>>>>>> origin/main
     }
     for let [one, other, names] of [
         [past_key, past_value, "past_key and past_value"],
@@ -143,20 +131,10 @@ internal fn grouped_attention(
             return Result::Err(`${site}: is given one of ${names}, which go together`);
         }
     }
-    let rotation = Rotation::asked(decomposed, [do_rotary, 0, rotary_interleaved], [cos_cache, sin_cache])?;
+    let rotation = Rotation::asked(&decomposed, [do_rotary, 0, rotary_interleaved], [cos_cache, sin_cache])?;
 
-<<<<<<< HEAD
-    let [mut q, mut k, v] = projected(&mut decomposed, &mut body, 3)?;
-    decomposed.required(5)?;
-    let lengths = body.binary(_::Add, &one_for_each_entry(&mut decomposed, &mut body, 5)?, &body.whole(1));
-||||||| 997066bb66b
-    let [mut q, mut k, v] = projected(decomposed, body, 3)?;
-    decomposed.required(5)?;
-    let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, 5)?, &body.whole(1));
-=======
-    let [mut q, mut k, v] = projected(decomposed, body, [query, key, value], [num_heads, kv_num_heads], 3)?;
-    let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, seqlens_k)?, &body.whole(1));
->>>>>>> origin/main
+    let [mut q, mut k, v] = projected(&mut decomposed, &mut body, [query, key, value], [num_heads, kv_num_heads], 3)?;
+    let lengths = body.binary(_::Add, &one_for_each_entry(&mut decomposed, &mut body, seqlens_k)?, &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
     let mut valid = sequence;
     // "total_sequence_length is only an upper bound" beside `query_seqlens`, and
@@ -166,43 +144,17 @@ internal fn grouped_attention(
         if !is_causal || !has_past {
             return Result::Err(`${site}: query_seqlens needs a cache and a causal attention`);
         }
-<<<<<<< HEAD
-        valid = one_for_each_entry(&mut decomposed, &mut body, 16)?;
-||||||| 997066bb66b
-        valid = one_for_each_entry(decomposed, body, 16)?;
-=======
-        valid = one_for_each_entry(decomposed, body, counts)?;
->>>>>>> origin/main
+        valid = one_for_each_entry(&mut decomposed, &mut body, counts)?;
     }
     let [first, own] = new_rows(&mut body, &lengths, &valid, &sequence);
 
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    q = normalized_heads(&mut decomposed, &mut body, q, 14, Option::Some("q_norm_epsilon"))?;
-    k = normalized_heads(&mut decomposed, &mut body, k, 15, Option::Some("k_norm_epsilon"))?;
-    if rotates {
-        let turn = Rotation {
-            tables: [7, 8],
-            start: 0,
-            interleaved,
-        };
-||||||| 997066bb66b
-    q = normalized_heads(decomposed, body, q, 14, Option::Some("q_norm_epsilon"))?;
-    k = normalized_heads(decomposed, body, k, 15, Option::Some("k_norm_epsilon"))?;
-    if rotates {
-        let turn = Rotation {
-            tables: [7, 8],
-            start: 0,
-            interleaved,
-        };
-=======
     // Each norm's own epsilon "overrides qk_norm_epsilon".
     let of_queries = Option::Some(q_norm_epsilon.unwrap_or(qk_norm_epsilon));
     let of_keys = Option::Some(k_norm_epsilon.unwrap_or(qk_norm_epsilon));
-    q = normalized_heads(decomposed, body, q, q_norm_weight, of_queries)?;
-    k = normalized_heads(decomposed, body, k, k_norm_weight, of_keys)?;
+    q = normalized_heads(&mut decomposed, &mut body, q, q_norm_weight, of_queries)?;
+    k = normalized_heads(&mut decomposed, &mut body, k, k_norm_weight, of_keys)?;
     if let Some(turn) = rotation {
->>>>>>> origin/main
         let mut positions = own;
         if let Some(given) = position_ids {
             decomposed.spans(given, query, [0, 1])?;
@@ -225,57 +177,23 @@ internal fn grouped_attention(
         k = turn.applied(&mut decomposed, &mut body, &k, &positions)?;
     }
     let [new_keys, new_values] = [
-<<<<<<< HEAD
-        CacheRows::of(&mut decomposed, &mut body, 3, &k, &scales.0)?,
-        CacheRows::of(&mut decomposed, &mut body, 4, &v, &scales.1)?,
-||||||| 997066bb66b
-        CacheRows::of(decomposed, body, 3, &k, &scales.0)?,
-        CacheRows::of(decomposed, body, 4, &v, &scales.1)?,
-=======
-        CacheRows::of(decomposed, body, &past_key, &k, &scales.0)?,
-        CacheRows::of(decomposed, body, &past_value, &v, &scales.1)?,
->>>>>>> origin/main
+        CacheRows::of(&mut decomposed, &mut body, &past_key, &k, &scales.0)?,
+        CacheRows::of(&mut decomposed, &mut body, &past_value, &v, &scales.1)?,
     ];
     let mut places = "";
-<<<<<<< HEAD
-    let [keys, values] = if slides {
-        let cache = WindowedCache::of(&decomposed, &mut body, 3, &k, window, &first, &lengths)?;
-        decomposed.fitted([4, 2], [3, 2], _::Equal)?;
-||||||| 997066bb66b
-    let [keys, values] = if slides {
-        let cache = WindowedCache::of(decomposed, body, 3, &k, window, &first, &lengths)?;
-        decomposed.fitted([4, 2], [3, 2], _::Equal)?;
-=======
     let [keys, values] = if slides && let Some(held_keys) = past_key && let Some(held_values) = past_value {
-        let cache = WindowedCache::of(decomposed, body, held_keys, &k, window, &first, &lengths)?;
+        let cache = WindowedCache::of(&decomposed, &mut body, held_keys, &k, window, &first, &lengths)?;
         decomposed.fitted([held_values, 2], [held_keys, 2], _::Equal)?;
->>>>>>> origin/main
         places = body.binary(_::Unsqueeze, &cache.places, &body.ints([1, 2]));
         [
-<<<<<<< HEAD
-            cache.after(&mut decomposed, &mut body, 3, &new_keys)?,
-            cache.after(&mut decomposed, &mut body, 4, &new_values)?,
-||||||| 997066bb66b
-            cache.after(decomposed, body, 3, &new_keys)?,
-            cache.after(decomposed, body, 4, &new_values)?,
-=======
-            cache.after(decomposed, body, held_keys, &new_keys)?,
-            cache.after(decomposed, body, held_values, &new_values)?,
->>>>>>> origin/main
+            cache.after(&mut decomposed, &mut body, held_keys, &new_keys)?,
+            cache.after(&mut decomposed, &mut body, held_values, &new_values)?,
         ];
     } else {
         let length = CacheLength { total: total_sequence_length, is_bound };
         let kept = [
-<<<<<<< HEAD
-            MainCache::of(&mut decomposed, &mut body, 3, &new_keys, &first, &length)?,
-            MainCache::of(&mut decomposed, &mut body, 4, &new_values, &first, &length)?,
-||||||| 997066bb66b
-            MainCache::of(decomposed, body, 3, &new_keys, &first, &length)?,
-            MainCache::of(decomposed, body, 4, &new_values, &first, &length)?,
-=======
-            MainCache::of(decomposed, body, &past_key, &new_keys, &first, &length)?,
-            MainCache::of(decomposed, body, &past_value, &new_values, &first, &length)?,
->>>>>>> origin/main
+            MainCache::of(&mut decomposed, &mut body, &past_key, &new_keys, &first, &length)?,
+            MainCache::of(&mut decomposed, &mut body, &past_value, &new_values, &first, &length)?,
         ];
         places = body.positions_along(&kept.0.rows, 2, 3);
         kept;
@@ -283,13 +201,7 @@ internal fn grouped_attention(
     body.kept_as(&keys.present, &present_key);
     body.kept_as(&values.present, &present_value);
 
-<<<<<<< HEAD
-    let sink = sink_of(&mut decomposed, &mut body, 11, q.count, smooths)?;
-||||||| 997066bb66b
-    let sink = sink_of(decomposed, body, 11, q.count, smooths)?;
-=======
-    let sink = sink_of(decomposed, body, head_sink, q.count, smooth_softmax != 0)?;
->>>>>>> origin/main
+    let sink = sink_of(&mut decomposed, &mut body, head_sink, q.count, smooth_softmax != 0)?;
     let mut bias: Option<String> = null;
     if let Some(added) = attention_bias {
         decomposed.ranked(added, 4)?;
@@ -317,19 +229,9 @@ internal fn grouped_attention(
         softcap,
         bias,
     };
-<<<<<<< HEAD
-    let scores = reading.scores(&mut body, scale);
+    let scores = reading.scores(&mut body, asked_scale(scale));
     let chances = reading.chances(&mut body, &scores);
-    if node.has_output(3) {
-||||||| 997066bb66b
-    let scores = reading.scores(body, scale);
-    let chances = reading.chances(body, &scores);
-    if node.has_output(3) {
-=======
-    let scores = reading.scores(body, asked_scale(scale));
-    let chances = reading.chances(body, &scores);
     if let Some(name) = output_qk {
->>>>>>> origin/main
         // onnxruntime gives 0 where a query does not read a key.
         let given = if qk_output == 1 {
             body.node(_::Where, [reading.reads, scores, body.constant(0.0)], []);
@@ -338,16 +240,8 @@ internal fn grouped_attention(
         };
         body.output_to(_::CastLike, [given, query], name);
     }
-<<<<<<< HEAD
-    if node.has_output(0) {
-        body.output(body.binary(_::CastLike, &reading.gathered(&mut body, &chances), &node.inputs[0]), &node);
-||||||| 997066bb66b
-    if node.has_output(0) {
-        body.output(body.binary(_::CastLike, &reading.gathered(body, &chances), &node.inputs[0]), &node);
-=======
     if output matches { Some(_) } {
-        body.output_like(&reading.gathered(body, &chances), &query, &output);
->>>>>>> origin/main
+        body.output_like(&reading.gathered(&mut body, &chances), &query, &output);
     }
     return Result::Ok(());
 }
@@ -385,54 +279,20 @@ internal fn latent_attention(
     if from < 0 || from + kept > width {
         return Result::Err(`${site}: channels ${from} to ${from + kept} are not in a row of ${width}`);
     }
-<<<<<<< HEAD
-    decomposed.required(3)?;
-    decomposed.required(4)?;
-    decomposed.ranked(0, 3)?;
-    decomposed.extent_is([0, 2], &Poly::constant(count * width))?;
-    let q = split(&decomposed, &mut body, &node.inputs[0], count * width, count)?;
-    let k = split_beside(&mut decomposed, &mut body, 1, 1, width)?;
-||||||| 997066bb66b
-    decomposed.required(3)?;
-    decomposed.required(4)?;
-    decomposed.ranked(0, 3)?;
-    decomposed.extent_is([0, 2], &Poly::constant(count * width))?;
-    let q = split(decomposed, body, &node.inputs[0], count * width, count)?;
-    let k = split_beside(decomposed, body, 1, 1, width)?;
-=======
     decomposed.ranked(query, 3)?;
     decomposed.extent_is([query, 2], &Poly::constant(count * width))?;
-    let q = split(decomposed, body, &query, count * width, count)?;
-    let k = split_beside(decomposed, body, key, 1, width)?;
->>>>>>> origin/main
+    let q = split(&decomposed, &mut body, &query, count * width, count)?;
+    let k = split_beside(&mut decomposed, &mut body, key, 1, width)?;
 
-<<<<<<< HEAD
-    let lengths = body.binary(_::Add, &one_for_each_entry(&mut decomposed, &mut body, 3)?, &body.whole(1));
-||||||| 997066bb66b
-    let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, 3)?, &body.whole(1));
-=======
-    let lengths = body.binary(_::Add, &one_for_each_entry(decomposed, body, seqlens_k)?, &body.whole(1));
->>>>>>> origin/main
+    let lengths = body.binary(_::Add, &one_for_each_entry(&mut decomposed, &mut body, seqlens_k)?, &body.whole(1));
     let sequence = body.extents(&q.tensor, 2, Option::Some(3));
     let [first, own] = new_rows(&mut body, &lengths, &sequence, &sequence);
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let new = CacheRows::of(&mut decomposed, &mut body, 2, &k, &null)?;
-    let cache = MainCache::of(&mut decomposed, &mut body, 2, &new, &first, &CacheLength { total: 4 })?;
-    body.outputs_after(&node, [cache.present]);
-    if !node.has_output(0) {
-||||||| 997066bb66b
-    let new = CacheRows::of(decomposed, body, 2, &k, &null)?;
-    let cache = MainCache::of(decomposed, body, 2, &new, &first, &CacheLength { total: 4 })?;
-    body.outputs_after(&node, [cache.present]);
-    if !node.has_output(0) {
-=======
-    let new = CacheRows::of(decomposed, body, &past_kv, &k, &null)?;
+    let new = CacheRows::of(&mut decomposed, &mut body, &past_kv, &k, &null)?;
     let length = CacheLength { total: total_sequence_length };
-    let cache = MainCache::of(decomposed, body, &past_kv, &new, &first, &length)?;
+    let cache = MainCache::of(&mut decomposed, &mut body, &past_kv, &new, &first, &length)?;
     body.kept_as(&cache.present, &present_kv);
     if output matches { null } {
->>>>>>> origin/main
         return Result::Ok(());
     }
     let places = body.positions_along(&cache.rows, 2, 3);
@@ -443,13 +303,7 @@ internal fn latent_attention(
         reads: read_by_each(&mut body, &places, &lengths, &own, true, -1),
         sink: null,
     };
-<<<<<<< HEAD
-    body.output(body.binary(_::CastLike, &reading.read(&mut body, Option::Some(scale)), &node.inputs[0]), &node);
-||||||| 997066bb66b
-    body.output(body.binary(_::CastLike, &reading.read(body, Option::Some(scale)), &node.inputs[0]), &node);
-=======
-    body.output_like(&reading.read(body, Option::Some(scale)), &query, &output);
->>>>>>> origin/main
+    body.output_like(&reading.read(&mut body, Option::Some(scale)), &query, &output);
     return Result::Ok(());
 }
 
@@ -485,16 +339,8 @@ fn cache_scales(
     let width = bits.unwrap_or(0);
     let form = if width == 4 { CodeForm::RaisedNibble } else { CodeForm::Byte };
     let scales = [
-<<<<<<< HEAD
-        CacheScales::asked(&mut decomposed, "k", 12, form)?,
-        CacheScales::asked(&mut decomposed, "v", 13, form)?,
-||||||| 997066bb66b
-        CacheScales::asked(decomposed, "k", 12, form)?,
-        CacheScales::asked(decomposed, "v", 13, form)?,
-=======
-        CacheScales::asked(decomposed, "k", kinds.0, given.0, form)?,
-        CacheScales::asked(decomposed, "v", kinds.1, given.1, form)?,
->>>>>>> origin/main
+        CacheScales::asked(&decomposed, "k", kinds.0, given.0, form)?,
+        CacheScales::asked(&decomposed, "v", kinds.1, given.1, form)?,
     ];
     if scales.0 matches { Some(_) } != scales.1 matches { Some(_) } {
         return Result::Err(`${site}: the keys and the values are quantized together or not at all`);

@@ -400,21 +400,6 @@ impl Votes {
 /// `TreeEnsemble`: "attributes with the prefix `nodes_*` are associated with
 /// interior nodes, and attributes with the prefix `leaf_*` are associated with
 /// leaves".
-<<<<<<< HEAD
-internal fn tree_ensemble(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    // "Popularity of each node, used for performance".
-    decomposed.attr("nodes_hitrates");
-    let modes = match tensor_of(&mut decomposed, "nodes_modes")? {
-||||||| 997066bb66b
-internal fn tree_ensemble(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    // "Popularity of each node, used for performance".
-    decomposed.attr("nodes_hitrates");
-    let modes = match tensor_of(decomposed, "nodes_modes")? {
-=======
 internal fn tree_ensemble(
     op: AiOnnxMlTreeEnsembleOp,
     decomposed: &mut Decomposed,
@@ -442,41 +427,16 @@ internal fn tree_ensemble(
         y,
     } = op;
     let site = decomposed.node.site();
-    let modes = match Numbers::of(decomposed, &nodes_modes)?.0 {
->>>>>>> origin/main
+    let modes = match Numbers::of(&decomposed, &nodes_modes)?.0 {
         Ints(v) => v,
         Floats(_) => {
             return Result::Err(`${site}: nodes_modes holds floats`);
         },
     };
     let count = modes.len();
-<<<<<<< HEAD
-    let splits = tensor_of(&mut decomposed, "nodes_splits")?.floats(&decomposed, "nodes_splits")?;
-    let features = decomposed.ints_attr("nodes_featureids")?;
-    let [yes, yes_leaves, no, no_leaves] = [
-        decomposed.ints_attr("nodes_truenodeids")?,
-        decomposed.ints_attr("nodes_trueleafs")?,
-        decomposed.ints_attr("nodes_falsenodeids")?,
-        decomposed.ints_attr("nodes_falseleafs")?,
-    ];
-    let tracks = tracks_of(&mut decomposed, count)?;
-    alike(&decomposed, "nodes", [
-||||||| 997066bb66b
-    let splits = tensor_of(decomposed, "nodes_splits")?.floats(decomposed, "nodes_splits")?;
-    let features = decomposed.ints_attr("nodes_featureids")?;
-    let [yes, yes_leaves, no, no_leaves] = [
-        decomposed.ints_attr("nodes_truenodeids")?,
-        decomposed.ints_attr("nodes_trueleafs")?,
-        decomposed.ints_attr("nodes_falsenodeids")?,
-        decomposed.ints_attr("nodes_falseleafs")?,
-    ];
-    let tracks = tracks_of(decomposed, count)?;
-    alike(decomposed, "nodes", [
-=======
-    let splits = floats_of(decomposed, &nodes_splits)?;
+    let splits = floats_of(&decomposed, &nodes_splits)?;
     let tracks = tracks_of(nodes_missing_value_tracks_true, count);
-    alike(decomposed, "nodes", [
->>>>>>> origin/main
+    alike(&decomposed, "nodes", [
         count,
         splits.len(),
         nodes_featureids.len(),
@@ -486,13 +446,7 @@ internal fn tree_ensemble(
         nodes_falseleafs.len(),
         tracks.len(),
     ])?;
-<<<<<<< HEAD
-    let mut sets = memberships(&mut decomposed)?;
-||||||| 997066bb66b
-    let mut sets = memberships(decomposed)?;
-=======
-    let mut sets = memberships(decomposed, membership_values)?;
->>>>>>> origin/main
+    let mut sets = memberships(&decomposed, membership_values)?;
     let mut branches: List<Branch> = [];
     for let i of 0..<count {
         let split = splits[i];
@@ -521,31 +475,11 @@ internal fn tree_ensemble(
             tracks: tracks[i] != 0,
         });
     }
-<<<<<<< HEAD
-    let targets = decomposed.count_attr("n_targets")?;
-    let ids = decomposed.ints_attr("leaf_targetids")?;
-    let weights = tensor_of(&mut decomposed, "leaf_weights")?.floats(&decomposed, "leaf_weights")?;
-    alike(&decomposed, "leaf", [
-        ids.len(),
-        weights.len(),
-    ])?;
-    let aggregate: Aggregate = match decomposed.int_attr("aggregate_function")? {
-||||||| 997066bb66b
-    let targets = decomposed.count_attr("n_targets")?;
-    let ids = decomposed.ints_attr("leaf_targetids")?;
-    let weights = tensor_of(decomposed, "leaf_weights")?.floats(decomposed, "leaf_weights")?;
-    alike(decomposed, "leaf", [
-        ids.len(),
-        weights.len(),
-    ])?;
-    let aggregate: Aggregate = match decomposed.int_attr("aggregate_function")? {
-=======
-    let targets = targets_of(decomposed, n_targets)?;
+    let targets = targets_of(&decomposed, n_targets)?;
     let leaves = leaf_targetids.len();
-    let weights = floats_of(decomposed, &leaf_weights)?;
-    alike(decomposed, "leaf", [leaves, weights.len()])?;
+    let weights = floats_of(&decomposed, &leaf_weights)?;
+    alike(&decomposed, "leaf", [leaves, weights.len()])?;
     let aggregate: Aggregate = match aggregate_function {
->>>>>>> origin/main
         0 => _::Average,
         1 => _::Sum,
         2 => _::Min,
@@ -554,22 +488,8 @@ internal fn tree_ensemble(
             return Result::Err(`${site}: aggregate_function ${other} is not in [0, 3]`);
         },
     };
-<<<<<<< HEAD
-    let transform = Transform::numbered(&mut decomposed)?;
-    let roots = decomposed.ints_attr("tree_roots")?
-        .into_iter()
-        .map(|at| Place::Branch(at as i32))
-        .collect::<List<Place>>();
-||||||| 997066bb66b
-    let transform = Transform::numbered(decomposed)?;
-    let roots = decomposed.ints_attr("tree_roots")?
-        .into_iter()
-        .map(|at| Place::Branch(at as i32))
-        .collect::<List<Place>>();
-=======
-    let transform = Transform::numbered(decomposed, post_transform)?;
+    let transform = Transform::numbered(&decomposed, post_transform)?;
     let roots = tree_roots.into_iter().map(|at| Place::Branch(at as i32)).collect::<List<Place>>();
->>>>>>> origin/main
     let votes = Votes {
         given: (0..<leaves)
             .into_iter()
@@ -581,19 +501,9 @@ internal fn tree_ensemble(
     };
 
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let at = Forest::of(branches, ids.len(), roots).descended(&mut decomposed, &mut body)?;
-    let y = votes.counted(&decomposed, &mut body, &at, aggregate)?;
-    body.output(body.binary(_::CastLike, &transform.applied(&mut body, &y), &node.inputs[0]), &node);
-||||||| 997066bb66b
-    let at = Forest::of(branches, ids.len(), roots).descended(decomposed, body)?;
-    let y = votes.counted(decomposed, body, &at, aggregate)?;
-    body.output(body.binary(_::CastLike, &transform.applied(body, &y), &node.inputs[0]), &node);
-=======
-    let at = Forest::of(branches, leaves, roots).descended(decomposed, body, x)?;
-    let scores = votes.counted(decomposed, body, &at, aggregate)?;
-    body.output_like(&transform.applied(body, &scores), &x, &y);
->>>>>>> origin/main
+    let at = Forest::of(branches, leaves, roots).descended(&mut decomposed, &mut body, x)?;
+    let scores = votes.counted(&decomposed, &mut body, &at, aggregate)?;
+    body.output_like(&transform.applied(&mut body, &scores), &x, &y);
     return Result::Ok(());
 }
 
@@ -613,24 +523,6 @@ fn alike(decomposed: &Decomposed, stem: String, lens: List<i32>) -> Result<(), S
     return Result::Ok(());
 }
 
-<<<<<<< HEAD
-fn tensor_of(decomposed: &mut Decomposed, name: String) -> Result<Numbers, String> {
-    let Some(a) = decomposed.attr(name) else {
-        return Result::Err(`${decomposed.node.site()}: is given no ${name}`);
-    };
-    return Result::Ok(Numbers::of(&decomposed, &a)?.0);
-}
-
-||||||| 997066bb66b
-fn tensor_of(decomposed: &mut Decomposed, name: String) -> Result<Numbers, String> {
-    let Some(a) = decomposed.attr(name) else {
-        return Result::Err(`${decomposed.node.site()}: is given no ${name}`);
-    };
-    return Result::Ok(Numbers::of(decomposed, &a)?.0);
-}
-
-=======
->>>>>>> origin/main
 fn place_of(at: i64, is_leaf: i64) -> Place {
     return if is_leaf != 0 { Place::Leaf(at as i32) } else { Place::Branch(at as i32) };
 }
@@ -696,46 +588,16 @@ fn listed_forest(
     targets: i64,
 ) -> Result<[Forest, Votes], String> {
     let site = decomposed.node.site();
-<<<<<<< HEAD
-    decomposed.attr("nodes_hitrates");
-    decomposed.attr("nodes_hitrates_as_tensor");
-    let trees = decomposed.ints_attr("nodes_treeids")?;
-    let ids = decomposed.ints_attr("nodes_nodeids")?;
-    let modes = decomposed.strings_attr("nodes_modes")?;
-    let features = decomposed.ints_attr("nodes_featureids")?;
-    let values = floats_or_none(&mut decomposed, "nodes_values")?;
-    let yes = decomposed.ints_attr("nodes_truenodeids")?;
-    let no = decomposed.ints_attr("nodes_falsenodeids")?;
-||||||| 997066bb66b
-    decomposed.attr("nodes_hitrates");
-    decomposed.attr("nodes_hitrates_as_tensor");
-    let trees = decomposed.ints_attr("nodes_treeids")?;
-    let ids = decomposed.ints_attr("nodes_nodeids")?;
-    let modes = decomposed.strings_attr("nodes_modes")?;
-    let features = decomposed.ints_attr("nodes_featureids")?;
-    let values = floats_or_none(decomposed, "nodes_values")?;
-    let yes = decomposed.ints_attr("nodes_truenodeids")?;
-    let no = decomposed.ints_attr("nodes_falsenodeids")?;
-=======
     let trees = decomposed.needed("nodes_treeids", nodes.treeids)?;
     let ids = decomposed.needed("nodes_nodeids", nodes.nodeids)?;
     let modes = decomposed.needed("nodes_modes", nodes.modes)?;
     let features = decomposed.needed("nodes_featureids", nodes.featureids)?;
-    let values = floats_given(decomposed, nodes.values, &nodes.values_as_tensor)?;
+    let values = floats_given(&decomposed, nodes.values, &nodes.values_as_tensor)?;
     let yes = decomposed.needed("nodes_truenodeids", nodes.truenodeids)?;
     let no = decomposed.needed("nodes_falsenodeids", nodes.falsenodeids)?;
->>>>>>> origin/main
     let count = ids.len();
-<<<<<<< HEAD
-    let tracks = tracks_of(&mut decomposed, count)?;
-    alike(&decomposed, "nodes", [
-||||||| 997066bb66b
-    let tracks = tracks_of(decomposed, count)?;
-    alike(decomposed, "nodes", [
-=======
     let tracks = tracks_of(nodes.tracks_true, count);
-    alike(decomposed, "nodes", [
->>>>>>> origin/main
+    alike(&decomposed, "nodes", [
         count,
         trees.len(),
         modes.len(),
@@ -802,25 +664,11 @@ fn listed_forest(
         }
     }
 
-<<<<<<< HEAD
-    let voters = decomposed.ints_attr(`${stem}_treeids`)?;
-    let nodes = decomposed.ints_attr(`${stem}_nodeids`)?;
-    let chosen = decomposed.ints_attr(`${stem}_ids`)?;
-    let weights = floats_or_none(&mut decomposed, `${stem}_weights`)?;
-    alike(&decomposed, stem, [
-||||||| 997066bb66b
-    let voters = decomposed.ints_attr(`${stem}_treeids`)?;
-    let nodes = decomposed.ints_attr(`${stem}_nodeids`)?;
-    let chosen = decomposed.ints_attr(`${stem}_ids`)?;
-    let weights = floats_or_none(decomposed, `${stem}_weights`)?;
-    alike(decomposed, stem, [
-=======
     let voters = decomposed.needed(`${voted.stem}_treeids`, voted.treeids)?;
     let voting = decomposed.needed(`${voted.stem}_nodeids`, voted.nodeids)?;
     let chosen = decomposed.needed(`${voted.stem}_ids`, voted.ids)?;
-    let weights = floats_given(decomposed, voted.weights, &voted.weights_as_tensor)?;
-    alike(decomposed, voted.stem, [
->>>>>>> origin/main
+    let weights = floats_given(&decomposed, voted.weights, &voted.weights_as_tensor)?;
+    alike(&decomposed, voted.stem, [
         voters.len(),
         voting.len(),
         chosen.len(),
@@ -856,21 +704,6 @@ fn based(
 }
 
 /// `TreeEnsembleRegressor`: "Returns the regressed values for each input in N."
-<<<<<<< HEAD
-internal fn tree_ensemble_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let targets = decomposed.count_attr("n_targets")?;
-    let [forest, votes] = listed_forest(&mut decomposed, "target", targets)?;
-    let base = floats_or_none(&mut decomposed, "base_values")?;
-    let aggregate: Aggregate = match decomposed.string_attr("aggregate_function")? {
-||||||| 997066bb66b
-internal fn tree_ensemble_regressor(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let targets = decomposed.count_attr("n_targets")?;
-    let [forest, votes] = listed_forest(decomposed, "target", targets)?;
-    let base = floats_or_none(decomposed, "base_values")?;
-    let aggregate: Aggregate = match decomposed.string_attr("aggregate_function")? {
-=======
 internal fn tree_ensemble_regressor(
     op: AiOnnxMlTreeEnsembleRegressorOp,
     decomposed: &mut Decomposed,
@@ -902,7 +735,7 @@ internal fn tree_ensemble_regressor(
         target_weights_as_tensor,
         y,
     } = op;
-    let targets = targets_of(decomposed, n_targets)?;
+    let targets = targets_of(&decomposed, n_targets)?;
     let nodes = ListedNodes {
         treeids,
         nodeids,
@@ -922,10 +755,9 @@ internal fn tree_ensemble_regressor(
         weights: target_weights,
         weights_as_tensor: target_weights_as_tensor,
     };
-    let [forest, votes] = listed_forest(decomposed, nodes, voted, targets)?;
-    let base = floats_given(decomposed, base_values, &base_values_as_tensor)?;
+    let [forest, votes] = listed_forest(&decomposed, nodes, voted, targets)?;
+    let base = floats_given(&decomposed, base_values, &base_values_as_tensor)?;
     let aggregate: Aggregate = match aggregate_function {
->>>>>>> origin/main
         "AVERAGE" => _::Average,
         "SUM" => _::Sum,
         "MIN" => _::Min,
@@ -936,27 +768,11 @@ internal fn tree_ensemble_regressor(
             );
         },
     };
-<<<<<<< HEAD
-    let transform = Transform::of(&mut decomposed)?;
-||||||| 997066bb66b
-    let transform = Transform::of(decomposed)?;
-=======
-    let transform = Transform::of(decomposed, post_transform)?;
->>>>>>> origin/main
+    let transform = Transform::of(&decomposed, post_transform)?;
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let at = forest.descended(&mut decomposed, &mut body)?;
+    let at = forest.descended(&mut decomposed, &mut body, x)?;
     let scores = based(&decomposed, &mut body, votes.counted(&decomposed, &mut body, &at, aggregate)?, base, targets)?;
-    body.output(transform.applied(&mut body, &scores), &node);
-||||||| 997066bb66b
-    let at = forest.descended(decomposed, body)?;
-    let scores = based(decomposed, body, votes.counted(decomposed, body, &at, aggregate)?, base, targets)?;
-    body.output(transform.applied(body, &scores), &node);
-=======
-    let at = forest.descended(decomposed, body, x)?;
-    let scores = based(decomposed, body, votes.counted(decomposed, body, &at, aggregate)?, base, targets)?;
-    body.output_as(transform.applied(body, &scores), &y);
->>>>>>> origin/main
+    body.output_as(transform.applied(&mut body, &scores), &y);
     return Result::Ok(());
 }
 
@@ -967,13 +783,6 @@ internal fn tree_ensemble_regressor(
 /// the other's score is, nor which is on top. onnxruntime takes the votes as the
 /// score of the second label, which is on top where it is above 0.5, or above 0
 /// where a weight is negative.
-<<<<<<< HEAD
-internal fn tree_ensemble_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let labels = Labels::of(&mut decomposed, "classlabels_int64s", "classlabels_strings")?;
-||||||| 997066bb66b
-internal fn tree_ensemble_classifier(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let labels = Labels::of(decomposed, "classlabels_int64s", "classlabels_strings")?;
-=======
 internal fn tree_ensemble_classifier(
     op: AiOnnxMlTreeEnsembleClassifierOp,
     decomposed: &mut Decomposed,
@@ -1006,18 +815,8 @@ internal fn tree_ensemble_classifier(
         y,
         z,
     } = op;
-    let labels = Labels::of(decomposed, classlabels_strings, "classlabels_int64s", classlabels_int64s)?;
->>>>>>> origin/main
+    let labels = Labels::of(&decomposed, classlabels_strings, "classlabels_int64s", classlabels_int64s)?;
     let targets = labels.len() as i64;
-<<<<<<< HEAD
-    let [forest, votes] = listed_forest(&mut decomposed, "class", targets)?;
-    let base = floats_or_none(&mut decomposed, "base_values")?;
-    let transform = Transform::of(&mut decomposed)?;
-||||||| 997066bb66b
-    let [forest, votes] = listed_forest(decomposed, "class", targets)?;
-    let base = floats_or_none(decomposed, "base_values")?;
-    let transform = Transform::of(decomposed)?;
-=======
     let nodes = ListedNodes {
         treeids,
         nodeids,
@@ -1037,34 +836,19 @@ internal fn tree_ensemble_classifier(
         weights: class_weights,
         weights_as_tensor: class_weights_as_tensor,
     };
-    let [forest, votes] = listed_forest(decomposed, nodes, listed, targets)?;
-    let base = floats_given(decomposed, base_values, &base_values_as_tensor)?;
-    let transform = Transform::of(decomposed, post_transform)?;
->>>>>>> origin/main
+    let [forest, votes] = listed_forest(&decomposed, nodes, listed, targets)?;
+    let base = floats_given(&decomposed, base_values, &base_values_as_tensor)?;
+    let transform = Transform::of(&decomposed, post_transform)?;
     body.computes_in(ElementKind::F32);
-<<<<<<< HEAD
-    let at = forest.descended(&mut decomposed, &mut body)?;
-||||||| 997066bb66b
-    let at = forest.descended(decomposed, body)?;
-=======
-    let at = forest.descended(decomposed, body, x)?;
->>>>>>> origin/main
+    let at = forest.descended(&mut decomposed, &mut body, x)?;
     let voted = |target: i64| !votes.given.is_empty() && votes.given.into_iter().all(&|vote| vote.target == target);
     let [is_first, is_second] = [
         voted(0),
         voted(1),
     ];
     if targets != 2 || base.len() > 1 || !(is_first || is_second) {
-<<<<<<< HEAD
         let scores = based(&decomposed, &mut body, votes.counted(&decomposed, &mut body, &at, _::Sum)?, base, targets)?;
-        classified(&decomposed, &mut body, labels, &highest(&mut body, &scores), transform.applied(&mut body, &scores));
-||||||| 997066bb66b
-        let scores = based(decomposed, body, votes.counted(decomposed, body, &at, _::Sum)?, base, targets)?;
-        classified(decomposed, body, labels, &highest(body, &scores), transform.applied(body, &scores));
-=======
-        let scores = based(decomposed, body, votes.counted(decomposed, body, &at, _::Sum)?, base, targets)?;
-        classified(body, labels, &highest(body, &scores), transform.applied(body, &scores), [y, z]);
->>>>>>> origin/main
+        classified(&mut body, labels, &highest(&mut body, &scores), transform.applied(&mut body, &scores), [y, z]);
         return Result::Ok(());
     }
 
@@ -1083,12 +867,6 @@ internal fn tree_ensemble_classifier(
         let first = body.binary(_::Mul, &own, &body.constant(0.0));
         transform.applied(&mut body, &body.node(_::Concat, [first, own], [int_holder("axis", 1)]));
     };
-<<<<<<< HEAD
-    classified(&decomposed, &mut body, labels, &best, scores);
-||||||| 997066bb66b
-    classified(decomposed, body, labels, &best, scores);
-=======
-    classified(body, labels, &best, scores, [y, z]);
->>>>>>> origin/main
+    classified(&mut body, labels, &best, scores, [y, z]);
     return Result::Ok(());
 }
