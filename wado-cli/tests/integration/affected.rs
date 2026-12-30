@@ -234,7 +234,8 @@ fn a_change_reaches_through_an_inline_path_source() {
     let root = tmp.path();
     fs::write(
         root.join("alone/src/lib.wado"),
-        format!("use {{ b }} from \"lib:b\" with {{ path: \"../../base\" }};\n{TEST}"),
+        // A comment may stand anywhere the grammar takes a space.
+        format!("use {{ b }} from \"lib:b\" with {{ path /* c */ : \"../../base\" }};\n{TEST}"),
     )
     .unwrap();
     commit(root);

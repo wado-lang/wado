@@ -211,9 +211,11 @@ impl Dependencies {
             let text = Disk
                 .read(&file)
                 .map_err(|e| CliExit::error(format!("{}: {e}", file.display())))?;
-            // The parse is the cost, and few modules hold a `path` field.
-            let mut fields = text.match_indices(ImportAttributes::PATH);
-            if !fields.any(|(at, name)| text[at + name.len()..].trim_start().starts_with(':')) {
+            // The parse is the cost, and few modules hold a `path` field: the
+            // name, then a colon, with nothing but space and comments between.
+            let mut names = text.match_indices(ImportAttributes::PATH);
+            if !names.any(|(at, name)| text[at + name.len()..].trim_start().starts_with([':', '/']))
+            {
                 continue;
             }
             let dir = file.parent().expect("a file has a directory");

@@ -325,12 +325,13 @@ A path [stays in its package](./spec-modules.md#paths-stay-in-their-package), so
 these cover everything the package's sources name. A file in no package may name
 any file, so any change reaches it.
 
-Three things that decide a test are not followed. After a change to one of them,
+These things decide a test and are not followed. After a change to one of them,
 run without `--since`:
 
 - A file outside the package that `--dir` or a program the test runs lets it
   read.
 - A file reached through a symbolic link that leaves the package.
+- A package that only an inline source in a file not named `*.wado` names.
 - The `wado` binary, with the standard library it carries.
 
 `wado workspace affected --since <revision>` prints the packages the change
