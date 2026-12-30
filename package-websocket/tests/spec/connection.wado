@@ -61,9 +61,9 @@ pub struct Answer {
 /// The connection fails (§7.1.7), and the closure reported is not clean. What
 /// the reason says, there and in the Close sent, is left open.
 pub struct Failure {
-    /// The codes it may fail with: more than one where a frame breaks several
-    /// rules, since §7.1.7 asks only for "an appropriate status code".
-    pub codes: List<u16>,
+    /// Where a frame breaks several rules, the code of the first one `step`
+    /// checks: §7.1.7 asks only for "an appropriate status code".
+    pub code: u16,
     /// Whether a Close carrying the code is sent: this end sent none before.
     pub told: bool,
 }
@@ -158,14 +158,13 @@ fn receive(state: &State, frame: &ClientFrame) -> [State, Answer] {
 
 fn receive_data(state: &State, frame: &ClientFrame) -> [State, Answer] {
     let mut message = Unfinished { text: frame.opcode == TEXT, data: [] };
-    let out_of_turn: List<u16> = if frame.payload.len() > MAX_MESSAGE { [1002, 1009] } else { [1002] };
     if let Some(open) = state.message {
         if frame.opcode != CONTINUATION {
-            return fail_with_any(state, out_of_turn, "§5.4: a message starts inside another");
+            return fail(state, 1002, "§5.4: a message starts inside another");
         }
         message = open;
     } else if frame.opcode == CONTINUATION {
-        return fail_with_any(state, out_of_turn, "§5.4: no message to continue");
+        return fail(state, 1002, "§5.4: no message to continue");
     }
     message.data.extend(&frame.payload);
     if message.data.len() > MAX_MESSAGE {
@@ -235,14 +234,10 @@ pub fn may_carry(code: u16) -> bool {
 }
 
 fn fail(state: &State, code: u16, why: String) -> [State, Answer] {
-    return fail_with_any(state, [code], why);
-}
-
-fn fail_with_any(state: &State, codes: List<u16>, why: String) -> [State, Answer] {
     let told = state.stage == Stage::Open;
     return [
         closed(),
-        Answer { failed: Option::Some(Failure { codes, told }), why },
+        Answer { failed: Option::Some(Failure { code, told }), why },
     ];
 }
 

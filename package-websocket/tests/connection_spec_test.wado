@@ -73,13 +73,7 @@ fn agrees(after: &State, answer: &Answer, seen: &Seen) -> bool {
     if seen.refused != answer.refused || seen.closed != (after.stage == Stage::Closed) {
         return false;
     }
-    if let Some({ codes, told }) = answer.failed {
-        if seen.events.len() != 1 {
-            return false;
-        }
-        let Closed({ code, clean: false, .. }) = seen.events[0] else {
-            return false;
-        };
+    if let Some({ code, told }) = answer.failed {
         let sent = if told {
             let close = [(code >> 8) as u8, (code & 0xFF) as u8] as ByteList;
             seen.sent.len() >= 4
@@ -89,7 +83,9 @@ fn agrees(after: &State, answer: &Answer, seen: &Seen) -> bool {
         } else {
             seen.sent.is_empty();
         };
-        return sent && codes.contains(&code);
+        return sent
+            && seen.events.len() == 1
+            && seen.events[0] matches { Closed(closure) && closure.code == code && !closure.clean };
     }
     let mut sent: ByteList = [];
     for let [opcode, payload] of answer.sent {

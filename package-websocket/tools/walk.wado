@@ -56,8 +56,7 @@ fn answer_line(answer: &Answer) -> String {
         };
         parts.push(`sends ${kind} ${shown(&payload)}`);
     }
-    if let Some({ codes, told }) = answer.failed {
-        let code = joined(codes.into_iter().map(|code| `${code}`).collect(), " or ");
+    if let Some({ code, told }) = answer.failed {
         parts.push(`fails with ${code}${if told { ", sending a Close" } else { "" }}`);
     }
     if let Some(event) = answer.event {

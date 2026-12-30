@@ -20,7 +20,7 @@ which `tests/deflate_test.wado` tests.
 
 Read the RFC, not `src/connection.wado`, to change the specification: one
 written from the implementation repeats its mistakes. Where the RFC allows
-several answers, `step` returns them all.
+several answers, `step` states the one this package gives, and says so.
 
 To judge what it says, walk it. The tool prints what each input does, and then
 what every other input would do next:
