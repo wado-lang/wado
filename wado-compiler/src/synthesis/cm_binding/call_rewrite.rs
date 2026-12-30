@@ -15,13 +15,13 @@ use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
 use crate::name::DeclaredHead;
 use crate::tir::{
-    CallArg, FunctionRef, ResolvedType, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirModule,
+    CallArg, FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirFunction, TirModule,
+    deref_to_layers,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
 
-use crate::synthesis::common::{builtin_call, cast, deref_expr, option_none};
+use crate::synthesis::common::{builtin_call, cast, option_none};
 
 use super::callback_export::Callbacks;
 use super::import_adapter::is_gc_passthrough_param;
@@ -63,15 +63,12 @@ impl TirMutVisitor for CallRewriteWalker<'_> {
 
 /// `arg` read through each reference to an extern handle it is. An adapter
 /// takes the handle, and a reference to one is a cell holding it.
-fn extern_handle_by_value(mut arg: TirExpr, type_table: &TypeTable) -> TirExpr {
-    if !type_table.is_extern_handle(type_table.peel_spelled_refs(arg.type_id)) {
-        return arg;
+fn extern_handle_by_value(arg: TirExpr, type_table: &TypeTable) -> TirExpr {
+    if type_table.is_extern_handle(type_table.peel_spelled_refs(arg.type_id)) {
+        deref_to_layers(arg, 0, type_table)
+    } else {
+        arg
     }
-    while let ResolvedType::Ref(inner) | ResolvedType::MutRef(inner) = type_table.get(arg.type_id) {
-        let span = arg.span;
-        arg = deref_expr(arg, *inner, span);
-    }
-    arg
 }
 
 /// The args from WASI param `param_offset` on that reach an adapter param, each
