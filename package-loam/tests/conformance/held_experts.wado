@@ -24,16 +24,8 @@ pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f
         };
         let r = logits::<layers::R1>(pass);
         let q = logits::<layers::R11>(pass + 1);
-<<<<<<< HEAD
-        let got = layers::compute(&mut device, &x, &r, &q, &mut held);
-        let want = layers::compute(&mut device, &x, &r, &q, &mut whole);
-||||||| 8a04eaaa691
-        let got = layers::compute(device, &x, &r, &q, &mut held);
-        let want = layers::compute(device, &x, &r, &q, &mut whole);
-=======
-        let got = layers::compute(device, &x, &r, &q, &mut held).unwrap();
-        let want = layers::compute(device, &x, &r, &q, &mut whole).unwrap();
->>>>>>> origin/main
+        let got = layers::compute(&mut device, &x, &r, &q, &mut held).unwrap();
+        let want = layers::compute(&mut device, &x, &r, &q, &mut whole).unwrap();
         apart.push(deviation(&got.data, &want.data));
     }
     return apart;

@@ -339,19 +339,9 @@ fn emit_run(
         opening.push(line);
     }
 
-<<<<<<< HEAD
     let extent_of = |tensor: &String, axis: i32| `${tensor}.extents[${axis}]`;
     let carriers = length_carriers(&graph, &checked, &stages);
-    let checks = input_checks(&graph, &checked.shapes, &names, &HashSet::new(), extent_of);
-||||||| 8a04eaaa691
-    let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;
-    let carriers = length_carriers(graph, checked, stages);
-    let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), extent_of);
-=======
-    let extent_of = |tensor: &String, axis: i32| `${*tensor}.extents[${axis}]`;
-    let carriers = length_carriers(graph, checked, stages);
-    let checks = input_checks(graph, &checked.shapes, names, &HashSet::new(), caller, extent_of);
->>>>>>> origin/main
+    let checks = input_checks(&graph, &checked.shapes, &names, &HashSet::new(), caller, extent_of);
     let mut pending: List<Check> = checks.spelled.into_iter().map(|axis| Check::Spelled(axis)).collect();
     pending.extend(&owed_between(&checked, &stages).into_iter().map(|c| Check::Owed(c)).collect());
     opening.extend(&checks.host);
@@ -431,16 +421,8 @@ fn emit_run(
         body.lines.push(`return Result::Ok(${OUTPUTS} { ${fields.join(", ")} });`);
         compute.set_return_type(run_result(&OUTPUTS));
     } else {
-<<<<<<< HEAD
-        body.lines.push(`return ${output(&returned[0].name)};`);
-        compute.set_return_type(host_type(&checked, &returned[0].name));
-||||||| 8a04eaaa691
-        body.lines.push(`return ${output(&returned[0].name)};`);
-        compute.set_return_type(host_type(checked, &returned[0].name));
-=======
         body.lines.push(`return Result::Ok(${output(&returned[0].name)});`);
-        compute.set_return_type(run_result(&host_type(checked, &returned[0].name)));
->>>>>>> origin/main
+        compute.set_return_type(run_result(&host_type(&checked, &returned[0].name)));
     }
     w.blank();
     compute.emit(&mut w, &mut |w| {
@@ -481,13 +463,7 @@ fn mapped_lines(
         let is_holder = checked.holders.contains_key(operand);
         if is_holder && vi.form matches { _::Tensor } {
             if i > 0 {
-<<<<<<< HEAD
-                lines.push(wado`expect_samples("${operand}", ${held[operand]}.len(), ${count});`);
-||||||| 8a04eaaa691
-                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count});`);
-=======
-                lines.push(wado`expect_samples("${operand}", (${held[operand]}).len(), ${count})?;`);
->>>>>>> origin/main
+                lines.push(wado`expect_samples("${operand}", ${held[operand]}.len(), ${count})?;`);
             }
             given.push(`&renamed(&${held[operand]}[${run.number()}])`);
         } else {
@@ -521,22 +497,10 @@ impl Check {
         };
     }
 
-<<<<<<< HEAD
-    fn line(&self, lengths: &mut Symbols) -> Result<String, EmitError> {
-        return match &self {
-            Spelled(axis) => axis.check(&mut lengths),
-            Owed(c) => check_of(&c, &mut lengths),
-||||||| 8a04eaaa691
-    fn line(&self, lengths: &mut Symbols) -> Result<String, EmitError> {
-        return match self {
-            Spelled(axis) => axis.check(lengths),
-            Owed(c) => check_of(c, lengths),
-=======
     fn line(&self, lengths: &mut Symbols, caller: &Caller) -> Result<String, EmitError> {
-        return match self {
-            Spelled(axis) => axis.check(lengths, caller),
-            Owed(c) => check_of(c, lengths, caller),
->>>>>>> origin/main
+        return match &self {
+            Spelled(axis) => axis.check(&mut lengths, &caller),
+            Owed(c) => check_of(&c, &mut lengths, &caller),
         };
     }
 }
@@ -706,15 +670,9 @@ fn holder_checks(h: &Holder, value: &String, spelled: &String, caller: &Caller) 
             -1;
         });
     }
-<<<<<<< HEAD
-    let check = `refuse(input_mismatch(&held, ${wado`"${value}"`}, [${axes.join(", ")}], ${stated}));`;
-||||||| 8a04eaaa691
-    let check = `refuse(input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated}));`;
-=======
     let check = caller.shape_line(
-        `input_mismatch(held, ${wado`"${*value}"`}, [${axes.join(", ")}], ${stated})`,
+        `input_mismatch(&held, ${wado`"${value}"`}, [${axes.join(", ")}], ${stated})`,
     );
->>>>>>> origin/main
     return match h.form {
         _::Tensor => unreachable(),
         _::Sequence => [`for let held of &${spelled} { ${check} }`],
@@ -760,25 +718,11 @@ fn key_list(keys: &MapKeys) -> String {
 
 /// The call that computes `op` over the operand `x` spells.
 fn map_call(op: &MapOp, x: &String) -> String {
-<<<<<<< HEAD
     return match &op {
-        Zipped(keys) => `rows_zipped(${x}, ${key_list(&keys)})`,
+        Zipped(keys) => `rows_zipped(${x}, ${key_list(&keys)})?`,
         Vectorized(keys) => `map_vectorized(${x}, ${key_list(&keys)})`,
-        Values({ length: Some(n), .. }) => `map_placed(${x}, ${n})`,
-        Values({ length: null, .. }) => `map_values(${x})`,
-||||||| 8a04eaaa691
-    return match op {
-        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})`,
-        Vectorized(keys) => `map_vectorized(${*x}, ${key_list(keys)})`,
-        Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})`,
-        Values({ length: null, .. }) => `map_values(${*x})`,
-=======
-    return match op {
-        Zipped(keys) => `rows_zipped(${*x}, ${key_list(keys)})?`,
-        Vectorized(keys) => `map_vectorized(${*x}, ${key_list(keys)})`,
-        Values({ length: Some(n), .. }) => `map_placed(${*x}, ${n})?`,
-        Values({ length: null, .. }) => `map_values(${*x})?`,
->>>>>>> origin/main
+        Values({ length: Some(n), .. }) => `map_placed(${x}, ${n})?`,
+        Values({ length: null, .. }) => `map_values(${x})?`,
     };
 }
 
@@ -805,27 +749,11 @@ fn holder_call(operation: &CoreNode, op: &HolderOp, checked: &Checked, held: &Ha
             `tensors_chunked(${operand(0)}, ${axis}, ${position(1, "1")})?`;
         },
         Slices(axis) => `tensors_unstacked(${operand(0)}, ${axis})`,
-<<<<<<< HEAD
-        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `${place(0)}.len() as i64`)})`,
-        _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})`,
-        At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))`,
-||||||| 8a04eaaa691
-        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})`,
-        _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})`,
-        At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))`,
-=======
-        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `(${operand(0)}).len() as i64`)})?`,
+        _::Inserted => `with_tensor(${operand(0)}, ${operand(1)}, ${position(2, `${place(0)}.len() as i64`)})?`,
         _::Erased => `without_tensor(${operand(0)}, ${position(1, "-1")})?`,
         At(_) => `tensor_at(${operand(0)}, position_of(${operand(1)}))?`,
->>>>>>> origin/main
         _::Count => `tensor_count(${operand(0)})`,
-<<<<<<< HEAD
-        Joined({ axis, is_new, .. }) => `${if is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})`,
-||||||| 8a04eaaa691
-        Joined({ axis, is_new, .. }) => `${if *is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})`,
-=======
-        Joined({ axis, is_new, .. }) => `${if *is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})?`,
->>>>>>> origin/main
+        Joined({ axis, is_new, .. }) => `${if is_new { "tensors_stacked" } else { "tensors_joined" }}(${operand(0)}, ${axis})?`,
         _::Present => `Option::Some(${value(0)})`,
         _::IsPresent => `optional_is_held(${operand(0)})`,
         Value(_) => {
@@ -849,19 +777,9 @@ fn text_call(op: &TextOp, operands: &List<String>) -> String {
     let x = `&${operands[0]}`;
     return match &op {
         Held(_) => unreachable(),
-<<<<<<< HEAD
         _::Join => `texts_joined(${x}, &${operands[1]})`,
         _::Equal => `texts_equal(${x}, &${operands[1]})`,
-        Place(keys) => `places_among(${x}, ${key_list(&keys)})`,
-||||||| 8a04eaaa691
-        _::Join => `texts_joined(${x}, ${operand(1)})`,
-        _::Equal => `texts_equal(${x}, ${operand(1)})`,
-        Place(keys) => `places_among(${x}, ${key_list(keys)})`,
-=======
-        _::Join => `texts_joined(${x}, ${operand(1)})`,
-        _::Equal => `texts_equal(${x}, ${operand(1)})`,
-        Place(keys) => `places_among(${x}, ${key_list(keys)})?`,
->>>>>>> origin/main
+        Place(keys) => `places_among(${x}, ${key_list(&keys)})?`,
         Number(t) => `looked_up(${x}, ${texts(&t.texts)}, [${t.numbers.join(", ")}], ${t.other_number})`,
         Spell(t) => `looked_up(${x}, [${t.numbers.join(", ")}], ${texts(&t.texts)}, ${quoted(&t.other_text)})`,
         Normalize(n) => `texts_normalized(${x}, Casing::${n.casing}, ${texts(&n.stop)}, ${n.is_case_sensitive}, ${quoted(

@@ -24,16 +24,8 @@ impl OperatorCase for PackedAttentionCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(&mut backend));
-        return Computed::floats(PackedAttentionGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = PackedAttentionGraph::Model::new(PackedAttentionGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(PackedAttentionGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -62,16 +54,10 @@ impl OperatorCase for PackedAttentionScaleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(&mut backend));
-        return Computed::floats(PackedAttentionScaleGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = PackedAttentionScaleGraph::Model::new(PackedAttentionScaleGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionScaleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(
+            PackedAttentionScaleGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -100,16 +86,10 @@ impl OperatorCase for PackedAttentionAddedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(&mut backend));
-        return Computed::floats(PackedAttentionAddedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = PackedAttentionAddedGraph::Model::new(PackedAttentionAddedGraph::Params::embedded(backend));
-        return Computed::floats(PackedAttentionAddedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(
+            PackedAttentionAddedGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -139,33 +119,11 @@ impl OperatorCase for PackedMultiHeadAttentionCase {
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
         let mut model = PackedMultiHeadAttentionGraph::Model::new(PackedMultiHeadAttentionGraph::Params::embedded(
-<<<<<<< HEAD
             &mut backend,
         ));
         return Computed::floats(PackedMultiHeadAttentionGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(
             1,
-        ), &inputs.floats(2), &mut model));
-||||||| 8a04eaaa691
-            backend,
-        ));
-        return Computed::floats(PackedMultiHeadAttentionGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ));
-=======
-            backend,
-        ));
-        return Computed::floats(PackedMultiHeadAttentionGraph::compute(
-            backend,
-            &inputs.floats(0),
-            &inputs.floats(1),
-            &inputs.floats(2),
-            &mut model,
-        ).unwrap());
->>>>>>> origin/main
+        ), &inputs.floats(2), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -279,19 +237,11 @@ impl OperatorCase for PackedMultiHeadAttentionPackedCase {
         let mut model = PackedMultiHeadAttentionPackedGraph::Model::new(
             PackedMultiHeadAttentionPackedGraph::Params::embedded(&mut backend),
         );
-<<<<<<< HEAD
         return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        return Computed::floats(PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        return Computed::floats(
-            PackedMultiHeadAttentionPackedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -555,7 +505,6 @@ impl OperatorCase for VarlenCausalConvSharedCaptureCase {
         let mut model = VarlenCausalConvSharedCaptureGraph::Model::new(
             VarlenCausalConvSharedCaptureGraph::Params::embedded(&mut backend),
         );
-<<<<<<< HEAD
         return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(
             &mut backend,
             &inputs.floats(0),
@@ -563,16 +512,7 @@ impl OperatorCase for VarlenCausalConvSharedCaptureCase {
             &inputs.floats(2),
             &inputs.floats(3),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model));
-=======
-        return Computed::floats(VarlenCausalConvSharedCaptureGraph::compute(backend, &inputs.floats(0), &inputs.floats(
-            1,
-        ), &inputs.floats(2), &inputs.floats(3), &mut model).unwrap());
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

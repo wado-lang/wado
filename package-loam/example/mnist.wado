@@ -79,13 +79,7 @@ fn classify(
     model: &mut mnist::Model<CpuBackend>,
     image: &Tensor<f32, [mnist::Input30, mnist::Input31, mnist::Input32, mnist::Input33]>,
 ) -> i32 {
-<<<<<<< HEAD
-    let logits = mnist::compute(&mut cpu, &image, &mut model);
-||||||| 8a04eaaa691
-    let logits = mnist::compute(cpu, image, model);
-=======
-    let logits = mnist::compute(cpu, image, model).unwrap();
->>>>>>> origin/main
+    let logits = mnist::compute(&mut cpu, &image, &mut model).unwrap();
     let mut best = 0;
     for let [digit, v] of logits.data.into_iter().enumerate() {
         if v > logits.data[best] {

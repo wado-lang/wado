@@ -80,16 +80,8 @@ fn alone<affine Bk: Backend>(g: &mut Bk, model: &mut gpt2::Model<Bk>, prompted: 
         &branch(false),
         &gpt2::Cache::empty(&mut g, 1),
         0,
-<<<<<<< HEAD
         &mut model,
-    );
-||||||| 8a04eaaa691
-        model,
-    );
-=======
-        model,
     ).unwrap();
->>>>>>> origin/main
     let mut tokens = sampling.first_tokens(&first.logits, prompted.len() as i64);
     let next = gpt2::decode(
         &mut g,
@@ -99,16 +91,8 @@ fn alone<affine Bk: Backend>(g: &mut Bk, model: &mut gpt2::Model<Bk>, prompted: 
         &first.cache,
         STEPS,
         &sampling,
-<<<<<<< HEAD
         &mut model,
-    );
-||||||| 8a04eaaa691
-        model,
-    );
-=======
-        model,
     ).unwrap();
->>>>>>> origin/main
     tokens.extend(&next.tokens.data);
     return tokens;
 }
@@ -125,22 +109,12 @@ fn side_by_side<affine Bk: Backend>(
     let mut tokens: List<List<i64>> = [];
     for let slot of 0..<slots {
         let p = prompt(slot);
-<<<<<<< HEAD
-        tokens.push([requests.place(&mut g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, &mut model)]);
-||||||| 8a04eaaa691
-        tokens.push([requests.place(g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, model)]);
-=======
-        tokens.push([requests.place(g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, model).unwrap()]);
->>>>>>> origin/main
+        tokens.push([
+            requests.place(&mut g, slot, &ids(p), &mask(p.len()), &branch(false), &sampling, &mut model).unwrap(),
+        ]);
     }
     let started = MonotonicClock::now();
-<<<<<<< HEAD
-    let next = requests.decode(&mut g, &branch(true), STEPS, &sampling, &mut model);
-||||||| 8a04eaaa691
-    let next = requests.decode(g, &branch(true), STEPS, &sampling, model);
-=======
-    let next = requests.decode(g, &branch(true), STEPS, &sampling, model).unwrap();
->>>>>>> origin/main
+    let next = requests.decode(&mut g, &branch(true), STEPS, &sampling, &mut model).unwrap();
     let ended = MonotonicClock::now();
     for let slot of 0..<slots {
         tokens[slot].extend(&next.data[slot * STEPS..<(slot + 1) * STEPS].to_list());

@@ -24,18 +24,10 @@ impl OperatorCase for MatMulCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = MatMulGraph::Model::new(MatMulGraph::Params::embedded(&mut backend));
-        return Computed::floats(MatMulGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-||||||| 8a04eaaa691
-        let mut model = MatMulGraph::Model::new(MatMulGraph::Params::embedded(backend));
-        return Computed::floats(MatMulGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = MatMulGraph::Model::new(MatMulGraph::Params::embedded(backend));
         return Computed::floats(
-            MatMulGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+            MatMulGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -69,23 +61,13 @@ impl OperatorCase for MatMulBatchedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = MatMulBatchedGraph::Model::new(MatMulBatchedGraph::Params::embedded(&mut backend));
         return Computed::floats(MatMulBatchedGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = MatMulBatchedGraph::Model::new(MatMulBatchedGraph::Params::embedded(backend));
-        return Computed::floats(MatMulBatchedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = MatMulBatchedGraph::Model::new(MatMulBatchedGraph::Params::embedded(backend));
-        return Computed::floats(
-            MatMulBatchedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -119,23 +101,13 @@ impl OperatorCase for MatMulSharedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = MatMulSharedGraph::Model::new(MatMulSharedGraph::Params::embedded(&mut backend));
         return Computed::floats(MatMulSharedGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = MatMulSharedGraph::Model::new(MatMulSharedGraph::Params::embedded(backend));
-        return Computed::floats(MatMulSharedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = MatMulSharedGraph::Model::new(MatMulSharedGraph::Params::embedded(backend));
-        return Computed::floats(
-            MatMulSharedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -169,25 +141,13 @@ impl OperatorCase for MatMulRowVectorCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = MatMulRowVectorGraph::Model::new(MatMulRowVectorGraph::Params::embedded(&mut backend));
         return Computed::floats(MatMulRowVectorGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = MatMulRowVectorGraph::Model::new(MatMulRowVectorGraph::Params::embedded(backend));
-        return Computed::floats(
-            MatMulRowVectorGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
-=======
-        let mut model = MatMulRowVectorGraph::Model::new(MatMulRowVectorGraph::Params::embedded(backend));
-        return Computed::floats(
-            MatMulRowVectorGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -292,18 +252,12 @@ impl OperatorCase for MatMulTransposedWeightCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = MatMulTransposedWeightGraph::Model::new(MatMulTransposedWeightGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(MatMulTransposedWeightGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = MatMulTransposedWeightGraph::Model::new(MatMulTransposedWeightGraph::Params::embedded(backend));
-        return Computed::floats(MatMulTransposedWeightGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = MatMulTransposedWeightGraph::Model::new(MatMulTransposedWeightGraph::Params::embedded(backend));
-        return Computed::floats(MatMulTransposedWeightGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(
+            MatMulTransposedWeightGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -412,23 +366,13 @@ impl OperatorCase for GemmHalfScaledCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GemmHalfScaledGraph::Model::new(GemmHalfScaledGraph::Params::embedded(&mut backend));
         return Computed::floats(GemmHalfScaledGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = GemmHalfScaledGraph::Model::new(GemmHalfScaledGraph::Params::embedded(backend));
-        return Computed::floats(GemmHalfScaledGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = GemmHalfScaledGraph::Model::new(GemmHalfScaledGraph::Params::embedded(backend));
-        return Computed::floats(
-            GemmHalfScaledGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -617,16 +561,8 @@ impl OperatorCase for TransposeReversedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = TransposeReversedGraph::Model::new(TransposeReversedGraph::Params::embedded(&mut backend));
-        return Computed::floats(TransposeReversedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = TransposeReversedGraph::Model::new(TransposeReversedGraph::Params::embedded(backend));
-        return Computed::floats(TransposeReversedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = TransposeReversedGraph::Model::new(TransposeReversedGraph::Params::embedded(backend));
-        return Computed::floats(TransposeReversedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(TransposeReversedGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -655,16 +591,8 @@ impl OperatorCase for TransposeSwapCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = TransposeSwapGraph::Model::new(TransposeSwapGraph::Params::embedded(&mut backend));
-        return Computed::floats(TransposeSwapGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = TransposeSwapGraph::Model::new(TransposeSwapGraph::Params::embedded(backend));
-        return Computed::floats(TransposeSwapGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = TransposeSwapGraph::Model::new(TransposeSwapGraph::Params::embedded(backend));
-        return Computed::floats(TransposeSwapGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(TransposeSwapGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -693,16 +621,8 @@ impl OperatorCase for TransposeCycleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = TransposeCycleGraph::Model::new(TransposeCycleGraph::Params::embedded(&mut backend));
-        return Computed::floats(TransposeCycleGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = TransposeCycleGraph::Model::new(TransposeCycleGraph::Params::embedded(backend));
-        return Computed::floats(TransposeCycleGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = TransposeCycleGraph::Model::new(TransposeCycleGraph::Params::embedded(backend));
-        return Computed::floats(TransposeCycleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(TransposeCycleGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -731,16 +651,8 @@ impl OperatorCase for ReshapeKeepRestCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReshapeKeepRestGraph::Model::new(ReshapeKeepRestGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReshapeKeepRestGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReshapeKeepRestGraph::Model::new(ReshapeKeepRestGraph::Params::embedded(backend));
-        return Computed::floats(ReshapeKeepRestGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReshapeKeepRestGraph::Model::new(ReshapeKeepRestGraph::Params::embedded(backend));
-        return Computed::floats(ReshapeKeepRestGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReshapeKeepRestGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -769,16 +681,8 @@ impl OperatorCase for ReshapeSplitCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReshapeSplitGraph::Model::new(ReshapeSplitGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReshapeSplitGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReshapeSplitGraph::Model::new(ReshapeSplitGraph::Params::embedded(backend));
-        return Computed::floats(ReshapeSplitGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReshapeSplitGraph::Model::new(ReshapeSplitGraph::Params::embedded(backend));
-        return Computed::floats(ReshapeSplitGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReshapeSplitGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -807,16 +711,8 @@ impl OperatorCase for FlattenAllCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = FlattenAllGraph::Model::new(FlattenAllGraph::Params::embedded(&mut backend));
-        return Computed::floats(FlattenAllGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = FlattenAllGraph::Model::new(FlattenAllGraph::Params::embedded(backend));
-        return Computed::floats(FlattenAllGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = FlattenAllGraph::Model::new(FlattenAllGraph::Params::embedded(backend));
-        return Computed::floats(FlattenAllGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(FlattenAllGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -845,16 +741,8 @@ impl OperatorCase for FlattenLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = FlattenLastGraph::Model::new(FlattenLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(FlattenLastGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = FlattenLastGraph::Model::new(FlattenLastGraph::Params::embedded(backend));
-        return Computed::floats(FlattenLastGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = FlattenLastGraph::Model::new(FlattenLastGraph::Params::embedded(backend));
-        return Computed::floats(FlattenLastGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(FlattenLastGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -883,16 +771,8 @@ impl OperatorCase for UnsqueezeEndsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = UnsqueezeEndsGraph::Model::new(UnsqueezeEndsGraph::Params::embedded(&mut backend));
-        return Computed::floats(UnsqueezeEndsGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = UnsqueezeEndsGraph::Model::new(UnsqueezeEndsGraph::Params::embedded(backend));
-        return Computed::floats(UnsqueezeEndsGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = UnsqueezeEndsGraph::Model::new(UnsqueezeEndsGraph::Params::embedded(backend));
-        return Computed::floats(UnsqueezeEndsGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(UnsqueezeEndsGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -921,16 +801,8 @@ impl OperatorCase for SqueezeAllCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SqueezeAllGraph::Model::new(SqueezeAllGraph::Params::embedded(&mut backend));
-        return Computed::floats(SqueezeAllGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SqueezeAllGraph::Model::new(SqueezeAllGraph::Params::embedded(backend));
-        return Computed::floats(SqueezeAllGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SqueezeAllGraph::Model::new(SqueezeAllGraph::Params::embedded(backend));
-        return Computed::floats(SqueezeAllGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SqueezeAllGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -959,16 +831,8 @@ impl OperatorCase for SqueezeLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SqueezeLastGraph::Model::new(SqueezeLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(SqueezeLastGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SqueezeLastGraph::Model::new(SqueezeLastGraph::Params::embedded(backend));
-        return Computed::floats(SqueezeLastGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SqueezeLastGraph::Model::new(SqueezeLastGraph::Params::embedded(backend));
-        return Computed::floats(SqueezeLastGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SqueezeLastGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -997,16 +861,8 @@ impl OperatorCase for SplitEqualCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SplitEqualGraph::Model::new(SplitEqualGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitEqualGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SplitEqualGraph::Model::new(SplitEqualGraph::Params::embedded(backend));
-        return Computed::floats(SplitEqualGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SplitEqualGraph::Model::new(SplitEqualGraph::Params::embedded(backend));
-        return Computed::floats(SplitEqualGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SplitEqualGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1035,16 +891,8 @@ impl OperatorCase for SplitSizesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SplitSizesGraph::Model::new(SplitSizesGraph::Params::embedded(&mut backend));
-        return Computed::floats(SplitSizesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SplitSizesGraph::Model::new(SplitSizesGraph::Params::embedded(backend));
-        return Computed::floats(SplitSizesGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SplitSizesGraph::Model::new(SplitSizesGraph::Params::embedded(backend));
-        return Computed::floats(SplitSizesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SplitSizesGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1152,23 +1000,13 @@ impl OperatorCase for ConvSameLowerCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConvSameLowerGraph::Model::new(ConvSameLowerGraph::Params::embedded(&mut backend));
         return Computed::floats(ConvSameLowerGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = ConvSameLowerGraph::Model::new(ConvSameLowerGraph::Params::embedded(backend));
-        return Computed::floats(ConvSameLowerGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = ConvSameLowerGraph::Model::new(ConvSameLowerGraph::Params::embedded(backend));
-        return Computed::floats(
-            ConvSameLowerGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1202,18 +1040,10 @@ impl OperatorCase for Conv1DCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = Conv1DGraph::Model::new(Conv1DGraph::Params::embedded(&mut backend));
-        return Computed::floats(Conv1DGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-||||||| 8a04eaaa691
-        let mut model = Conv1DGraph::Model::new(Conv1DGraph::Params::embedded(backend));
-        return Computed::floats(Conv1DGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = Conv1DGraph::Model::new(Conv1DGraph::Params::embedded(backend));
         return Computed::floats(
-            Conv1DGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+            Conv1DGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1247,23 +1077,13 @@ impl OperatorCase for ConvGroupedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConvGroupedGraph::Model::new(ConvGroupedGraph::Params::embedded(&mut backend));
         return Computed::floats(ConvGroupedGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = ConvGroupedGraph::Model::new(ConvGroupedGraph::Params::embedded(backend));
-        return Computed::floats(ConvGroupedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = ConvGroupedGraph::Model::new(ConvGroupedGraph::Params::embedded(backend));
-        return Computed::floats(
-            ConvGroupedGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1381,16 +1201,8 @@ impl OperatorCase for SoftmaxLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxLastGraph::Model::new(SoftmaxLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(SoftmaxLastGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxLastGraph::Model::new(SoftmaxLastGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxLastGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxLastGraph::Model::new(SoftmaxLastGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxLastGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SoftmaxLastGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1419,16 +1231,8 @@ impl OperatorCase for SoftmaxFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxFirstGraph::Model::new(SoftmaxFirstGraph::Params::embedded(&mut backend));
-        return Computed::floats(SoftmaxFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxFirstGraph::Model::new(SoftmaxFirstGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxFirstGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxFirstGraph::Model::new(SoftmaxFirstGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SoftmaxFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1457,18 +1261,10 @@ impl OperatorCase for AddAtAxisCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = AddAtAxisGraph::Model::new(AddAtAxisGraph::Params::embedded(&mut backend));
-        return Computed::floats(AddAtAxisGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-||||||| 8a04eaaa691
-        let mut model = AddAtAxisGraph::Model::new(AddAtAxisGraph::Params::embedded(backend));
-        return Computed::floats(AddAtAxisGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = AddAtAxisGraph::Model::new(AddAtAxisGraph::Params::embedded(backend));
         return Computed::floats(
-            AddAtAxisGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+            AddAtAxisGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1539,22 +1335,12 @@ impl OperatorCase for SoftmaxFlattenedDefaultCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxFlattenedDefaultGraph::Model::new(SoftmaxFlattenedDefaultGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SoftmaxFlattenedDefaultGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxFlattenedDefaultGraph::Model::new(
-            SoftmaxFlattenedDefaultGraph::Params::embedded(backend),
+        return Computed::floats(
+            SoftmaxFlattenedDefaultGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
         );
-        return Computed::floats(SoftmaxFlattenedDefaultGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxFlattenedDefaultGraph::Model::new(
-            SoftmaxFlattenedDefaultGraph::Params::embedded(backend),
-        );
-        return Computed::floats(SoftmaxFlattenedDefaultGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1583,18 +1369,12 @@ impl OperatorCase for SoftmaxFlattenedFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxFlattenedFirstGraph::Model::new(SoftmaxFlattenedFirstGraph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(SoftmaxFlattenedFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxFlattenedFirstGraph::Model::new(SoftmaxFlattenedFirstGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxFlattenedFirstGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxFlattenedFirstGraph::Model::new(SoftmaxFlattenedFirstGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxFlattenedFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(
+            SoftmaxFlattenedFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1623,16 +1403,8 @@ impl OperatorCase for SoftmaxMiddleCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxMiddleGraph::Model::new(SoftmaxMiddleGraph::Params::embedded(&mut backend));
-        return Computed::floats(SoftmaxMiddleGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxMiddleGraph::Model::new(SoftmaxMiddleGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxMiddleGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxMiddleGraph::Model::new(SoftmaxMiddleGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxMiddleGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SoftmaxMiddleGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1661,16 +1433,8 @@ impl OperatorCase for SoftmaxLargeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SoftmaxLargeGraph::Model::new(SoftmaxLargeGraph::Params::embedded(&mut backend));
-        return Computed::floats(SoftmaxLargeGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SoftmaxLargeGraph::Model::new(SoftmaxLargeGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxLargeGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SoftmaxLargeGraph::Model::new(SoftmaxLargeGraph::Params::embedded(backend));
-        return Computed::floats(SoftmaxLargeGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SoftmaxLargeGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1699,16 +1463,8 @@ impl OperatorCase for ReduceMeanKeptCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceMeanKeptGraph::Model::new(ReduceMeanKeptGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReduceMeanKeptGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceMeanKeptGraph::Model::new(ReduceMeanKeptGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanKeptGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReduceMeanKeptGraph::Model::new(ReduceMeanKeptGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanKeptGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReduceMeanKeptGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1737,16 +1493,8 @@ impl OperatorCase for ReduceMeanDroppedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceMeanDroppedGraph::Model::new(ReduceMeanDroppedGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReduceMeanDroppedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceMeanDroppedGraph::Model::new(ReduceMeanDroppedGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanDroppedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReduceMeanDroppedGraph::Model::new(ReduceMeanDroppedGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanDroppedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReduceMeanDroppedGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1775,16 +1523,8 @@ impl OperatorCase for ReduceMeanAllCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceMeanAllGraph::Model::new(ReduceMeanAllGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReduceMeanAllGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceMeanAllGraph::Model::new(ReduceMeanAllGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanAllGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReduceMeanAllGraph::Model::new(ReduceMeanAllGraph::Params::embedded(backend));
-        return Computed::floats(ReduceMeanAllGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReduceMeanAllGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1813,16 +1553,8 @@ impl OperatorCase for ReduceSumLastCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceSumLastGraph::Model::new(ReduceSumLastGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReduceSumLastGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceSumLastGraph::Model::new(ReduceSumLastGraph::Params::embedded(backend));
-        return Computed::floats(ReduceSumLastGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReduceSumLastGraph::Model::new(ReduceSumLastGraph::Params::embedded(backend));
-        return Computed::floats(ReduceSumLastGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReduceSumLastGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1851,16 +1583,8 @@ impl OperatorCase for ReduceSumNoopCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceSumNoopGraph::Model::new(ReduceSumNoopGraph::Params::embedded(&mut backend));
-        return Computed::floats(ReduceSumNoopGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceSumNoopGraph::Model::new(ReduceSumNoopGraph::Params::embedded(backend));
-        return Computed::floats(ReduceSumNoopGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ReduceSumNoopGraph::Model::new(ReduceSumNoopGraph::Params::embedded(backend));
-        return Computed::floats(ReduceSumNoopGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ReduceSumNoopGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1889,16 +1613,8 @@ impl OperatorCase for ReduceSumInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ReduceSumInt64Graph::Model::new(ReduceSumInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(ReduceSumInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ReduceSumInt64Graph::Model::new(ReduceSumInt64Graph::Params::embedded(backend));
-        return Computed::ints(ReduceSumInt64Graph::compute(backend, &inputs.ints(0), &mut model));
-=======
-        let mut model = ReduceSumInt64Graph::Model::new(ReduceSumInt64Graph::Params::embedded(backend));
-        return Computed::ints(ReduceSumInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ReduceSumInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1927,16 +1643,8 @@ impl OperatorCase for SubInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SubInt64Graph::Model::new(SubInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(SubInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SubInt64Graph::Model::new(SubInt64Graph::Params::embedded(backend));
-        return Computed::ints(SubInt64Graph::compute(backend, &inputs.ints(0), &mut model));
-=======
-        let mut model = SubInt64Graph::Model::new(SubInt64Graph::Params::embedded(backend));
-        return Computed::ints(SubInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(SubInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -1965,16 +1673,8 @@ impl OperatorCase for ArgMaxKeptCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ArgMaxKeptGraph::Model::new(ArgMaxKeptGraph::Params::embedded(&mut backend));
-        return Computed::ints(ArgMaxKeptGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ArgMaxKeptGraph::Model::new(ArgMaxKeptGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxKeptGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ArgMaxKeptGraph::Model::new(ArgMaxKeptGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxKeptGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ArgMaxKeptGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2003,16 +1703,8 @@ impl OperatorCase for ArgMaxDroppedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ArgMaxDroppedGraph::Model::new(ArgMaxDroppedGraph::Params::embedded(&mut backend));
-        return Computed::ints(ArgMaxDroppedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ArgMaxDroppedGraph::Model::new(ArgMaxDroppedGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxDroppedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ArgMaxDroppedGraph::Model::new(ArgMaxDroppedGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxDroppedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ArgMaxDroppedGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2041,16 +1733,8 @@ impl OperatorCase for ArgMaxFirstCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ArgMaxFirstGraph::Model::new(ArgMaxFirstGraph::Params::embedded(&mut backend));
-        return Computed::ints(ArgMaxFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ArgMaxFirstGraph::Model::new(ArgMaxFirstGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxFirstGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ArgMaxFirstGraph::Model::new(ArgMaxFirstGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxFirstGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ArgMaxFirstGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2079,16 +1763,8 @@ impl OperatorCase for ArgMaxTiesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ArgMaxTiesGraph::Model::new(ArgMaxTiesGraph::Params::embedded(&mut backend));
-        return Computed::ints(ArgMaxTiesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ArgMaxTiesGraph::Model::new(ArgMaxTiesGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxTiesGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ArgMaxTiesGraph::Model::new(ArgMaxTiesGraph::Params::embedded(backend));
-        return Computed::ints(ArgMaxTiesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ArgMaxTiesGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2159,18 +1835,10 @@ impl OperatorCase for GatherRowsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GatherRowsGraph::Model::new(GatherRowsGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GatherRowsGraph::Model::new(GatherRowsGraph::Params::embedded(backend));
-        return Computed::floats(GatherRowsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
-=======
-        let mut model = GatherRowsGraph::Model::new(GatherRowsGraph::Params::embedded(backend));
         return Computed::floats(
-            GatherRowsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
+            GatherRowsGraph::compute(&mut backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2204,16 +1872,8 @@ impl OperatorCase for GatherScalarIndexCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GatherScalarIndexGraph::Model::new(GatherScalarIndexGraph::Params::embedded(&mut backend));
-        return Computed::floats(GatherScalarIndexGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GatherScalarIndexGraph::Model::new(GatherScalarIndexGraph::Params::embedded(backend));
-        return Computed::floats(GatherScalarIndexGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GatherScalarIndexGraph::Model::new(GatherScalarIndexGraph::Params::embedded(backend));
-        return Computed::floats(GatherScalarIndexGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GatherScalarIndexGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2279,23 +1939,13 @@ impl OperatorCase for GatherColumnsCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GatherColumnsGraph::Model::new(GatherColumnsGraph::Params::embedded(&mut backend));
         return Computed::floats(GatherColumnsGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.ints(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = GatherColumnsGraph::Model::new(GatherColumnsGraph::Params::embedded(backend));
-        return Computed::floats(GatherColumnsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model));
-=======
-        let mut model = GatherColumnsGraph::Model::new(GatherColumnsGraph::Params::embedded(backend));
-        return Computed::floats(
-            GatherColumnsGraph::compute(backend, &inputs.floats(0), &inputs.ints(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2329,16 +1979,8 @@ impl OperatorCase for SliceBackByTwoCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SliceBackByTwoGraph::Model::new(SliceBackByTwoGraph::Params::embedded(&mut backend));
-        return Computed::floats(SliceBackByTwoGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SliceBackByTwoGraph::Model::new(SliceBackByTwoGraph::Params::embedded(backend));
-        return Computed::floats(SliceBackByTwoGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SliceBackByTwoGraph::Model::new(SliceBackByTwoGraph::Params::embedded(backend));
-        return Computed::floats(SliceBackByTwoGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SliceBackByTwoGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2367,16 +2009,8 @@ impl OperatorCase for SliceTwoAxesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SliceTwoAxesGraph::Model::new(SliceTwoAxesGraph::Params::embedded(&mut backend));
-        return Computed::floats(SliceTwoAxesGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SliceTwoAxesGraph::Model::new(SliceTwoAxesGraph::Params::embedded(backend));
-        return Computed::floats(SliceTwoAxesGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = SliceTwoAxesGraph::Model::new(SliceTwoAxesGraph::Params::embedded(backend));
-        return Computed::floats(SliceTwoAxesGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(SliceTwoAxesGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2405,16 +2039,8 @@ impl OperatorCase for CastToInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastToInt64Graph::Model::new(CastToInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(CastToInt64Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastToInt64Graph::Model::new(CastToInt64Graph::Params::embedded(backend));
-        return Computed::ints(CastToInt64Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastToInt64Graph::Model::new(CastToInt64Graph::Params::embedded(backend));
-        return Computed::ints(CastToInt64Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(CastToInt64Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2443,16 +2069,8 @@ impl OperatorCase for CastToBoolCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastToBoolGraph::Model::new(CastToBoolGraph::Params::embedded(&mut backend));
-        return Computed::floats(CastToBoolGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastToBoolGraph::Model::new(CastToBoolGraph::Params::embedded(backend));
-        return Computed::floats(CastToBoolGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastToBoolGraph::Model::new(CastToBoolGraph::Params::embedded(backend));
-        return Computed::floats(CastToBoolGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastToBoolGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2481,16 +2099,8 @@ impl OperatorCase for CastBoolToInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastBoolToInt64Graph::Model::new(CastBoolToInt64Graph::Params::embedded(&mut backend));
-        return Computed::ints(CastBoolToInt64Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastBoolToInt64Graph::Model::new(CastBoolToInt64Graph::Params::embedded(backend));
-        return Computed::ints(CastBoolToInt64Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastBoolToInt64Graph::Model::new(CastBoolToInt64Graph::Params::embedded(backend));
-        return Computed::ints(CastBoolToInt64Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(CastBoolToInt64Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2519,16 +2129,8 @@ impl OperatorCase for CastToInt32Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastToInt32Graph::Model::new(CastToInt32Graph::Params::embedded(&mut backend));
-        return Computed::ints(CastToInt32Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastToInt32Graph::Model::new(CastToInt32Graph::Params::embedded(backend));
-        return Computed::ints(CastToInt32Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastToInt32Graph::Model::new(CastToInt32Graph::Params::embedded(backend));
-        return Computed::ints(CastToInt32Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(CastToInt32Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2557,16 +2159,8 @@ impl OperatorCase for CastThroughFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastThroughFloat16Graph::Model::new(CastThroughFloat16Graph::Params::embedded(&mut backend));
-        return Computed::floats(CastThroughFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastThroughFloat16Graph::Model::new(CastThroughFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastThroughFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastThroughFloat16Graph::Model::new(CastThroughFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastThroughFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastThroughFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2595,16 +2189,8 @@ impl OperatorCase for CastThroughBFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastThroughBFloat16Graph::Model::new(CastThroughBFloat16Graph::Params::embedded(&mut backend));
-        return Computed::floats(CastThroughBFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastThroughBFloat16Graph::Model::new(CastThroughBFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastThroughBFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastThroughBFloat16Graph::Model::new(CastThroughBFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastThroughBFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastThroughBFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2633,18 +2219,12 @@ impl OperatorCase for CastConstantToFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastConstantToFloat16Graph::Model::new(CastConstantToFloat16Graph::Params::embedded(
             &mut backend,
         ));
-        return Computed::floats(CastConstantToFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastConstantToFloat16Graph::Model::new(CastConstantToFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastConstantToFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastConstantToFloat16Graph::Model::new(CastConstantToFloat16Graph::Params::embedded(backend));
-        return Computed::floats(CastConstantToFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(
+            CastConstantToFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
+        );
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2673,16 +2253,8 @@ impl OperatorCase for CastLikeConstantCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastLikeConstantGraph::Model::new(CastLikeConstantGraph::Params::embedded(&mut backend));
-        return Computed::floats(CastLikeConstantGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastLikeConstantGraph::Model::new(CastLikeConstantGraph::Params::embedded(backend));
-        return Computed::floats(CastLikeConstantGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastLikeConstantGraph::Model::new(CastLikeConstantGraph::Params::embedded(backend));
-        return Computed::floats(CastLikeConstantGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastLikeConstantGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2711,16 +2283,8 @@ impl OperatorCase for CastLikeComputedCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastLikeComputedGraph::Model::new(CastLikeComputedGraph::Params::embedded(&mut backend));
-        return Computed::floats(CastLikeComputedGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastLikeComputedGraph::Model::new(CastLikeComputedGraph::Params::embedded(backend));
-        return Computed::floats(CastLikeComputedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = CastLikeComputedGraph::Model::new(CastLikeComputedGraph::Params::embedded(backend));
-        return Computed::floats(CastLikeComputedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastLikeComputedGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2749,16 +2313,8 @@ impl OperatorCase for GeluFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GeluFloat16Graph::Model::new(GeluFloat16Graph::Params::embedded(&mut backend));
-        return Computed::floats(GeluFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GeluFloat16Graph::Model::new(GeluFloat16Graph::Params::embedded(backend));
-        return Computed::floats(GeluFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GeluFloat16Graph::Model::new(GeluFloat16Graph::Params::embedded(backend));
-        return Computed::floats(GeluFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GeluFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2787,16 +2343,8 @@ impl OperatorCase for GeluHalfErfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GeluHalfErfGraph::Model::new(GeluHalfErfGraph::Params::embedded(&mut backend));
-        return Computed::floats(GeluHalfErfGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GeluHalfErfGraph::Model::new(GeluHalfErfGraph::Params::embedded(backend));
-        return Computed::floats(GeluHalfErfGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GeluHalfErfGraph::Model::new(GeluHalfErfGraph::Params::embedded(backend));
-        return Computed::floats(GeluHalfErfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GeluHalfErfGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2825,16 +2373,8 @@ impl OperatorCase for GeluHalfTanhCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GeluHalfTanhGraph::Model::new(GeluHalfTanhGraph::Params::embedded(&mut backend));
-        return Computed::floats(GeluHalfTanhGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GeluHalfTanhGraph::Model::new(GeluHalfTanhGraph::Params::embedded(backend));
-        return Computed::floats(GeluHalfTanhGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GeluHalfTanhGraph::Model::new(GeluHalfTanhGraph::Params::embedded(backend));
-        return Computed::floats(GeluHalfTanhGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GeluHalfTanhGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2863,16 +2403,8 @@ impl OperatorCase for CastFromInt64Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = CastFromInt64Graph::Model::new(CastFromInt64Graph::Params::embedded(&mut backend));
-        return Computed::floats(CastFromInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = CastFromInt64Graph::Model::new(CastFromInt64Graph::Params::embedded(backend));
-        return Computed::floats(CastFromInt64Graph::compute(backend, &inputs.ints(0), &mut model));
-=======
-        let mut model = CastFromInt64Graph::Model::new(CastFromInt64Graph::Params::embedded(backend));
-        return Computed::floats(CastFromInt64Graph::compute(backend, &inputs.ints(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(CastFromInt64Graph::compute(&mut backend, &inputs.ints(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2901,16 +2433,8 @@ impl OperatorCase for ConstantOfShapeCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConstantOfShapeGraph::Model::new(ConstantOfShapeGraph::Params::embedded(&mut backend));
-        return Computed::floats(ConstantOfShapeGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ConstantOfShapeGraph::Model::new(ConstantOfShapeGraph::Params::embedded(backend));
-        return Computed::floats(ConstantOfShapeGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ConstantOfShapeGraph::Model::new(ConstantOfShapeGraph::Params::embedded(backend));
-        return Computed::floats(ConstantOfShapeGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ConstantOfShapeGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2939,16 +2463,8 @@ impl OperatorCase for ConstantFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConstantFloat16Graph::Model::new(ConstantFloat16Graph::Params::embedded(&mut backend));
-        return Computed::floats(ConstantFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ConstantFloat16Graph::Model::new(ConstantFloat16Graph::Params::embedded(backend));
-        return Computed::floats(ConstantFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ConstantFloat16Graph::Model::new(ConstantFloat16Graph::Params::embedded(backend));
-        return Computed::floats(ConstantFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ConstantFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -2977,16 +2493,8 @@ impl OperatorCase for ConstantBFloat16Case {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConstantBFloat16Graph::Model::new(ConstantBFloat16Graph::Params::embedded(&mut backend));
-        return Computed::floats(ConstantBFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ConstantBFloat16Graph::Model::new(ConstantBFloat16Graph::Params::embedded(backend));
-        return Computed::floats(ConstantBFloat16Graph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ConstantBFloat16Graph::Model::new(ConstantBFloat16Graph::Params::embedded(backend));
-        return Computed::floats(ConstantBFloat16Graph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ConstantBFloat16Graph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3015,16 +2523,8 @@ impl OperatorCase for ShapeWindowCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ShapeWindowGraph::Model::new(ShapeWindowGraph::Params::embedded(&mut backend));
-        return Computed::ints(ShapeWindowGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ShapeWindowGraph::Model::new(ShapeWindowGraph::Params::embedded(backend));
-        return Computed::ints(ShapeWindowGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ShapeWindowGraph::Model::new(ShapeWindowGraph::Params::embedded(backend));
-        return Computed::ints(ShapeWindowGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::ints(ShapeWindowGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3053,18 +2553,9 @@ impl OperatorCase for ConcatShapesCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ConcatShapesGraph::Model::new(ConcatShapesGraph::Params::embedded(&mut backend));
         return Computed::ints(
-            ConcatShapesGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-||||||| 8a04eaaa691
-        let mut model = ConcatShapesGraph::Model::new(ConcatShapesGraph::Params::embedded(backend));
-        return Computed::ints(ConcatShapesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = ConcatShapesGraph::Model::new(ConcatShapesGraph::Params::embedded(backend));
-        return Computed::ints(
-            ConcatShapesGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
->>>>>>> origin/main
+            ConcatShapesGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
     }
 
@@ -3102,15 +2593,9 @@ impl OperatorCase for SimplifiedLayerNormalizationCase {
         let mut model = SimplifiedLayerNormalizationGraph::Model::new(
             SimplifiedLayerNormalizationGraph::Params::embedded(&mut backend),
         );
-<<<<<<< HEAD
-        return Computed::floats(SimplifiedLayerNormalizationGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        return Computed::floats(SimplifiedLayerNormalizationGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
         return Computed::floats(
-            SimplifiedLayerNormalizationGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
+            SimplifiedLayerNormalizationGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3178,19 +2663,11 @@ impl OperatorCase for SimplifiedLayerNormalizationHalfCase {
         let mut model = SimplifiedLayerNormalizationHalfGraph::Model::new(
             SimplifiedLayerNormalizationHalfGraph::Params::embedded(&mut backend),
         );
-<<<<<<< HEAD
         return Computed::floats(SimplifiedLayerNormalizationHalfGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        return Computed::floats(SimplifiedLayerNormalizationHalfGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        return Computed::floats(
-            SimplifiedLayerNormalizationHalfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3222,19 +2699,11 @@ impl OperatorCase for SimplifiedLayerNormalizationMixedCase {
         let mut model = SimplifiedLayerNormalizationMixedGraph::Model::new(
             SimplifiedLayerNormalizationMixedGraph::Params::embedded(&mut backend),
         );
-<<<<<<< HEAD
         return Computed::floats(SimplifiedLayerNormalizationMixedGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        return Computed::floats(SimplifiedLayerNormalizationMixedGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        return Computed::floats(
-            SimplifiedLayerNormalizationMixedGraph::compute(backend, &inputs.floats(0), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3263,18 +2732,10 @@ impl OperatorCase for SkipNormCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormGraph::Model::new(SkipNormGraph::Params::embedded(&mut backend));
-        return Computed::floats(SkipNormGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-||||||| 8a04eaaa691
-        let mut model = SkipNormGraph::Model::new(SkipNormGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = SkipNormGraph::Model::new(SkipNormGraph::Params::embedded(backend));
         return Computed::floats(
-            SkipNormGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
+            SkipNormGraph::compute(&mut backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
         );
->>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3308,23 +2769,13 @@ impl OperatorCase for SkipNormBiasCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormBiasGraph::Model::new(SkipNormBiasGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormBiasGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormBiasGraph::Model::new(SkipNormBiasGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormBiasGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = SkipNormBiasGraph::Model::new(SkipNormBiasGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormBiasGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3358,23 +2809,13 @@ impl OperatorCase for SkipNormMeanCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormMeanGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormMeanGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = SkipNormMeanGraph::Model::new(SkipNormMeanGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormMeanGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3408,25 +2849,13 @@ impl OperatorCase for SkipNormInverseCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormInverseGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormInverseGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
-=======
-        let mut model = SkipNormInverseGraph::Model::new(SkipNormInverseGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormInverseGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3457,23 +2886,13 @@ impl OperatorCase for SkipNormSumCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormSumGraph::Model::new(SkipNormSumGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormSumGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormSumGraph::Model::new(SkipNormSumGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = SkipNormSumGraph::Model::new(SkipNormSumGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3546,23 +2965,13 @@ impl OperatorCase for SkipNormHalfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormHalfGraph::Model::new(SkipNormHalfGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormHalfGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormHalfGraph::Model::new(SkipNormHalfGraph::Params::embedded(backend));
-        return Computed::floats(SkipNormHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model));
-=======
-        let mut model = SkipNormHalfGraph::Model::new(SkipNormHalfGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormHalfGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3596,25 +3005,13 @@ impl OperatorCase for SkipNormHalfSumCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = SkipNormHalfSumGraph::Model::new(SkipNormHalfSumGraph::Params::embedded(&mut backend));
         return Computed::floats(SkipNormHalfSumGraph::compute(
             &mut backend,
             &inputs.floats(0),
             &inputs.floats(1),
             &mut model,
-        ));
-||||||| 8a04eaaa691
-        let mut model = SkipNormHalfSumGraph::Model::new(SkipNormHalfSumGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormHalfSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model),
-        );
-=======
-        let mut model = SkipNormHalfSumGraph::Model::new(SkipNormHalfSumGraph::Params::embedded(backend));
-        return Computed::floats(
-            SkipNormHalfSumGraph::compute(backend, &inputs.floats(0), &inputs.floats(1), &mut model).unwrap(),
-        );
->>>>>>> origin/main
+        ).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3645,16 +3042,8 @@ impl OperatorCase for GeluTanhCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GeluTanhGraph::Model::new(GeluTanhGraph::Params::embedded(&mut backend));
-        return Computed::floats(GeluTanhGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GeluTanhGraph::Model::new(GeluTanhGraph::Params::embedded(backend));
-        return Computed::floats(GeluTanhGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GeluTanhGraph::Model::new(GeluTanhGraph::Params::embedded(backend));
-        return Computed::floats(GeluTanhGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GeluTanhGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3683,16 +3072,8 @@ impl OperatorCase for GeluErfCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = GeluErfGraph::Model::new(GeluErfGraph::Params::embedded(&mut backend));
-        return Computed::floats(GeluErfGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = GeluErfGraph::Model::new(GeluErfGraph::Params::embedded(backend));
-        return Computed::floats(GeluErfGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = GeluErfGraph::Model::new(GeluErfGraph::Params::embedded(backend));
-        return Computed::floats(GeluErfGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(GeluErfGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3721,16 +3102,8 @@ impl OperatorCase for ExpandUnitCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ExpandUnitGraph::Model::new(ExpandUnitGraph::Params::embedded(&mut backend));
-        return Computed::floats(ExpandUnitGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ExpandUnitGraph::Model::new(ExpandUnitGraph::Params::embedded(backend));
-        return Computed::floats(ExpandUnitGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ExpandUnitGraph::Model::new(ExpandUnitGraph::Params::embedded(backend));
-        return Computed::floats(ExpandUnitGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ExpandUnitGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3759,16 +3132,8 @@ impl OperatorCase for ExpandRankCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ExpandRankGraph::Model::new(ExpandRankGraph::Params::embedded(&mut backend));
-        return Computed::floats(ExpandRankGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ExpandRankGraph::Model::new(ExpandRankGraph::Params::embedded(backend));
-        return Computed::floats(ExpandRankGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ExpandRankGraph::Model::new(ExpandRankGraph::Params::embedded(backend));
-        return Computed::floats(ExpandRankGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ExpandRankGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
@@ -3797,16 +3162,8 @@ impl OperatorCase for ExpandBothWaysCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
-<<<<<<< HEAD
         let mut model = ExpandBothWaysGraph::Model::new(ExpandBothWaysGraph::Params::embedded(&mut backend));
-        return Computed::floats(ExpandBothWaysGraph::compute(&mut backend, &inputs.floats(0), &mut model));
-||||||| 8a04eaaa691
-        let mut model = ExpandBothWaysGraph::Model::new(ExpandBothWaysGraph::Params::embedded(backend));
-        return Computed::floats(ExpandBothWaysGraph::compute(backend, &inputs.floats(0), &mut model));
-=======
-        let mut model = ExpandBothWaysGraph::Model::new(ExpandBothWaysGraph::Params::embedded(backend));
-        return Computed::floats(ExpandBothWaysGraph::compute(backend, &inputs.floats(0), &mut model).unwrap());
->>>>>>> origin/main
+        return Computed::floats(ExpandBothWaysGraph::compute(&mut backend, &inputs.floats(0), &mut model).unwrap());
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {

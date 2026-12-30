@@ -566,9 +566,6 @@ impl RequestSlots {
     }
 }
 
-// Each of the `rows` pasts, then an empty past for each row up to `held`, the
-// rows a capacity adds. Refused where one and `steps` do not fit the mask's
-
 /// Refused where one call of `decode` cannot take `steps`.
 pub fn expect_steps(steps: i32) -> Result<(), RunError> {
     expect_lengths(unmet(steps as i64 - 1, "decode takes at least one step"))?;
@@ -582,22 +579,14 @@ fn expect_fit(past: i64, steps: i32, total: i64) -> Result<(), RunError> {
     return expect_lengths(unmet(total - past - steps as i64, "a row's past and its steps must fit its positions"));
 }
 
+/// Each of the `rows` pasts, then an empty past for each row up to `held`, the
+/// rows a capacity adds. Refused where one and `steps` do not fit the mask's
 /// `total` positions.
 pub fn held_pasts(pasts: &List<i64>, rows: i32, total: i64, steps: i32, held: i32) -> Result<List<i64>, RunError> {
     assert pasts.len() == rows, "decode_rows takes a past for each row";
-<<<<<<< HEAD
     for let past of &pasts {
         refuse(unmet(past, "a row's past must not be negative"));
-        refuse(unmet(total - past - steps as i64, "a row's past and its steps must fit the mask"));
-||||||| 8a04eaaa691
-    for let past of pasts {
-        refuse(unmet(*past, "a row's past must not be negative"));
-        refuse(unmet(total - *past - steps as i64, "a row's past and its steps must fit the mask"));
-=======
-    for let past of pasts {
-        refuse(unmet(*past, "a row's past must not be negative"));
-        expect_fit(*past, steps, total)?;
->>>>>>> origin/main
+        expect_fit(past, steps, total)?;
     }
     let mut all = pasts;
     while all.len() < held {

@@ -71,13 +71,7 @@ pub fn tensors_chunked<E, In, Out>(x: &Tensor<E, In>, axis: i32, size: i64) -> R
         lengths.push(i64::min(left, size) as i32);
         left -= size;
     }
-<<<<<<< HEAD
-    return cut(&x, axis, &lengths);
-||||||| 8a04eaaa691
-    return cut(x, axis, &lengths);
-=======
-    return Result::Ok(cut(x, axis, &lengths));
->>>>>>> origin/main
+    return Result::Ok(cut(&x, axis, &lengths));
 }
 
 /// `x` along `axis` in parts of `sizes`, which must fill it.
@@ -99,25 +93,13 @@ pub fn tensors_split<E, I: Element, In, S, Out>(
     if left != 0 {
         return Result::Err(failed(`the parts leave ${left} of the axis they split`));
     }
-<<<<<<< HEAD
-    return cut(&x, axis, &lengths);
-||||||| 8a04eaaa691
-    return cut(x, axis, &lengths);
-=======
-    return Result::Ok(cut(x, axis, &lengths));
->>>>>>> origin/main
+    return Result::Ok(cut(&x, axis, &lengths));
 }
 
 /// The slices of `x` along `axis`, which each drops.
 pub fn tensors_unstacked<E, In, Out>(x: &Tensor<E, In>, axis: i32) -> List<Tensor<E, Out>> {
-<<<<<<< HEAD
-    let mut slices: List<Tensor<E, Out>> = tensors_chunked(&x, axis, 1);
-||||||| 8a04eaaa691
-    let mut slices: List<Tensor<E, Out>> = tensors_chunked(x, axis, 1);
-=======
     let ones = List::<i32>::filled(x.extents[axis], 1);
-    let mut slices: List<Tensor<E, Out>> = cut(x, axis, &ones);
->>>>>>> origin/main
+    let mut slices: List<Tensor<E, Out>> = cut(&x, axis, &ones);
     for let slice of &mut slices {
         slice.extents.remove(axis);
     }
@@ -130,20 +112,12 @@ fn each_renamed<E, In, Out>(all: &List<Tensor<E, In>>) -> List<Tensor<E, Out>> {
 }
 
 /// `all` with `x` at position `at`, which is their count for the end.
-<<<<<<< HEAD
-pub fn with_tensor<E, In, X, Out>(all: &List<Tensor<E, In>>, x: &Tensor<E, X>, at: i64) -> List<Tensor<E, Out>> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
-||||||| 8a04eaaa691
-pub fn with_tensor<E, In, X, Out>(all: &List<Tensor<E, In>>, x: &Tensor<E, X>, at: i64) -> List<Tensor<E, Out>> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
-=======
 pub fn with_tensor<E, In, X, Out>(
     all: &List<Tensor<E, In>>,
     x: &Tensor<E, X>,
     at: i64,
 ) -> Result<List<Tensor<E, Out>>, RunError> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
->>>>>>> origin/main
+    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
     // "Accepted range for 'position' is in `[-n, n]`".
     let place = if at == all.len() as i64 { all.len() } else { placed(at, all.len())? };
     held.insert(place, Tensor { data: x.data, extents: x.extents });
@@ -151,22 +125,10 @@ pub fn with_tensor<E, In, X, Out>(
 }
 
 /// `all` without the tensor at position `at`.
-<<<<<<< HEAD
-pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> List<Tensor<E, Out>> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
-    held.remove(placed(at, all.len()));
-    return held;
-||||||| 8a04eaaa691
-pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> List<Tensor<E, Out>> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
-    held.remove(placed(at, all.len()));
-    return held;
-=======
 pub fn without_tensor<E, In, Out>(all: &List<Tensor<E, In>>, at: i64) -> Result<List<Tensor<E, Out>>, RunError> {
-    let mut held: List<Tensor<E, Out>> = each_renamed(all);
+    let mut held: List<Tensor<E, Out>> = each_renamed(&all);
     held.remove(placed(at, all.len())?);
     return Result::Ok(held);
->>>>>>> origin/main
 }
 
 /// The tensor of `all` at position `at`.
@@ -213,16 +175,8 @@ pub fn tensors_joined<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Resul
 
 /// The tensors of `all`, which are alike, side by side along a new axis at
 /// `axis`.
-<<<<<<< HEAD
-pub fn tensors_stacked<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Tensor<E, Out> {
-    let mut raised: List<Tensor<E, Out>> = each_renamed(&all);
-||||||| 8a04eaaa691
-pub fn tensors_stacked<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Tensor<E, Out> {
-    let mut raised: List<Tensor<E, Out>> = each_renamed(all);
-=======
 pub fn tensors_stacked<E, In, Out>(all: &List<Tensor<E, In>>, axis: i32) -> Result<Tensor<E, Out>, RunError> {
-    let mut raised: List<Tensor<E, Out>> = each_renamed(all);
->>>>>>> origin/main
+    let mut raised: List<Tensor<E, Out>> = each_renamed(&all);
     for let t of &mut raised {
         t.extents.insert(axis, 1);
     }
@@ -261,11 +215,5 @@ pub fn optional_value<T>(held: &Option<T>) -> Result<T, RunError> {
     let Some(value) = held else {
         return Result::Err(failed("an optional without a value is read"));
     };
-<<<<<<< HEAD
-    return value;
-||||||| 8a04eaaa691
-    return *value;
-=======
-    return Result::Ok(*value);
->>>>>>> origin/main
+    return Result::Ok(value);
 }

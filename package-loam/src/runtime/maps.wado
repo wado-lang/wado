@@ -51,22 +51,8 @@ impl CastValue for f32 {
         return v;
     }
 
-<<<<<<< HEAD
-    fn of_text(v: &String) -> f32 {
-        let Ok(number) = f32::from_str(v) else {
-            stopped(`the value ${v} of a map is no number`);
-        };
-        return number;
-||||||| 8a04eaaa691
-    fn of_text(v: &String) -> f32 {
-        let Ok(number) = f32::from_str(v) else {
-            stopped(`the value ${*v} of a map is no number`);
-        };
-        return number;
-=======
     fn of_text(v: &String) -> Result<f32, RunError> {
-        return f32::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no number`));
->>>>>>> origin/main
+        return f32::from_str(v).map_err(&|_| failed(`the value ${v} of a map is no number`));
     }
 }
 
@@ -79,22 +65,8 @@ impl CastValue for i64 {
         return v as i64;
     }
 
-<<<<<<< HEAD
-    fn of_text(v: &String) -> i64 {
-        let Ok(number) = i64::from_str(v) else {
-            stopped(`the value ${v} of a map is no integer`);
-        };
-        return number;
-||||||| 8a04eaaa691
-    fn of_text(v: &String) -> i64 {
-        let Ok(number) = i64::from_str(v) else {
-            stopped(`the value ${*v} of a map is no integer`);
-        };
-        return number;
-=======
     fn of_text(v: &String) -> Result<i64, RunError> {
-        return i64::from_str(v).map_err(&|_| failed(`the value ${*v} of a map is no integer`));
->>>>>>> origin/main
+        return i64::from_str(v).map_err(&|_| failed(`the value ${v} of a map is no integer`));
     }
 }
 
@@ -107,16 +79,8 @@ impl CastValue for String {
         return `${v as f64:.6}`;
     }
 
-<<<<<<< HEAD
-    fn of_text(v: &String) -> String {
-        return v;
-||||||| 8a04eaaa691
-    fn of_text(v: &String) -> String {
-        return *v;
-=======
     fn of_text(v: &String) -> Result<String, RunError> {
-        return Result::Ok(*v);
->>>>>>> origin/main
+        return Result::Ok(v);
     }
 }
 
@@ -126,30 +90,14 @@ pub trait MapValue with () {
 }
 
 impl MapValue for f32 {
-<<<<<<< HEAD
-    fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_float(self);
-||||||| 8a04eaaa691
-    fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_float(*self);
-=======
     fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
-        return Result::Ok(T::of_float(*self));
->>>>>>> origin/main
+        return Result::Ok(T::of_float(self));
     }
 }
 
 impl MapValue for String {
-<<<<<<< HEAD
-    fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_text(&self);
-||||||| 8a04eaaa691
-    fn cast_value<T: CastValue>(&self) -> T {
-        return T::of_text(self);
-=======
     fn cast_value<T: CastValue>(&self) -> Result<T, RunError> {
-        return T::of_text(self);
->>>>>>> origin/main
+        return T::of_text(&self);
     }
 }
 

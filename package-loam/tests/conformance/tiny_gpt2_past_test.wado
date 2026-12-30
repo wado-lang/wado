@@ -63,22 +63,10 @@ fn decode(
             data: List::<i64>::filled(past + 1, 1),
             extents: [1, past + 1],
         },
-<<<<<<< HEAD
         &cache,
         &mut model,
-    );
-    return [o.logits, o.cache];
-||||||| 8a04eaaa691
-        cache,
-        model,
-    );
-    return [o.logits, o.cache];
-=======
-        cache,
-        model,
     )?;
     return Result::Ok([o.logits, o.cache]);
->>>>>>> origin/main
 }
 
 fn step_model(cpu: &mut CpuBackend) -> step::Model<CpuBackend> {
@@ -210,16 +198,8 @@ fn merged_run(
     past_length: i32,
     cache: &merged::Cache<CpuBackend>,
     model: &mut merged::Model<CpuBackend>,
-<<<<<<< HEAD
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
-    return merged_step(&mut cpu, ids, past_length + ids.len(), past_length > 0, &cache, &mut model);
-||||||| 8a04eaaa691
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
-    return merged_step(cpu, ids, past_length + ids.len(), past_length > 0, cache, model);
-=======
 ) -> Result<[Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>], RunError> {
-    return merged_step(cpu, ids, past_length + ids.len(), past_length > 0, cache, model);
->>>>>>> origin/main
+    return merged_step(&mut cpu, ids, past_length + ids.len(), past_length > 0, &cache, &mut model);
 }
 
 /// `merged_run` given the mask's length and the branch.
@@ -245,22 +225,10 @@ fn merged_step(
             data: [use_cache],
             extents: [1],
         },
-<<<<<<< HEAD
         &cache,
         &mut model,
-    );
-    return [o.logits, o.cache];
-||||||| 8a04eaaa691
-        cache,
-        model,
-    );
-    return [o.logits, o.cache];
-=======
-        cache,
-        model,
     )?;
     return Result::Ok([o.logits, o.cache]);
->>>>>>> origin/main
 }
 
 fn merged_model(cpu: &mut CpuBackend) -> merged::Model<CpuBackend> {

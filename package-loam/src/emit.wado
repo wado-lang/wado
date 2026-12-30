@@ -153,7 +153,7 @@ impl Caller {
 
 /// The type of what a pass over inputs gives, `output` where it can.
 internal fn run_result(output: &String) -> String {
-    return `Result<${*output}, RunError>`;
+    return `Result<${output}, RunError>`;
 }
 
 /// Makes `spec` take the seed last where `caller` gives it as a number, and
@@ -1385,13 +1385,7 @@ fn prepared_entry(
         }
         lines.push(wado`refuse(unmet(${positions} - ${past}, "${g.past} holds fewer positions than ${g.symbol}"));`);
     }
-<<<<<<< HEAD
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &lengths)?;
-||||||| 8a04eaaa691
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths)?;
-=======
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, lengths, &caller)?;
->>>>>>> origin/main
+    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &lengths, &caller)?;
     // The cache was computed before the pass this call begins.
     if has_cache {
         lines.push("retain_fields(&mut backend, &cache);");
@@ -1678,13 +1672,7 @@ token's among them, and the cache the ones before it.";
         `let rows = ${ids}.extents[0];`, `let ended = sampling.ended_held(&${ids}.data, ${held_rows});`,
     ];
     if apart {
-<<<<<<< HEAD
-        body.push(`let pasts = held_pasts(&pasts, rows, ${total}, steps, ended.len());`);
-||||||| 8a04eaaa691
-        body.push(`let pasts = held_pasts(pasts, rows, ${total}, steps, ended.len());`);
-=======
-        body.push(`let pasts = held_pasts(pasts, rows, ${total}, steps, ended.len())?;`);
->>>>>>> origin/main
+        body.push(`let pasts = held_pasts(&pasts, rows, ${total}, steps, ended.len())?;`);
     }
     body.extend(&lines);
     decode.emit(&mut w, &mut |w| {
@@ -1836,47 +1824,21 @@ returns.",
             place.emit(
                 &mut w,
                 &mut |w| {
-<<<<<<< HEAD
-                    w.line("retain_fields(&mut backend, &self.cache);");
-||||||| 8a04eaaa691
-                    w.line("retain_fields(backend, &self.cache);");
-=======
                     w.line(`let past = ${mask}.extents[1] as i64;`);
                     w.line("self.slots.expect_room(past)?;");
-                    w.line("retain_fields(backend, &self.cache);");
->>>>>>> origin/main
+                    w.line("retain_fields(&mut backend, &self.cache);");
                     w.line(
-<<<<<<< HEAD
-                        `let passed = compute(&mut backend, ${compute_args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model);`,
-||||||| 8a04eaaa691
-                        `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model);`,
-=======
-                        `let passed = compute(backend, ${compute_args.join(", ")}, &${CACHE}::empty(backend, 1), 0, model)?;`,
->>>>>>> origin/main
+                        `let passed = compute(&mut backend, ${compute_args.join(", ")}, &${CACHE}::empty(&mut backend, 1), 0, &mut model)?;`,
                     );
                     w.line(`let token = sampling.first_tokens(&passed.${logits}, past)[0];`);
                     w.line("self.slots.placed(slot, past, token);");
-<<<<<<< HEAD
                     w.line(`let at = shared::<${bk}>(&mut backend, &scalar::<${bk}, i64>(&mut backend, slot as i64));`);
                     w.line(
                         `self.cache = written_fields(&mut backend, &self.cache, &passed.cache, &[${grown_indices.join(
                             ", ",
                         )}], &at);`,
                     );
-                    w.line("return token;");
-||||||| 8a04eaaa691
-                    w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                        ", ",
-                    )}], &at);`);
-                    w.line("return token;");
-=======
-                    w.line(`let at = shared::<${bk}>(backend, &scalar::<${bk}, i64>(backend, slot as i64));`);
-                    w.line(`self.cache = written_fields(backend, &self.cache, &passed.cache, &[${grown_indices.join(
-                        ", ",
-                    )}], &at);`);
                     w.line("return Result::Ok(token);");
->>>>>>> origin/main
                 },
             );
             w.blank();
@@ -1892,13 +1854,7 @@ returns.",
                     w.line(`let ids = self.slots.last_tokens::<[${ids_axes}]>();`);
                     w.line(`let mask = self.slots.open_positions::<[${mask_axes}]>(steps)?;`);
                     w.line(
-<<<<<<< HEAD
-                        `let decoded = ${DECODE_ROWS}(&mut backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model);`,
-||||||| 8a04eaaa691
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model);`,
-=======
-                        `let decoded = ${DECODE_ROWS}(backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, sampling, model)?;`,
->>>>>>> origin/main
+                        `let decoded = ${DECODE_ROWS}(&mut backend, ${decode_args.join(", ")}, &self.cache, &self.slots.pasts(), steps, &sampling, &mut model)?;`,
                     );
                     w.line("self.cache = decoded.cache;");
                     w.line("self.slots.advanced(&decoded.tokens, steps);");
@@ -2119,21 +2075,15 @@ fn emit_least_extents(
     let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers));
     symbols.derive_owed(&grown);
     let mut lines: List<String> = [];
-<<<<<<< HEAD
-    let mut capacities = at_capacities(&mut symbols, &mut lines, &padded, &grown, &names, &EntryLengths::Given)?;
-||||||| 8a04eaaa691
-    let mut capacities = at_capacities(&mut symbols, &mut lines, padded, grown, names, &EntryLengths::Given)?;
-=======
     let mut capacities = at_capacities(
         &mut symbols,
         &mut lines,
-        padded,
-        grown,
-        names,
+        &padded,
+        &grown,
+        &names,
         &EntryLengths::Given,
         &Caller::Recording,
     )?;
->>>>>>> origin/main
     let mut extents: List<String> = [];
     for let a of &arguments.taken {
         extents.push(if a.crossed matches { _::Length } {
@@ -2234,21 +2184,9 @@ fn at_capacities(
     for let symbol of ordered {
         let capacity = names.get(&capacity_key(&symbol));
         let Some({ grown: g, .. }) = grows(&symbol) else {
-<<<<<<< HEAD
             let own_more = if &lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
-            lines.push(
-                `let ${capacity} = capacity_of(to_extent(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})) as i64;`,
-            );
-||||||| 8a04eaaa691
-            let own_more = if lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
-            lines.push(
-                `let ${capacity} = capacity_of(to_extent(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})) as i64;`,
-            );
-=======
-            let own_more = if lengths matches { Room(r) && r.symbol == symbol } { more } else { "" };
             let held = caller.value_of(`capacity_within(${symbols.spell(&Poly::symbol(&symbol))?}${own_more})`);
             lines.push(`let ${capacity} = ${held};`);
->>>>>>> origin/main
             capacities.spell_as(&symbol, capacity);
             continue;
         };
@@ -2768,13 +2706,7 @@ fn emit_entry(
     }
     let passed_type = if several { `${PASSED}<${BACKEND_PARAM}>` } else { prepared_type(&checked, &returned[0]) };
     entry.add_param({ name: "weights", type: `&${PARAMS_TYPE}` }).set_return_type(passed_type).add_effect("_");
-<<<<<<< HEAD
-    let checks = input_checks(&graph, &shapes, &names, &crossing.cached, held_extent);
-||||||| 8a04eaaa691
-    let checks = input_checks(graph, &shapes, &names, &crossing.cached, held_extent);
-=======
-    let checks = input_checks(graph, &shapes, &names, &crossing.cached, _::Recording, held_extent);
->>>>>>> origin/main
+    let checks = input_checks(&graph, &shapes, &names, &crossing.cached, _::Recording, held_extent);
     let mut owed: List<String> = [];
     // A tensor each row's lengths computed holds as many rows as each length.
     if symbols.uses(&SLOTS) {
@@ -2788,13 +2720,7 @@ fn emit_entry(
     for let spelled of checks.spelled {
         owed.push(spelled.check(&mut symbols, &Caller::Recording)?);
     }
-<<<<<<< HEAD
-    owed.extend(&owed_checks(&checked, &mut symbols)?);
-||||||| 8a04eaaa691
-    owed.extend(&owed_checks(checked, &mut symbols)?);
-=======
-    owed.extend(&owed_checks(checked, &mut symbols, &Caller::Recording)?);
->>>>>>> origin/main
+    owed.extend(&owed_checks(&checked, &mut symbols, &Caller::Recording)?);
     entry.emit(
         &mut w,
         &mut |w| {
@@ -2932,13 +2858,7 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols, caller: &Caller) -> Res
         if symbols.reads_lengths(&c.slack) {
             continue;
         }
-<<<<<<< HEAD
-        lines.push(check_of(&c, &mut symbols)?);
-||||||| 8a04eaaa691
-        lines.push(check_of(c, symbols)?);
-=======
-        lines.push(check_of(c, symbols, caller)?);
->>>>>>> origin/main
+        lines.push(check_of(&c, &mut symbols, &caller)?);
     }
     return Result::Ok(lines);
 }
@@ -2971,27 +2891,15 @@ fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<Str
 }
 
 /// What one scope owes at its lengths, then at `at_end`'s where those differ.
-<<<<<<< HEAD
-fn checks_at(checked: &Checked, symbols: &mut Symbols, at_end: &mut Option<Symbols>) -> Result<List<String>, EmitError> {
-    let mut lines = owed_checks(&checked, &mut symbols)?;
-    if let Some(end) = &mut at_end {
-        for let check of owed_checks(&checked, &mut end)? {
-||||||| 8a04eaaa691
-fn checks_at(checked: &Checked, symbols: &mut Symbols, at_end: &mut Option<Symbols>) -> Result<List<String>, EmitError> {
-    let mut lines = owed_checks(checked, symbols)?;
-    if let Some(end) = at_end {
-        for let check of owed_checks(checked, end)? {
-=======
 fn checks_at(
     checked: &Checked,
     symbols: &mut Symbols,
     at_end: &mut Option<Symbols>,
     caller: &Caller,
 ) -> Result<List<String>, EmitError> {
-    let mut lines = owed_checks(checked, symbols, caller)?;
-    if let Some(end) = at_end {
-        for let check of owed_checks(checked, end, caller)? {
->>>>>>> origin/main
+    let mut lines = owed_checks(&checked, &mut symbols, &caller)?;
+    if let Some(end) = &mut at_end {
+        for let check of owed_checks(&checked, &mut end, &caller)? {
             if !lines.contains(&check) {
                 lines.push(check);
             }
@@ -3015,21 +2923,19 @@ fn branch_checks(
     let mut lines: List<String> = [];
     for let operation of &graph.nodes {
         let mut owed: List<List<String>> = [];
-<<<<<<< HEAD
         for let region of regions(&operation, &checked) {
-            let mut scope = checks_at(&region.checked, &mut symbols, &mut at_end)?;
+            let mut scope = checks_at(&region.checked, &mut symbols, &mut at_end, &caller)?;
             scope.extend(
-                &branch_checks(&region.graph, &region.checked, &names, &conditions, &mut symbols, &mut at_end)?,
+                &branch_checks(
+                    &region.graph,
+                    &region.checked,
+                    &names,
+                    &conditions,
+                    &mut symbols,
+                    &mut at_end,
+                    &caller,
+                )?,
             );
-||||||| 8a04eaaa691
-        for let region of regions(operation, checked) {
-            let mut scope = checks_at(&region.checked, symbols, at_end)?;
-            scope.extend(&branch_checks(&region.graph, &region.checked, names, conditions, symbols, at_end)?);
-=======
-        for let region of regions(operation, checked) {
-            let mut scope = checks_at(&region.checked, symbols, at_end, caller)?;
-            scope.extend(&branch_checks(&region.graph, &region.checked, names, conditions, symbols, at_end, caller)?);
->>>>>>> origin/main
             owed.push(scope);
         }
         if owed.into_iter().all(&|o| o.is_empty()) {
@@ -3408,19 +3314,9 @@ fn branch_lines(
 ) -> Result<List<String>, EmitError> {
     let graph = taken.graph;
     let branch = taken.checked;
-<<<<<<< HEAD
     let mut inner = region_operands(&branch, rows, &around, &exprs);
-    let mut lines = owed_checks(&branch, &mut symbols)?;
+    let mut lines = owed_checks(&branch, &mut symbols, &Caller::Recording)?;
     lines.extend(&scope_body(&graph, &branch, &names, &mut inner, &graph_literals(&graph, &branch), &mut symbols)?);
-||||||| 8a04eaaa691
-    let mut inner = region_operands(&branch, rows, around, exprs);
-    let mut lines = owed_checks(&branch, symbols)?;
-    lines.extend(&scope_body(&graph, &branch, names, &mut inner, &graph_literals(&graph, &branch), symbols)?);
-=======
-    let mut inner = region_operands(&branch, rows, around, exprs);
-    let mut lines = owed_checks(&branch, symbols, &Caller::Recording)?;
-    lines.extend(&scope_body(&graph, &branch, names, &mut inner, &graph_literals(&graph, &branch), symbols)?);
->>>>>>> origin/main
     let mut yielded: List<String> = [];
     for let [i, vi] of graph.outputs.into_iter().enumerate() {
         let from = branch.shapes[vi.name];
@@ -3723,15 +3619,9 @@ impl SpelledAxis {
     internal fn check(&self, symbols: &mut Symbols, caller: &Caller) -> Result<String, EmitError> {
         let { tensor, axis, extent, length } = self;
         return Result::Ok(
-<<<<<<< HEAD
-            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?}));`,
-||||||| 8a04eaaa691
-            wado`refuse(extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?}));`,
-=======
             caller.shape_line(
-                wado`extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(length)?})`,
+                wado`extent_mismatch("${tensor}", "${axis}", ${extent}, "${length}", ${symbols.spell(&length)?})`,
             ),
->>>>>>> origin/main
         );
     }
 }
@@ -3796,21 +3686,9 @@ internal fn input_checks(
             }
         }
         let described = wado`"${vi.name}", [${axes.join(", ")}], ${stated}`;
-<<<<<<< HEAD
-        checks.held.push(`refuse(extents_mismatch(&backend.extents_of(&${ident}), ${described}));`);
-||||||| 8a04eaaa691
-        checks.held.push(`refuse(extents_mismatch(&backend.extents_of(${ident}), ${described}));`);
-=======
-        checks.held.push(caller.shape_line(`extents_mismatch(&backend.extents_of(${ident}), ${described})`));
->>>>>>> origin/main
+        checks.held.push(caller.shape_line(`extents_mismatch(&backend.extents_of(&${ident}), ${described})`));
         if !cached.contains(vi.name) {
-<<<<<<< HEAD
-            checks.host.push(`refuse(input_mismatch(&${ident}, ${described}));`);
-||||||| 8a04eaaa691
-            checks.host.push(`refuse(input_mismatch(${ident}, ${described}));`);
-=======
-            checks.host.push(caller.shape_line(`input_mismatch(${ident}, ${described})`));
->>>>>>> origin/main
+            checks.host.push(caller.shape_line(`input_mismatch(&${ident}, ${described})`));
         }
     }
     return checks;

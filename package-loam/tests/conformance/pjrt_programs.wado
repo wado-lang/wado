@@ -245,13 +245,7 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
         [5, 2],
     ] as List<[i32, i32]> {
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(positions);
-<<<<<<< HEAD
-        let on_device = gated::compute(&mut device, &input, &mut gated_device);
-||||||| 8a04eaaa691
-        let on_device = gated::compute(device, &input, &mut gated_device);
-=======
-        let on_device = gated::compute(device, &input, &mut gated_device).unwrap();
->>>>>>> origin/main
+        let on_device = gated::compute(&mut device, &input, &mut gated_device).unwrap();
         assert gated_device.programs.len() == compiled, "one program per shape class";
         let reference = gated::compute(&mut cpu, &input, &mut gated_cpu).unwrap();
         note(`compiled gated ${positions}`, deviation(&on_device.data, &reference.data));
@@ -264,16 +258,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
             data: (0..<positions).into_iter().map(|i| (i * 3 % 4) as i64).collect(),
             extents: [1, positions],
         };
-<<<<<<< HEAD
-        let on_device = gated_f16::compute(&mut device, &rows, &mut f16_device).converted::<f32>();
-        let reference = gated_f16::compute(&mut cpu, &rows, &mut f16_cpu).converted::<f32>();
-||||||| 8a04eaaa691
-        let on_device = gated_f16::compute(device, &rows, &mut f16_device).converted::<f32>();
-        let reference = gated_f16::compute(&mut cpu, &rows, &mut f16_cpu).converted::<f32>();
-=======
-        let on_device = gated_f16::compute(device, &rows, &mut f16_device).unwrap().converted::<f32>();
+        let on_device = gated_f16::compute(&mut device, &rows, &mut f16_device).unwrap().converted::<f32>();
         let reference = gated_f16::compute(&mut cpu, &rows, &mut f16_cpu).unwrap().converted::<f32>();
->>>>>>> origin/main
         note(`compiled gated f16 ${positions}`, deviation(&on_device.data, &reference.data));
     }
 
@@ -281,16 +267,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     let mut projected_cpu = projected::Model::new(projected::Params::embedded(&mut cpu));
     for let positions of [1, 3, 9] as List<i32> {
         let input = rows_of::<[projected::N, projected::S, projected::X2]>(positions);
-<<<<<<< HEAD
-        let on_device = projected::compute(&mut device, &input, &mut projected_device);
-        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu);
-||||||| 8a04eaaa691
-        let on_device = projected::compute(device, &input, &mut projected_device);
-        let reference = projected::compute(&mut cpu, &input, &mut projected_cpu);
-=======
-        let on_device = projected::compute(device, &input, &mut projected_device).unwrap();
+        let on_device = projected::compute(&mut device, &input, &mut projected_device).unwrap();
         let reference = projected::compute(&mut cpu, &input, &mut projected_cpu).unwrap();
->>>>>>> origin/main
         let worst = f32::max(
             deviation(&on_device.Y.data, &reference.Y.data),
             f32::max(deviation(&on_device.K.data, &reference.K.data), deviation(&on_device.Z.data, &reference.Z.data)),
@@ -322,16 +300,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     for let positions of [3, 1, 1, 1, 1, 1, 1] as List<i32> {
         total += positions;
         let [fresh, mask] = attended_input(positions, total);
-<<<<<<< HEAD
-        let stepped = attended::compute(&mut device, &fresh, &mask, &cache_device, &mut attended_device);
-        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
-||||||| 8a04eaaa691
-        let stepped = attended::compute(device, &fresh, &mask, &cache_device, &mut attended_device);
-        let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu);
-=======
-        let stepped = attended::compute(device, &fresh, &mask, &cache_device, &mut attended_device).unwrap();
+        let stepped = attended::compute(&mut device, &fresh, &mask, &cache_device, &mut attended_device).unwrap();
         let wanted = attended::compute(&mut cpu, &fresh, &mask, &cache_cpu, &mut attended_cpu).unwrap();
->>>>>>> origin/main
         note(`compiled attended ${total}`, deviation(&stepped.Y.data, &wanted.Y.data));
         cache_device = stepped.cache;
         cache_cpu = wanted.cache;
@@ -341,39 +311,15 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
     // steps from one cache each keep their own positions, whichever goes first.
     let [last, last_mask] = attended_input(1, total + 1);
     let [other, other_mask] = attended_input(2, total + 2);
-<<<<<<< HEAD
-    let tip = attended::compute(&mut device, &last, &last_mask, &cache_device, &mut attended_device);
-    let tip_cpu = attended::compute(&mut cpu, &last, &last_mask, &cache_cpu, &mut attended_cpu);
-||||||| 8a04eaaa691
-    let tip = attended::compute(device, &last, &last_mask, &cache_device, &mut attended_device);
-    let tip_cpu = attended::compute(&mut cpu, &last, &last_mask, &cache_cpu, &mut attended_cpu);
-=======
-    let tip = attended::compute(device, &last, &last_mask, &cache_device, &mut attended_device).unwrap();
+    let tip = attended::compute(&mut device, &last, &last_mask, &cache_device, &mut attended_device).unwrap();
     let tip_cpu = attended::compute(&mut cpu, &last, &last_mask, &cache_cpu, &mut attended_cpu).unwrap();
->>>>>>> origin/main
     note("branched first", deviation(&tip.Y.data, &tip_cpu.Y.data));
-<<<<<<< HEAD
-    let sibling = attended::compute(&mut device, &other, &other_mask, &cache_device, &mut attended_device);
-    let sibling_cpu = attended::compute(&mut cpu, &other, &other_mask, &cache_cpu, &mut attended_cpu);
-||||||| 8a04eaaa691
-    let sibling = attended::compute(device, &other, &other_mask, &cache_device, &mut attended_device);
-    let sibling_cpu = attended::compute(&mut cpu, &other, &other_mask, &cache_cpu, &mut attended_cpu);
-=======
-    let sibling = attended::compute(device, &other, &other_mask, &cache_device, &mut attended_device).unwrap();
+    let sibling = attended::compute(&mut device, &other, &other_mask, &cache_device, &mut attended_device).unwrap();
     let sibling_cpu = attended::compute(&mut cpu, &other, &other_mask, &cache_cpu, &mut attended_cpu).unwrap();
->>>>>>> origin/main
     note("branched second", deviation(&sibling.Y.data, &sibling_cpu.Y.data));
     let [after, after_mask] = attended_input(1, total + 2);
-<<<<<<< HEAD
-    let resumed = attended::compute(&mut device, &after, &after_mask, &tip.cache, &mut attended_device);
-    let resumed_cpu = attended::compute(&mut cpu, &after, &after_mask, &tip_cpu.cache, &mut attended_cpu);
-||||||| 8a04eaaa691
-    let resumed = attended::compute(device, &after, &after_mask, &tip.cache, &mut attended_device);
-    let resumed_cpu = attended::compute(&mut cpu, &after, &after_mask, &tip_cpu.cache, &mut attended_cpu);
-=======
-    let resumed = attended::compute(device, &after, &after_mask, &tip.cache, &mut attended_device).unwrap();
+    let resumed = attended::compute(&mut device, &after, &after_mask, &tip.cache, &mut attended_device).unwrap();
     let resumed_cpu = attended::compute(&mut cpu, &after, &after_mask, &tip_cpu.cache, &mut attended_cpu).unwrap();
->>>>>>> origin/main
     note("branched resumed", deviation(&resumed.Y.data, &resumed_cpu.Y.data));
 
     // An `If` on an input: the prompt takes the branch without a past, each
@@ -400,16 +346,8 @@ pub fn programs(device: &mut PjrtBackend, note: &mut fn(String, f32) with _) wit
             data: [length > 0],
             extents: [1],
         };
-<<<<<<< HEAD
-        let stepped = merged::compute(&mut device, &fresh, &mask, &branch, &past_device, &mut merged_device);
-        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
-||||||| 8a04eaaa691
-        let stepped = merged::compute(device, &fresh, &mask, &branch, &past_device, &mut merged_device);
-        let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu);
-=======
-        let stepped = merged::compute(device, &fresh, &mask, &branch, &past_device, &mut merged_device).unwrap();
+        let stepped = merged::compute(&mut device, &fresh, &mask, &branch, &past_device, &mut merged_device).unwrap();
         let wanted = merged::compute(&mut cpu, &fresh, &mask, &branch, &past_cpu, &mut merged_cpu).unwrap();
->>>>>>> origin/main
         length += tokens.len();
         note(`compiled merged ${length}`, deviation(&stepped.logits.data, &wanted.logits.data));
         past_device = stepped.cache;

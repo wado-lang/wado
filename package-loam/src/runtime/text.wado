@@ -132,29 +132,13 @@ fn float_written(v: f32) -> String {
 }
 
 /// The integer each text writes.
-<<<<<<< HEAD
-pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Tensor<i64, Out> {
-    return read_by(&x, &|t| i64::from_str(t));
-||||||| 8a04eaaa691
-pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Tensor<i64, Out> {
-    return read_by(x, &|t| i64::from_str(t));
-=======
 pub fn integers_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<i64, Out>, RunError> {
-    return read_by(x, &|t| i64::from_str(t));
->>>>>>> origin/main
+    return read_by(&x, &|t| i64::from_str(t));
 }
 
 /// The float each text writes, "INF" and "NaN" among them in any case.
-<<<<<<< HEAD
-pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Tensor<f32, Out> {
-    return read_by(&x, &|t| f32::from_str(t));
-||||||| 8a04eaaa691
-pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Tensor<f32, Out> {
-    return read_by(x, &|t| f32::from_str(t));
-=======
 pub fn floats_read<In, Out>(x: &Tensor<String, In>) -> Result<Tensor<f32, Out>, RunError> {
-    return read_by(x, &|t| f32::from_str(t));
->>>>>>> origin/main
+    return read_by(&x, &|t| f32::from_str(t));
 }
 
 /// What `read` makes of each text of `x`, each of which must write a number.
