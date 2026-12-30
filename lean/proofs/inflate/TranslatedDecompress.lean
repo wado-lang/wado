@@ -603,7 +603,7 @@ theorem start_frame {data : ByteArray} {p Q c : Nat} {E : List (Nat × Nat)} {me
   have hh3 : Holds p data 0 data.size mem3 :=
     Holds.kept hhold (Nat.le_trans hhold.1 hsz) (Nat.le_refl _) (Nat.le_refl _) (Or.inl hin)
       fun _ j h1 h2 => hko p data.size hin hpQ j h1 h2
-  refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide, Nat.zero_le _, rfl,
+  refine ⟨hpQ, 0, 0, 0, rfl, rfl, Nat.le_refl _, rfl, by decide, Nat.zero_le _, rfl,
     ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, ⟨piece_zero.mpr hh3, fun h => by rw [hfx] at h; cases h⟩,
       ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩, Or.inr ⟨rfl, rfl⟩, fun x hx => ?_, fun x hx => ?_,
       bs3, bins3, fr3, 0, hH3, by omega, Or.inl ⟨rfl, rfl⟩⟩,
