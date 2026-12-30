@@ -194,10 +194,15 @@ def Paused (data : ByteArray) (c Q : Nat) (o : Output) (base s mx w : Nat) (pre 
     z.output = outWith o bytes (s + out.size) ∧ z.checksum = chkOf z.format X ∧ z.total = t ∧
     s + out.size ≤ mx ∧ Stop data a w run0 Q z.state z.block z.last_block out mem ∧
     OutG base s pre [(Q, 5800)] E (fun _ => True) bytes out mem
+/-- A streaming decoder fails with `e` only where the run `R` allows it, and
+never for want of input: it pauses there instead. -/
+def Fails (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
+  e ≠ .TruncatedDeflateData ∧ ErrOk R s mx e
+
 /-- How `decode_piece` leaves a stream `Paused` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
-past the stream's end where the spec ends, or failed with an error `ErrOk`
-allows. The output's frontier moves past `base'`. -/
+past the stream's end where the spec ends, or failed as `Fails` allows. The
+output's frontier moves past `base'`. -/
 def PieceOut (data piece : ByteArray) (c Q : Nat) (o : Output) (base' s mx w : Nat) (pre : ByteArray)
     (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) : RI × IS → Mem → Prop
   | (.Ok m, z'), mem => (m = Int32.ofNat piece.size ∧ ∃ c' y, Paused (data ++ piece) c' Q o base' s mx w pre E
@@ -206,7 +211,7 @@ def PieceOut (data piece : ByteArray) (c Q : Nat) (o : Output) (base' s mx w : N
         z'.output = outWith o bytes (s + (out ++ y).size) ∧
         m = Int32.ofNat ((pos + 7) / 8 - c) - Int32.ofNat (data.size - c) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
-  | (.Err e, z'), mem => ErrOk (run0 piece) s mx e ∧ z'.failed = true ∧ ∃ bytes y,
+  | (.Err e, z'), mem => Fails (run0 piece) s mx e ∧ z'.failed = true ∧ ∃ bytes y,
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
 
@@ -305,7 +310,7 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
         rfl, rfl, hs4, hS5, hO5⟩⟩
     · cases e <;> first
         | exact absurd rfl he
-        | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, hE, rfl, bytes2, y, rfl, hO5⟩)
+        | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, ⟨he, hE⟩, rfl, bytes2, y, rfl, hO5⟩)
 
 /-- What a stop goes on with is a run of the spec's steps, so it has any
 property the steps have and `bind` keeps. -/

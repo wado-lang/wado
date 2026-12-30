@@ -482,9 +482,13 @@ toolchain that the libraries the task builds import, those included.
   call, what the spec writes from all the input so far, past what the calls
   before it returned (`Fed`, `FeedOut`). Where the calls end the stream, none
   failing, all they returned is what `inflateAt` writes from all the pieces,
-  however the input was split. It needs every piece nonempty, all the input
-  under 2^30 bytes, and the blocks the calls hand out to fit under 4 GiB
-  together (`Fits`).
+  however the input was split. A call fails only with an error the spec's run
+  allows, and never with `TruncatedDeflateData` (`Fails`). It needs every piece
+  nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
+  to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
+  a call's `max_output` allows rather than each byte the spec writes, so it
+  covers no call allowed 2^29 bytes or more, `update`'s default of `i32::MAX`
+  among them.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

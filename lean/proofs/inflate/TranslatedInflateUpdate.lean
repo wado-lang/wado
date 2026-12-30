@@ -86,7 +86,7 @@ abbrev Ret := «core:prelude/option.wado/Result<core:deflate/Inflated,core:defla
 /-- How a pass of `update`'s loop leaves a stream `Paused` on `data` from `c`,
 `k` of the `n` bytes of its input consumed, given the piece it decodes: paused
 again past the piece, the next pass to come or the input used up; or past the
-stream's end where the spec ends; or failed with an error `ErrOk` allows. -/
+stream's end where the spec ends; or failed as `Fails` allows. -/
 def PassOut (data piece : ByteArray) (c k n Q : Nat) (o : Output) (base' s mx w : Nat) (pre : ByteArray)
     (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
     Step (IS × Int32 × Ret) → Mem → Prop
@@ -100,7 +100,7 @@ def PassOut (data piece : ByteArray) (c k n Q : Nat) (o : Output) (base' s mx w 
         z'.output = outWith o bytes (s + (out ++ y).size) ∧
         k' = Int32.ofNat k + (Int32.ofNat ((pos + 7) / 8 - c) - Int32.ofNat (data.size - c)) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem)
-  | .done 1 (z', _, ret'), mem => ∃ e, ret' = .Err e ∧ ErrOk (run0 piece) s mx e ∧ z'.failed = true ∧
+  | .done 1 (z', _, ret'), mem => ∃ e, ret' = .Err e ∧ Fails (run0 piece) s mx e ∧ z'.failed = true ∧
       ∃ bytes y, z'.output = outWith o bytes (s + (out ++ y).size) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
   | .done _ _, _ => False
@@ -172,7 +172,7 @@ def Mid (data input : ByteArray) (k Q : Nat) (o : Output) (base W s mx w : Nat) 
 
 /-- How `update`'s loop leaves: all of `input` consumed and the stream `Mid`;
 or the stream past its end where the spec ends on a prefix of `input`; or failed
-on one with an error `ErrOk` allows. -/
+on one as `Fails` allows. -/
 def LoopOut (data input : ByteArray) (Q : Nat) (o : Output) (base W s mx w : Nat) (pre : ByteArray)
     (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
     Nat × (IS × Int32 × Ret) → Mem → Prop
@@ -183,7 +183,7 @@ def LoopOut (data input : ByteArray) (Q : Nat) (o : Output) (base W s mx w : Nat
         z'.output = outWith o bytes (s + (out ++ y).size) ∧
         OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem)
   | (1, (z', _, ret')), mem => ∃ j e y bytes base', j ≤ input.size ∧ base' ≤ base + j * W ∧ ret' = .Err e ∧
-      ErrOk (run0 (input.extract 0 j)) s mx e ∧ z'.failed = true ∧
+      Fails (run0 (input.extract 0 j)) s mx e ∧ z'.failed = true ∧
       z'.output = outWith o bytes (s + (out ++ y).size) ∧
       OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
   | _, _ => False
@@ -351,7 +351,7 @@ def listOf (y : ByteArray) : «core:prelude/list.wado/List<u8>» := { repr := y.
 within `mx` with the output `out`: all of `input` consumed, its output `y`
 returned, and the stream paused on the window `keptOf` keeps of `out ++ y`,
 the spec's run going on through it; or past the stream's end where the spec ends
-on a prefix of `input`; or failed on one with an error `ErrOk` allows. -/
+on a prefix of `input`; or failed on one as `Fails` allows. -/
 def CallOut (data input : ByteArray) (Q : Nat) (o : Output) (base mx w : Nat) (E : List (Nat × Nat)) (run0 : Run)
     (X : ByteArray) (t : UInt32) (out : ByteArray) : Ret × IS → Mem → Prop
   | (.Ok r, z'), mem =>
@@ -365,7 +365,7 @@ def CallOut (data input : ByteArray) (Q : Nat) (o : Output) (base mx w : Nat) (E
           z' mem) ∨
       ∃ j pos y, j ≤ input.size ∧ run0 (input.extract 0 j) = .ok () ⟨pos, out ++ y⟩ ∧ r.output = listOf y ∧
         z'.part = .End
-  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧ ErrOk (run0 (input.extract 0 j)) 0 mx e ∧ z'.failed = true
+  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧ Fails (run0 (input.extract 0 j)) 0 mx e ∧ z'.failed = true
 
 theorem extract_append_size (a b : ByteArray) : (a ++ b).extract a.size (a ++ b).size = b := by
   rw [ByteArray.extract_append, ByteArray.extract_eq_empty_iff.mpr (by omega), ByteArray.empty_append]

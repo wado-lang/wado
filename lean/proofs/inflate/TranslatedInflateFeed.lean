@@ -54,10 +54,12 @@ theorem new_fed (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bi
   rw [ByteArray.empty_append, Zlib.Resume.inflateRun_rest, Nat.zero_mul]
   cases Zlib.Resume.rest ⟨more, 2 ^ wb⟩ ⟨0, .empty⟩ <;> simp [Result.unshift, Result.prepend]
 
-/-- An error a run allows, past the output `O` it dropped, is one the run with
+/-- A failure a run allows, past the output `O` it dropped, is one the run with
 `O` put back allows past `O`. -/
-theorem errOk_shift {R : Zlib.Result Unit} {mx : Nat} {e : «core:deflate/DeflateError»} (D O : ByteArray)
-    (h : ErrOk R 0 mx e) : ErrOk (Result.unshift D (Result.prepend O R)) 0 (O.size + mx) e := by
+theorem fails_shift {R : Zlib.Result Unit} {mx : Nat} {e : «core:deflate/DeflateError»} (D O : ByteArray)
+    (hf : Fails R 0 mx e) : Fails (Result.unshift D (Result.prepend O R)) 0 (O.size + mx) e := by
+  obtain ⟨hne, h⟩ := hf
+  refine ⟨hne, ?_⟩
   cases R with
   | ok a st =>
     obtain ⟨h1, h2⟩ := h
@@ -89,7 +91,7 @@ def FedOut (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y input : ByteArray
       ∃ j st y, j ≤ input.size ∧ inflateRun (P ++ input.extract 0 j) 0 w = .ok () st ∧ st.out = Y ++ y ∧
         r.output = listOf y ∧ z'.part = .End
   | (.Err e, z'), _ => ∃ j m, j ≤ input.size ∧ m ≤ more ∧
-      ErrOk (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + m) e ∧ z'.failed = true
+      Fails (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + m) e ∧ z'.failed = true
 
 /-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
 says, where all the input so far stays under 1 GiB and the call's blocks fit
@@ -132,7 +134,7 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
     · refine .inr ⟨j, ⟨pos + 8 * D.size, O ++ (kept ++ y)⟩, y, hj, by rw [hrun, hrj]; rfl, ?_, hout, hpart⟩
       rw [hYO, ByteArray.append_assoc]
   · obtain ⟨j, hj, hE, hf⟩ := hco
-    have hE' := errOk_shift D O hE
+    have hE' := fails_shift D O hE
     rw [← hrun] at hE'
     refine ⟨j, min more (2147483647 - 273 - kept.size), hj, Nat.min_le_left _ _, ?_, hf⟩
     rw [show Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more by
@@ -171,7 +173,7 @@ def FeedOut (w : Nat) (E : List (Nat × Nat)) (Q : Nat) : Nat → ByteArray → 
         rs' = [] ∧ z.part = .End ∧ ∃ j st, j ≤ p.size ∧ inflateRun (P ++ p.extract 0 j) 0 w = .ok () st ∧
           st.out = Y ++ y)
     | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j m', j ≤ p.size ∧ m' ≤ m ∧
-        ErrOk (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + m') e
+        Fails (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + m') e
 
 theorem Fed.part {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
     (h : Fed w E Q fb P Y z mem) : z.part = .Body :=
@@ -249,7 +251,10 @@ theorem Fits.mono {w F : Nat} : ∀ (ps : List (ByteArray × Nat)) {fb fb' : Nat
 `InflateStream::new` opens, decodes as the spec does from all the input, however
 it is split: each call returns what the spec writes past what the calls before
 it returned, and where the calls end the stream, with none failing, all they
-returned is what `inflateAt` writes from all the pieces. -/
+returned is what `inflateAt` writes from all the pieces. `Fits` counts eight
+bytes of heap for each byte a call's `max_output` allows, not for each byte the
+spec writes, so it admits no call allowed 2^29 bytes or more, `update`'s
+default of `i32::MAX` among them. -/
 theorem update_split (wb : Nat) (h8 : 8 ≤ wb) (h15 : wb ≤ 15) {bs : List Blk} {bins : Nat → List Nat} {fr : Nat}
     (mem : Mem) (F : Nat) (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hFo : 2 ^ 31 < F)
     (hroom : fr + wide 5800 < 2 ^ 32) {E : List (Nat × Nat)} (hall : ∀ x ∈ mem.blocks, x ∈ E)
