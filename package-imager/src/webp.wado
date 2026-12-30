@@ -1,8 +1,9 @@
 //! WebP files of one image, as RFC 9649 defines them.
 
 use { Budget, Canvas } from "./budget.wado";
-use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
-use { Area, ByteOrder } from "./numbers.wado";
+use { Color, Image, ImageError, unsupported } from "./image.wado";
+use { Area } from "./numbers.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 use { read_alpha, read_lossless } from "./webp_lossless.wado";
 use { read_lossy } from "./webp_lossy.wado";
 
@@ -10,16 +11,12 @@ use { read_lossy } from "./webp_lossy.wado";
 internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
     let mut alpha: Option<ByteSlice> = null;
     // The chunks follow "RIFF", the size of the file and "WEBP".
-    let mut at = 12;
-    while at + 8 <= file.len() {
-        let size = ByteOrder::LeastFirst.number(file, at + 4, 4);
-        let start = at + 8;
-        if size > (file.len() - start) as i64 {
-            return malformed();
-        }
-        let end = start + size as i32;
-        let chunk = file.slice(start, end);
-        let kind = file.slice(at, start - 4);
+    let mut chunks = Reader::of(file, ByteOrder::LeastFirst);
+    chunks.take(12)?;
+    loop {
+        let kind = chunks.take(4)?;
+        let size = chunks.long(4)?;
+        let chunk = chunks.take(size)?;
         if kind == b"VP8 ".as_byte_slice() {
             let image = read_lossy(&chunk, budget)?;
             let Some(coded) = alpha else {
@@ -39,9 +36,8 @@ internal fn read_webp(file: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>
             return unsupported("an animated WebP");
         }
         // "If Chunk Size is odd, a single padding byte [...] is added".
-        at = end + end % 2;
+        chunks.take(size % 2)?;
     }
-    return malformed();
 }
 
 /// "Animation (A): 1 bit", of the first byte of a `VP8X` chunk.

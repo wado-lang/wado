@@ -8,7 +8,8 @@ use { ImageError, malformed, unsupported } from "./image.wado";
 use { BlockDecoder } from "./jpeg2000_block.wado";
 use { Coded, CodingStyle, Packets, Progression, Rect, TileComponent, read_packets } from "./jpeg2000_packets.wado";
 use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "./jpeg2000_wavelet.wado";
-use { Area, ByteOrder } from "./numbers.wado";
+use { Area } from "./numbers.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 
 global START: i32 = 0xFF4F;
 global SIZE: i32 = 0xFF51;
@@ -51,7 +52,7 @@ global SETTING_WEIGHT: i64 = 32;
 
 /// The image of the codestream `bytes`.
 internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<Codestream, ImageError> {
-    let mut reader = Reader { bytes: *bytes, at: 0 };
+    let mut reader = Reader::of(bytes, ByteOrder::MostFirst);
     if reader.number(2)? != START || reader.number(2)? != SIZE {
         return malformed();
     }
@@ -66,10 +67,12 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         marker = reader.number(2)?;
     }
     let mut tiles = List::<Option<Tile>>::filled(grid.across * grid.down, null);
-    let mut all_headers = main.packet_headers().map(&|headers| Reader { bytes: headers.as_byte_slice(), at: 0 });
+    let mut all_headers = main
+        .packet_headers()
+        .map(&|headers| Reader::of(&headers.as_byte_slice(), ByteOrder::MostFirst));
     // "tile-parts from other tiles may be interleaved in the codestream."
     while marker == TILE_PART {
-        let start = reader.at - 2;
+        let start = reader.at() - 2;
         let mut part = reader.segment()?;
         let index = part.number(2)?;
         let length = part.long(4)?;
@@ -78,15 +81,13 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         }
         // "If the Psot is 0, this tile-part is assumed to contain all data until
         // the EOC marker."
-        let is_ended = bytes.len() >= 2 && ByteOrder::MostFirst.number(bytes, bytes.len() - 2, 2) as i32 == END;
-        let end = if length == 0 {
-            (if is_ended { bytes.len() - 2 } else { bytes.len() }) as i64;
-        } else {
+        let end = if length > 0 {
             start as i64 + length;
+        } else if reader.from(bytes.len() as i64 - 2)?.number(2)? == END {
+            bytes.len() as i64 - 2;
+        } else {
+            bytes.len() as i64;
         };
-        if end > bytes.len() as i64 {
-            return malformed();
-        }
         if tiles[index] matches { null } {
             tiles[index] = Option::Some(Tile {
                 header: Header::of(image.components.len()),
@@ -96,9 +97,9 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         }
         // In place, as a tile may have many parts, and a copy takes all of them.
         if let Some(tile) = &mut tiles[index] {
-            tile.read_part(&mut reader, &mut all_headers, end as i32)?;
+            tile.read_part(&mut reader, &mut all_headers, end)?;
         }
-        marker = if reader.at == bytes.len() { END } else { reader.number(2)? };
+        marker = if reader.left() == 0 { END } else { reader.number(2)? };
     }
     if marker != END {
         return malformed();
@@ -110,43 +111,6 @@ internal fn decode_codestream(bytes: &ByteSlice, budget: &mut Budget) -> Result<
         tile.decode(&grid.tile(index, &image.rect), &main, &mut image.components, budget)?;
     }
     return Result::Ok(move image);
-}
-
-/// Bytes read from the front, as big-endian numbers.
-struct Reader {
-    bytes: ByteSlice,
-    at: i32,
-}
-
-impl Reader {
-    fn left(&self) -> i32 {
-        return self.bytes.len() - self.at;
-    }
-
-    fn take(&mut self, count: i32) -> Result<ByteSlice, ImageError> {
-        if !(0 <= count <= self.left()) {
-            return malformed();
-        }
-        self.at += count;
-        return Result::Ok(self.bytes.slice(self.at - count, self.at));
-    }
-
-    fn long(&mut self, count: i32) -> Result<i64, ImageError> {
-        let bytes = self.take(count)?;
-        return Result::Ok(ByteOrder::MostFirst.number(&bytes, 0, count));
-    }
-
-    /// A number of at most four bytes, below 2³¹.
-    fn number(&mut self, count: i32) -> Result<i32, ImageError> {
-        let value = self.long(count)?;
-        return if value <= i32::MAX as i64 { Result::Ok(value as i32) } else { malformed() };
-    }
-
-    /// The parameters of a marker segment, whose length counts its own 2 bytes.
-    fn segment(&mut self) -> Result<Reader, ImageError> {
-        let length = self.number(2)?;
-        return Result::Ok(Reader { bytes: self.take(length - 2)?, at: 0 });
-    }
 }
 
 /// "B.3 Image area division into tiles": where the first tile starts, the size
@@ -401,8 +365,7 @@ impl Header {
             },
             == ALL_HEADERS | == TILE_HEADERS => {
                 let place = segment.number(1)?;
-                let count = segment.left();
-                self.pieces.push([place, segment.take(count)?.to_list() as ByteList]);
+                self.pieces.push([place, segment.rest().to_list() as ByteList]);
             },
             // What this part of the standard defines beside the above is not needed.
             0xFF4F..=0xFF6F | 0xFF90..=0xFF93 => {
@@ -506,7 +469,7 @@ affine struct TileSamples {
 impl Tile {
     /// Read what follows the first segment of a tile-part, which ends at `end`.
     /// `all_headers` are the packet headers the main header has.
-    fn read_part(&mut self, reader: &mut Reader, all_headers: &mut Option<Reader>, end: i32) -> Result<(), ImageError> {
+    fn read_part(&mut self, reader: &mut Reader, all_headers: &mut Option<Reader>, end: i64) -> Result<(), ImageError> {
         self.header.pieces = [];
         let mut marker = reader.number(2)?;
         while marker != DATA {
@@ -515,7 +478,7 @@ impl Tile {
         }
         let mut headers = self.header.packet_headers();
         if let Some(all) = all_headers {
-            let count = all.number(4)?;
+            let count = all.long(4)?;
             headers = Option::Some(all.take(count)?.to_list() as ByteList);
         }
         // They go behind those of the parts before.
@@ -526,7 +489,7 @@ impl Tile {
                 self.packet_headers = Option::Some(more);
             }
         }
-        self.data.extend_from_slice(reader.take(end - reader.at)? as Slice<u8>);
+        self.data.extend_from_slice(reader.take(end - reader.at() as i64)? as Slice<u8>);
         return Result::Ok(());
     }
 

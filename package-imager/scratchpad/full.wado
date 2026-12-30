@@ -1,0 +1,32 @@
+use { println, Stdout } from "core:cli";
+use { DEFAULT_MAX_BYTES, decode } from "../src/lib.wado";
+
+fn segment(out: &mut ByteList, code: u8, body: &ByteList) {
+    out.push(0xFF);
+    out.push(code);
+    out.push_be((body.len() + 2) as u16);
+    out.extend(body);
+}
+
+export fn run() with Stdout {
+    let side = 16384;
+    let mut out: ByteList = b"\xff\x4f";
+    let mut size: ByteList = b"\x00\x00";
+    for let v of [side, 16300, 0, 0, side, 16300, 0, 0] as List<i32> {
+        size.push_be(v);
+    }
+    size.extend(&b"\x00\x01\x07\x01\x01");
+    segment(&mut out, 0x51, &size);
+    segment(&mut out, 0x5C, &b"\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40\x40");
+    // Five levels, code-blocks of 64 by 64.
+    segment(&mut out, 0x52, &b"\x00\x00\x00\x01\x00\x05\x04\x04\x00\x01");
+    out.extend(&b"\xff\x90\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x01\xff\x93");
+    out.extend(&ByteList::filled(1000, 0));
+    out.extend(&b"\xff\xd9");
+    for let most of [DEFAULT_MAX_BYTES] as List<i64> {
+        match decode::<u8>(&out, most) {
+            Ok(image) => println(`${most}: ${image.width}x${image.height}`),
+            Err(e) => println(`${most}: ${e}`),
+        }
+    }
+}

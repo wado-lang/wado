@@ -1,4 +1,4 @@
-//! The size of an image, and how the formats store numbers.
+//! The size of an image, and the computations that several formats share.
 
 use { ImageError, Sample, malformed } from "./image.wado";
 
@@ -78,25 +78,4 @@ internal fn zigzag(size: i32) -> List<i32> {
         }
     }
     return places;
-}
-
-/// Which byte of a number a file stores first.
-pub enum ByteOrder {
-    LeastFirst,
-    MostFirst,
-}
-
-impl ByteOrder {
-    /// The unsigned number the `count` bytes at `at` store.
-    internal fn number(&self, bytes: &ByteSlice, at: i32, count: i32) -> i64 {
-        let mut value = 0 as i64;
-        for let i of 0..<count {
-            let shift = match self {
-                _::LeastFirst => i,
-                _::MostFirst => count - 1 - i,
-            };
-            value |= bytes[at + i] as i64 << (shift * 8) as i64;
-        }
-        return value;
-    }
 }

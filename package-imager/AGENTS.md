@@ -13,6 +13,9 @@ Imager decodes image files into memory, and encodes PNG. The
 - Imager accepts malicious input. It answers with an `ImageError`, never with a
   panic or a hang. An assertion or a contract states only what the package's own
   code owes.
+- Read each field of a file through `Reader`, which checks that it is there.
+  Take bytes by their place only from what is already known to be long enough,
+  such as a row of samples.
 - A few bytes may ask for any amount of memory. Decoding one file has one
   `Budget`, which sums what is held at a time. Count in it everything whose size
   the file sets, before allocating it: the image as a `Canvas`, and what is beside

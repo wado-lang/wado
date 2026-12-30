@@ -7,8 +7,9 @@ use { Color, Image, ImageError, malformed, unsupported } from "./image.wado";
 use { Band, BitReader, Carried, HuffmanTable } from "./jpeg_entropy.wado";
 use { Component } from "./jpeg_samples.wado";
 use { LumaForm } from "./luma.wado";
-use { Area, ByteOrder } from "./numbers.wado";
+use { Area } from "./numbers.wado";
 use { Plane, PlaneAxis, color_image, gray_image } from "./plane.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 
 /// The second bytes of the markers the decoder reads.
 global SOF0: i32 = 0xC0;
@@ -41,49 +42,43 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
         is_rgb: false,
     };
     let mut frames: List<Frame> = [];
-    let mut at = 2;
+    let mut file = Reader::of(bytes, ByteOrder::MostFirst);
+    file.take(2)?;
     loop {
-        let marker = marker_at(bytes, at).ok_or(ImageError::Malformed)?;
-        at = marker.end;
+        let marker = marker_at(&file.rest(), 0).ok_or(ImageError::Malformed)?;
+        file.take(marker.end as i64)?;
         if marker.code == EOI {
             let Some(frame) = frames.pop() else {
                 return malformed();
             };
             return (move frame).image(tables.is_rgb);
         }
-        // Every other marker here begins a segment, whose length counts itself.
-        if bytes.len() - at < 2 {
-            return malformed();
-        }
-        let length = big_endian(bytes, at, 2);
-        if length < 2 || length > bytes.len() - at {
-            return malformed();
-        }
-        let segment = bytes.slice(at + 2, at + length);
-        at += length;
+        // Every other marker here begins a segment.
+        let mut segment = file.segment()?;
         match marker.code {
-            == DQT => tables.set_steps(&segment)?,
-            == DHT => tables.set_codes(&segment, budget)?,
+            == DQT => tables.set_steps(&mut segment)?,
+            == DHT => tables.set_codes(&mut segment, budget)?,
             == DRI => {
-                if segment.len() != 2 {
+                tables.restart = segment.number(2)?;
+                if segment.left() > 0 {
                     return malformed();
                 }
-                tables.restart = big_endian(&segment, 0, 2);
             },
             == APP14 => {
                 // "0 – [...] RGB for images that are encoded with three
                 // components".
-                if segment.len() >= 12 && segment.slice(0, 6) == b"Adobe\x00".as_byte_slice() {
-                    tables.is_rgb = segment[11] == 0;
+                if segment.left() >= 12 && segment.is(b"Adobe\x00")? {
+                    segment.take(5)?;
+                    tables.is_rgb = segment.number(1)? == 0;
                 }
             },
             == SOS => {
                 if frames.is_empty() {
                     return malformed();
                 }
-                let coded = Coded::from(bytes, at);
-                at = coded.end;
-                frames[0].decode(&segment, &tables, coded.intervals, budget)?;
+                let coded = Coded::from(&file.rest());
+                file.take(coded.end as i64)?;
+                frames[0].decode(segment, &tables, coded.intervals, budget)?;
             },
             code => {
                 // DAC, which conditions arithmetic codes, is among the markers of
@@ -96,7 +91,7 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
                     if !frames.is_empty() {
                         return malformed();
                     }
-                    frames.push(Frame::of(&segment, code, bytes.len(), budget)?);
+                    frames.push(Frame::of(&mut segment, code, bytes.len(), budget)?);
                 } else if code < RST0 || code == SOI || RST0 <= code <= RST7 {
                     return malformed();
                 }
@@ -134,44 +129,39 @@ struct Tables {
 }
 
 impl Tables {
-    fn set_steps(&mut self, segment: &ByteSlice) -> Result<(), ImageError> {
-        let mut at = 0;
-        while at < segment.len() {
-            let [precision, target] = nibbles(segment[at]);
-            let size = precision + 1;
-            if precision > 1 || target > 3 || segment.len() - at < 1 + 64 * size {
+    fn set_steps(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
+        while segment.left() > 0 {
+            let [precision, target] = segment.nibbles()?;
+            if precision > 1 || target > 3 {
                 return malformed();
             }
-            self.steps[target] = (0..<64).into_iter().map(|k| big_endian(segment, at + 1 + k * size, size)).collect();
-            at += 1 + 64 * size;
+            let mut steps: List<i32> = [];
+            for let _ of 0..<64 {
+                steps.push(segment.number(precision + 1)?);
+            }
+            self.steps[target] = steps;
         }
         return Result::Ok(());
     }
 
-    fn set_codes(&mut self, segment: &ByteSlice, budget: &mut Budget) -> Result<(), ImageError> {
-        let mut at = 0;
-        while at < segment.len() {
+    fn set_codes(&mut self, segment: &mut Reader, budget: &mut Budget) -> Result<(), ImageError> {
+        while segment.left() > 0 {
             budget.spend(TABLE_WORK)?;
-            let [kind, target] = nibbles(segment[at]);
-            if kind > 1 || target > 3 || segment.len() - at < 17 {
+            let [kind, target] = segment.nibbles()?;
+            if kind > 1 || target > 3 {
                 return malformed();
             }
-            let lengths = segment.slice(at + 1, at + 17);
-            let mut count = 0;
+            let lengths = segment.take(16)?;
+            let mut count = 0 as i64;
             for let n of lengths {
-                count += n as i32;
+                count += n as i64;
             }
-            at += 17;
-            if segment.len() - at < count {
-                return malformed();
-            }
-            let table = HuffmanTable::of(&lengths, &segment.slice(at, at + count)).ok_or(ImageError::Malformed)?;
+            let table = HuffmanTable::of(&lengths, &segment.take(count)?).ok_or(ImageError::Malformed)?;
             if kind == 0 {
                 self.dc[target] = Option::Some(table);
             } else {
                 self.ac[target] = Option::Some(table);
             }
-            at += count;
         }
         return Result::Ok(());
     }
@@ -186,9 +176,10 @@ struct Coded {
 }
 
 impl Coded {
-    fn from(bytes: &ByteSlice, start: i32) -> Coded {
+    /// What `bytes` begin with.
+    fn from(bytes: &ByteSlice) -> Coded {
         let mut intervals: List<ByteList> = [[]];
-        let mut at = start;
+        let mut at = 0;
         while at < bytes.len() {
             let from = at;
             while at < bytes.len() && bytes[at] != 0xFF {
@@ -222,21 +213,23 @@ affine struct Frame {
 
 impl Frame {
     /// The frame a header specifies, of a file of `file_bytes`.
-    fn of(segment: &ByteSlice, code: i32, file_bytes: i32, budget: &mut Budget) -> Result<Frame, ImageError> {
-        if segment.len() < 6 {
-            return malformed();
-        }
-        if segment[0] == 12 {
+    fn of(segment: &mut Reader, code: i32, file_bytes: i32, budget: &mut Budget) -> Result<Frame, ImageError> {
+        let depth = segment.number(1)?;
+        let [height, width] = [
+            segment.long(2)?,
+            segment.long(2)?,
+        ];
+        let count = segment.number(1)?;
+        if depth == 12 {
             return unsupported("a JPEG of 12-bit samples");
         }
-        let count = segment[5] as i32;
-        if segment[0] != 8 || segment.len() != 6 + 3 * count {
+        if depth != 8 || segment.left() != 3 * count {
             return malformed();
         }
-        if big_endian(segment, 1, 2) == 0 {
+        if height == 0 {
             return unsupported("a JPEG that states its height after its first scan");
         }
-        let area = Area::of(big_endian(segment, 3, 2) as i64, big_endian(segment, 1, 2) as i64)?;
+        let area = Area::of(width, height)?;
         if count == 4 {
             return unsupported("a JPEG of the colors CMYK");
         }
@@ -247,14 +240,14 @@ impl Frame {
         let mut names: List<[i32, i32]> = [];
         let mut factors: List<[i32, i32]> = [];
         let mut most = [1, 1];
-        for let i of 0..<count {
-            let at = 6 + i * 3;
-            let [across, down] = nibbles(segment[at + 1]);
-            let steps = segment[at + 2] as i32;
+        for let _ of 0..<count {
+            let name = segment.number(1)?;
+            let [across, down] = segment.nibbles()?;
+            let steps = segment.number(1)?;
             if !(1 <= across <= 4) || !(1 <= down <= 4) || steps > 3 {
                 return malformed();
             }
-            names.push([segment[at] as i32, steps]);
+            names.push([name, steps]);
             factors.push([across, down]);
             most = [
                 i32::max(most.0, across),
@@ -285,28 +278,31 @@ impl Frame {
         return Result::Ok(Frame { canvas, is_progressive: code == SOF2, names, components: move components });
     }
 
-    /// Decode the scan of header `segment`, whose data is `intervals`.
+    /// Decode the scan of header `header`, whose data is `intervals`.
     fn decode(
         &mut self,
-        segment: &ByteSlice,
+        header: Reader,
         tables: &Tables,
         intervals: List<ByteList>,
         budget: &mut Budget,
     ) -> Result<(), ImageError> {
-        let count = segment.get(0).ok_or(ImageError::Malformed)? as i32;
-        if !(1 <= count <= 3) || segment.len() != 4 + 2 * count {
+        let mut segment = header;
+        let count = segment.number(1)?;
+        if !(1 <= count <= 3) || segment.left() != 3 + 2 * count {
             return malformed();
         }
-        let band = self.band(segment, 1 + 2 * count)?;
+        // The band is stated after the components, whose tables depend on it.
+        let mut stated = Reader::of(&segment.take(2 * count as i64)?, ByteOrder::MostFirst);
+        let band = self.band(&mut segment)?;
         if band.last > 0 && self.is_progressive && count > 1 {
             return malformed();
         }
         let mut parts: List<ScanPart> = [];
-        for let i of 0..<count {
+        for let _ of 0..<count {
             budget.spend(TABLE_WORK)?;
-            let name = segment[1 + 2 * i] as i32;
+            let name = stated.number(1)?;
             let component = self.names.into_iter().position(&|n| n.0 == name).ok_or(ImageError::Malformed)?;
-            let [dc, ac] = nibbles(segment[2 + 2 * i]);
+            let [dc, ac] = stated.nibbles()?;
             if dc > 3 || ac > 3 {
                 return malformed();
             }
@@ -373,10 +369,13 @@ impl Frame {
         return Result::Ok(());
     }
 
-    /// The band the last three bytes of a scan header state, at `at`.
-    fn band(&self, segment: &ByteSlice, at: i32) -> Result<Band, ImageError> {
-        let [first, last] = [segment[at] as i32, segment[at + 1] as i32];
-        let [high, low] = nibbles(segment[at + 2]);
+    /// The band the last three bytes of a scan header state.
+    fn band(&self, segment: &mut Reader) -> Result<Band, ImageError> {
+        let [first, last] = [
+            segment.number(1)?,
+            segment.number(1)?,
+        ];
+        let [high, low] = segment.nibbles()?;
         let fits = if self.is_progressive {
             // "Each scan which follows the first scan for a given band
             // progressively improves the precision of the coefficients by one
@@ -422,13 +421,4 @@ struct ScanPart {
     codes: [HuffmanTable, HuffmanTable],
     /// How many blocks an MCU has of it, across and down.
     unit: [i32, i32],
-}
-
-/// The high four bits of `byte`, then the low four.
-fn nibbles(byte: u8) -> [i32, i32] {
-    return [byte as i32 >> 4, byte as i32 & 15];
-}
-
-fn big_endian(bytes: &ByteSlice, at: i32, count: i32) -> i32 {
-    return ByteOrder::MostFirst.number(bytes, at, count) as i32;
 }

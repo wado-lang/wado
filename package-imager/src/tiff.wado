@@ -7,7 +7,8 @@
 use { Format, InflateStream } from "core:deflate";
 use { Budget } from "./budget.wado";
 use { Color, Image, ImageError, Sample, malformed, to_sample, unsupported } from "./image.wado";
-use { Area, ByteOrder, packed_number } from "./numbers.wado";
+use { Area, packed_number } from "./numbers.wado";
+use { ByteOrder, Reader } from "./reader.wado";
 
 global IMAGE_WIDTH: i32 = 256;
 global IMAGE_LENGTH: i32 = 257;
@@ -40,7 +41,7 @@ internal fn read_tiff<S: Sample>(
     order: ByteOrder,
     budget: &mut Budget,
 ) -> Result<Image<S>, ImageError> {
-    let directory = Directory::first(file, order).ok_or(ImageError::Malformed)?;
+    let directory = Directory::first(file, order)?;
     let area = Area::of(directory.number(IMAGE_WIDTH, 0)?, directory.number(IMAGE_LENGTH, 0)?)?;
     let layout = Layout::read(&directory, area)?;
     let colors = Colors::<S>::read(&directory, layout.depth)?;
@@ -207,7 +208,7 @@ impl Layout {
         if !is_planar && samples * depth > 64 {
             return unsupported("a TIFF of more than 8 bytes a pixel");
         }
-        let is_tiled = directory.entry(TILE_WIDTH) matches { Some(_) };
+        let is_tiled = directory.field(TILE_WIDTH) matches { Some(_) };
         let size = if is_tiled {
             Area::of(directory.number(TILE_WIDTH, 0)?, directory.number(TILE_LENGTH, 0)?)?;
         } else {
@@ -427,32 +428,39 @@ fn unpacked_lzw(stored: &ByteSlice, count: i64) -> Option<ByteList> {
 
 /// The first image file directory.
 struct Directory {
-    file: ByteSlice,
-    order: ByteOrder,
-    /// Where each entry of it is.
-    entries: List<i32>,
+    file: Reader,
+    fields: List<Field>,
+}
+
+/// An entry of a directory.
+struct Field {
+    tag: i32,
+    kind: i32,
+    count: i64,
+    /// The numbers of the field, where its 4 bytes hold them, or else the place
+    /// in the file where they are.
+    value: Reader,
 }
 
 impl Directory {
-    fn first(file: &ByteSlice, order: ByteOrder) -> Option<Directory> {
-        if file.len() < 8 {
-            return null;
+    fn first(file: &ByteSlice, order: ByteOrder) -> Result<Directory, ImageError> {
+        let file = Reader::of(file, order);
+        let start = file.from(4)?.long(4)?;
+        let mut entries = file.from(start)?;
+        let mut fields: List<Field> = [];
+        for let _ of 0..<entries.number(2)? {
+            fields.push(Field {
+                tag: entries.number(2)?,
+                kind: entries.number(2)?,
+                count: entries.long(4)?,
+                value: Reader::of(&entries.take(4)?, order),
+            });
         }
-        let at = order.number(file, 4, 4);
-        if at + 2 > file.len() as i64 {
-            return null;
-        }
-        let count = order.number(file, at as i32, 2);
-        if at + 2 + count * 12 > file.len() as i64 {
-            return null;
-        }
-        let entries = (0..<count as i32).into_iter().map(|i| at as i32 + 2 + i * 12).collect();
-        return Option::Some(Directory { file: *file, order, entries });
+        return Result::Ok(Directory { file, fields });
     }
 
-    /// Where the entry of `tag` is.
-    fn entry(&self, tag: i32) -> Option<i32> {
-        return self.entries.into_iter().find(&|at| self.order.number(&self.file, at, 2) == tag as i64);
+    fn field(&self, tag: i32) -> Option<Field> {
+        return self.fields.into_iter().find(&|f| f.tag == tag);
     }
 
     /// The numbers of the field `tag`, or `default` where the file lacks it.
@@ -460,29 +468,28 @@ impl Directory {
     /// integer field", and "should skip over fields containing an unexpected
     /// field type".
     fn numbers(&self, tag: i32, default: List<i64>) -> Result<List<i64>, ImageError> {
-        let Some(at) = self.entry(tag) else {
+        let Some(field) = self.field(tag) else {
             return Result::Ok(default);
         };
-        let size = (match self.order.number(&self.file, at + 2, 2) {
+        let size = match field.kind {
             1 => 1,
             3 => 2,
             4 => 4,
             _ => {
                 return Result::Ok(default);
             },
-        }) as i64;
-        let count = self.order.number(&self.file, at + 4, 4);
-        // The field holds what fits in its last 4 bytes, and points at the rest.
-        let from = if count * size <= 4 { at as i64 + 8 } else { self.order.number(&self.file, at + 8, 4) };
-        if from + count * size > self.file.len() as i64 {
+        };
+        let bytes = field.count * size as i64;
+        let mut value = field.value;
+        let mut held = if bytes <= 4 { value } else { self.file.from(value.long(4)?)? };
+        if bytes > held.left() as i64 {
             return malformed();
         }
-        return Result::Ok(
-            (0..<count as i32)
-                .into_iter()
-                .map(|i| self.order.number(&self.file, from as i32 + i * size as i32, size as i32))
-                .collect(),
-        );
+        let mut numbers: List<i64> = [];
+        for let _ of 0..<field.count {
+            numbers.push(held.long(size)?);
+        }
+        return Result::Ok(numbers);
     }
 
     /// The first number of the field `tag`.
