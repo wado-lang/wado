@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798584556762,
+  "lastUpdate": 1798589723760,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106405,6 +106405,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6979147a6a7c498f49b0032aea1092da01d68f01"
         },
         "date": 1798584555748,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "beef006d40dd18320df740a2c9ab5db6f289b7e3",
+          "message": "Merge pull request #3398 from wado-lang/loam-imager\n\nfix(loam): a damaged or unsupported image no longer stops a model Loam generated",
+          "timestamp": "2026-12-29T23:10:10Z",
+          "tree_id": "c6f940fd3933b505069783cec2e1becf6f66f61c",
+          "url": "https://github.com/wado-lang/wado/commit/beef006d40dd18320df740a2c9ab5db6f289b7e3"
+        },
+        "date": 1798589723186,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
