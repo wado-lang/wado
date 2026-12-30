@@ -49,7 +49,7 @@ use {
     reduced_extents,
     scalar,
     sliced_extents,
-} from "./hlo.wado";
+} from "../hlo.wado";
 use {
     Attention,
     BinaryOp,
@@ -68,7 +68,7 @@ use {
     constant,
     element_count,
     operand,
-} from "./tensor.wado";
+} from "../tensor.wado";
 use {
     Kernel,
     KernelOperand,
@@ -81,7 +81,7 @@ use {
     splats_of,
     unary_of,
     weights_of,
-} from "./fusion.wado";
+} from "../fusion.wado";
 use {
     Any,
     Operation,
@@ -99,19 +99,10 @@ use {
     extents_of_any,
     kept_any,
     kind_of,
-} from "./recorded.wado";
-use {
-    DeviceTensor,
-    ExpertPool,
-    ExpertRows,
-    Placed,
-    PlacedRead,
-    WebGpuBackend,
-    permuted,
-    reads_as,
-    sliced,
-    slot_layout,
-} from "./webgpu.wado";
+} from "../recorded.wado";
+use { Placed, PlacedRead, WebGpuBackend } from "./backend.wado";
+use { AttentionReads, ExpertPool, ExpertRows, HeldPast } from "./kernels.wado";
+use { DeviceTensor, permuted, reads_as, sliced, slot_layout } from "./view.wado";
 use {
     Experts,
     Held,
@@ -123,9 +114,9 @@ use {
     decomposed_mixture,
     decomposed_routing,
     runs_by_picks,
-} from "./experts.wado";
-use { HostWeight, stored_bytes } from "./weight.wado";
-use { ExpertsOnHost, HostLayer, computes_on_host } from "./cpu_experts.wado";
+} from "../experts.wado";
+use { HostWeight, stored_bytes } from "../weight.wado";
+use { ExpertsOnHost, HostLayer, computes_on_host } from "../cpu_experts.wado";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 
@@ -836,42 +827,39 @@ impl Graph for WebGpuBackend {
             for let row of 0..<rows {
                 assert !shared || valid[row] + fresh <= positions, "a shared past holds the new positions after its valid ones";
             }
-            let turned = match rotary {
-                Some(r) => Option::Some([
-                    self.device_view(&r.cos),
-                    self.device_view(&r.sin),
-                ]),
-                null => null,
+            let reads = AttentionReads {
+                rotary: match rotary {
+                    Some(r) => Option::Some([
+                        self.device_view(&r.cos),
+                        self.device_view(&r.sin),
+                    ]),
+                    null => null,
+                },
+                past: HeldPast {
+                    k: self.device_view(&past_k),
+                    v: self.device_view(&past_v),
+                    valid,
+                    shared,
+                },
+                q: self.device_view(&q),
+                bias: match bias {
+                    Some(b) => Option::Some(self.device_view(&b)),
+                    null => null,
+                },
+                sinks: match sinks {
+                    Some(h) => Option::Some(self.device_view(&h)),
+                    null => null,
+                },
+                k: self.device_view(&k),
+                v: self.device_view(&v),
+                reaches: attended,
             };
-            let [held_k, held_v] = [
-                self.device_view(&past_k),
-                self.device_view(&past_v),
-            ];
-            let query = self.device_view(&q);
-            let biased = match bias {
-                Some(b) => Option::Some(self.device_view(&b)),
-                null => null,
-            };
-            let sunk = match sinks {
-                Some(h) => Option::Some(self.device_view(&h)),
-                null => null,
-            };
-            if let Some([out, present_k, present_v]) = self.attended(
-                &query,
-                &self.device_view(&k),
-                &self.device_view(&v),
-                &held_k,
-                &held_v,
-                &valid,
-                &attended,
-                shared,
-                &turned,
-                &biased,
-                &sunk,
-                options,
-                HalfFloat::of(E::kind()),
-            ) {
-                let span = |t: DeviceTensor| if shared { DeviceTensor { ..t, extents: held_k.extents } } else { t };
+            if let Some([out, present_k, present_v]) = self.attended(&reads, options, HalfFloat::of(E::kind())) {
+                let span = |t: DeviceTensor| if shared {
+                    DeviceTensor { ..t, extents: reads.past.k.extents };
+                } else {
+                    t;
+                };
                 return [
                     Placed::Device(out),
                     Placed::Device(span(present_k)),

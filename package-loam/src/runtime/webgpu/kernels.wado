@@ -1,0 +1,1455 @@
+//! The kernels of `WebGpuBackend`: each lays an operation out as dispatches, or
+//! hands it to the CPU where its operands outgrow what a dispatch binds.
+
+use {
+    Attention,
+    BinaryOp,
+    Epilogue,
+    Expr,
+    Float,
+    HalfFloat,
+    Prologue,
+    Read,
+    Tensor,
+    UnaryOp,
+    arg_max,
+    broadcast_extents,
+    constant,
+    element_count,
+    fused,
+    fused_rows,
+    matmul_broadcast,
+    operand,
+    row_extents,
+} from "../tensor.wado";
+use { Experts, ProjectionShape } from "../experts.wado";
+use { Quantized, capacity_of } from "../hlo.wado";
+use { Untyped } from "../recorded.wado";
+use { Filled, Placed, PlacedRead, WebGpuBackend } from "./backend.wado";
+use {
+    ARG_MAX_PART,
+    ATTEND_PART,
+    LANES,
+    MAX_GROUPS,
+    MAX_HEAD,
+    NARROW,
+    NARROW_LANES,
+    NARROW_ROWS,
+    QUANTIZED_COLUMNS,
+    QUANTIZED_ROWS,
+    QuantizedShape,
+    ROUTED_EXPERTS,
+    SERIAL_ROW,
+    ShaderKey,
+    SlotsFrom,
+    Staged,
+    TILE,
+    WORKGROUP_BYTES,
+    attention_flags,
+    element_params,
+    grid,
+    max_of,
+    narrow_columns,
+    product_params,
+    push_all,
+    push_signed,
+    push_view,
+    quantized_chunk,
+    spread,
+    staged_bytes,
+    word_width,
+} from "./shader.wado";
+use {
+    DeviceTensor,
+    Span,
+    as_column,
+    as_row,
+    broadcast_all,
+    contiguous,
+    fresh,
+    holds_f16,
+    inverse,
+    moved_last,
+    permuted,
+    reads_as,
+    rebased,
+    row_major,
+    row_major_view,
+    sliced,
+    slots_view,
+    stretched,
+} from "./view.wado";
+use {
+    GpuDevice,
+    GpuQueue,
+    GpuCommandEncoder,
+    GpuCommandBuffer,
+    GpuBuffer,
+    GpuBindGroupLayout,
+    GpuBindGroup,
+    GpuShaderModule,
+    GpuComputePipeline,
+    GpuComputePassEncoder,
+} from "wasi:webgpu";
+
+/// The workgroups an attention over many rows keeps at least, where each
+/// walking more than one part of `ATTEND_PART` positions leaves fewer: about
+/// 20 times the 204 an RTX 4060 Ti's 34 multiprocessors hold at once.
+global ATTEND_GROUPS: i32 = 4096;
+
+/// The fewest positions an attention cache holds, a power of two.
+global CACHE_LEAST: i32 = 64;
+
+/// The slot of a buffer not allocated yet, which `binds` reads a view of
+/// before the buffer exists. No buffer is ever at it.
+global PENDING: i32 = i32::MAX;
+
+/// The past an attention reads, `[batch, kv_heads, positions, depth]` each.
+internal struct HeldPast {
+    internal k: DeviceTensor,
+    internal v: DeviceTensor,
+    /// The positions each batch row's past is the first of.
+    internal valid: List<i32>,
+    /// Whether the present is written into the past's buffer, onnxruntime's
+    /// shared buffer.
+    internal shared: bool,
+}
+
+/// What `WebGpuBackend::attended` reads.
+internal struct AttentionReads {
+    internal q: DeviceTensor,
+    internal k: DeviceTensor,
+    internal v: DeviceTensor,
+    internal past: HeldPast,
+    /// The position each batch row's queries read none at or past.
+    internal reaches: List<i32>,
+    /// The cosine and sine tables the keys and queries turn by.
+    internal rotary: Option<[DeviceTensor, DeviceTensor]>,
+    internal bias: Option<DeviceTensor>,
+    /// Each query head's sink, which its rows' denominators take in.
+    internal sinks: Option<DeviceTensor>,
+}
+
+impl AttentionReads {
+    /// Every view, as a replay finds them.
+    fn views(&self) -> List<DeviceTensor> {
+        let mut views: List<DeviceTensor> = [self.q, self.k, self.v, self.past.k, self.past.v];
+        views.extend(&self.tables());
+        if let Some(b) = self.bias {
+            views.push(b);
+        }
+        if let Some(h) = self.sinks {
+            views.push(h);
+        }
+        return views;
+    }
+
+    fn tables(&self) -> List<DeviceTensor> {
+        return if let Some([cos, sin]) = self.rotary {
+            [cos, sin];
+        } else {
+            [];
+        };
+    }
+}
+
+/// The extents of an attention over a cache, and how its rows split into parts.
+struct AttentionLayout {
+    batch: i32,
+    /// The positions the queries are of.
+    queries: i32,
+    heads: i32,
+    kv_heads: i32,
+    depth: i32,
+    /// The length of the half of a head that turns, 0 where none does.
+    half: i32,
+    /// The most positions a row's past holds.
+    past: i32,
+    /// The most positions a row reads.
+    furthest: i32,
+    /// The positions the cache holds.
+    capacity: i32,
+    /// The positions one workgroup scores at once, and how many times over.
+    part: i32,
+    chunks: i32,
+}
+
+impl AttentionLayout {
+    /// The query rows, over every batch row and head.
+    fn rows(&self) -> i32 {
+        return self.batch * self.queries * self.heads;
+    }
+
+    /// The positions one workgroup walks.
+    fn span(&self) -> i32 {
+        return self.part * self.chunks;
+    }
+
+    /// The parts of a row over `positions` of the cache.
+    fn parts(&self, positions: i32) -> i32 {
+        return positions.div_ceil(self.span());
+    }
+
+    /// The words the parts of every row take, over every position the cache
+    /// holds, as the cache's own views are, so that a step binds them as the
+    /// step before did.
+    fn part_words(&self) -> i64 {
+        return self.rows() as i64 * self.parts(self.capacity) as i64 * (self.depth + 2) as i64;
+    }
+
+    /// The extents of the cache's keys, and of its values after them.
+    fn held(&self) -> List<i32> {
+        return [self.batch, self.kv_heads, self.capacity, self.depth];
+    }
+
+    /// The elements of the cache's keys.
+    fn values_at(&self) -> i32 {
+        return element_count(&self.held());
+    }
+
+    /// The first `positions` keys and values of the cache in the buffer at
+    /// `slot`.
+    fn cached(&self, slot: i32, positions: i32) -> [DeviceTensor, DeviceTensor] {
+        let keys = sliced(&contiguous(slot, 0, self.held()), 2, 0, positions);
+        return [
+            keys,
+            DeviceTensor { ..keys, offset: self.values_at() },
+        ];
+    }
+
+    /// What the positions set of the append, the attention and the join: the
+    /// leading parameters of each, and its workgroups.
+    fn dispatches(&self, reads: &AttentionReads, options: &Attention) -> [List<List<u32>>, List<[i32, i32, i32]>] {
+        let AttentionLayout { batch, queries, heads, kv_heads, depth, half, furthest, .. } = *self;
+        let appended = 2 * batch * kv_heads * queries * depth;
+        let groups = self.rows() * self.parts(furthest);
+        let [append_x, append_y] = grid(appended);
+        let [attend_x, attend_y] = spread(groups);
+        let [join_x, join_y] = spread(self.rows());
+
+        let mut append = element_params(appended, append_x, &[batch, kv_heads, queries, depth]);
+        append.push(half as u32);
+        push_view(&mut append, 0, &row_major(&self.held()));
+        append.push(self.values_at() as u32);
+        push_all(&mut append, &reads.past.valid);
+
+        let mut attend: List<u32> = [];
+        push_all(&mut attend, &[groups, attend_x, batch, queries, heads, depth, furthest, heads / kv_heads, half]);
+        attend.push(options.scale.to_bits());
+        attend.push(options.softcap.to_bits());
+        push_signed(&mut attend, options.window);
+        attend.push(attention_flags(options));
+        attend.push(options.hidden.unwrap_or(0.0).to_bits());
+        for let row of 0..<batch {
+            push_all(&mut attend, &[reads.past.valid[row], reads.reaches[row]]);
+        }
+
+        let mut join: List<u32> = [];
+        push_all(&mut join, &[
+            self.rows(),
+            join_x,
+            self.parts(furthest),
+            depth,
+            heads,
+        ]);
+        return [
+            [append, attend, join],
+            [
+                [append_x, append_y, 1],
+                [attend_x, attend_y, 1],
+                [join_x, join_y, 1],
+            ],
+        ];
+    }
+}
+
+impl WebGpuBackend {
+    /// `op` over `operands` into a new tensor of `extents`, or `None` where the
+    /// operands outgrow what one dispatch binds. Each operand's extents align
+    /// with `extents` from the end, an axis of 1 stretching.
+    fn elementwise(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        extents: List<i32>,
+        op: &Expr,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
+        contract !op.folds_rows()
+    {
+        let count = element_count(&extents);
+        if count > self.max_binding {
+            return null;
+        }
+        let Some(bound) = self.bindable(operands) else {
+            return null;
+        };
+        let out = self.new_tensor(extents, rounds_to_f16(op));
+        let [x, y] = grid(count);
+        let mut params = element_params(count, x, &extents);
+        for let o of bound.views {
+            push_view(&mut params, o.offset, &stretched(&o, &extents));
+        }
+        let key = ShaderKey::Elementwise([*op, bound.bindings, extents.len()]);
+        let mut spans = bound.spans;
+        spans.push(fresh(&out));
+        self.dispatch(key, spans, params, [x, y, 1]);
+        return Option::Some(out);
+    }
+
+    /// `op` over `operands` row by row into a new tensor, a row being the last
+    /// `row_axes` axes of `extents`, or `None` where they outgrow a dispatch.
+    fn row_kernel(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        extents: List<i32>,
+        op: &Expr,
+        row_axes: i32,
+        reduced: bool,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let rank = extents.len();
+        let row = element_count(&extents[rank - row_axes..<rank].to_list());
+        let rows = element_count(&extents[0..<rank - row_axes].to_list());
+        // No elements leaves nothing to dispatch: `CpuBackend` writes what a row of
+        // none reduces to, reading only the values per row.
+        if rows * row == 0 || rows * row > self.max_binding {
+            return null;
+        }
+        let Some(bound) = self.bindable(operands) else {
+            return null;
+        };
+        let out_extents = row_extents(&extents, row_axes, reduced);
+        let out = self.new_tensor(out_extents, rounds_to_f16(op));
+        let serial = row <= SERIAL_ROW;
+        let [x, y] = if serial { grid(rows) } else { spread(rows) };
+        let mut params: List<u32> = [rows as u32, (if serial { x * LANES } else { x }) as u32, row as u32];
+        push_all(&mut params, &extents);
+        for let o of bound.views {
+            push_view(&mut params, o.offset, &stretched(&o, &extents));
+        }
+        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced, serial]);
+        let mut spans = bound.spans;
+        spans.push(fresh(&out));
+        self.dispatch(key, spans, params, [x, y, 1]);
+        return Option::Some(out);
+    }
+
+    /// `op` over `operands`, on the device where they fit a dispatch and on
+    /// the CPU otherwise.
+    internal fn fused_on<Axes>(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        op: &Expr,
+    ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
+        contract !op.folds_rows()
+    {
+        return self.grouped(operands, broadcast_all(operands), op, false);
+    }
+
+    /// `op` over `operands` at each element of `extents`, or row by row of its
+    /// last axis where it folds one, writing one value a row where `reduced`:
+    /// on the device where they fit a dispatch and on the CPU otherwise.
+    internal fn grouped<Axes>(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        extents: List<i32>,
+        op: &Expr,
+        reduced: bool,
+    ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        if op.folds_rows() {
+            return self.rows_over::<Axes, Axes>(operands, extents, op, 1, reduced);
+        }
+        if let Some(out) = self.elementwise(operands, extents, op) {
+            return Placed::Device(out);
+        }
+        let held = self.held(operands);
+        return Placed::Host(fused(&self.cpu_reads::<Axes>(&held, operands), op, extents));
+    }
+
+    /// `op` over `operands` row by row of `extents`, a row being its last
+    /// `row_axes` axes, writing one value a row where `reduced`: on the device
+    /// where they fit a dispatch and on the CPU otherwise.
+    fn rows_over<In, Out>(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        extents: List<i32>,
+        op: &Expr,
+        row_axes: i32,
+        reduced: bool,
+    ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        if let Some(out) = self.row_kernel(operands, extents, op, row_axes, reduced) {
+            return Placed::Device(out);
+        }
+        let held = self.held(operands);
+        return Placed::Host(fused_rows::<In, Out>(
+            &self.cpu_reads::<In>(&held, operands),
+            op,
+            row_axes,
+            reduced,
+            extents,
+        ));
+    }
+
+    /// Each operand's elements on the host, for a kernel the device cannot run.
+    fn held(
+        &mut self,
+        operands: &List<DeviceTensor>,
+    ) -> List<List<f32>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let mut held: List<List<f32>> = [];
+        for let o of *operands {
+            held.push(self.read_back(&o));
+        }
+        return held;
+    }
+
+    fn cpu_reads<Axes>(&mut self, held: &List<List<f32>>, operands: &List<DeviceTensor>) -> List<Read<Axes>> {
+        let mut reads: List<Read<Axes>> = [];
+        for let [i, o] of operands.into_iter().enumerate() {
+            reads.push(Read { data: held[i].as_slice(), extents: o.extents });
+        }
+        return reads;
+    }
+
+    /// `then` applied to `computed`, which the epilogue reads as `operand(0)`.
+    fn finished<Axes>(
+        &mut self,
+        computed: DeviceTensor,
+        then: &Option<Epilogue<PlacedRead<Axes>>>,
+    ) -> Placed<f32, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let Some(e) = *then else {
+            return Placed::Device(computed);
+        };
+        let mut operands = [computed] as List<DeviceTensor>;
+        for let o of e.operands {
+            operands.push(o.view);
+        }
+        return self.fused_on(&operands, &e.op);
+    }
+
+    /// The product of `a` and `b` as ONNX's `MatMul` defines it, numpy's: a
+    /// rank-1 operand is a row on the left or a column on the right, whose axis
+    /// the result drops, and the batch axes broadcast. `then` runs in the same
+    /// dispatch where its operands fit beside the two matrices.
+    internal fn product<A, B, Out>(
+        &mut self,
+        a: &Placed<f32, A>,
+        b: &Placed<f32, B>,
+        then: &Option<Epilogue<PlacedRead<Out>>>,
+    ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        return self.product_kernel(a, b, then, false).unwrap();
+    }
+
+    /// [`Self::product`], or where `paired`, the products by the two matrices `b`
+    /// interleaves as `Paired` says, joined by `then`: it reads the product by
+    /// the first as `operand(0)`, by the second as `operand(1)`, and its own
+    /// operands from `operand(2)`, as a gated layer's two products of one input
+    /// meet. A paired product runs as
+    /// one narrow dispatch reading `b` along its inner axis, or not at all:
+    /// `None` where it cannot.
+    internal fn product_kernel<A, B, Out>(
+        &mut self,
+        a: &Placed<f32, A>,
+        b: &Placed<f32, B>,
+        then: &Option<Epilogue<PlacedRead<Out>>>,
+        paired: bool,
+    ) -> Option<Placed<f32, Out>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let av = self.device_view(a);
+        let bv = self.device_view(b);
+        let lhs = if av.extents.len() == 1 { as_row(&av) } else { av };
+        let rhs = if bv.extents.len() == 1 { as_column(&bv) } else { bv };
+        let ra = lhs.extents.len();
+        let rb = rhs.extents.len();
+        let [rows, inner, cols] = [lhs.extents[ra - 2], lhs.extents[ra - 1], rhs.extents[rb - 1]];
+        assert inner == rhs.extents[rb - 2];
+        let batch = broadcast_extents(&lhs.extents[0..<ra - 2].to_list(), &rhs.extents[0..<rb - 2].to_list()).unwrap();
+        assert !paired || ra == av.extents.len() && rb == 2 && cols % 2 == 0, "a paired product is of matrices";
+        // The columns written: one of each pair where paired.
+        let written = if paired { cols / 2 } else { cols };
+        // The result's extents drop the axis a rank-1 operand stands in for.
+        let mut extents = batch;
+        if av.extents.len() > 1 {
+            extents.push(rows);
+        }
+        if bv.extents.len() > 1 {
+            extents.push(written);
+        }
+        let count = element_count(&batch);
+        let narrow = rows <= NARROW_ROWS;
+        let across = rhs.strides[rb - 2] == 1 && rhs.strides[rb - 1] != 1;
+        // The fewest columns a workgroup takes, which a wider read only raises.
+        let per_group = if narrow { narrow_columns(across, 1, cols) } else { TILE };
+        let fits = count <= MAX_GROUPS
+            && rows.div_ceil(TILE) <= MAX_GROUPS
+            && cols.div_ceil(per_group) <= MAX_GROUPS
+            && self.binds_words(&[count, rows, written]);
+        let epilogue: List<DeviceTensor> = match then {
+            Some(e) => e.operands.into_iter().map(|o| o.view).collect(),
+            null => [],
+        };
+        let chunk = if fits { self.inner_chunk(&lhs, &rhs) } else { null };
+        if paired && !(narrow && across && chunk == Option::Some(inner)) {
+            return null;
+        }
+        let Some(chunk) = chunk else {
+            return Option::Some(self.product_on_cpu(a, b, then));
+        };
+        let mut matrices = batch;
+        matrices.push(rows);
+        matrices.push(written);
+        let br = batch.len();
+        // What the chunk from `start` reads: the two slices, `then`'s operands
+        // where it is the last, and the sums the chunk before left.
+        let chunk_operands = |start: i32, partial: Option<DeviceTensor>| -> List<DeviceTensor> {
+            let length = i32::min(chunk, inner - start);
+            let mut operands = [
+                sliced(&lhs, ra - 1, start, length),
+                sliced(&rhs, rb - 2, start, length),
+            ] as List<DeviceTensor>;
+            if start + length >= inner {
+                operands.extend(&epilogue);
+            }
+            if let Some(p) = partial {
+                operands.push(p);
+            }
+            return operands;
+        };
+        // Every chunk binds before the first is recorded, so none is wasted.
+        // The middle chunks bind as the first does, plus the partial sums.
+        let last_start = (inner.div_ceil(i32::max(chunk, 1)) - 1) * chunk;
+        let pending = if last_start > 0 { Option::Some(contiguous(PENDING, 0, matrices)) } else { null };
+        if !self.binds(&chunk_operands(0, pending)) || !self.binds(&chunk_operands(last_start, pending)) {
+            return if paired { null } else { Option::Some(self.product_on_cpu(a, b, then)) };
+        }
+        // Each chunk of the inner axis continues the sums the one before left,
+        // tile by tile as one dispatch would add them, and the last applies
+        // `then`.
+        let mut partial: Option<DeviceTensor> = null;
+        let mut start = 0;
+        loop {
+            let length = i32::min(chunk, inner - start);
+            let last = start + length >= inner;
+            let Some(bound) = self.bindable(&chunk_operands(start, partial)) else {
+                unreachable();
+            };
+            let op = match then {
+                Some(e) && last => e.op,
+                _ => operand(0),
+            };
+            let out = self.new_tensor(matrices, rounds_to_f16(&op));
+            let continued = partial matches { Some(_) };
+            let read = bound.views.len() - if continued { 1 } else { 0 };
+            let mut params = product_params(
+                [rows, length, cols],
+                &batch,
+                &bound.views[0..<read].to_list(),
+                &extents,
+                &av.extents,
+                &bv.extents,
+            );
+            if continued {
+                params.push(bound.views[read].offset as u32);
+            }
+            let [key, row_groups, group_columns] = if narrow {
+                let width = word_width(&bound.views[1], across);
+                [
+                    ShaderKey::NarrowProduct(
+                        [op, bound.bindings, br, continued, across, width, per_group, paired, null],
+                    ),
+                    1,
+                    narrow_columns(across, width, cols),
+                ];
+            } else {
+                [
+                    ShaderKey::Product([op, bound.bindings, br, continued, across]),
+                    rows.div_ceil(TILE),
+                    TILE,
+                ];
+            };
+            let mut spans = bound.spans;
+            spans.push(fresh(&out));
+            self.dispatch(key, spans, params, [cols.div_ceil(group_columns), row_groups, count]);
+            if last {
+                return Option::Some(Placed::Device(row_major_view(&out, extents)));
+            }
+            partial = Option::Some(out);
+            start += length;
+        }
+    }
+
+    /// [`Self::product_kernel`] of the left matrix `a` computes, by the matrix
+    /// `b` as stored, as one narrow dispatch whose workgroups each compute
+    /// `a` block by block into workgroup memory. `None` where it cannot run
+    /// so: too many rows, an inner axis a binding or that memory cannot hold
+    /// whole, or a paired product not across `b`.
+    internal fn staged_product<A, B, Out>(
+        &mut self,
+        a: &Prologue<PlacedRead<A>>,
+        b: &Placed<f32, B>,
+        then: &Option<Epilogue<PlacedRead<Out>>>,
+        paired: bool,
+    ) -> Option<Placed<f32, Out>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let prologue: List<DeviceTensor> = a.operands.into_iter().map(|o| o.view).collect();
+        let space = broadcast_all(&prologue);
+        let bv = self.device_view(b);
+        let ra = space.len();
+        assert ra >= 2 && bv.extents.len() == 2, "a prologue computes a matrix product's left matrices";
+        let [rows, inner, cols] = [space[ra - 2], space[ra - 1], bv.extents[1]];
+        assert inner == bv.extents[0];
+        let batch = space[0..<ra - 2].to_list();
+        let count = element_count(&batch);
+        let across = bv.strides[0] == 1 && bv.strides[1] != 1;
+        let per_group = narrow_columns(across, 1, cols);
+        let written = if paired { cols / 2 } else { cols };
+        let staged = Staged {
+            op: a.op,
+            operands: prologue.len(),
+            rows: i32::min(rows, NARROW),
+            inner,
+        };
+        // A lane of a product not across `b` sums two columns of a packed one.
+        let partial_bytes = 4 * NARROW * if across { 1 } else { 2 } * NARROW_LANES;
+        if rows > NARROW_ROWS
+            || paired && !across
+            || count > MAX_GROUPS
+            || cols.div_ceil(per_group) > MAX_GROUPS
+            || !self.binds_words(&[count, rows, written])
+            || staged_bytes(&staged) + partial_bytes > WORKGROUP_BYTES {
+            return null;
+        }
+        // The left matrix's binding stands in for the matrix the shader never
+        // reads, so its views keep their places.
+        let lhs = DeviceTensor { ..prologue[0], extents: space, strides: stretched(&prologue[0], &space) };
+        if self.inner_chunk(&lhs, &bv) != Option::Some(inner) {
+            return null;
+        }
+        let mut operands = [lhs, bv] as List<DeviceTensor>;
+        if let Some(e) = then {
+            for let o of e.operands {
+                operands.push(o.view);
+            }
+        }
+        let read = operands.len();
+        operands.extend(&prologue);
+        if !self.binds(&operands) {
+            return null;
+        }
+        let Some(bound) = self.bindable(&operands) else {
+            unreachable();
+        };
+        let mut extents = batch;
+        extents.push(rows);
+        extents.push(written);
+        let mut params = product_params(
+            [rows, inner, cols],
+            &batch,
+            &bound.views[0..<read].to_list(),
+            &extents,
+            &space,
+            &bv.extents,
+        );
+        for let i of read..<bound.views.len() {
+            let o = bound.views[i];
+            push_view(&mut params, o.offset, &stretched(&o, &space));
+        }
+        let op = match then {
+            Some(e) => e.op,
+            null => operand(0),
+        };
+        let width = word_width(&bound.views[1], across);
+        let key = ShaderKey::NarrowProduct(
+            [
+                op,
+                bound.bindings,
+                batch.len(),
+                false,
+                across,
+                width,
+                per_group,
+                paired,
+                Option::Some(staged),
+            ],
+        );
+        let out = self.new_tensor(extents, rounds_to_f16(&op));
+        let mut spans = bound.spans;
+        spans.push(fresh(&out));
+        self.dispatch(key, spans, params, [cols.div_ceil(narrow_columns(across, width, cols)), 1, count]);
+        return Option::Some(Placed::Device(out));
+    }
+
+    /// The longest run of whole tiles along the inner axis whose slices of
+    /// `lhs` and `rhs` each fit a binding: all of it where they fit whole.
+    /// `None` where not even one tile's do.
+    fn inner_chunk(&self, lhs: &DeviceTensor, rhs: &DeviceTensor) -> Option<i32> {
+        let ra = lhs.extents.len();
+        let rb = rhs.extents.len();
+        let mut chunk = lhs.extents[ra - 1];
+        loop {
+            if self.span_of(&sliced(lhs, ra - 1, 0, chunk)) matches { Some(_) }
+                && self.span_of(&sliced(rhs, rb - 2, 0, chunk)) matches { Some(_) } {
+                return Option::Some(chunk);
+            }
+            if chunk <= TILE {
+                return null;
+            }
+            chunk = chunk.div_ceil(2).div_ceil(TILE) * TILE;
+        }
+    }
+
+    fn product_on_cpu<A, B, Out>(
+        &mut self,
+        a: &Placed<f32, A>,
+        b: &Placed<f32, B>,
+        then: &Option<Epilogue<PlacedRead<Out>>>,
+    ) -> Placed<f32, Out> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let product = matmul_broadcast::<A, B, Out>(&self.host(a), &self.host(b), &null);
+        let computed = self.placed(&product, false);
+        return self.finished(computed, then);
+    }
+
+    /// A gather of `data` along `axis` by `indices`, a negative one counting
+    /// from the end: the result's axes are `data`'s before `axis`, the
+    /// indices', then `data`'s after `axis`. Consecutive indices take a view,
+    /// which reads no element; any others a kernel, which reads each as an f32
+    /// and so only where `exact` says that holds it.
+    internal fn gathered<Ix>(
+        &mut self,
+        data: &DeviceTensor,
+        indices: &Tensor<i64, Ix>,
+        axis: i32,
+        exact: bool,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let along = data.extents[axis];
+        let mut words = List::<u32>::with_capacity(indices.data.len());
+        for let i of indices.data {
+            let at = if i < 0 { i + along as i64 } else { i };
+            assert 0 <= at < along as i64, "loam: a gather index is past its axis";
+            words.push(at as u32);
+        }
+        let mut extents = data.extents[0..<axis].to_list();
+        extents.extend(&indices.extents);
+        extents.extend(&data.extents[axis + 1..<data.extents.len()].to_list());
+        if consecutive(&words) {
+            // A view of the rows, the index axes split out of `axis`.
+            let mut strides = data.strides[0..<axis].to_list();
+            for let s of row_major(&indices.extents) {
+                strides.push(s * data.strides[axis]);
+            }
+            strides.extend(&data.strides[axis + 1..<data.strides.len()].to_list());
+            return Option::Some(DeviceTensor {
+                ..*data,
+                offset: data.offset + words[0] as i32 * data.strides[axis],
+                extents,
+                strides,
+            });
+        }
+        if !exact {
+            return null;
+        }
+        // The output, its index axes as one, row by row of `words`.
+        let mut flat = data.extents;
+        flat[axis] = words.len();
+        // Halving the indices ends at one row, so the gather runs on the
+        // device exactly where one row of the data and of the output binds.
+        let row_binds = |view: DeviceTensor| self.span_of(&sliced(&view, axis, 0, 1)) matches { Some(_) };
+        if words.len() > self.max_binding || !row_binds(*data) || !row_binds(contiguous(PENDING, 0, flat)) {
+            return null;
+        }
+        let index_slot = self.written(words.len(), &|i| words[i], false);
+        let out = self.new_tensor(flat, holds_f16(data));
+        self.gathered_part(data, &words, index_slot, axis, &out, 0, words.len());
+        return Option::Some(row_major_view(&out, extents));
+    }
+
+    /// [`Self::gathered`] by `indices` on the device, each an f32 clamped into
+    /// the axis, its result of `extents`, or `None` where the data or the output
+    /// outgrows a binding.
+    internal fn gathered_by(
+        &mut self,
+        data: &DeviceTensor,
+        indices: &DeviceTensor,
+        axis: i32,
+        extents: &List<i32>,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let mut flat = data.extents;
+        flat[axis] = element_count(&indices.extents);
+        let source = self.span_of(data)?;
+        self.span_of(&contiguous(PENDING, 0, flat))?;
+        let whole = self.materialized(indices);
+        let by = self.span_of(&whole)?;
+        let total = element_count(&flat);
+        let out = self.new_tensor(flat, holds_f16(data));
+        let target = self.span_of(&out)?;
+        let [x, y] = grid(total);
+        let mut params = element_params(total, x, &flat);
+        let mut across = data.strides;
+        across[axis] = 0;
+        push_view(&mut params, rebased(data, &source), &across);
+        push_signed(&mut params, data.strides[axis]);
+        params.push(rebased(&whole, &by) as u32);
+        push_view(&mut params, 0, &out.strides);
+        params.push((data.extents[axis] - 1) as u32);
+        self.dispatch(ShaderKey::Gather([flat.len(), axis, true]), [source, by, target], params, [x, y, 1]);
+        return Option::Some(row_major_view(&out, *extents));
+    }
+
+    /// Writes `out`'s rows `lo..<hi` along `axis`, the data's rows `words`
+    /// picks there: in one dispatch, or in halves where the data's rows they
+    /// pick outgrow a binding.
+    fn gathered_part(
+        &mut self,
+        data: &DeviceTensor,
+        words: &List<u32>,
+        index_slot: i32,
+        axis: i32,
+        out: &DeviceTensor,
+        lo: i32,
+        hi: i32,
+    ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let part = sliced(out, axis, lo, hi - lo);
+        let count = element_count(&part.extents);
+        if count == 0 {
+            return;
+        }
+        let mut least = words[lo] as i32;
+        let mut most = least;
+        for let i of lo..<hi {
+            least = i32::min(least, words[i] as i32);
+            most = i32::max(most, words[i] as i32);
+        }
+        let picked = sliced(data, axis, least, most - least + 1);
+        if let Some(source) = self.span_of(&picked) && let Some(target) = self.span_of(&part) {
+            let [x, y] = grid(count);
+            let mut params = element_params(count, x, &part.extents);
+            let mut across = data.strides;
+            across[axis] = 0;
+            push_view(&mut params, rebased(data, &source), &across);
+            push_signed(&mut params, data.strides[axis]);
+            params.push(lo as u32);
+            push_view(&mut params, rebased(&part, &target), &part.strides);
+            let indices = Span { slot: index_slot, first: 0, count: words.len() };
+            self.dispatch(
+                ShaderKey::Gather([part.extents.len(), axis, false]),
+                [source, indices, target],
+                params,
+                [x, y, 1],
+            );
+            return;
+        }
+        // `gathered` checked that one row binds.
+        assert hi - lo > 1;
+        let mid = lo + (hi - lo) / 2;
+        self.gathered_part(data, words, index_slot, axis, out, lo, mid);
+        self.gathered_part(data, words, index_slot, axis, out, mid, hi);
+    }
+
+    /// `t` folded along `axes` by the row kernel, those axes kept at extent 1.
+    internal fn reduced(
+        &mut self,
+        t: &DeviceTensor,
+        axes: &List<i32>,
+        op: &Expr,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let perm = moved_last(t.extents.len(), axes);
+        let moved = permuted(t, &perm);
+        let out = self.row_kernel(&([moved] as List<DeviceTensor>), moved.extents, op, axes.len(), true)?;
+        return Option::Some(permuted(&out, &inverse(&perm)));
+    }
+
+    /// `group_query_attention` in three dispatches: one appends the new keys,
+    /// turned, and values to the attention cache, one attends each
+    /// query row over each part of its positions in a workgroup of its own,
+    /// and one joins each row's parts. Of a `stored` half, the turned keys and
+    /// queries and the result round to it, held as the f32 equal to each, and
+    /// the scores stay f32. The cache holds every position the past does.
+    /// Gives the result, then the present keys and values, or `None` where the
+    /// operands outgrow what a dispatch binds.
+    internal fn attended(
+        &mut self,
+        reads: &AttentionReads,
+        options: &Attention,
+        stored: Option<HalfFloat>,
+    ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
+        contract reads.past.valid.len() == reads.q.extents[0] && reads.reaches.len() == reads.q.extents[0]
+        contract reads.q.extents[0] > 0, "a batch holds a row"
+        contract reads.past.valid.into_iter().all(&|positions| 0 <= positions <= reads.past.k.extents[2])
+        contract (0..<reads.reaches.len())
+            .into_iter()
+            .all(&|row| reads.reaches[row] <= reads.past.valid[row] + reads.q.extents[1])
+    {
+        let laid = self.attention_layout(reads, options)?;
+        let AttentionLayout { batch, queries, heads, depth, half, part, chunks, .. } = laid;
+        let [total, cache_words, part_words] = [
+            laid.past + queries,
+            2 * laid.values_at(),
+            laid.part_words() as i32,
+        ];
+        let [heads_of, grids] = laid.dispatches(reads, options);
+        let views = reads.views();
+        let appending = self.appendable(&reads.past, &laid);
+        if appending matches { Some(_) } {
+            self.made_elsewhere(cache_words);
+        }
+        // Recorded where a later call can do it again: over the cache it
+        // appends to in place.
+        let key = if appending matches { Some(_) } { self.attention_key(stored) } else { null };
+        if let Some(cache) = appending
+            && let Some(replay) = key
+            && let Some(result) = self.replayed_as(replay, &views, &heads_of, &grids) {
+            self.filled[cache] = Filled { positions: total, capacity: laid.capacity };
+            let [present_k, present_v] = laid.cached(cache, total);
+            return Option::Some([result, present_k, present_v]);
+        }
+
+        let mut append_operands: List<DeviceTensor> = [reads.k, reads.v];
+        append_operands.extend(&reads.tables());
+        // The cache's views before its buffer is known, for `binds`. The
+        // attention reads them over every position the cache holds, so its
+        // bindings stay those of the step before while the cache fills.
+        let [pending_k, pending_v] = laid.cached(PENDING, laid.capacity);
+        let mut attend_operands: List<DeviceTensor> = [reads.q, pending_k, pending_v];
+        attend_operands.extend(&reads.tables());
+        if let Some(b) = reads.bias {
+            // Bound over every position it holds, as the cache is, so its
+            // binding too stays the step before's. The kernel reads each
+            // row's reach.
+            let over = [batch, heads, queries, b.extents[3]] as List<i32>;
+            attend_operands.push(DeviceTensor { ..b, strides: stretched(&b, &over), extents: over });
+        }
+        let mut join_operands: List<DeviceTensor> = [contiguous(PENDING, 0, [part_words])];
+        if let Some(h) = reads.sinks {
+            join_operands.push(h);
+        }
+        if !self.binds(&append_operands) || !self.binds(&attend_operands) || !self.binds(&join_operands) {
+            return null;
+        }
+
+        let cache = match appending {
+            Some(slot) => slot,
+            null => {
+                // Only the positions the past holds: the append writes the
+                // next ones, and the attention reads none past them. A shared
+                // past is the present, which keeps what its rows hold past
+                // their own.
+                let slot = self.allocated(cache_words, false);
+                let copied = if reads.past.shared { reads.past.k.extents[2] } else { laid.past };
+                let [to_k, to_v] = laid.cached(slot, copied);
+                self.copy(&sliced(&reads.past.k, 2, 0, copied), &to_k);
+                self.copy(&sliced(&reads.past.v, 2, 0, copied), &to_v);
+                slot;
+            },
+        };
+        self.filled[cache] = Filled { positions: total, capacity: laid.capacity };
+        if key matches { Some(_) } {
+            self.tape();
+        }
+        self.dispatch_bound(
+            &append_operands,
+            Span { slot: cache, first: 0, count: cache_words },
+            heads_of[0],
+            |bindings| ShaderKey::Append([bindings, half > 0, batch, stored]),
+            grids[0],
+        );
+
+        [attend_operands[1], attend_operands[2]] = laid.cached(cache, laid.capacity);
+        let parts = self.allocated(part_words, false);
+        let biased = reads.bias matches { Some(_) };
+        self.dispatch_bound(
+            &attend_operands,
+            Span { slot: parts, first: 0, count: part_words },
+            heads_of[1],
+            |bindings| ShaderKey::Attend([bindings, depth, half > 0, biased, part, chunks, batch, stored]),
+            grids[1],
+        );
+
+        let result = contiguous(self.allocated(laid.rows() * depth, false), 0, [batch, queries, heads * depth]);
+        join_operands[0] = contiguous(parts, 0, [part_words]);
+        let sunk = reads.sinks matches { Some(_) };
+        self.dispatch_bound(
+            &join_operands,
+            fresh(&result),
+            heads_of[2],
+            |bindings| ShaderKey::AttendJoin([bindings, sunk, stored]),
+            grids[2],
+        );
+        if let Some(replay) = key {
+            let mut lengths: List<i32> = [];
+            for let h of &heads_of {
+                lengths.push(h.len());
+            }
+            self.taped(replay, &views, Option::Some(result), lengths);
+        }
+        let [present_k, present_v] = laid.cached(cache, total);
+        return Option::Some([result, present_k, present_v]);
+    }
+
+    /// How `attended` lays its cache and its parts out, or `None` where either
+    /// outgrows a binding. A workgroup walks `chunks` parts in turn where the
+    /// rows alone keep `ATTEND_GROUPS` workgroups busy, so a prompt's parts grow
+    /// with its rows rather than with its rows times its positions. Rows enough
+    /// to outgrow a binding spread over the device in any parts, so the parts
+    /// grow until they fit one.
+    fn attention_layout(&self, reads: &AttentionReads, options: &Attention) -> Option<AttentionLayout> {
+        let [batch, queries, depth] = [reads.q.extents[0], reads.q.extents[1], reads.past.k.extents[3]];
+        let past = max_of(&reads.past.valid);
+        let furthest = max_of(&reads.reaches);
+        let positions = i32::max(past + queries, reads.past.k.extents[2]);
+        let mut laid = AttentionLayout {
+            batch,
+            queries,
+            heads: options.heads,
+            kv_heads: options.kv_heads,
+            depth,
+            half: if let Some([cos, _]) = reads.rotary {
+                cos.extents[1];
+            } else {
+                0;
+            },
+            past,
+            furthest,
+            capacity: self.cache_capacity(batch * options.kv_heads * depth, positions),
+            part: ATTEND_PART,
+            chunks: 1,
+        };
+        if let Some(b) = reads.bias {
+            assert b.extents[3] >= furthest, "a bias holds every position attended";
+        }
+        let binding = self.max_binding as i64;
+        while laid.span() < laid.capacity && laid.rows() * laid.capacity.div_ceil(2 * laid.span()) >= ATTEND_GROUPS {
+            laid.chunks *= 2;
+        }
+        while laid.part < LANES && laid.part_words() > binding {
+            laid.part *= 2;
+        }
+        while laid.span() < laid.capacity && laid.part_words() > binding {
+            laid.chunks *= 2;
+        }
+        if 2 * laid.values_at() as i64 > binding || laid.part_words() > binding || depth > MAX_HEAD {
+            return null;
+        }
+        return Option::Some(laid);
+    }
+
+    /// The positions an attention cache holds once it holds `total`: the
+    /// capacity a padded length takes, at least `CACHE_LEAST`, so a step
+    /// appends where the one before left room. Exactly `total` where that
+    /// outgrows a binding, and every step then moves the cache.
+    fn cache_capacity(&self, per_position: i32, total: i32) -> i32 {
+        let capacity = i32::max(CACHE_LEAST, capacity_of(total));
+        if 2 * per_position as i64 * capacity as i64 > self.max_binding as i64 {
+            return total;
+        }
+        return capacity;
+    }
+
+    /// The cache `past` is in where a step appends to it in place: one laid out
+    /// as `laid` says, with nothing written past the past's positions. A shared
+    /// past is the present's buffer, so what it holds past them is the step's to
+    /// overwrite.
+    fn appendable(&self, past: &HeldPast, laid: &AttentionLayout) -> Option<i32> {
+        let slot = past.k.slot;
+        let Some(cache) = self.filled.get(slot) else {
+            return null;
+        };
+        let strides = row_major(&laid.held());
+        let laid_out = past.v.slot == slot
+            && reads_as(&past.k, 0, &strides)
+            && reads_as(&past.v, laid.values_at(), &strides);
+        let overwrites_nothing_held = cache.positions == laid.past || past.shared && cache.positions > laid.past;
+        if laid_out && overwrites_nothing_held && cache.capacity == laid.capacity {
+            return Option::Some(slot);
+        }
+        return null;
+    }
+
+    /// `t`, the keys or the values of an attention cache, over `extent` of
+    /// its positions, where the cache has room for them: what it holds past
+    /// the ones `t` reads is the attention's own, which it reads none of.
+    internal fn widened_cache(&self, t: &DeviceTensor, axis: i32, extent: i32) -> Option<DeviceTensor> {
+        let Some(cache) = self.filled.get(t.slot) else {
+            return null;
+        };
+        if axis != 2 || extent > cache.capacity {
+            return null;
+        }
+        let mut extents = t.extents;
+        extents[axis] = cache.capacity;
+        let strides = row_major(&extents);
+        let values = element_count(&extents);
+        if !reads_as(t, 0, &strides) && !reads_as(t, values, &strides) {
+            return null;
+        }
+        extents[axis] = extent;
+        return Option::Some(DeviceTensor { ..*t, extents, strides });
+    }
+
+    /// `Graph::arg_max`: one workgroup per part of a lane, then one per
+    /// lane over the parts' winners, each index left on the device as an f32,
+    /// which holds it exactly, for a step after it to read.
+    internal fn arg_max_kernel<E: Float, Axes>(
+        &mut self,
+        t: &Placed<E, Axes>,
+        axis: i32,
+    ) -> Placed<i64, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let view = self.device_view(t);
+        let rank = view.extents.len();
+        let moved = permuted(&view, &moved_last(rank, &([axis] as List<i32>)));
+        let lane = view.extents[axis];
+        // An empty axis breaks the contract the CPU kernel states.
+        if lane == 0 {
+            return Placed::Host(arg_max(&self.host(t), axis));
+        }
+        let lanes = element_count(&view.extents) / lane;
+        let operands = [moved] as List<DeviceTensor>;
+        if lane > 1 << 24 || lanes > self.max_binding || !self.binds(&operands) {
+            return Placed::Host(arg_max(&self.host(t), axis));
+        }
+        let out = self.allocated(lanes, false);
+        let written = Span { slot: out, first: 0, count: lanes };
+        let parts = lane.div_ceil(ARG_MAX_PART);
+        let groups = lanes * parts;
+        let [gx, gy] = spread(groups);
+        let mut head: List<u32> = [];
+        push_all(&mut head, &([groups, gx, lane, parts] as List<i32>));
+        push_all(&mut head, &moved.extents);
+        if parts == 1 {
+            self.dispatch_bound(&operands, written, head, |bindings| ShaderKey::ArgMax([bindings, rank, Whole]), [
+                gx, gy, 1,
+            ]);
+        } else {
+            let pairs = self.allocated(2 * groups, false);
+            self.dispatch_bound(
+                &operands,
+                Span { slot: pairs, first: 0, count: 2 * groups },
+                head,
+                |bindings| ShaderKey::ArgMax(
+                    [bindings, rank, Parts],
+                ),
+                [gx, gy, 1],
+            );
+            let [lx, ly] = spread(lanes);
+            let combine = [contiguous(pairs, 0, [2 * groups])] as List<DeviceTensor>;
+            let mut combined = head;
+            combined[0] = lanes as u32;
+            combined[1] = lx as u32;
+            self.dispatch_bound(
+                &combine,
+                written,
+                combined,
+                |bindings| ShaderKey::ArgMax([bindings, rank, Combine]),
+                [lx, ly, 1],
+            );
+        }
+        let mut extents = view.extents;
+        extents[axis] = 1;
+        return Placed::Device(contiguous(out, 0, extents));
+    }
+
+    /// `Graph::routing` of `[T, N]` logits, one invocation a row, as its
+    /// gates, its picks as f32s and their weights: `None` where they do not
+    /// bind.
+    internal fn routing_kernel(
+        &mut self,
+        logits: &DeviceTensor,
+        k: i32,
+        normalized: bool,
+    ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let [rows, n] = [logits.extents[0], logits.extents[1]];
+        assert 1 <= k && k <= n, "a row picks among its experts";
+        let operands = [*logits] as List<DeviceTensor>;
+        if n > ROUTED_EXPERTS || !self.binds_words(&[rows, n + 2 * k]) || !self.binds(&operands) {
+            return null;
+        }
+        let count = rows * (n + 2 * k);
+        let out = self.allocated(count, false);
+        let [x, y] = spread(rows);
+        self.dispatch_bound(
+            &operands,
+            Span { slot: out, first: 0, count },
+            [rows as u32, x as u32, k as u32, normalized as u32],
+            |_| ShaderKey::Routing(n),
+            [x, y, 1],
+        );
+        return Option::Some([
+            contiguous(out, 0, [rows, n]),
+            contiguous(out, rows * n, [rows, k]),
+            contiguous(out, rows * (n + k), [rows, k]),
+        ]);
+    }
+
+    /// `Graph::quantized_product` of `operands`, the input as `[M, K]`, the
+    /// packed weight, its scales and any zero points, then `then` over a
+    /// `[M, N]` product: one workgroup per `QUANTIZED_COLUMNS` columns and at
+    /// most `QUANTIZED_ROWS` rows, each weight rounded to any `half`, and the
+    /// result held as `new_tensor` holds what `then` stores. Where `paired`,
+    /// the weights' rows alternate between two products', and `then` reads
+    /// both over `[M, N / 2]`: `operand(0)` the even column's sum and
+    /// `operand(1)` the odd one's. Where `rows_at` names each row's expert,
+    /// the weight, its scales, its zero points and any epilogue operand of
+    /// three axes lead with an axis along a pool's slots, each workgroup sums
+    /// one row through its slot, and a row of slot -1 is zero. `None` where
+    /// they do not bind.
+    internal fn quantized_product_kernel<Out>(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        bits: i32,
+        block: i32,
+        half: Option<HalfFloat>,
+        then: &Epilogue<PlacedRead<Out>>,
+        paired: bool,
+        rows_at: Option<ExpertRows> = null,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let [m, k] = [operands[0].extents[0], operands[0].extents[1]];
+        let picked = rows_at matches { Some(_) };
+        let lead = if picked { 1 } else { 0 };
+        let packed = operands[1].extents[lead..<operands[1].extents.len()].to_list();
+        let n = packed[0];
+        assert !paired || n % 2 == 0, "a pair's weights hold two products' rows";
+        let product = [m, if paired { n / 2 } else { n }] as List<i32>;
+        let mut all = *operands;
+        let mut slotted: List<bool> = (0..<operands.len()).into_iter().map(|i| picked && i > 0).collect();
+        for let o of &then.operands {
+            let in_slots = o.view.extents.len() == product.len() + 1;
+            assert picked || !in_slots, "only a picked expert's operand reads along the slots";
+            slotted.push(in_slots);
+            if in_slots {
+                let mut extents: List<i32> = [o.view.extents[0]];
+                extents.extend(&product);
+                let mut strides: List<i32> = [o.view.strides[0]];
+                let inner = DeviceTensor {
+                    ..o.view,
+                    extents: o.view.extents[1..<3].to_list(),
+                    strides: o.view.strides[1..<3].to_list(),
+                };
+                strides.extend(&stretched(&inner, &product));
+                all.push(DeviceTensor { ..o.view, extents, strides });
+            } else {
+                all.push(DeviceTensor { ..o.view, extents: product, strides: stretched(&o.view, &product) });
+            }
+        }
+        let mut tail: List<u32> = [];
+        let slots_from = match rows_at {
+            Some(Picks(p)) => {
+                assert p.extents == [m], "a pick for each row";
+                all.push(p);
+                Option::Some(SlotsFrom::Picks);
+            },
+            Some(Mapped([p, slots])) => {
+                assert p.extents == [m], "a pick for each row";
+                all.push(p);
+                tail = slots.into_iter().map(|s| s as u32).collect();
+                Option::Some(SlotsFrom::Mapped);
+            },
+            null => {
+                slotted = [];
+                null;
+            },
+        };
+        if !self.binds_words(&[m, n]) || !self.binds(&all) {
+            return null;
+        }
+        let out = self.new_tensor(product, rounds_to_f16(&then.op));
+        // An empty input dispatches no workgroup, whatever its rows. A row of
+        // its own slot sums alone.
+        let rows = if picked { 1 } else { i32::clamp(m, 1, QUANTIZED_ROWS) };
+        let groups = n.div_ceil(QUANTIZED_COLUMNS) * m.div_ceil(rows);
+        let [gx, gy] = spread(groups);
+        let zero_points = operands.len() > 3;
+        let weight = operands[1];
+        let blob = packed[2];
+        let aligned = blob % 4 == 0
+            && weight.offset % 4 == 0
+            && weight.strides[0] % 4 == 0
+            && weight.strides[lead..<weight.strides.len()].to_list() == [packed[1] * blob, blob, 1];
+        let chunk = quantized_chunk(block);
+        // The chunks the shader runs: every block's, past `K` to the last
+        // block's end, which a block longer than a chunk reaches.
+        let chunks = (k.div_ceil(block) * block).div_ceil(chunk);
+        let staged = if rows == 1 && 4 * chunks * chunk <= WORKGROUP_BYTES { chunks } else { 0 };
+        let shape = QuantizedShape {
+            bits,
+            block,
+            zero_points,
+            half,
+            rows,
+            aligned,
+            paired,
+            padded: k % block != 0,
+            staged,
+            slotted,
+            slots_from,
+        };
+        self.dispatch_bound(
+            &all,
+            fresh(&out),
+            [groups as u32, gx as u32, m as u32, k as u32, n as u32, packed[1] as u32, blob as u32],
+            |bindings| ShaderKey::QuantizedProduct([then.op, bindings, shape]),
+            [gx, gy, 1],
+            tail,
+        );
+        return Option::Some(out);
+    }
+
+    /// `Graph::quantized_gather` of `operands`, the packed table, the indices
+    /// flat, its scales and any zero points, as a `[I, W]` result: one
+    /// invocation per element, rounded to any `half` and held as `new_tensor`
+    /// holds it. `None` where they do not bind.
+    internal fn quantized_gather_kernel(
+        &mut self,
+        operands: &List<DeviceTensor>,
+        bits: i32,
+        block: i32,
+        half: Option<HalfFloat>,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let [rows, width] = [operands[0].extents[0], operands[0].extents[1] * (8 / bits)];
+        let count = operands[1].extents[0] * width;
+        if count > self.max_binding || !self.binds(operands) {
+            return null;
+        }
+        let out = self.new_tensor([operands[1].extents[0], width], half matches { Some(_::F16) });
+        let [x, y] = grid(count);
+        let zero_points = operands.len() > 3;
+        self.dispatch_bound(
+            operands,
+            fresh(&out),
+            [count as u32, (x * LANES) as u32, width as u32, rows as u32],
+            |bindings| ShaderKey::QuantizedGather([bindings, bits, block, zero_points, half]),
+            [x, y, 1],
+        );
+        return Option::Some(out);
+    }
+
+    /// For each row of `input`, `[M, K]`, the first projection of the expert
+    /// `at` names for it, then the SwiGLU of each gate and up value: one
+    /// quantized product whose weight's rows alternate between gate and up,
+    /// read where `pool` holds them. `None` where it does not bind.
+    internal fn gated_up(
+        &mut self,
+        input: &DeviceTensor,
+        pool: &ExpertPool,
+        at: &ExpertRows,
+        experts: &Experts,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let rows = pool.shape.rows;
+        let mut reads: List<PlacedRead<Untyped>> = [];
+        let [mut gate, mut up] = [
+            operand(0),
+            operand(1),
+        ];
+        if let Some(b) = &pool.bias {
+            let view = slots_view(b, [1, rows / 2]);
+            let gates = DeviceTensor {
+                ..view,
+                strides: [view.strides[0], 0, 2 * b.strides[1]],
+            };
+            reads.push(PlacedRead::<Untyped> { view: gates });
+            reads.push(PlacedRead::<Untyped> {
+                view: DeviceTensor { ..gates, offset: gates.offset + b.strides[1] },
+            });
+            gate = gate.binary(BinaryOp::Add, &operand(2));
+            up = up.binary(BinaryOp::Add, &operand(3));
+        }
+        let limit = constant(experts.limit);
+        gate = gate.binary(BinaryOp::Minimum, &limit);
+        up = up.binary(BinaryOp::Minimum, &limit).binary(BinaryOp::Maximum, &constant(-experts.limit));
+        let sigmoid = gate.binary(BinaryOp::Mul, &constant(experts.alpha)).unary(UnaryOp::Sigmoid);
+        let op = gate
+            .binary(BinaryOp::Mul, &sigmoid)
+            .binary(BinaryOp::Mul, &up.binary(BinaryOp::Add, &constant(experts.beta)));
+        return self.quantized_product_kernel(
+            &pool.operands(input),
+            experts.quantized.bits,
+            experts.quantized.block,
+            null,
+            &Epilogue { operands: reads, op },
+            true,
+            Option::Some(*at),
+        );
+    }
+
+    /// For each row of `inner`, `[M, K]`, the second projection of the expert
+    /// `at` names for it, and its bias, times its weight of `weights`, `[M, 1]`,
+    /// where that is positive: one quantized product read where `pool` holds
+    /// them. `None` where it does not bind.
+    internal fn weighed_down(
+        &mut self,
+        inner: &DeviceTensor,
+        pool: &ExpertPool,
+        at: &ExpertRows,
+        weights: &DeviceTensor,
+        quantized: &Quantized,
+    ) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let mut reads: List<PlacedRead<Untyped>> = [];
+        let mut out = operand(0);
+        if let Some(b) = &pool.bias {
+            let view = slots_view(b, [1, pool.shape.rows]);
+            reads.push(PlacedRead::<Untyped> {
+                view: DeviceTensor {
+                    ..view,
+                    strides: [view.strides[0], 0, view.strides[2]],
+                },
+            });
+            out = out.binary(BinaryOp::Add, &operand(reads.len()));
+        }
+        reads.push(PlacedRead::<Untyped> { view: *weights });
+        let w = operand(reads.len());
+        let weighed = w.binary(BinaryOp::Gt, &constant(0.0)).select(&out.binary(BinaryOp::Mul, &w), &constant(0.0));
+        return self.quantized_product_kernel(
+            &pool.operands(inner),
+            quantized.bits,
+            quantized.block,
+            null,
+            &Epilogue { operands: reads, op: weighed },
+            false,
+            Option::Some(*at),
+        );
+    }
+}
+
+/// Whether the last step of `op` rounds to f16, which a kernel computing it
+/// may then store as f16s.
+fn rounds_to_f16(op: &Expr) -> bool {
+    return op.steps[op.steps.len() - 1] matches { Rounded([_::F16, _]) };
+}
+
+/// Whether `words` is a run of one or more consecutive rows, ascending.
+fn consecutive(words: &List<u32>) -> bool {
+    for let i of 1..<words.len() {
+        if words[i] != words[0] + i as u32 {
+            return false;
+        }
+    }
+    return !words.is_empty();
+}
+
+/// One projection's pools of experts on the device, each expert a row of
+/// each, and one expert's shape.
+internal struct ExpertPool {
+    internal packed: DeviceTensor,
+    internal scales: DeviceTensor,
+    internal bias: Option<DeviceTensor>,
+    internal zero_points: Option<DeviceTensor>,
+    internal shape: ProjectionShape,
+}
+
+impl ExpertPool {
+    /// A quantized product's operands over `input`, the weight, scales and
+    /// any zero points along the pool's slots.
+    fn operands(&self, input: &DeviceTensor) -> List<DeviceTensor> {
+        let s = self.shape;
+        let mut operands: List<DeviceTensor> = [
+            *input,
+            slots_view(&self.packed, [s.rows, s.blocks, s.blob]),
+            slots_view(&self.scales, [s.rows, s.blocks]),
+        ];
+        if let Some(z) = &self.zero_points {
+            operands.push(slots_view(z, [s.rows, s.zero_bytes]));
+        }
+        return operands;
+    }
+}
+
+/// The slot of a pool that holds each row's expert, from a `[M]` view of the
+/// picks on the device: the pick itself, or its expert's slot of every
+/// expert's, -1 where none holds it.
+internal variant ExpertRows {
+    Picks(DeviceTensor),
+    Mapped([DeviceTensor, List<i64>]),
+}
