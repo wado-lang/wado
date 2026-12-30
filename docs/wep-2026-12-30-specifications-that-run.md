@@ -34,20 +34,20 @@ Each states a specification in Wado and compares an implementation with it.
   longer. It found bugs because it runs the other way: it writes a diff, which
   is easy, and the package reads one.
 - The first draft of each specification had holes, and reading it did not show
-  them. Breaking the implementation on purpose did.
+  them. [Mutation testing](./wep-2026-12-30-mutation-testing.md) did.
 
-The breaks were one-token changes to the source, such as `<` for `<=`. A break
-that no test noticed is a survivor:
+A mutant is the implementation with one small change, such as `<` for `<=`. A
+mutant that a test fails on is killed, and one that no test notices survived:
 
-| Subject             | Breaks that compiled | Survived the examples | Survived the first specification | Survived the last |
-| ------------------- | -------------------- | --------------------- | -------------------------------- | ----------------- |
-| `package-unidiff`   | 63                   | 27                    | 11                               | 2                 |
-| `package-websocket` | 86                   | 11                    | 13                               | 3                 |
+| Subject             | Mutants that compiled | Survived the examples | Survived the first specification | Survived the last |
+| ------------------- | --------------------- | --------------------- | -------------------------------- | ----------------- |
+| `package-unidiff`   | 63                    | 27                    | 11                               | 2                 |
+| `package-websocket` | 86                    | 11                    | 13                               | 3                 |
 
-Of the last five, two change nothing a real diff can show, and three are in
-compression, which that specification leaves out. Looking into the others also
-turned up code that did nothing. A throwaway script made the breaks by replacing
-text, so no command reproduces the table.
+Of the last five, two are equivalent mutants, which no real diff tells from the
+original, and three are in compression, which that specification leaves out.
+Looking into the others also turned up code that did nothing. A throwaway script
+made the mutants by replacing text, so no command reproduces the table.
 
 ## Decision
 
@@ -103,13 +103,15 @@ reached. These name a failure by its shortest case, and they need no luck.
 Random inputs come after, for what is only wrong at length. The inputs must
 tell apart everything the specification does.
 
-### It is judged by breaking the implementation
+### It is judged by mutation testing
 
-A specification is finished when each small break of the implementation it
-covers either fails it or is explained: the break changes nothing that can be
-observed, or it is in what the specification leaves out. Any other survivor is
-one of two things. An input is missing, or the behaviour is not decided, and
-then a person decides it.
+A specification is finished when each mutant of the implementation it covers is
+killed or explained: the mutant is equivalent, or it is in what the
+specification leaves out. Any other survivor is one of two things. An input is
+missing, or the behaviour is not decided, and then a person decides it.
+
+`wado test` will make the mutants itself, as
+[WEP: Mutation Testing](./wep-2026-12-30-mutation-testing.md) says.
 
 ### A person walks it
 
@@ -140,23 +142,6 @@ its RFCs.
 
 ## Open Questions
 
-### Should `wado test` break the implementation itself?
-
-The survivors above were worth more than any other step, and they came from a
-script that replaces text. It compiled the package once for each break, which
-took minutes for a file of 500 lines, and 15 of its 164 breaks did not compile.
-A package's author has no such script.
-
-The compiler knows the types, so it could make only breaks that compile, and
-build all of them into one module that a switch selects between. What is not
-settled:
-
-- whether a language's test command should carry this at all;
-- which breaks are worth making;
-- how a survivor that was explained is recorded, so that the next run shows only
-  new ones;
-- what a run costs on a large package.
-
 ### Should a `test` take parameters?
 
 A test today builds its own inputs. Unidiff's needed 98 lines to enumerate and
@@ -169,6 +154,6 @@ few to say what such a test would declare.
 
 - A specification of a package is not quoted by its documents, as `rules/` is by
   the language's specification. A document may restate it and drift.
-- The visibility rule has not been judged by breaking the compiler.
+- The visibility rule has not been judged by mutation testing of the compiler.
 - Nothing marks a specification apart from other tests, so a change that weakens
   one does not stand out for review.
