@@ -337,7 +337,8 @@ run without `--since`:
 - A file outside the package that `--dir` or a program the test runs lets it
   read.
 - A file reached through a symbolic link that leaves the package.
-- A package that only an inline source in a file not named `*.wado` names.
+- A package that only an inline source names, in a file discovery does not find:
+  one hidden, ignored by git, or not named `*.wado`.
 - The `wado` binary, with the standard library it carries.
 
 `wado workspace affected --since <revision>` prints the packages the change
