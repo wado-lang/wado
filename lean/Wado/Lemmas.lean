@@ -808,6 +808,11 @@ theorem Holds.sub {P lo hi lo' hi' : Nat} {data : ByteArray} {mem : Mem} (h : Ho
     (hl : lo ≤ lo') (hh : hi' ≤ hi) : Holds P data lo' hi' mem :=
   ⟨by have := h.1; omega, by have := h.2.1; omega, fun k h1 h2 => h.2.2 k (by omega) (by omega)⟩
 
+/-- Memory holds no bytes wherever it reaches. -/
+theorem Holds.empty {P : Nat} {mem : Mem} (h1 : P ≤ mem.bytes.size) (h2 : P ≤ 2 ^ 32) :
+    Holds P .empty 0 ByteArray.empty.size mem :=
+  ⟨by simpa using h1, by simpa using h2, fun k _ hk => absurd hk (by simp)⟩
+
 /-- Two byte arrays held one after the other hold their concatenation. -/
 theorem Holds.append {P : Nat} {a b : ByteArray} {mem : Mem} (ha : Holds P a 0 a.size mem)
     (hb : Holds (P + a.size) b 0 b.size mem) : Holds P (a ++ b) 0 (a ++ b).size mem := by
