@@ -5608,21 +5608,6 @@ impl<'a> Reify<'a> {
         hoist_block(literal, base_binding)
     }
 
-    /// `write` in a `Block` that first runs `prelude`, what its place reads
-    /// once. With none the flat write is returned unchanged, so pure targets
-    /// (`x += 1`, `g += 1`) keep their WIR shape.
-    fn wrap_write(mut prelude: Vec<TirStmt>, write: TirExpr, span: Span) -> TirExpr {
-        if prelude.is_empty() {
-            return write;
-        }
-        prelude.push(TirStmt::new(TirStmtKind::Expr(write), span));
-        TirExpr::new(
-            TirExprKind::Block(TirBlock::new(prelude, span)),
-            TypeTable::UNIT,
-            span,
-        )
-    }
-
     /// The combined value `read OP rhs`, through the operator's trait method
     /// where annotate dispatched one (`u128 /= u128` → `Div::div`).
     fn build_compound_combined(
@@ -5963,7 +5948,7 @@ impl<'a> Reify<'a> {
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
             };
-            return Self::wrap_write(prelude, place.write(combined, span), span);
+            return hoist_block(place.write(combined, span), prelude);
         }
 
         // Any other place is spelled twice, read and written, so what it
@@ -5977,8 +5962,7 @@ impl<'a> Reify<'a> {
         }
         self.lay_out(ctx, &mut place, hoist_place, "ca", &mut prelude);
         let combined = self.build_compound_combined(place.clone(), rhs, op, compound);
-        let write = WritePlace::Place(place).write(combined, span);
-        Self::wrap_write(prelude, write, span)
+        hoist_block(WritePlace::Place(place).write(combined, span), prelude)
     }
 
     /// Whether the value of `place OP= rhs` is evaluated ahead of the place,

@@ -399,7 +399,7 @@ test {
 }
 ```
 
-Writing a `mut` parameter changes only the callee's copy ([Value Semantics](#value-semantics)). A `&mut T` parameter holds the reference, so a write through it (`*p = v`) reaches the referent.
+Writing a `mut` parameter changes only the callee's copy ([Value Semantics](#value-semantics)). A `&mut T` parameter names the place it is lent, so a write to it reaches that place.
 
 <!-- {"fixture":"spec_memory_values.wado"} -->
 

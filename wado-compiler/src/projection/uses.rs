@@ -17,7 +17,7 @@ use crate::name::{FunctionId, minted_name};
 use crate::synthesis::common::{assign, ref_expr};
 use crate::tir::{
     CallArg, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction, TirMatchArm,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, field_access, hoist_block,
 };
 use crate::tir_place::{Step, is_literal, past_reinterprets, step, take_reborrowed};
 use crate::tir_visitor::TirMutVisitor;
@@ -233,10 +233,7 @@ impl Uses<'_, '_> {
                 if self.open.len() > outer {
                     let mut ahead = Vec::new();
                     self.lay_ahead(target, &mut ahead);
-                    let (type_id, span) = (expr.type_id, expr.span);
-                    ahead.push(TirStmt::new(TirStmtKind::Expr(expr.take()), span));
-                    let kind = TirExprKind::Block(TirBlock::new(ahead, span));
-                    *expr = TirExpr::new(kind, type_id, span);
+                    *expr = hoist_block(expr.take(), ahead);
                 }
             }
             TirExprKind::Call { .. } => {
