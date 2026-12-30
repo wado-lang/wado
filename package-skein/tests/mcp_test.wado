@@ -230,12 +230,23 @@ test "a bad argument is a tool error saying what would do, and asks nothing" {
         [`{"q":"x","fields":[]}`, "`fields` must be a non-empty list of uri, author"],
         [`{"q":"x","until":"last week"}`, "`until` must be a date such as 2026-07-28"],
         [`{"q":"x","since":"2026-06"}`, "`since` must be a date such as 2026-07-28"],
+        [`{"q":"x","since":"20260728"}`, "`since` must be a date such as 2026-07-28"],
+        [`{"q":"x","since":"2026-07-28T09:00:00"}`, "`since` must be a date such as 2026-07-28"],
     ] as List<[String, String]> {
         let [failed, text] = called(&mut api, "feed.searchPosts", arguments);
         assert failed;
         assert text.starts_with(reason);
     }
     assert api.asked.is_empty();
+}
+
+test "a timestamp is sent in the one form the API is sure to read" {
+    for let since of ["2026-07-28T09:00:00+02:00", "2026-07-28T07:00:00Z", "2026-07-28T09:00:00,0+02:00[Europe/Paris]"] as List<String> {
+        let mut api = Canned { body: `{"posts":[]}` };
+        let [failed, _] = called(&mut api, "feed.searchPosts", `{"q":"x","since":"${since}"}`);
+        assert !failed;
+        assert api.asked[0] == "app.bsky.feed.searchPosts?q=x&since=2026-07-28T07:00:00Z&limit=10";
+    }
 }
 
 test "a post is named by its URI or its link" {

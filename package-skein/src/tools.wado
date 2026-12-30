@@ -6,7 +6,7 @@
 
 use { HashMap } from "core:collections";
 use { to_string } from "core:json";
-use { PlainDate, ZonedDateTime } from "core:temporal";
+use { Instant, PlainDate } from "core:temporal";
 use { Value } from "core:value";
 use { Bluesky } from "./bluesky.wado";
 use { at, default_names, Field, project } from "./projection.wado";
@@ -363,20 +363,12 @@ impl Param {
                 String(text) && !text.trim_ascii().is_empty() => Result::Ok(*text),
                 _ => Result::Err(`\`${self.name}\` must be a non-empty string`),
             },
-            _::PostUri => {
-                let uri = if let String(text) = given {
-                    post_uri(text);
-                } else {
-                    null;
-                };
-                uri.ok_or(
-                    `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
-                );
-            },
-            _::Date => match given {
-                String(text) && is_date(text) => Result::Ok(*text),
-                _ => Result::Err(`\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`),
-            },
+            _::PostUri => rewritten(given, &post_uri).ok_or(
+                `\`${self.name}\` must look like at://<handle or DID>/app.bsky.feed.post/<id> or https://bsky.app/profile/<handle or DID>/post/<id>`,
+            ),
+            _::Date => rewritten(given, &api_date).ok_or(
+                `\`${self.name}\` must be a date such as 2026-07-28, or 2026-07-28T09:00:00Z`,
+            ),
             OneOf(choices) => match given {
                 String(text) && choices.contains(text) => Result::Ok(*text),
                 _ => Result::Err(`\`${self.name}\` must be one of ${choices.join(", ")}`),
@@ -398,8 +390,25 @@ fn integer(value: &Value) -> Option<i64> {
     };
 }
 
-fn is_date(text: &String) -> bool {
-    return PlainDate::from_str(*text) matches { Ok(_) } || ZonedDateTime::parse_rfc3339(*text) matches { Ok(_) };
+/// The text `given` holds, put by `rewrite` in the form the API takes.
+fn rewritten(given: &Value, rewrite: &fn(&String) -> Option<String>) -> Option<String> {
+    return match given {
+        String(text) => rewrite(text),
+        _ => null,
+    };
+}
+
+/// `text` in a form the API reads, which takes fewer than ISO 8601 has: a
+/// timestamp in UTC, or a date as it stands. A timestamp without an offset
+/// names no instant, so it is neither.
+fn api_date(text: &String) -> Option<String> {
+    if let Ok(instant) = Instant::from_str(*text) {
+        return Option::Some(`${instant}`);
+    }
+    if let Ok(date) = PlainDate::from_str(*text) && `${date}` == *text {
+        return Option::Some(*text);
+    }
+    return null;
 }
 
 /// The `at://` URI of a post, given as that or as a `bsky.app` link.
