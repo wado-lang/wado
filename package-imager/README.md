@@ -88,8 +88,9 @@ goes past it.
 `max_bytes` is about the bytes of the image: width times height times channels,
 and twice that for `u16`. The default, `DEFAULT_MAX_BYTES`, is 256 MiB. It is a
 guide, not an exact count. The image and what a file makes a decoder hold beside
-it count as one sum, which may pass the limit by 16 million samples. Going over
-the image again and again is bounded too.
+it count as one sum, which may pass the limit by 16 million samples. So a large
+JPEG 2000 may need a limit above its own bytes, by a quarter where its
+code-blocks are 32 by 32. Going over the image again and again is bounded too.
 
 A decoder takes several times the bytes of the image while it runs. An image at
 the default limit fits in the 4 GiB that wasmtime gives a heap, and takes from
