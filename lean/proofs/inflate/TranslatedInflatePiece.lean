@@ -287,8 +287,8 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
       have hDs : ((data ++ piece).extract c (data ++ piece).size).size = (data ++ piece).size - c := by simp
       have hf31 := hf3.2.2.1
       have hRet := to_list_of_returns (input := linAt p ((data ++ piece).size - c)) (Pi := p)
-        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs])
-        (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
+        (data := (data ++ piece).extract c (data ++ piece).size) (F := F) rfl (by rw [hDs]) (Nat.le_refl _)
+        (by omega) (a := (pos3 + b3) / 8 - c) (b := (data ++ piece).size - c) (by omega) (by omega) (by omega) (by omega)
       simp only [withB, hnx, hB3.he]
       rw [bind_ok _ _ _ _ _ _ (hRet mem4 hP4), bind_ok _ _ _ _ _ _ hdrop]
       have hex : ((data ++ piece).extract c (data ++ piece).size).extract ((pos3 + b3) / 8 - c)
