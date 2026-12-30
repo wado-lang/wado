@@ -422,8 +422,12 @@ library and generated code do.
 ### `#![no_prelude]`
 
 Module-level inner attribute. Turns off the automatic import of
-[the prelude](./spec-modules.md#the-prelude). Used by low-level modules that
-define the prelude itself or that operate below the prelude layer.
+[the prelude](./spec-modules.md#the-prelude), so the module imports each prelude
+name it writes, a trait whose method it calls included. Used by low-level
+modules that define the prelude itself or that operate below the prelude layer.
+
+The [primitive types](./spec-types.md#primitive-types) stay in scope, since they
+are not the prelude's.
 
 <!-- {"fixture":"spec_attributes_no_prelude.wado"} -->
 

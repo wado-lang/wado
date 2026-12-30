@@ -21,11 +21,11 @@ use crate::tir::{
     TypeParamId,
 };
 use crate::trait_solver::{
-    ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, Candidate, Candidates, CoherenceError,
-    Declaration, DerivationRequest, Env, Fact, ImplBinding, ImplDef, ImplId, ImplOrigin,
-    MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound, ParamDef,
-    Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId, TypeDef,
-    TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
+    ArgDefault, Asked, Asking, AssocId, CLAUSE_SELF, CallScope, Candidate, Candidates,
+    CoherenceError, Declaration, DerivationRequest, Env, Fact, ImplBinding, ImplDef, ImplId,
+    ImplOrigin, MemberBound, MemberRead, MethodId, ModuleId, ModuleScope, ParamArgs, ParamBound,
+    ParamDef, Program, RefRule, Said, Selection, SolverType, Source, TraitDeclId, TypeDeclId,
+    TypeDef, TypeList, Var, Verdict, WrittenArgs, answering_link, args_at_members,
     blanket_applies_at_itself, bound_candidates, bound_candidates_at_any_args, candidates,
     cmp_giving_eq, comparison_row, derive, derive_alongside, holds_with_args, impl_binding,
     instance_candidates, mark_rejected, member, members_refuted, names_unanswered, newtype_base,
@@ -3030,7 +3030,10 @@ impl SolverBridge {
             },
             None => ty,
         };
-        let scope = self.lowering.known_module(module)?;
+        let scope = match required {
+            Some(trait_) => CallScope::Trait(trait_),
+            None => CallScope::Module(self.lowering.known_module(module)?),
+        };
         // The arguments only bind what the impl leaves to its trait reference,
         // so one the lowering cannot say, a `_` among them, is asked as none,
         // as an unqualified call asks, and the rest still are.
@@ -3051,7 +3054,6 @@ impl SolverBridge {
             method,
             scope,
             module: module.clone(),
-            required,
             asked,
             through_ref,
         })
@@ -3065,7 +3067,6 @@ impl SolverBridge {
             method,
             scope,
             module,
-            required,
             asked,
             through_ref,
             binders: _,
@@ -3077,13 +3078,6 @@ impl SolverBridge {
         found
             .out_of_scope
             .retain(|c| defs.nameable_from(self.lowering.trait_def_of(c.trait_), module));
-        // Both sets: an out-of-scope candidate of another trait would otherwise
-        // stand in for the named one, asking for an import that cannot make the
-        // named trait apply.
-        if let Some(required) = *required {
-            found.in_scope.retain(|c| c.trait_ == required);
-            found.out_of_scope.retain(|c| c.trait_ == required);
-        }
         // The caller asks a reference receiver in two passes — its `&T` impls
         // first, the pointee's after (`method_call.rs`) — so the reference pass
         // answers with a reference level only nearer than every pointee level
@@ -4341,9 +4335,8 @@ struct CallQuestion {
     binders: Vec<TypeId>,
     ty: SolverType,
     method: MethodId,
-    scope: ModuleId,
+    scope: CallScope,
     module: ModuleSource,
-    required: Option<TraitDeclId>,
     asked: ParamArgs,
     through_ref: Option<bool>,
 }
