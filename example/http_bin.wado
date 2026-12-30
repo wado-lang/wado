@@ -37,7 +37,7 @@ use {
 } from "wasi:http";
 use { HashMap } from "core:collections";
 use { decode } from "core:base64";
-use { Serialize } from "core:serde";
+use { Serialize, SerializeError, Serializer } from "core:serde";
 use { Url } from "core:url";
 use log from "core:log";
 use { MonotonicClock } from "wasi:clocks";
@@ -49,14 +49,29 @@ use { field_list, request_accepts_gzip, worth_gzip } from "./http_gzip.wado";
 struct RequestInfo {
     method: String,
     path: String,
-    args: HashMap<String, String>,
+    args: HashMap<String, QueryValue>,
     headers: HashMap<String, String>,
-    origin: String,
+    origin: Option<String>,
     url: Url,
     body: Option<String>,
 }
 
 impl Serialize for RequestInfo;
+
+/// What a query parameter was given: a list only where it was given twice.
+variant QueryValue {
+    One(String),
+    Many(List<String>),
+}
+
+impl Serialize for QueryValue {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return match self {
+            One(value) => value.serialize(s),
+            Many(values) => values.serialize(s),
+        };
+    }
+}
 
 struct ErrorResponse {
     error: String,
@@ -80,7 +95,7 @@ struct GzipResponse {
     gzipped: bool,
     method: String,
     headers: HashMap<String, String>,
-    origin: String,
+    origin: Option<String>,
 }
 
 impl Serialize for GzipResponse;
@@ -155,12 +170,29 @@ fn method_name(m: Method) -> String {
     };
 }
 
+/// The headers by name, the values of a repeated one joined (RFC 9110 §5.3).
 fn headers_to_map(headers: &Headers) -> HashMap<String, String> with Fields {
     let mut map: HashMap<String, String> = {};
-    for let [name, value] of headers.copy_all() {
-        map[name as String] = String::from_utf8_lossy(value);
+    for let [field, value] of headers.copy_all() {
+        let name = field as String;
+        let text = String::from_utf8_lossy(value);
+        // HTTP/2 may split a `cookie`, which joins with a semicolon (RFC 9113 §8.2.3).
+        let separator = if name == "cookie" { "; " } else { ", " };
+        map[name] = match map.get(name) {
+            Some(earlier) => `${earlier}${separator}${text}`,
+            null => text,
+        };
     }
     return map;
+}
+
+fn query_args(url: &Url) -> HashMap<String, QueryValue> {
+    let mut args: HashMap<String, QueryValue> = {};
+    for let [name, value] of url.query_params().entries() {
+        let values = url.query_get_all(name);
+        args[name] = if values.len() > 1 { QueryValue::Many(values) } else { QueryValue::One(value) };
+    }
+    return args;
 }
 
 /// Returns the first value for `name`, or None if the header is not set.
@@ -244,16 +276,12 @@ fn parse_status_code(s: String) -> Option<u16> {
 }
 
 fn build_request_json(method: Method, url: Url, headers: &Headers, body: Option<String>) -> ByteList with Fields {
-    let origin = match get_header(headers, "x-forwarded-for") {
-        Some(s) => s,
-        null => "",
-    };
     return json_line(&RequestInfo {
         method: method_name(method),
         path: url.path,
-        args: url.query_params(),
+        args: query_args(&url),
         headers: headers_to_map(headers),
-        origin,
+        origin: get_header(headers, "x-forwarded-for"),
         url,
         body,
     });
@@ -358,7 +386,7 @@ fn respond_gzip(request: Request) -> RouteResponse with Request {
         gzipped: true,
         method: method_name(request.get_method()),
         headers: headers_to_map(&h),
-        origin: get_header(&h, "x-forwarded-for").unwrap_or(""),
+        origin: get_header(&h, "x-forwarded-for"),
     });
     return RouteResponse { ..json_response(200, body), gzip: true };
 }
@@ -515,4 +543,31 @@ test "the homepage escapes the origin, which the Host header supplies" {
     let page = homepage(&"http://<script>&");
     assert page.contains("http://&lt;script&gt;&amp;/get");
     assert !page.contains("<script>");
+}
+
+test "a repeated header keeps every value" {
+    let headers = Headers::new();
+    for let [name, value] of [
+        ["x-dup", "1"],
+        ["x-one", "a"],
+        ["x-dup", "2"],
+        ["cookie", "a=1"],
+        ["cookie", "b=2"],
+    ] as List<[String, String]> {
+        headers.append(name as FieldName, value.bytes().collect() as FieldValue).unwrap();
+    }
+    let map = headers_to_map(&headers);
+    assert map["x-dup"] == "1, 2";
+    assert map["x-one"] == "a";
+    assert map["cookie"] == "a=1; b=2";
+}
+
+test "a repeated query parameter is a list, and any other a string" {
+    let url = Url::from_str("http://a/get?x=a%20b&y=1&x=2&e=").unwrap();
+    assert json::to_string(&query_args(&url)).unwrap() == `{"x":["a b","2"],"y":"1","e":""}`;
+}
+
+test "an unknown origin is null in every reply" {
+    let info = build_request_json(Method::Get, Url::from_str("http://a/get").unwrap(), &Headers::new(), null);
+    assert String::from_utf8_lossy(info).contains(`"origin": null`);
 }
