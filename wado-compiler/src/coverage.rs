@@ -18,6 +18,7 @@ use crate::ast::{
     Stmt, walk_condition, walk_expr, walk_stmt,
 };
 use crate::attribute;
+use crate::custom_section;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::lexer::normalize_line_breaks;
@@ -448,14 +449,7 @@ pub fn decode(data: &[u8]) -> Option<DecodedPlans> {
 /// Find and decode the coverage section in a component binary.
 #[must_use]
 pub fn read_from_component(component_bytes: &[u8]) -> Option<DecodedPlans> {
-    for payload in wasmparser::Parser::new(0).parse_all(component_bytes) {
-        if let Ok(wasmparser::Payload::CustomSection(reader)) = payload
-            && reader.name() == SECTION_NAME
-        {
-            return decode(reader.data());
-        }
-    }
-    None
+    decode(custom_section::find(component_bytes, SECTION_NAME)?)
 }
 
 #[derive(Default)]

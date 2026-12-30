@@ -99,8 +99,8 @@ impl Reader {
         }
     }
 
-    /// An ASCII decimal, past the white space before it. One of more than nine
-    /// digits counts nothing that fits in memory, so it is null.
+    /// An ASCII decimal, past the white space before it, or null for one past
+    /// an `i32`, which counts nothing that fits in memory.
     fn number(&mut self) -> Option<i64> {
         self.skip_space();
         let from = self.at;
@@ -108,7 +108,7 @@ impl Reader {
         while let Some(c) = self.next() && b'0' <= c <= b'9' {
             value = value * 10 + (c - b'0') as i64;
             self.at += 1;
-            if self.at - from > 9 {
+            if value > i32::MAX as i64 {
                 return null;
             }
         }

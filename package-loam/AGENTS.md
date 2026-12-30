@@ -39,6 +39,22 @@ onnxruntime oracles.
 - Test data and models may be copied in and read, each directory carrying its
   source and license, as `tests/onnx/` and `tests/models/` do.
 
+## Traps
+
+A model that Loam generates never traps over its input, malicious input
+included. It may run in an inference server, where a trap ends every request the
+instance holds.
+
+- The rule covers the generated module and the part of `src/runtime/` it calls.
+- Where the specification says what an operator gives for input it cannot
+  compute, the model gives that. Elsewhere the caller gets an error.
+- A flaw in the logic does trap. An assertion or a contract states only what
+  Loam's own code owes, so input is checked before it reaches one.
+- The generator may trap. It runs at build time, over a model its user chose.
+
+[TODO.md](./TODO.md#traps-over-an-input) says where a generated model still traps
+over its input.
+
 ## Backends
 
 Each semantics is written once per backend: `CpuBackend`, `WebGpuBackend`, and

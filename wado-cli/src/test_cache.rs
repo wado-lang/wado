@@ -2,8 +2,8 @@
 //! none, is neither compiled nor run again while nothing it read has changed,
 //! an [`OwnedCache`] entry.
 //!
-//! It is stored only for a component whose outcome those files decide: one
-//! whose tests import an effect
+//! It is stored only for a file whose outcome those files decide: one whose
+//! tests may call an effect
 //! [`outcome_deciding_import`](wado_host::input_cache::outcome_deciding_import)
 //! names receives what no compile recorded, and runs every time.
 
@@ -20,7 +20,7 @@ use crate::knobs::RuntimeKnobs;
 pub(crate) enum Uncached {
     /// Something its compile read was not recorded.
     Untracked,
-    /// It imports an effect whose answers can change between runs.
+    /// A test of it may call an import whose answers can change between runs.
     Imports(String),
     /// A test failed, or a `#[TODO]` one passed.
     Failed,

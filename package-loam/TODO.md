@@ -20,6 +20,21 @@ it runs.
   hand-written file in the package by far. Finding where a change goes takes longer than
   writing it.
 
+## Traps over an Input
+
+A generated model traps over some inputs, which
+[`AGENTS.md`](./AGENTS.md#traps) forbids. Finished when each gives the caller an
+error instead, and tests feed the operators damaged input. ONNX leaves how an
+error reaches the caller to the implementation.
+
+- Every call of `stopped` in `src/runtime/` that an input can reach. Among them
+  are a `Cast` of a string that is no number, a `OneHotEncoder` whose `zeros` is
+  0 over a category the model does not list, and a `SequenceAt` past the ends of
+  its sequence.
+- A contract or an assertion of a kernel that states something of the input. No
+  one has listed these yet. Nor has anyone tested what the operators after an
+  `ImageDecoder` do with its empty image.
+
 ## Roadmap
 
 The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
@@ -67,16 +82,9 @@ beside the roadmap and holds no item up.
      run finds to pad needs an element to pad beside.
    - Indexing and layout: an `Unpack` whose `count` only the run knows does not
      stop at more words than those codes fill, nor at a negative one.
-   - Images: `ImageDecoder` over an animated WebP, over a JPEG that is lossless,
-     hierarchical or in arithmetic codes, of 12-bit samples, of the colors CMYK,
-     or that states its height after its first scan, over a TIFF in another
-     compression than PackBits, LZW and Deflate, of other colors than gray, RGB
-     and a palette of it, of samples that are floats, signed or of another depth
-     than 1, 2, 4, 8 or 16 bits, of more than 8 bytes a pixel, or whose
-     `Predictor` is that of floats or whose `FillOrder` is 2, and over a JPEG 2000
-     of samples or a palette that are signed or of more than 16 bits, of more than
-     30 bit-planes in a code-block, of other colors than gray, sRGB and sYCC, or
-     that uses a later part of its standard. The run stops where the file is one.
+   - Images: `ImageDecoder` over a kind of file that
+     [`wado-lang:imager`](../package-imager/TODO.md) does not decode yet, or over
+     one whose image takes more than 256 MiB. The image is empty for each.
    - Convolution and pooling: `MaxRoiPool` over an image whose height or width
      only the run knows, and `CausalConvWithState` over a sequence of no
      samples. Loam refuses both. `MaxPool`'s indices list every element of every
@@ -257,7 +265,8 @@ beside the roadmap and holds no item up.
      documentation does not say how `a_scale` rounds: Loam takes a tie to the
      even float and what is past the greatest to it, as ONNX's `Cast` does.
    - A sparse tensor is held as the dense one it stands for, so its memory grows
-     with its shape, not with the elements it lists. `SparseToDenseMatMul`
+     with its shape, not with the elements it lists. One whose elements are in
+     an external file is not read. `SparseToDenseMatMul`
      scales a product of integers by a whole `alpha`, which onnxruntime
      ignores, and refuses another.
 

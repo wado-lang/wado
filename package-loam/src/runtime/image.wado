@@ -1,13 +1,6 @@
 //! What the host computes for `ImageDecoder`: the image a file holds.
 
-use { decode_bmp } from "./image/bmp.wado";
-use { decode_jpeg } from "./image/jpeg.wado";
-use { decode_j2k, decode_jp2 } from "./image/jpeg2000.wado";
-use { decode_netpbm } from "./image/netpbm.wado";
-use { PNG_SIGNATURE, decode_png } from "./image/png.wado";
-use { ByteOrder, Raster } from "./image/raster.wado";
-use { decode_tiff } from "./image/tiff.wado";
-use { decode_webp } from "./image/webp.wado";
+use { Image, decode } from "wado-lang:imager";
 use { Tensor } from "./tensor.wado";
 
 /// What the samples of a pixel are, in order.
@@ -24,24 +17,24 @@ impl PixelFormat {
 }
 
 /// The image `file` holds, its pixels in `format`: "If it can't decode for any
-/// reason [...] it will return an empty matrix".
+/// reason [...] it will return an empty matrix". A kind or a size that Imager does
+/// not decode is such a reason too, since a damaged file may state either: no
+/// file stops the run.
 pub fn image_decoded<In, Out>(file: &Tensor<u8, In>, format: PixelFormat) -> Tensor<u8, Out> {
-    let Some(raster) = decode_image(&(file.data.as_slice() as ByteSlice)) else {
-        return Tensor {
+    let channels = format.channels();
+    return match decode::<u8>(&(file.data as ByteList)) {
+        Ok(image) => Tensor {
+            data: samples_in(&image, format),
+            extents: [image.height, image.width, channels],
+        },
+        Err(_) => Tensor {
             data: [],
-            extents: [0, 0, format.channels()],
-        };
-    };
-    return Tensor {
-        data: samples_in(&raster, format),
-        extents: [
-            raster.area.height(),
-            raster.area.width(),
-            format.channels(),
-        ],
+            extents: [0, 0, channels],
+        },
     };
 }
 
+<<<<<<< HEAD
 fn decode_image(file: &ByteSlice) -> Option<Raster> {
     if is_marked(&file, 0, &PNG_SIGNATURE) {
         return decode_png(&file);
@@ -87,6 +80,63 @@ fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
         } else {
             raster.samples[pixel * 3 + channel];
         };
+||||||| 1f1d39c1f67
+fn decode_image(file: &ByteSlice) -> Option<Raster> {
+    if is_marked(file, 0, &PNG_SIGNATURE) {
+        return decode_png(file);
+    }
+    if is_marked(file, 0, &b"\xff\xd8\xff") {
+        return decode_jpeg(file);
+    }
+    if is_marked(file, 0, &b"BM") {
+        return decode_bmp(file);
+    }
+    if file.len() >= 2 && file[0] == b'P' && b'1' <= file[1] <= b'6' {
+        return decode_netpbm(file);
+    }
+    if is_marked(file, 0, &b"RIFF") && is_marked(file, 8, &b"WEBP") {
+        return decode_webp(file);
+    }
+    if is_marked(file, 0, &b"II*\x00") {
+        return decode_tiff(file, ByteOrder::LeastFirst);
+    }
+    if is_marked(file, 0, &b"MM\x00*") {
+        return decode_tiff(file, ByteOrder::MostFirst);
+    }
+    if is_marked(file, 0, &b"\x00\x00\x00\x0cjP  \r\n\x87\n") {
+        return decode_jp2(file);
+    }
+    if is_marked(file, 0, &b"\xff\x4f\xff\x51") {
+        return decode_j2k(file);
+    }
+    return null;
+}
+
+fn is_marked(file: &ByteSlice, at: i32, mark: &ByteList) -> bool {
+    let end = at + mark.len();
+    return file.len() >= end && file.slice(at, end) == mark.as_byte_slice();
+}
+
+fn samples_in(raster: &Raster, format: PixelFormat) -> List<u8> {
+    let pixels = raster.area.pixels();
+    let mut samples = List::<u8>::with_capacity(pixels * format.channels());
+    for let pixel of 0..<pixels {
+        let color = |channel: i32| if raster.channels == 1 {
+            raster.samples[pixel];
+        } else {
+            raster.samples[pixel * 3 + channel];
+        };
+=======
+/// The samples of `image` in `format`, its opacity left out, as the output has no
+/// channel for it. A color is the pixel's own, also where the file holds it
+/// multiplied by the opacity.
+fn samples_in(image: &Image<u8>, format: PixelFormat) -> List<u8> {
+    let stride = image.color.channels();
+    let is_gray = image.color matches { _::Gray | _::GrayAlpha };
+    let mut samples = List::<u8>::with_capacity(image.width * image.height * format.channels());
+    for let mut pixel = 0; pixel < image.samples.len(); pixel += stride {
+        let color = |channel: i32| image.samples[pixel + if is_gray { 0 } else { channel }];
+>>>>>>> origin/main
         let [red, green, blue] = [
             color(0),
             color(1),

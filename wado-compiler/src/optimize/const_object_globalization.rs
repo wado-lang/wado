@@ -29,7 +29,7 @@ use super::arena_query::{
 };
 use crate::ast::Visibility;
 use crate::compiler_trace;
-use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULE_INIT_FUNCTION, MODULES_INIT_FUNCTION};
+use crate::name::{CONST_OBJ_GLOBAL_PREFIX, MODULES_INIT_FUNCTION, is_module_init_function};
 use crate::nir::aggregate_fields;
 use crate::nir::{FuncId, StructDecls};
 use crate::nir_arena::ArenaCallArg;
@@ -945,7 +945,7 @@ fn hoist_inline_ref(
 /// Skip synthesized init functions and [ABI bridges](NirFunction::is_abi_bridge).
 fn skip_function(f: &NirFunction) -> bool {
     f.is_abi_bridge()
-        || f.name == MODULE_INIT_FUNCTION
+        || is_module_init_function(&f.name)
         || f.name == MODULES_INIT_FUNCTION
         || f.value_copy_type().is_some()
         // `wir_build::register_globals` asserts no `NirGlobal` has a WASI

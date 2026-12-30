@@ -25,7 +25,7 @@ use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolute};
 use wado_lsp::host::read_prefix;
 
 use crate::manifest::hold_against_update;
-use wado_host::fingerprint::Input;
+use wado_host::fingerprint::{Input, InputKey};
 use wado_host::kiln::component_cache::ComponentCache;
 use wado_host::kiln::driver::ResolvedGenerator;
 use wado_host::read_log::{ReadLog, read_key};
@@ -141,6 +141,15 @@ impl RunCache {
         self.record(path, prefix, Some(hash));
     }
 
+    /// [`Self::observe`] a read of `path`, whole, as a module of the program:
+    /// [`ReadLog::record_module`].
+    pub fn observe_module(&self, path: &Path, bytes: &[u8]) {
+        let hash = self.inputs.observe(path, None, bytes);
+        if let Some(log) = &self.reads {
+            log.record_module(Input::hashed(read_key(path), None, Some(hash)));
+        }
+    }
+
     /// Record that `path` was looked up and was not there: the outcome changes
     /// once it appears.
     pub fn observe_absent(&self, path: &Path) {
@@ -200,6 +209,30 @@ impl RunCache {
     #[must_use]
     pub(crate) fn reads(&self) -> Option<Vec<Input>> {
         self.reads.as_ref()?.reads()
+    }
+
+    /// Of [`Self::reads`], what each of several members of one program depends
+    /// on, where `modules` holds the files each loads as modules: not a file
+    /// that is only a module, and only other members' at that.
+    pub(crate) fn reads_by_member(&self, modules: &[IndexSet<PathBuf>]) -> Option<Vec<Vec<Input>>> {
+        let log = self.reads.as_ref()?;
+        let reads = log.reads()?;
+        let depends = |own: &IndexSet<PathBuf>, read: &Input| match read.key() {
+            InputKey::File(path, _) => {
+                own.contains(&path)
+                    || !modules.iter().any(|loaded| loaded.contains(&path))
+                    || !log.is_only_module(&read.key())
+            }
+            InputKey::Env(_) => true,
+        };
+        let of = |own| {
+            reads
+                .iter()
+                .filter(|read| depends(own, read))
+                .cloned()
+                .collect()
+        };
+        Some(modules.iter().map(of).collect())
     }
 
     /// Record `reads`, which another view made, as read through this one.

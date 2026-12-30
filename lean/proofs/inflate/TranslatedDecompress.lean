@@ -50,13 +50,6 @@ theorem new_returns {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mx F :
   simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hr, pure, StateT.pure, ReaderT.pure, Except.pure]
   rfl
 
-/-- The slice `as_byte_slice` makes of a list. -/
-def sliceOf (input : Bytes) : «core:prelude/slice.wado/Slice<u8>» := { repr := input.repr, start := 0, «end» := input.used }
-
-theorem input_slice (input : Bytes) :
-    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»
-      input = pure (sliceOf input) := rfl
-
 /-- `of_bytes` copies the input into the block `realloc` hands out. -/
 theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.ofNat data.size)
     (hd : ∀ k, k < data.size → input.repr[k]! = data[k]!) (hsz : data.size ≤ input.repr.size)
@@ -65,7 +58,7 @@ theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.
       (Int32.ofNat data.size) mem F = .ok (Wado.cast (UInt32.ofNat p), mem1))
     (hp : p + data.size < 2 ^ 32) (hb : p + data.size ≤ mem1.bytes.size) (hw : p + data.size ≤ mem1.written.size)
     (hF : data.size < F) :
-    ∃ mem2, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input)
+    ∃ mem2, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (byteSlice input)
         (Int32.ofNat 0) (Int32.ofNat data.size) (Int32.ofNat 0) mem F =
         .ok (linAt p data.size, mem2) ∧ Copied p data data.size data.size mem1 mem2 := by
   obtain ⟨mem2, h2, hc⟩ := to_memory_runs input.repr data 0 p F mem1 (by simpa using hd) (by omega) (by omega) hp hF
@@ -82,18 +75,12 @@ theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_repr»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_start»,
     «core:linear/core:linear/LinearArray<u8>::unwritten$unchecked», «core:linear/ALIGN», Builtin.size_of,
-    show Bits.width UInt8 = 1 from rfl, sliceOf, hu, i32_lit, i32_le, i32_sub, i32_add, i32_mul, Nat.zero_le,
+    show Bits.width UInt8 = 1 from rfl, byteSlice, hu, i32_lit, i32_le, i32_sub, i32_add, i32_mul, Nat.zero_le,
     Nat.sub_zero, Nat.add_zero, Nat.mul_one, decide_true, Bool.true_and, Bool.and_self,
     Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, bind_assoc, Nat.le_refl]
   simp only [bind, StateT.bind, ReaderT.bind, Except.bind, hR]
   simp only [cast_u32_i32, i32_add] at h2 ⊢
   simp only [h2, hfill, pure, StateT.pure, ReaderT.pure, Except.pure]
-
-theorem sliceOf_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf input) =
-      pure (Int32.ofNat data.size) := by
-  rw [sliceOf, hr.hu]
-  exact TranslatedStep.slice_len _ 0 _ (Nat.zero_le _) (by have := hr.h30; omega)
 
 theorem clamp_eq (v lo hi : Nat) (hv : v < 2 ^ 31) (hl : lo ≤ hi) (hh : hi < 2 ^ 31) :
     «core:prelude/numeric.wado/i32::clamp» (Int32.ofNat v) (Int32.ofNat lo) (Int32.ofNat hi) =
@@ -114,10 +101,10 @@ theorem clamp_eq (v lo hi : Nat) (hv : v < 2 ^ 31) (hl : lo ≤ hi) (hh : hi < 2
 
 /-- The input from byte `t` on, as a view. -/
 theorem slice_rest {input : Bytes} {data : ByteArray} (hr : Rep input data) (t : Nat) (ht : t ≤ data.size) :
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice» (sliceOf input) (Int32.ofNat t)
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice» (byteSlice input) (Int32.ofNat t)
       (Int32.ofNat data.size) = pure { repr := input.repr, start := Int32.ofNat t, «end» := input.used } := by
   have := hr.h30
-  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice», sliceOf, hr.hu, Int32.sub_zero]
+  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice», byteSlice, hr.hu, Int32.sub_zero]
   rw [show (0 : Int32) = Int32.ofNat 0 from rfl, clamp_eq t 0 data.size (by omega) (Nat.zero_le _) (by omega),
     pure_bind, show min (max t 0) data.size = t by omega,
     clamp_eq data.size t data.size (by omega) ht (by omega), pure_bind,
@@ -437,13 +424,13 @@ theorem decodeAt_peak {fmt : Fmt} {data : ByteArray} {t : Nat} {out : ByteArray}
 /-! ## The spec's gzip members -/
 
 theorem starts_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (i : Nat) (hi : i + 2 < 2 ^ 31) :
-    «core:deflate/starts_gzip_member» (sliceOf input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
+    «core:deflate/starts_gzip_member» (byteSlice input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
   have := hr.hsz
   have := hr.h30
   by_cases h : i + 1 < data.size
-  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
+  · wado_step [«core:deflate/starts_gzip_member», byteSlice, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
       Zlib.get!_eq]
-  · wado_step [«core:deflate/starts_gzip_member», sliceOf, hr.hu, startsGzipMember, h]
+  · wado_step [«core:deflate/starts_gzip_member», byteSlice, hr.hu, startsGzipMember, h]
 
 /-- The most output `decompress.members` holds while it decodes a member,
 reading from `i` with `fuel` and `acc` bytes of output ahead. -/
@@ -757,8 +744,16 @@ theorem member_step {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {p Q mx
     {E : List (Nat × Nat)} {W : Except Error (ByteArray × Nat)} (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q)
     (hmx : mx + 273 < 2 ^ 31) (hmem : base + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
     (hds : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (n : Nat) (s : LoopSt) :
+<<<<<<< HEAD
     Reaches F («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
         (sliceOf inp) s) (MInv data p Q mx Lc base E W n s)
+||||||| 1f1d39c1f67
+    Reaches F («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
+        (sliceOf inp) s) (MInv data p Q mx Lc base E W n s)
+=======
+    Reaches F («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» .Gzip
+        (byteSlice inp) s) (MInv data p Q mx Lc base E W n s)
+>>>>>>> origin/main
       (fun r mem => match r with
         | .next s' => ∃ n', n' < n ∧ MInv data p Q mx Lc base E W n' s' mem
         | .done e z => LPost .Gzip W data p Q mx base E (e, z) mem) := by
@@ -980,8 +975,16 @@ theorem loop_reaches {inp : Bytes} {data : ByteArray} (hr : Rep inp data) {fmt :
     (hPi : p + data.size < 2 ^ 32) (hPQ : p ≠ Q) (hmx : mx + 273 < 2 ^ 31)
     (hmem : base + 8 * (min mx (specPeak fmt data) + 273) + 1024 < 2 ^ 32)
     (hds : fmt = .Gzip → 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 31 + data.size * 8 < F) (s : LoopSt) :
+<<<<<<< HEAD
     Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<core:prelude/bytes.wado/ByteList>$loop_1» fmt
         (sliceOf inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
+||||||| 1f1d39c1f67
+    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
+        (sliceOf inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
+=======
+    Reaches F (Wado.loop s («core:deflate/core:deflate/decompress<&core:prelude/bytes.wado/ByteList>$loop_1» fmt
+        (byteSlice inp))) (Mid fmt data p Q mx base E out t s) (LPost fmt (specWhole fmt data) data p Q mx base E) := by
+>>>>>>> origin/main
   have hn : data.size < F := Nat.lt_of_le_of_lt (show data.size ≤ 2 ^ 31 + data.size * 8 by omega) hF
   cases fmt with
   | Gzip =>
@@ -1089,7 +1092,7 @@ heap whose other blocks are `E`, `decompress` returns what the spec asks for
 and leaves only the blocks `E`. -/
 theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data) (fmt : Fmt) (mx F : Nat)
     {bs : List Blk} {bins : Nat → List Nat} {fr p : Nat} {E : List (Nat × Nat)} (start mem2 : Mem)
-    (hob : «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input) 0
+    (hob : «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (byteSlice input) 0
       (Int32.ofNat data.size) 0 start F = .ok (linAt p data.size, mem2))
     (hH : Heap bs bins fr mem2) (hhold : Holds p data 0 data.size mem2)
     (hin : 0 < data.size → (p, data.size) ∈ mem2.blocks) (hp0 : data.size = 0 → p = 0)
@@ -1112,7 +1115,7 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
     wado_default]
   have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
       (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
-  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
+  rw [byteSlice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
   obtain ⟨r1, z1⟩ := r
   rcases r1 with k | e
   · obtain ⟨out, t, hz, -, hM⟩ := hpost
@@ -1160,7 +1163,7 @@ theorem decompress_after {input : Bytes} {data : ByteArray} (hr : Rep input data
 below `frB` whose blocks besides it are `E`. -/
 def Copies (input : Bytes) (data : ByteArray) (start : Mem) (F : Nat) (E : List (Nat × Nat)) (frB : Nat) : Prop :=
   ∃ p mem2 bs bins fr, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>»
-      (sliceOf input) 0 (Int32.ofNat data.size) 0 start F = .ok (linAt p data.size, mem2) ∧
+      (byteSlice input) 0 (Int32.ofNat data.size) 0 start F = .ok (linAt p data.size, mem2) ∧
     Heap bs bins fr mem2 ∧ fr ≤ frB ∧ Holds p data 0 data.size mem2 ∧
     (0 < data.size → (p, data.size) ∈ mem2.blocks) ∧ (data.size = 0 → p = 0) ∧
     (∀ x ∈ mem2.blocks, x = (p, data.size) ∨ x ∈ E) ∧ p + data.size < 2 ^ 32
@@ -1344,7 +1347,7 @@ theorem decode_copied {input : Bytes} {data : ByteArray} (hr : Rep input data) (
     wado_default]
   have hdw' : «core:deflate/core:deflate/InflateStream::decode_whole» (newStream fmt Q (newOut (clampMax mx)))
       (linAt p data.size) 0 mem3 F = .ok (r, mem4) := hdw
-  rw [sliceOf_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
+  rw [byteSlice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hw, bind_ok _ _ _ _ _ _ hdw']
   obtain ⟨r1, z1⟩ := r
   rcases r1 with k | e
   · obtain ⟨out, t, hz, hHd, hM⟩ := hpost

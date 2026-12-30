@@ -183,6 +183,10 @@ test "a comment runs to the end of its line, before the raster alone" {
     assert rows(&file, Color::Gray) == ["2307"] as List<String>;
 }
 
+test "zeros ahead of a Netpbm number count nothing" {
+    assert rows(&b"P5 0000000001 1 255\n\x7b", Color::Gray) == ["7b"] as List<String>;
+}
+
 test "what a Netpbm file may not hold" {
     for let file of [
         b"P5 0 1 255\n", b"P5 1 1 0\n\x00", b"P5 1 1 65536\n\x00\x00", b"P5 1 1 100\n\x65", b"P2 1 1 100 101",
@@ -313,6 +317,10 @@ test "what a bitmap file may not hold" {
     assert is_damaged(&bmp([3, 1], 8, 1, &table(256), &b"\x00\x00\x03\x04\x00\x01"));
     assert is_damaged(&bmp([3, 1], 8, 1, &table(256), &b"\x03\x04"));
     assert is_damaged(&bmp([3, -1], 8, 1, &table(256), &run));
+    // Pixels ahead of the header's end.
+    let mut within = bmp([1, 1], 24, 0, &[], &b"\x01\x02\x03\x00");
+    within[10] = 53;
+    assert is_damaged(&within);
     // No such depth, and run lengths of another.
     assert is_damaged(&bmp([1, 1], 2, 0, &table(4), &b"\x00\x00\x00\x00"));
     assert is_damaged(&bmp([1, 1], 24, 1, &[], &b"\x00\x00\x00\x00"));

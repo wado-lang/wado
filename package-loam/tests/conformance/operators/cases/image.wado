@@ -1838,18 +1838,18 @@ impl OperatorCase for GridSampleBefore20Case {
     }
 }
 
-use ImageDecoderPngGraph from "../ImageDecoderPng.onnx"
+use ImageDecoderBgrGraph from "../ImageDecoderBgr.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ImageDecoderPngCase {
+pub struct ImageDecoderBgrCase {
 }
 
-impl OperatorCase for ImageDecoderPngCase {
+impl OperatorCase for ImageDecoderBgrCase {
     fn oracle() -> String {
-        return #include_str("../ImageDecoderPng.txt");
+        return #include_str("../ImageDecoderBgr.txt");
     }
 
     fn exact() -> bool {
@@ -1857,27 +1857,41 @@ impl OperatorCase for ImageDecoderPngCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = ImageDecoderPngGraph::Model::new(ImageDecoderPngGraph::Params::embedded(&mut backend));
         return Computed::ints(ImageDecoderPngGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 1f1d39c1f67
+        let mut model = ImageDecoderPngGraph::Model::new(ImageDecoderPngGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderPngGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = ImageDecoderBgrGraph::Model::new(ImageDecoderBgrGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderBgrGraph::compute(backend, &inputs.ints(0), &mut model));
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         return ImageDecoderPngCase::computed(&mut cpu, &inputs);
+||||||| 1f1d39c1f67
+        return ImageDecoderPngCase::computed(cpu, inputs);
+=======
+        return ImageDecoderBgrCase::computed(cpu, inputs);
+>>>>>>> origin/main
     }
 }
 
-use ImageDecoderBmpBgrGraph from "../ImageDecoderBmpBgr.onnx"
+use ImageDecoderGrayscaleGraph from "../ImageDecoderGrayscale.onnx"
     with {
         type: "onnx",
         generator: { module: "wado-lang:loam" },
     };
 
-pub struct ImageDecoderBmpBgrCase {
+pub struct ImageDecoderGrayscaleCase {
 }
 
-impl OperatorCase for ImageDecoderBmpBgrCase {
+impl OperatorCase for ImageDecoderGrayscaleCase {
     fn oracle() -> String {
-        return #include_str("../ImageDecoderBmpBgr.txt");
+        return #include_str("../ImageDecoderGrayscale.txt");
     }
 
     fn exact() -> bool {
@@ -1885,11 +1899,20 @@ impl OperatorCase for ImageDecoderBmpBgrCase {
     }
 
     fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         let mut model = ImageDecoderBmpBgrGraph::Model::new(ImageDecoderBmpBgrGraph::Params::embedded(&mut backend));
         return Computed::ints(ImageDecoderBmpBgrGraph::compute(&mut backend, &inputs.ints(0), &mut model));
+||||||| 1f1d39c1f67
+        let mut model = ImageDecoderBmpBgrGraph::Model::new(ImageDecoderBmpBgrGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderBmpBgrGraph::compute(backend, &inputs.ints(0), &mut model));
+=======
+        let mut model = ImageDecoderGrayscaleGraph::Model::new(ImageDecoderGrayscaleGraph::Params::embedded(backend));
+        return Computed::ints(ImageDecoderGrayscaleGraph::compute(backend, &inputs.ints(0), &mut model));
+>>>>>>> origin/main
     }
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+<<<<<<< HEAD
         return ImageDecoderBmpBgrCase::computed(&mut cpu, &inputs);
     }
 }
@@ -1921,6 +1944,41 @@ impl OperatorCase for ImageDecoderPnmGrayscaleCase {
 
     fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
         return ImageDecoderPnmGrayscaleCase::computed(&mut cpu, &inputs);
+||||||| 1f1d39c1f67
+        return ImageDecoderBmpBgrCase::computed(cpu, inputs);
+    }
+}
+
+use ImageDecoderPnmGrayscaleGraph from "../ImageDecoderPnmGrayscale.onnx"
+    with {
+        type: "onnx",
+        generator: { module: "wado-lang:loam" },
+    };
+
+pub struct ImageDecoderPnmGrayscaleCase {
+}
+
+impl OperatorCase for ImageDecoderPnmGrayscaleCase {
+    fn oracle() -> String {
+        return #include_str("../ImageDecoderPnmGrayscale.txt");
+    }
+
+    fn exact() -> bool {
+        return false;
+    }
+
+    fn computed<affine Bk: Backend>(backend: &mut Bk, inputs: &Inputs) -> Computed with _ {
+        let mut model = ImageDecoderPnmGrayscaleGraph::Model::new(ImageDecoderPnmGrayscaleGraph::Params::embedded(
+            backend,
+        ));
+        return Computed::ints(ImageDecoderPnmGrayscaleGraph::compute(backend, &inputs.ints(0), &mut model));
+    }
+
+    fn built(cpu: &mut CpuBackend, inputs: &Inputs) -> Computed with _ {
+        return ImageDecoderPnmGrayscaleCase::computed(cpu, inputs);
+=======
+        return ImageDecoderGrayscaleCase::computed(cpu, inputs);
+>>>>>>> origin/main
     }
 }
 
