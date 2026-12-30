@@ -310,4 +310,34 @@ theorem decode_piece_raw {data piece : ByteArray} {c Q : Nat} {o : Output} {base
         | exact absurd rfl he
         | (simp only [withB]; rw [bind_ok _ _ _ _ _ _ hdrop]; exact ⟨_, _, rfl, hE, rfl, bytes2, y, rfl, hO5⟩)
 
+/-- What a stop goes on with runs alike from an output that lost its first
+bytes, where what is left holds a window. -/
+theorem Cont.keeps {st : St} {Q : Nat} {mem : Mem} {pos b : Nat} {blk : OB} {lb : Bool} {k : Dec Unit}
+    (h : Cont st Q mem pos b blk lb k) : Zlib.Window.Keeps k := by
+  have hb : ∀ lb, Zlib.Window.Keeps (afterB lb) := fun lb => by
+    cases lb
+    · exact Zlib.Window.keeps.rest
+    · exact Zlib.Window.keeps.pure _
+  cases blk with
+  | None => exact h ▸ Zlib.Window.keeps.rest
+  | Stored len =>
+    obtain ⟨r, -, -, -, -, rfl⟩ := h
+    exact Zlib.Window.keeps.bind (Zlib.Window.keeps.copy r) fun _ => hb lb
+  | Coded =>
+    obtain ⟨lt, dt, -, -, -, -, -, -, -, -, -, -, -, rfl⟩ := h
+    exact Zlib.Window.keeps.bind (Zlib.Window.keeps.codesRest _ _) fun _ => hb lb
+
+/-- A stop on an output whose first bytes `D` are dropped, where what is left
+holds a window: the spec's run from it is the run from the whole output, with
+`D` put back. -/
+theorem Stop.drop {data : ByteArray} {a w Q : Nat} {run0 : Run} {st : St} {blk : OB} {lb : Bool}
+    {D out : ByteArray} {mem : Mem} (h : Stop data a w run0 Q st blk lb (D ++ out) mem)
+    (hw : D.size = 0 ∨ w ≤ out.size) :
+    ∃ run1 : Run, (∀ more, run0 more = Zlib.Window.Result.prepend D (run1 more)) ∧
+      Stop data a w run1 Q st blk lb out mem := by
+  obtain ⟨pos, b, k, hst, hB, hT, hf, hlo, hb, hk, hrun⟩ := h
+  exact ⟨fun more => k ⟨data ++ more, w⟩ ⟨pos, out⟩,
+    fun more => (hrun more).trans ((Cont.keeps hk).prepend _ D out w pos hw),
+    pos, b, k, hst, hB, hT, hf, hlo, hb, hk, fun _ => rfl⟩
+
 end TranslatedInflatePiece
