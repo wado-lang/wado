@@ -22,16 +22,8 @@ wado serve --addr 127.0.0.1:8080
 claude mcp add --transport http bluesky http://127.0.0.1:8080/mcp
 ```
 
-On Cloudflare Workers, from the repository root:
-
-```sh
-mise run jco-deps
-cloudflare-worker/build.sh "$PWD/example/bluesky-mcp/src/service.wado"
-mise run cloudflare-dev
-```
-
-[`cloudflare-worker/README.md`](../../cloudflare-worker/README.md) covers
-deploying it.
+[`cloudflare-worker/README.md`](../../cloudflare-worker/README.md) says how to
+serve it from a Cloudflare Worker.
 
 ## Protocol
 

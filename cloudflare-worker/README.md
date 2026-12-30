@@ -23,12 +23,17 @@ curl --compressed -X POST -d '{"a":1}' localhost:8787/post
 `npx cf deploy` once the `name` in `cloudflare.config.ts` suits the account. `cf`
 builds and serves the Worker with the `wrangler` installed beside it.
 
-## Rate limit
+`--mode bluesky-mcp`, given to `cf dev` and `cf deploy`, serves
+[`example/bluesky-mcp`](../example/bluesky-mcp/README.md) as a Worker of its own:
 
-`cloudflare.config.ts` allows each client address 60 requests a minute, and
-`worker.mjs` answers `429` past that. Cloudflare counts per location and
-approximately. Its `namespace` is shared by every Worker of the account that
-names the same one.
+```sh
+./build.sh ../example/bluesky-mcp/src/service.wado
+npx cf dev --mode bluesky-mcp
+```
+
+It allows each client address 60 requests a minute, through the `RATE_LIMITER`
+binding, and answers `429` past that. Cloudflare counts approximately, and each
+location counts its own.
 
 ## What the platform requires
 

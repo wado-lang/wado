@@ -1,13 +1,14 @@
 import { bindings, defineConfig } from "cf/config";
 
-export default defineConfig({
+// `--mode bluesky-mcp` names the Worker of `example/bluesky-mcp`; without it,
+// that of `example/http_bin.wado`.
+export default defineConfig(({ mode }) => ({
   worker: {
-    name: "http-bin",
+    name: mode === "bluesky-mcp" ? "bluesky-mcp" : "http-bin",
     compatibilityDate: "2026-12-17",
     entrypoint: "worker.mjs",
-    env: {
-      // Per client address. Drop it to serve without a limit.
-      RATE_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 60, period: 60 } }),
-    },
+    env: mode === "bluesky-mcp"
+      ? { RATE_LIMITER: bindings.rateLimit({ namespace: "1001", simple: { limit: 60, period: 60 } }) }
+      : {},
   },
-});
+}));
