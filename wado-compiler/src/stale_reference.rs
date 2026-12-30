@@ -193,39 +193,15 @@ fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-<<<<<<< HEAD
 /// How the source spells the place `expr` names. A lent name is the place.
-fn spelling(expr: &TirExpr) -> String {
-||||||| 345fa0d408f
-/// How the source spells the place `expr` names: a field read through a
-/// reference without the `*`.
-fn spelling(expr: &TirExpr) -> String {
-=======
-/// How the source spells the place `expr` names: a field read through a
-/// reference without the `*`.
 fn spelling(expr: &TirExpr, type_table: &TypeTable) -> String {
->>>>>>> origin/main
     match (step(expr), &expr.kind) {
         (None, TirExprKind::Local { name, .. }) => name.clone(),
-<<<<<<< HEAD
-        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
-            format!("{}.{field_name}", spelling(base))
-||||||| 345fa0d408f
-        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
-            format!("{}.{field_name}", spelling(past_deref(base)))
-=======
         (Some((Step::Field, base)), TirExprKind::FieldAccess { field_index, .. }) => {
             let name = type_table.field_name(base.type_id, *field_index);
-            format!("{}.{name}", spelling(past_deref(base), type_table))
->>>>>>> origin/main
+            format!("{}.{name}", spelling(base, type_table))
         }
-<<<<<<< HEAD
-        (Some((Step::Deref, reference)), _) => spelling(reference),
-||||||| 345fa0d408f
-        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference)),
-=======
-        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference, type_table)),
->>>>>>> origin/main
+        (Some((Step::Deref, reference)), _) => spelling(reference, type_table),
         _ => unreachable!("`Place::of` named the place"),
     }
 }

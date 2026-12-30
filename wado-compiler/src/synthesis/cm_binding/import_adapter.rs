@@ -1152,77 +1152,17 @@ impl<'a> AdapterBuilder<'a> {
     /// `&ListView<T>`: the (ptr, len) of the block it views.
     fn emit_list_view(&mut self, plan: &ParamPlan<'a>, elem: &Type) {
         let view_type = self.list_view_type(elem);
-<<<<<<< HEAD
         for field in [ListViewField::Ptr, ListViewField::Len] {
             let view = deref_expr(self.param_ref(plan), view_type, synth_span());
             let flat = field_access(
                 view,
                 field.index(),
-                field.field_name(),
                 TypeTable::I32,
                 synth_span(),
                 &self.lower_ctx.type_table.borrow(),
             );
             self.flat_args.push(flat);
         }
-||||||| 345fa0d408f
-        let field = |this: &Self, field: ListViewField, ty: TypeId| {
-            let view = deref_expr(this.param_ref(plan), view_type, synth_span());
-            let tt = this.lower_ctx.type_table.borrow();
-            field_access(
-                view,
-                field.index(),
-                field.field_name(),
-                ty,
-                synth_span(),
-                &tt,
-            )
-        };
-        let cell = self
-            .lower_ctx
-            .type_table
-            .borrow_mut()
-            .make_mut_ref(TypeTable::BOOL);
-        let released = deref_expr(
-            field(self, ListViewField::Released, cell),
-            TypeTable::BOOL,
-            synth_span(),
-        );
-        let trap = block(vec![expr_stmt(unreachable_call(
-            TypeTable::UNIT,
-            synth_span(),
-        ))]);
-        self.body_stmts.push(if_stmt(released, trap, None));
-        self.flat_args
-            .push(field(self, ListViewField::Ptr, TypeTable::I32));
-        self.flat_args
-            .push(field(self, ListViewField::Len, TypeTable::I32));
-=======
-        let field = |this: &Self, field: ListViewField, ty: TypeId| {
-            let view = deref_expr(this.param_ref(plan), view_type, synth_span());
-            let tt = this.lower_ctx.type_table.borrow();
-            field_access(view, field.index(), ty, synth_span(), &tt)
-        };
-        let cell = self
-            .lower_ctx
-            .type_table
-            .borrow_mut()
-            .make_mut_ref(TypeTable::BOOL);
-        let released = deref_expr(
-            field(self, ListViewField::Released, cell),
-            TypeTable::BOOL,
-            synth_span(),
-        );
-        let trap = block(vec![expr_stmt(unreachable_call(
-            TypeTable::UNIT,
-            synth_span(),
-        ))]);
-        self.body_stmts.push(if_stmt(released, trap, None));
-        self.flat_args
-            .push(field(self, ListViewField::Ptr, TypeTable::I32));
-        self.flat_args
-            .push(field(self, ListViewField::Len, TypeTable::I32));
->>>>>>> origin/main
     }
 
     /// Call the packing helper on `plan`'s param (→ packed i64) and split it

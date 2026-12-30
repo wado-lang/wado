@@ -7,7 +7,7 @@
 
 use crate::call_args::CallArgs;
 use crate::canonical::{CanonicalIntrinsic, CmCallTarget};
-use crate::compiler_item::{BORROW_HANDLE_FIELD, CompilerItem, CompilerItems};
+use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::component_model::CmFunctionInfo;
 use std::cell::RefCell;
 
@@ -426,8 +426,7 @@ pub fn is_affine_resource(tt: &TypeTable, type_id: TypeId) -> bool {
 /// handle out of the resource's object (WEP: Affine Types).
 pub fn affine_handle(value: TirExpr, tt: &TypeTable) -> TirExpr {
     if tt.is_compiler_item_type(value.type_id, CompilerItem::Borrow) {
-        let field = BORROW_HANDLE_FIELD;
-        field_access(value, 0, field, TypeTable::I32, synth_span(), tt)
+        field_access(value, 0, TypeTable::I32, synth_span(), tt)
     } else if is_affine_resource(tt, value.type_id) {
         cast(tt, value, TypeTable::I32)
     } else {

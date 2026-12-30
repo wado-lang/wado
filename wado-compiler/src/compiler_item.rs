@@ -100,38 +100,12 @@ pub enum ListViewField {
 }
 
 impl ListViewField {
-<<<<<<< HEAD
-    /// The Wado-side field name.
-    #[must_use]
-    pub const fn field_name(self) -> &'static str {
-        match self {
-            Self::Ptr => "ptr",
-            Self::Len => "len",
-        }
-    }
-
-||||||| 345fa0d408f
-    /// The Wado-side field name.
-    #[must_use]
-    pub const fn field_name(self) -> &'static str {
-        match self {
-            Self::Ptr => "ptr",
-            Self::Len => "len",
-            Self::Released => "released",
-        }
-    }
-
-=======
->>>>>>> origin/main
     /// The field's positional index within the struct.
     #[must_use]
     pub const fn index(self) -> u32 {
         self as u32
     }
 }
-
-/// The one field of `Borrow<R>`, at index 0.
-pub const BORROW_HANDLE_FIELD: &str = "handle";
 
 /// Every compiler-recognized stdlib item. Each variant's canonical
 /// [`CompilerItem::attr_name`] must match the `#[compiler_item("…")]` argument

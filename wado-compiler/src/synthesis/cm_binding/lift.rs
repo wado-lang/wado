@@ -27,7 +27,7 @@ use super::types::{
     LiftContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size, cm_flags_byte_size,
     cm_type_to_type_id, disc_load_op, handle_load_op, kebab_to_pascal,
 };
-use crate::compiler_item::{BORROW_HANDLE_FIELD, CompilerItem};
+use crate::compiler_item::CompilerItem;
 use crate::component_model::cm_layout_with_registry;
 use crate::name::{FqTypeName, LocalMethodName, UNIT_TYPE_NAME, minted_name};
 use crate::tir::CallArg;
@@ -332,7 +332,7 @@ fn synthesize_lift_inner(
 /// The `Borrow<R>` holding `handle`.
 pub(super) fn borrow_of_handle(borrow_type: TypeId, handle: TirExpr) -> TirExpr {
     let name = CompilerItem::Borrow.attr_name();
-    struct_literal(borrow_type, name, vec![(BORROW_HANDLE_FIELD, handle)])
+    struct_literal(borrow_type, name, [handle])
 }
 
 /// The resource `ty` names, lifted from the handle at `addr`. The cast is what
