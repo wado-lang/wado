@@ -8,8 +8,8 @@ of the build.
 `example/http_bin.wado` runs at <https://http-bin.wado-lang.workers.dev>. It is
 public, and answers a request with that request's own headers and body.
 
-Deploying replaces it at once. Deploy only when the user asks, and run
-`npx cf dev` and `npx cf deploy --dry-run` first.
+Deploying replaces it at once. It keeps no state, so a deploy loses nothing and
+needs no approval. Run `npx cf dev` and `npx cf deploy --dry-run` first.
 
 ## Signing In
 
