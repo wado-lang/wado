@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798625209251,
+  "lastUpdate": 1798627913230,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106933,6 +106933,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/748019c677bf88c902714fb62bc3f98957e3e6fa"
         },
         "date": 1798625208109,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac9b7594c442754d299db10d319ec8d79af6f842",
+          "message": "Merge pull request #3410 from wado-lang/gfx/panic-compiler-item\n\nrefactor(compiler): find `panic` and `unreachable` by declaration, not by name",
+          "timestamp": "2026-12-30T09:12:34Z",
+          "tree_id": "88d9544cdd5b95cbb527bb1aaa33099729a1aa2f",
+          "url": "https://github.com/wado-lang/wado/commit/ac9b7594c442754d299db10d319ec8d79af6f842"
+        },
+        "date": 1798627911986,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
