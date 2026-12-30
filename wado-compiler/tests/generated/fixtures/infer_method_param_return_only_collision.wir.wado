@@ -31,46 +31,46 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 array Array<u8> (mut u8);  // TypeId(5)
 
-variant core:prelude/option.wado//Result<i32,core:prelude/string.wado/String> {  // TypeId(6)
-    Ok(i32),
-    Err(ref "core:prelude/string.wado//String"),
-}
-
-variant core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32> {  // TypeId(7)
+variant core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32> {  // TypeId(6)
     Ok(ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>"),
     Err(i32),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(8)
-    value: i32,
+variant core:prelude/option.wado//Result<i32,core:prelude/string.wado/String> {  // TypeId(7)
+    Ok(i32),
+    Err(ref "core:prelude/string.wado//String"),
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>> {  // TypeId(9)
+struct core:prelude//$Cell<core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>> {  // TypeId(8)
     value: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>> {  // TypeId(10)
+struct core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>> {  // TypeId(9)
     value: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>",
 }
 
-struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok {  // TypeId(11)
-    discriminant: i32,
-    payload_0: i32,
+struct core:prelude//$Cell<i32> {  // TypeId(10)
+    value: i32,
 }
 
-struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err {  // TypeId(12)
-    discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Ok {  // TypeId(13)
+struct core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Ok {  // TypeId(11)
     discriminant: i32,
     payload_0: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>",
 }
 
-struct core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Err {  // TypeId(14)
+struct core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Err {  // TypeId(12)
     discriminant: i32,
     payload_0: i32,
+}
+
+struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok {  // TypeId(13)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err {  // TypeId(14)
+    discriminant: i32,
+    payload_0: ref "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(15)
@@ -143,9 +143,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(49)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(50)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(50)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(51)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(51)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(52)
 
@@ -711,23 +711,23 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Err"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Result<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>,i32>::Err"(v).payload_0 };
     } else {
         unreachable;
     });

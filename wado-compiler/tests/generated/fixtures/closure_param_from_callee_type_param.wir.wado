@@ -33,17 +33,17 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(8)
 
-array Array<u8> (mut u8);  // TypeId(9)
+array Array<i32> (mut i32);  // TypeId(9)
 
 array Array<i64> (mut i64);  // TypeId(10)
 
-array Array<i32> (mut i32);  // TypeId(11)
+array Array<u8> (mut u8);  // TypeId(11)
 
-struct core:prelude//$Cell<fn(i32,i32)->i32> {  // TypeId(12)
+struct core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String> {  // TypeId(12)
     value: ref "canonical//CanonicalClosure_0",
 }
 
-struct core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String> {  // TypeId(13)
+struct core:prelude//$Cell<fn(i32,i32)->i32> {  // TypeId(13)
     value: ref "canonical//CanonicalClosure_2",
 }
 
@@ -51,7 +51,7 @@ struct core:prelude//$Cell<fn(i64,i64)->i64> {  // TypeId(14)
     value: ref "canonical//CanonicalClosure_3",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32, i32) -> i32;  // TypeId(15)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(15)
 
 type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(16)
 
@@ -66,7 +66,7 @@ struct canonical//CanonicalClosure_0 {  // TypeId(18)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "core:prelude/string.wado//String", i32) -> ref "core:prelude/string.wado//String";  // TypeId(19)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32, i32) -> i32;  // TypeId(19)
 
 struct canonical//CanonicalClosure_2 {  // TypeId(20)
     env: ref null struct,
@@ -156,13 +156,13 @@ type "functype//core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>" =
 
 type "functype//core:rt/core:rt/inspect_slot_value<&fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>" = fn(ref "core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>") -> ref "core:prelude/string.wado//String";  // TypeId(59)
 
-type "functype//core:rt/core:rt/inspect_slot_value<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>" = fn(ref "canonical//CanonicalClosure_2") -> ref "core:prelude/string.wado//String";  // TypeId(60)
+type "functype//core:rt/core:rt/inspect_slot_value<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>" = fn(ref "canonical//CanonicalClosure_0") -> ref "core:prelude/string.wado//String";  // TypeId(60)
 
 type "functype//core:rt/core:rt/inspect_slot_value<i32>" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(61)
 
 type "functype//core:rt/core:rt/inspect_slot_value<&fn(i32,i32)->i32>" = fn(ref "core:prelude//$Cell<fn(i32,i32)->i32>") -> ref "core:prelude/string.wado//String";  // TypeId(62)
 
-type "functype//core:rt/core:rt/inspect_slot_value<fn(i32,i32)->i32>" = fn(ref "canonical//CanonicalClosure_0") -> ref "core:prelude/string.wado//String";  // TypeId(63)
+type "functype//core:rt/core:rt/inspect_slot_value<fn(i32,i32)->i32>" = fn(ref "canonical//CanonicalClosure_2") -> ref "core:prelude/string.wado//String";  // TypeId(63)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/string.wado/String>" = fn(ref "core:prelude/format.wado//Formatter", ref "core:prelude/string.wado//String");  // TypeId(64)
 
@@ -278,22 +278,22 @@ global mut global:./closure_param_from_callee_type_param.wado::$const_obj_9: ref
 global global:./closure_param_from_callee_type_param.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(124, 105, 54, 52, 44, 32, 105, 54, 52, 124, 32, 45, 62, 32, 105, 54, 52);
 global global:./closure_param_from_callee_type_param.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(124, 97, 99, 99, 58, 32, 105, 54, 52, 44, 32, 120, 58, 32, 105, 54, 52, 124, 32, 40, 97, 99, 99, 32, 43, 32, 120, 41);
 global global:./closure_param_from_callee_type_param.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(124, 97, 99, 99, 58, 32, 105, 51, 50, 44, 32, 120, 58, 32, 105, 51, 50, 124, 32, 120);
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_0") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_2$1: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$0: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_1" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_1"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_1") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_3$2: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_2" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_2"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_2") };
-global global:core:builtin::$shared$canonical//CanonicalClosure_0$3: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_7" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_3"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_3") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_2$3: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_7" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_3"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_3") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_3$4: ref "canonical//CanonicalClosure_3" = struct.new "canonical//CanonicalClosure_3" { env: struct.new "./closure_param_from_callee_type_param.wado//$Closure_10" {}, inspect: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_inspect_wrapper_4"), func: ref.as_non_null(ref.func "closure/./closure_param_from_callee_type_param.wado/$closure_wrapper_4") };
 
 fn "./closure_param_from_callee_type_param.wado/$cm_export__$test_0_fold_infers_its_accumulator_parameter"() {
     let acc: i32;
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24: i32;
     let item_19: i32;
-    let $licm_value_26: ref "canonical//CanonicalClosure_0";
-    let $v_0: ref "canonical//CanonicalClosure_0";
+    let $licm_value_26: ref "canonical//CanonicalClosure_2";
+    let $v_0: ref "canonical//CanonicalClosure_2";
     let $v_1: ref "core:prelude//$Cell<fn(i32,i32)->i32>";
     let $mv_arg_2: ref "core:prelude/string.wado//String";
     $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 = 0;
-    $v_1 = struct.new "core:prelude//$Cell<fn(i32,i32)->i32>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_0$0) };
+    $v_1 = struct.new "core:prelude//$Cell<fn(i32,i32)->i32>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_2$0) };
     acc = 0;
     $licm_value_26 = $v_1.value;
     b0: block {
@@ -301,7 +301,7 @@ fn "./closure_param_from_callee_type_param.wado/$cm_export__$test_0_fold_infers_
             break_if b0 $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 >= 4;
             item_19 = builtin::array_get_value<i32>(global:./closure_param_from_callee_type_param.wado::$const_obj_0, $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24);
             $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 = $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 + 1;
-            acc = call_ref "functype/$canonical_closure_fn_0"($licm_value_26.func, $licm_value_26.env, acc, item_19);
+            acc = call_ref "functype/$canonical_closure_fn_2"($licm_value_26.func, $licm_value_26.env, acc, item_19);
             continue l1;
         };
     };
@@ -322,18 +322,18 @@ fn "./closure_param_from_callee_type_param.wado/$cm_export__$test_1_fold_infers_
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34: i32;
     let init: ref "core:prelude/string.wado//String";
     let $licm_repr_37: ref Array<u8>;
-    let $licm_value_36: ref "canonical//CanonicalClosure_2";
-    let $v_0: ref "canonical//CanonicalClosure_2";
+    let $licm_value_36: ref "canonical//CanonicalClosure_0";
+    let $v_0: ref "canonical//CanonicalClosure_0";
     let $v_1: ref "core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>";
     $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34 = 0;
     init = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    $licm_value_36 = local.tee $v_1(struct.new "core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_2$1) }).value;
+    $licm_value_36 = local.tee $v_1(struct.new "core:prelude//$Cell<fn(core:prelude/string.wado/String,i32)->core:prelude/string.wado/String>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_0$1) }).value;
     b3: block {
         l4: loop {
             break_if b3 $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34 >= 3;
             item_19 = builtin::array_get_value<i32>(global:./closure_param_from_callee_type_param.wado::$const_obj_2, $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34);
             $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34 = $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_core_prelude_string_wado_String_with___3_0_index_34 + 1;
-            init = call_ref "functype/$canonical_closure_fn_2"($licm_value_36.func, $licm_value_36.env, init, item_19);
+            init = call_ref "functype/$canonical_closure_fn_0"($licm_value_36.func, $licm_value_36.env, init, item_19);
             continue l4;
         };
     };
@@ -439,12 +439,12 @@ fn "./closure_param_from_callee_type_param.wado/$cm_export__$test_7_the_body_may
     let acc: i32;
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24: i32;
     let item_19: i32;
-    let $licm_value_26: ref "canonical//CanonicalClosure_0";
-    let $v_0: ref "canonical//CanonicalClosure_0";
+    let $licm_value_26: ref "canonical//CanonicalClosure_2";
+    let $v_0: ref "canonical//CanonicalClosure_2";
     let $v_1: ref "core:prelude//$Cell<fn(i32,i32)->i32>";
     let $mv_arg_2: ref "core:prelude/string.wado//String";
     $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 = 0;
-    $v_1 = struct.new "core:prelude//$Cell<fn(i32,i32)->i32>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_0$3) };
+    $v_1 = struct.new "core:prelude//$Cell<fn(i32,i32)->i32>" { value: local.tee $v_0(global:core:builtin::$shared$canonical//CanonicalClosure_2$3) };
     acc = 0;
     $licm_value_26 = $v_1.value;
     b19: block {
@@ -452,7 +452,7 @@ fn "./closure_param_from_callee_type_param.wado/$cm_export__$test_7_the_body_may
             break_if b19 $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 >= 3;
             item_19 = builtin::array_get_value<i32>(global:./closure_param_from_callee_type_param.wado::$const_obj_2, $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24);
             $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 = $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__fold_i32_with___3_0_index_24 + 1;
-            acc = call_ref "functype/$canonical_closure_fn_0"($licm_value_26.func, $licm_value_26.env, acc, item_19);
+            acc = call_ref "functype/$canonical_closure_fn_2"($licm_value_26.func, $licm_value_26.env, acc, item_19);
             continue l20;
         };
     };

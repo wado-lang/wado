@@ -14,43 +14,43 @@ struct core:prelude/string.wado//String {  // TypeId(1)
 
 enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Cancelled = 2 };  // TypeId(2)
 
-array Array<u8> (mut u8);  // TypeId(3)
-
-struct tuple//[i32, i32] {  // TypeId(4)
-    0: i32,
-    1: i32,
-}
-
-variant core:prelude/option.wado//Option<i32> {  // TypeId(5)
-    None,
-    Some(i32),
-}
-
-variant ./bug_mut_self_operator_receiver_boxed.wado//Two<i32> {  // TypeId(6)
-    Pair(ref "tuple//[i32, i32]"),
-}
-
-variant ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32> {  // TypeId(7)
+variant ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32> {  // TypeId(3)
     Left(i32),
     Never(i32),
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(8)
+variant ./bug_mut_self_operator_receiver_boxed.wado//Two<i32> {  // TypeId(4)
+    Pair(ref "tuple//[i32, i32]"),
+}
+
+array Array<u8> (mut u8);  // TypeId(5)
+
+struct tuple//[i32, i32] {  // TypeId(6)
+    0: i32,
+    1: i32,
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
+    None,
+    Some(i32),
+}
+
+struct ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32>::Left {  // TypeId(8)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./bug_mut_self_operator_receiver_boxed.wado//Two<i32>::Pair {  // TypeId(9)
+struct ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32>::Never {  // TypeId(9)
+    discriminant: i32,
+    payload_0: i32,
+}
+
+struct ./bug_mut_self_operator_receiver_boxed.wado//Two<i32>::Pair {  // TypeId(10)
     discriminant: i32,
     payload_0: ref "tuple//[i32, i32]",
 }
 
-struct ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32>::Left {  // TypeId(10)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./bug_mut_self_operator_receiver_boxed.wado//Countdown<i32>::Never {  // TypeId(11)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(11)
     discriminant: i32,
     payload_0: i32,
 }

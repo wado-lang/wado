@@ -167,26 +167,26 @@ enum core:prelude/traits.wado//enum:Ordering { Less = 0, Equal = 1, Greater = 2 
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(25)
 
-array Array<u8> (mut u8);  // TypeId(26)
+array Array<i32> (mut i32);  // TypeId(26)
 
-array Array<i32> (mut i32);  // TypeId(27)
+array Array<u8> (mut u8);  // TypeId(27)
 
 struct tuple//[i32, i32] {  // TypeId(28)
     0: i32,
     1: i32,
 }
 
-struct tuple//[u8, u8, u64, bool] {  // TypeId(29)
+struct tuple//[i64, bool, i32] {  // TypeId(29)
+    0: i64,
+    1: bool,
+    2: i32,
+}
+
+struct tuple//[u8, u8, u64, bool] {  // TypeId(30)
     0: u8,
     1: u8,
     2: u64,
     3: bool,
-}
-
-struct tuple//[i64, bool, i32] {  // TypeId(30)
-    0: i64,
-    1: bool,
-    2: i32,
 }
 
 variant core:prelude/option.wado//Option<i32> {  // TypeId(31)
@@ -194,12 +194,12 @@ variant core:prelude/option.wado//Option<i32> {  // TypeId(31)
     Some(i32),
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(32)
-    value: i64,
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(32)
+    value: "core:serde//enum:DeserializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(33)
-    value: "core:serde//enum:DeserializeErrorKind",
+struct core:prelude//$Cell<i64> {  // TypeId(33)
+    value: i64,
 }
 
 struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(34)

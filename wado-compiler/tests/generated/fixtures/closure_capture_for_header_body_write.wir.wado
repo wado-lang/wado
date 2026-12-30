@@ -33,7 +33,7 @@ struct core:prelude/slice.wado//SliceValueIter<fn()->i32> {  // TypeId(3)
 
 struct core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32> {  // TypeId(4)
     inner: ref "core:prelude/slice.wado//SliceValueIter<fn()->i32>",
-    f: ref "canonical//CanonicalClosure_1",
+    f: ref "canonical//CanonicalClosure_2",
 }
 
 struct core:prelude/list.wado//List<i32> {  // TypeId(5)
@@ -100,21 +100,21 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(21)
 
-array Array<u8> (mut u8);  // TypeId(22)
+array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_1");  // TypeId(22)
 
 array Array<i32> (mut i32);  // TypeId(23)
 
-array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_0");  // TypeId(24)
+array Array<u8> (mut u8);  // TypeId(24)
 
-struct core:prelude//$Cell<i32> {  // TypeId(25)
+struct core:prelude//$Cell<fn()->i32> {  // TypeId(25)
+    value: ref "canonical//CanonicalClosure_1",
+}
+
+struct core:prelude//$Cell<i32> {  // TypeId(26)
     mut value: i32,
 }
 
-struct core:prelude//$Cell<fn()->i32> {  // TypeId(26)
-    value: ref "canonical//CanonicalClosure_0",
-}
-
-type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> i32;  // TypeId(27)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct) -> i32;  // TypeId(27)
 
 type "functype/$canonical_callback_fn" = fn(ref null struct, ref null struct);  // TypeId(28)
 
@@ -123,17 +123,17 @@ struct canonical//CanonicalInspectableBase {  // TypeId(29)
     inspect: ref "functype/$canonical_callback_fn",
 }
 
-struct canonical//CanonicalClosure_0 {  // TypeId(30)
+struct canonical//CanonicalClosure_1 {  // TypeId(30)
     env: ref null struct,
     inspect: ref "functype/$canonical_callback_fn",
-    func: ref "functype/$canonical_closure_fn_0",
+    func: ref "functype/$canonical_closure_fn_1",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "canonical//CanonicalClosure_0") -> i32;  // TypeId(31)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, ref "canonical//CanonicalClosure_1") -> i32;  // TypeId(31)
 
-struct canonical//CanonicalClosure_1 {  // TypeId(32)
+struct canonical//CanonicalClosure_2 {  // TypeId(32)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_1",
+    func: ref "functype/$canonical_closure_fn_2",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(33)
@@ -236,7 +236,7 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::pre
 
 type "functype//core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect" = fn(ref "core:prelude//$Cell<fn()->i32>", ref "core:prelude/format.wado//Formatter");  // TypeId(82)
 
-type "functype//./closure_capture_for_header_body_write.wado/./closure_capture_for_header_body_write.wado/$Closure_0::$call$dae[self]" = fn(ref "canonical//CanonicalClosure_0") -> i32;  // TypeId(83)
+type "functype//./closure_capture_for_header_body_write.wado/./closure_capture_for_header_body_write.wado/$Closure_0::$call$dae[self]" = fn(ref "canonical//CanonicalClosure_1") -> i32;  // TypeId(83)
 
 type "functype//./closure_capture_for_header_body_write.wado/./closure_capture_for_header_body_write.wado/$Closure_1::$call" = fn(ref "./closure_capture_for_header_body_write.wado//$Closure_1") -> i32;  // TypeId(84)
 
@@ -358,7 +358,7 @@ fn "./closure_capture_for_header_body_write.wado/run"() {
     let value_430: ref "./closure_capture_for_header_body_write.wado//$Closure_11";
     let value_460: ref "./closure_capture_for_header_body_write.wado//$Closure_12";
     let value_491: ref "./closure_capture_for_header_body_write.wado//$Closure_13";
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b0: block {
@@ -373,14 +373,14 @@ fn "./closure_capture_for_header_body_write.wado/run"() {
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_80, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_1", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_1" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_80, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_1", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_1" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = i_1 + 1;
             continue l1;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 0;
@@ -425,7 +425,7 @@ untaken: "), used: 121 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/L
 called(untaken): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b15: block {
@@ -437,14 +437,14 @@ called(untaken): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/lis
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_110, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_2", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_2" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_110, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_2", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_2" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = i_1 + 1;
             continue l16;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_22: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_22: 0;
@@ -489,7 +489,7 @@ before: "), used: 121 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/Li
 called(before): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b29: block {
@@ -501,14 +501,14 @@ called(before): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/list
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_140, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_3", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_3" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_140, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_3", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_3" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = (i_1 + 10) + 1;
             continue l30;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_34: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_34: 0;
@@ -553,7 +553,7 @@ after: "), used: 118 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/Lis
 called(after): "), used: 16 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b43: block {
@@ -566,7 +566,7 @@ called(after): "), used: 16 }), "core:rt/core:rt/inspect_slot<core:prelude/list.
                     "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                     $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
                 }
-                builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_170, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_4", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_4" });
+                builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_170, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_4", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_4" });
                 $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
                 if (i_1 % 2) == 0 {
                     i_1 = i_1 + 1;
@@ -577,8 +577,8 @@ called(after): "), used: 16 }), "core:rt/core:rt/inspect_slot<core:prelude/list.
             continue l44;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_46: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_46: 0;
@@ -623,7 +623,7 @@ skipped: "), used: 121 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/L
 called(skipped): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b58: block {
@@ -635,14 +635,14 @@ called(skipped): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/lis
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_213, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_5", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_5" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_213, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_5", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_5" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = i_1 + 1;
             continue l59;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_63: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_63: 0;
@@ -687,7 +687,7 @@ chained: "), used: 121 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/L
 called(chained): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     $licm_repr_589 = array.new_fixed<i32>();
     i_1 = 0;
@@ -706,7 +706,7 @@ called(chained): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/lis
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_253, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_6", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_6" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_253, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_6", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_6" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             if @unlikely(i_1 >= builtin::array_len($licm_repr_589)) {
                 cold_path;
@@ -718,8 +718,8 @@ called(chained): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/lis
             continue l73;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_83: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_83: 0;
@@ -764,7 +764,7 @@ lens: "), used: 115 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List
 called(lens): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     $sroa_s_repr_607 = builtin::array_new<u8>(0);
     i_1 = 0;
@@ -785,7 +785,7 @@ called(lens): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/list.w
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_312, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_7", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_7" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_312, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_7", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_7" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             if @unlikely(local.tee i_106(i_1 + 1) > builtin::array_len($sroa_s_repr_607)) {
                 cold_path;
@@ -798,8 +798,8 @@ called(lens): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/list.w
             continue l89;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_108: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_108: 0;
@@ -844,7 +844,7 @@ texts: "), used: 117 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/Lis
 called(texts): "), used: 16 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_38 = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     b104: block {
@@ -857,14 +857,14 @@ called(texts): "), used: 16 }), "core:rt/core:rt/inspect_slot<core:prelude/list.
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_363, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_8", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_8" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_363, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_8", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_8" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             local.tee i_38(struct.new "core:prelude//$Cell<i32>" { value: i_38.value }).value = i_38.value + 1;
             continue l105;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_120: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_120: 0;
@@ -909,7 +909,7 @@ bumped: "), used: 119 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/Li
 called(bumped): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b118: block {
@@ -926,14 +926,14 @@ called(bumped): "), used: 17 }), "core:rt/core:rt/inspect_slot<core:prelude/list
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_394, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_9", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_9" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_394, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_9", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_9" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = i_1 + 1;
             continue l119;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_133: block -> bool {
         if local.tee i_1($v_2.used) != 1 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_133: 0;
@@ -978,7 +978,7 @@ lent: "), used: 114 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List
 called(lent): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b133: block {
@@ -992,13 +992,13 @@ called(lent): "), used: 15 }), "core:rt/core:rt/inspect_slot<core:prelude/list.w
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_430, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_10", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_10" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_430, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_10", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_10" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             continue l134;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_148: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_148: 0;
@@ -1043,7 +1043,7 @@ elements: "), used: 123 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/
 called(elements): "), used: 19 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b147: block {
@@ -1055,14 +1055,14 @@ called(elements): "), used: 19 }), "core:rt/core:rt/inspect_slot<core:prelude/li
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_460, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_11", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_11" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_460, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_11", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_11" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             i_1 = i_1 + (black_box(1) + 1);
             continue l148;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_161: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_161: 0;
@@ -1107,7 +1107,7 @@ updated: "), used: 121 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/L
 called(updated): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_4.used);
         unreachable;
     }
-    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_untaken_repr_520 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_untaken_used_521 = 0;
     i_1 = 0;
     b161: block {
@@ -1119,13 +1119,13 @@ called(updated): "), used: 18 }), "core:rt/core:rt/inspect_slot<core:prelude/lis
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_575(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_untaken_repr_520, used: $sroa_untaken_used_521 }));
                 $sroa_untaken_repr_520 = $sroa_write_back_575.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_0" { env: value_491, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_12", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_12" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_untaken_repr_520, $sroa_untaken_used_521, struct.new "canonical//CanonicalClosure_1" { env: value_491, inspect: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_inspect_wrapper_12", func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_12" });
             $sroa_untaken_used_521 = $sroa_untaken_used_521 + 1;
             continue l162;
         };
     };
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_0">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
-    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_1" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee $array_clone_dst_2(builtin::array_new<ref "canonical//CanonicalClosure_1">($sroa_untaken_used_521)), 0, $sroa_untaken_repr_520, 0, $sroa_untaken_used_521);
+    $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<fn()->i32>,fn(fn()->i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<fn()->i32>" { repr: $array_clone_dst_2, index: 0, end: $sroa_untaken_used_521 }, f: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_capture_for_header_body_write.wado//$Closure_0$0, func: ref.func "closure/./closure_capture_for_header_body_write.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_173: block -> bool {
         if local.tee i_1($v_2.used) != 2 {
             break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_173: 0;
@@ -1501,7 +1501,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect<fn()->i32>
             if shown > 0 {
                 "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 });
             }
-            "core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn()->i32>" { value: builtin::array_get_value<ref "canonical//CanonicalClosure_0">(repr, i) }, f);
+            "core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn()->i32>" { value: builtin::array_get_value<ref "canonical//CanonicalClosure_1">(repr, i) }, f);
             shown = shown + 1;
             i = i + 1;
             continue l224;
@@ -1539,7 +1539,7 @@ fn "core:prelude/array.wado/core:prelude/array.wado/write_seq_inspect_alt<fn()->
                 break b230;
             }
             "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(f);
-            "core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn()->i32>" { value: builtin::array_get_value<ref "canonical//CanonicalClosure_0">(repr, i) }, f);
+            "core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect"(struct.new "core:prelude//$Cell<fn()->i32>" { value: builtin::array_get_value<ref "canonical//CanonicalClosure_1">(repr, i) }, f);
             "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(f.buf, 44);
             shown = shown + 1;
             i = i + 1;
@@ -1708,8 +1708,8 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
     let $licm_end_26: i32;
     let $sroa_result_repr_19: ref Array<i32>;
     let $licm_inner_24: ref "core:prelude/slice.wado//SliceValueIter<fn()->i32>";
-    let $licm_f_25: ref "canonical//CanonicalClosure_1";
-    let item_10: ref "canonical//CanonicalClosure_0";
+    let $licm_f_25: ref "canonical//CanonicalClosure_2";
+    let item_10: ref "canonical//CanonicalClosure_1";
     let $sroa_write_back_21: ref "core:prelude/list.wado//List<i32>";
     let $licm_repr_27: ref Array<fn()->i32>;
     $sroa_result_repr_19 = array.new_fixed<i32>();
@@ -1724,9 +1724,9 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
             $fused_$inline_core_prelude_iter_wado_IterMap_core_prelude_slice_wado_SliceValueIter_fn____i32__fn_fn____i32___i32__core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
                 $fused_$inline_core_prelude_slice_wado_SliceValueIter_fn____i32__core_prelude_iter_wado_Iterator__next_2: block {
                     break_if $fused_$inline_core_prelude_slice_wado_SliceValueIter_fn____i32__core_prelude_iter_wado_Iterator__next_2 $hfs_index_28 >= $licm_end_26;
-                    item_10 = builtin::array_get_value<ref "canonical//CanonicalClosure_0">($licm_repr_27, $hfs_index_28);
+                    item_10 = builtin::array_get_value<ref "canonical//CanonicalClosure_1">($licm_repr_27, $hfs_index_28);
                     $hfs_index_28 = $hfs_index_28 + 1;
-                    $fused_slot_18 = call_ref "functype/$canonical_closure_fn_1"($licm_f_25.func, $licm_f_25.env, item_10);
+                    $fused_slot_18 = call_ref "functype/$canonical_closure_fn_2"($licm_f_25.func, $licm_f_25.env, item_10);
                     if @unlikely($sroa_result_used_20 >= builtin::array_len($sroa_result_repr_19)) {
                         cold_path;
                         "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $sroa_write_back_21(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_result_repr_19, used: $sroa_result_used_20 }));
@@ -1748,7 +1748,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wa
 fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(self) {
     let new_repr: ref Array<fn()->i32>;
     let $load_5: ref Array<fn()->i32>;
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_1">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 
@@ -1850,7 +1850,7 @@ fn "core:prelude/array.wado/fn()->i32^core:prelude/traits.wado/Inspect::inspect"
 }
 
 fn "./closure_capture_for_header_body_write.wado/./closure_capture_for_header_body_write.wado/$Closure_0::$call$dae[self]"(f) {
-    return call_ref "functype/$canonical_closure_fn_0"(f.func, f.env);
+    return call_ref "functype/$canonical_closure_fn_1"(f.func, f.env);
 }
 
 fn "./closure_capture_for_header_body_write.wado/./closure_capture_for_header_body_write.wado/$Closure_1::$call"(self) {

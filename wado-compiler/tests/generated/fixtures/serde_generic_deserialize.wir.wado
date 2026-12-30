@@ -147,34 +147,34 @@ enum core:prelude/numparse.wado//enum:IntErrorKind { Empty = 0, InvalidDigit = 1
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(23)
 
-array Array<u8> (mut u8);  // TypeId(24)
+variant ./serde_generic_deserialize.wado//Maybe<i32> {  // TypeId(24)
+    Just(i32),
+    Nothing,
+}
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(25)
+array Array<u8> (mut u8);  // TypeId(25)
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(26)
     0: i32,
     1: ref null "core:json//JsonVariantAccess",
     2: ref null "core:serde//DeserializeError",
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(26)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(27)
     None,
     Some(i32),
-}
-
-variant ./serde_generic_deserialize.wado//Maybe<i32> {  // TypeId(27)
-    Just(i32),
-    Nothing,
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(28)
     value: char,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(29)
+struct ./serde_generic_deserialize.wado//Maybe<i32>::Just {  // TypeId(29)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./serde_generic_deserialize.wado//Maybe<i32>::Just {  // TypeId(30)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(30)
     discriminant: i32,
     payload_0: i32,
 }

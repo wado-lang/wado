@@ -23,28 +23,28 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(3)
 
-array Array<u8> (mut u8);  // TypeId(4)
-
-struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(5)
-    0: i32,
-    1: ref "core:prelude/string.wado//String",
+variant ./template_hole_in_nested_pack_walk.wado//Shape {  // TypeId(4)
+    Dot(i32),
+    Tag(ref "core:prelude/string.wado//String"),
 }
+
+array Array<u8> (mut u8);  // TypeId(5)
 
 struct tuple//[bool] {  // TypeId(6)
     0: bool,
 }
 
-variant ./template_hole_in_nested_pack_walk.wado//Shape {  // TypeId(7)
-    Dot(i32),
-    Tag(ref "core:prelude/string.wado//String"),
+struct tuple//[i32, core:prelude/string.wado/String] {  // TypeId(7)
+    0: i32,
+    1: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(8)
-    value: i32,
-}
-
-struct core:prelude//$Cell<./template_hole_in_nested_pack_walk.wado/Shape> {  // TypeId(9)
+struct core:prelude//$Cell<./template_hole_in_nested_pack_walk.wado/Shape> {  // TypeId(8)
     value: ref "./template_hole_in_nested_pack_walk.wado//Shape",
+}
+
+struct core:prelude//$Cell<i32> {  // TypeId(9)
+    value: i32,
 }
 
 struct ./template_hole_in_nested_pack_walk.wado//Shape::Dot {  // TypeId(10)

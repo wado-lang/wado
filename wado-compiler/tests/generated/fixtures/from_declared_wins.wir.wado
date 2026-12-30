@@ -28,19 +28,19 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
-
-variant ./from_declared_wins.wado//Slot<i32> {  // TypeId(6)
+variant ./from_declared_wins.wado//Slot<i32> {  // TypeId(5)
     Full(i32),
     Empty,
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(7)
-    value: i32,
+array Array<u8> (mut u8);  // TypeId(6)
+
+struct core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>> {  // TypeId(7)
+    value: ref "./from_declared_wins.wado//Slot<i32>",
 }
 
-struct core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>> {  // TypeId(8)
-    value: ref "./from_declared_wins.wado//Slot<i32>",
+struct core:prelude//$Cell<i32> {  // TypeId(8)
+    value: i32,
 }
 
 struct ./from_declared_wins.wado//Slot<i32>::Full {  // TypeId(9)
@@ -64,9 +64,9 @@ type "functype//./from_declared_wins.wado/$cm_export__$test_1_a_generic_receiver
 
 type "functype//./from_declared_wins.wado/$test_1_a_generic_receiver_wraps_an_instance_of_itself$cold0" = fn(ref null "./from_declared_wins.wado//Slot<i32>");  // TypeId(17)
 
-type "functype//./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<./from_declared_wins.wado/Slot<i32>>$./from_declared_wins.wado/Slot<i32>$sroa[v.value]" = fn(ref null "./from_declared_wins.wado//Slot<i32>", i32) -> ref "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>";  // TypeId(18)
+type "functype//./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<i32>$i32$sroa[v.value]" = fn(ref "./from_declared_wins.wado//Slot<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
 
-type "functype//./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<i32>$i32$sroa[v.value]" = fn(ref "./from_declared_wins.wado//Slot<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(19)
+type "functype//./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<./from_declared_wins.wado/Slot<i32>>$./from_declared_wins.wado/Slot<i32>$sroa[v.value]" = fn(ref null "./from_declared_wins.wado//Slot<i32>", i32) -> ref "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>";  // TypeId(19)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
@@ -208,23 +208,23 @@ outer: "), used: 157 }, "core:rt/core:rt/inspect_slot_value<./from_declared_wins
     unreachable;
 }
 
-fn "./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<./from_declared_wins.wado/Slot<i32>>$./from_declared_wins.wado/Slot<i32>$sroa[v.value]"(v, index) {
-    if @unlikely(ref.is_null(v) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>" {
-        struct.new "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>" { value: ref.as_non_null(v) };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<i32>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./from_declared_wins.wado//Slot<i32>::Full"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./from_declared_wins.wado/$case_ref$./from_declared_wins.wado/Slot<./from_declared_wins.wado/Slot<i32>>$./from_declared_wins.wado/Slot<i32>$sroa[v.value]"(v, index) {
+    if @unlikely(ref.is_null(v) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>" {
+        struct.new "core:prelude//$Cell<./from_declared_wins.wado/Slot<i32>>" { value: ref.as_non_null(v) };
     } else {
         unreachable;
     });

@@ -42,54 +42,54 @@ enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 
 
 enum core:prelude/fpfmt.wado//enum:SpecialKind { NotSpecial = 0, Zero = 1, Inf = 2, NaN = 3 };  // TypeId(7)
 
-array Array<u8> (mut u8);  // TypeId(8)
+variant ./match_or_pattern.wado//Expr {  // TypeId(8)
+    Num(i32),
+    Neg(i32),
+    Zero,
+}
 
-array Array<u64> (mut u64);  // TypeId(9)
-
-variant ./match_or_pattern.wado//Shape {  // TypeId(10)
+variant ./match_or_pattern.wado//Shape {  // TypeId(9)
     Circle(f64),
     Square(f64),
     Triangle(f64),
     Point,
 }
 
-variant ./match_or_pattern.wado//Expr {  // TypeId(11)
-    Num(i32),
-    Neg(i32),
-    Zero,
-}
+array Array<u64> (mut u64);  // TypeId(10)
 
-struct core:prelude//$Cell<i32> {  // TypeId(12)
-    value: i32,
-}
+array Array<u8> (mut u8);  // TypeId(11)
 
-struct core:prelude//$Cell<f64> {  // TypeId(13)
+struct core:prelude//$Cell<f64> {  // TypeId(12)
     value: f64,
 }
 
-struct ./match_or_pattern.wado//Shape::Circle {  // TypeId(14)
-    discriminant: i32,
-    payload_0: f64,
+struct core:prelude//$Cell<i32> {  // TypeId(13)
+    value: i32,
 }
 
-struct ./match_or_pattern.wado//Shape::Square {  // TypeId(15)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct ./match_or_pattern.wado//Shape::Triangle {  // TypeId(16)
-    discriminant: i32,
-    payload_0: f64,
-}
-
-struct ./match_or_pattern.wado//Expr::Num {  // TypeId(17)
+struct ./match_or_pattern.wado//Expr::Num {  // TypeId(14)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./match_or_pattern.wado//Expr::Neg {  // TypeId(18)
+struct ./match_or_pattern.wado//Expr::Neg {  // TypeId(15)
     discriminant: i32,
     payload_0: i32,
+}
+
+struct ./match_or_pattern.wado//Shape::Circle {  // TypeId(16)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct ./match_or_pattern.wado//Shape::Square {  // TypeId(17)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct ./match_or_pattern.wado//Shape::Triangle {  // TypeId(18)
+    discriminant: i32,
+    payload_0: f64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(19)
@@ -120,9 +120,9 @@ type "functype//./match_or_pattern.wado/$cm_export__$test_6_or_pattern_nested_in
 
 type "functype//./match_or_pattern.wado/$cm_export__$test_7_range_nested_in_a_struct_or_tuple_pattern" = fn();  // TypeId(32)
 
-type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Expr", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(33)
+type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Shape", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(33)
 
-type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Shape", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(34)
+type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Expr", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(34)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(35)
 
@@ -605,19 +605,6 @@ fn "./match_or_pattern.wado/$cm_export__$test_7_range_nested_in_a_struct_or_tupl
     "wasi/task-return"(0);
 }
 
-fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Num"(v).payload_0 };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Neg"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -628,6 +615,19 @@ fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.v
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "./match_or_pattern.wado//Shape::Square"(v).payload_0 };
     } else if @likely(index == 2) -> ref "core:prelude//$Cell<f64>" {
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "./match_or_pattern.wado//Shape::Triangle"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Num"(v).payload_0 };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Neg"(v).payload_0 };
     } else {
         unreachable;
     });

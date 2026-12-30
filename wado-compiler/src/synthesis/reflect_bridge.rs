@@ -106,10 +106,7 @@ fn collect_variant_bridges(flat: &FlatPackage, generated: &mut Vec<Rc<RefCell<Ti
     let mut seen_subjects: hashmap::IndexSet<String> = hashmap::IndexSet::default();
     let instances: Vec<(TypeId, DefId, Vec<TypeId>)> = {
         let tt = flat.type_table.borrow();
-        let variants: Vec<TypeId> = tt
-            .iter_type_ids()
-            .filter(|&id| matches!(tt.get(id), ResolvedType::Variant { .. }))
-            .collect();
+        let variants = tt.type_ids_by_name(|id| matches!(tt.get(id), ResolvedType::Variant { .. }));
         variants
             .into_iter()
             .filter_map(|id| {
