@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798596106184,
+  "lastUpdate": 1798599030205,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106537,6 +106537,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/91d6cc27f2dddc9a6b1f20dec0e90cf42973218d"
         },
         "date": 1798596105519,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "345fa0d408f28cdd3a33dacde64c80b935b8af81",
+          "message": "Merge pull request #3404 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode_piece decodes each raw piece on from where the last one stopped",
+          "timestamp": "2026-12-30T11:27:38+09:00",
+          "tree_id": "de064ec55d0ad06f51a57179a3a78944df4adec0",
+          "url": "https://github.com/wado-lang/wado/commit/345fa0d408f28cdd3a33dacde64c80b935b8af81"
+        },
+        "date": 1798599028977,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
