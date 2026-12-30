@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798610317205,
+  "lastUpdate": 1798611572647,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106777,6 +106777,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "76708611fe61e6b3b5a472d57599d8dc4beba394",
+          "message": "Merge pull request #3406 from wado-lang/gfx/intelligent-albattani-trldge\n\nperf(compiler): compile a small test file that uses core:json with 55% fewer instructions",
+          "timestamp": "2026-12-30T05:06:36Z",
+          "tree_id": "8eb3104cedfa66ba1f5ae4070eea0660b3f38c5d",
+          "url": "https://github.com/wado-lang/wado/commit/76708611fe61e6b3b5a472d57599d8dc4beba394"
+        },
+        "date": 1798611571740,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
             "unit": "bytes"
           }
         ]
