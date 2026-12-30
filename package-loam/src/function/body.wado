@@ -96,6 +96,11 @@ impl Decomposed {
         return self.elements[index.index_in(&self.node)] matches { Some(e) && !e.is_float() };
     }
 
+    /// Whether operand `index` is known to hold `element`.
+    internal fn holds<O: Operand>(&self, index: O, element: ElementKind) -> bool {
+        return self.elements[index.index_in(&self.node)] == Option::Some(element);
+    }
+
     /// Whether operand `index` holds strings.
     internal fn is_text<O: Operand>(&self, index: O) -> bool {
         return self.texts[index.index_in(&self.node)];
@@ -429,8 +434,9 @@ impl Decomposed {
     }
 
     /// The `p` of a pool's norm, a float before opset 2.
-    internal fn norm_order(&mut self) -> Result<f32, String> {
-        let p = if self.since < 2 { self.float_attr("p")? } else { self.int_attr("p")? as f32 };
+    internal fn norm_order(&self, given: &Attr) -> Result<f32, String> {
+        let read = if self.since < 2 { given.float() } else { given.int().map(&|p| p as f32) };
+        let p = read.map_err(&|e| at_node(&self.node, e))?;
         if !(p > 0.0) {
             return Result::Err(`${self.node.site()}: p ${p} is not positive`);
         }

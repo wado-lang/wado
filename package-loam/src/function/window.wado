@@ -271,7 +271,7 @@ internal fn word_conv_embedding(decomposed: &mut Decomposed, body: &mut Function
 internal fn lp_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    let p = decomposed.norm_order()?;
+    let p = decomposed.norm_order(&decomposed.held_attr("p")?)?;
     let window = window_attrs(decomposed);
     let count = decomposed.noted("kernel_shape", pool_kernel(&node, spatial_axes(decomposed)?))?
         .into_iter()
