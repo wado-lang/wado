@@ -1,16 +1,18 @@
 // wasi:cli for a Worker: each `write-via-stream` drains to `console`.
 
+import { chunks } from "./bytes.js";
+
 /// The interfaces one instance imports, and `settled`, which resolves once none
 /// of that instance's writes is in flight. A write lands only while `worker.mjs`
 /// holds its request open, so each instance answers for its own.
 export function createCli() {
   const inFlight = new Set();
 
-  async function drain(kind, streamReader) {
+  async function drain(kind, stream) {
     const decoder = new TextDecoder();
     let text = "";
     try {
-      for await (const chunk of streamReader) text += decoder.decode(chunk, { stream: true });
+      for await (const chunk of chunks(stream)) text += decoder.decode(chunk, { stream: true });
       text += decoder.decode();
       if (text) console.log(`[${kind}] ${text.trimEnd()}`);
       return { tag: "ok" };
