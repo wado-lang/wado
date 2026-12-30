@@ -133,4 +133,134 @@ theorem pass_ok {data input : ByteArray} {c Q : Nat} {o : Output} {base s mx w F
       exact ⟨_, _, rfl, rfl, .inr ⟨pos, y, bytes, hrun, hsmx, hpart, hout, by rw [hm], hO⟩⟩
   | Err er => exact ⟨_, _, rfl, er, rfl, hpo⟩
 
+/-- A stream `Paused` once `update`'s loop has consumed `k` bytes of `input`:
+paused on `data` and those bytes, the run going on through them, with what it
+wrote of them `y`, and the frontier past `base` by at most a block of the whole
+input for each byte. -/
+def Mid (data input : ByteArray) (k Q : Nat) (o : Output) (base W s mx w : Nat) (pre : ByteArray)
+    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (z : IS) (mem : Mem) : Prop :=
+  ∃ c y base', base' ≤ base + k * W ∧
+    Paused (data ++ input.extract 0 k) c Q o base' s mx w pre E (fun more => run0 (input.extract 0 k ++ more))
+      (X ++ y) (t + UInt32.ofNat y.size) (out ++ y) z mem
+
+/-- How `update`'s loop leaves: all of `input` consumed and the stream `Mid`;
+or the stream past its end where the spec ends on a prefix of `input`; or failed
+on one with an error `ErrOk` allows. -/
+def LoopOut (data input : ByteArray) (Q : Nat) (o : Output) (base W s mx w : Nat) (pre : ByteArray)
+    (E : List (Nat × Nat)) (run0 : Run) (X : ByteArray) (t : UInt32) (out : ByteArray) (ret : Ret) :
+    Nat × (IS × Int32 × Ret) → Mem → Prop
+  | (0, (z', k', ret')), mem => ret' = ret ∧
+      ((k' = Int32.ofNat input.size ∧ Mid data input input.size Q o base W s mx w pre E run0 X t out z' mem) ∨
+      ∃ j pos y bytes base', j ≤ input.size ∧ base' ≤ base + j * W ∧
+        run0 (input.extract 0 j) = .ok () ⟨pos, out ++ y⟩ ∧ s + (out ++ y).size ≤ mx ∧ z'.part = .End ∧
+        z'.output = outWith o bytes (s + (out ++ y).size) ∧
+        OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem)
+  | (_, (z', _, ret')), mem => ∃ j e y bytes base', j ≤ input.size ∧ base' ≤ base + j * W ∧ ret' = .Err e ∧
+      ErrOk (run0 (input.extract 0 j)) s mx e ∧ z'.failed = true ∧
+      z'.output = outWith o bytes (s + (out ++ y).size) ∧
+      OutG base' s pre [(Q, 5800)] E (fun _ => True) bytes (out ++ y) mem
+
+theorem extract_join (input : ByteArray) {k j : Nat} (h : k ≤ j) :
+    input.extract 0 k ++ input.extract k j = input.extract 0 j := by
+  rw [ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right h]
+
+/-- A stream paused past a piece that follows the `k` bytes `Mid` consumed is
+`Mid` past the piece. -/
+theorem Mid.of_paused {data input : ByteArray} {k j c Q : Nat} {o : Output} {base W b s mx w : Nat}
+    {pre : ByteArray} {E : List (Nat × Nat)} {run0 : Run} {X y y' : ByteArray} {t : UInt32} {out : ByteArray}
+    {z : IS} {mem : Mem} (hkj : k ≤ j) (hb : b ≤ base + j * W)
+    (h : Paused (data ++ input.extract 0 k ++ input.extract k j) c Q o b s mx w pre E
+      (fun more => run0 (input.extract 0 k ++ (input.extract k j ++ more))) (X ++ y ++ y')
+      (t + UInt32.ofNat y.size + UInt32.ofNat y'.size) (out ++ y ++ y') z mem) :
+    Mid data input j Q o base W s mx w pre E run0 X t out z mem := by
+  refine ⟨c, y ++ y', b, hb, ?_⟩
+  have hr : (fun more => run0 (input.extract 0 k ++ (input.extract k j ++ more))) =
+      fun more => run0 (input.extract 0 j ++ more) :=
+    funext fun more => by rw [← ByteArray.append_assoc, extract_join input hkj]
+  rw [ByteArray.append_assoc, extract_join input hkj, hr, ByteArray.append_assoc, ByteArray.append_assoc,
+    UInt32.add_assoc, ← UInt32.ofNat_add, ← ByteArray.size_append] at h
+  exact h
+
+theorem room_le {b base W j n mx v : Nat} (hb : b + W ≤ base + j * W) (hj : j * W ≤ n * W) (hv : v ≤ W)
+    (h : base + n * W + 8 * (mx + 273) + 1024 < 2 ^ 32) : b + 8 * (mx + 273) + 1024 + v < 2 ^ 32 := by
+  generalize j * W = p at hb hj
+  generalize n * W = q at hj h
+  generalize 8 * (mx + 273) = m at h ⊢
+  omega
+
+/-- `update`'s loop decodes all of its input, piece by piece, from a stream
+paused before it, as the spec goes on through it. -/
+theorem loop_ok {data input : ByteArray} {Q : Nat} {o : Output} {base s mx w F : Nat} {pre : ByteArray}
+    {E : List (Nat × Nat)} {run0 : Run} {X : ByteArray} {t : UInt32} {out : ByteArray} {ret : Ret} {z : IS}
+    (r : Array UInt8) (a0 : Nat) (hd : ∀ j, j < input.size → r[a0 + j]! = input[j]!) (hb0 : a0 + input.size < 2 ^ 30)
+    (hr : a0 + input.size ≤ r.size) (hn0 : 0 < input.size) (hT : (data ++ input).size < 2 ^ 30)
+    (hpre : pre.size ≤ s) (oq : Outq o pre s mx w)
+    (hroom : base + input.size * wide (data ++ input).size + 8 * (mx + 273) + 1024 < 2 ^ 32)
+    (hFd : 2 * ((data ++ input).size * 8 + 2 ^ 16) < F) (hFo : 2 ^ 31 < F) (hFn : input.size < F) :
+    Reaches F (Wado.loop (z, Int32.ofNat 0, ret)
+        («core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>$loop_1»
+          { repr := r, start := Int32.ofNat a0, «end» := Int32.ofNat (a0 + input.size) }))
+      (Mid data input 0 Q o base (wide (data ++ input).size) s mx w pre E run0 X t out z)
+      (LoopOut data input Q o base (wide (data ++ input).size) s mx w pre E run0 X t out ret) := by
+  generalize hWd : wide (data ++ input).size = W at *
+  have hsz : (data ++ input).size = data.size + input.size := ByteArray.size_append
+  refine fun mem hm => loop_measure _ (fun m st mem => ∃ k, m = input.size - k ∧ k < input.size ∧
+      st.2.1 = Int32.ofNat k ∧ st.2.2 = ret ∧ Mid data input k Q o base W s mx w pre E run0 X t out st.1 mem) _ F
+    (fun m st => ?_) input.size _ hFn mem ⟨0, rfl, hn0, rfl, rfl, hm⟩
+  obtain ⟨z, kk, ret'⟩ := st
+  rintro mem ⟨k, rfl, hk, hkk, hret, c, y, b, hb, hP⟩
+  dsimp only at hkk hret
+  subst hkk hret
+  have hL : 0 < pieceLen k input.size ∧ k + pieceLen k input.size ≤ input.size := by unfold pieceLen; omega
+  have hD : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size ≤ (data ++ input).size := by
+    simp only [ByteArray.size_append, ByteArray.size_extract]; omega
+  have hW : wide ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c) ≤ W :=
+    hWd ▸ wide_mono (Nat.le_trans (Nat.sub_le _ _) hD)
+  have hkW : b + W ≤ base + (k + pieceLen k input.size) * W := by
+    have := Nat.mul_le_mul_right W (show k + 1 ≤ k + pieceLen k input.size by omega)
+    rw [Nat.add_mul, Nat.one_mul] at this; omega
+  have hnW : (k + pieceLen k input.size) * W ≤ input.size * W := Nat.mul_le_mul_right W hL.2
+  have hps : (input.extract k (k + pieceLen k input.size)).size = pieceLen k input.size := by simp; omega
+  have hn : (data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c < 2 ^ 30 :=
+    Nat.lt_of_le_of_lt (Nat.le_trans (Nat.sub_le _ _) hD) hT
+  have hroom' : b + 8 * (mx + 273) + 1024 +
+      wide ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c) < 2 ^ 32 :=
+    room_le hkW hnW hW hroom
+  have hFd' : 2 * ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size * 8 + 2 ^ 16) < F :=
+    Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 2 (Nat.add_le_add_right (Nat.mul_le_mul_right 8 hD) _)) hFd
+  obtain ⟨res, mem', e, hpo⟩ := pass_ok (data := data ++ input.extract 0 k) (z := z) (ret := ret') r a0 k hd hb0 hr hk
+    hn hpre oq hroom' hFd' hFo mem hP
+  refine ⟨res, mem', e, ?_⟩
+  cases res with
+  | next st' =>
+    obtain ⟨z', k', ret''⟩ := st'
+    obtain ⟨hr', hk', hlt, c', y', hP'⟩ := hpo
+    rw [hps] at hk' hlt
+    exact ⟨input.size - (k + pieceLen k input.size), by omega, k + pieceLen k input.size, rfl, hlt, hk', hr',
+      Mid.of_paused (by omega) (by omega) hP'⟩
+  | done ex st' =>
+    obtain ⟨z', k', ret''⟩ := st'
+    have hj : input.extract 0 k ++ input.extract k (k + pieceLen k input.size) =
+        input.extract 0 (k + pieceLen k input.size) := extract_join input (by omega)
+    have hb' : b + wide ((data ++ input.extract 0 k ++ input.extract k (k + pieceLen k input.size)).size - c) ≤
+        base + (k + pieceLen k input.size) * W := by omega
+    cases ex with
+    | zero =>
+      obtain ⟨hr', hpo⟩ := hpo
+      rcases hpo with ⟨hk', hn', c', y', hP'⟩ | ⟨pos, y', bytes, hrun, hsmx, hpart, hout, -, hO⟩
+      · rw [hps] at hk' hn'
+        refine ⟨hr', .inl ⟨by rw [hk', hn'], ?_⟩⟩
+        rw [← hn']
+        exact Mid.of_paused (by omega) hb' hP'
+      · dsimp only at hrun
+        rw [hj, ByteArray.append_assoc] at hrun
+        rw [ByteArray.append_assoc (a := out)] at hsmx hout hO
+        exact ⟨hr', .inr ⟨_, pos, y ++ y', bytes, _, hL.2, hb', hrun, hsmx, hpart, hout, hO⟩⟩
+    | succ e =>
+      obtain ⟨er, hr', hE, hf, bytes, y', hout, hO⟩ := hpo
+      dsimp only at hE
+      rw [hj] at hE
+      rw [ByteArray.append_assoc (a := out)] at hout hO
+      exact ⟨_, er, y ++ y', bytes, _, hL.2, hb', hr', hE, hf, hout, hO⟩
+
 end TranslatedInflateUpdate
