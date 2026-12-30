@@ -175,9 +175,6 @@ other, so calling a supertrait's method through `T: Sub` needs `Base` imported
 too. This is what keeps a library's new blanket impl from changing what a call
 means in a module that never named it.
 
-Syntax a trait gives its meaning, such as an operator or a `for` loop, reads
-that trait's impls whether or not the trait is in scope.
-
 An impl is visible everywhere, so one in a module the caller never named still
 answers once its trait is in scope. Two same-named traits declared in different
 modules are distinct traits: each module's call reaches the one it imported, and
