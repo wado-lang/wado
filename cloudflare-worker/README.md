@@ -27,9 +27,10 @@ builds and serves the Worker with the `wrangler` installed beside it.
 
 - **`--instantiation async`.** jco's default output initializes under a
   top-level await and fetches its core modules by URL; a Worker rejects both.
-- **One instance per request.** A shared one answers overlapping requests, but
-  loses some of what the guest writes after `task return`, such as access-log
-  lines.
+- **One request at a time per instance.** An instance two requests share loses
+  some of what the guest writes after `task return`, such as access-log lines.
+  `worker.mjs` keeps a pool of instances and takes one back once it is idle, so
+  a guest's globals outlive a request. One that trapped is dropped.
 - **`ctx.waitUntil`.** A guest goes on writing after `task return` — `http_bin`
   logs its access line there — and returning ends that work unpumped.
 - **`-f no-wide-arithmetic`.** No V8 implements the proposal that Wado's float
