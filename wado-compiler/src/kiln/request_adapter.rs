@@ -2,9 +2,9 @@
 //! world calls, which calls the author's `fn generate(req: Request<T>)`.
 use crate::ast::{
     AttrArg, Attribute, Block, CallExpr, EffectHandlerBinding, EffectName, Expr, ExprStmt,
-    Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, NamedType, Param, Pattern,
-    ReturnKeyword, ReturnStmt, SelfKind, Stmt, StructLiteralExpr, StructLiteralField, Type,
-    TypePath, UnaryExpr, UnaryOp, UseItem, Visibility, WithHandlerExpr, bound_name,
+    Function, GenericType, Ident, IdentExpr, Item, LetStmt, Module, Param, Pattern, ReturnKeyword,
+    ReturnStmt, SelfKind, Stmt, StructLiteralExpr, StructLiteralField, Type, TypePath, UnaryExpr,
+    UnaryOp, UseItem, Visibility, WithHandlerExpr, bound_name,
 };
 use crate::attribute::COVERAGE;
 use crate::compiler_host::CompilerHost;
@@ -82,9 +82,10 @@ pub fn inject_kiln_request_adapter(
     // Without its `core:kiln/types` source, CM resolution takes `InputFile` for a
     // generator-local type and lifts a `List<InputFile>` element as an i32 handle.
     let mut input_file_ty = |module: &mut Module| {
-        let named = module.item_ident(CompilerItem::KilnInputFile, span);
-        source_interfaces.insert(named.id, KILN_TYPES_INTERFACE.to_string());
-        Type::Named(NamedType::new(named.id, named.name, span))
+        let ty = module.item_type(CompilerItem::KilnInputFile, span);
+        let site = ty.id().expect("a named type is a site");
+        source_interfaces.insert(site, KILN_TYPES_INTERFACE.to_string());
+        ty
     };
     let param = |module: &mut Module, name: &str, ty: Type| Param {
         id: module.alloc_ast_id(),
@@ -110,7 +111,7 @@ pub fn inject_kiln_request_adapter(
         span,
     });
     let inputs_param = param(module, "inputs", inputs_ty);
-    let module_ty = item_type(module, CompilerItem::String, span);
+    let module_ty = module.item_type(CompilerItem::String, span);
     let module_param = param(module, "module", module_ty);
     let options_param = match request_options {
         RequestOptions::Explicit(ty) => {
@@ -295,12 +296,6 @@ fn moved(module: &mut Module, name: &str, span: Span) -> Expr {
         expr: ident_expr(module, name, span),
         span,
     }))
-}
-
-/// The type `item` declares, as a type position names it.
-fn item_type(module: &mut Module, item: CompilerItem, span: Span) -> Type {
-    let named = module.item_ident(item, span);
-    Type::Named(NamedType::new(named.id, named.name, span))
 }
 
 /// The type `item` declares, as a struct literal names it.

@@ -15,9 +15,7 @@ use crate::defs::DefId;
 use crate::escape::escape_string;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lexer::{LexError, WILDCARD};
-use crate::name::{
-    RefKind, UNIT_TYPE_NAME, compiler_item_name, namespaced_name, repeated_element,
-};
+use crate::name::{RefKind, UNIT_TYPE_NAME, compiler_item_name, namespaced_name, repeated_element};
 use crate::path::is_cwd_relative;
 use crate::token::{Delimiter, Quote, Span};
 
@@ -473,7 +471,13 @@ impl Module {
         }
     }
 
-    /// The declaration each [`Self::item_ident`] names, by the identifier's id.
+    /// [`Self::item_ident`] as a type position names it.
+    #[must_use]
+    pub fn item_type(&mut self, item: CompilerItem, span: Span) -> Type {
+        let named = self.item_ident(item, span);
+        Type::Named(NamedType::new(named.id, named.name, span))
+    }
+
     pub fn item_refs(&self) -> &IndexMap<AstId, CompilerItem> {
         &self.item_refs
     }

@@ -27,15 +27,15 @@
 //! builtin picks the one case of `V` carrying a `P` and reports a marker with
 //! none, or with more than one. `Waitable` is sealed, and the written-out impl
 //! is the one a user module may hold. `WaitOn` is named by its declaration
-//! ([`Module::item_ident`]), so the module need not have it in scope.
+//! ([`Module::item_type`]), so the module need not have it in scope.
 //!
 //! It runs between the symbol table and reference resolution: the marker's
 //! trait is known by the declaration it names, and the method it adds is
 //! resolved with the rest of the module.
 
 use crate::ast::{
-    AstId, Block, CallExpr, EffectsSource, Expr, Function, Ident, IdentExpr, ImplBlock, Item,
-    INFERRED_QUALIFIER, MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern,
+    AstId, Block, CallExpr, EffectsSource, Expr, Function, INFERRED_QUALIFIER, Ident, IdentExpr,
+    ImplBlock, Item, MatchArm, MatchExpr, MethodCallExpr, Module, NamedType, Param, Pattern,
     ReturnKeyword, ReturnStmt, SelfKind, Stmt, Type, Visibility,
 };
 use crate::compiler_item::{CompilerItem, declaration_of};
@@ -328,7 +328,6 @@ fn waitable_method(module: &mut Module, cases: &[(String, bool)], span: Span) ->
         default: None,
         span,
     };
-    let wait_on = module.item_ident(CompilerItem::WaitOn, span);
-    let return_type = Type::Named(NamedType::new(wait_on.id, wait_on.name, span));
+    let return_type = module.item_type(CompilerItem::WaitOn, span);
     method(module, WAIT_ON, vec![self_param], return_type, value, span)
 }
