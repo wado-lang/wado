@@ -2016,7 +2016,7 @@ fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<Grown
     for let c of carriers {
         lengths[c.solved.symbol] = 1;
     }
-    for let g of *grown {
+    for let g of grown {
         lengths[g.grown.symbol] = 0;
     }
     let mut needed: List<Poly> = [];
@@ -2076,16 +2076,8 @@ fn emit_least_extents(
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
-<<<<<<< HEAD
-    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers));
+    let mut symbols = Symbols::at(&carriers, &names, checked.counts, &least_lengths(&checked, &carriers, &grown));
     symbols.derive_owed(&grown);
-||||||| e09ed941970
-    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers));
-    symbols.derive_owed(grown);
-=======
-    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers, grown));
-    symbols.derive_owed(grown);
->>>>>>> origin/main
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(
         &mut symbols,

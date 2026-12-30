@@ -853,74 +853,12 @@ impl Graph for WebGpuBackend {
                 v: self.device_view(&v),
                 reaches: attended,
             };
-<<<<<<< HEAD:package-loam/src/runtime/webgpu_graph.wado
-            let [held_k, held_v] = [
-                self.device_view(&past_k),
-                self.device_view(&past_v),
-            ];
-            let query = self.device_view(&q);
-            let biased = match bias {
-                Some(b) => Option::Some(self.device_view(&b)),
-                null => null,
-            };
-            let sunk = match sinks {
-                Some(h) => Option::Some(self.device_view(&h)),
-                null => null,
-            };
-            if let Some([out, present_k, present_v]) = self.attended(
-                &query,
-                &self.device_view(&k),
-                &self.device_view(&v),
-                &held_k,
-                &held_v,
-                &valid,
-                &attended,
-                shared,
-                &turned,
-                &biased,
-                &sunk,
-                &options,
-                HalfFloat::of(E::kind()),
-            ) {
-                let span = |t: DeviceTensor| if shared { DeviceTensor { ..t, extents: held_k.extents } } else { t };
-||||||| e09ed941970:package-loam/src/runtime/webgpu_graph.wado
-            let [held_k, held_v] = [
-                self.device_view(&past_k),
-                self.device_view(&past_v),
-            ];
-            let query = self.device_view(&q);
-            let biased = match bias {
-                Some(b) => Option::Some(self.device_view(&b)),
-                null => null,
-            };
-            let sunk = match sinks {
-                Some(h) => Option::Some(self.device_view(&h)),
-                null => null,
-            };
-            if let Some([out, present_k, present_v]) = self.attended(
-                &query,
-                &self.device_view(&k),
-                &self.device_view(&v),
-                &held_k,
-                &held_v,
-                &valid,
-                &attended,
-                shared,
-                &turned,
-                &biased,
-                &sunk,
-                options,
-                HalfFloat::of(E::kind()),
-            ) {
-                let span = |t: DeviceTensor| if shared { DeviceTensor { ..t, extents: held_k.extents } } else { t };
-=======
-            if let Some([out, present_k, present_v]) = self.attended(&reads, options, HalfFloat::of(E::kind())) {
+            if let Some([out, present_k, present_v]) = self.attended(&reads, &options, HalfFloat::of(E::kind())) {
                 let span = |t: DeviceTensor| if shared {
                     DeviceTensor { ..t, extents: reads.past.k.extents };
                 } else {
                     t;
                 };
->>>>>>> origin/main:package-loam/src/runtime/webgpu/graph.wado
                 return [
                     Placed::Device(out),
                     Placed::Device(span(present_k)),
