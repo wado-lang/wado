@@ -712,9 +712,10 @@ on the module, waives it, as for a component that only ever runs under `wado`.
 ## Remarks
 
 A remark tells whoever writes the program, a coding agent first of all, what
-the optimizer left at one place in the source. It says where and why, and what
-to change where a change is known. Not every remark can be acted on: some copies
-are ones the program needs.
+the optimizer left at one place in the source: a cost it could not remove, or a
+marker or a profile that does not hold there. It says where and why, and what to
+change where a change is known. Not every remark can be acted on: some copies are
+ones the program needs.
 
 `--log-level info` shows remarks, each under a `remark:` prefix. They depend on
 the optimization level, since they report what is left after optimization. They

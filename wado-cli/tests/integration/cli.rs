@@ -294,6 +294,29 @@ fn test_shared_closure_callee_is_traced() {
         .stderr(predicate::str::contains("[closure_specialize]").not());
 }
 
+/// A constant computed at run time for no cause in the source is a developer
+/// trace. A remark would leave its author nothing to change.
+#[test]
+fn test_unexplained_constant_is_traced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../wado-compiler/tests/fixtures/const_object_globalization_impure_call.wado");
+    let compile = |target: &str| {
+        wado()
+            .env("WADO_TRACE", target)
+            .args(["compile", "--log-level", "info", "-o"])
+            .arg(tmp.path().join("out.wasm"))
+            .arg(&fixture)
+            .assert()
+            .success()
+    };
+    let unexplained = "no call on its path explains it";
+    compile("const_region").stderr(
+        predicate::str::contains("[const_region] ").and(predicate::str::contains(unexplained)),
+    );
+    compile("").stderr(predicate::str::contains(unexplained).not());
+}
+
 /// `wado doc` documents a program without errors. Given one with errors, it
 /// reports them and fails, since a page of it would answer wrongly.
 #[test]

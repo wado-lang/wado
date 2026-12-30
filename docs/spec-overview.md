@@ -108,7 +108,7 @@ Each chapter builds on the ones before it.
 23. [Workers and Messages](./spec-workers.md): running work on other cores, and the requests that reach it.
 24. [Serialization](./spec-serialization.md): `Serialize`, `Deserialize` and wire formats.
 25. [Compiler Attributes](./spec-attributes.md): the `#[...]` attributes.
-26. [Diagnostics](./spec-diagnostics.md): the warnings and remarks lints report on code the compiler accepts.
+26. [Diagnostics](./spec-diagnostics.md): the lints that report on code the compiler accepts, and the remarks on what the optimizer left.
 27. [Testing](./spec-testing.md): `test` blocks, their outcomes and how `wado test` finds them.
 28. [Profile-Guided Optimization](./spec-pgo.md): recording how often code runs, and compiling by it.
 

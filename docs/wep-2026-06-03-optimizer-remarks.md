@@ -35,8 +35,8 @@ decided and what it missed. The paper does not discuss that reader.
 
 Wado adopts the paper's position. A remark is written for whoever writes the
 program, a coding agent first of all. It says where in the source a cost
-survives optimization or a marker has no effect, why, and what to change where a
-change is known.
+survives optimization, or a marker or a profile does not hold, why, and what to
+change where a change is known.
 
 A vague remark is worse than none, so a finding whose cause the compiler cannot
 name is not a remark.
