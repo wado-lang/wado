@@ -1,5 +1,5 @@
 use { Slots } from "../src/runtime/hlo.wado";
-use { Picks, RequestSlots, Sampling, held_pasts } from "../src/runtime/sampling.wado";
+use { Picks, RequestSlots, Sampling, expect_steps, held_pasts } from "../src/runtime/sampling.wado";
 use { Tensor } from "../src/runtime/tensor.wado";
 
 struct Rows {
@@ -37,6 +37,14 @@ test "a prompt leaves its slot a position for its steps" {
     let slots = RequestSlots::new(2, 4);
     assert slots.expect_room(3) matches { Ok(_) };
     assert slots.expect_room(4) matches { Err(Length(_)) };
+}
+
+test "a call of decode takes one step or more, as many as a capacity holds" {
+    assert expect_steps(1) matches { Ok(_) };
+    for let steps of [-1, 0, i32::MAX] as List<i32> {
+        assert expect_steps(steps) matches { Err(Length(_)) }, `${steps}`;
+    }
+    assert RequestSlots::new(2, 4).open_positions::<[Rows, Positions]>(0) matches { Err(Length(_)) };
 }
 
 test "a full slot takes no more steps" {

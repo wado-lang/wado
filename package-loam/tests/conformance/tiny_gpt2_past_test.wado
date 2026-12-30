@@ -3,7 +3,7 @@
 //! taking it back, and one graph that branches on whether it is given a past.
 //! Each pass reproduces the logits onnxruntime computes for it.
 
-use { CpuBackend, CpuTensor, Holds, Tensor, capacity_of } from "wado-lang:loam";
+use { CpuBackend, CpuTensor, Holds, RunError, Tensor, capacity_of } from "wado-lang:loam";
 use { assert_close, ints_of, one_file, tensor_of } from "./oracle.wado";
 use prompt from "wado-lang:loam/tests/models/tiny-gpt2/model.onnxtext"
     with {
@@ -52,7 +52,7 @@ fn decode(
     past: i32,
     cache: &step::Cache<CpuBackend>,
     model: &mut step::Model<CpuBackend>,
-) -> [Tensor<f32, [step::BatchSize, step::InputIds1, step::Logits2]>, step::Cache<CpuBackend>] {
+) -> Result<[Tensor<f32, [step::BatchSize, step::InputIds1, step::Logits2]>, step::Cache<CpuBackend>], RunError> {
     let o = step::compute(
         cpu,
         &Tensor::<i64, [step::BatchSize, step::InputIds1]> {
@@ -65,8 +65,8 @@ fn decode(
         },
         cache,
         model,
-    ).unwrap();
-    return [o.logits, o.cache];
+    )?;
+    return Result::Ok([o.logits, o.cache]);
 }
 
 fn step_model(cpu: &mut CpuBackend) -> step::Model<CpuBackend> {
@@ -164,7 +164,7 @@ test "each step after the prompt computes one position against the cache, as onn
         let [input, output] = pair;
         let [ids, _] = ints_of(input);
         let [want, want_extents] = tensor_of(output);
-        let [logits, grown] = decode(&mut cpu, ids[0], 4 + i, &cache, &mut model);
+        let [logits, grown] = decode(&mut cpu, ids[0], 4 + i, &cache, &mut model).unwrap();
         assert logits.extents == want_extents;
         assert_close(&logits.data, &want);
         // The cache stays at the capacity the next step reads it at.
@@ -183,7 +183,7 @@ test "a mask longer than the prefilled cache's past and the step stops the step"
         #include_bytes("wado-lang:loam/tests/models/tiny-gpt2/test_data_set_0/input_0.pb"),
     );
     let mut model = step_model(&mut cpu);
-    decode(&mut cpu, 11, 5, &cache, &mut model);
+    let _ = decode(&mut cpu, 11, 5, &cache, &mut model);
 }
 
 // One graph that branches on whether it is given a past, so one module holds
@@ -198,7 +198,7 @@ fn merged_run(
     past_length: i32,
     cache: &merged::Cache<CpuBackend>,
     model: &mut merged::Model<CpuBackend>,
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
+) -> Result<[Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>], RunError> {
     return merged_step(cpu, ids, past_length + ids.len(), past_length > 0, cache, model);
 }
 
@@ -210,7 +210,7 @@ fn merged_step(
     use_cache: bool,
     cache: &merged::Cache<CpuBackend>,
     model: &mut merged::Model<CpuBackend>,
-) -> [Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>] {
+) -> Result<[Tensor<f32, [merged::BatchSize, merged::SequenceLength, merged::Logits2]>, merged::Cache<CpuBackend>], RunError> {
     let o = merged::compute(
         cpu,
         &Tensor::<i64, [merged::BatchSize, merged::SequenceLength]> {
@@ -227,8 +227,8 @@ fn merged_step(
         },
         cache,
         model,
-    ).unwrap();
-    return [o.logits, o.cache];
+    )?;
+    return Result::Ok([o.logits, o.cache]);
 }
 
 fn merged_model(cpu: &mut CpuBackend) -> merged::Model<CpuBackend> {
@@ -258,7 +258,7 @@ test "the prompt and each step after it reproduce onnxruntime's logits through o
         let [input, output] = pair;
         let [ids, _] = ints_of(input);
         let [want, want_extents] = tensor_of(output);
-        let [logits, grown] = merged_run(&mut cpu, ids, length, &cache, &mut m);
+        let [logits, grown] = merged_run(&mut cpu, ids, length, &cache, &mut m).unwrap();
         length += ids.len();
         assert logits.extents == want_extents;
         assert_close(&logits.data, &want);
@@ -269,14 +269,15 @@ test "the prompt and each step after it reproduce onnxruntime's logits through o
 }
 
 // Five positions and six pad to one capacity, so only the check on the host
-// tells them apart.
+// tells them apart. The graph names the mask's length apart from the step's, so
+// an operation is what holds the two to one another.
 
-#[expect_trap]
-test "a mask longer than the step stops the step without a past" {
+test "a mask longer than the step is refused without a past" {
     let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
-    merged_step(&mut cpu, [1, 5, 42, 7, 9], 6, false, &empty, &mut m);
+    let given = merged_step(&mut cpu, [1, 5, 42, 7, 9], 6, false, &empty, &mut m);
+    assert given matches { Err(Length(_)) };
 }
 
 // The mask says the past is five positions long, past the four the cache holds.
@@ -286,8 +287,8 @@ test "a mask longer than the cache's past and the step stops the step" {
     let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
-    let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m);
-    merged_run(&mut cpu, [11], 5, &cache, &mut m);
+    let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m).unwrap();
+    let _ = merged_run(&mut cpu, [11], 5, &cache, &mut m);
 }
 
 // The mask says the past is one position short of none.
@@ -297,6 +298,6 @@ test "a mask shorter than the step stops the step" {
     let mut cpu = CpuBackend {};
     let mut m = merged_model(&mut cpu);
     let empty = merged::Cache::empty(&mut cpu);
-    let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m);
-    merged_step(&mut cpu, [11, 12], 1, true, &cache, &mut m);
+    let [_, cache] = merged_run(&mut cpu, [1, 5, 42, 7], 0, &empty, &mut m).unwrap();
+    let _ = merged_step(&mut cpu, [11, 12], 1, true, &cache, &mut m);
 }

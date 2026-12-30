@@ -146,9 +146,11 @@ Who chooses what is wrong with an input decides how the run ends:
 | An element a node cannot compute from                             | `RunError::Operator` |
 
 The declared shape is a tensor's rank, its fixed extents and the lengths it
-shares by name with other inputs. The generated signature states it, so the
-code that calls the model can keep it. A user of a server chooses the last two:
-an image of odd height, say, that a graph halves, doubles and adds to itself.
+shares by name with other inputs. A cache that holds fewer positions than the
+mask says breaks it too. The code that calls the model can keep all of these. A
+user of a server chooses the last two: an image of odd height, say, that a graph
+halves, doubles and adds to itself. A `room` below 0, or `steps` below 1, is such
+a length, since a server may take either from its user.
 Where the specification says what an operator gives, as for an image that does
 not decode, the model gives that instead of an error.
 

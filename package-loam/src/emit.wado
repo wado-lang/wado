@@ -1243,7 +1243,7 @@ compiled for the capacities.${room_note}`,
     w.blank();
     compute.emit(w, &mut |w| {
         if room {
-            w.line(`refuse(unmet(room as i64, "room must not be negative"));`);
+            w.line(`expect_lengths(unmet(room as i64, "room must not be negative"))?;`);
         }
         for let line of entry_lines(context, &symbols, &seed, &lines) {
             w.line(&line);
@@ -1663,7 +1663,7 @@ token's among them, and the cache the ones before it.";
         "rows";
     };
     let mut body: List<String> = [
-        `refuse(unmet(steps as i64 - 1, "decode takes at least one step"));`, "capacity_within(steps as i64)?;",
+        "expect_steps(steps)?;",
         wado`refuse(extent_mismatch("${axes.ids}", "${ids_axis.name}", ${ids}.extents[1], "1", 1));`,
         `let rows = ${ids}.extents[0];`, `let ended = sampling.ended_held(&${ids}.data, ${held_rows});`,
     ];
