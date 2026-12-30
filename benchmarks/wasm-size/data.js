@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798606251745,
+  "lastUpdate": 1798610317205,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -106713,6 +106713,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/84bb7631ac3301421b532de1538a66bd195d9e6c"
         },
         "date": 1798606250643,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340757,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e5f80b50046f3234f1248971324134fd5de7288",
+          "message": "Merge pull request #3402 from wado-lang/gfx/amazing-cray-0k5p00\n\nperf(ci): a pull request that changes only packages skips the compiler's test suites",
+          "timestamp": "2026-12-30T04:40:46Z",
+          "tree_id": "0598ce4174941995bfb84dba9eaebb81e4effb62",
+          "url": "https://github.com/wado-lang/wado/commit/4e5f80b50046f3234f1248971324134fd5de7288"
+        },
+        "date": 1798610316476,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
