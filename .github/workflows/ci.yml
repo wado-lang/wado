@@ -220,7 +220,8 @@ jobs:
       contents: read
     env:
       GATES: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'gates') }}
-      RUST: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'rust') }}
+      # Not `RUST`: rust-cache keys the cache by each variable so prefixed.
+      TEST_RUST: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'rust') }}
       PJRT: ${{ contains(fromJSON(needs.build-wado.outputs.targets), 'pjrt') }}
     steps:
       - uses: actions/checkout@v7
@@ -247,9 +248,9 @@ jobs:
       - if: env.GATES == 'true'
         run: cargo check --locked -p wado-compiler -p wado-lsp -p wado-manifest --target wasm32-unknown-unknown
 
-      - if: env.RUST == 'true'
+      - if: env.TEST_RUST == 'true'
         run: node tools/prebuilt.ts build test
-      - if: env.RUST == 'true'
+      - if: env.TEST_RUST == 'true'
         run: cargo test --locked --workspace -- --skip fixture_test_
       # The plugins are fetched from GitHub and PyPI, whose outages should not
       # fail a change that has nothing to do with them.
