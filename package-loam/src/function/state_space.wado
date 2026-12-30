@@ -108,11 +108,7 @@ internal fn mamba2_verify(
     let row = body.element(&body.cast_to(state_row, ElementKind::I64), 0);
     let start = Start {
         row: body.held_within(&row, &slots),
-        is_held: body.binary(
-            _::And,
-            &body.binary(_::LessOrEqual, &body.whole(0), &row),
-            &body.binary(_::Less, &row, &slots),
-        ),
+        is_held: body.is_within(&row, &slots),
     };
     // "packs [gate, xBC, dt]".
     let given = start.or_nan(body, body.cast(projection));

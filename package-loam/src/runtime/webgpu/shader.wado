@@ -147,6 +147,22 @@ internal fn push_view(params: &mut List<u32>, offset: i32, strides: &List<i32>) 
     }
 }
 
+/// Each of `views` read under `extents`: its offset, and its strides over them.
+internal fn push_operands(params: &mut List<u32>, views: &List<DeviceTensor>, extents: &List<i32>) {
+    for let o of *views {
+        push_view(params, o.offset, &stretched(&o, extents));
+    }
+}
+
+/// `data` from `offset` in its binding, as `gather_shader` reads it along
+/// `axis`: a view whose stride is 0 there, then the stride itself.
+internal fn push_gathered(params: &mut List<u32>, data: &DeviceTensor, offset: i32, axis: i32) {
+    let mut across = data.strides;
+    across[axis] = 0;
+    push_view(params, offset, &across);
+    push_signed(params, data.strides[axis]);
+}
+
 /// How a shader holds the elements of a binding: f32s, f16s where the device
 /// computes in f16, or two halves to a `u32` where it does not, the even one
 /// in the low half.
@@ -229,7 +245,17 @@ ${indent}let v1 = bitcast<f32>(w & 0xFFFF0000u);
     };
 }
 
-/// Lines binding `{name}{from}`, … `{name}{to - 1}` to the coordinates of
+/// The head of a `main` that runs once for each of `p[0]` elements, `p[1]`
+/// invocations to a row of the grid, `i` being the element.
+global EACH_ELEMENT: String = `@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * p[1];
+    if i >= p[0] {
+        return;
+    }
+`;
+
+/// Lines binding `{name}{from}`, …`{name}{to - 1}` to the coordinates of
 /// `linear` over the axes `from..<to` of the extents at `p[extents]` on.
 fn coords_wgsl(linear: String, extents: i32, from: i32, to: i32, name: String, indent: String) -> String {
     let mut out = `${indent}var ${name}_rest = ${linear};\n`;
@@ -435,7 +461,13 @@ test "a shader reads and writes f16 words where the device computes in f16" {
 /// The element of operand `k`, read from binding `bindings[k]`, whose view's
 /// offset is at `p[at]` and strides follow, at `coords`.
 fn view_wgsl(bindings: &List<i32>, k: i32, at: i32, coords: List<String>) -> String {
-    return `load${bindings[k]}(u32(${view_index_wgsl(at, coords)}))`;
+    return view_load_wgsl(bindings[k], at, coords);
+}
+
+/// The f32 element of the operand bound at `binding`, whose view's offset is at
+/// `p[at]` and whose strides follow, at `coords`.
+fn view_load_wgsl(binding: i32, at: i32, coords: List<String>) -> String {
+    return `load${binding}(u32(${view_index_wgsl(at, coords)}))`;
 }
 
 /// The index, as an i32, of the element at `coords` of the view whose offset
@@ -495,13 +527,7 @@ fn append_shader(
         "    let turned = x;\n";
     };
     return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-    let n = p[0] / 2u;
+${EACH_ELEMENT}    let n = p[0] / 2u;
     let r = i % n;
     let d = p[5];
     let e = r % d;
@@ -946,13 +972,7 @@ fn elementwise_shader(op: &Expr, bindings: &List<i32>, rank: i32, words: &List<W
     }
     body.push_str(&steps_wgsl(op, op.steps.len() - 1, "    "));
     return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${body}    put(i, s${op.steps.len() - 1});
+${EACH_ELEMENT}${body}    put(i, s${op.steps.len() - 1});
 }
 ${ELEMENTWISE_OPERATORS}`;
 }
@@ -1060,13 +1080,13 @@ fn copy_shader(rank: i32, words: &List<Words>) -> String {
     let to = from + rank + 1;
     let source = index_wgsl(from, 0, rank, "c", `bitcast<i32>(p[${from}])`);
     return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(to, 0, rank, "c", `bitcast<i32>(p[${to}])`)}), load0(u32(${source})));
+${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    put(u32(${index_wgsl(
+        to,
+        0,
+        rank,
+        "c",
+        `bitcast<i32>(p[${to}])`,
+    )}), load0(u32(${source})));
 }
 `;
 }
@@ -1099,16 +1119,6 @@ fn rounded_wgsl(half: Option<HalfFloat>, value: String) -> String {
     };
 }
 
-/// The f32 element of the operand bound at `binding`, whose view's offset is at
-/// `p[at]` and whose strides follow, at `coords`.
-fn view_load_wgsl(binding: i32, at: i32, coords: &List<String>) -> String {
-    let mut index = `bitcast<i32>(p[${at}])`;
-    for let [d, c] of coords.into_iter().enumerate() {
-        index.push_str(` + i32(${c}) * bitcast<i32>(p[${at + 1 + d}])`);
-    }
-    return `load${binding}(u32(${index}))`;
-}
-
 /// `coords`, after the slot a pick names where the view is `slotted`: one with
 /// a leading axis along a pool's slots.
 fn in_slot(slotted: bool, coords: List<String>) -> List<String> {
@@ -1126,7 +1136,7 @@ fn in_slot(slotted: bool, coords: List<String>) -> List<String> {
 /// center of the values' range where there are no `zero_points`.
 fn dequantizing_wgsl(bits: i32, block: i32, zero_points: bool, binding: i32, at: i32, slotted: bool) -> String {
     let zero = if zero_points {
-        `f32((u32(${view_load_wgsl(binding, at, &in_slot(slotted, ["n", "b / PER"]))}) >> ((b % PER) * BITS)) & MASK)`;
+        `f32((u32(${view_load_wgsl(binding, at, in_slot(slotted, ["n", "b / PER"]))}) >> ((b % PER) * BITS)) & MASK)`;
     } else {
         `${1 << bits - 1}.0`;
     };
@@ -1234,9 +1244,9 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
         && segment_bytes % 4 == 0 {
         [4, |t| `o${weight}[(${row_start} + b * p[6] + within) / 4u + ${t}]`];
     } else {
-        [1, |t| `u32(${view_load_wgsl(weight, weight_at, &in_slot(slotted_at(1), ["n", "b", `within + ${t}`]))})`];
+        [1, |t| `u32(${view_load_wgsl(weight, weight_at, in_slot(slotted_at(1), ["n", "b", `within + ${t}`]))})`];
     };
-    let scale = view_load_wgsl(bindings[2], at[2], &in_slot(slotted_at(2), ["n", "b"]));
+    let scale = view_load_wgsl(bindings[2], at[2], in_slot(slotted_at(2), ["n", "b"]));
     let weights = if zero_points { 4 } else { 3 };
     let zp = if zero_points { bindings[3] } else { 0 };
     let zp_at = if zero_points { at[3] } else { 0 };
@@ -1337,7 +1347,7 @@ ${rounded_sums(true)}            }
         epilogue.push_str(`        let x${i - weights + sums_read} = ${view_load_wgsl(
             bindings[i],
             at[i],
-            &in_slot(slotted_at(i), ["m", column]),
+            in_slot(slotted_at(i), ["m", column]),
         )};\n`);
     }
     epilogue.push_str(&steps_wgsl(op, op.steps.len() - 1, "        "));
@@ -1355,7 +1365,7 @@ ${rounded_sums(true)}            }
         ];
     };
     let writes = `lane < rows && n < p[4]${if paired { " && n % 2u == 0u" } else { "" }}`;
-    let pick = || `u32(${view_load_wgsl(bindings[operands], at[operands], &(["m0"] as List<String>))})`;
+    let pick = || `u32(${view_load_wgsl(bindings[operands], at[operands], ["m0"])})`;
     let slot_of_row = match slots_from {
         Some(_::Picks) => pick(),
         Some(_::Mapped) => `p[${next}u + ${pick()}]`,
@@ -1442,19 +1452,13 @@ fn quantized_gather_shader(
     half: Option<HalfFloat>,
     words: &List<Words>,
 ) -> String {
-    let index = view_load_wgsl(bindings[1], 7, &(["at"] as List<String>));
-    let byte = view_load_wgsl(bindings[0], 4, &(["n", "e / PER"] as List<String>));
-    let scale = view_load_wgsl(bindings[2], 9, &(["n", "b"] as List<String>));
+    let index = view_wgsl(bindings, 1, 7, ["at"]);
+    let byte = view_wgsl(bindings, 0, 4, ["n", "e / PER"]);
+    let scale = view_wgsl(bindings, 2, 9, ["n", "b"]);
     let zp = if zero_points { bindings[3] } else { 0 };
     return `${buffers_wgsl(words)}
 ${dequantizing_wgsl(bits, block, zero_points, zp, 12, false)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-    let at = i / p[2];
+${EACH_ELEMENT}    let at = i / p[2];
     let e = i % p[2];
     let rows = i32(p[3]);
     var row = i32(${index});
@@ -1489,13 +1493,7 @@ fn gather_shader(rank: i32, axis: i32, ranked: bool, words: &List<Words>) -> Str
     let index = `o1[p[${first}] + c${axis}]`;
     let picked = if ranked { `clamp(${index}, 0.0, f32(p[${out + rank + 1}]))` } else { index };
     return `${buffers_wgsl(words)}
-@compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x + id.y * p[1];
-    if i >= p[0] {
-        return;
-    }
-${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
+${EACH_ELEMENT}${coords_wgsl("i", 2, 0, rank, "c", "    ")}    let picked = i32(${picked});
     put(u32(${index_wgsl(out, 0, rank, "c", `bitcast<i32>(p[${out}])`)}), load0(u32(${source} + picked * bitcast<i32>(p[${along}]))));
 }
 `;

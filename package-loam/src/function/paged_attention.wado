@@ -652,11 +652,7 @@ impl Auxiliary {
             value = decomposed.given("auxiliary_value", operands.1)?;
             decomposed.shaped_as(value, given)?;
         }
-        let slots = body.binary(
-            _::Mul,
-            &body.extents(&given, 0, Option::Some(1)),
-            &body.extents(&given, 1, Option::Some(2)),
-        );
+        let slots = body.entries(&given);
         let every = body.joined([
             body.ints([1, k.count]),
             slots,

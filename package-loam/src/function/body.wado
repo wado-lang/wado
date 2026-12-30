@@ -999,6 +999,15 @@ impl FunctionBody {
         return self.node(_::Shape, [*x], attrs);
     }
 
+    /// How many entries `x` holds along its first two axes, a list of one.
+    internal fn entries(&mut self, x: &String) -> String {
+        return self.binary(
+            _::Mul,
+            &self.extents(x, 0, Option::Some(1)),
+            &self.extents(x, 1, Option::Some(2)),
+        );
+    }
+
     /// How many elements `x`, of `rank` axes, holds, a list of one.
     internal fn count(&mut self, x: &String, rank: i32) -> String {
         let mut count = self.ints([1]);
@@ -1184,6 +1193,15 @@ impl FunctionBody {
     internal fn from_start(&mut self, positions: &String, extent: &String) -> String {
         let negative = self.binary(_::Less, positions, &self.whole(0));
         return self.node(_::Where, [negative, self.binary(_::Add, positions, extent), *positions], []);
+    }
+
+    /// Whether each of `positions` is on an axis of `extent`.
+    internal fn is_within(&mut self, positions: &String, extent: &String) -> String {
+        return self.binary(
+            _::And,
+            &self.binary(_::LessOrEqual, &self.whole(0), positions),
+            &self.binary(_::Less, positions, extent),
+        );
     }
 
     /// `positions`, each past an end of an axis of `extent` held at that end.

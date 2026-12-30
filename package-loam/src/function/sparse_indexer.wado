@@ -89,34 +89,10 @@ internal fn sparse_attention_indexer(
     let entry = body.positions_along(&position, 0, 2);
     let q = turn.prepared(decomposed, body, &q, query_norm_weight, &Place { position, entry })?;
 
-    // Each block of the visible tokens, complete or not.
-    let length = body.extents(&keys, 2, Option::Some(3));
-    let blocks = body.binary(_::Div, &length, &body.ints([ratio]));
-    let covered = body.binary(_::Mul, &blocks, &body.ints([ratio]));
-    let members = body.node(_::Slice, [
-        visible.tokens,
-        body.ints([0]),
-        covered,
-        body.ints([1]),
-    ], []);
-    let rows = body.gathered_at(
-        &body.binary(_::Squeeze, &keys, &body.ints([1])),
-        [body.positions_along(&members, 0, 2), members],
-        [],
-    );
-    let in_blocks = body.shaped(&body.cast(rows), [
-        body.extents(&members, 0, Option::Some(1)),
-        body.ints([1]),
-        blocks,
-        body.ints([ratio, q.width]),
-    ]);
-    let pooled = body.reduced_away(_::ReduceMean, &in_blocks, [3]);
-    let pool = Heads { tensor: pooled, count: 1, width: q.width };
     // `PackedSparseAttentionIndexer`, whose "policy_mode values keep the semantics
     // of SparseAttentionIndexer", "applies the leading/split-half rotary
     // convention at the block's first logical token position".
-    let block_starts = body.binary(_::Mul, &body.counted_to(0, &blocks), &body.whole(ratio));
-    let first = body.node(_::Gather, [visible.tokens, block_starts], [int_holder("axis", 1)]);
+    let [pool, first] = pooled_blocks(body, &keys, &visible.tokens, ratio, q.width);
     let pool = turn.prepared(decomposed, body, &pool, key_norm_weight, &Place { position: first, entry })?;
 
     // "sum_h ReLU(q_h . k)", `[batch, sequence, blocks]`.
@@ -125,6 +101,39 @@ internal fn sparse_attention_indexer(
     let y = visible.chosen(body, &scores, ratio, kept);
     body.output_as(body.cast_to(y, ElementKind::I32), &selected_indices);
     return Result::Ok(());
+}
+
+/// The mean of the `keys`, `[batch, 1, length, width]`, of each block of `ratio`
+/// of the visible `tokens`, complete or not, and the first token of each block,
+/// `[batch, blocks]`.
+fn pooled_blocks(body: &mut FunctionBody, keys: &String, tokens: &String, ratio: i64, width: i64) -> [Heads, String] {
+    let length = body.extents(keys, 2, Option::Some(3));
+    let blocks = body.binary(_::Div, &length, &body.ints([ratio]));
+    let covered = body.binary(_::Mul, &blocks, &body.ints([ratio]));
+    let members = body.node(_::Slice, [
+        *tokens,
+        body.ints([0]),
+        covered,
+        body.ints([1]),
+    ], []);
+    let rows = body.gathered_at(
+        &body.binary(_::Squeeze, keys, &body.ints([1])),
+        [body.positions_along(&members, 0, 2), members],
+        [],
+    );
+    let in_blocks = body.shaped(&body.cast(rows), [
+        body.extents(&members, 0, Option::Some(1)),
+        body.ints([1]),
+        blocks,
+        body.ints([ratio, width]),
+    ]);
+    let pooled = body.reduced_away(_::ReduceMean, &in_blocks, [3]);
+    let block_starts = body.binary(_::Mul, &body.counted_to(0, &blocks), &body.whole(ratio));
+    let first = body.node(_::Gather, [*tokens, block_starts], [int_holder("axis", 1)]);
+    return [
+        Heads { tensor: pooled, count: 1, width },
+        first,
+    ];
 }
 
 /// `PackedSparseAttentionIndexer` under the policy `qsa`, which keeps "the

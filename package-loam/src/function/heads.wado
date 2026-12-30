@@ -177,11 +177,7 @@ internal fn written(body: &mut FunctionBody, cache: &String, heads: &Heads, firs
     let extent = body.extent(&rows, 2);
     let places = body.counted_to(0, &body.extents(cache, 2, Option::Some(3)));
     let place = body.binary(_::Sub, &places, first);
-    let is_new = body.binary(
-        _::And,
-        &body.binary(_::LessOrEqual, &body.whole(0), &place),
-        &body.binary(_::Less, &place, &extent),
-    );
+    let is_new = body.is_within(&place, &extent);
     let read = body.gathered_at(
         &rows,
         [

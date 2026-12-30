@@ -820,12 +820,7 @@ internal fn conv_state_replay(
 /// that starts at `offset`, and whether the view holds it.
 internal fn places_in(body: &mut FunctionBody, whole: &String, offset: &String, shape: List<String>) -> [String, String] {
     let place = body.binary(_::Sub, &body.counted_to(0, &body.unary(_::Shape, whole)), offset);
-    let is_held = body.binary(
-        _::And,
-        &body.binary(_::LessOrEqual, &body.whole(0), &place),
-        &body.binary(_::Less, &place, &body.folded(_::Mul, shape)),
-    );
-    return [place, is_held];
+    return [place, body.is_within(&place, &body.folded(_::Mul, shape))];
 }
 
 /// `z` through the `activation` a causal convolution names: "`z / (1 + exp(-z))`

@@ -608,16 +608,9 @@ fn range(start: &Known, limit: &Known, delta: &Known) -> Result<Option<Known>, S
 /// `fill` over a shape the build knows every number of, or `None` where a
 /// symbol stands for one and the run fills it.
 fn constant_of_shape(fill: &Known, shape: &Known) -> Result<Option<Known>, String> {
-    let Some(values) = numbers_of(shape)? else {
+    let Some(extents) = lengths_of(shape)? else {
         return Result::Ok(null);
     };
-    let mut extents: List<i32> = [];
-    for let e of values {
-        if !(0 <= e <= i32::MAX as i64) {
-            return Result::Err(`the shape holds ${e}`);
-        }
-        extents.push(e as i32);
-    }
     let Some(count) = spread_count(&extents, &[*fill])? else {
         return Result::Ok(null);
     };
@@ -815,16 +808,9 @@ fn is_for_run(op: Binary, l: &Poly, r: &Poly) -> bool {
 /// `x` broadcast against the extents `shape` lists, as `Expand` does, or
 /// `None` where an extent only the run knows leaves it to the run.
 fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
-    let Some(written) = numbers_of(shape)? else {
+    let Some(target) = lengths_of(shape)? else {
         return Result::Ok(null);
     };
-    let mut target: List<i32> = [];
-    for let e of written {
-        if !(0 <= e <= i32::MAX as i64) {
-            return Result::Err(`the target's extent ${e} is no length`);
-        }
-        target.push(e as i32);
-    }
     let Some(extents) = broadcast_extents(&x.extents, &target) else {
         return Result::Err(`extents ${x.extents:?} do not broadcast to ${target:?}`);
     };
@@ -1024,6 +1010,22 @@ fn ints_of(k: &Known) -> Result<List<i64>, String> {
 /// The numbers `k` holds, or `None` where a symbol stands for one.
 fn numbers_of(k: &Known) -> Result<Option<List<i64>>, String> {
     return Result::Ok(numbers(&polys_of(k)?));
+}
+
+/// The extents the operand `shape` lists, or `None` where a symbol stands for
+/// one.
+fn lengths_of(shape: &Known) -> Result<Option<List<i32>>, String> {
+    let Some(written) = numbers_of(shape)? else {
+        return Result::Ok(null);
+    };
+    let mut extents: List<i32> = [];
+    for let e of written {
+        if !(0 <= e <= i32::MAX as i64) {
+            return Result::Err(`the shape holds ${e}, which is no length`);
+        }
+        extents.push(e as i32);
+    }
+    return Result::Ok(Option::Some(extents));
 }
 
 /// The numbers `values` holds, or `None` where a symbol stands for one.

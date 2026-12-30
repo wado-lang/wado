@@ -293,11 +293,7 @@ internal fn restore_padding(
     let { input: tokens, token_offset: offsets, output } = op;
     decomposed.ranked(tokens, 2)?;
     decomposed.ranked(offsets, 2)?;
-    let count = body.binary(
-        _::Mul,
-        &body.extents(&offsets, 0, Option::Some(1)),
-        &body.extents(&offsets, 1, null),
-    );
+    let count = body.entries(&offsets);
     let width = body.extents(&tokens, 1, null);
     let places = body.node(_::Slice, [
         body.shaped(&offsets, [count]),
