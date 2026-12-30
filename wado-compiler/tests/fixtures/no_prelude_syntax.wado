@@ -1,0 +1,54 @@
+#![no_prelude]
+// Syntax a trait gives its meaning needs no `use` of that trait: an operator, a
+// template, an index, `?` and a loop. Neither do a literal and `null`.
+
+use { Result } from "core:prelude";
+use { fail, find, words, Wide } from "./sub/no_prelude_syntax_dep.wado";
+
+test "literals and operators" {
+    let n = builtin::black_box(2);
+    let mut text = `n=${n}`;
+    assert text == "n=2";
+    assert text < "n=3";
+    text += "!";
+    assert text matches { "n=2!" };
+    assert n + 1 == 3 && i32::MAX > n;
+}
+
+test "null matches an absent value" {
+    let mut found = find();
+    assert !(found matches { null });
+    found = null;
+    assert found matches { null };
+}
+
+fn widened() -> Result<i32, Wide> {
+    return Result::Ok(fail()?);
+}
+
+test "a question mark converts the error" {
+    assert widened() matches { Err(_) };
+}
+
+test "a loop starts the walk its operand states" {
+    let mut sum = 0;
+    for let i of 0..<4 {
+        sum += i;
+    }
+    for let v of [1, "x", true] {
+        sum += 1;
+        assert `${v}` != "";
+    }
+    let mut kept = words();
+    for let w of kept {
+        sum += w.len();
+    }
+    for let w of &mut kept {
+        *w += "!";
+    }
+    for let w of move kept {
+        sum += w.len();
+    }
+    assert sum == 19;
+    assert words()[0] == "a";
+}

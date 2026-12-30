@@ -171,6 +171,10 @@ top-level symbol a module names must be imported, and a trait is no different.
 carry no import burden and nothing else is auto-used. Importing a _type_ brings
 none of the traits its impls mention.
 
+Syntax a trait gives its meaning, such as an operator or a `for` loop, asks that
+trait alone and needs no import. Its candidates are that trait's impls whatever
+the module names, so it works under `#![no_prelude]` too.
+
 A bound is a name like any other, so `T: Sub` requires `Sub` imported and
 reaches `Sub`'s own methods. A supertrait is a second name: a body calling
 `Base`'s method through `T: Sub` imports `Base` as well, exactly as it would to
@@ -744,6 +748,13 @@ the bounds path resolves without the order (above).
 
 - [ ] Gate the bounds path on the supertrait's declaration being in scope
   (`trait_error_unimported_supertrait_method.wado`).
+
+### A `ForOf` state's `next` is looked up by name
+
+A `for` loop over a `ForOf` value calls the state's `next`, which no trait
+declares. The lookup is a method call's, so a state answering through
+`impl Iterator` needs `Iterator` in scope. The prelude supplies it, and a
+module carrying `#![no_prelude]` has to import it.
 
 ### Every effect binder is one effect
 

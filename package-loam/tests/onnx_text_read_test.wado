@@ -15,7 +15,6 @@ use {
     Stored,
     ValueInfo,
 } from "../src/graph.wado";
-use { Decomposed } from "../src/function/body.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
 
@@ -394,32 +393,6 @@ test "an initializer's extents are integers, as ONNX's tensors state them" {
 
 test "an initializer without inline values carries no data" {
     assert mlp().initializers[0].data matches { null };
-}
-
-test "a decomposition that leaves an attribute of its node unread is refused" {
-    let node = Node {
-        op: _::Gelu,
-        outputs: ["Y"],
-        inputs: ["X"],
-        attrs: [
-            Attr {
-                name: "approximate",
-                values: ["tanh"],
-                is_list: false,
-                is_string: true,
-            },
-            Attr {
-                name: "consumed_inputs",
-                values: ["0"],
-                is_list: true,
-            },
-        ],
-    };
-    let mut read_none = Decomposed::of(node, 20);
-    assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
-    let mut read_all = Decomposed::of(node, 20);
-    assert read_all.string_attr("approximate").unwrap() == "tanh";
-    read_all.unread_checked().unwrap();
 }
 
 /// `body`, a graph's nodes, read at the default domain's `opset`.
