@@ -44,6 +44,9 @@ type Key = Vec<KeyedModule>;
 #[derive(PartialEq, Eq)]
 struct KeyedModule {
     source: ModuleSource,
+    /// What the output and the diagnostics call it. Two packages may name one
+    /// `source` differently.
+    name: String,
     parse: AstIdSpace,
     /// What its imports resolved to.
     imports: Vec<ModuleSource>,
@@ -166,10 +169,11 @@ fn key_of(load: &LoadResult) -> Key {
                     .map(|path| &load.included_files[&[name.clone(), path.clone()]])
                     .map(|bytes| Sha256::digest(bytes).into())
                     .collect(),
+                name,
             }
         })
         .collect();
-    key.sort_by_cached_key(|module| module.source.to_string());
+    key.sort_by(|a, b| a.name.cmp(&b.name));
     key
 }
 
