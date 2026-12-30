@@ -22,23 +22,23 @@ internal enum CodeForm {
 /// What a node says of the quantization of its keys' or its values' cache.
 internal struct CacheScales {
     /// The operand of the scales: one, or one for each element of each head.
-    internal index: i32,
+    internal scales: String,
     internal by_channel: bool,
     internal form: CodeForm,
 }
 
 impl CacheScales {
-    /// What the attribute `${name}_quant_type` and operand `index` say. The first
-    /// is "non-'NONE' exactly when" the cache "has a quantized element type, and
-    /// then" the second "is required".
+    /// What the attribute `${name}_quant_type`, `granularity`, and the operand
+    /// `${name}_scale`, `scales`, say. The first is "non-'NONE' exactly when" the
+    /// cache "has a quantized element type, and then" the second "is required".
     internal fn asked(
-        decomposed: &mut Decomposed,
+        decomposed: &Decomposed,
         name: String,
-        index: i32,
+        granularity: String,
+        scales: Option<String>,
         form: CodeForm,
     ) -> Result<Option<CacheScales>, String> {
         let site = decomposed.node.site();
-        let granularity = decomposed.string_attr(`${name}_quant_type`)?;
         let quantizes = match granularity {
             "NONE" => false,
             "PER_TENSOR" | "PER_CHANNEL" => true,
@@ -46,45 +46,43 @@ impl CacheScales {
                 return Result::Err(`${site}: ${name}_quant_type ${other} is not NONE, PER_TENSOR or PER_CHANNEL`);
             },
         };
-        if quantizes != decomposed.node.has_operand(index) {
+        if quantizes != scales matches { Some(_) } {
             return Result::Err(`${site}: ${name}_quant_type and ${name}_scale do not go together`);
         }
-        if !quantizes {
-            return Result::Ok(null);
-        }
-        return Result::Ok(Option::Some(CacheScales { index, by_channel: granularity == "PER_CHANNEL", form }));
+        let by_channel = granularity == "PER_CHANNEL";
+        return Result::Ok(scales.map(&|scales| CacheScales { scales, by_channel, form }));
     }
 
     /// The codes of the rows of `heads` by these.
     fn codes(&self, decomposed: &mut Decomposed, body: &mut FunctionBody, heads: &Heads) -> Result<CacheCodes, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        let { index, by_channel, form } = *self;
+        let { scales, by_channel, form } = *self;
         if form != CodeForm::Byte && heads.width % 2 != 0 {
-            return Result::Err(`${site}: heads of ${heads.width} elements do not fill the bytes of an int4 cache`);
+            return Result::Err(
+                `${decomposed.node.site()}: heads of ${heads.width} elements do not fill the bytes of an int4 cache`,
+            );
         }
         if !by_channel {
-            return Result::Ok(CacheCodes { form, step: single(decomposed, body, index)? });
+            return Result::Ok(CacheCodes { form, step: single(decomposed, body, scales)? });
         }
-        let rank = decomposed.extents_of(index)?.len();
+        let rank = decomposed.extents_of(scales)?.len();
         if rank == 1 {
             // As onnxruntime reads a `GroupQueryAttention`'s, where its
             // documentation asks for the shape below.
-            decomposed.extent_is([index, 0], &Poly::constant(heads.count * heads.width))?;
+            decomposed.extent_is([scales, 0], &Poly::constant(heads.count * heads.width))?;
         } else {
             // "(kv_num_heads, 1, head_size)", or what is "broadcastable to
             // present_key shape".
-            decomposed.ranked(index, i32::max(rank, 3))?;
+            decomposed.ranked(scales, i32::max(rank, 3))?;
             for let axis of 0..<rank {
                 let needed = match rank - 1 - axis {
                     0 => heads.width,
                     2 => heads.count,
                     _ => 1,
                 };
-                decomposed.extent_is([index, axis], &Poly::constant(needed))?;
+                decomposed.extent_is([scales, axis], &Poly::constant(needed))?;
             }
         }
-        let step = body.shaped(&node.inputs[index], [body.ints([heads.count, 1, heads.width])]);
+        let step = body.shaped(&scales, [body.ints([heads.count, 1, heads.width])]);
         return Result::Ok(CacheCodes { form, step });
     }
 }
@@ -154,17 +152,19 @@ internal struct CacheRows {
 }
 
 impl CacheRows {
-    /// The rows of `heads` for the cache operand `index` is, quantized by `scales`
-    /// where it is.
+    /// The rows of `heads` for the cache `past`, quantized by `scales` where it is.
     internal fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
-        index: i32,
+        past: &Option<String>,
         heads: &Heads,
         scales: &Option<CacheScales>,
     ) -> Result<CacheRows, String> {
         // Without a past, the present takes the element of the query.
-        let element = decomposed.element_of(if decomposed.node.has_operand(index) { index } else { 0 })?;
+        let element = match past {
+            Some(cache) => decomposed.element_of(*cache)?,
+            null => decomposed.element_of(0)?,
+        };
         let is_right = match scales {
             Some(s) => element == if s.form == CodeForm::Byte { ElementKind::I8 } else { ElementKind::U8 },
             null => element.is_float(),
@@ -196,7 +196,7 @@ impl CacheRows {
 /// Where a cache's operator states its length.
 internal struct CacheLength {
     /// The operand of `total_sequence_length`.
-    internal total: i32,
+    internal total: String,
     /// Whether that "is only an upper bound" of what an entry holds, and so does
     /// not say whether the past is a buffer's or grows.
     internal is_bound: bool = false,
@@ -226,30 +226,28 @@ internal struct MainCache {
 }
 
 impl MainCache {
-    /// Operand `index` with `new` written from `first` on, and `rows` up to
+    /// `past` with `new` written from `first` on, and `rows` up to
     /// `total_sequence_length`.
     internal fn of(
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
-        index: i32,
+        past: &Option<String>,
         new: &CacheRows,
         first: &String,
         length: &CacheLength,
     ) -> Result<MainCache, String> {
-        let node = decomposed.node;
-        let site = node.site();
-        let { total: at, is_bound } = *length;
-        let has_past = node.has_operand(index);
+        let site = decomposed.node.site();
+        let { total: counted, is_bound } = *length;
         let heads = &new.heads;
         // It is an int32, and every length fits one.
-        let stated = decomposed.polys_of(at)?[0];
+        let stated = decomposed.polys_of(counted)?[0];
         let total = stated.presumed(&mut decomposed.owed).unwrap_or(stated);
         let sequence = decomposed.extent_of(0, 1)?.poly();
         let mut into_buffer = false;
         let mut joined = sequence;
-        if has_past {
-            fits_cache(decomposed, index, heads)?;
-            let held = decomposed.extent_of(index, 2)?.poly();
+        if let Some(cache) = past {
+            fits_cache(decomposed, *cache, heads)?;
+            let held = decomposed.extent_of(*cache, 2)?.poly();
             // Where the build cannot tell, the past grows, which the run checks
             // unless the total is a bound alone.
             into_buffer = match is_buffer(&held, &sequence, &total) {
@@ -257,7 +255,7 @@ impl MainCache {
                 null && !is_bound => false,
                 null => {
                     return Result::Err(
-                        `${site}: the build cannot tell whether ${node.inputs[index]} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
+                        `${site}: the build cannot tell whether ${*cache} is a buffer that holds the ${total} of total_sequence_length, or the ${held} keys before the sequence; \`dims\` can bind the axes`,
                     );
                 },
             };
@@ -267,16 +265,15 @@ impl MainCache {
             let condition = "total_sequence_length must be the past and the sequence";
             owe_equal(&mut decomposed.owed, &site, &joined, &total, condition).map_err(&|reason| `${site}: ${reason}`)?;
         }
-        let present = if has_past {
-            let past = node.inputs[index];
-            let cache = if into_buffer { past } else { appended(body, &past, heads) };
+        let present = if let Some(held) = past {
+            let cache = if into_buffer { *held } else { appended(body, held, heads) };
             written(body, &cache, heads, first);
         } else {
-            body.binary(_::CastLike, &heads.tensor, &node.inputs[0]);
+            body.binary(_::CastLike, &heads.tensor, &decomposed.tensor_of(0));
         };
         let mut rows = new.reals(body, &present);
         if into_buffer || is_bound {
-            let until = body.shaped(&body.cast_to(node.inputs[at], ElementKind::I64), [body.ints([1])]);
+            let until = body.shaped(&body.cast_to(counted, ElementKind::I64), [body.ints([1])]);
             rows = body.node(_::Slice, [
                 rows,
                 body.ints([0]),
@@ -308,19 +305,19 @@ internal struct WindowedCache {
 }
 
 impl WindowedCache {
-    /// The cache operand `index` is, which keeps the `window` last tokens at
-    /// least, once the rows of `heads` are written from `first` on, up to `until`,
-    /// each `[batch, 1]`.
+    /// The cache `past`, which keeps the `window` last tokens at least, once the
+    /// rows of `heads` are written from `first` on, up to `until`, each `[batch,
+    /// 1]`.
     internal fn of(
         decomposed: &Decomposed,
         body: &mut FunctionBody,
-        index: i32,
+        past: String,
         heads: &Heads,
         window: i64,
         first: &String,
         until: &String,
     ) -> Result<WindowedCache, String> {
-        let capacity = decomposed.known_extent(index, 2)?;
+        let capacity = decomposed.known_extent(past, 2)?;
         if capacity < window {
             let site = decomposed.node.site();
             return Result::Err(`${site}: a windowed cache of ${capacity} rows does not hold a window of ${window}`);
@@ -329,14 +326,14 @@ impl WindowedCache {
         let after = resident(body, until, capacity, window);
         let row = body.counted_to(0, &body.ints([capacity]));
         let start = body.binary(_::Sub, first, &before);
-        let past = body.node(_::Where, [
+        let held = body.node(_::Where, [
             body.binary(_::Less, &row, &before),
             body.binary(_::Add, &start, &row),
             *until,
         ], []);
         let sequence = body.extents(&heads.tensor, 2, Option::Some(3));
         let new = body.binary(_::Add, first, &body.counted_to(0, &sequence));
-        let places = body.node(_::Concat, [past, new], [int_holder("axis", 1)]);
+        let places = body.node(_::Concat, [held, new], [int_holder("axis", 1)]);
 
         let place = body.binary(_::Add, &body.binary(_::Sub, until, &after), &row);
         let source = body.node(_::Where, [
@@ -348,16 +345,16 @@ impl WindowedCache {
         return Result::Ok(WindowedCache { places, kept });
     }
 
-    /// Operand `index` after `new`.
+    /// `past` after `new`.
     internal fn after(
         &self,
         decomposed: &mut Decomposed,
         body: &mut FunctionBody,
-        index: i32,
+        past: String,
         new: &CacheRows,
     ) -> Result<MainCache, String> {
-        fits_cache(decomposed, index, &new.heads)?;
-        let every = appended(body, &decomposed.node.inputs[index], &new.heads);
+        fits_cache(decomposed, past, &new.heads)?;
+        let every = appended(body, &past, &new.heads);
         let present = body.gathered_at(
             &every,
             [

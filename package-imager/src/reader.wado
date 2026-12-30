@@ -1,0 +1,103 @@
+//! Reads the fields of a file, each checked to be there.
+
+use { ImageError, malformed } from "./image.wado";
+
+/// Which byte of a number a file stores first.
+pub enum ByteOrder {
+    LeastFirst,
+    MostFirst,
+}
+
+impl ByteOrder {
+    /// The unsigned number the `count` bytes at `at` store, for samples in a row
+    /// whose length is known. A field of a file is read by a `Reader`.
+    internal fn number(&self, bytes: &ByteSlice, at: i32, count: i32) -> i64
+        contract 0 <= at && 0 <= count <= bytes.len() - at
+    {
+        let mut value = 0 as i64;
+        for let i of 0..<count {
+            let shift = match self {
+                _::LeastFirst => i,
+                _::MostFirst => count - 1 - i,
+            };
+            value |= vouched bytes[at + i] as i64 << (shift * 8) as i64;
+        }
+        return value;
+    }
+}
+
+/// Reads bytes from the front. What is past their end is `Malformed`, whatever
+/// length or place a file states.
+pub struct Reader {
+    bytes: ByteSlice,
+    at: i32,
+    order: ByteOrder,
+}
+
+impl Reader {
+    internal fn of(bytes: &ByteSlice, order: ByteOrder) -> Reader {
+        return Reader { bytes: *bytes, at: 0, order };
+    }
+
+    /// One of the same bytes, from place `at` of them.
+    internal fn from(&self, at: i64) -> Result<Reader, ImageError> {
+        if !(0 <= at <= self.bytes.len() as i64) {
+            return malformed();
+        }
+        return Result::Ok(Reader { ..*self, at: at as i32 });
+    }
+
+    /// The place of the next byte.
+    internal fn at(&self) -> i32 {
+        return self.at;
+    }
+
+    /// How many bytes are left.
+    internal fn left(&self) -> i32 {
+        return self.bytes.len() - self.at;
+    }
+
+    /// The bytes left, which are not read past.
+    internal fn rest(&self) -> ByteSlice {
+        return self.bytes.slice(self.at, self.bytes.len());
+    }
+
+    internal fn take(&mut self, count: i64) -> Result<ByteSlice, ImageError> {
+        if !(0 <= count <= self.left() as i64) {
+            return malformed();
+        }
+        let from = self.at;
+        self.at += count as i32;
+        return Result::Ok(self.bytes.slice(from, self.at));
+    }
+
+    /// Whether the next bytes are `mark`, which are read then.
+    internal fn is(&mut self, mark: ByteList) -> Result<bool, ImageError> {
+        return Result::Ok(self.take(mark.len() as i64)? == mark.as_byte_slice());
+    }
+
+    /// The unsigned number of `count` bytes.
+    internal fn long(&mut self, count: i32) -> Result<i64, ImageError> {
+        let bytes = self.take(count as i64)?;
+        return Result::Ok(self.order.number(&bytes, 0, count));
+    }
+
+    /// The unsigned number of `count` bytes, at most 4, which is to be below 2³¹.
+    internal fn number(&mut self, count: i32) -> Result<i32, ImageError> {
+        let value = self.long(count)?;
+        return if value <= i32::MAX as i64 { Result::Ok(value as i32) } else { malformed() };
+    }
+
+    /// The high four bits of a byte, then the low four.
+    internal fn nibbles(&mut self) -> Result<[i32, i32], ImageError> {
+        let byte = self.number(1)?;
+        return Result::Ok([byte >> 4, byte & 15]);
+    }
+
+    /// The parameters of a marker segment of JPEG or of JPEG 2000, whose length
+    /// counts its own 2 bytes.
+    internal fn segment(&mut self) -> Result<Reader, ImageError> {
+        let length = self.long(2)?;
+        return Result::Ok(Reader::of(&self.take(length - 2)?, self.order));
+    }
+}

@@ -1,6 +1,6 @@
-//! The size of an image, and how the formats store numbers.
+//! The size of an image, and the computations that several formats share.
 
-use { ImageError, Sample, malformed } from "./image.wado";
+use { ImageError, malformed } from "./image.wado";
 
 /// The most pixels of an image, whatever limit the caller states. The bytes of
 /// this many still count within an i32 at 8 a pixel, the most a format stores.
@@ -25,16 +25,6 @@ impl Area {
         return Result::Ok(Area { width: width as i32, height: height as i32 });
     }
 
-    /// Whether a decoder may make `channels` samples for each pixel, where it may
-    /// make `most` for an image.
-    internal fn check(&self, channels: i32, most: i64) -> Result<(), ImageError> {
-        return if self.pixels() as i64 * channels as i64 > most {
-            Result::Err(ImageError::TooLarge);
-        } else {
-            Result::Ok(());
-        };
-    }
-
     internal fn width(&self) -> i32 {
         return self.width;
     }
@@ -46,24 +36,6 @@ impl Area {
     internal fn pixels(&self) -> i32 {
         return self.width * self.height;
     }
-}
-
-/// "The inverse relationship for computing full scale 8-bit per colour channel
-/// gamma pre-corrected RGB values [...] from YCbCr colours", of ITU-T T.871,
-/// which samples of 16 bits follow over their own range.
-internal fn rgb_of_ycbcr<S: Sample>(y: S, cb: S, cr: S) -> [S, S, S] {
-    let most = S::most();
-    let middle = ((most + 1) / 2) as f64;
-    let luma = y.value() as f64;
-    let blue = 1.772 * (cb.value() as f64 - middle);
-    let red = 1.402 * (cr.value() as f64 - middle);
-    // To add a half and truncate rounds to the nearest.
-    let nearest = |v: f64| S::of(i64::clamp((v + 0.5) as i64, 0, most));
-    return [
-        nearest(luma + red),
-        nearest(luma - (0.114 * blue + 0.299 * red) / 0.587),
-        nearest(luma + blue),
-    ];
 }
 
 /// The number at place `index` of a row at `row`, whose numbers of `depth` bits,
@@ -88,25 +60,4 @@ internal fn zigzag(size: i32) -> List<i32> {
         }
     }
     return places;
-}
-
-/// Which byte of a number a file stores first.
-pub enum ByteOrder {
-    LeastFirst,
-    MostFirst,
-}
-
-impl ByteOrder {
-    /// The unsigned number the `count` bytes at `at` store.
-    internal fn number(&self, bytes: &ByteSlice, at: i32, count: i32) -> i64 {
-        let mut value = 0 as i64;
-        for let i of 0..<count {
-            let shift = match self {
-                _::LeastFirst => i,
-                _::MostFirst => count - 1 - i,
-            };
-            value |= bytes[at + i] as i64 << (shift * 8) as i64;
-        }
-        return value;
-    }
 }

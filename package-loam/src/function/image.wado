@@ -4,6 +4,7 @@ use { ElementKind } from "../runtime/tensor.wado";
 use { Poly } from "../poly.wado";
 use { axis_indices } from "../fold.wado";
 use { Decomposed, FunctionBody, int_holder } from "./body.wado";
+use { AffineGridOp, ComMicrosoftGridSampleOp, GridSampleOp, ResizeOp, UpsampleOp } from "./operators.wado";
 use {
     Kernel,
     Place,
@@ -30,62 +31,85 @@ struct Resized {
 }
 
 /// `Resize`, one axis at a time.
-internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+internal fn resize(op: ResizeOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x: given,
+        roi,
+        scales: given_scales,
+        sizes,
+        antialias,
+        axes: named,
+        coordinate_transformation_mode,
+        cubic_coeff_a,
+        exclude_outside,
+        extrapolation_value,
+        keep_aspect_ratio_policy,
+        mode,
+        nearest_mode,
+        y: output,
+    } = op;
     let site = decomposed.node.site();
-    let rank = decomposed.extents_of(0)?.len();
-    let since = decomposed.since;
+    let rank = decomposed.extents_of(given)?.len();
     body.computes_in(ElementKind::F32);
-    if since < 11 {
-        let resized = scaled_axes(decomposed, body, &decomposed.floats_of(1)?, &all_axes(rank), null)?;
-        let mode = decomposed.string_attr("mode")?;
-        return sampled_before_11(decomposed, body, resized, mode);
+    if decomposed.since < 11 {
+        let scales = decomposed.floats_of(decomposed.given("scales", given_scales)?)?;
+        let resized = scaled_axes(decomposed, body, &given, &scales, &all_axes(rank), null)?;
+        return sampled_before_11(decomposed, body, &given, resized, mode, &output);
     }
-    let axes = if decomposed.attr("axes") matches { Some(_) } {
-        axis_indices(&decomposed.ints_attr("axes")?, rank).map_err(&|reason| `${site}: ${reason}`)?;
+    let axes = if let Some(own) = named {
+        axis_indices(&own, rank).map_err(&|reason| `${site}: ${reason}`)?;
     } else {
         all_axes(rank);
     };
-    let placement = decomposed.string_attr("coordinate_transformation_mode")?;
-    let mode = decomposed.string_attr("mode")?;
-    let rounding = decomposed.string_attr("nearest_mode")?;
-    let coefficient = decomposed.float_attr("cubic_coeff_a")?;
-    let excluded = decomposed.int_attr("exclude_outside")? != 0;
-    let antialias = decomposed.int_attr("antialias")? != 0;
-    let extrapolated = decomposed.float_attr("extrapolation_value")?;
-    let policy = decomposed.string_attr("keep_aspect_ratio_policy")?;
-    let crops = placement == "tf_crop_and_resize";
-    if crops {
+    let placement = decomposed.needed("coordinate_transformation_mode", coordinate_transformation_mode)?;
+    let rounding = decomposed.needed("nearest_mode", nearest_mode)?;
+    let coefficient = decomposed.needed("cubic_coeff_a", cubic_coeff_a)?;
+    let excluded = decomposed.needed("exclude_outside", exclude_outside)? != 0;
+    let extrapolated = decomposed.needed("extrapolation_value", extrapolation_value)?;
+    // Opset 18 adds `antialias` and the policy.
+    let antialiased = antialias.unwrap_or(0) != 0;
+    let policy = keep_aspect_ratio_policy.unwrap_or("stretch");
+    let region: Option<String> = if placement == "tf_crop_and_resize" {
+        let own = decomposed.given("roi", roi)?;
         // "[start1, ..., startN, end1, ..., endN], where N is the rank of X or
         // the length of axes".
-        decomposed.lists(1, 2 * axes.len() as i64)?;
-    }
+        decomposed.lists(own, 2 * axes.len() as i64)?;
+        Option::Some(own);
+    } else {
+        null;
+    };
 
-    let scales: List<f32> = if decomposed.node.has_operand(2) { decomposed.floats_of(2)? } else { [] };
+    let scales: List<f32> = if let Some(own) = given_scales {
+        decomposed.floats_of(own)?;
+    } else {
+        [];
+    };
     let resized = if !scales.is_empty() {
-        let kept = if crops {
-            let roi = decomposed.floats_of(1)?;
-            Option::Some((0..<axes.len()).into_iter().map(|k| roi[axes.len() + k] - roi[k]).collect::<List<f32>>());
+        let kept = if let Some(own) = region {
+            let bounds = decomposed.floats_of(own)?;
+            Option::Some(
+                (0..<axes.len()).into_iter().map(|k| bounds[axes.len() + k] - bounds[k]).collect::<List<f32>>(),
+            );
         } else {
             null;
         };
-        scaled_axes(decomposed, body, &scales, &axes, kept)?;
-    } else if decomposed.node.has_operand(3) {
-        sized_axes(decomposed, body, &axes, policy, crops)?;
+        scaled_axes(decomposed, body, &given, &scales, &axes, kept)?;
+    } else if let Some(own) = sizes {
+        sized_axes(decomposed, body, [given, own], &axes, policy, region matches { Some(_) })?;
     } else {
         return Result::Err(`${site}: neither scales nor sizes is given`);
     };
 
-    let given = decomposed.node.inputs[0];
     let mut y = if mode == "nearest" { given } else { body.cast(given) };
     let mut outside: List<String> = [];
     for let r of resized {
         let mut x = positions(body, &r.length);
         let before = body.extents(&given, r.axis as i64, Option::Some(r.axis as i64 + 1));
-        x = if crops {
+        x = if let Some(own) = region {
             let k = axes.position(&|a| a == r.axis).unwrap();
             let [start, end] = [
-                body.cast(body.element(&decomposed.node.inputs[1], k)),
-                body.cast(body.element(&decomposed.node.inputs[1], axes.len() + k)),
+                body.cast(body.element(&own, k)),
+                body.cast(body.element(&own, axes.len() + k)),
             ];
             let x = cropped_position(body, &x, &before, &r.length, &start, &end);
             outside.push(body.followed(&beyond(body, &x, &before), &body.ints([(rank - r.axis) as i64])));
@@ -116,7 +140,7 @@ internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
                 return Result::Err(`${site}: mode ${other} is none of nearest, linear and cubic`);
             },
         };
-        let stretched = if antialias {
+        let stretched = if antialiased {
             f32::min(1.0, r.known.ok_or(`${site}: only the run knows how far antialias stretches the filter`)?);
         } else {
             1.0;
@@ -139,47 +163,46 @@ internal fn resize(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
     if mode != "nearest" {
         y = body.binary(_::CastLike, &y, &given);
     }
-    body.output(y, &decomposed.node);
+    body.output_as(y, &output);
     return Result::Ok(());
 }
 
 /// `Upsample`, which `Resize` replaced. Opset 9 made its `scales` an operand,
 /// and before opset 7 it scales a height and a width.
-internal fn upsample(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let rank = decomposed.extents_of(0)?.len();
+internal fn upsample(op: UpsampleOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, scales: operand, mode, scales_attr, height_scale, width_scale, y } = op;
+    let rank = decomposed.extents_of(x)?.len();
     let scales = if decomposed.since >= 9 {
-        decomposed.floats_of(1)?;
+        decomposed.floats_of(decomposed.given("scales", operand)?)?;
     } else if decomposed.since >= 7 {
-        decomposed.floats_attr("scales")?;
+        decomposed.needed("scales", scales_attr)?;
     } else {
-        decomposed.ranked(0, 4)?;
+        decomposed.ranked(x, 4)?;
         [
             1.0,
             1.0,
-            decomposed.float_attr("height_scale")?,
-            decomposed.float_attr("width_scale")?,
+            decomposed.needed("height_scale", height_scale)?,
+            decomposed.needed("width_scale", width_scale)?,
         ] as List<f32>;
     };
-    let mode = match decomposed.attr("mode") {
-        Some(_) => decomposed.string_attr("mode")?,
-        null => "nearest",
-    };
     body.computes_in(ElementKind::F32);
-    let resized = scaled_axes(decomposed, body, &scales, &all_axes(rank), null)?;
-    return sampled_before_11(decomposed, body, resized, mode);
+    let resized = scaled_axes(decomposed, body, &x, &scales, &all_axes(rank), null)?;
+    return sampled_before_11(decomposed, body, &x, resized, mode, &y);
 }
 
-/// A resizing before opset 11, which names no way to place a sample: "x_original
-/// = x_resized / scale". The nearest element is the one at or before it, or
-/// where the axis shrinks, the one at or after it, as onnxruntime reads it.
+/// A resizing of `given` before opset 11, which names no way to place a sample:
+/// "x_original = x_resized / scale". The nearest element is the one at or before
+/// it, or where the axis shrinks, the one at or after it, as onnxruntime reads
+/// it.
 fn sampled_before_11(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
+    given: &String,
     resized: List<Resized>,
     mode: String,
+    output: &Option<String>,
 ) -> Result<(), String> {
-    let given = decomposed.node.inputs[0];
-    let rank = decomposed.extents_of(0)?.len();
+    let rank = decomposed.extents_of(*given)?.len();
     let linear = match mode {
         "nearest" => false,
         "linear" | "bilinear" => true,
@@ -187,9 +210,9 @@ fn sampled_before_11(
             return Result::Err(`${decomposed.node.site()}: mode ${other} is neither nearest nor linear`);
         },
     };
-    let mut y = if linear { body.cast(given) } else { given };
+    let mut y = if linear { body.cast(*given) } else { *given };
     for let r of resized {
-        let before = body.extents(&given, r.axis as i64, Option::Some(r.axis as i64 + 1));
+        let before = body.extents(given, r.axis as i64, Option::Some(r.axis as i64 + 1));
         let x = body.binary(_::Div, &positions(body, &r.length), &r.scale);
         y = if linear {
             interpolated(body, &y, [r.axis, rank], &before, taps(body, &x, &Kernel::Linear, 1.0));
@@ -200,9 +223,9 @@ fn sampled_before_11(
         };
     }
     if linear {
-        y = body.binary(_::CastLike, &y, &given);
+        y = body.binary(_::CastLike, &y, given);
     }
-    body.output(y, &decomposed.node);
+    body.output_as(y, output);
     return Result::Ok(());
 }
 
@@ -210,12 +233,13 @@ fn all_axes(rank: i32) -> List<i32> {
     return (0..<rank).into_iter().collect();
 }
 
-/// The `axes` that `scales`, one for each, change: "output_dimension =
+/// The `axes` of `x` that `scales`, one for each, change: "output_dimension =
 /// floor(input_dimension * (roi_end - roi_start) * scale)", where `kept` gives
 /// each axis's `roi_end - roi_start`.
 fn scaled_axes(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
+    x: &String,
     scales: &List<f32>,
     axes: &List<i32>,
     kept: Option<List<f32>>,
@@ -224,7 +248,7 @@ fn scaled_axes(
     if scales.len() != axes.len() {
         return Result::Err(`${site}: ${scales.len()} scales are given for ${axes.len()} axes`);
     }
-    let extents = decomposed.extents_of(0)?;
+    let extents = decomposed.extents_of(*x)?;
     let mut resized: List<Resized> = [];
     for let [k, axis] of (*axes).into_iter().enumerate() {
         let scale = scales[k];
@@ -243,7 +267,7 @@ fn scaled_axes(
             Some(n) => body.ints([f32::floor(n as f32 * by) as i64]),
             null => {
                 let [up, down] = fraction(by).ok_or(`${site}: only the run knows how long ${given} is, scaled by ${by}`)?;
-                let extent = body.extents(&decomposed.node.inputs[0], axis as i64, Option::Some(axis as i64 + 1));
+                let extent = body.extents(x, axis as i64, Option::Some(axis as i64 + 1));
                 body.binary(_::Div, &body.binary(_::Mul, &extent, &body.ints([up])), &body.ints([down]));
             },
         };
@@ -275,20 +299,22 @@ fn fraction(scale: f32) -> Option<[i64, i64]> {
     return null;
 }
 
-/// The `axes` that `sizes`, operand 3, change. `policy` is
+/// The `axes` of `x` that the sizes `into` holds change. `policy` is
 /// `keep_aspect_ratio_policy`: but for `stretch`, "out_size[d] =
 /// round_int(scale * in_size[d])", where `round_int` rounds "halfway cases up",
 /// for the least or the greatest `sizes[i] / in_size[d]`.
 fn sized_axes(
     decomposed: &Decomposed,
     body: &mut FunctionBody,
+    given: [String, String],
     axes: &List<i32>,
     policy: String,
     crops: bool,
 ) -> Result<List<Resized>, String> {
+    let [x, into] = given;
     let site = decomposed.node.site();
-    let extents = decomposed.extents_of(0)?;
-    let mut sizes = decomposed.polys_of(3)?;
+    let extents = decomposed.extents_of(x)?;
+    let mut sizes = decomposed.polys_of(into)?;
     if sizes.len() != axes.len() {
         return Result::Err(`${site}: ${sizes.len()} sizes are given for ${axes.len()} axes`);
     }
@@ -302,39 +328,39 @@ fn sized_axes(
                 return Result::Err(`${site}: keep_aspect_ratio_policy ${other} is none ONNX defines`);
             },
         };
-        let asked = decomposed.numbers_of(3)?;
-        let mut given: List<i64> = [];
+        let asked = decomposed.numbers_of(into)?;
+        let mut held: List<i64> = [];
         for let axis of *axes {
-            given.push(
+            held.push(
                 extents[axis].poly().as_constant().ok_or(`${site}: only the run knows the aspect ratio ${policy} keeps`)?,
             );
         }
         let mut k = 0;
         for let i of 1..<axes.len() {
-            let [here, best] = [asked[i] * given[k], asked[k] * given[i]];
+            let [here, best] = [asked[i] * held[k], asked[k] * held[i]];
             if if larger { here > best } else { here < best } {
                 k = i;
             }
         }
-        let [up, down] = [asked[k], given[k]];
+        let [up, down] = [asked[k], held[k]];
         ratio = Option::Some(up as f32 / down as f32);
-        sizes = given.into_iter().map(|n| Poly::constant((2 * up * n + down) / (2 * down))).collect();
+        sizes = held.into_iter().map(|n| Poly::constant((2 * up * n + down) / (2 * down))).collect();
     }
     let mut resized: List<Resized> = [];
     for let [k, axis] of (*axes).into_iter().enumerate() {
-        let given = extents[axis].poly();
-        if sizes[k] == given && ratio.unwrap_or(1.0) == 1.0 && !crops {
+        let held = extents[axis].poly();
+        if sizes[k] == held && ratio.unwrap_or(1.0) == 1.0 && !crops {
             continue;
         }
         let length = match sizes[k].as_constant() {
             Some(n) => body.ints([n]),
-            null => body.binary(_::Gather, &decomposed.node.inputs[3], &body.ints([k as i64])),
+            null => body.binary(_::Gather, &into, &body.ints([k as i64])),
         };
-        let before = body.extents(&decomposed.node.inputs[0], axis as i64, Option::Some(axis as i64 + 1));
+        let before = body.extents(&x, axis as i64, Option::Some(axis as i64 + 1));
         let known = match [
             ratio,
             sizes[k].as_constant(),
-            given.as_constant(),
+            held.as_constant(),
         ] {
             [Some(_), _, _] => ratio,
             [_, Some(after), Some(n)] => Option::Some(after as f32 / n as f32),
@@ -417,17 +443,18 @@ fn read_along(body: &mut FunctionBody, y: &String, axis: i32, at: &String, befor
 /// axes run from -1 to 1. "consider `-1` and `1` to refer to the centers of the
 /// corner pixels" where `align_corners` is 1, and "to the outer edge" where it
 /// is 0. A position lists the innermost axis first.
-internal fn affine_grid(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [theta, size] = [node.inputs[0], node.inputs[1]];
-    let extents = decomposed.polys_of(1)?;
+internal fn affine_grid(op: AffineGridOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { theta, size, align_corners, grid } = op;
+    let extents = decomposed.polys_of(size)?;
     let spatial = extents.len() - 2;
     if !(2 <= spatial <= 3) {
-        return Result::Err(`${node.site()}: size holds ${spatial + 2} extents, and an image has 4 or 5`);
+        return Result::Err(
+            `${decomposed.node.site()}: size holds ${spatial + 2} extents, and an image has 4 or 5`,
+        );
     }
-    decomposed.ranked(0, 3)?;
-    decomposed.extent_is([0, 0], &extents[0])?;
-    let aligned = decomposed.int_attr("align_corners")? != 0;
+    decomposed.ranked(theta, 3)?;
+    decomposed.extent_is([theta, 0], &extents[0])?;
+    let aligned = align_corners != 0;
     body.computes_in(ElementKind::F32);
     // `[N, 1, ..., spatial]`, one column of theta against the whole grid.
     let batch = body.extents(&theta, 0, Option::Some(1));
@@ -455,7 +482,7 @@ internal fn affine_grid(decomposed: &mut Decomposed, body: &mut FunctionBody) ->
         let along = body.followed(&place, &body.ints([(spatial + 1 - axis) as i64]));
         y = body.binary(_::Add, &y, &body.binary(_::Mul, &column(spatial - 1 - axis), &along));
     }
-    body.output(body.binary(_::CastLike, &y, &theta), &node);
+    body.output_like(&y, &theta, &grid);
     return Result::Ok(());
 }
 
@@ -466,85 +493,114 @@ enum Around {
     Reflection,
 }
 
-/// `GridSample`: `x` at each position of `grid`, whose last axis lists the
-/// innermost coordinate first. -1 and 1 are "the center points of the input's
-/// corner pixels" where `align_corners` is 1, and their "corner points" where it
-/// is 0.
-internal fn grid_sample(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [given, grid] = [node.inputs[0], node.inputs[1]];
-    let rank = decomposed.extents_of(0)?.len();
-    let spatial = rank - 2;
-    if spatial < 1 {
-        return Result::Err(`${site}: ${given} has rank ${rank}, and a grid samples the axes past the second`);
-    }
-    decomposed.ranked(1, rank)?;
-    decomposed.fitted([1, 0], [0, 0], _::Equal)?;
-    decomposed.extent_is([1, rank - 1], &Poly::constant(spatial as i64))?;
-    let aligned = decomposed.int_attr("align_corners")? != 0;
-    // Opset 20 renames the modes, which opset 16 calls bilinear and bicubic.
-    let kernel = match decomposed.string_attr("mode")? {
-        "nearest" => null,
-        "linear" | "bilinear" => Option::Some(Kernel::Linear),
-        "cubic" | "bicubic" => Option::Some(Kernel::Cubic(-0.75)),
-        other => {
-            return Result::Err(`${site}: mode ${other} is none of linear, nearest and cubic`);
-        },
-    };
-    let around: Around = match decomposed.string_attr("padding_mode")? {
-        "zeros" => _::Zeros,
-        "border" => _::Border,
-        "reflection" => _::Reflection,
-        other => {
-            return Result::Err(`${site}: padding_mode ${other} is none of zeros, border and reflection`);
-        },
-    };
-    body.computes_in(ElementKind::F32);
+/// `GridSample`.
+internal fn grid_sample(op: GridSampleOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { x, grid, align_corners, mode, padding_mode, y } = op;
+    return GridSampling { x, grid, align_corners, mode, padding_mode }.written(decomposed, body, &y);
+}
 
-    let [one, half] = [
-        body.constant(1.0),
-        body.constant(0.5),
-    ];
-    let mut read: List<Place> = [];
-    for let i of 0..<spatial {
-        let coordinate = body.whole((spatial - 1 - i) as i64);
-        let g = body.cast(body.node(_::Gather, [grid, coordinate], [int_holder("axis", rank as i64 - 1)]));
-        let extent = body.cast(body.extent(&given, i + 2));
-        let shifted = body.binary(_::Add, &g, &one);
-        let x = if aligned {
-            body.binary(_::Mul, &body.binary(_::Mul, &shifted, &half), &body.binary(_::Sub, &extent, &one));
-        } else {
-            body.binary(_::Mul, &body.binary(_::Sub, &body.binary(_::Mul, &shifted, &extent), &one), &half);
-        };
-        let length = body.extent(&given, i + 2);
-        let [at, weight]: [String, Option<String>] = match &kernel {
-            Some(k) => {
-                let tapped = taps(body, &x, k, 1.0);
-                [tapped.at, Option::Some(tapped.weight)];
-            },
-            null => [body.cast_to(body.unary(_::Round, &x), ElementKind::I64), null],
-        };
-        read.push(match around {
-            _::Zeros => Place::or_nothing(body, &at, &length, weight),
-            _::Border => Place { at: body.held_within(&at, &length), inside: null, weight },
-            _::Reflection => Place {
-                at: if aligned { body.reflected(&at, &length) } else { body.repeated_back(&at, &length) },
-                inside: null,
-                weight,
-            },
-        });
-    }
+/// onnxruntime's `GridSample`, which is ONNX's.
+internal fn contrib_grid_sample(
+    op: ComMicrosoftGridSampleOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { x, grid, align_corners, mode, padding_mode, y } = op;
+    return GridSampling { x, grid, align_corners, mode, padding_mode }.written(decomposed, body, &y);
+}
 
-    // `[N, D1, ..., C]`, so that a position picks every channel at once.
-    let x = if kernel matches { Some(_) } { body.cast(given) } else { given };
-    let turned = body.moved(&x, rank, 1, rank - 1);
-    let row = body.positions_along(&grid, 0, rank - 1);
-    let samples = sampled(body, &turned, [row], rank - 1, read);
-    let mut y = body.moved(&samples, rank, rank - 1, 1);
-    if kernel matches { Some(_) } {
-        y = body.binary(_::CastLike, &y, &given);
+/// `x` at each position of `grid`, whose last axis lists the innermost
+/// coordinate first. -1 and 1 are "the center points of the input's corner
+/// pixels" where `align_corners` is 1, and their "corner points" where it is 0.
+struct GridSampling {
+    x: String,
+    grid: String,
+    align_corners: i64,
+    mode: String,
+    padding_mode: String,
+}
+
+impl GridSampling {
+    fn written(
+        &self,
+        decomposed: &mut Decomposed,
+        body: &mut FunctionBody,
+        output: &Option<String>,
+    ) -> Result<(), String> {
+        let { x: given, grid, .. } = *self;
+        let site = decomposed.node.site();
+        let rank = decomposed.extents_of(given)?.len();
+        let spatial = rank - 2;
+        if spatial < 1 {
+            return Result::Err(`${site}: ${given} has rank ${rank}, and a grid samples the axes past the second`);
+        }
+        decomposed.ranked(grid, rank)?;
+        decomposed.fitted([grid, 0], [given, 0], _::Equal)?;
+        decomposed.extent_is([grid, rank - 1], &Poly::constant(spatial as i64))?;
+        let aligned = self.align_corners != 0;
+        // Opset 20 renames the modes, which opset 16 calls bilinear and bicubic.
+        let kernel = match self.mode {
+            "nearest" => null,
+            "linear" | "bilinear" => Option::Some(Kernel::Linear),
+            "cubic" | "bicubic" => Option::Some(Kernel::Cubic(-0.75)),
+            other => {
+                return Result::Err(`${site}: mode ${other} is none of linear, nearest and cubic`);
+            },
+        };
+        let around: Around = match self.padding_mode {
+            "zeros" => _::Zeros,
+            "border" => _::Border,
+            "reflection" => _::Reflection,
+            other => {
+                return Result::Err(`${site}: padding_mode ${other} is none of zeros, border and reflection`);
+            },
+        };
+        body.computes_in(ElementKind::F32);
+
+        let [one, half] = [
+            body.constant(1.0),
+            body.constant(0.5),
+        ];
+        let mut read: List<Place> = [];
+        for let i of 0..<spatial {
+            let coordinate = body.whole((spatial - 1 - i) as i64);
+            let g = body.cast(body.node(_::Gather, [grid, coordinate], [int_holder("axis", rank as i64 - 1)]));
+            let extent = body.cast(body.extent(&given, i + 2));
+            let shifted = body.binary(_::Add, &g, &one);
+            let x = if aligned {
+                body.binary(_::Mul, &body.binary(_::Mul, &shifted, &half), &body.binary(_::Sub, &extent, &one));
+            } else {
+                body.binary(_::Mul, &body.binary(_::Sub, &body.binary(_::Mul, &shifted, &extent), &one), &half);
+            };
+            let length = body.extent(&given, i + 2);
+            let [at, weight]: [String, Option<String>] = match &kernel {
+                Some(k) => {
+                    let tapped = taps(body, &x, k, 1.0);
+                    [tapped.at, Option::Some(tapped.weight)];
+                },
+                null => [body.cast_to(body.unary(_::Round, &x), ElementKind::I64), null],
+            };
+            read.push(match around {
+                _::Zeros => Place::or_nothing(body, &at, &length, weight),
+                _::Border => Place { at: body.held_within(&at, &length), inside: null, weight },
+                _::Reflection => Place {
+                    at: if aligned { body.reflected(&at, &length) } else { body.repeated_back(&at, &length) },
+                    inside: null,
+                    weight,
+                },
+            });
+        }
+
+        // `[N, D1, ..., C]`, so that a position picks every channel at once.
+        let x = if kernel matches { Some(_) } { body.cast(given) } else { given };
+        let turned = body.moved(&x, rank, 1, rank - 1);
+        let row = body.positions_along(&grid, 0, rank - 1);
+        let samples = sampled(body, &turned, [row], rank - 1, read);
+        let mut y = body.moved(&samples, rank, rank - 1, 1);
+        if kernel matches { Some(_) } {
+            y = body.binary(_::CastLike, &y, &given);
+        }
+        body.output_as(y, output);
+        return Result::Ok(());
     }
-    body.output(y, &node);
-    return Result::Ok(());
 }

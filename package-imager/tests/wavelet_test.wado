@@ -1,0 +1,34 @@
+//! What the inverse wavelet transformations make of a signal of one coefficient.
+
+use { f32x4, i32x4 } from "core:simd";
+use { Budget } from "../src/budget.wado";
+use { Coefficient, Irreversible, LevelAxis, Reversible, Table, rebuild } from "../src/jpeg2000_wavelet.wado";
+
+/// The sample of a level whose one coefficient is `value`, at a place that is
+/// odd along the axes that say so.
+fn alone<N: Coefficient>(value: i32x4, is_across_odd: bool, is_down_odd: bool) -> i32x4 {
+    let mut table = Table::of(1);
+    table.set_four(0, value);
+    let across = LevelAxis { length: 1, is_odd: is_across_odd };
+    let down = LevelAxis { length: 1, is_odd: is_down_odd };
+    rebuild::<N>(&mut table, 1, across, down, &mut Budget::of(1)).unwrap();
+    return table.four(0);
+}
+
+test "a signal of one coefficient is halved at an odd place alone" {
+    // "the 1D_SR procedure sets the value of X(i0) to Y(i0) if i0 is an even
+    // integer, and X(i0) to Y(i0)/2 if i0 is an odd integer."
+    for let [is_across_odd, is_down_odd, parts] of [
+        [false, false, 1],
+        [true, false, 2],
+        [false, true, 2],
+        [true, true, 4],
+    ] as List<[bool, bool, i32]> {
+        for let value of [12, -12] as List<i32> {
+            let whole = alone::<Reversible>(i32x4::splat(value), is_across_odd, is_down_odd);
+            assert whole.extract_lane(0) == value / parts;
+        }
+        let real = alone::<Irreversible>(f32x4::splat(3.0) as i32x4, is_across_odd, is_down_odd) as f32x4;
+        assert real.extract_lane(0) == 3.0 / parts as f32;
+    }
+}

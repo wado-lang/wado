@@ -191,12 +191,12 @@ impl BlockFormat {
         return Result::Ok(width / elements * bytes);
     }
 
-    /// Owes that each row of operand `index`, along its last axis, holds
-    /// `width` elements.
-    internal fn owed_of(&self, decomposed: &mut Decomposed, index: i32, width: i64) -> Result<(), String> {
+    /// Owes that each row of `packed`, along its last axis, holds `width`
+    /// elements.
+    internal fn owed_of(&self, decomposed: &mut Decomposed, packed: String, width: i64) -> Result<(), String> {
         let bytes = self.row_bytes(width).map_err(&|reason| `${decomposed.node.site()}: ${reason}`)?;
-        let last = decomposed.last_axis(index)?;
-        return decomposed.extent_is([index, last], &Poly::constant(bytes));
+        let last = decomposed.last_axis(packed)?;
+        return decomposed.extent_is([packed, last], &Poly::constant(bytes));
     }
 
     /// The elements `packed`, of `rank` axes, holds, `width` in place of each of

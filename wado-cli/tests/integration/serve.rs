@@ -307,6 +307,27 @@ fn a_service_sees_the_authority_the_client_asked_for() {
     }
 }
 
+/// WASI HTTP has no field for the client's address, so a service reads it here.
+/// The server vouches for the last address alone; the rest is the client's word.
+#[test]
+fn a_service_sees_the_address_a_request_came_from() {
+    let (_guard, port, _stderr) = start_serve("serve_forwarded_for.wado", &[]);
+    let ask = |headers: &str| {
+        let request = format!("GET / HTTP/1.1\r\nHost: a\r\n{headers}Connection: close\r\n\r\n");
+        parse_response(&read_response(send(
+            port,
+            &request,
+            Duration::from_secs(10),
+        )))
+    };
+
+    assert_eq!(ask(""), (200, "127.0.0.1".to_owned()));
+    assert_eq!(
+        ask("X-Forwarded-For: 192.0.2.7\r\nX-Forwarded-For: 192.0.2.8, 192.0.2.9\r\n"),
+        (200, "192.0.2.7, 192.0.2.8, 192.0.2.9, 127.0.0.1".to_owned())
+    );
+}
+
 /// A service reaches the host network, as a `wado run` program does.
 #[test]
 fn a_service_may_use_sockets() {

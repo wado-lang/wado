@@ -1,0 +1,311 @@
+//! What the marker segments of a JPEG 2000's main header and of its tile-part
+//! headers state of the coding: Annex A of ITU-T T.800.
+
+use { ImageError, malformed, unsupported } from "./image.wado";
+use { CodingStyle, Progression, ProgressionOrder } from "./jpeg2000_packets.wado";
+use { Reader } from "./reader.wado";
+
+global STYLE: i32 = 0xFF52;
+global COMPONENT_STYLE: i32 = 0xFF53;
+global QUANTIZATION: i32 = 0xFF5C;
+global COMPONENT_QUANTIZATION: i32 = 0xFF5D;
+global REGION: i32 = 0xFF5E;
+global PROGRESSIONS: i32 = 0xFF5F;
+global ALL_HEADERS: i32 = 0xFF60;
+global TILE_HEADERS: i32 = 0xFF61;
+internal global END: i32 = 0xFFD9;
+
+/// The kind of an image that states what T.800 leaves reserved.
+global LATER_PART: String = "a JPEG 2000 of a later part of the standard";
+
+/// "A.6.1 Coding style default (COD)", without what it says of a component.
+pub struct TileStyle {
+    pub order: ProgressionOrder,
+    pub layers: i32,
+    /// Whether the first three components are transformed together.
+    pub is_mixed: bool,
+    pub may_start: bool,
+    pub has_end: bool,
+}
+
+/// "A.6.4 Quantization default (QCD)".
+pub struct Quantization {
+    pub guard_bits: i32,
+    /// The exponent and the mantissa of the step of each sub-band.
+    steps: List<[i32, i32]>,
+    /// Whether they are "signalled for NLLL sub-band only".
+    is_derived: bool,
+}
+
+/// How the samples of a component in a tile are coded.
+pub struct ComponentCoding {
+    pub style: CodingStyle,
+    pub quantization: Quantization,
+    /// "Binary shifting of ROI coefficients above the background".
+    pub shift: i32,
+}
+
+/// What a header states for each component, or for those it does not name.
+struct Setting<T> {
+    common: Option<T>,
+    own: List<Option<T>>,
+}
+
+impl<T> Setting<T> {
+    fn unset(components: i32) -> Setting<T> {
+        return Setting { common: null, own: List::<Option<T>>::filled(components, null) };
+    }
+
+    fn of(&self, component: i32) -> Option<T> {
+        if let Some(own) = self.own[component] {
+            return Option::Some(own);
+        }
+        return self.common;
+    }
+
+    /// "Tile-part COC > Tile-part COD > Main COC > Main COD".
+    fn before(&self, main: &Setting<T>, component: i32) -> Option<T> {
+        if let Some(stated) = self.of(component) {
+            return Option::Some(stated);
+        }
+        return main.of(component);
+    }
+}
+
+/// The main header, or those of a tile's parts.
+pub struct Header {
+    style: Option<TileStyle>,
+    coding: Setting<CodingStyle>,
+    quantization: Setting<Quantization>,
+    shift: Setting<i32>,
+    progressions: List<Progression>,
+    /// The packet headers it holds, by the "Zppm" or "Zppt" of the marker segment
+    /// each came in.
+    pieces: List<[i32, ByteList]>,
+}
+
+impl Header {
+    internal fn of(components: i32) -> Header {
+        return Header {
+            style: null,
+            coding: Setting::unset(components),
+            quantization: Setting::unset(components),
+            shift: Setting::unset(components),
+            progressions: [],
+            pieces: [],
+        };
+    }
+
+    /// The style of a tile of this header in an image of the header `main`.
+    internal fn style(&self, main: &Header) -> Result<TileStyle, ImageError> {
+        if let Some(own) = self.style {
+            return Result::Ok(own);
+        }
+        return main.style.ok_or(ImageError::Malformed);
+    }
+
+    /// How component `component` is coded in a tile of this header.
+    internal fn coding(&self, main: &Header, component: i32) -> Result<ComponentCoding, ImageError> {
+        return Result::Ok(ComponentCoding {
+            style: self.coding.before(&main.coding, component).ok_or(ImageError::Malformed)?,
+            quantization: self.quantization.before(&main.quantization, component).ok_or(ImageError::Malformed)?,
+            shift: self.shift.before(&main.shift, component).unwrap_or(0),
+        });
+    }
+
+    /// The progressions that order the packets of a tile of this header, or none
+    /// where neither header states one.
+    internal fn progressions(&self, main: &Header) -> List<Progression> {
+        return if self.progressions.is_empty() { main.progressions } else { self.progressions };
+    }
+
+    /// The packet headers of all its marker segments, or null where it has none.
+    internal fn packet_headers(&self) -> Option<ByteList> {
+        if self.pieces.is_empty() {
+            return null;
+        }
+        let mut joined = b"";
+        for let [_, bytes] of self.pieces.sorted_by(&|a, b| a.0.cmp(&b.0)) {
+            joined.extend(&bytes);
+        }
+        return Option::Some(joined);
+    }
+
+    /// Hold no packet header, as the next tile-part has its own.
+    internal fn drop_packet_headers(&mut self) {
+        self.pieces = [];
+    }
+
+    /// Read the marker segment of `marker`.
+    internal fn read(&mut self, marker: i32, reader: &mut Reader) -> Result<(), ImageError> {
+        // Markers without a segment.
+        if 0xFF30 <= marker <= 0xFF3F {
+            return Result::Ok(());
+        }
+        if marker < 0xFF00 || marker == END {
+            return malformed();
+        }
+        let mut segment = reader.segment()?;
+        let components = self.coding.own.len();
+        match marker {
+            == STYLE => self.read_style(&mut segment)?,
+            == COMPONENT_STYLE => {
+                let component = read_component(&mut segment, components)?;
+                let has_precincts = segment.number(1)? & 1 != 0;
+                self.coding.own[component] = Option::Some(read_coding(&mut segment, has_precincts)?);
+            },
+            == QUANTIZATION => {
+                self.quantization.common = Option::Some(Quantization::read(&mut segment)?);
+            },
+            == COMPONENT_QUANTIZATION => {
+                let component = read_component(&mut segment, components)?;
+                self.quantization.own[component] = Option::Some(Quantization::read(&mut segment)?);
+            },
+            == REGION => {
+                let component = read_component(&mut segment, components)?;
+                if segment.number(1)? != 0 {
+                    return malformed();
+                }
+                self.shift.own[component] = Option::Some(segment.number(1)?);
+            },
+            == PROGRESSIONS => {
+                while segment.left() > 0 {
+                    self.progressions.push(read_progression(&mut segment, components)?);
+                }
+            },
+            == ALL_HEADERS | == TILE_HEADERS => {
+                let place = segment.number(1)?;
+                self.pieces.push([place, segment.rest().to_list() as ByteList]);
+            },
+            // What this part of the standard defines beside the above is not needed.
+            0xFF4F..=0xFF6F | 0xFF90..=0xFF93 => {
+            },
+            _ => {
+                return unsupported(LATER_PART);
+            },
+        }
+        return Result::Ok(());
+    }
+
+    fn read_style(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
+        let flags = segment.number(1)?;
+        let order = read_order(segment)?;
+        let layers = segment.number(2)?;
+        let mixing = segment.number(1)?;
+        if mixing > 1 {
+            return unsupported("a JPEG 2000 of a component transformation of its own");
+        }
+        self.style = Option::Some(TileStyle {
+            order,
+            layers,
+            is_mixed: mixing == 1,
+            may_start: flags & 2 != 0,
+            has_end: flags & 4 != 0,
+        });
+        self.coding.common = Option::Some(read_coding(segment, flags & 1 != 0)?);
+        return Result::Ok(());
+    }
+}
+
+/// How many bytes the index of a component takes.
+fn index_bytes(components: i32) -> i32 {
+    return if components < 257 { 1 } else { 2 };
+}
+
+fn read_component(segment: &mut Reader, components: i32) -> Result<i32, ImageError> {
+    let component = segment.number(index_bytes(components))?;
+    return if component < components { Result::Ok(component) } else { malformed() };
+}
+
+fn read_order(segment: &mut Reader) -> Result<ProgressionOrder, ImageError> {
+    return ReflectEnum::<ProgressionOrder>::from_discriminant(segment.number(1)?).ok_or(ImageError::Malformed);
+}
+
+/// A progression of "A.6.6 Progression order change (POC)".
+fn read_progression(segment: &mut Reader, components: i32) -> Result<Progression, ImageError> {
+    let index = index_bytes(components);
+    let [first, from, layers, last, to] = [
+        segment.number(1)?,
+        segment.number(index)?,
+        segment.number(2)?,
+        segment.number(1)?,
+        segment.number(index)?,
+    ];
+    return Result::Ok(Progression {
+        order: read_order(segment)?,
+        resolutions: [first, last],
+        // "0 is interpreted as 256", where the index has a byte.
+        components: [from, if to == 0 { i32::MAX } else { to }],
+        layers,
+    });
+}
+
+/// The "SPcod and SPcoc parameters", of Table A.15.
+fn read_coding(segment: &mut Reader, has_precincts: bool) -> Result<CodingStyle, ImageError> {
+    let levels = segment.number(1)?;
+    let block = [
+        segment.number(1)? + 2,
+        segment.number(1)? + 2,
+    ];
+    let block_style = segment.number(1)?;
+    let transformation = segment.number(1)?;
+    if levels > 32 || block.0 > 10 || block.1 > 10 || block.0 + block.1 > 12 {
+        return malformed();
+    }
+    if block_style >= 0x40 || transformation > 1 {
+        return unsupported(LATER_PART);
+    }
+    let mut precincts: List<[i32, i32]> = [];
+    if has_precincts {
+        for let _ of 0..=levels {
+            let exponents = segment.number(1)?;
+            precincts.push([exponents & 15, exponents >> 4]);
+        }
+    }
+    return Result::Ok(CodingStyle {
+        levels,
+        block,
+        block_style,
+        is_reversible: transformation == 1,
+        precincts,
+    });
+}
+
+/// The sub-bands of 32 decomposition levels, as many as "Lqcd", which is "4 to
+/// 197", has room for.
+global MOST_STEPS: i32 = 97;
+
+impl Quantization {
+    /// The "Quantization default values", of Table A.28.
+    fn read(segment: &mut Reader) -> Result<Quantization, ImageError> {
+        let style = segment.number(1)?;
+        let kind = style & 31;
+        if kind > 2 {
+            return malformed();
+        }
+        let mut steps: List<[i32, i32]> = [];
+        while segment.left() > 0 {
+            if steps.len() == MOST_STEPS {
+                return malformed();
+            }
+            steps.push(if kind == 0 {
+                [segment.number(1)? >> 3, 0];
+            } else {
+                let step = segment.number(2)?;
+                [step >> 11, step & 0x7FF];
+            });
+        }
+        return Result::Ok(Quantization { guard_bits: style >> 5, steps, is_derived: kind == 1 });
+    }
+
+    /// The exponent and the mantissa of sub-band `index` in the order of F.3.1,
+    /// `above` levels below the highest.
+    internal fn step(&self, index: i32, above: i32) -> Option<[i32, i32]> {
+        if !self.is_derived {
+            return self.steps.get(index);
+        }
+        // "(εb, μb) = (εo - NL + nb, μo)".
+        let [exponent, mantissa] = self.steps.get(0)?;
+        return Option::Some([exponent - above, mantissa]);
+    }
+}

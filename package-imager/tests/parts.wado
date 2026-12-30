@@ -66,8 +66,13 @@ internal fn overlapping_strips(rows: i32, compression: i32, data: &ByteList) -> 
 /// square, in tiles of `tile` square, of `components`, each its depth less 1
 /// and its steps.
 internal fn square(side: i32, tile: i32, components: List<ByteList>) -> ByteList {
+    return oblong([side, side], [tile, tile], components);
+}
+
+/// The same of an image and of tiles that each have a width and a height.
+internal fn oblong(image: [i32, i32], tile: [i32, i32], components: List<ByteList>) -> ByteList {
     let mut size: ByteList = b"\x00\x00";
-    for let value of [side, side, 0, 0, tile, tile, 0, 0] as List<i32> {
+    for let value of [image.0, image.1, 0, 0, tile.0, tile.1, 0, 0] as List<i32> {
         size.push_be(value);
     }
     size.push_be(components.len() as u16);

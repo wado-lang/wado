@@ -68,7 +68,7 @@ fn written_operator(case: &String, fields: List<Field>, w: &mut CodeWriter) {
     w.line(`return OnnxOp::${*case};`);
     w.end();
     w.blank();
-    w.begin(`fn read(node: &mut Decomposed) -> Result<${name}, String>`);
+    w.begin(`fn read(node: &Decomposed) -> Result<${name}, String>`);
     w.begin(`return Result::Ok(${name}`);
     for let f of &fields {
         w.line(`${f.name}: node.${f.read},`);

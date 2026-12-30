@@ -8,6 +8,8 @@ import Zlib.Extend
 import Zlib.Resume
 import Zlib.Steps
 import Zlib.Window
+import Zlib.Shift
+import Zlib.Prefix
 import Zlib.Utf8
 import Zlib.GzipWrite
 import Zlib.Encode

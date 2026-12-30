@@ -233,6 +233,9 @@ toolchain that the libraries the task builds import, those included.
   and more. `Steps.Closed P` says `bind` keeps `P`, and `pure`, `throw` and
   each step that reads or writes the state have it, and `Closed.blocks`,
   `Closed.rest` and `Closed.codesRest` carry it to every run.
+- `Shift.shifts`: no step of a run reads input behind its position. So a run on
+  input with `P` ahead of it, from a position past `P`, is the run on the input
+  alone, its position moved past `P` (`Shifts.unshift`, `Result.unshift`).
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
   possible: the eight bit steps of a byte split into those of its low byte and
@@ -460,6 +463,37 @@ toolchain that the libraries the task builds import, those included.
   the input so far, ends where the spec's run through the piece ends, or fails
   with an error that run allows (`PieceOut`). Each way, the block is given
   back.
+- `TranslatedInflateWindow.keep_window_ok`: `Output::keep_window` keeps only
+  the output's last `keptOf` bytes, the window a match may still reach back
+  into. `Paused.keep`: the stream paused on those bytes decodes on as the
+  spec's run from the whole output does, the bytes dropped put back
+  (`Result.prepend`). `Paused.shift`: likewise past the input the stream has
+  consumed (`Result.unshift`).
+- `TranslatedInflateUpdate.update_ok`: one call of the translated
+  `InflateStream::update` on a nonempty input, from a raw stream paused with
+  its output at 0, lets the output grow by `max_output`, decodes the input in
+  pieces (`loop_ok`, `pass_ok`), returns what they wrote, and keeps the window
+  (`CallOut`). It pauses on all the input, ends where the spec ends on a prefix
+  of it, or fails with an error `ErrOk` allows. Its heap grows with the fewer
+  of the bytes `max_output` allows and the bytes the spec writes from all the
+  input.
+- `Zlib.Prefix.inflateRun_prefix`: what the spec writes from an input, it
+  writes as the start of what it writes from that input followed by more,
+  however either run ends.
+- `TranslatedInflateOpen.new_raw_ok`: `InflateStream::new` opens a raw stream
+  paused on no input, the spec's run from its first bit still to come.
+- `TranslatedInflateFeed.update_split`: from a raw stream `InflateStream::new`
+  opens, `update` called on each piece in turn (`feedAll`) returns, call by
+  call, what the spec writes from all the input so far, past what the calls
+  before it returned (`Fed`, `FeedOut`). Where the calls end the stream, none
+  failing, all they returned is what `inflateAt` writes from all the pieces,
+  however the input was split. A call fails only with an error the spec's run
+  allows, and never with `TruncatedDeflateData` (`Fails`). It needs every piece
+  nonempty, all the input under 2^30 bytes, and the blocks the calls hand out
+  to fit under 4 GiB together (`Fits`). `Fits` counts eight bytes for each byte
+  a call may write, the fewer of what its `max_output` allows and what the spec
+  writes from all the input so far, so it covers any `max_output`, the default
+  of `i32::MAX` included.
 - `TranslatedInflateStream.decode_whole_raw`, `decode_whole_zlib` and
   `TranslatedInflateGzip.decode_whole_gzip`: the translated
   `InflateStream::decode_whole`, on a stream at a member's start (`Fresh`),

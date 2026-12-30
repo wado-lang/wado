@@ -114,10 +114,19 @@ pub fn pool_kernel(node: &Node, spatial: i32) -> Result<List<i32>, AttrError> {
 /// An integer list attribute of `count` entries no smaller than `least`, each
 /// `least` where the attribute is absent.
 pub fn ints(node: &Node, name: String, count: i32, least: i32) -> Result<List<i32>, AttrError> {
-    let Some(attr) = node.attr(name) else {
+    let given = if let Some(attr) = node.attr(name) {
+        Option::Some(attr.ints()?);
+    } else {
+        null;
+    };
+    return integers(name, given, count, least);
+}
+
+/// `given`, the attribute `name`, as `ints` reads it.
+pub fn integers(name: String, given: Option<List<i64>>, count: i32, least: i32) -> Result<List<i32>, AttrError> {
+    let Some(written) = given else {
         return Result::Ok(List::<i32>::filled(count, least));
     };
-    let written = attr.ints()?;
     if written.len() != count {
         return Result::Err(AttrError {
             attr: name,

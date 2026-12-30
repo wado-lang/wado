@@ -4,54 +4,77 @@ use { axis_indices } from "../fold.wado";
 use { Poly } from "../poly.wado";
 use { ElementKind } from "../runtime/tensor.wado";
 use { Decomposed, FunctionBody, int_holder, ordinals } from "./body.wado";
+use {
+    ComMicrosoftGatherBlockQuantizedOp,
+    ComMicrosoftGatherNDOp,
+    ComMicrosoftTorchEmbeddingOp,
+    GatherElementsOp,
+    GatherNDOp,
+    ReverseSequenceOp,
+    ScatterElementsOp,
+    ScatterNDOp,
+    ScatterOp,
+    SliceOp,
+    TensorScatterOp,
+    TopKOp,
+} from "./operators.wado";
 
 /// `GatherElements`, "out[i][j][k] = input[i][index[i][j][k]][k] if axis = 1":
 /// each element's position in the data flattened, gathered from it.
-internal fn gather_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [coordinates, axis] = element_coordinates(decomposed, body)?;
-    body.output(body.gathered_at(&node.inputs[0], coordinates, [axis]), &node);
+internal fn gather_elements(
+    op: GatherElementsOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { data, indices, axis: asked, output } = op;
+    let [coordinates, axis] = element_coordinates(decomposed, body, [indices, data], asked)?;
+    body.output_as(body.gathered_at(&data, coordinates, [axis]), &output);
     return Result::Ok(());
 }
 
 /// `TopK`: "the k largest elements" along `axis`, or the smallest, and their
 /// indices. The order "is undefined" where `sorted` is 0, which is then the
 /// sorted one too. The oldest form holds K as an attribute.
-internal fn top_k(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let x = node.inputs[0];
-    let rank = decomposed.extents_of(0)?.len();
-    let axis = decomposed.axis_attr("axis", rank)?;
+internal fn top_k(op: TopKOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        x,
+        k: operand,
+        axis: asked,
+        // Opset 11 adds it, and `sorted`.
+        largest,
+        sorted: _,
+        k_attr,
+        values,
+        indices: output,
+    } = op;
+    let rank = decomposed.extents_of(x)?.len();
+    let axis = decomposed.axis_of(asked, rank)?;
     let [k, count] = if decomposed.since < 10 {
-        let given = decomposed.count_attr("k")?;
+        let given = decomposed.positive("k", decomposed.needed("k", k_attr)?)?;
         [
             Poly::constant(given),
             body.ints([given]),
         ];
     } else {
-        let given = decomposed.polys_of(1)?;
+        let named = decomposed.given("K", operand)?;
+        let given = decomposed.polys_of(named)?;
         if given.len() != 1 {
-            return Result::Err(`${site}: K holds ${given.len()} counts, and the operator reads one`);
+            return Result::Err(
+                `${decomposed.node.site()}: K holds ${given.len()} counts, and the operator reads one`,
+            );
         }
-        [given[0], node.inputs[1]];
+        [given[0], named];
     };
     decomposed.at_most(&Poly::constant(1), &k, "K must be positive")?;
-    decomposed.at_most(&k, &decomposed.extent_of(0, axis)?.poly(), `K must be at most axis ${axis} of ${x}`)?;
-    let mut descending = true;
-    // Opset 11 adds both.
-    if decomposed.since >= 11 {
-        descending = decomposed.int_attr("largest")? != 0;
-        decomposed.int_attr("sorted")?;
-    }
-    let indices = body.first_sorted(&x, &count, axis, descending);
-    body.outputs_after(&node, [indices]);
-    if node.has_output(0) {
+    decomposed.at_most(&k, &decomposed.extent_of(x, axis)?.poly(), `K must be at most axis ${axis} of ${x}`)?;
+    let indices = body.first_sorted(&x, &count, axis, largest.unwrap_or(1) != 0);
+    body.kept_as(&indices, &output);
+    if values matches { Some(_) } {
         let mut coordinates: List<String> = [];
         for let a of 0..<rank {
             coordinates.push(if a == axis { indices } else { body.positions_along(&x, a, rank) });
         }
-        body.output(body.gathered_at(&x, coordinates, []), &node);
+        body.output_as(body.gathered_at(&x, coordinates, []), &values);
     }
     return Result::Ok(());
 }
@@ -61,29 +84,51 @@ internal fn top_k(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resul
 /// `starts[i]` and `ends[i]` have `dims[axes[i]]` added to them", and each is
 /// then clamped to the axis, an end to "`[-1, dims[axes[i]]-1]`" for negative
 /// stepping.
-internal fn slice_between(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    decomposed.ranked(1, 1)?;
-    decomposed.ranked(2, 1)?;
-    let count = decomposed.known_extent(1, 0)? as i32;
-    let listed = if node.has_operand(3) { decomposed.numbers_of(3)? } else { ordinals(count) };
-    let steps = if node.has_operand(4) { decomposed.numbers_of(4)? } else { List::<i64>::filled(count, 1) };
-    let ends = decomposed.known_extent(2, 0)?;
-    if ends != count as i64 || listed.len() != count || steps.len() != count {
+internal fn slice_between(op: SliceOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let {
+        data,
+        starts: given_starts,
+        ends: given_ends,
+        axes: given_axes,
+        steps: given_steps,
+        // A bound only the run knows is an operand, which opset 10 adds in place
+        // of these.
+        axes_attr: _,
+        ends_attr: _,
+        starts_attr: _,
+        output,
+    } = op;
+    let site = decomposed.node.site();
+    let starts = decomposed.given("starts", given_starts)?;
+    let ends = decomposed.given("ends", given_ends)?;
+    decomposed.ranked(starts, 1)?;
+    decomposed.ranked(ends, 1)?;
+    let count = decomposed.known_extent(starts, 0)? as i32;
+    let listed = if let Some(own) = given_axes {
+        decomposed.numbers_of(own)?;
+    } else {
+        ordinals(count);
+    };
+    let steps = if let Some(own) = given_steps {
+        decomposed.numbers_of(own)?;
+    } else {
+        List::<i64>::filled(count, 1);
+    };
+    let last_count = decomposed.known_extent(ends, 0)?;
+    if last_count != count as i64 || listed.len() != count || steps.len() != count {
         return Result::Err(
-            `${site}: ${count} starts, ${ends} ends, ${listed.len()} axes and ${steps.len()} steps do not pair up`,
+            `${site}: ${count} starts, ${last_count} ends, ${listed.len()} axes and ${steps.len()} steps do not pair up`,
         );
     }
     if steps.contains(&0) {
         return Result::Err(`${site}: a step is 0`);
     }
-    let axes = axis_indices(&listed, decomposed.extents_of(0)?.len()).map_err(&|reason| `${site}: ${reason}`)?;
+    let axes = axis_indices(&listed, decomposed.extents_of(data)?.len()).map_err(&|reason| `${site}: ${reason}`)?;
     let bounds: List<String> = [
-        body.cast_to(node.inputs[1], ElementKind::I64),
-        body.cast_to(node.inputs[2], ElementKind::I64),
+        body.cast_to(starts, ElementKind::I64),
+        body.cast_to(ends, ElementKind::I64),
     ];
-    let mut y = node.inputs[0];
+    let mut y = data;
     for let [i, axis] of axes.into_iter().enumerate() {
         let extent = body.extent(&y, axis);
         // Walking backwards, the first position is the axis's last, and the end
@@ -104,125 +149,219 @@ internal fn slice_between(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         let positions = body.node(_::Range, [held[0], held[1], body.whole(steps[i])], []);
         y = body.node(_::Gather, [y, positions], [int_holder("axis", axis as i64)]);
     }
-    body.output(y, &node);
+    body.output_as(y, &output);
     return Result::Ok(());
 }
 
 /// `TorchEmbedding`: the rows of the "embedding matrix of size N x M" that the
-/// indices name. Its other operands say what a gradient does.
-internal fn torch_embedding(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    decomposed.ranked(0, 2)?;
-    body.output_to(_::Gather, [node.inputs[0], node.inputs[1]], node.outputs[0]);
+/// indices name.
+internal fn torch_embedding(
+    op: ComMicrosoftTorchEmbeddingOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        weight,
+        indices,
+        // Both say what a gradient does.
+        padding_idx: _,
+        scale_grad_by_freq: _,
+        y,
+    } = op;
+    decomposed.ranked(weight, 2)?;
+    body.output_as(body.binary(_::Gather, &weight, &indices), &y);
     return Result::Ok(());
 }
 
 /// `GatherBlockQuantized` of a table of more than two axes, as the kernel takes
 /// one of two: each of its first axis's entries is as many rows as the axes
 /// before the last make, and an index names them all.
-internal fn gather_block_quantized(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let rank = decomposed.extents_of(0)?.len();
-    let gathered = decomposed.axis_attr("gather_axis", rank)?;
-    let along = decomposed.axis_attr("quantize_axis", rank)?;
+internal fn gather_block_quantized(
+    op: ComMicrosoftGatherBlockQuantizedOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let {
+        data,
+        indices,
+        scales,
+        zero_points,
+        bits,
+        block_size,
+        gather_axis,
+        quantize_axis,
+        output,
+    } = op;
+    let rank = decomposed.extents_of(data)?.len();
+    let gathered = decomposed.axis_of(gather_axis, rank)?;
+    let along = decomposed.axis_of(quantize_axis, rank)?;
     let last = rank - 1;
     // "For uint8 data, the `gather_axis` must be 0", and "`gather_axis` and
     // `quantize_axis` must differ". onnxruntime takes the last axis alone.
     if gathered != 0 || along != last || last == 0 {
         return Result::Err(
-            `${node.site()}: a table of bytes is gathered along its first axis and quantized along its last of two or more, not along ${gathered} and ${along} of ${rank}`,
+            `${decomposed.node.site()}: a table of bytes is gathered along its first axis and quantized along its last of two or more, not along ${gathered} and ${along} of ${rank}`,
         );
     }
     let mut within: List<i64> = [];
     for let axis of 1..<last {
-        within.push(decomposed.known_extent(0, axis)?);
+        within.push(decomposed.known_extent(data, axis)?);
     }
     let each = within.into_iter().fold(1 as i64, &|all, n| all * n);
-    let entries = decomposed.known_extent(0, 0)?;
-    let mut operands = node.inputs;
-    for let index of [0, 2, 3] as List<i32> {
-        if !node.has_operand(index) {
-            continue;
-        }
-        decomposed.ranked(index, rank)?;
+    let entries = decomposed.known_extent(data, 0)?;
+    let mut in_rows = |table: String| -> Result<String, String> {
+        decomposed.ranked(table, rank)?;
         for let axis of 0..<last {
-            decomposed.fitted([index, axis], [0, axis], _::Equal)?;
+            decomposed.fitted([table, axis], [data, axis], _::Equal)?;
         }
-        let row = body.extents(&node.inputs[index], last as i64, null);
-        operands[index] = body.shaped(&node.inputs[index], [body.ints([entries * each]), row]);
-    }
+        let row = body.extents(&table, last as i64, null);
+        return Result::Ok(body.shaped(&table, [body.ints([entries * each]), row]));
+    };
+    let [codes, by_row] = [
+        in_rows(data)?,
+        in_rows(scales)?,
+    ];
+    let points = if let Some(own) = zero_points {
+        Option::Some(in_rows(own)?);
+    } else {
+        null;
+    };
 
-    let given = decomposed.indices(body)?;
+    let given = decomposed.indices_of(body, indices)?;
     let count = body.whole(entries);
     let place = body.from_start(&given, &count);
     // One past the entries names rows past the table's, which read zeros too.
     let is_held = body.binary(_::Equal, &place, &body.held_within(&place, &count));
     let entry = body.node(_::Where, [is_held, place, count], []);
     let first = body.binary(_::Mul, &body.binary(_::Unsqueeze, &entry, &body.ints([-1])), &body.whole(each));
-    operands[1] = body.binary(_::Add, &first, &body.counted_to(0, &body.ints([each])));
+    let named = body.binary(_::Add, &first, &body.counted_to(0, &body.ints([each])));
+    let mut operands: List<String> = [codes, named, by_row];
+    if let Some(own) = points {
+        operands.push(own);
+    }
     let rows = body.node(_::ComMicrosoftGatherBlockQuantized, operands, [
-        int_holder("bits", decomposed.int_attr("bits")?),
-        int_holder("block_size", decomposed.int_attr("block_size")?),
+        int_holder("bits", bits),
+        int_holder("block_size", block_size),
     ]);
     let y = body.shaped(&rows, [
         body.unary(_::Shape, &given),
         body.ints(within),
         body.extents(&rows, -1, null),
     ]);
-    body.output(y, &node);
+    body.output_as(y, &output);
     return Result::Ok(());
 }
 
-/// `ScatterElements`, and the `Scatter` before it: "the target coordinate is
-/// the entry's coordinate with the coordinate along `axis` replaced by the
-/// corresponding value in `indices`", each a position in the data flattened.
-internal fn scatter_elements(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let reduction = decomposed.reduction()?;
-    let [coordinates, axis] = element_coordinates(decomposed, body)?;
-    let y = body.scattered_at(decomposed, &node.inputs[0], coordinates, [axis], &node.inputs[2], reduction);
-    body.output(y, &node);
+/// `ScatterElements`: "the target coordinate is the entry's coordinate with the
+/// coordinate along `axis` replaced by the corresponding value in `indices`",
+/// each a position in the data flattened.
+internal fn scatter_elements(
+    op: ScatterElementsOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { data, indices, updates, axis, reduction, output } = op;
+    return elements_scattered(
+        decomposed,
+        body,
+        [data, indices, updates],
+        axis,
+        reduction_of(reduction),
+        &output,
+    );
+}
+
+/// `Scatter`, `ScatterElements` before it was renamed.
+internal fn scatter(op: ScatterOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { data, indices, updates, axis, output } = op;
+    return elements_scattered(decomposed, body, [data, indices, updates], axis, "none", &output);
+}
+
+fn elements_scattered(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    given: [String, String, String],
+    along: i64,
+    reduction: String,
+    output: &Option<String>,
+) -> Result<(), String> {
+    let [data, indices, updates] = given;
+    let [coordinates, axis] = element_coordinates(decomposed, body, [indices, data], along)?;
+    body.output_as(body.scattered_at(decomposed, &data, coordinates, [axis], &updates, reduction), output);
     return Result::Ok(());
 }
 
-/// The coordinate along each axis of the data that each of the indices, operand
-/// 1, names: its own, but along the `axis` returned beside them, where it is
-/// the index.
-fn element_coordinates(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[List<String>, i32], String> {
-    let rank = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, rank)?;
-    let axis = decomposed.axis_attr("axis", rank)?;
+/// The `reduction` of a scatter, which has one from opset 16 on.
+fn reduction_of(given: Option<String>) -> String {
+    return given.unwrap_or("none");
+}
+
+/// The coordinate along each axis of the data, `beside.1`, that each of the
+/// indices, `beside.0`, names: its own, but along the axis `along`, returned
+/// beside them, where it is the index.
+fn element_coordinates(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    beside: [String, String],
+    along: i64,
+) -> Result<[List<String>, i32], String> {
+    let rank = decomposed.extents_of(beside.1)?.len();
+    decomposed.ranked(beside.0, rank)?;
+    let axis = decomposed.axis_of(along, rank)?;
     let mut coordinates: List<String> = [];
     for let a of 0..<rank {
         coordinates.push(if a == axis {
-            decomposed.indices(body)?;
+            decomposed.indices_of(body, beside.0)?;
         } else {
-            decomposed.own_positions(body, a, rank, _::AtMost)?;
+            decomposed.own_positions(body, beside, a, rank, _::AtMost)?;
         });
     }
     return Result::Ok([coordinates, axis]);
 }
 
 /// `GatherND`, "output[p] = data[p[:b] + tuple(indices[p])]" for `b` the
-/// `batch_dims`: each tuple's position in the data with the axes it indexes
-/// flattened, gathered from it.
-internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let rank = decomposed.extents_of(0)?.len();
-    let given = decomposed.extents_of(1)?;
-    // Only from opset 12 on. onnxruntime's own `GatherND`, at version 1, has none.
-    let batch = if decomposed.since < 12 { 0 as i64 } else { decomposed.int_attr("batch_dims")? };
-    if !(0 <= batch < i32::min(rank, given.len()) as i64) {
-        return Result::Err(`${site}: batch_dims ${batch} is not below both ranks, ${rank} and ${given.len()}`);
+/// `batch_dims`, which opset 12 adds.
+internal fn gather_nd(op: GatherNDOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { data, indices, batch_dims, output } = op;
+    return tuples_gathered(decomposed, body, [data, indices], batch_dims.unwrap_or(0), &output);
+}
+
+/// onnxruntime's `GatherND`, which has no `batch_dims`.
+internal fn contrib_gather_nd(
+    op: ComMicrosoftGatherNDOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { data, indices, output } = op;
+    return tuples_gathered(decomposed, body, [data, indices], 0, &output);
+}
+
+/// What each tuple of `given.1` names in `given.0` past the first `batch` axes:
+/// its position in the data with the axes it indexes flattened, gathered from it.
+fn tuples_gathered(
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+    given: [String, String],
+    batch: i64,
+    output: &Option<String>,
+) -> Result<(), String> {
+    let [data, indices] = given;
+    let [rank, tuples] = [
+        decomposed.extents_of(data)?.len(),
+        decomposed.extents_of(indices)?.len(),
+    ];
+    if !(0 <= batch < i32::min(rank, tuples) as i64) {
+        return Result::Err(
+            `${decomposed.node.site()}: batch_dims ${batch} is not below both ranks, ${rank} and ${tuples}`,
+        );
     }
     let first = batch as i32;
-    let last = given.len() - 1;
-    let count = decomposed.tuple_length(1, rank - first)?;
-    let mut coordinates = decomposed.leading_positions(body, first, last)?;
-    coordinates.extend(&body.tuple_coordinates(&decomposed.indices(body)?, count, last));
+    let last = tuples - 1;
+    let count = decomposed.tuple_length(indices, 1, rank - first)?;
+    let mut coordinates = decomposed.leading_positions(body, [indices, data], first, last)?;
+    coordinates.extend(&body.tuple_coordinates(&decomposed.indices_of(body, indices)?, count, last));
     let signed: List<i32> = (first..<first + count).into_iter().collect();
-    body.output(body.gathered_at(&node.inputs[0], coordinates, signed), &node);
+    body.output_as(body.gathered_at(&data, coordinates, signed), output);
     return Result::Ok(());
 }
 
@@ -230,28 +369,27 @@ internal fn gather_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
 /// output[tuple(indices[i])]": written along the axes a tuple indexes
 /// flattened into one, then in the data's shape again. "When k = 0, each tuple
 /// addresses the entire tensor", which is then the one slice of an axis of 1.
-internal fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let [x, updates] = [node.inputs[0], node.inputs[2]];
-    let reduction = decomposed.reduction()?;
-    let count = decomposed.tuple_length(0, decomposed.extents_of(0)?.len())?;
-    let last = decomposed.extents_of(1)?.len() - 1;
-    let indices = decomposed.indices(body)?;
+internal fn scatter_nd(op: ScatterNDOp, decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let { data, indices: given, updates, reduction: asked, output } = op;
+    let reduction = reduction_of(asked);
+    let count = decomposed.tuple_length(given, 0, decomposed.extents_of(data)?.len())?;
+    let last = decomposed.extents_of(given)?.len() - 1;
+    let indices = decomposed.indices_of(body, given)?;
     let y = match count {
         0 => {
-            let whole = body.binary(_::Unsqueeze, &x, &body.ints([0]));
+            let whole = body.binary(_::Unsqueeze, &data, &body.ints([0]));
             let first = body.binary(_::Expand, &body.whole(0), &body.extents(&indices, 0, Option::Some(last as i64)));
             let written = body.scattered_at(decomposed, &whole, [first], [], &updates, reduction);
-            body.shaped(&written, [body.unary(_::Shape, &x)]);
+            body.shaped(&written, [body.unary(_::Shape, &data)]);
         },
-        1 => body.scattered(decomposed, &x, &indices, &updates, reduction),
+        1 => body.scattered(decomposed, &data, &indices, &updates, reduction),
         _ => {
             let coordinates = body.tuple_coordinates(&indices, count, last);
             let signed: List<i32> = (0..<count).into_iter().collect();
-            body.scattered_at(decomposed, &x, coordinates, signed, &updates, reduction);
+            body.scattered_at(decomposed, &data, coordinates, signed, &updates, reduction);
         },
     };
-    body.output(y, &node);
+    body.output_as(y, &output);
     return Result::Ok(());
 }
 
@@ -259,17 +397,20 @@ internal fn scatter_nd(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// position along `axis` is "write_indices[batch_idx] + sequence_idx", modulo
 /// the cache's length where `mode` is `circular`. The axes through `axis` are
 /// flattened into one.
-internal fn tensor_scatter(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [past, update] = [node.inputs[0], node.inputs[1]];
-    let held = decomposed.extents_of(0)?.len();
-    decomposed.ranked(1, held)?;
-    let axis = decomposed.axis_attr("axis", held)?;
+internal fn tensor_scatter(
+    op: TensorScatterOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { past_cache, update, write_indices, axis: asked, mode, present_cache } = op;
+    let site = decomposed.node.site();
+    let held = decomposed.extents_of(past_cache)?.len();
+    decomposed.ranked(update, held)?;
+    let axis = decomposed.axis_of(asked, held)?;
     if axis == 0 {
         return Result::Err(`${site}: axis 0 is the batch, which no sequence runs along`);
     }
-    let circular = match decomposed.string_attr("mode")? {
+    let circular = match mode {
         "linear" => false,
         "circular" => true,
         other => {
@@ -277,40 +418,38 @@ internal fn tensor_scatter(decomposed: &mut Decomposed, body: &mut FunctionBody)
         },
     };
     let rank = axis + 1;
-    let mut coordinates = decomposed.leading_positions(body, axis, rank)?;
-    let mut along = decomposed.own_positions(body, axis, rank, _::AtMost)?;
-    if node.has_operand(2) {
-        decomposed.ranked(2, 1)?;
-        decomposed.fitted([2, 0], [0, 0], _::Equal)?;
-        along = body.binary(_::Add, &along, &body.followed(&node.inputs[2], &body.ints([rank as i64])));
+    let mut coordinates = decomposed.leading_positions(body, [update, past_cache], axis, rank)?;
+    let mut along = decomposed.own_positions(body, [update, past_cache], axis, rank, _::AtMost)?;
+    if let Some(starts) = write_indices {
+        decomposed.spans(starts, past_cache, [0])?;
+        along = body.binary(_::Add, &along, &body.followed(&starts, &body.ints([rank as i64])));
         if circular {
-            along = body.wrapped(&along, &body.extent(&past, axis));
+            along = body.wrapped(&along, &body.extent(&past_cache, axis));
         }
     }
     coordinates.push(along);
-    body.output(body.scattered_at(decomposed, &past, coordinates, [], &update, "none"), &node);
+    let y = body.scattered_at(decomposed, &past_cache, coordinates, [], &update, "none");
+    body.output_as(y, &present_cache);
     return Result::Ok(());
 }
 
 /// `ReverseSequence`: "For each slice i iterating on batch axis, the operator
 /// reverses the first sequence_lens[i] elements on time axis, and copies
 /// elements whose index's beyond sequence_lens[i] to the output."
-internal fn reverse_sequence(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
-    let node = decomposed.node;
-    let site = node.site();
-    let [x, lengths] = [node.inputs[0], node.inputs[1]];
-    let [batch, time] = [
-        decomposed.int_attr("batch_axis")?,
-        decomposed.int_attr("time_axis")?,
-    ];
+internal fn reverse_sequence(
+    op: ReverseSequenceOp,
+    decomposed: &mut Decomposed,
+    body: &mut FunctionBody,
+) -> Result<(), String> {
+    let { input, sequence_lens, batch_axis: batch, time_axis: time, y } = op;
+    let site = decomposed.node.site();
     if ![batch, time] matches { [0, 1] | [1, 0] } {
         return Result::Err(`${site}: batch_axis ${batch} and time_axis ${time} are not 0 and 1 in either order`);
     }
-    if decomposed.extents_of(0)?.len() < 2 {
-        return Result::Err(`${site}: ${x} has no axis 1, and the operator reads a batch and a time axis`);
+    if decomposed.extents_of(input)?.len() < 2 {
+        return Result::Err(`${site}: ${input} has no axis 1, and the operator reads a batch and a time axis`);
     }
-    decomposed.ranked(1, 1)?;
-    decomposed.fitted([1, 0], [0, batch as i32], _::Equal)?;
-    body.output(body.reversed_within(&x, &lengths, [batch as i32, time as i32]), &node);
+    decomposed.spans(sequence_lens, input, [batch as i32])?;
+    body.output_as(body.reversed_within(&input, &sequence_lens, [batch as i32, time as i32]), &y);
     return Result::Ok(());
 }
