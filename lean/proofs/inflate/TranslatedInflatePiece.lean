@@ -199,6 +199,20 @@ never for want of input: it pauses there instead. -/
 def Fails (R : Zlib.Result Unit) (s mx : Nat) (e : «core:deflate/DeflateError») : Prop :=
   e ≠ .TruncatedDeflateData ∧ ErrOk R s mx e
 
+/-- A bound the run's output stays within counts for nothing: a failure under
+one such bound is a failure under any other. -/
+theorem Fails.rebound {R : Zlib.Result Unit} {s m m' : Nat} {e : «core:deflate/DeflateError»}
+    (h : Fails R s m e) (hm : s + R.state.out.size ≤ m) (hm' : s + R.state.out.size ≤ m') : Fails R s m' e := by
+  obtain ⟨hne, h⟩ := h
+  refine ⟨hne, ?_⟩
+  cases R with
+  | ok a st => exact absurd h.1 (by simp only [Result.state] at hm; omega)
+  | error err st =>
+    intro ht
+    rcases h ht with h | ⟨h1, -⟩
+    · exact .inl h
+    · simp only [Result.state] at hm; omega
+
 /-- How `decode_piece` leaves a stream `Paused` on `data` from `c`, given
 `piece`: paused again on `data ++ piece`, with the run going on through it, or
 past the stream's end where the spec ends, or failed as `Fails` allows. The

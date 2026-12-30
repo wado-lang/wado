@@ -92,18 +92,15 @@ theorem out_shift (D O : ByteArray) (r : Zlib.Result Unit) :
 /-- How a call of `update` on `input`, allowed `more`, leaves a stream fed `P`
 that returned `Y`: fed `P ++ input`, all of `input` consumed, its output
 returned; or ended where the spec ends on a prefix of `input`, all the spec
-wrote returned; or failed where the spec fails, or passes the bound, on one.
-The bound is `more` past `Y`, cut where the output would pass `i32::MAX` less
-the slack, which the `k` bytes it keeps of `Y` count toward. -/
+wrote returned; or failed where the spec fails, or passes the bound, on one. -/
 def FedOut (w : Nat) (E : List (Nat × Nat)) (Q fb : Nat) (P Y input : ByteArray) (more : Nat) :
     Ret × IS → Mem → Prop
   | (.Ok r, z'), mem =>
       (∃ y, r.output = listOf y ∧ r.consumed = Int32.ofNat input.size ∧ Fed w E Q fb (P ++ input) (Y ++ y) z' mem) ∨
       ∃ j st y, j ≤ input.size ∧ inflateRun (P ++ input.extract 0 j) 0 w = .ok () st ∧ st.out = Y ++ y ∧
         r.output = listOf y ∧ z'.part = .End
-  | (.Err e, z'), _ => ∃ j k, j ≤ input.size ∧ k ≤ 2 * w ∧
-      Fails (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + min more (2147483647 - 273 - k)) e ∧
-      z'.failed = true
+  | (.Err e, z'), _ => ∃ j, j ≤ input.size ∧
+      Fails (inflateRun (P ++ input.extract 0 j) 0 w) 0 (Y.size + more) e ∧ z'.failed = true
 
 /-- A call of `update` on a nonempty `input` leaves a fed stream as `FedOut`
 says, where all the input so far stays under 1 GiB and the call's blocks fit
@@ -153,10 +150,27 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
   · obtain ⟨j, hj, hE, hf⟩ := hco
     have hE' := fails_shift D O hE
     rw [← hrun] at hE'
-    refine ⟨j, kept.size, hj, hk2, ?_, hf⟩
-    rw [show Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more by
-      rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc]]
-    exact hE'
+    refine ⟨j, hj, ?_, hf⟩
+    have hbound : Y.size + min more (2147483647 - 273 - kept.size) = O.size + allowed kept.size more := by
+      rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc]
+    rw [← hbound] at hE'
+    -- The bound is cut only past 2^29, beyond all the spec writes.
+    have h29 : min more (specOut w (P ++ input)) < 2 ^ 29 := by
+      have := hroom
+      unfold nextFb at this
+      generalize input.size * wide (P ++ input).size = a at this
+      generalize wide (3 * w + 273) = b at this
+      omega
+    by_cases hm : more < 2 ^ 29
+    · rwa [Nat.min_eq_left (by omega : more ≤ 2147483647 - 273 - kept.size)] at hE'
+    · have hj' : (Result.state (inflateRun (P ++ input.extract 0 j) 0 w)).out.size ≤ specOut w (P ++ input) := by
+        obtain ⟨x, hx⟩ := Zlib.Prefix.inflateRun_prefix (P ++ input.extract 0 j) (input.extract j input.size) 0 w
+        rw [ByteArray.append_assoc, ByteArray.extract_append_extract, Nat.zero_min, Nat.max_eq_right hj,
+          ByteArray.extract_zero_size] at hx
+        have := congrArg ByteArray.size hx
+        rw [ByteArray.size_append] at this
+        unfold specOut; omega
+      exact hE'.rebound (by omega) (by omega)
 
 /-- `update` called on each piece in turn, each allowed its `more`, until one
 fails or ends the stream; the results it returned, and the stream. -/
@@ -189,8 +203,8 @@ def FeedOut (w : Nat) (E : List (Nat × Nat)) (Q : Nat) : Nat → ByteArray → 
         ((o.consumed = Int32.ofNat p.size ∧ FeedOut w E Q (nextFb fb w m P p) (P ++ p) (Y ++ y) ps (rs', z) mem) ∨
         rs' = [] ∧ z.part = .End ∧ ∃ j st, j ≤ p.size ∧ inflateRun (P ++ p.extract 0 j) 0 w = .ok () st ∧
           st.out = Y ++ y)
-    | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j k, j ≤ p.size ∧ k ≤ 2 * w ∧
-        Fails (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + min m (2147483647 - 273 - k)) e
+    | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j, j ≤ p.size ∧
+        Fails (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + m) e
 
 theorem Fed.part {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
     (h : Fed w E Q fb P Y z mem) : z.part = .Body :=
@@ -217,8 +231,8 @@ theorem feedAll_ok {w : Nat} {E : List (Nat × Nat)} {Q F : Nat} (hw15 : w ≤ 2
         exact ⟨_, _, rfl, _, _, rfl, y, hout, .inl ⟨hcons, hfo'⟩⟩
       · simp only [hpart]
         exact ⟨_, _, rfl, _, _, rfl, y, hout, .inr ⟨rfl, hpart, j, st, hj, hrun, hst⟩⟩
-    · obtain ⟨j, k, hj, hk, hE, hf⟩ := hfo
-      exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, k, hj, hk, hE⟩
+    · obtain ⟨j, hj, hE, hf⟩ := hfo
+      exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, hj, hE⟩
 
 /-- The pieces, one after another. -/
 def joined : List (ByteArray × Nat) → ByteArray

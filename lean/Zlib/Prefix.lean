@@ -5,11 +5,11 @@ import Zlib.Window
 
 What the spec's DEFLATE decoder writes from an input, it writes as the start
 of what it writes from that input followed by more, however either run ends.
-Where the run on less input succeeds, the run on more succeeds the same
-(`Extend`). Where it fails, it failed in a state the run on more reaches too,
-or for want of input, where the run on more goes on: a run only appends to its
-output (`Window.Grows`), so it ends with what the run on less wrote and more.
-`inflateRun_prefix` concludes this for a raw stream.
+`inflateRun_prefix` states this of a raw stream's output, and of nothing else.
+
+The proof goes by steps. Where the run on less input succeeds, the run on more
+succeeds the same (`Extend`). Where it fails, the run on more has written at
+least as much by then, and only appends after (`Window.Grows`).
 -/
 
 namespace Zlib.Prefix
