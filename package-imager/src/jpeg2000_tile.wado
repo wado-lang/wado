@@ -253,8 +253,11 @@ fn samples_of<N: Coefficient>(
     let stride = tile.rect.width();
     let mut values = Table::of(stride * tile.rect.height());
     let mut index = 0;
-    for let [r, resolution] of (&tile.resolutions).into_iter().enumerate() {
-        for let [b, band] of (&resolution.bands).into_iter().enumerate() {
+    // By place, as `enumerate` copies what it walks.
+    for let r of 0..<tile.resolutions.len() {
+        let resolution = &tile.resolutions[r];
+        for let b of 0..<resolution.bands.len() {
+            let band = &resolution.bands[b];
             let [exponent, mantissa] = quantization.step(index, style.levels - band.level).ok_or(ImageError::Malformed)?;
             index += 1;
             // "Mb = G + εb - 1".

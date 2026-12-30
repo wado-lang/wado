@@ -8,26 +8,7 @@ use { Plane, PlaneAxis, color_image } from "./plane.wado";
 use { ByteOrder, Reader } from "./reader.wado";
 use { FilterKind, Smoothing, smooth } from "./webp_lossy_filter.wado";
 use { COEFFICIENT_ODDS, COEFFICIENT_UPDATE_ODDS, SUBBLOCK_MODE_ODDS } from "./webp_lossy_odds.wado";
-use {
-    B_DC_PRED,
-    B_HE_PRED,
-    B_HD_PRED,
-    B_HU_PRED,
-    B_LD_PRED,
-    B_PRED,
-    B_RD_PRED,
-    B_TM_PRED,
-    B_VE_PRED,
-    B_VL_PRED,
-    B_VR_PRED,
-    Coefficients,
-    DC_PRED,
-    H_PRED,
-    MEANS,
-    Rebuilt,
-    TM_PRED,
-    V_PRED,
-} from "./webp_lossy_prediction.wado";
+use { BlockMode, Coefficients, MEANS, Rebuilt, SubblockMode } from "./webp_lossy_prediction.wado";
 
 /// The image of a `VP8 ` chunk.
 internal fn read_lossy(chunk: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
@@ -145,18 +126,20 @@ impl OddBits {
             }
         }
     }
+
+    /// A mode of `tree`, whose leaves are the cases of `E` by their places.
+    fn mode<E: ReflectEnum>(&mut self, tree: &List<i32>, odds: &List<u8>, first: i32) -> E {
+        return ReflectEnum::<E>::from_discriminant(self.tree(tree, odds, first)).unwrap();
+    }
 }
 
 /// The trees hold two branches for each node: "a positive (even) branch entry is
 /// the index of a deeper interior node, while a nonpositive entry v corresponds
-/// to a leaf whose value is -v".
+/// to a leaf whose value is -v". The value of a mode is its place in its enum.
 global SEGMENT_TREE: List<i32> = [2, 4, -0, -1, -2, -3];
-global LUMA_TREE: List<i32> = [-B_PRED, 2, 4, 6, -DC_PRED, -V_PRED, -H_PRED, -TM_PRED];
-global CHROMA_TREE: List<i32> = [-DC_PRED, 2, -V_PRED, 4, -H_PRED, -TM_PRED];
-global SUBBLOCK_TREE: List<i32> = [
-    -B_DC_PRED, 2, -B_TM_PRED, 4, -B_VE_PRED, 6, 8, 12, -B_HE_PRED, 10, -B_RD_PRED, -B_VR_PRED, -B_LD_PRED, 14,
-    -B_VL_PRED, 16, -B_HD_PRED, -B_HU_PRED,
-];
+global LUMA_TREE: List<i32> = [-4, 2, 4, 6, -0, -1, -2, -3];
+global CHROMA_TREE: List<i32> = [-0, 2, -1, 4, -2, -3];
+global SUBBLOCK_TREE: List<i32> = [-0, 2, -1, 4, -2, 6, 8, 12, -3, 10, -5, -6, -4, 14, -7, 16, -8, -9];
 global LUMA_ODDS: List<u8> = [145, 156, 163, 128];
 global CHROMA_ODDS: List<u8> = [142, 114, 183];
 
@@ -254,41 +237,11 @@ impl FrameHeader {
         // The color space, of which there is one, and whether the samples need
         // no clamping, which clamping leaves as they are.
         bits.literal(2);
-        let has_segments = bits.flag();
-        let mut segment_odds: List<u8> = [];
-        let mut is_absolute = false;
-        let mut quantizers = List::<i32>::filled(4, 0);
-        let mut levels = List::<i32>::filled(4, 0);
-        if has_segments {
-            let states_map = bits.flag();
-            if bits.flag() {
-                is_absolute = bits.flag();
-                for let quantizer of &mut quantizers {
-                    *quantizer = bits.optional_signed(7);
-                }
-                for let level of &mut levels {
-                    *level = bits.optional_signed(6);
-                }
-            }
-            if states_map {
-                for let _ of 0..<3 {
-                    segment_odds.push(if bits.flag() { bits.literal(8) as u8 } else { 255 });
-                }
-            }
-        }
+        let segmentation = Segmentation::read(bits);
         let is_simple = bits.flag();
         let level = bits.literal(6);
         let filter = FilterKind { is_simple, sharpness: bits.literal(3) };
-        let mut level_shift = [0, 0];
-        if bits.flag() && bits.flag() {
-            // By the frame predicted from, the first of which is the own one,
-            // then by the mode, the first of which is `B_PRED`.
-            let mut shifts: List<i32> = [];
-            for let _ of 0..<8 {
-                shifts.push(bits.optional_signed(6));
-            }
-            level_shift = [shifts[0] + shifts[4], shifts[0]];
-        }
+        let level_shift = read_level_shift(bits);
         let partitions = 1 << bits.literal(2);
         let quantizer = bits.literal(7);
         let mut deltas: List<i32> = [];
@@ -304,17 +257,9 @@ impl FrameHeader {
             }
         }
         let coded_odds = if bits.flag() { Option::Some(bits.literal(8)) } else { null };
-        let mut segments: List<Segment> = [];
-        for let i of 0..<if has_segments { 4 } else { 1 } {
-            let of_frame = |own: i32| if is_absolute { 0 } else { own };
-            segments.push(Segment {
-                steps: Steps::of(of_frame(quantizer) + quantizers[i], &deltas),
-                level: of_frame(level) + levels[i],
-            });
-        }
         return FrameHeader {
-            segments,
-            segment_odds,
+            segments: segmentation.segments(quantizer, level, &deltas),
+            segment_odds: segmentation.odds,
             filter,
             is_filtered: level > 0,
             level_shift,
@@ -323,6 +268,79 @@ impl FrameHeader {
             coded_odds,
         };
     }
+}
+
+/// What the frame header states of its segments, 9.3 of the specification.
+struct Segmentation {
+    /// The quantizer index and the filter's level of each segment, of which
+    /// there is one where the frame has none.
+    stated: List<[i32, i32]>,
+    /// Whether they stand in place of the frame's own, to which they are added
+    /// otherwise.
+    is_absolute: bool,
+    /// The odds of a macroblock's segment, or none where it states none.
+    odds: List<u8>,
+}
+
+impl Segmentation {
+    fn read(bits: &mut OddBits) -> Segmentation {
+        if !bits.flag() {
+            return Segmentation {
+                stated: [
+                    [0, 0],
+                ],
+                is_absolute: false,
+                odds: [],
+            };
+        }
+        let states_map = bits.flag();
+        let mut stated = List::<[i32, i32]>::filled(4, [0, 0]);
+        let mut is_absolute = false;
+        if bits.flag() {
+            is_absolute = bits.flag();
+            for let segment of &mut stated {
+                segment.0 = bits.optional_signed(7);
+            }
+            for let segment of &mut stated {
+                segment.1 = bits.optional_signed(6);
+            }
+        }
+        let mut odds: List<u8> = [];
+        if states_map {
+            for let _ of 0..<3 {
+                odds.push(if bits.flag() { bits.literal(8) as u8 } else { 255 });
+            }
+        }
+        return Segmentation { stated, is_absolute, odds };
+    }
+
+    /// The segments of a frame of `quantizer` and `level`, and of the `deltas`
+    /// that `Steps::of` takes.
+    fn segments(&self, quantizer: i32, level: i32, deltas: &List<i32>) -> List<Segment> {
+        let of_frame = |own: i32| if self.is_absolute { 0 } else { own };
+        let mut segments: List<Segment> = [];
+        for let [own_quantizer, own_level] of self.stated {
+            segments.push(Segment {
+                steps: Steps::of(of_frame(quantizer) + own_quantizer, deltas),
+                level: of_frame(level) + own_level,
+            });
+        }
+        return segments;
+    }
+}
+
+/// `level_shift` of a frame header.
+fn read_level_shift(bits: &mut OddBits) -> [i32, i32] {
+    if !bits.flag() || !bits.flag() {
+        return [0, 0];
+    }
+    // By the frame predicted from, the first of which is the own one, then by
+    // the mode, the first of which is `BlockMode::B`.
+    let mut shifts: List<i32> = [];
+    for let _ of 0..<8 {
+        shifts.push(bits.optional_signed(6));
+    }
+    return [shifts[0] + shifts[4], shifts[0]];
 }
 
 impl Steps {
@@ -361,8 +379,8 @@ affine struct Frame {
     planes: List<Rebuilt>,
     /// The modes of the subblocks above, four for each macroblock of a row, and
     /// of those to the left.
-    modes_above: List<i32>,
-    modes_left: List<i32>,
+    modes_above: List<SubblockMode>,
+    modes_left: List<SubblockMode>,
     /// Whether each block along the edge above has a coefficient, `EDGE_BLOCKS`
     /// for each macroblock of a row, and along the edge to the left: 1 or 0.
     held_above: List<i32>,
@@ -372,10 +390,10 @@ affine struct Frame {
 
 /// How a macroblock is predicted.
 struct Modes {
-    luma: i32,
+    luma: BlockMode,
     /// Those of the 16 subblocks.
-    subblocks: List<i32>,
-    chroma: i32,
+    subblocks: List<SubblockMode>,
+    chroma: BlockMode,
 }
 
 impl Frame {
@@ -392,7 +410,7 @@ impl Frame {
                 Rebuilt::of(columns * 8, rows * 8),
             ],
             // "Such predictors are taken to have had the value B_DC_PRED".
-            modes_above: List::filled(columns * 4, B_DC_PRED),
+            modes_above: List::filled(columns * 4, SubblockMode::Dc),
             modes_left: [],
             held_above: List::filled(columns * EDGE_BLOCKS, 0),
             held_left: [],
@@ -404,7 +422,7 @@ impl Frame {
         let mut partitions = given;
         let mut coefficients = Coefficients::none();
         for let row of 0..<self.rows {
-            self.modes_left = List::filled(4, B_DC_PRED);
+            self.modes_left = List::filled(4, SubblockMode::Dc);
             self.held_left = List::filled(EDGE_BLOCKS, 0);
             let tokens = &mut partitions[row % partitions.len()];
             for let column of 0..<self.columns {
@@ -419,23 +437,23 @@ impl Frame {
                     true;
                 };
                 let modes = self.modes(bits, column);
+                let is_split = modes.luma == BlockMode::B;
                 let holds = if is_coded {
                     self.residue(
                         tokens,
                         column,
-                        modes.luma != B_PRED,
+                        !is_split,
                         &self.header.segments[segment].steps,
                         &mut coefficients,
                     );
                 } else {
-                    self.hold_none(column, modes.luma != B_PRED);
+                    self.hold_none(column, !is_split);
                     false;
                 };
                 self.rebuild(column, row, &modes, &coefficients);
                 if holds {
                     coefficients.clear();
                 }
-                let is_split = modes.luma == B_PRED;
                 self.smoothings.push(Smoothing {
                     level: self.level_of(segment, is_split),
                     is_inside: is_split || holds,
@@ -459,23 +477,26 @@ impl Frame {
 
     /// Read how the next macroblock is predicted.
     fn modes(&mut self, bits: &mut OddBits, column: i32) -> Modes {
-        let luma = bits.tree(&LUMA_TREE, &LUMA_ODDS, 0);
-        let mut subblocks = List::<i32>::with_capacity(16);
+        let luma = bits.mode::<BlockMode>(&LUMA_TREE, &LUMA_ODDS, 0);
+        let mut subblocks = List::<SubblockMode>::with_capacity(16);
         for let i of 0..<16 {
             let above = column * 4 + i % 4;
-            let context = (self.modes_above[above] * 10 + self.modes_left[i / 4]) * 9;
             let mode = match luma {
-                == B_PRED => bits.tree(&SUBBLOCK_TREE, &SUBBLOCK_MODE_ODDS, context),
-                == DC_PRED => B_DC_PRED,
-                == V_PRED => B_VE_PRED,
-                == H_PRED => B_HE_PRED,
-                _ => B_TM_PRED,
+                _::B => {
+                    let number = |mode: SubblockMode| ReflectEnum::<SubblockMode>::discriminant(&mode);
+                    let context = (number(self.modes_above[above]) * 10 + number(self.modes_left[i / 4])) * 9;
+                    bits.mode::<SubblockMode>(&SUBBLOCK_TREE, &SUBBLOCK_MODE_ODDS, context);
+                },
+                _::Dc => SubblockMode::Dc,
+                _::V => SubblockMode::Ve,
+                _::H => SubblockMode::He,
+                _::Tm => SubblockMode::Tm,
             };
             self.modes_above[above] = mode;
             self.modes_left[i / 4] = mode;
             subblocks.push(mode);
         }
-        return Modes { luma, subblocks, chroma: bits.tree(&CHROMA_TREE, &CHROMA_ODDS, 0) };
+        return Modes { luma, subblocks, chroma: bits.mode::<BlockMode>(&CHROMA_TREE, &CHROMA_ODDS, 0) };
     }
 
     /// Note that the macroblock has no coefficient. One without means leaves
@@ -537,13 +558,13 @@ impl Frame {
     fn rebuild(&mut self, column: i32, row: i32, modes: &Modes, coefficients: &Coefficients) {
         let [x, y] = [column * 16, row * 16];
         let luma = &mut self.planes[0];
-        if modes.luma != B_PRED {
+        if modes.luma != BlockMode::B {
             luma.predict(x, y, 16, modes.luma);
         }
         let above_right = luma.above_right(x, y, self.columns * 16);
         for let i of 0..<16 {
             let at = luma.place(x + i % 4 * 4, y + i / 4 * 4);
-            if modes.luma == B_PRED {
+            if modes.luma == BlockMode::B {
                 let mut beyond = above_right;
                 if i % 4 < 3 {
                     for let j of 0..<4 {

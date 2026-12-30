@@ -34,13 +34,7 @@ global TABLE_WORK: i64 = 1 << 12;
 
 /// The image of a file that begins with an SOI marker.
 internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8>, ImageError> {
-    let mut tables = Tables {
-        steps: List::filled(4, []),
-        dc: List::filled(4, null),
-        ac: List::filled(4, null),
-        restart: 0,
-        is_rgb: false,
-    };
+    let mut tables = Tables::unset();
     let mut frames: List<Frame> = [];
     let mut file = Reader::of(bytes, ByteOrder::MostFirst);
     file.take(2)?;
@@ -58,20 +52,8 @@ internal fn read_jpeg(bytes: &ByteSlice, budget: &mut Budget) -> Result<Image<u8
         match marker.code {
             == DQT => tables.set_steps(&mut segment)?,
             == DHT => tables.set_codes(&mut segment, budget)?,
-            == DRI => {
-                tables.restart = segment.number(2)?;
-                if segment.left() > 0 {
-                    return malformed();
-                }
-            },
-            == APP14 => {
-                // "0 – [...] RGB for images that are encoded with three
-                // components".
-                if segment.left() >= 12 && segment.is(b"Adobe\x00")? {
-                    segment.take(5)?;
-                    tables.is_rgb = segment.number(1)? == 0;
-                }
-            },
+            == DRI => tables.set_restart(&mut segment)?,
+            == APP14 => tables.set_transform(&mut segment)?,
             == SOS => {
                 if frames.is_empty() {
                     return malformed();
@@ -129,6 +111,31 @@ struct Tables {
 }
 
 impl Tables {
+    fn unset() -> Tables {
+        return Tables {
+            steps: List::filled(4, []),
+            dc: List::filled(4, null),
+            ac: List::filled(4, null),
+            restart: 0,
+            is_rgb: false,
+        };
+    }
+
+    fn set_restart(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
+        self.restart = segment.number(2)?;
+        return if segment.left() == 0 { Result::Ok(()) } else { malformed() };
+    }
+
+    /// "0 – [...] RGB for images that are encoded with three components", as
+    /// Adobe's segment states it.
+    fn set_transform(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
+        if segment.left() >= 12 && segment.is(b"Adobe\x00")? {
+            segment.take(5)?;
+            self.is_rgb = segment.number(1)? == 0;
+        }
+        return Result::Ok(());
+    }
+
     fn set_steps(&mut self, segment: &mut Reader) -> Result<(), ImageError> {
         while segment.left() > 0 {
             let [precision, target] = segment.nibbles()?;
@@ -300,29 +307,7 @@ impl Frame {
         let mut parts: List<ScanPart> = [];
         for let _ of 0..<count {
             budget.spend(TABLE_WORK)?;
-            let name = stated.number(1)?;
-            let component = self.names.into_iter().position(&|n| n.0 == name).ok_or(ImageError::Malformed)?;
-            let [dc, ac] = stated.nibbles()?;
-            if dc > 3 || ac > 3 {
-                return malformed();
-            }
-            // A scan needs the tables of what it codes alone.
-            let needs_dc = band.first == 0 && !band.is_refined;
-            let unread = Option::Some(HuffmanTable::unread());
-            let codes = [
-                (if needs_dc { tables.dc[dc] } else { unread }).ok_or(ImageError::Malformed)?,
-                (if band.last > 0 { tables.ac[ac] } else { unread }).ok_or(ImageError::Malformed)?,
-            ];
-            let steps = tables.steps[self.names[component].1];
-            if steps.is_empty() {
-                return malformed();
-            }
-            let c = &mut self.components[component];
-            c.steps = steps;
-            // "When Ns = 1 [...] the order of data units within a scan shall be
-            // left-to-right and top-to-bottom", over the component's own.
-            let unit = if count == 1 { [1, 1] } else { [c.across.factor, c.down.factor] };
-            parts.push(ScanPart { component, codes, unit });
+            parts.push(self.part(&mut stated, tables, &band, count == 1)?);
         }
         let first = &self.components[parts[0].component];
         let [columns, rows] = if count == 1 {
@@ -342,31 +327,71 @@ impl Frame {
         if intervals.len() != units.div_ceil(each) {
             return malformed();
         }
-        let mut unit = 0;
-        for let interval of intervals {
-            let mut bits = BitReader::over(interval);
-            let mut carried = Carried::none(count);
-            let end = i32::min(unit + each, units);
-            while unit < end {
-                // By place, as `enumerate` copies the tables of each part.
-                for let i of 0..<parts.len() {
-                    let part = &parts[i];
-                    let c = &mut self.components[part.component];
-                    let [across, down] = part.unit;
-                    for let block of 0..<across * down {
-                        let row = unit / columns * down + block / across;
-                        let column = unit % columns * across + block % across;
-                        let at = (row * c.columns + column) * 64;
-                        carried.decode(&mut bits, i, &part.codes, &band, &mut c.coefficients, at);
-                    }
+        let scan = Scan { parts, band, columns };
+        for let [i, interval] of intervals.into_iter().enumerate() {
+            let first = i * each;
+            self.decode_interval(&scan, first..<i32::min(first + each, units), interval)?;
+        }
+        return Result::Ok(());
+    }
+
+    /// Decode the MCUs `units` of `scan`, which are those `interval` codes.
+    fn decode_interval(&mut self, scan: &Scan, units: RangeExclusive<i32>, interval: ByteList) -> Result<(), ImageError> {
+        let mut bits = BitReader::over(interval);
+        let mut carried = Carried::none(scan.parts.len());
+        for let unit of units {
+            // By place, as `enumerate` copies the tables of each part.
+            for let i of 0..<scan.parts.len() {
+                let part = &scan.parts[i];
+                let c = &mut self.components[part.component];
+                let [across, down] = part.unit;
+                for let block of 0..<across * down {
+                    let row = unit / scan.columns * down + block / across;
+                    let column = unit % scan.columns * across + block % across;
+                    let at = (row * c.columns + column) * 64;
+                    carried.decode(&mut bits, i, &part.codes, &scan.band, &mut c.coefficients, at);
                 }
-                if bits.is_broken {
-                    return malformed();
-                }
-                unit += 1;
+            }
+            if bits.is_broken {
+                return malformed();
             }
         }
         return Result::Ok(());
+    }
+
+    /// The component whose name and tables come next in `stated`, of a scan of
+    /// `band` that has it alone where `is_alone`. Its quantization table is the
+    /// one there is now.
+    fn part(
+        &mut self,
+        stated: &mut Reader,
+        tables: &Tables,
+        band: &Band,
+        is_alone: bool,
+    ) -> Result<ScanPart, ImageError> {
+        let name = stated.number(1)?;
+        let component = self.names.into_iter().position(&|n| n.0 == name).ok_or(ImageError::Malformed)?;
+        let [dc, ac] = stated.nibbles()?;
+        if dc > 3 || ac > 3 {
+            return malformed();
+        }
+        // A scan needs the tables of what it codes alone.
+        let needs_dc = band.first == 0 && !band.is_refined;
+        let unread = Option::Some(HuffmanTable::unread());
+        let codes = [
+            (if needs_dc { tables.dc[dc] } else { unread }).ok_or(ImageError::Malformed)?,
+            (if band.last > 0 { tables.ac[ac] } else { unread }).ok_or(ImageError::Malformed)?,
+        ];
+        let steps = tables.steps[self.names[component].1];
+        if steps.is_empty() {
+            return malformed();
+        }
+        let c = &mut self.components[component];
+        c.steps = steps;
+        // "When Ns = 1 [...] the order of data units within a scan shall be
+        // left-to-right and top-to-bottom", over the component's own.
+        let unit = if is_alone { [1, 1] } else { [c.across.factor, c.down.factor] };
+        return Result::Ok(ScanPart { component, codes, unit });
     }
 
     /// The band the last three bytes of a scan header state.
@@ -407,6 +432,14 @@ impl Frame {
         let form = if is_rgb { null } else { Option::Some(FULL_RANGE) };
         return Result::Ok(color_image(planes.pop().unwrap(), move middle, move last, canvas, form));
     }
+}
+
+/// What a scan codes.
+struct Scan {
+    parts: List<ScanPart>,
+    band: Band,
+    /// How many MCUs a row has.
+    columns: i32,
 }
 
 /// A component of a scan.
