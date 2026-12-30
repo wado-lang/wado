@@ -196,13 +196,14 @@ fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
 
 /// How the source spells the place `expr` names: a field read through a
 /// reference without the `*`.
-fn spelling(expr: &TirExpr) -> String {
+fn spelling(expr: &TirExpr, type_table: &TypeTable) -> String {
     match (step(expr), &expr.kind) {
         (None, TirExprKind::Local { name, .. }) => name.clone(),
-        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
-            format!("{}.{field_name}", spelling(past_deref(base)))
+        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_index, .. }) => {
+            let name = type_table.field_name(base.type_id, *field_index);
+            format!("{}.{name}", spelling(past_deref(base), type_table))
         }
-        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference)),
+        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference, type_table)),
         _ => unreachable!("`Place::of` named the place"),
     }
 }
@@ -487,7 +488,7 @@ impl Walk<'_> {
         self.is_source_local(place.local).then(|| Taken {
             copier,
             place,
-            spelled: spelling(copied),
+            spelled: spelling(copied, self.type_table),
             copied: copied.type_id,
         })
     }

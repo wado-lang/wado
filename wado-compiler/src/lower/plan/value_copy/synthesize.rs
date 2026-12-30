@@ -434,7 +434,6 @@ fn build_tuple_copy(
                 span,
             );
             TirStructField {
-                name: field.name.clone(),
                 value: make_field_copy(v_local.clone(), &field, type_table, span),
                 field_index: idx as u32,
             }
@@ -499,7 +498,6 @@ fn build_struct_copy(
                 make_field_copy(v_local.clone(), field, type_table, span)
             };
             TirStructField {
-                name: field.name.clone(),
                 value,
                 field_index: field.index,
             }
@@ -582,12 +580,9 @@ fn make_field_access(
     type_table: &Rc<RefCell<TypeTable>>,
     span: Span,
 ) -> TirExpr {
-    let name = field.name.clone();
-    let base = receiver.clone();
     field_access(
-        base,
+        receiver.clone(),
         field.index,
-        name,
         field.type_id,
         span,
         &type_table.borrow(),

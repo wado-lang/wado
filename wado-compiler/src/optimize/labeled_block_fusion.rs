@@ -1166,9 +1166,6 @@ fn slot_reads_in_operand(body: &Body, op: Operand, local_idx: u32) -> Option<Vec
 struct SlotReadCollector {
     local_idx: u32,
     slots: IndexMap<u32, TypeId>,
-    /// The name each slot is read under, for the projection a materializing
-    /// exit synthesises. A tuple index reads as its own decimal name.
-    slot_names: IndexMap<u32, String>,
     direct_uses: usize,
     slot_uses: usize,
     lets: usize,
@@ -1214,13 +1211,11 @@ impl NirRefVisitor for SlotReadCollector {
                 if let ExprKind::FieldAccess {
                     expr: inner,
                     field_index,
-                    field_name,
                 } = &body.exprs[e].kind
                     && is_local_operand(body, *inner, self.local_idx)
                 {
                     self.slot_uses += 1;
                     self.slots.insert(*field_index, body.exprs[e].type_id);
-                    self.slot_names.insert(*field_index, field_name.clone());
                 }
             }
             NodeRef::Stmt(s) => {
@@ -2421,8 +2416,6 @@ struct SlotTempSroa {
     source: SlotSource,
     /// Projected slots in field order, each with the local that replaces it.
     slots: Vec<BoundSlot>,
-    /// The name each slot is read under, for a materializing exit's projection.
-    names: IndexMap<u32, String>,
     /// The declaring `let mut slot = <init>` each one needs ahead of the block:
     /// its type's zero, or `None`, a declaration without a value, where the
     /// type has no zero.
@@ -2622,7 +2615,6 @@ fn plan_slot_temp_sroa(engine: &mut Engine, let_s: StmtId) -> Option<SlotTempSro
         temp_local,
         source,
         slots,
-        names: reads.slot_names,
         inits,
         span,
     })
@@ -3093,11 +3085,6 @@ fn scalarize_materialized_exit(
             ExprKind::FieldAccess {
                 expr: Operand::Expr(recv),
                 field_index: slot.field_index,
-                field_name: plan
-                    .names
-                    .get(&slot.field_index)
-                    .expect("every slot was found by a read that named it")
-                    .clone(),
             },
             slot.type_id,
             span,

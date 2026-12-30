@@ -24,10 +24,9 @@ use crate::synthesis::common::{
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
-    CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TemplateShape,
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_depth, field_access,
-    reinterpret,
+    CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TirBlock, TirExpr,
+    TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirStructField,
+    TypeArgMap, TypeId, TypeParamId, deref_to_depth, field_access, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -227,72 +226,67 @@ fn build_hole_fmt_helper(
         field_access(
             formatter,
             FormatterField::Buf.index(),
-            FormatterField::Buf.field_name(),
             string_type,
             span,
             &ctx.tt.borrow(),
         )
     };
 
-    let cases: Vec<(String, u32)> = (0..holes.len())
-        .map(|k| (TemplateShape::field_name(k), k as u32))
-        .collect();
+    let render_hole = |index: u32, hole: &HoleFmtArm, own_formatter: Option<OwnFormatter>| {
+        let field = field_access(
+            local(0, "t", ref_struct_type),
+            index,
+            hole.field_type,
+            span,
+            &ctx.tt.borrow(),
+        );
+        let kind = hole
+            .spec
+            .as_ref()
+            .map_or(FormatKind::Display, |spec| spec.kind);
+        let (dispatch, value) = {
+            let tt = ctx.tt.borrow();
+            let dispatch = interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
+            (
+                dispatch,
+                deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
+            )
+        };
+        let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
+        let stmts = match own_formatter {
+            None => render(f_local()),
+            // Nothing reaches `f` while the hole renders, so `own` writes on
+            // the very text `f` holds rather than on a copy.
+            Some(OwnFormatter { spec, buf, own }) => {
+                let literal = build_formatter_literal(
+                    &local_ref(buf, "buf", string_type),
+                    formatter_type,
+                    spec,
+                    ctx.tt,
+                    ctx.names,
+                    span,
+                );
+                let own_local = || local_ref(own, "own", formatter_type);
+                let mut stmts = vec![
+                    let_taken_stmt("buf", buf, string_type, buf_of(f_local())),
+                    let_mut_stmt("own", own, formatter_type, literal),
+                ];
+                stmts.extend(render(mut_ref_expr(own_local(), mut_ref_formatter, span)));
+                stmts.push(expr_stmt(assign(buf_of(f_local()), buf_of(own_local()))));
+                stmts
+            }
+        };
+        TirExpr::new(
+            TirExprKind::Block(TirBlock::new(stmts, span)),
+            TypeTable::UNIT,
+            span,
+        )
+    };
     let dispatch = case_index_dispatch(
         local(1, "index", TypeTable::I32),
-        &cases,
-        |field_name, index| {
-            let hole = &holes[index as usize];
-            let field = field_access(
-                local(0, "t", ref_struct_type),
-                index,
-                field_name,
-                hole.field_type,
-                span,
-                &ctx.tt.borrow(),
-            );
-            let kind = hole
-                .spec
-                .as_ref()
-                .map_or(FormatKind::Display, |spec| spec.kind);
-            let (dispatch, value) = {
-                let tt = ctx.tt.borrow();
-                let dispatch =
-                    interpolation_dispatch_type(hole.hole_type, kind, ctx.trait_env, &tt);
-                (
-                    dispatch,
-                    deref_to_depth(field, tt.reference_path(dispatch).0.len(), &tt),
-                )
-            };
-            let render = |formatter| trait_fmt_call(dispatch, value, formatter, kind, span, ctx);
-            let stmts = match own_formatters[index as usize] {
-                None => render(f_local()),
-                // Nothing reaches `f` while the hole renders, so `own` writes on
-                // the very text `f` holds rather than on a copy.
-                Some(OwnFormatter { spec, buf, own }) => {
-                    let literal = build_formatter_literal(
-                        &local_ref(buf, "buf", string_type),
-                        formatter_type,
-                        spec,
-                        ctx.tt,
-                        ctx.names,
-                        span,
-                    );
-                    let own_local = || local_ref(own, "own", formatter_type);
-                    let mut stmts = vec![
-                        let_taken_stmt("buf", buf, string_type, buf_of(f_local())),
-                        let_mut_stmt("own", own, formatter_type, literal),
-                    ];
-                    stmts.extend(render(mut_ref_expr(own_local(), mut_ref_formatter, span)));
-                    stmts.push(expr_stmt(assign(buf_of(f_local()), buf_of(own_local()))));
-                    stmts
-                }
-            };
-            TirExpr::new(
-                TirExprKind::Block(TirBlock::new(stmts, span)),
-                TypeTable::UNIT,
-                span,
-            )
-        },
+        (0..)
+            .zip(holes.iter().zip(own_formatters))
+            .map(|(index, (hole, own))| (index, render_hole(index, hole, own))),
         TypeTable::UNIT,
         span,
     );
@@ -327,9 +321,6 @@ fn build_formatter_literal(
     let align_case = names.alignment_case(spec.align);
     let fill_char = spec.fill.unwrap_or(if spec.zero_pad { '0' } else { ' ' });
 
-    // Built from `FormatterField::ALL` so the literal cannot drift out of the
-    // declared field order — the names and indices are checked against the
-    // declaration in `FormatStdlibNames::from_type_table`.
     let fields = FormatterField::ALL
         .iter()
         .map(|field| {
@@ -374,7 +365,6 @@ fn build_formatter_literal(
                 FormatterField::Buf => buf.clone(),
             };
             TirStructField {
-                name: field.field_name().to_string(),
                 value,
                 field_index: field.index(),
             }

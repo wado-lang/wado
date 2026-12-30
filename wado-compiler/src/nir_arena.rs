@@ -150,7 +150,6 @@ pub struct ArenaCallArg {
 /// A struct-literal field.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructField {
-    pub name: String,
     pub value: Operand,
     pub field_index: u32,
 }
@@ -167,7 +166,6 @@ pub struct ArmData {
 /// A struct destructuring field.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArenaStructPatternField {
-    pub field_name: String,
     pub field_index: u32,
     pub pattern: PatId,
 }
@@ -340,7 +338,6 @@ pub enum ExprKind {
     FieldAccess {
         expr: Operand,
         field_index: u32,
-        field_name: String,
     },
     Index {
         expr: Operand,
@@ -1448,14 +1445,9 @@ pub trait SubtreeCopy {
                 target,
                 args: args.into_iter().map(|a| self.clone_operand(a)).collect(),
             },
-            ExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name,
-            } => ExprKind::FieldAccess {
+            ExprKind::FieldAccess { expr, field_index } => ExprKind::FieldAccess {
                 expr: self.clone_operand(expr),
                 field_index,
-                field_name,
             },
             ExprKind::Index { expr, index } => ExprKind::Index {
                 expr: self.clone_operand(expr),
@@ -1490,7 +1482,6 @@ pub trait SubtreeCopy {
                 fields: fields
                     .into_iter()
                     .map(|f| ArenaStructField {
-                        name: f.name,
                         value: self.clone_operand(f.value),
                         field_index: f.field_index,
                     })
@@ -1671,7 +1662,6 @@ pub trait SubtreeCopy {
                 fields: fields
                     .into_iter()
                     .map(|f| ArenaStructPatternField {
-                        field_name: f.field_name,
                         field_index: f.field_index,
                         pattern: self.clone_pat(f.pattern),
                     })

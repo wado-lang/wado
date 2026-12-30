@@ -10,6 +10,7 @@
 //! settled after the optimization loop, so only the run that follows it finds
 //! such a parameter.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 
 use cranelift_entity::EntityRef;
@@ -25,7 +26,7 @@ use super::until_quiet;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_what;
-use crate::nir::{FuncId, FuncParts, NirUnaryOp};
+use crate::nir::{FuncId, FuncParts, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     ArenaStructField, BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind,
 };
@@ -74,14 +75,27 @@ struct SroaCandidate {
     /// place only this local reaches. A use the slots cannot answer needs the
     /// reference, which no reconstructed literal is.
     referenced: bool,
-    /// Per-field info: (`field_name`, `field_type_id`).
-    fields: Vec<(String, TypeId)>,
+    /// Each field's type, in field order.
+    fields: Vec<TypeId>,
     is_mut: bool,
     aggregate_type_id: TypeId,
     kind: AggKind,
     /// The `Let` binds another candidate whole rather than a literal: `literal`
     /// is that read, and each field is the source's.
     copy_of: Option<u32>,
+}
+
+impl SroaCandidate {
+    /// What names the local field `index` becomes.
+    fn slot_what(&self, index: u32, structs: &StructDecls, type_table: &TypeTable) -> String {
+        let field = match self.kind {
+            AggKind::Array => Cow::Owned(index.to_string()),
+            AggKind::Struct | AggKind::Tuple => {
+                structs.field_name(self.aggregate_type_id, index, type_table)
+            }
+        };
+        minted_what(&minted_what(SROA, &self.local_name), &field)
+    }
 }
 
 /// A read of a decomposed array: its length, or one element at a constant index.
@@ -132,6 +146,7 @@ pub fn scalar_replace_aggregates(
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
+    let structs = StructDecls::new(&project.structs);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Sroa, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
@@ -139,6 +154,7 @@ pub fn scalar_replace_aggregates(
             return false;
         }
         let rule = SroaRule {
+            structs: &structs,
             stores_lookup: &stores_lookup,
             value_copy_ids: &value_copy_ids,
             builtins: &builtins,
@@ -166,6 +182,8 @@ pub fn scalar_replace_aggregates(
 /// Standalone-session rule whose single `apply_block` performs the whole-
 /// function SROA at the body root.
 pub(super) struct SroaRule<'a> {
+    /// The structs that name the locals a candidate's fields become.
+    structs: &'a StructDecls<'a>,
     stores_lookup: &'a StoresLookup,
     /// The `$value_copy$T` helper ids. A candidate consumed inside a value copy
     /// (`g($value_copy$S(s))`, `return $value_copy$S(s)`) is reconstructible: the
@@ -330,12 +348,12 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         // `candidate.fields` is field-index-ordered (0..N, asserted at
         // collection), so the positional index `i` *is* the `field_index` every
         // lookup keys by.
-        for (i, (field_name, field_type)) in candidate.fields.iter().enumerate() {
-            let what = minted_what(&minted_what(SROA, &candidate.local_name), field_name);
+        for (i, field_type) in (0..).zip(&candidate.fields) {
+            let what = candidate.slot_what(i, rule.structs, engine.type_table());
             let local_index = engine.alloc_minted_local(&what, *field_type, is_mut);
             let name = engine.local_name(local_index);
             field_map.insert(
-                (candidate.local_index, i as u32),
+                (candidate.local_index, i),
                 FieldSlot {
                     local_index,
                     name,
@@ -412,7 +430,7 @@ struct FieldSlot {
 struct ReconstructInfo {
     kind: AggKind,
     aggregate_type_id: TypeId,
-    fields: Vec<(String, TypeId)>,
+    fields: Vec<TypeId>,
     /// The candidate's `Let` bound `&Lit` or `&mut Lit`, so a use rebuilds
     /// the same reference.
     referenced: bool,
@@ -634,20 +652,19 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
             // Order by `field_index` so positional slot k maps to field k in
             // allocation, expansion, and reconstruction (which all key by
             // `field_index`). The indices must cover 0..N exactly once.
-            let mut ordered: Vec<(u32, String, TypeId)> = fields
+            let mut ordered: Vec<(u32, TypeId)> = fields
                 .iter()
-                .map(|f| (f.field_index, f.name.clone(), body.operand_type(f.value)))
+                .map(|f| (f.field_index, body.operand_type(f.value)))
                 .collect();
-            ordered.sort_by_key(|(fi, _, _)| *fi);
+            ordered.sort_by_key(|(fi, _)| *fi);
             assert!(
                 ordered
                     .iter()
                     .enumerate()
-                    .all(|(k, (fi, _, _))| *fi == k as u32),
+                    .all(|(k, (fi, _))| *fi == k as u32),
                 "SROA struct-literal fields must cover 0..N by field_index"
             );
-            let field_info: Vec<(String, TypeId)> =
-                ordered.into_iter().map(|(_, n, t)| (n, t)).collect();
+            let field_info: Vec<TypeId> = ordered.into_iter().map(|(_, t)| t).collect();
             if never_built(&field_info) {
                 return;
             }
@@ -668,11 +685,7 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
                 ExprKind::ArrayLiteral { .. } => AggKind::Array,
                 _ => AggKind::Tuple,
             };
-            let field_info: Vec<(String, TypeId)> = elements
-                .iter()
-                .enumerate()
-                .map(|(i, e)| (i.to_string(), body.operand_type(*e)))
-                .collect();
+            let field_info: Vec<TypeId> = elements.iter().map(|e| body.operand_type(*e)).collect();
             if never_built(&field_info) {
                 return;
             }
@@ -694,8 +707,8 @@ fn candidate_from_stmt(body: &Body, stmt: StmtId, candidates: &mut Vec<SroaCandi
 
 /// Whether a value among a literal's `fields` always leaves instead: a local
 /// of its type `!` would hold nothing a read of the field could take.
-fn never_built(fields: &[(String, TypeId)]) -> bool {
-    fields.iter().any(|&(_, ty)| ty == TypeTable::NEVER)
+fn never_built(fields: &[TypeId]) -> bool {
+    fields.contains(&TypeTable::NEVER)
 }
 
 /// `&Lit` / `&mut Lit` over a struct or tuple literal: the literal and whether
@@ -1665,7 +1678,7 @@ fn read_fields_back(
     let type_id = info.aggregate_type_id;
     let fields = info.fields.clone();
     let literal_name = engine.local_name(literal);
-    for (i, (field_name, field_type)) in fields.into_iter().enumerate() {
+    for (i, field_type) in fields.into_iter().enumerate() {
         if !w.written.contains(&(i as u32)) {
             continue;
         }
@@ -1682,7 +1695,6 @@ fn read_fields_back(
             ExprKind::FieldAccess {
                 expr: base.into(),
                 field_index: i as u32,
-                field_name,
             },
             field_type,
             span,
@@ -1921,11 +1933,10 @@ fn push_field_let(
 fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &Rewrite) {
     let info = &ctx.reconstruct_info[&local_idx];
     let span = engine.body.exprs[id].span;
-    let field_names: Vec<String> = info.fields.iter().map(|(name, _)| name.clone()).collect();
     let struct_type = info.aggregate_type_id;
 
-    let mut values: Vec<ExprId> = Vec::with_capacity(field_names.len());
-    for i in 0..field_names.len() {
+    let mut values: Vec<ExprId> = Vec::with_capacity(info.fields.len());
+    for i in 0..info.fields.len() {
         let key = (local_idx, i as u32);
         let kind = ctx.field_local(key);
         let type_id = ctx.field_map[&key].type_id;
@@ -1941,10 +1952,8 @@ fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &
             struct_type,
             fields: values
                 .into_iter()
-                .zip(field_names)
                 .enumerate()
-                .map(|(i, (value, name))| ArenaStructField {
-                    name,
+                .map(|(i, value)| ArenaStructField {
                     value: value.into(),
                     field_index: i as u32,
                 })

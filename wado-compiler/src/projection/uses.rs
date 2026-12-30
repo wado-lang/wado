@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use super::{CheckedIndex, Framed, FramedIndex, LENT_FIELD, bind_local};
+use super::{CheckedIndex, Framed, FramedIndex, bind_local};
 use crate::call_args::CallArgs;
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -267,14 +267,7 @@ impl Uses<'_, '_> {
             local,
             name,
         };
-        let lent = field_access(
-            open.frame(span),
-            0,
-            LENT_FIELD,
-            framed.lent,
-            span,
-            &self.table.borrow(),
-        );
+        let lent = field_access(open.frame(span), 0, framed.lent, span, &self.table.borrow());
         let stmts = vec![
             bind_local(local, open.name.clone(), call, false, LetStorage::Taken),
             TirStmt::new(TirStmtKind::Expr(lent), span),

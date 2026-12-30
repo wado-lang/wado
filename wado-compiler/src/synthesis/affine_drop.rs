@@ -223,7 +223,7 @@ enum Layout<'a> {
         decl: Option<DefId>,
         slots: TypeId,
         elem: TypeId,
-        fields: Vec<(u32, String, TypeId)>,
+        fields: Vec<(u32, TypeId)>,
     },
     /// An `Array` of `elem`, whose drop glue walks every slot.
     Array { elem: TypeId },
@@ -242,8 +242,8 @@ enum Layout<'a> {
 /// An aggregate's parts, typed at its instance.
 enum Parts {
     /// A struct's fields or a tuple's elements, dropped one by one:
-    /// `(index, name, type_id)`.
-    Fields(Vec<(u32, String, TypeId)>),
+    /// `(index, type_id)`.
+    Fields(Vec<(u32, TypeId)>),
     /// A variant's cases, dropped by a `match`: `(name, index, payload)`, a
     /// case without one carrying `()`.
     Cases(Vec<(String, u32, TypeId)>),
@@ -252,7 +252,7 @@ enum Parts {
 impl Parts {
     fn types(&self) -> Vec<TypeId> {
         match self {
-            Parts::Fields(fields) => fields.iter().map(|(_, _, ty)| *ty).collect(),
+            Parts::Fields(fields) => fields.iter().map(|(_, ty)| *ty).collect(),
             Parts::Cases(cases) => cases.iter().map(|(_, _, ty)| *ty).collect(),
         }
     }
@@ -287,7 +287,7 @@ impl<'a> AffineTypes<'a> {
     /// The fields of `type_id` where assigning a place of it may write into the
     /// object the place holds. `None` where an assignment repoints the place: a
     /// cell's object is every copy's, and a wide integer's may be a constant.
-    fn fields_written_in_place(&self, type_id: TypeId) -> Option<Vec<(u32, String, TypeId)>> {
+    fn fields_written_in_place(&self, type_id: TypeId) -> Option<Vec<(u32, TypeId)>> {
         {
             let tt = self.tt.borrow();
             let head = tt.representation_head(type_id);
@@ -355,7 +355,7 @@ impl<'a> AffineTypes<'a> {
             let fields = elems
                 .into_iter()
                 .enumerate()
-                .map(|(i, ty)| (i as u32, i.to_string(), ty))
+                .map(|(i, ty)| (i as u32, ty))
                 .collect();
             return Layout::Holder {
                 decl: None,
@@ -383,7 +383,7 @@ impl<'a> AffineTypes<'a> {
             Parts::Fields(
                 fields
                     .iter()
-                    .map(|field| (field.index, field.name.clone(), field.type_id))
+                    .map(|field| (field.index, field.type_id))
                     .collect(),
             )
         } else if let Some(fields) = self.struct_fields.get(&(def, Vec::new())) {
@@ -395,7 +395,7 @@ impl<'a> AffineTypes<'a> {
                             Some(decl) => tt.substitute_positional(field.type_id, decl, &args),
                             None => field.type_id,
                         };
-                        (field.index, field.name.clone(), ty)
+                        (field.index, ty)
                     })
                     .collect(),
             )
@@ -424,7 +424,7 @@ impl<'a> AffineTypes<'a> {
             };
             return Layout::List {
                 decl,
-                slots: fields[SeqField::Backing.index() as usize].2,
+                slots: fields[SeqField::Backing.index() as usize].1,
                 elem: args[0],
                 fields,
             };
@@ -1148,11 +1148,7 @@ fn drop_through_glue(scrutinee: TirExpr, type_id: TypeId, cx: &mut Cx) -> Vec<Ti
 /// declaration order, projecting it with a `FieldAccess`, where a move has not
 /// emptied it, and leave it null. `scrutinee` is a place expression (a local
 /// reference), so cloning it per field is cheap.
-fn drop_projected(
-    scrutinee: TirExpr,
-    fields: &[(u32, String, TypeId)],
-    cx: &mut Cx,
-) -> Vec<TirStmt> {
+fn drop_projected(scrutinee: TirExpr, fields: &[(u32, TypeId)], cx: &mut Cx) -> Vec<TirStmt> {
     let mut stmts = Vec::new();
     for field in affine_fields(&scrutinee, fields, cx) {
         let field_ty = field.type_id;
@@ -1163,15 +1159,14 @@ fn drop_projected(
 }
 
 /// The affine fields of `scrutinee`, each projected.
-fn affine_fields(scrutinee: &TirExpr, fields: &[(u32, String, TypeId)], cx: &Cx) -> Vec<TirExpr> {
+fn affine_fields(scrutinee: &TirExpr, fields: &[(u32, TypeId)], cx: &Cx) -> Vec<TirExpr> {
     fields
         .iter()
-        .filter(|(_, _, field_ty)| cx.carries_affine(*field_ty))
-        .map(|(index, name, field_ty)| {
+        .filter(|(_, field_ty)| cx.carries_affine(*field_ty))
+        .map(|(index, field_ty)| {
             field_access(
                 scrutinee.clone(),
                 *index,
-                name.clone(),
                 *field_ty,
                 synth_span(),
                 &cx.affine_types.tt.borrow(),
@@ -1192,14 +1187,7 @@ fn drop_list_slots(list: TirExpr, slots_ty: TypeId, elem: TypeId, cx: &mut Cx) -
     let span = synth_span();
     let tt = cx.affine_types.tt;
     let field = |seq: SeqField, type_id| {
-        field_access(
-            list.clone(),
-            seq.index(),
-            seq.field_name().to_string(),
-            type_id,
-            span,
-            &tt.borrow(),
-        )
+        field_access(list.clone(), seq.index(), type_id, span, &tt.borrow())
     };
     let (slots, slots_name) = cx.alloc_local(slots_ty, "slots");
     let slots_ref_ty = cx.affine_types.tt.borrow_mut().make_ref(slots_ty);
@@ -2284,24 +2272,16 @@ fn replace_through(
 /// field whose assignment may write into the object it holds exchanges that
 /// object's fields in turn: the handle taken from `a` would see the write.
 fn exchange_fields(
-    fields: Vec<(u32, String, TypeId)>,
+    fields: Vec<(u32, TypeId)>,
     a: &TirExpr,
     b: &TirExpr,
     stmts: &mut Vec<TirStmt>,
     cx: &mut Cx,
 ) {
-    for (index, name, field_ty) in fields {
+    for (index, field_ty) in fields {
         let tt = cx.affine_types.tt;
-        let project = |of: &TirExpr| {
-            field_access(
-                of.clone(),
-                index,
-                name.clone(),
-                field_ty,
-                synth_span(),
-                &tt.borrow(),
-            )
-        };
+        let project =
+            |of: &TirExpr| field_access(of.clone(), index, field_ty, synth_span(), &tt.borrow());
         let (in_a, in_b) = (project(a), project(b));
         if let Some(nested) = cx.affine_types.fields_written_in_place(field_ty) {
             exchange_fields(nested, &in_a, &in_b, stmts, cx);

@@ -1,0 +1,21 @@
+// `ReflectStruct::from_fields` of an affine struct moves each field out of the
+// tuple it takes, the affine ones and the copyable ones between them.
+use { Fields } from "wasi:http";
+
+affine struct Headed {
+    count: i32,
+    headers: Fields,
+    label: String,
+    trailers: Fields,
+}
+
+test "from_fields assembles an affine struct from its field tuple" {
+    let headers = Fields::new();
+    let trailers = Fields::new();
+    trailers.append("x-sum", b"1").unwrap();
+    let headed = ReflectStruct::<Headed>::from_fields([7, move headers, "hi", move trailers]);
+    assert headed.count == 7;
+    assert headed.label == "hi";
+    assert !headed.headers.has("x-sum");
+    assert headed.trailers.has("x-sum");
+}

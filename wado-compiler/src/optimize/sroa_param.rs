@@ -51,10 +51,9 @@ struct SroaInfo {
     struct_key: TypeId,
     /// Type of the field the callee reads — the new scalar parameter type.
     inner_type_id: TypeId,
-    /// Name of the field the callee reads.
+    /// The name of the field the callee reads, for the clone's own name.
     field_name: String,
-    /// Its declaration index, which is what the rewrites match on: a name can
-    /// repeat between the wrapper and the field's own type (`b.value.value`).
+    /// The index of the field the callee reads.
     field_index: u32,
     /// How the callee holds the field — see [`param_field_form`].
     form: FieldForm,
@@ -1820,7 +1819,6 @@ fn project_field(body: &mut Body, source: Operand, info: &SroaInfo, span: Span) 
         kind: ExprKind::FieldAccess {
             expr: source,
             field_index: info.field_index,
-            field_name: info.field_name.clone(),
         },
         type_id: info.inner_type_id,
         span,

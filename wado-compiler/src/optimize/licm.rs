@@ -12,7 +12,7 @@ use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::name::{LICM_HOIST, is_licm_hoist, minted_what};
-use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp};
+use crate::nir::{FuncId, FuncParts, NirBinaryOp, NirUnaryOp, StructDecls};
 use crate::nir_arena::{
     BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
 };
@@ -240,6 +240,7 @@ pub fn apply_licm(
     let facts = gate.engine_facts(project, &type_table);
     let effects = heap.effects(project, &type_table, gate.exec());
     let is_moved = project.intrinsic_func_id(Intrinsic::IsMoved);
+    let structs = StructDecls::new(&project.structs);
     let functions = &project.functions;
     gate.run_gated_par(GatedPass::Licm, functions.len(), |buffers, fid| {
         let mut func = functions[fid.index()].borrow_mut();
@@ -252,6 +253,7 @@ pub fn apply_licm(
         }
         let params = FrameParam::of(&func.params);
         let rule = LicmRule {
+            structs: &structs,
             is_moved,
             effects: &effects,
             params: &params,
@@ -288,6 +290,7 @@ pub fn apply_licm(
 /// Standalone-session rule whose single `apply_block` performs the whole-
 /// function LICM walk at the body root.
 pub(super) struct LicmRule<'a> {
+    structs: &'a StructDecls<'a>,
     is_moved: Option<FuncId>,
     effects: &'a HeapEffects<'a>,
     params: &'a [FrameParam],
@@ -305,6 +308,7 @@ impl Rule for LicmRule<'_> {
         let root = engine.body.root();
         let mut ctx = LicmCtx::new(
             engine.type_table(),
+            self.structs,
             self.is_moved,
             engine.body,
             self.effects,
@@ -323,6 +327,7 @@ const ARITH_HOIST: &str = "arith";
 /// Per-function LICM session state, threaded through the whole walk.
 struct LicmCtx<'a> {
     type_table: &'a TypeTable,
+    structs: &'a StructDecls<'a>,
     /// This session's hoists among them.
     emptiable: EmptiableLocals,
     /// A local minted after the first query has no heap class and is answered
@@ -338,6 +343,7 @@ struct LicmCtx<'a> {
 impl<'a> LicmCtx<'a> {
     fn new(
         type_table: &'a TypeTable,
+        structs: &'a StructDecls<'a>,
         is_moved: Option<FuncId>,
         body: &Body,
         effects: &'a HeapEffects<'a>,
@@ -352,10 +358,26 @@ impl<'a> LicmCtx<'a> {
             .collect();
         Self {
             type_table,
+            structs,
             emptiable: EmptiableLocals::of(body, is_moved),
             heap: LazyHeapFrame::new(effects, params.to_vec()),
             hoist_locals,
         }
+    }
+
+    /// [`Self::alloc_hoist`] of the field `candidate` reads, named after it.
+    fn alloc_field_hoist(
+        &mut self,
+        engine: &mut Engine,
+        candidate: &HoistCandidate,
+        is_mut: bool,
+    ) -> u32 {
+        let field = self.structs.field_name(
+            candidate.object_type,
+            candidate.field_index,
+            self.type_table,
+        );
+        self.alloc_hoist(engine, &field, candidate.type_id, is_mut)
     }
 
     /// Allocate a hoist local minted as [`LICM_HOIST`] narrowed by `what`,
@@ -583,12 +605,8 @@ fn licm_loop(
                 }
             };
 
-            let new_local_index = ctx.alloc_hoist(
-                engine,
-                &candidate.field_name,
-                candidate.type_id,
-                /* is_mut */ false,
-            );
+            let new_local_index =
+                ctx.alloc_field_hoist(engine, &candidate, /* is_mut */ false);
             let hoist_name = engine.local_name(new_local_index);
 
             // Build `local.field` as fresh arena nodes via the engine.
@@ -604,7 +622,6 @@ fn licm_loop(
                 ExprKind::FieldAccess {
                     expr: local_expr.into(),
                     field_index: candidate.field_index,
-                    field_name: candidate.field_name.clone(),
                 },
                 candidate.type_id,
                 Span::new(0, 0, 0, 0),
@@ -932,12 +949,7 @@ fn hoist_reloadable_field_loads(
         let watch = candidate
             .watch(engine, ctx)
             .expect("a candidate's call clobber was found by its object key");
-        let new_local_index = ctx.alloc_hoist(
-            engine,
-            &candidate.field_name,
-            candidate.type_id,
-            /* is_mut */ true,
-        );
+        let new_local_index = ctx.alloc_field_hoist(engine, candidate, /* is_mut */ true);
         let hoist_name = engine.local_name(new_local_index);
 
         let hoist_value = build_field_access(
@@ -946,7 +958,6 @@ fn hoist_reloadable_field_loads(
             &candidate.local_name,
             local_type_id,
             candidate.field_index,
-            &candidate.field_name,
             candidate.type_id,
         );
         let hoist_stmt = engine.alloc_stmt(
@@ -966,7 +977,6 @@ fn hoist_reloadable_field_loads(
             source_name: candidate.local_name.clone(),
             source_type: local_type_id,
             field_index: candidate.field_index,
-            field_name: candidate.field_name.clone(),
             field_type: candidate.type_id,
             watch,
             hoist_local: new_local_index,
@@ -1243,7 +1253,6 @@ struct ReloadSpec {
     source_name: String,
     source_type: TypeId,
     field_index: u32,
-    field_name: String,
     field_type: TypeId,
     watch: Watch,
     hoist_local: u32,
@@ -1257,7 +1266,6 @@ fn build_field_access(
     local_name: &str,
     local_type_id: TypeId,
     field_index: u32,
-    field_name: &str,
     field_type_id: TypeId,
 ) -> ExprId {
     let local_expr = engine.alloc_expr(
@@ -1272,7 +1280,6 @@ fn build_field_access(
         ExprKind::FieldAccess {
             expr: local_expr.into(),
             field_index,
-            field_name: field_name.to_string(),
         },
         field_type_id,
         Span::new(0, 0, 0, 0),
@@ -1312,7 +1319,6 @@ fn insert_reloads(
                     &spec.source_name,
                     spec.source_type,
                     spec.field_index,
-                    &spec.field_name,
                     spec.field_type,
                 );
                 let target = engine.alloc_expr(
@@ -2297,8 +2303,9 @@ fn collect_licm_ref_bindings(
 struct HoistCandidate {
     local_index: u32,
     local_name: String,
+    /// The type the field is read off.
+    object_type: TypeId,
     field_index: u32,
-    field_name: String,
     type_id: TypeId,
 }
 
@@ -2344,7 +2351,6 @@ fn find_hoist_candidates(
         && let ExprKind::FieldAccess {
             expr: inner,
             field_index,
-            field_name,
         } = &body.exprs[e].kind
         && let Some(inner_e) = inner.as_expr()
         && let ExprKind::Local { index, name } = &body.exprs[inner_e].kind
@@ -2356,8 +2362,8 @@ fn find_hoist_candidates(
                 candidates.push(HoistCandidate {
                     local_index: *index,
                     local_name: name.clone(),
+                    object_type: body.exprs[inner_e].type_id,
                     field_index,
-                    field_name: field_name.clone(),
                     type_id: body.exprs[e].type_id,
                 });
             }
@@ -2371,8 +2377,8 @@ fn find_hoist_candidates(
             candidates.push(HoistCandidate {
                 local_index: ref_binding.source_index,
                 local_name: ref_binding.source_name.clone(),
+                object_type: body.exprs[inner_e].type_id,
                 field_index,
-                field_name: field_name.clone(),
                 type_id: body.exprs[e].type_id,
             });
         }

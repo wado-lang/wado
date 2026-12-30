@@ -4,6 +4,7 @@
 //! globals, params, locals, captures, refs, and the shared leaf enums. Type
 //! identity and `EffectRef` are shared with TIR. See WEP 2026-05-11.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicU64, Ordering as MemoryOrdering};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -1172,6 +1173,25 @@ impl<'a> StructDecls<'a> {
     #[must_use]
     pub fn of_type(&self, type_id: TypeId, type_table: &TypeTable) -> Option<&'a NirStruct> {
         self.0.get(&struct_instance(type_id, type_table)?).copied()
+    }
+
+    /// What field `index` of the struct, tuple or cell `object` is, or refers
+    /// to, is named. It reads the fields the optimizer kept, where
+    /// [`TypeTable::field_name`] reads the declared ones.
+    #[must_use]
+    pub fn field_name<'s>(
+        &'s self,
+        object: TypeId,
+        index: u32,
+        type_table: &'s TypeTable,
+    ) -> Cow<'s, str> {
+        if let Some(name) = type_table.undeclared_field_name(object, index) {
+            return name;
+        }
+        let decl = self
+            .of_type(type_table.strip_handles(object), type_table)
+            .expect("a field is read off a struct, a tuple or a cell");
+        Cow::Borrowed(&decl.fields_in_order()[index as usize].name)
     }
 
     /// The fields of the object `type_id` names, by name and type in field

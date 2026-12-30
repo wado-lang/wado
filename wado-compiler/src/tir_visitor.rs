@@ -401,7 +401,6 @@ pub trait TirMutVisitor {
             | TirExprKind::FieldAccess {
                 expr: inner,
                 field_index: _,
-                field_name: _,
             }
             | TirExprKind::TupleSpread { expr: inner }
             | TirExprKind::TupleZip { expr: inner }

@@ -3681,12 +3681,10 @@ fn container_lit(type_id: TypeId, backing: Build, used: u64) -> Build {
                 struct_type: type_id,
                 fields: vec![
                     ArenaStructField {
-                        name: SeqField::Backing.field_name().to_string(),
                         value: backing,
                         field_index: SeqField::Backing.index(),
                     },
                     ArenaStructField {
-                        name: SeqField::Len.field_name().to_string(),
                         value: used,
                         field_index: SeqField::Len.index(),
                     },
@@ -3841,7 +3839,6 @@ fn a_write_reaches_a_struct_handle_bound_before_it() {
         field_access(
             local_expr(local, list_ty),
             SeqField::Backing.index(),
-            "repr",
             list_ty,
         )
     };
@@ -3902,14 +3899,7 @@ fn a_write_through_a_frame_owned_place_is_read_back() {
     let mut builtins = ctfe_builtin_map(set_id, CtfeBuiltin::ArraySet);
     builtins.insert(get_id, CtfeBuiltin::ArrayGet);
 
-    let backing = || {
-        field_access(
-            local_expr(0, list_ty),
-            SeqField::Backing.index(),
-            "repr",
-            list_ty,
-        )
-    };
+    let backing = || field_access(local_expr(0, list_ty), SeqField::Backing.index(), list_ty);
     let set_then_get = make_pure_fn_stmts(
         "set_then_get",
         vec![],
@@ -3973,7 +3963,6 @@ fn a_write_through_a_place_the_frame_does_not_own_is_refused() {
                         field_access(
                             global_get(ModuleSource::default(), "BUF", list_ty),
                             SeqField::Backing.index(),
-                            "repr",
                             list_ty,
                         ),
                         list_ty,
@@ -4009,7 +3998,6 @@ fn a_field_store_through_a_frame_owned_place_is_read_back() {
         field_access(
             local_expr(0, list_ty),
             SeqField::Len.index(),
-            "used",
             TypeTable::I32,
         )
     };
@@ -4058,7 +4046,6 @@ fn a_store_through_a_projection_that_is_not_a_place_is_refused() {
                         list_ty,
                     ),
                     SeqField::Len.index(),
-                    "used",
                     TypeTable::I32,
                 ),
                 int_lit(1, TypeTable::I32, "1"),
@@ -4091,18 +4078,13 @@ fn allocated_container(
         vec![
             (
                 SeqField::Backing.index(),
-                "repr",
                 ctfe_builtin_call(
                     new_id,
                     vec![int_lit(capacity, TypeTable::I32, "capacity")],
                     array_ty,
                 ),
             ),
-            (
-                SeqField::Len.index(),
-                "used",
-                int_lit(used, TypeTable::I32, "used"),
-            ),
+            (SeqField::Len.index(), int_lit(used, TypeTable::I32, "used")),
         ],
     )
 }
@@ -4134,12 +4116,7 @@ fn array_new_denotes_a_zero_filled_sequence() {
                 get_id,
                 vec![
                     shared_ref(
-                        field_access(
-                            local_expr(0, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            array_ty,
-                        ),
+                        field_access(local_expr(0, list_ty), SeqField::Backing.index(), array_ty),
                         array_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -4226,14 +4203,7 @@ fn a_copy_into_a_frame_owned_place_splices_the_source() {
     let mut builtins = ctfe_builtin_map(copy_id, CtfeBuiltin::ArrayCopy);
     builtins.insert(get_id, CtfeBuiltin::ArrayGet);
 
-    let backing = move || {
-        field_access(
-            local_expr(0, list_ty),
-            SeqField::Backing.index(),
-            "repr",
-            array_ty,
-        )
-    };
+    let backing = move || field_access(local_expr(0, list_ty), SeqField::Backing.index(), array_ty);
     let copy_then_read = make_pure_fn_stmts(
         "copy_then_read",
         vec![],
@@ -4301,12 +4271,7 @@ fn a_copy_past_the_end_of_the_destination_is_refused() {
                 copy_id,
                 vec![
                     mut_ref(
-                        field_access(
-                            local_expr(0, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            array_ty,
-                        ),
+                        field_access(local_expr(0, list_ty), SeqField::Backing.index(), array_ty),
                         array_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -4333,7 +4298,6 @@ fn used_of_local(list_ty: TypeId) -> Build {
     field_access(
         local_expr(0, list_ty),
         SeqField::Len.index(),
-        "used",
         TypeTable::I32,
     )
 }
@@ -4458,7 +4422,6 @@ fn a_second_argument_naming_a_mut_ref_target_declines_the_call() {
         field_access(
             local_expr(1, list_ref_ty),
             SeqField::Len.index(),
-            "used",
             TypeTable::I32,
         ),
     );
@@ -4634,7 +4597,6 @@ fn a_run_that_bails_part_way_writes_nothing() {
                             list_ty,
                         ),
                         SeqField::Len.index(),
-                        "used",
                         TypeTable::I32,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -4922,7 +4884,6 @@ fn array_get_folds_an_element() {
                     ],
                 ),
                 SeqField::Backing.index(),
-                "repr",
                 TypeTable::I32,
             ),
             int_lit(2, TypeTable::I32, "2"),
@@ -5085,7 +5046,6 @@ fn array_get_reads_an_element_out_of_a_constant_global() {
                 field_access(
                     global_get(module, "TABLE", TypeTable::I32),
                     SeqField::Backing.index(),
-                    "repr",
                     TypeTable::I32,
                 ),
                 TypeTable::I32,
@@ -6227,7 +6187,7 @@ fn multi_stmt_aggregate_let_projects_a_field() {
         &[("p", point, false)],
         vec![
             let_stmt_b("p", 0, point, point_lit(point)),
-            return_stmt(field_access(local_expr(0, point), 0, "x", TypeTable::I32)),
+            return_stmt(field_access(local_expr(0, point), 0, TypeTable::I32)),
         ],
     );
     let callees = build_callee_map_test(std::slice::from_ref(&f));
@@ -6585,12 +6545,11 @@ fn point_type(table: &mut TypeTable) -> TypeId {
     fixture_struct(table, "Point", ModuleSource::default())
 }
 
-fn struct_lit(type_id: TypeId, fields: Vec<(u32, &'static str, Build)>) -> Build {
+fn struct_lit(type_id: TypeId, fields: Vec<(u32, Build)>) -> Build {
     Rc::new(move |b| {
         let fields = fields
             .iter()
-            .map(|(field_index, name, value)| ArenaStructField {
-                name: (*name).to_string(),
+            .map(|(field_index, value)| ArenaStructField {
                 value: value(b),
                 field_index: *field_index,
             })
@@ -6606,31 +6565,18 @@ fn struct_lit(type_id: TypeId, fields: Vec<(u32, &'static str, Build)>) -> Build
     })
 }
 
-fn field_access(receiver: Build, field_index: u32, name: &'static str, type_id: TypeId) -> Build {
+fn field_access(receiver: Build, field_index: u32, type_id: TypeId) -> Build {
     Rc::new(move |b| {
         let expr = receiver(b);
-        Operand::Expr(pe(
-            b,
-            ExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name: name.to_string(),
-            },
-            type_id,
-        ))
+        Operand::Expr(pe(b, ExprKind::FieldAccess { expr, field_index }, type_id))
     })
 }
 
-fn struct_pat(
-    struct_type: TypeId,
-    fields: Vec<(u32, &'static str, PatBuild)>,
-    has_rest: bool,
-) -> PatBuild {
+fn struct_pat(struct_type: TypeId, fields: Vec<(u32, PatBuild)>, has_rest: bool) -> PatBuild {
     Rc::new(move |b| {
         let fields = fields
             .iter()
-            .map(|(field_index, name, pattern)| ArenaStructPatternField {
-                field_name: (*name).to_string(),
+            .map(|(field_index, pattern)| ArenaStructPatternField {
                 field_index: *field_index,
                 pattern: pattern(b),
             })
@@ -6658,8 +6604,8 @@ fn point_lit(point: TypeId) -> Build {
     struct_lit(
         point,
         vec![
-            (0, "x", int_lit(10, TypeTable::I32, "10")),
-            (1, "y", int_lit(32, TypeTable::I32, "32")),
+            (0, int_lit(10, TypeTable::I32, "10")),
+            (1, int_lit(32, TypeTable::I32, "32")),
         ],
     )
 }
@@ -6688,8 +6634,8 @@ fn aggregate_equality_ignores_field_order() {
     let reversed = struct_lit(
         point,
         vec![
-            (1, "y", int_lit(32, TypeTable::I32, "32")),
-            (0, "x", int_lit(10, TypeTable::I32, "10")),
+            (1, int_lit(32, TypeTable::I32, "32")),
+            (0, int_lit(10, TypeTable::I32, "10")),
         ],
     );
     assert_eq!(
@@ -6707,8 +6653,8 @@ fn struct_literal_with_unknown_field_is_unevaluated() {
     let expr = struct_lit(
         point,
         vec![
-            (0, "x", int_lit(10, TypeTable::I32, "10")),
-            (1, "y", local_expr(7, TypeTable::I32)),
+            (0, int_lit(10, TypeTable::I32, "10")),
+            (1, local_expr(7, TypeTable::I32)),
         ],
     );
     assert_eq!(
@@ -6726,8 +6672,8 @@ fn struct_literal_with_non_const_field_is_non_const() {
     let expr = struct_lit(
         point,
         vec![
-            (0, "x", int_lit(10, TypeTable::I32, "10")),
-            (1, "y", local_expr(7, TypeTable::I32)),
+            (0, int_lit(10, TypeTable::I32, "10")),
+            (1, local_expr(7, TypeTable::I32)),
         ],
     );
     assert_eq!(reduce_lat(&mut interp, &expr), Lattice::NonConst);
@@ -6737,7 +6683,7 @@ fn struct_literal_with_non_const_field_is_non_const() {
 fn field_access_projects_a_struct_literal() {
     let mut table = TypeTable::new();
     let point = point_type(&mut table);
-    let expr = field_access(point_lit(point), 1, "y", TypeTable::I32);
+    let expr = field_access(point_lit(point), 1, TypeTable::I32);
     assert_eq!(
         flow_fold(&mut Interpreter::new(&table), &expr),
         Some(int(32)),
@@ -6751,14 +6697,8 @@ fn field_access_projects_nested_aggregates() {
     let point = point_type(&mut table);
     let line = fixture_struct(&mut table, "Line", ModuleSource::default());
     let expr = field_access(
-        field_access(
-            struct_lit(line, vec![(0, "start", point_lit(point))]),
-            0,
-            "start",
-            point,
-        ),
+        field_access(struct_lit(line, vec![(0, point_lit(point))]), 0, point),
         0,
-        "x",
         TypeTable::I32,
     );
     assert_eq!(
@@ -6773,7 +6713,7 @@ fn field_access_on_non_const_receiver_is_non_const() {
     let point = point_type(&mut table);
     let mut interp = Interpreter::new(&table);
     interp.bind_local(0, Lattice::NonConst);
-    let expr = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
+    let expr = field_access(local_expr(0, point), 0, TypeTable::I32);
     assert_eq!(reduce_lat(&mut interp, &expr), Lattice::NonConst);
 }
 
@@ -6788,7 +6728,7 @@ fn struct_pattern_picks_the_matching_arm() {
             arm(
                 struct_pat(
                     point,
-                    vec![(0, "x", lit_pat_i128(10)), (1, "y", lit_pat_i128(1))],
+                    vec![(0, lit_pat_i128(10)), (1, lit_pat_i128(1))],
                     false,
                 ),
                 int_lit(1009, TypeTable::I32, "1009"),
@@ -6796,7 +6736,7 @@ fn struct_pattern_picks_the_matching_arm() {
             arm(
                 struct_pat(
                     point,
-                    vec![(0, "x", lit_pat_i128(10)), (1, "y", lit_pat_i128(32))],
+                    vec![(0, lit_pat_i128(10)), (1, lit_pat_i128(32))],
                     false,
                 ),
                 int_lit(1013, TypeTable::I32, "1013"),
@@ -6819,7 +6759,7 @@ fn struct_pattern_rest_ignores_unlisted_fields() {
         point_lit(point),
         vec![
             arm(
-                struct_pat(point, vec![(0, "x", lit_pat_i128(10))], true),
+                struct_pat(point, vec![(0, lit_pat_i128(10))], true),
                 int_lit(1013, TypeTable::I32, "1013"),
             ),
             arm(wildcard_pat(), int_lit(1019, TypeTable::I32, "1019")),
@@ -6845,8 +6785,8 @@ fn struct_pattern_with_a_binding_field_takes_the_arm() {
                 struct_pat(
                     point,
                     vec![
-                        (0, "x", lit_pat_i128(10)),
-                        (1, "y", binding_pat("y", 3, TypeTable::I32)),
+                        (0, lit_pat_i128(10)),
+                        (1, binding_pat("y", 3, TypeTable::I32)),
                     ],
                     false,
                 ),
@@ -6874,8 +6814,8 @@ fn an_arm_body_reduces_under_its_pattern_bindings() {
             struct_pat(
                 point,
                 vec![
-                    (0, "x", binding_pat("a", 1, TypeTable::I32)),
-                    (1, "y", binding_pat("b", 2, TypeTable::I32)),
+                    (0, binding_pat("a", 1, TypeTable::I32)),
+                    (1, binding_pat("b", 2, TypeTable::I32)),
                 ],
                 false,
             ),
@@ -6907,8 +6847,8 @@ fn a_binding_the_arm_body_reads_blocks_the_splice() {
                 struct_pat(
                     point,
                     vec![
-                        (0, "x", lit_pat_i128(10)),
-                        (1, "y", binding_pat("y", 3, TypeTable::I32)),
+                        (0, lit_pat_i128(10)),
+                        (1, binding_pat("y", 3, TypeTable::I32)),
                     ],
                     false,
                 ),
@@ -6934,8 +6874,8 @@ fn point_binding_pat(point: TypeId) -> PatBuild {
     struct_pat(
         point,
         vec![
-            (0, "x", binding_pat("$lit_1", 1, TypeTable::I32)),
-            (1, "y", binding_pat("$lit_2", 2, TypeTable::I32)),
+            (0, binding_pat("$lit_1", 1, TypeTable::I32)),
+            (1, binding_pat("$lit_2", 2, TypeTable::I32)),
         ],
         false,
     )
@@ -7099,8 +7039,8 @@ fn struct_pattern_rules_an_arm_out_despite_a_binding() {
                 struct_pat(
                     point,
                     vec![
-                        (0, "x", lit_pat_i128(99)),
-                        (1, "y", binding_pat("y", 3, TypeTable::I32)),
+                        (0, lit_pat_i128(99)),
+                        (1, binding_pat("y", 3, TypeTable::I32)),
                     ],
                     false,
                 ),
@@ -7124,8 +7064,8 @@ fn pure_call_folds_a_struct_argument() {
     let point = point_type(&mut table);
     let body = return_stmt(binary(
         NirBinaryOp::Add,
-        field_access(local_expr(0, point), 0, "x", TypeTable::I32),
-        field_access(local_expr(0, point), 1, "y", TypeTable::I32),
+        field_access(local_expr(0, point), 0, TypeTable::I32),
+        field_access(local_expr(0, point), 1, TypeTable::I32),
         TypeTable::I32,
     ));
     let manhattan = make_pure_fn("manhattan", vec![("p", point)], TypeTable::I32, body);
@@ -7150,7 +7090,7 @@ fn pure_call_returning_a_struct_projects_at_the_call_site() {
     let mut interp = Interpreter::new(&table);
     interp.with_callees(&callees);
 
-    let expr = field_access(call_expr(&origin, vec![]), 1, "y", TypeTable::I32);
+    let expr = field_access(call_expr(&origin, vec![]), 1, TypeTable::I32);
     assert_eq!(flow_fold(&mut interp, &expr), Some(int(32)));
 }
 
@@ -7161,7 +7101,7 @@ fn aggregate_binding_needs_a_read_only_local() {
     // function: a fresh interpreter, record, then bind.
     let mut table = TypeTable::new();
     let point = point_type(&mut table);
-    let read = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
+    let read = field_access(local_expr(0, point), 0, TypeTable::I32);
 
     // Without a recorded body, no local qualifies: the binding degrades to
     // `NonConst` — the engine tracks whole values, not the heap.
@@ -7186,7 +7126,7 @@ fn aggregate_binding_needs_a_read_only_local() {
     let mut interp = Interpreter::new(&table);
     interp.record_aggregate_locals(&body);
     interp.bind_local(0, Lattice::Const(point_value(point)));
-    let reread = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
+    let reread = field_access(local_expr(0, point), 0, TypeTable::I32);
     assert_eq!(reduce_lat(&mut interp, &reread), Lattice::NonConst);
 }
 
@@ -7230,7 +7170,7 @@ fn an_orphaned_statement_does_not_vouch_for_its_operand() {
     let mut interp = Interpreter::new(&table);
     interp.record_aggregate_locals(&body);
     interp.bind_local(0, Lattice::Const(point_value(point)));
-    let read = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
+    let read = field_access(local_expr(0, point), 0, TypeTable::I32);
     assert_eq!(reduce_lat(&mut interp, &read), Lattice::NonConst);
 }
 
@@ -7266,7 +7206,7 @@ fn an_orphaned_call_does_not_vouch_for_its_argument() {
     interp.with_callees(&callees);
     interp.record_aggregate_locals(&body);
     interp.bind_local(0, Lattice::Const(point_value(point)));
-    let read = field_access(local_expr(0, point), 0, "x", TypeTable::I32);
+    let read = field_access(local_expr(0, point), 0, TypeTable::I32);
     assert_eq!(reduce_lat(&mut interp, &read), Lattice::NonConst);
 }
 
@@ -7444,14 +7384,7 @@ fn a_region_write_through_an_alias_lands_in_the_referenced_local() {
     let mut builtins = ctfe_builtin_map(set_id, CtfeBuiltin::ArraySet);
     builtins.insert(get_id, CtfeBuiltin::ArrayGet);
 
-    let alias_backing = || {
-        field_access(
-            local_expr(1, list_ty),
-            SeqField::Backing.index(),
-            "repr",
-            list_ty,
-        )
-    };
+    let alias_backing = || field_access(local_expr(1, list_ty), SeqField::Backing.index(), list_ty);
     let region = block_expr_of(
         vec![
             let_mut_stmt_b("c", 0, list_ty, seq_lit(&mut table, list_ty, vec![0, 0])),
@@ -7584,14 +7517,7 @@ fn a_region_write_behind_a_cast_still_lands() {
     let mut builtins = ctfe_builtin_map(set_id, CtfeBuiltin::ArraySet);
     builtins.insert(get_id, CtfeBuiltin::ArrayGet);
 
-    let backing = || {
-        field_access(
-            local_expr(0, list_ty),
-            SeqField::Backing.index(),
-            "repr",
-            list_ty,
-        )
-    };
+    let backing = || field_access(local_expr(0, list_ty), SeqField::Backing.index(), list_ty);
     let region = block_expr_of(
         vec![
             let_mut_stmt_b("c", 0, list_ty, seq_lit(&mut table, list_ty, vec![0, 0])),
@@ -7650,12 +7576,7 @@ fn an_alias_read_as_a_value_does_not_become_a_copy() {
                 set_id,
                 vec![
                     mut_ref(
-                        field_access(
-                            local_expr(2, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            list_ty,
-                        ),
+                        field_access(local_expr(2, list_ty), SeqField::Backing.index(), list_ty),
                         list_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -7667,12 +7588,7 @@ fn an_alias_read_as_a_value_does_not_become_a_copy() {
                 get_id,
                 vec![
                     shared_ref(
-                        field_access(
-                            local_expr(0, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            list_ty,
-                        ),
+                        field_access(local_expr(0, list_ty), SeqField::Backing.index(), list_ty),
                         list_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -7719,16 +7635,15 @@ fn an_alias_captured_in_an_aggregate_is_not_a_constant() {
                 "h",
                 2,
                 holder_ty,
-                struct_lit(holder_ty, vec![(0, "buf", local_expr(1, list_ty))]),
+                struct_lit(holder_ty, vec![(0, local_expr(1, list_ty))]),
             ),
             expr_stmt_b(seq_write_call(
                 set_id,
                 vec![
                     mut_ref(
                         field_access(
-                            field_access(local_expr(2, holder_ty), 0, "buf", list_ty),
+                            field_access(local_expr(2, holder_ty), 0, list_ty),
                             SeqField::Backing.index(),
-                            "repr",
                             list_ty,
                         ),
                         list_ty,
@@ -7742,12 +7657,7 @@ fn an_alias_captured_in_an_aggregate_is_not_a_constant() {
                 get_id,
                 vec![
                     shared_ref(
-                        field_access(
-                            local_expr(0, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            list_ty,
-                        ),
+                        field_access(local_expr(0, list_ty), SeqField::Backing.index(), list_ty),
                         list_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -7793,12 +7703,7 @@ fn a_deref_read_of_a_struct_shares_its_object() {
                 set_id,
                 vec![
                     mut_ref(
-                        field_access(
-                            local_expr(1, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            list_ty,
-                        ),
+                        field_access(local_expr(1, list_ty), SeqField::Backing.index(), list_ty),
                         list_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -7810,12 +7715,7 @@ fn a_deref_read_of_a_struct_shares_its_object() {
                 get_id,
                 vec![
                     shared_ref(
-                        field_access(
-                            local_expr(2, list_ty),
-                            SeqField::Backing.index(),
-                            "repr",
-                            list_ty,
-                        ),
+                        field_access(local_expr(2, list_ty), SeqField::Backing.index(), list_ty),
                         list_ty,
                     ),
                     int_lit(1, TypeTable::I32, "1"),
@@ -7957,7 +7857,7 @@ fn a_ref_global_alias_survives_the_body_growing_under_it() {
     )];
     let root = block_of(&mut body, &stmts);
     body.set_root(root);
-    let read = field_access(local_expr(0, TypeTable::I32), 0, "width", TypeTable::I32)(&mut body)
+    let read = field_access(local_expr(0, TypeTable::I32), 0, TypeTable::I32)(&mut body)
         .as_expr()
         .expect("a field access is a composite expression");
 
@@ -8003,12 +7903,12 @@ fn a_ref_returning_callee_does_not_fold_through_the_lost_alias() {
         ref_inner,
         return_stmt(unary(
             NirUnaryOp::Ref,
-            field_access(local_expr(0, ref_pair), 0, "inner", inner_ty),
+            field_access(local_expr(0, ref_pair), 0, inner_ty),
             ref_inner,
         )),
     );
-    let inner_lit = struct_lit(inner_ty, vec![(0, "x", int_lit(7, TypeTable::I32, "7"))]);
-    let pair_lit = struct_lit(pair_ty, vec![(0, "inner", inner_lit)]);
+    let inner_lit = struct_lit(inner_ty, vec![(0, int_lit(7, TypeTable::I32, "7"))]);
+    let pair_lit = struct_lit(pair_ty, vec![(0, inner_lit)]);
     let scenario = make_pure_fn_stmts(
         "scenario",
         vec![],
@@ -8026,19 +7926,13 @@ fn a_ref_returning_callee_does_not_fold_through_the_lost_alias() {
             ),
             assign_stmt_b(
                 field_access(
-                    field_access(local_expr(0, pair_ty), 0, "inner", inner_ty),
+                    field_access(local_expr(0, pair_ty), 0, inner_ty),
                     0,
-                    "x",
                     TypeTable::I32,
                 ),
                 int_lit(9, TypeTable::I32, "9"),
             ),
-            return_stmt(field_access(
-                local_expr(1, ref_inner),
-                0,
-                "x",
-                TypeTable::I32,
-            )),
+            return_stmt(field_access(local_expr(1, ref_inner), 0, TypeTable::I32)),
         ],
     );
 
@@ -8076,10 +7970,7 @@ fn a_stored_reference_parameter_does_not_fold_into_a_snapshot() {
         "keep",
         vec![("p", ref_inner)],
         holder_ty,
-        return_stmt(struct_lit(
-            holder_ty,
-            vec![(0, "inner", local_expr(0, ref_inner))],
-        )),
+        return_stmt(struct_lit(holder_ty, vec![(0, local_expr(0, ref_inner))])),
     );
     keep.retains.push("p".to_string());
 
@@ -8092,7 +7983,7 @@ fn a_stored_reference_parameter_does_not_fold_into_a_snapshot() {
                 "p",
                 0,
                 inner_ty,
-                struct_lit(inner_ty, vec![(0, "x", int_lit(7, TypeTable::I32, "7"))]),
+                struct_lit(inner_ty, vec![(0, int_lit(7, TypeTable::I32, "7"))]),
             ),
             let_stmt_b(
                 "h",
@@ -8104,13 +7995,12 @@ fn a_stored_reference_parameter_does_not_fold_into_a_snapshot() {
                 ),
             ),
             assign_stmt_b(
-                field_access(local_expr(0, inner_ty), 0, "x", TypeTable::I32),
+                field_access(local_expr(0, inner_ty), 0, TypeTable::I32),
                 int_lit(9, TypeTable::I32, "9"),
             ),
             return_stmt(field_access(
-                field_access(local_expr(1, holder_ty), 0, "inner", ref_inner),
+                field_access(local_expr(1, holder_ty), 0, ref_inner),
                 0,
-                "x",
                 TypeTable::I32,
             )),
         ],
@@ -8158,12 +8048,12 @@ fn a_ref_global_alias_rebound_by_a_later_let_does_not_vouch_for_it() {
             "cfg",
             0,
             cfg_ty,
-            struct_lit(cfg_ty, vec![(0, "width", int_lit(1, TypeTable::I32, "1"))]),
+            struct_lit(cfg_ty, vec![(0, int_lit(1, TypeTable::I32, "1"))]),
         ),
     ];
     let root = block_of(&mut body, &stmts);
     body.set_root(root);
-    let read = field_access(local_expr(0, cfg_ty), 0, "width", TypeTable::I32)(&mut body)
+    let read = field_access(local_expr(0, cfg_ty), 0, TypeTable::I32)(&mut body)
         .as_expr()
         .expect("a field access is a composite expression");
 
@@ -8207,11 +8097,11 @@ fn an_orphaned_ref_global_binding_does_not_vouch_for_a_live_local() {
         "cfg",
         0,
         cfg_ty,
-        struct_lit(cfg_ty, vec![(0, "width", int_lit(1, TypeTable::I32, "1"))]),
+        struct_lit(cfg_ty, vec![(0, int_lit(1, TypeTable::I32, "1"))]),
     )];
     let root = block_of(&mut body, &stmts);
     body.set_root(root);
-    let read = field_access(local_expr(0, cfg_ty), 0, "width", TypeTable::I32)(&mut body)
+    let read = field_access(local_expr(0, cfg_ty), 0, TypeTable::I32)(&mut body)
         .as_expr()
         .expect("a field access is a composite expression");
 

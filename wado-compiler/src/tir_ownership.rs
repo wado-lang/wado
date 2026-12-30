@@ -752,11 +752,9 @@ mod tests {
     }
 
     fn field(base: TirExpr, field_index: u32, type_id: TypeId) -> TirExpr {
-        let field_name = field_index.to_string();
         let kind = TirExprKind::FieldAccess {
             expr: Box::new(base),
             field_index,
-            field_name,
         };
         TirExpr::new(kind, type_id, Span::default())
     }

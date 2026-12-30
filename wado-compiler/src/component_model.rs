@@ -277,6 +277,10 @@ pub fn cm_payload_type_from_type_id(
         )?)));
     }
     if let Some(elems) = type_table.as_tuple(type_id) {
+        // A CM `tuple` carries at least one type.
+        if elems.is_empty() {
+            return None;
+        }
         let elems = elems
             .iter()
             .map(|&e| cm_payload_type_from_type_id(type_table, e))
@@ -1028,10 +1032,8 @@ pub struct CmInterfaceRegistry {
 
     /// Struct types collected from WASI modules (e.g., `DnsErrorPayload`).
     /// Key: `(source_interface, wado_name)`. Value:
-    /// `(cm_name, fields with CM names, fields with Wado names)`.
-    /// Fields: Vec<(`cm_field_name`, `field_type`)>
-    /// Wado fields: Vec<(`wado_field_name`, `cm_field_name`, `field_type`)>
-    structs: IndexMap<(String, String), (String, Vec<(String, Type)>, Vec<(String, String, Type)>)>,
+    /// `(cm_name, fields)`, a field being `(cm_field_name, field_type)`.
+    structs: IndexMap<(String, String), (String, Vec<(String, Type)>)>,
 
     /// CM interface FQ -> `ModuleSource` for non-stdlib namespaces (`--lib`
     /// locals and component imports). WASI/core interfaces are absent: their
@@ -2330,23 +2332,12 @@ impl CmInterfaceRegistry {
                     .iter()
                     .map(|f| (scope.member_name(&f.attrs, &f.name), f.ty.clone()))
                     .collect();
-                let wado_fields: Vec<(String, String, Type)> = struct_def
-                    .fields
-                    .iter()
-                    .map(|f| {
-                        (
-                            f.name.clone(),
-                            scope.member_name(&f.attrs, &f.name),
-                            f.ty.clone(),
-                        )
-                    })
-                    .collect();
                 register_unique(
                     &mut self.structs,
                     "struct",
                     source_interface,
                     struct_def.name.clone(),
-                    (cm_name, fields, wado_fields),
+                    (cm_name, fields),
                 );
             }
         }
@@ -2863,17 +2854,12 @@ impl CmInterfaceRegistry {
                     .iter()
                     .map(|f| (to_cm_name(&f.name), f.ty.clone()))
                     .collect();
-                let wado_fields: Vec<(String, String, Type)> = struct_def
-                    .fields
-                    .iter()
-                    .map(|f| (f.name.clone(), to_cm_name(&f.name), f.ty.clone()))
-                    .collect();
                 register_unique(
                     &mut self.structs,
                     "struct",
                     iface_fq.to_string(),
                     struct_def.name.clone(),
-                    (to_cm_name(&struct_def.name), fields, wado_fields),
+                    (to_cm_name(&struct_def.name), fields),
                 );
             }
             Item::Flags(flags_def) => {
@@ -2977,7 +2963,7 @@ impl CmInterfaceRegistry {
     pub fn get_struct_cm_name_by_source(&self, interface: &str, name: &str) -> Option<&str> {
         self.structs
             .get(&(interface.to_string(), name.to_string()))
-            .map(|(cm_name, _, _)| cm_name.as_str())
+            .map(|(cm_name, _)| cm_name.as_str())
     }
 
     /// Struct registered at `(interface, name)`; returns CM-kebab field
@@ -2989,19 +2975,7 @@ impl CmInterfaceRegistry {
     ) -> Option<&[(String, Type)]> {
         self.structs
             .get(&(interface.to_string(), name.to_string()))
-            .map(|(_, fields, _)| fields.as_slice())
-    }
-
-    /// Struct registered at `(interface, name)`; returns field
-    /// `(wado_name, cm_name, type)` triples.
-    pub fn get_struct_fields_with_wado_names_by_source(
-        &self,
-        interface: &str,
-        name: &str,
-    ) -> Option<&[(String, String, Type)]> {
-        self.structs
-            .get(&(interface.to_string(), name.to_string()))
-            .map(|(_, _, wado_fields)| wado_fields.as_slice())
+            .map(|(_, fields)| fields.as_slice())
     }
 
     /// Variant registered at `(interface, name)`; returns the CM kebab name.
@@ -3415,7 +3389,7 @@ impl CmInterfaceRegistry {
         interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[(String, Type)])> {
         declared_by(&self.structs, interface)
-            .map(|(name, (cm_name, fields, _))| (name, cm_name.as_str(), fields.as_slice()))
+            .map(|(name, (cm_name, fields))| (name, cm_name.as_str(), fields.as_slice()))
     }
 
     /// The variants `interface` declares, as (`wado_name`, `cm_name`, cases)
@@ -5800,7 +5774,7 @@ mod tests {
                 registry.resources.insert(key, cm);
             }
             CmTypeKind::Struct => {
-                registry.structs.insert(key, (cm, vec![], vec![]));
+                registry.structs.insert(key, (cm, vec![]));
             }
             CmTypeKind::Variant => {
                 registry.variants.insert(key, (cm, vec![]));
@@ -5996,19 +5970,18 @@ mod tests {
         let iface = "pkg:app/app@1";
         registry.structs.insert(
             (iface.into(), "Single".into()),
-            ("single".into(), vec![("n".into(), named("u64"))], vec![]),
+            ("single".into(), vec![("n".into(), named("u64"))]),
         );
         registry.structs.insert(
             (iface.into(), "Point".into()),
             (
                 "point".into(),
                 vec![("x".into(), named("f64")), ("y".into(), named("f64"))],
-                vec![],
             ),
         );
         registry.structs.insert(
             (iface.into(), "Wrap".into()),
-            ("wrap".into(), vec![("s".into(), string)], vec![]),
+            ("wrap".into(), vec![("s".into(), string)]),
         );
 
         assert!(
