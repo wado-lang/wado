@@ -213,6 +213,8 @@ pub enum Code {
     Log,
     /// Optimizer remark (residual cost that survived optimization).
     Remark,
+    /// The applied profile lists functions that changed since it was recorded.
+    OutdatedProfile,
 
     // Unused diagnostics (lints)
     /// A function is never reached from the export boundary.
@@ -423,6 +425,7 @@ impl std::fmt::Display for Code {
             Code::SpanEnd => "SPAN_END",
             Code::Log => "LOG",
             Code::Remark => "REMARK",
+            Code::OutdatedProfile => "OUTDATED_PROFILE",
             Code::DeadFunction => "DEAD_FUNCTION",
             Code::DeadGlobal => "DEAD_GLOBAL",
             Code::TestOnlyFunction => "TEST_ONLY_FUNCTION",

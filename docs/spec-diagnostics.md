@@ -713,9 +713,9 @@ on the module, waives it, as for a component that only ever runs under `wado`.
 
 A remark tells whoever writes the program, a coding agent first of all, what
 the optimizer left at one place in the source: a cost it could not remove, or a
-marker or a profile that does not hold there. It says where and why, and what to
-change where a change is known. Not every remark can be acted on: some copies are
-ones the program needs.
+marker that does not hold there. It says where and why, and what to change where
+a change is known. Not every remark can be acted on: some copies are ones the
+program needs.
 
 `--log-level info` shows remarks, each under a `remark:` prefix. They depend on
 the optimization level, since they report what is left after optimization. They
@@ -731,10 +731,11 @@ The remarks are:
 | [An undecided parameter](#an-undecided-parameter)     | a branch a compile-time parameter should have decided            |
 | [A needless `vouched`](#a-needless-vouched)           | a `vouched` that removes no check                                |
 | [A contradicted rare path](#a-contradicted-rare-path) | a `cold_path()` or a `?` whose path the profile says is not rare |
-| [An outdated profile](#an-outdated-profile)           | a function the profile measured in an earlier form               |
 
 What the compiler decides for itself, such as reaching a limit of its own, is
-no remark. That is a [developer trace](./compiler.md#output).
+no remark. That is a [developer trace](./compiler.md#output). Nor is a mistake in
+how a build is run, which is a warning: a
+[profile out of date](./spec-pgo.md#rarity) is one.
 
 ### A Surviving Copy
 
@@ -847,12 +848,6 @@ fn parse_digit(c: char) -> Result<i32, String> {
 ```text
 remark: `cold_path()` marks this path rare, but the profile ran it once where the code around it ran 4 times, so it is neither unlikely nor cold; the profile overrides the marker
 ```
-
-### An Outdated Profile
-
-A profile counts a function as it was when the workloads ran. A function changed
-since then has no counts, and is remarked at its name. Recording the workloads
-again gives it counts.
 
 Rationale:
 [WEP: Optimizer Remarks](./wep-2026-06-03-optimizer-remarks.md).

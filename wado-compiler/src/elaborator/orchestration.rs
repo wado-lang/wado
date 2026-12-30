@@ -2605,6 +2605,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         for (span, message) in state.marks.iter().flat_map(MarkMap::remarks) {
             logger.remark(message.clone(), DiagnosticSpan::from_span(span, None));
         }
+        if state.marks.as_ref().is_some_and(MarkMap::is_outdated) {
+            logger.warn(
+                Code::OutdatedProfile,
+                "the profile is out of date; run `wado test --pgo`",
+            );
+        }
 
         // Phase 2 — `reify`: rehydrate served TIR from the snapshot and reify
         // the eligible user modules, then prune both to `emit_live`.

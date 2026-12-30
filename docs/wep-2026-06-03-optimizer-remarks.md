@@ -35,8 +35,9 @@ decided and what it missed. The paper does not discuss that reader.
 
 Wado adopts the paper's position. A remark is written for whoever writes the
 program, a coding agent first of all. It says where in the source a cost
-survives optimization, or a marker or a profile does not hold, why, and what to
-change where a change is known.
+survives optimization or a marker does not hold, why, and what to change where a
+change is known. A mistake in how a build is run, such as a profile left out of
+date, is not about how the program is written, so it is a warning.
 
 A vague remark is worse than none, so a finding whose cause the compiler cannot
 name is not a remark.
@@ -55,7 +56,8 @@ goes.
   Any other names the copied type and the place alone.
 - No remark suggests a change to the source, except that a needless `vouched`
   implies removing it.
-- The two remarks a profile makes are not limited to the package being compiled.
+- The remark on a contradicted rare path is not limited to the package being
+  compiled.
 - A struct or tuple that stays allocated on the heap gets no remark.
 - Two marked calls whose checks the optimizer removes only with each other's
   facts both get the needless-`vouched` remark, while a build without either
