@@ -113,6 +113,29 @@ test "a target's subscripts are evaluated ahead of the value" {
     assert l.points[0].x == 101 && l.points[1].x == 200;
 }
 
+test "a value rebinding the cell a place is reached through" {
+    let a = Shared::new(Point { x: 1 });
+    let b = Shared::new(Point { x: 2 });
+    let mut p = a;
+    p.value.x = r: {
+        p = b;
+        7
+    };
+    assert a.value.x == 1 && b.value.x == 7;
+    p = a;
+    p.value.x += r: {
+        p = b;
+        1
+    };
+    assert a.value.x == 1 && b.value.x == 8;
+    p = a;
+    add(&mut p.value.x, r: {
+        p = b;
+        2
+    });
+    assert a.value.x == 1 && b.value.x == 10;
+}
+
 test "an assert evaluates a call as it stands alone" {
     let mut l = line();
     assert sum(&l.uses, l.regrown() + l.at(0)) == 118;

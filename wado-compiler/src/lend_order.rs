@@ -275,7 +275,6 @@ fn lends(arg: &TirExpr, table: &TypeTable, out: &mut Vec<Lend>) {
                     in_place: false,
                     writes: false,
                 });
-                return;
             }
         }
         at = base;

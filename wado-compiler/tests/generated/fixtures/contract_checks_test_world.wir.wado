@@ -432,7 +432,7 @@ fn "./contract_checks_test_world.wado/$test_0_calls_inside_their_contracts_run_a
     let i_245: i32;
     let $sroa_s_repr_336: ref Array<u8>;
     let out: ref Array<u8>;
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     if @unlikely((builtin::array_get_value<u8>(local.tee $sroa_s_repr_336(array.new_data<u8>("héllo")), 3) & 192) == 128) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::truncate$contract_report1"(0, struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_336, used: 6 }, 3, 6, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./contract_checks_test_world.wado:17"), used: 36 });
@@ -491,17 +491,16 @@ fn "./contract_checks_test_world.wado/$test_0_calls_inside_their_contracts_run_a
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_63: 1;
     } == 0) {
         cold_path;
-        multivalue_bind [$sroa_s_repr_336, i_245] = "core:rt/assert_slot$specialized0"(array.new_data<u8>("Assertion failed in $test_0_calls_inside_their_contracts_run_as_before at ./contract_checks_test_world.wado:20
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_calls_inside_their_contracts_run_as_before at ./contract_checks_test_world.wado:20
 condition: vouched String::from_utf8(bytes) == \"é\"
 bytes: [195, 169] as ByteList
-vouched String::from_utf8(bytes): "), 227, local.tee $mv_arg_3("core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: out, used: 2 })).repr, $mv_arg_3.used, array.new_fixed<u8>(10), 1);
-        "core:rt/panic"($sroa_s_repr_336, i_245);
+vouched String::from_utf8(bytes): "), used: 227 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: out, used: 2 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     if @unlikely(5 > builtin::array_len($sroa_s_repr_336)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_336, used: 3 }), 5);
-        $sroa_s_repr_336 = $mv_arg_3.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_s_repr_336, used: 3 }), 5);
+        $sroa_s_repr_336 = $mv_arg_1.repr;
     }
     builtin::array_copy<u8>($sroa_s_repr_336, 3, global:./contract_checks_test_world.wado::$const_obj_1, 0, 2);
     i_245 = 0;
@@ -2603,7 +2602,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used + 4);
     }
-    self.used = local.tee new_used(self.used) + "core:prelude/string.wado/encode_char"(self.repr, new_used, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {

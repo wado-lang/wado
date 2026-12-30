@@ -368,17 +368,17 @@ global global:core:builtin::$shared$core:serde//DeserializeError$1: ref "core:se
 fn "./static_method_in_generic_context.wado/$cm_export__$test_0_roundtrip"() {
     let i: i32;
     let a_end: i32;
-    let $sroa_ser_buf_45: ref "core:prelude/string.wado//String";
+    let $sroa_ser_buf_46: ref "core:prelude/string.wado//String";
     let $licm_repr_37: ref Array<u8>;
     let $mv$restored$1: ref null "./static_method_in_generic_context.wado//Foo";
     let $mv$restored$2: ref null "core:serde//DeserializeError";
-    "core:json/core:json/write_escaped_string<core:prelude/string.wado/String>"(local.tee $sroa_ser_buf_45(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 }), global:./static_method_in_generic_context.wado::$const_obj_1);
+    "core:json/core:json/write_escaped_string<core:prelude/string.wado/String>"(local.tee $sroa_ser_buf_46(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 }), global:./static_method_in_generic_context.wado::$const_obj_1);
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: block -> bool {
-        if local.tee a_end($sroa_ser_buf_45.used) != 4 {
+        if local.tee a_end($sroa_ser_buf_46.used) != 4 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
         }
         i = 0;
-        $licm_repr_37 = $sroa_ser_buf_45.repr;
+        $licm_repr_37 = $sroa_ser_buf_46.repr;
         b2: block {
             l3: loop {
                 break_if b2 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(a_end);
@@ -411,13 +411,13 @@ fn "./static_method_in_generic_context.wado/$cm_export__$test_0_roundtrip"() {
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $sroa_ser_buf_45("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_roundtrip at ./static_method_in_generic_context.wado:50
+        "core:rt/panic"(local.tee $sroa_ser_buf_46("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_roundtrip at ./static_method_in_generic_context.wado:50
 condition: j == `\"42\"`
-j: "), used: 110 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"($sroa_ser_buf_45), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-`\"42\"`: "), used: 9 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(34, 52, 50, 34), used: 4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $sroa_ser_buf_45.used);
+j: "), used: 110 }, "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"($sroa_ser_buf_46), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+`\"42\"`: "), used: 9 }), "core:rt/core:rt/inspect_slot<core:prelude/string.wado/String>"(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(34, 52, 50, 34), used: 4 }), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $sroa_ser_buf_46.used);
         unreachable;
     }
-    multivalue_bind [a_end, $mv$restored$1, $mv$restored$2] = "core:json/core:json/from_bytes<./static_method_in_generic_context.wado/Foo,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$specialized0"($sroa_ser_buf_45.repr, $sroa_ser_buf_45.used);
+    multivalue_bind [a_end, $mv$restored$1, $mv$restored$2] = "core:json/core:json/from_bytes<./static_method_in_generic_context.wado/Foo,core:prelude/bytes.wado/ByteSlice>$sroa[return]$dae[max_depth]$specialized0"($sroa_ser_buf_46.repr, $sroa_ser_buf_46.used);
     if @likely(a_end == 0) {
         if @unlikely(local.tee a_end($mv$restored$1.value) != 42) {
             cold_path;
@@ -2163,16 +2163,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_4: i32;
+    let $load_5: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, c);
         return;
     }
-    if @unlikely((local.tee $load_4(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_5(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_4 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_5 + 4);
     }
-    self.used = local.tee $load_4(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_4, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {
@@ -2824,7 +2825,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet::wait_copy$sroa[
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[&mut(self.buf)]"(self, c, n) {
     let $hfs_used_41: i32;
     let new_used: i32;
-    let start_13: i32;
+    let start_14: i32;
     let i: i32;
     let $licm_arith_39: bool;
     let $licm_repr_38: ref Array<u8>;
@@ -2846,15 +2847,15 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_38 = self.repr;
                     }
-                    start_13 = $hfs_used_41;
+                    start_14 = $hfs_used_41;
                     $hfs_used_41 = new_used;
-                    if @unlikely(((0 <= start_13) & (start_13 < new_used)) == 0) {
+                    if @unlikely(((0 <= start_14) & (start_14 < new_used)) == 0) {
                         cold_path;
                         self.used = $hfs_used_41;
-                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_13, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
+                        "core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$contract_report0"(start_14, new_used, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:571"), used: 28 });
                         unreachable;
                     }
-                    builtin::array_set<u8>($licm_repr_38, start_13, c);
+                    builtin::array_set<u8>($licm_repr_38, start_14, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_41 + 4) > builtin::array_len($licm_repr_38)) {

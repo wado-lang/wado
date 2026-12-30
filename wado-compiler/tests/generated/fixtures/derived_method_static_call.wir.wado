@@ -176,15 +176,13 @@ fn "./derived_method_static_call.wado/$cm_export__$test_1_a_variant_s_derived_me
 }
 
 fn "./derived_method_static_call.wado/$cm_export__$test_2_a_generic_type_s_derived_methods_take_their_arguments_from_the_receiver"() {
-    let $sroa_$v_2_value_17: ref "./derived_method_static_call.wado//Tree<i32>";
-    let $sroa_$v_3_value_18: ref "./derived_method_static_call.wado//Tree<i32>";
+    let $sroa_$v_2_value_16: ref "./derived_method_static_call.wado//Tree<i32>";
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if @unlikely(ref.cast "./derived_method_static_call.wado//Tree<i32>::Leaf"(local.tee $sroa_$v_2_value_17(global:core:builtin::$shared$./derived_method_static_call.wado//Tree<i32>::Leaf$0)).payload_0 != ref.cast "./derived_method_static_call.wado//Tree<i32>::Leaf"(local.tee $sroa_$v_3_value_18(global:core:builtin::$shared$./derived_method_static_call.wado//Tree<i32>::Leaf$0)).payload_0) {
+    if @unlikely(1 != ref.cast "./derived_method_static_call.wado//Tree<i32>::Leaf"(local.tee $sroa_$v_2_value_16(global:core:builtin::$shared$./derived_method_static_call.wado//Tree<i32>::Leaf$0)).payload_0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_generic_type_s_derived_methods_take_their_arguments_from_the_receiver at ./derived_method_static_call.wado:34
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_generic_type_s_derived_methods_take_their_arguments_from_the_receiver at ./derived_method_static_call.wado:34
 condition: Tree::eq(&Tree::Leaf(1), &Tree::Leaf(1))
-&Tree::Leaf(1): "), used: 208 }, "core:rt/core:rt/inspect_slot_value<&./derived_method_static_call.wado/Tree<i32>>$sroa[value.value]"($sroa_$v_2_value_17), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-&Tree::Leaf(1): "), used: 17 }), "core:rt/core:rt/inspect_slot_value<&./derived_method_static_call.wado/Tree<i32>>$sroa[value.value]"($sroa_$v_3_value_18), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
+&Tree::Leaf(1): "), used: 208 }, "core:rt/core:rt/inspect_slot_value<&./derived_method_static_call.wado/Tree<i32>>$sroa[value.value]"($sroa_$v_2_value_16), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -573,16 +571,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_7: i32;
+    let $load_8: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
     }
-    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::close_brace<core:prelude/string.wado/String>"(self, close) {

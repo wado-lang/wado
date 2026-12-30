@@ -1793,22 +1793,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::append_byte_filled
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
     let new_used: i32;
-    let start_9: i32;
+    let start_10: i32;
     if c <u 128 {
         if @unlikely(local.tee new_used(self.used + 1) > builtin::array_len(self.repr)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
         }
-        start_9 = self.used;
+        start_10 = self.used;
         self.used = new_used;
-        builtin::array_set<u8>(self.repr, start_9, c);
+        builtin::array_set<u8>(self.repr, start_10, c);
         return;
     }
     if @unlikely((local.tee new_used(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used + 4);
     }
-    self.used = local.tee new_used(self.used) + "core:prelude/string.wado/encode_char"(self.repr, new_used, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self, byte) {
@@ -2344,7 +2345,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
     let $hfs_used_35: i32;
     let i: i32;
     let new_used: i32;
-    let start_13: i32;
+    let start_14: i32;
     let $licm_arith_33: bool;
     let $licm_repr_32: ref Array<u8>;
     i = 0;
@@ -2365,9 +2366,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sr
                         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, new_used);
                         $licm_repr_32 = self.repr;
                     }
-                    start_13 = $hfs_used_35;
+                    start_14 = $hfs_used_35;
                     $hfs_used_35 = new_used;
-                    builtin::array_set<u8>($licm_repr_32, start_13, c);
+                    builtin::array_set<u8>($licm_repr_32, start_14, c);
                     break $inline_core_prelude_string_wado_String__push_0;
                 }
                 if @unlikely(($hfs_used_35 + 4) > builtin::array_len($licm_repr_32)) {
@@ -2936,29 +2937,29 @@ fn "./struct_default_foreign_module_astid.wado/core:benchmark/Benchmark::run<i32
 
 fn "core:benchmark/core:benchmark/Benchmark::report$specialized0"(self, $mv$label$repr, $mv$label$used, elapsed_ns, iterations, work_per_iter, $mv$unit$repr, $mv$unit$used) with Stdout {
     let self_29: ref "core:prelude/string.wado//String";
-    let v_79: ref "core:prelude/string.wado//String";
-    let $sroa_record_phase_86: ref "core:prelude/string.wado//String";
-    let $sroa_record_unit_90: ref "core:prelude/string.wado//String";
-    let $load_1_80: i32;
+    let v_80: ref "core:prelude/string.wado//String";
+    let $sroa_record_phase_87: ref "core:prelude/string.wado//String";
+    let $sroa_record_unit_91: ref "core:prelude/string.wado//String";
+    let $load_1_81: i32;
     let $array_clone_src_1: ref Array<u8>;
     let $array_clone_dst_2: ref Array<u8>;
     let ser: ref "core:json//JsonSerializer";
     let $local_6: ref null "core:serde//SerializeError";
-    $load_1_80 = local.tee v_79(self.name).used;
-    v_79 = struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v_79.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1_80)), 0, $array_clone_src_1, 0, $load_1_80); $array_clone_dst_2, used: $load_1_80 };
-    $sroa_record_phase_86 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_src_1(builtin::array_new<u8>(0)), 0, $mv$label$repr, 0, 0); $array_clone_src_1, used: 0 };
-    $sroa_record_unit_90 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $mv$label$repr(builtin::array_new<u8>($mv$unit$used)), 0, $mv$unit$repr, 0, $mv$unit$used); $mv$label$repr, used: $mv$unit$used };
-    "core:cli/println"(local.tee v_79($thread_$inline_core_json_to_string_core_benchmark_Record__2: block -> ref "core:prelude/string.wado//String" {
+    $load_1_81 = local.tee v_80(self.name).used;
+    v_80 = struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_1 = v_80.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1_81)), 0, $array_clone_src_1, 0, $load_1_81); $array_clone_dst_2, used: $load_1_81 };
+    $sroa_record_phase_87 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $array_clone_src_1(builtin::array_new<u8>(0)), 0, $mv$label$repr, 0, 0); $array_clone_src_1, used: 0 };
+    $sroa_record_unit_91 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_copy<u8>(local.tee $mv$label$repr(builtin::array_new<u8>($mv$unit$used)), 0, $mv$unit$repr, 0, $mv$unit$used); $mv$label$repr, used: $mv$unit$used };
+    "core:cli/println"(local.tee v_80($thread_$inline_core_json_to_string_core_benchmark_Record__2: block -> ref "core:prelude/string.wado//String" {
         ser = struct.new "core:json//JsonSerializer" { buf: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 } };
         if @likely(ref.is_null(local.tee $local_6($inline_core_benchmark_Record_core_serde_Serialize__serialize_core_json_JsonSerializer__4: block -> ref null "core:serde//SerializeError" {
             if @unlikely(local.tee $mv$unit$used(local.tee self_29(ser.buf).used + 1) > builtin::array_len(self_29.repr)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_29, $mv$unit$used);
             }
-            $load_1_80 = self_29.used;
+            $load_1_81 = self_29.used;
             self_29.used = $mv$unit$used;
-            builtin::array_set<u8>(self_29.repr, $load_1_80, 123);
-            break $inline_core_benchmark_Record_core_serde_Serialize__serialize_core_json_JsonSerializer__4: "core:serde/core:serde/write_fields<core:benchmark/Record,core:json/JsonSerializer,[core:prelude/string.wado/String,core:prelude/string.wado/String,i32,u64,f64,core:prelude/string.wado/String]>"(v_79, $sroa_record_phase_86, iterations, elapsed_ns, work_per_iter, $sroa_record_unit_90, ser, ref.as_non_null(struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>]" { 0: 0, 1: struct.new "core:json//JsonStructSerializer" { count: 0 }, 2: ref.null none }.1));
+            builtin::array_set<u8>(self_29.repr, $load_1_81, 123);
+            break $inline_core_benchmark_Record_core_serde_Serialize__serialize_core_json_JsonSerializer__4: "core:serde/core:serde/write_fields<core:benchmark/Record,core:json/JsonSerializer,[core:prelude/string.wado/String,core:prelude/string.wado/String,i32,u64,f64,core:prelude/string.wado/String]>"(v_80, $sroa_record_phase_87, iterations, elapsed_ns, work_per_iter, $sroa_record_unit_91, ser, ref.as_non_null(struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>]" { 0: 0, 1: struct.new "core:json//JsonStructSerializer" { count: 0 }, 2: ref.null none }.1));
         }))) {
         } else {
             cold_path;
@@ -2966,7 +2967,7 @@ fn "core:benchmark/core:benchmark/Benchmark::report$specialized0"(self, $mv$labe
             unreachable;
         }
         break $thread_$inline_core_json_to_string_core_benchmark_Record__2: ser.buf;
-    }).repr, v_79.used);
+    }).repr, v_80.used);
     return;
 }
 

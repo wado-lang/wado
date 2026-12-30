@@ -189,7 +189,7 @@ fn "./self_by_value_trait_method.wado/$cm_export__$test_0"() {
     let a_end: i32;
     let $licm_repr_35: ref Array<i32>;
     let $v_2: ref "core:prelude/list.wado//List<i32>";
-    let $mv_arg_3: ref "core:prelude/string.wado//String";
+    let $mv_arg_1: ref "core:prelude/string.wado//String";
     $v_2 = "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->i32>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->i32>" { inner: struct.new "core:prelude/slice.wado//SliceValueIter<i32>" { repr: array.new_fixed<i32>(1, 2, 3), index: 0, end: 3 }, f: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./self_by_value_trait_method.wado//$Closure_0$0, func: ref.func "closure/./self_by_value_trait_method.wado/$closure_wrapper_0" } });
     if @unlikely($inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: block -> bool {
         if local.tee a_end($v_2.used) != 3 {
@@ -229,10 +229,10 @@ fn "./self_by_value_trait_method.wado/$cm_export__$test_0"() {
         break $inline_core_prelude_list_wado_List_i32__core_prelude_traits_wado_Eq__eq_10: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_3("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./self_by_value_trait_method.wado:22
+        "core:rt/panic"(local.tee $mv_arg_1("core:rt/assert_slot"("core:rt/assert_slot"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0 at ./self_by_value_trait_method.wado:22
 condition: it.collect() == [2, 4, 6] as List<i32>
 it.collect(): "), used: 132 }, "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"($v_2.repr, $v_2.used), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-[2, 4, 6] as List<i32>: "), used: 25 }), "core:rt/core:rt/inspect_slot<core:prelude/list.wado/List<i32>>"(array.new_fixed<i32>(2, 4, 6), 3), struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_3.used);
+[2, 4, 6] as List<i32>: "), used: 25 }), struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("[2, 4, 6]"), used: 9 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 })).repr, $mv_arg_1.used);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -676,16 +676,17 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::push"(self, c) {
-    let $load_7: i32;
+    let $load_8: i32;
     if c <u 128 {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self, "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, 1), c);
         return;
     }
-    if @unlikely((local.tee $load_7(self.used) + 4) > builtin::array_len(self.repr)) {
+    if @unlikely((local.tee $load_8(self.used) + 4) > builtin::array_len(self.repr)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_7 + 4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self, $load_8 + 4);
     }
-    self.used = local.tee $load_7(self.used) + "core:prelude/string.wado/encode_char"(self.repr, $load_7, c);
+    c = "core:prelude/string.wado/encode_char"(self.repr, self.used, c);
+    self.used = self.used + c;
 }
 
 fn "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/iter.wado/FromIterator::from_iter<core:prelude/iter.wado/IterMap<core:prelude/slice.wado/SliceValueIter<i32>,fn(i32)->i32>>with()"(iter) {
