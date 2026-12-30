@@ -108,7 +108,7 @@ global PENDING: i32 = i32::MAX;
 internal struct HeldPast {
     internal k: DeviceTensor,
     internal v: DeviceTensor,
-    /// The positions each batch row's past is the first of.
+    /// How many leading positions of `k` and `v` are each batch row's past.
     internal valid: List<i32>,
     /// Whether the present is written into the past's buffer, onnxruntime's
     /// shared buffer.
@@ -121,7 +121,8 @@ internal struct AttentionReads {
     internal k: DeviceTensor,
     internal v: DeviceTensor,
     internal past: HeldPast,
-    /// The position each batch row's queries read none at or past.
+    /// How many leading positions each batch row's queries may read, the past's
+    /// and their own counted together.
     internal reaches: List<i32>,
     /// The cosine and sine tables the keys and queries turn by.
     internal rotary: Option<[DeviceTensor, DeviceTensor]>,
@@ -156,7 +157,7 @@ impl AttentionReads {
 /// The extents of an attention over a cache, and how its rows split into parts.
 struct AttentionLayout {
     batch: i32,
-    /// The positions the queries are of.
+    /// How many positions the queries hold.
     queries: i32,
     heads: i32,
     kv_heads: i32,
@@ -169,7 +170,8 @@ struct AttentionLayout {
     furthest: i32,
     /// The positions the cache holds.
     capacity: i32,
-    /// The positions one workgroup scores at once, and how many times over.
+    /// How many positions one workgroup scores at once, and how many such parts
+    /// it walks in turn.
     part: i32,
     chunks: i32,
 }

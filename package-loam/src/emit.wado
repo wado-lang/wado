@@ -2003,11 +2003,15 @@ fn moves_a_step(symbol: &String, total: &String, grown: &List<GrownLength>) -> R
 global RAISES: i32 = 4096;
 
 /// The least lengths, found by raising each from 1, that keep every extent of
-/// `checked` from being negative and meet what it owes of its inputs.
-fn least_lengths(checked: &Checked, carriers: &List<Carrier>) -> HashMap<String, i64> {
+/// `checked` from being negative and meet what it owes of its inputs. The past
+/// of each of `grown` rises from 0, which it is at a first run.
+fn least_lengths(checked: &Checked, carriers: &List<Carrier>, grown: &List<GrownLength>) -> HashMap<String, i64> {
     let mut lengths: HashMap<String, i64> = HashMap::new();
     for let c of *carriers {
         lengths[c.solved.symbol] = 1;
+    }
+    for let g of *grown {
+        lengths[g.grown.symbol] = 0;
     }
     let mut needed: List<Poly> = [];
     let mut listed: HashSet<String> = HashSet::new();
@@ -2066,7 +2070,7 @@ fn emit_least_extents(
     arguments: &ProgramArguments,
     per_row: bool,
 ) -> Result<(), EmitError> {
-    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers));
+    let mut symbols = Symbols::at(carriers, names, checked.counts, &least_lengths(checked, carriers, grown));
     symbols.derive_owed(grown);
     let mut lines: List<String> = [];
     let mut capacities = at_capacities(
