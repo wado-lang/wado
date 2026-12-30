@@ -170,6 +170,12 @@ impl CompileKnobs {
                 self.opt.specializations =
                     Some(args::parse_u32_arg("--optimize-specializations", parser)? as usize);
             }
+            CompileKnobOpt::ClosureSpecializations => {
+                self.opt.closure_specializations = Some(args::parse_u32_arg(
+                    "--optimize-closure-specializations",
+                    parser,
+                )? as usize);
+            }
             CompileKnobOpt::OptThreads => {
                 let threads = args::parse_u32_arg("--optimize-threads", parser)?;
                 if threads == 0 {
