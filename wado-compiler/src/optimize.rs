@@ -1215,7 +1215,6 @@ fn run_optimization_passes(
     if let Some(report) = inline_budget.report() {
         profiler.debug(&report);
     }
-    project.specialization_cap = specialization_state.cap_hit();
     if !iter_changed.is_empty() {
         let held = inline_holds
             .unreleased()

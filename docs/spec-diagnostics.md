@@ -2,9 +2,12 @@
 
 A diagnostic is a message the compiler reports about a program. An error stops
 the compilation. A warning does not: the program compiles and means what the
-rest of the specification says. A remark is a milder warning, for code that is
-not yet wrong. A lint is a check the compiler runs on code it accepts, and it
-reports a warning or a remark.
+rest of the specification says. An info is milder than a warning, for code that
+is not yet wrong, and `--log-level info` shows it. A lint is a check the
+compiler runs on code it accepts, and it reports a warning or an info.
+
+A [remark](#remarks) is not a diagnostic. It tells whoever writes the program
+what the optimizer left, and says nothing about whether the program is correct.
 
 Whether a diagnostic is reported never depends on the optimization level or on
 what the program's entry points reach. A compilation judges every function and
@@ -286,8 +289,8 @@ test {
 
 The `undecided_effects` lint reports a trait head that writes no `with` clause,
 which [The Trait Head](./spec-effects.md#the-trait-head) leaves open. A `pub`
-trait warns, and a file-private or `internal` one remarks. Waive it while the
-decision is pending.
+trait warns, and a file-private or `internal` one reports an info. Waive it
+while the decision is pending.
 
 <!-- {"fixture":"effect_trait_head_undecided.wado", "assert": false} -->
 
@@ -310,8 +313,8 @@ pub trait Settled with () {
 }
 ```
 
-`Undecided` warns, `Private` remarks, and `Deciding` and `Settled` report
-nothing.
+`Undecided` warns, `Private` reports an info, and `Deciding` and `Settled`
+report nothing.
 
 ## The `undeclared_effects` Lint
 
@@ -705,6 +708,153 @@ warn. `wado check` and the editor build nothing, so they do not run it.
 
 `#[allow(unportable_import)]` on the `use`, or `#![allow(unportable_import)]`
 on the module, waives it, as for a component that only ever runs under `wado`.
+
+## Remarks
+
+A remark tells whoever writes the program, a coding agent first of all, what
+the optimizer left at one place in the source. It says where and why, and what
+to change where a change is known. Not every remark can be acted on: some copies
+are ones the program needs.
+
+`--log-level info` shows remarks, each under a `remark:` prefix. They depend on
+the optimization level, since they report what is left after optimization. They
+cover the modules of the package being compiled, never the standard library or
+a dependency.
+
+The remarks are:
+
+| Remark                                                | Reports                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------- |
+| [A surviving copy](#a-surviving-copy)                 | a value copy still made at run time                              |
+| [A constant computed late](#a-constant-computed-late) | a block or a call that computes a constant at run time           |
+| [An undecided parameter](#an-undecided-parameter)     | a branch a compile-time parameter should have decided            |
+| [A needless `vouched`](#a-needless-vouched)           | a `vouched` that removes no check                                |
+| [A contradicted rare path](#a-contradicted-rare-path) | a `cold_path()` or a `?` whose path the profile says is not rare |
+| [An outdated profile](#an-outdated-profile)           | a function the profile measured in an earlier form               |
+
+What the compiler decides for itself, such as reaching a limit of its own, is
+no remark. That is a [developer trace](./compiler.md#output).
+
+### A Surviving Copy
+
+Assigning, passing or returning a value copies it, and the optimizer removes the
+copies nothing can observe. One that stays is remarked at the statement making
+it.
+
+<!-- {"fixture": "remark_list_copy.wado", "assert": false} -->
+
+```wado
+export fn run() with Stdout {
+    let a: List<i32> = [1, 2, builtin::black_box(3)];
+    let mut b = a;
+    b.push(4);
+    println(`${a.len()} ${b.len()}`);
+}
+```
+
+```text
+remark: a copy of `Array<i32>` survives optimization
+```
+
+`a` is read after `b` changes, so the program needs this copy. A copy it does not
+need goes away by lending the value with `&`, or by giving it away with `move`.
+
+A [destructuring assignment](./spec-expressions.md#destructuring-assignment) that copies where it could
+have moved adds a `note:` saying what stopped the move.
+
+### A Constant Computed Late
+
+A block or a call whose result is a constant is computed by the compiler. One
+still computed at run time is remarked with what stopped the compiler: the
+functions that still run there, a write to a global, or a call it cannot run.
+
+<!-- {"fixture": "remark_const_region_blames_formatter.wado", "assert": false} -->
+
+```wado
+export fn run() with Stdout {
+    let w = 1024;
+    let h = 768;
+    println(`mandelbrot ${w}x${h}, scale=${3.5}`);
+}
+```
+
+The template is remarked, naming the function that formats `3.5`. Where the
+compiler finds no cause to name, there is no remark.
+
+### An Undecided Parameter
+
+A branch on a [compile-time parameter](./spec-attributes.md#param--paramfrom_env----paramname--)
+is decided when the program is compiled, and the code it rules out is dropped.
+A branch still decided at run time is remarked, naming the parameter, and the
+global it is read through if there is one.
+
+<!-- {"fixture": "remark_param_gate.wado", "assert": false} -->
+
+```wado
+export fn run() with Stdout {
+    if is_trace(builtin::black_box(LOG_LEVEL)) {
+        println(`tracing`);
+    }
+}
+```
+
+```text
+remark: compile-time parameter `log.level` is still read here, so this branch is decided at run time; the code it guards was not stripped
+```
+
+### A Needless `vouched`
+
+A call marked `vouched` skips its contract check. Where the optimizer removes the
+check without the marker, the marker is remarked, and may be dropped. Only a
+build under `-f contract-checks` can tell, since no other build has the check to
+remove.
+
+<!-- {"fixture": "remark_vouched_redundant.wado", "assert": false} -->
+
+```wado
+fn sum(xs: &List<i32>) -> i32 {
+    let mut total = 0;
+    for let i of 0..<xs.len() {
+        total += vouched xs[i];
+    }
+    return total;
+}
+```
+
+```text
+remark: `vouched` removes no check here: the optimizer removes this call's contract check without it
+```
+
+### A Contradicted Rare Path
+
+`builtin::cold_path()` marks its path as rare, and `?` marks its failure path so.
+Where the [profile](./spec-pgo.md) ran such a path too often to be rare, the
+profile overrides the marker, and the marker is remarked with both counts.
+
+<!-- {"fixture": "pgo_cold_path_conflict.wado", "assert": false} -->
+
+```wado
+fn parse_digit(c: char) -> Result<i32, String> {
+    if c < '0' || c > '9' {
+        builtin::cold_path();
+        return Err("not a digit");
+    }
+    return Ok(c as i32 - '0' as i32);
+}
+```
+
+```text
+remark: `cold_path()` marks this path rare, but the profile ran it once where the code around it ran 4 times, so it is neither unlikely nor cold; the profile overrides the marker
+```
+
+### An Outdated Profile
+
+A profile counts a function as it was when the workloads ran. A function changed
+since then has no counts, and is remarked at its name. Recording the workloads
+again gives it counts.
+
+Rationale:
+[WEP: Optimizer Remarks](./wep-2026-06-03-optimizer-remarks.md).
 
 ## Known Gaps
 

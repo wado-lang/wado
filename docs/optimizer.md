@@ -46,14 +46,15 @@ the whole program. No level sets it.
 
 Specializing a callee on its constant arguments mints a clone per distinct set
 of constants, up to a cap per module. `--optimize-specializations <n>` sets the
-cap. Reaching it is a remark under `--log-level info`, naming the first callee
-that kept its general version.
+cap. `WADO_TRACE=param_specialize` names each callee that kept its general
+version because of it.
 
 Lowering, at every level, compiles a copy of a function for each closure passed
 to it, so the copy calls the closure directly. A large function that would need
 more than four copies is compiled once instead, and calls its closures
 indirectly. `--optimize-closure-specializations <n>` sets that limit. Copies for
 a closure that a loop runs do not count toward it, and are always made.
+`WADO_TRACE=closure_specialize` names each function compiled once this way.
 
 A pass reports a change only when it made one, because the fixed-point loop
 stops once no pass reports a change. At `-O2`, `-O3`, and `-Os` the loop must

@@ -4,6 +4,7 @@
 //! and integration with the compiler.
 
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use predicates::prelude::*;
@@ -240,9 +241,10 @@ fn test_compile_names_its_output_only_at_debug() {
 }
 
 /// Constant-argument specialization stops at `--optimize-specializations`
-/// clones, and a compile that reaches the cap says so in a remark.
+/// clones. That is the compiler's own decision, so a developer trace says so and
+/// no remark does.
 #[test]
-fn test_specialization_cap_is_remarked() {
+fn test_specialization_cap_is_traced() {
     let tmp = tempfile::tempdir().unwrap();
     let main = tmp.path().join("main.wado");
     std::fs::write(
@@ -251,9 +253,10 @@ fn test_specialization_cap_is_remarked() {
          export fn run() with Stdout { println(\"hi\"); }\n",
     )
     .unwrap();
-    let remark = "constant-argument specialization reached its cap of 0 clones";
-    let compile = |extra: &[&str]| {
+    let traced = "[param_specialize] reached the cap of 0 clones: ";
+    let compile = |target: &str, extra: &[&str]| {
         wado()
+            .env("WADO_TRACE", target)
             .args(["compile", "--log-level", "info", "-o"])
             .arg(tmp.path().join("out.wasm"))
             .args(extra)
@@ -261,8 +264,34 @@ fn test_specialization_cap_is_remarked() {
             .assert()
             .success()
     };
-    compile(&["--optimize-specializations", "0"]).stderr(predicate::str::contains(remark));
-    compile(&[]).stderr(predicate::str::contains("specialization reached its cap").not());
+    let capped = ["--optimize-specializations", "0"];
+    compile("param_specialize", &capped).stderr(predicate::str::contains(traced));
+    compile("param_specialize", &[]).stderr(predicate::str::contains("reached the cap").not());
+    compile("", &capped).stderr(predicate::str::contains("remark:").not());
+}
+
+/// A large function more closures reach than `--optimize-closure-specializations`
+/// allows is compiled once, and a developer trace names it.
+#[test]
+fn test_shared_closure_callee_is_traced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../wado-compiler/tests/fixtures/closure_param_large_callee_shared.wado");
+    let compile = |extra: &[&str]| {
+        wado()
+            .env("WADO_TRACE", "closure_specialize")
+            .args(["compile", "-o"])
+            .arg(tmp.path().join("out.wasm"))
+            .args(extra)
+            .arg(&fixture)
+            .assert()
+            .success()
+    };
+    compile(&[]).stderr(predicate::str::contains(
+        "mixed is compiled once, not 5 times: the limit is 4",
+    ));
+    compile(&["--optimize-closure-specializations", "5"])
+        .stderr(predicate::str::contains("[closure_specialize]").not());
 }
 
 /// `wado doc` documents a program without errors. Given one with errors, it

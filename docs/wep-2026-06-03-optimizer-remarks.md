@@ -2,254 +2,61 @@
 
 ## Context
 
-Wado source — including this compiler — is increasingly written and repaired by
-AI coding agents. [WEP: Diagnostic Reason Chains](./wep-2026-06-02-diagnostic-reason-chains.md)
-acted on this for _correctness_ feedback: it adopted the finding (Krishnamurthi
-and Flatt, "Type-Error Ablation and AI Coding Agents", arXiv:2606.01522) that
-detailed, causal, source-located error messages measurably raise an agent's
-first-try fix rate, and made type/trait diagnostics richer by default.
+"AI Coding Agents Need Better Compiler Remarks" (Deo, Campanoni and McMichen,
+[arXiv:2604.13927](https://arxiv.org/abs/2604.13927), 2026) argues that a
+compiler's optimization remarks should be written for the coding agent that
+reads them. Such an agent speeds a program up by refactoring its source until
+the compiler's own optimizations apply. It is limited by what the compiler tells
+it, because remarks were designed for human intuition and are vague and lossy.
 
-A second paper extends the same lesson to a different compiler subsystem.
-"AI Coding Agents Need Better Compiler Remarks" (arXiv:2604.13927, 2026) studies
-_optimization remarks_ — the compiler's feedback about a desired optimization —
-rather than hard errors. Driving an agent to restructure C loops for
-auto-vectorization on the TSVC suite, it found:
+The paper asks for remarks that are:
 
-- Remarks are the bottleneck, not the model. Adding the compiler's stock
-  vectorization remarks raised the success rate ~3.3x for the same small model;
-  hand-written remarks that name the exact obstacle and prescribe a fix added a
-  further 40–59 points.
-- The split is precise-vs-vague, and vague is _worse than nothing_. A remark
-  like "unsafe dependent memory operations in loop" triggered semantic-breaking
-  hallucinations; a precise remark naming the obstacle and both source locations
-  let the agent fix the source.
-- The three ingredients of a useful remark: the _why_ (the fact that blocked the
-  optimization), _where_ (file:line:col for each participant), and a
-  _prescriptive suggestion_ (the source change that would help).
+- Insightful: they say why an optimization failed. That also lets the agent tell
+  a genuine hazard from a conservative approximation by the compiler.
+- Prescriptive: they say where to change the source, and how.
 
-This is the same meta-principle as the Diagnostic Reason Chains WEP — precise,
-causal, prescriptive feedback by default; vague feedback is actively harmful —
-applied to a subsystem that WEP does not touch. Type/trait diagnostics report
-_errors_: the program is rejected. Optimizer remarks report _costs_: the program
-is correct but pays a runtime price the source structure could avoid. Different
-audience need (performance, not correctness), different subsystem (the optimizer,
-not the type checker), so a separate WEP.
+It measured this on the 151 loops of the TSVC auto-vectorization suite, with one
+7B model and one attempt per trial:
 
-## What transfers, and the design principle it forces
+- Adding Clang's remarks raised the success rate from 0.80% to 2.68%, and adding
+  Intel's from 2.38% to 6.95%, at temperature 0.8.
+- The gain depends on the remark. Naming an output dependence added 26 points,
+  while some vague remarks lowered the rate. Clang's `NonReductionValue` often led
+  the agent to break the program's logic to satisfy it.
+- Hand-written remarks that name both accesses of a dependence, with their
+  locations and a suggested change, added up to 45 points for a write after a
+  read and up to 59 for a read after a write. For a write after a write they
+  added at most 9, so naming the dependence is not always enough.
 
-The paper's literal task does not transfer. It coaxes a compiler into
-auto-vectorizing; Wado's optimizer philosophy is to leave low-level work like
-SIMD to the runtime JIT (see [optimizer.md](./optimizer.md)). What transfers is
-the _remark mechanism_, and choosing where to point it surfaces a sharp design
-constraint, because Wado's optimizer is still developing and remarks must not be
-written to fit its current internals.
-
-A remark must pass three tests:
-
-- _Durable_ — it must not bind to optimizer heuristics that are in flux.
-- _Actionable_ — there must be a clear source change.
-- _Reliable_ — applying the change must reliably help.
-
-The principle that survives the bar:
-
-> A remark should bind to the language's semantic cost model, not to an optimizer
-> heuristic, and it should fire from a fact observable in the final IR, not from a
-> pass's internal decision.
-
-Binding to the final IR is what decouples the remark from the immature
-optimizer. The remark machinery reads the optimizer's _output_ — a stable
-interface — never its pass internals. As the optimizer improves and removes a
-cost, the fact disappears from the final IR and the remark self-retires. That is
-the correct behavior, and it directly answers "don't write code to fit the
-current optimizer."
-
-## The flagship costs: residual aggregates
-
-Value semantics is Wado's defining feature: assignment, parameter passing, and
-return all deep-copy the value, and aggregates (structs, tuples, `List<T>`) are
-GC-managed heap objects (`spec-memory.md`). Two of the optimizer's heaviest jobs exist to
-remove the hidden cost of that model — redundant deep copies, and the
-allocations themselves — and most of the time they succeed. The cost that
-remains is invisible at the source: `f(x)` looks free, and a struct literal looks
-like a register's worth of work, whether or not either survives as a runtime
-copy or heap allocation.
-
-Both costs share the structure the principle wants: the optimizer represents each
-as a concrete construct in the IR and tries to remove it, so a _survivor_ is an
-observable fact in the final NIR, rare because the easy cases are already gone,
-and self-retiring as the optimizer matures. They become the first two remark
-kinds.
-
-### Surviving value copies
-
-A deep copy is a call to a synthesized `$value_copy$T` helper
-(`FunctionKind::ValueCopy`). It is inserted only where the lower-phase ownership
-analysis (`lower::plan::value_copy`) could not prove the copy unnecessary — a
-move, a share, or a fresh value — so every wrapper reaching the optimizer is
-already needed; there is no elision pass. But a copy is not always left intact:
-`value_copy_demote` rewrites a deep copy whose elements are never mutated into a
-shallow spine copy, lowered as a `builtin::array_clone` /
-`array_clone_shallow` call on the backing array. So a value copy that survives
-optimization appears in the final NIR as one of: a remaining `$value_copy$T(...)`
-call, or an `array_clone` / `array_clone_shallow` / `copy_value` call. The remark
-collects all of these in the entry package's code. (`array_copy` and
-`array_move` are excluded: stdlib helpers like `String::push` write them
-themselves, so no remark can move one.) Example output (`--log-level info`), where `b` is a
-`List<i32>` copied then mutated:
-
-```
-src.wado:5:5: info: remark: a copy of `List<i32>` survives optimization
-```
-
-Why the final NIR and not the final WIR: the WIR is the last IR before codegen
-and would be the most authoritative "this copy executes" signal, but `WirInstr`
-carries no per-instruction span (only function-level `WirMeta` does), so a
-WIR-sourced remark could not point at the source. The optimized NIR is the last
-IR with per-expression spans, and `wir_build` lowers these copies one-to-one, so
-NIR is both span-accurate and faithful. Even so the synthesized copy nodes
-(`array_clone`, demoted spine copies) carry synthetic spans, as do the inner
-statements of the blocks that SROA reconstruction wraps them in, so the remark
-anchors to the innermost statement written in source — the `let mut b = a;` that
-performs the copy. The reference escape hatch (`&T` / `&mut T`) is the only
-construct that shares rather than copies (`spec-memory.md`); naming it as a
-suggestion is deferred to the read-only-vs-required classification below.
-
-### Surviving aggregate allocations (failed SROA)
-
-_Not yet implemented — design for the next remark kind; see the Consequences
-checklist._
-
-Scalar Replacement of Aggregates (`sroa`, `container_sroa`, `field_scalarize`,
-`sroa_param`) dissolves a struct or tuple into individual scalar locals, removing
-the GC heap allocation entirely — by the pass's own note, "the single most
-impactful optimization for WasmGC-targeting compilers." It is gated by escape
-analysis: an aggregate used only for field access is scalarized; one with _soft_
-escapes (call argument, return, nested literal) is scalarized with reconstruction
-at the escape site; one with a _hard_ escape (address taken, closure capture,
-bare local assignment, reference stored) is left as a heap allocation.
-
-The observable survivor is an aggregate allocation that remains in the final IR.
-The remark reports it with the hard-escape reason the pass already classified —
-so the _why_ is the analysis fact, not a guess:
-
-```
-remark: `Point` stays heap-allocated here; SROA could not scalarize it [path.wado:30:13]
-  note: the value escapes by being captured in a closure at path.wado:33:20
-  suggestion: pass the fields the closure needs instead of capturing `Point`
-```
-
-Because SROA already distinguishes hard from soft escapes, the remark can name
-the precise escape that blocked it, and can stay silent on soft escapes that were
-scalarized anyway.
+Someone working on the compiler reads for another purpose: to learn what a pass
+decided and what it missed. The paper does not discuss that reader.
 
 ## Decision
 
-Introduce optimizer remarks, with residual value-copy and failed-SROA remarks as
-the first two kinds.
+Wado adopts the paper's position. A remark is written for whoever writes the
+program, a coding agent first of all. It says where in the source a cost
+survives optimization or a marker has no effect, why, and what to change where a
+change is known.
 
-- Bind to the semantic cost model — Wado's aggregate copies and allocations —
-  and derive firing from facts observable in the final NIR (residual
-  `$value_copy$T` calls; aggregate allocations the SROA passes left in place),
-  not from any pass's internals.
-- Surfaced as an info-level `remark:` diagnostic through the existing logger, not
-  a dedicated flag. It rides `--log-level`, which is the opt-in mechanism: the
-  CLI is quiet by default (default `warn`), so remarks appear under
-  `wado compile --log-level info`. This resolves the original opt-in goal without
-  a new configuration surface — the remark keeps its semantically-correct `Info`
-  severity, and the standard verbosity knob gates it. The never-vague principle
-  still holds: a remark that cannot supply why + where is not emitted.
-- Never vague: a remark that cannot supply why + where stays silent, since the
-  paper shows vague remarks are net-negative.
+A vague remark is worse than none, so a finding whose cause the compiler cannot
+name is not a remark.
 
-### MVP scope
+What the compiler reports about its own work, for whoever develops it, is a
+developer trace. It is a separate kind of output with a name of its own, and is
+never shown as a remark.
 
-Shipped: surviving value copies. `remarks::collect_value_copy_remarks` walks the
-entry package's code in the optimized NIR, collects residual `$value_copy$T` calls
-and `array_clone` / `array_clone_shallow` / `copy_value` calls, and emits one
-info-level remark per survivor anchored to the enclosing statement.
-`logger.remark` carries the span and the module's own filename. E2E fixtures
-pin the behavior at `-O2` with their `remarks` key: a `List<i32>` copied then
-mutated fires one remark on the copy line (`remark_list_copy.wado`); a `Point`
-that SROA scalarizes fires none (`remark_scalarized_struct_copy.wado`). No size threshold yet: a synthesized copy helper only
-exists for non-trivial aggregates, so survivors are already non-trivial.
-
-Next: failed-SROA remarks, reusing the SROA passes' existing hard-escape
-classification for the _why_ and the escape site for a second span.
-
-### Reusing existing infrastructure
-
-Remarks are diagnostics with spans, so they reuse the rendering path the
-Diagnostic Reason Chains WEP already exercises (headline + indented `note:` /
-`suggestion:` lines). That WEP's open follow-up — structured, independently-
-spanned notes on `Diagnostic` — is a shared dependency: a failed-SROA remark
-naming both the allocation and its escape site needs two spans, the same
-capability the type/trait reason chains want. Building it once serves both.
-
-## Consequences
-
-Shipped:
-
-- [x] Remark surface: info-level `remark:` diagnostic via `logger.remark`, gated
-  by `--log-level` (no dedicated flag). `Code::Remark`.
-- [x] Final-NIR walk (`remarks::collect_value_copy_remarks`) over the entry
-  package's code, detecting `$value_copy$T` and `array_clone` /
-  `array_clone_shallow` / `copy_value` survivors, anchored to the enclosing
-  statement span.
-- [x] The whole entry package, not just its entry point:
-  `ModuleSource::is_entry_package` draws the line at the package boundary, so
-  a dependency and the stdlib stay out.
-- [x] Remarks invariant under inlining: a span names its own parse
-  (`ParseModules`), so code spliced into a function of another module is
-  judged and reported by the module that wrote it, and a cost spliced into
-  several callers is one remark (`remark_copy_spliced_from_module.wado`).
-- [x] A block that performs an effect computes no constant, so it gets no
-  constant-region remark (`remark_const_region_effectful_call.wado`).
-- [x] Surviving value-copy remarks with why + where, plus the survives / elided
-  fixture pair at `-O2` (`remark_list_copy.wado`,
-  `remark_scalarized_struct_copy.wado`).
-- [x] A needless `vouched`: under `-f contract-checks`, a marked call whose
-  contract check the optimizer removed, while the call's own code survives
-  (`remarks::needless_vouched_calls`, `remark_vouched_redundant.wado`).
-  `lower::contract_checks` spans each report a marked call's copy calls as that
-  call, so the walk tells whose check survives.
-- [x] A needless `vouched` judged on the facts a shipping build has. Under
-  `-f contract-checks` the optimizer may remove one marked call's check with a
-  fact another marked call's check established, which a shipping build skips:
-  `vouched xs[i] + vouched xs[i + 1]` under `if i + 1 < xs.len()` removes
-  the second's lower bound with the first's check. So the compile is run again
-  with only the calls it found checked, the other marked calls left unchecked
-  as a shipping build leaves them, until the set holds (`lib::Reverify`). Only
-  a compile that logs remarks and finds a candidate pays for it.
-
-Next:
-
-- [ ] Failed-SROA remarks: surface the surviving allocation and reuse the SROA
-  passes' hard-escape classification for the cause and escape-site span.
-- [ ] Classify each survivor's actionability (read-only copy → suggest `&`;
-  removable escape → suggest restructuring; otherwise explain why the cost is
-  required) so a suggestion is offered only when a fix would actually help.
-
-Trade-offs and boundaries:
-
-- Pure observability is valuable even without a suggestion: knowing which copies
-  and allocations remain is information the source cannot otherwise reveal.
-- Self-retiring as the optimizer matures is a feature, not a regression: the
-  remarks report residual cost, so their disappearance means the cost is gone.
-- Not every survivor is fixable; some copies are semantically required, and some
-  escapes are inherent. The MVP surfaces the fact; the actionability
-  classification above withholds the suggestion rather than guessing.
-- The paper's specific task (auto-vectorization) is intentionally out of scope:
-  Wado leaves SIMD to the JIT. Only the remark mechanism transfers.
-- Rejected alternative, recorded for design history: loop-allocation hoisting
-  remarks (bind to the LICM pass rather than a language-level semantic cost, so
-  they violate the principle).
+[Remarks](./spec-diagnostics.md#remarks) in the specification lists the remarks,
+and [the compiler guide](./compiler.md#output) says where each kind of output
+goes.
 
 ## Known gaps
 
-- The _Actionable_ test asks every remark for a clear source change, but the
-  Decision gates a remark on why and where alone, so a survivor no source change
-  removes is still reported. Which of the two rules holds is open.
+- A remark on a surviving copy says why only for a destructuring assignment.
+  Any other names the copied type and the place alone.
+- No remark suggests a change to the source, except that a needless `vouched`
+  implies removing it.
+- The two remarks a profile makes are not limited to the package being compiled.
+- A struct or tuple that stays allocated on the heap gets no remark.
 - Two marked calls whose checks the optimizer removes only with each other's
-  facts stay checked together in every compile `lib::Reverify` runs, so both
-  get the needless-`vouched` remark, while a shipping build without either
+  facts both get the needless-`vouched` remark, while a build without either
   marker keeps one of the two checks.

@@ -628,7 +628,7 @@ impl CompileKnobOpt {
                 long: Some("optimize-specializations"),
                 short: None,
                 value: Some("<n>"),
-                desc: "Override how many clones specializing a callee on constant\narguments may mint; reaching it is a remark (--log-level info)",
+                desc: "Override how many clones specializing a callee on constant\narguments may mint",
             },
             Self::ClosureSpecializations => OptSpec {
                 long: Some("optimize-closure-specializations"),

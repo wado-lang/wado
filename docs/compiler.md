@@ -160,6 +160,27 @@ and adapters. WIR optimize runs the Wasm-shaped passes in
 hints, wraps it in a component, embeds imported Wasm assets pruned to what the
 component uses, and validates the result.
 
+## Output
+
+What the compiler says beside the component it emits is one of three kinds,
+told apart by who reads it:
+
+| Kind            | For                      | Says                                                      | Shown by                     |
+| --------------- | ------------------------ | --------------------------------------------------------- | ---------------------------- |
+| Diagnostic      | whoever writes a program | what is wrong or doubtful in the source                   | default, or `--log-level`    |
+| Remark          | whoever writes a program | what the optimizer left at a place in the source, and why | `--log-level info`           |
+| Developer trace | whoever develops `wado`  | what a pass decided or missed, and the limits it ran into | `WADO_TRACE`, or `wado dump` |
+
+The specification lists the [diagnostics](./spec-diagnostics.md) and the
+[remarks](./spec-diagnostics.md#remarks). A developer trace promises nothing: its
+targets and wording follow the passes. `WADO_TRACE=<target>,…` selects targets,
+most of them named after a pass, and `*` selects all. For example,
+`closure_specialize` names each large function compiled once for all the closures
+passed to it. `wado dump --inline-decisions <name>` is the trace of the inliner.
+
+A finding belongs to the reader who can act on it. One that names a compiler
+limit, or no cause in the source, is a developer trace.
+
 ## Component Model
 
 The compiler reads WASI and Web interfaces, worlds, and builtins from their

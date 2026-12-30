@@ -1094,14 +1094,14 @@ fn undecided_effect_diagnostics(sem: &semantics::Semantics, lints: Lints) -> Vec
             {
                 continue;
             }
-            let (severity, code) = if trait_decl.visibility.is_public() {
-                (Severity::Warning, Code::UndecidedEffects)
+            let severity = if trait_decl.visibility.is_public() {
+                Severity::Warning
             } else {
-                (Severity::Info, Code::Remark)
+                Severity::Info
             };
             out.push(Diagnostic {
                 severity,
-                code,
+                code: Code::UndecidedEffects,
                 message: format!(
                     "`{}` says nothing about the effects its impls may declare; \
                      write `with ()` to forbid them, `with _` to leave them to the impl, \
@@ -2171,10 +2171,10 @@ fn build_after_load<H: CompilerHost>(
     // what decides production code there: its entries are.
     let in_test_run = matches!(liveness_scope, LivenessScope::TestRun);
     for diag in lint_diagnostics(&sem, options.lints, options.unused_diagnostics, in_test_run) {
-        // A lint carries the severity it words itself at, so one that only
-        // remarks is not raised to a warning on the way out.
+        // A lint carries the severity it words itself at, so an info is not
+        // raised to a warning on the way out.
         match (diag.severity, diag.span) {
-            (Severity::Info, Some(span)) => logger.remark(diag.message, span),
+            (Severity::Info, Some(span)) => logger.info_at(diag.code, diag.message, span),
             (_, Some(span)) => logger.warn_at(diag.code, diag.message, span),
             (_, None) => logger.warn(diag.code, diag.message),
         }
@@ -2856,8 +2856,8 @@ fn build_after_load<H: CompilerHost>(
     // the NIR pipeline. NIR is the last IR with per-expression spans; see
     // `remarks` and WEP `wep-2026-06-03-optimizer-remarks.md`. Gated on the log
     // level so the NIR walk is skipped entirely when remarks would be filtered
-    // out (the default CLI level is `warn`).
-    if remarks_logged {
+    // out (the default CLI level is `warn`), unless its trace is asked for.
+    if remarks_logged || trace::filter().enabled(remarks::CONST_REGION_TRACE) {
         let entry = EntryCode::new(&nir, &space_modules);
         let needless_vouched = remarks::needless_vouched_calls(&nir, &entry, &marked_calls);
         let needless_vouched = match reverify {
@@ -2888,12 +2888,7 @@ fn build_after_load<H: CompilerHost>(
             })
             .chain(remarks::collect_param_gate_remarks(&nir, &entry))
             .chain(remarks::collect_const_region_remarks(&nir, &entry))
-            .chain(remarks::needless_vouched_remarks(needless_vouched))
-            .chain(
-                nir.specialization_cap
-                    .as_ref()
-                    .map(remarks::specialization_cap_remark),
-            );
+            .chain(remarks::needless_vouched_remarks(needless_vouched));
         for remark in residual {
             // `source_path` is empty for a synthetic entry name (`<stdin>`),
             // so the entry point keeps the caller's filename.

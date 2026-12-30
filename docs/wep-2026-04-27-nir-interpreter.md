@@ -201,18 +201,20 @@ than by what looks important.
   fact that refused it as a frame. A call is one into a body the engine can run,
   every argument a constant, and it reports the calls that survived in that
   body. It fires from the final IR, never from a refusal a pass recorded, so it
-  retires itself as the fold reaches each shape.
+  retires itself as the fold reaches each shape. A region or a call nothing
+  explains is no remark, since its author has nothing to change.
+  `WADO_TRACE=const_region` names those.
 - `WADO_TRACE=ctfe_call` names what each declined call wanted that the frame
   could not give, `ctfe_stmt` the statement a frame abandoned at, and
   `region_seed` every refusal along the fold path, under the function it walked.
   The remark reports the region, the traces the call and the statement inside it.
-- A report counts the remarks over the benchmark and
-  `wasm-size` corpora and the Wado packages.
+- A report counts the remarks and the `const_region` traces over the benchmark
+  and `wasm-size` corpora and the Wado packages.
 
 What the remark names is a call on the region's own path. A call under a
 `cold_path` marker is not one: `push` carries `grow` behind its capacity check,
 so a region filling a pre-sized container would name a call it never reaches and
-bury the one it does. A remark that names nothing is itself an answer: the fold
+bury the one it does. A region with nothing to name is itself an answer: the fold
 is waiting on a value the engine cannot represent, not on a body it cannot run.
 That is where the statement trace takes over.
 
