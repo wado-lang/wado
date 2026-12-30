@@ -41,6 +41,11 @@ function toWasiRequest(request, url) {
     const lower = name.toLowerCase();
     if (!HOST_HEADERS.has(lower)) entries.push([lower, new TextEncoder().encode(value)]);
   }
+  // Cloudflare names the client here, and hands a Worker no `x-forwarded-for`.
+  const client = request.headers.get("cf-connecting-ip");
+  if (client && !request.headers.has("x-forwarded-for")) {
+    entries.push(["x-forwarded-for", new TextEncoder().encode(client)]);
+  }
   return [Fields.fromList(entries), url];
 }
 

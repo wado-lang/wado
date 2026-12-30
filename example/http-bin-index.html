@@ -9,38 +9,53 @@ h1 { border-bottom: 2px solid #e0e0e0; padding-bottom: 0.5em; }
 code { background: #f4f4f4; padding: 0.15em 0.4em; border-radius: 3px; font-size: 0.9em; }
 dt { font-weight: bold; margin-top: 1em; }
 dd { margin-left: 1.5em; color: #555; }
+pre { background: #f4f4f4; padding: 0.6em 0.8em; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre code { padding: 0; }
 a { color: #0066cc; }
 </style>
 </head>
 <body>
 <h1>httpbin</h1>
-<p>HTTP request &amp; response inspection service, built with <a href="https://github.com/aspect-build/aspect-wado">Wado</a>.</p>
+<p>HTTP request &amp; response inspection service, built with <a href="https://github.com/wado-lang/wado">Wado</a>.</p>
 <h2>Endpoints</h2>
+<p>Paste a command into a terminal. <code>-v</code> shows the request and response headers too.</p>
 <dl>
 <dt><code>GET /get</code></dt>
-<dd>Returns request info (headers, query params, url).</dd>
+<dd>Returns request info (headers, query params, url).
+<pre><code>curl -v '{{origin}}/get?name=wado'</code></pre></dd>
 <dt><code>POST /post</code></dt>
-<dd>Returns request info including body.</dd>
+<dd>Returns request info including body.
+<pre><code>curl -v -H 'content-type: application/json' -d '{"name":"wado"}' {{origin}}/post</code></pre></dd>
 <dt><code>PUT /put</code></dt>
-<dd>Returns request info including body.</dd>
+<dd>Returns request info including body.
+<pre><code>curl -v -X PUT -H 'content-type: application/json' -d '{"name":"wado"}' {{origin}}/put</code></pre></dd>
 <dt><code>PATCH /patch</code></dt>
-<dd>Returns request info including body.</dd>
+<dd>Returns request info including body.
+<pre><code>curl -v -X PATCH -H 'content-type: application/json' -d '{"name":"wado"}' {{origin}}/patch</code></pre></dd>
 <dt><code>DELETE /delete</code></dt>
-<dd>Returns request info.</dd>
+<dd>Returns request info.
+<pre><code>curl -v -X DELETE {{origin}}/delete</code></pre></dd>
 <dt><code>GET /headers</code></dt>
-<dd>Returns request headers as JSON.</dd>
+<dd>Returns request headers as JSON.
+<pre><code>curl -v -H 'x-hello: wado' {{origin}}/headers</code></pre></dd>
 <dt><code>GET /ip</code></dt>
-<dd>Returns origin IP.</dd>
+<dd>Returns origin IP.
+<pre><code>curl -v {{origin}}/ip</code></pre></dd>
 <dt><code>GET /user-agent</code></dt>
-<dd>Returns User-Agent string.</dd>
+<dd>Returns User-Agent string.
+<pre><code>curl -v -A 'wado/1.0' {{origin}}/user-agent</code></pre></dd>
 <dt><code>GET /status/:code</code></dt>
-<dd>Returns the given HTTP status code.</dd>
+<dd>Returns the given HTTP status code.
+<pre><code>curl -v {{origin}}/status/418</code></pre></dd>
 <dt><code>GET /base64/:value</code></dt>
-<dd>Decodes base64-encoded string.</dd>
+<dd>Decodes base64-encoded string.
+<pre><code>curl -v {{origin}}/base64/SGVsbG8sIFdhZG8h</code></pre></dd>
 <dt><code>GET /gzip</code></dt>
-<dd>Returns gzip-encoded data.</dd>
+<dd>Returns gzip-encoded data.
+<pre><code>curl -v --compressed {{origin}}/gzip</code></pre></dd>
 <dt><code>* /anything</code></dt>
-<dd>Returns request info for any HTTP method.</dd>
+<dd>Returns request info for any HTTP method.
+<pre><code>curl -v -X PURGE {{origin}}/anything/you/like</code></pre></dd>
 </dl>
 </body>
 </html>
