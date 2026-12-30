@@ -112,15 +112,7 @@ internal fn prepared_entry(
     // A step past what the graph owes reads past a table, and answers anyway.
     let mut at_end: Option<Symbols> = null;
     if let Room(r) = lengths {
-        let mut end = symbols;
-        let mut moving: List<String> = [r.symbol];
-        moving.extend(&grown.into_iter().map(|g| g.grown.symbol).collect());
-        for let symbol of moving {
-            if moves_a_step(&symbol, &r.symbol, &grown)? {
-                end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${r.spelled})`);
-            }
-        }
-        at_end = Option::Some(end);
+        at_end = Option::Some(moved_on(symbols, r, &grown)?);
     }
     lines.extend(&checks_at(&checked, &mut symbols, &mut at_end, &caller)?);
     lines.extend(&branch_checks(&graph, &checked, &names, &conditions, &mut symbols, &mut at_end, &caller)?);
@@ -178,40 +170,10 @@ internal fn prepared_entry(
     for let c of chosen {
         class.push(`[chosen.${c}.unwrap() as i32]`);
     }
-    let read = built.read;
-    if !read.is_empty() {
-        // The host's one length, which every row shares, or each row's own.
-        let [axes, extents] = if lengths matches { Apart(_) } {
-            ["[Slots]", "[pasts.len()]"];
-        } else if built.per_row {
-            ["[Slots]", "[1]"];
-        } else {
-            ["[]", "[]"];
-        };
-        let mut fields: List<String> = [];
-        for let symbol of read {
-            let ident = symbols.ident(&symbol);
-            let host = symbols.spell(&Poly::symbol(&symbol))?;
-            let data = match lengths {
-                _::Given | Room(_) => `[${host}]`,
-                Apart(a) => if moves_a_step(&symbol, &a.total, &grown)? {
-                    at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
-                } else {
-                    `List::<i64>::filled(pasts.len(), ${host})`;
-                },
-            };
-            fields.push(`${ident}: backend.upload(&Tensor::<i64, ${axes}> { data: ${data}, extents: ${extents} })`);
-            arguments.push(ProgramArgument {
-                crossed: Crossed::Length,
-                tensor: symbol,
-                ident,
-                element: ElementKind::I64,
-                axes,
-            });
-        }
-        lines.push(`let lengths = ${LENGTHS}::<${BACKEND_PARAM}> { ${fields.join(", ")} };`);
+    if !built.read.is_empty() {
+        lines.push(uploaded_lengths(&built, &mut symbols, &grown, lengths, &mut arguments)?);
         // A program holds as many rows of lengths as it was recorded with.
-        class.push(`backend.extents_of(&lengths.${symbols.ident(&read[0])})`);
+        class.push(`backend.extents_of(&lengths.${symbols.ident(&built.read[0])})`);
     }
     for let weight of weight_names(&graph, &kept, &experts) {
         arguments.push(ProgramArgument::of(&checked, &names, &weight, Crossed::Weight));
@@ -224,6 +186,59 @@ internal fn prepared_entry(
         chosen,
         cache_fits,
     });
+}
+
+/// The lengths `symbols` spells, each one a step moves read as `room` more.
+fn moved_on(symbols: Symbols, room: &Room, grown: &List<GrownLength>) -> Result<Symbols, EmitError> {
+    let mut end = symbols;
+    let mut moving: List<String> = [room.symbol];
+    moving.extend(&(*grown).into_iter().map(|g| g.grown.symbol).collect());
+    for let symbol of moving {
+        if moves_a_step(&symbol, &room.symbol, grown)? {
+            end.spell_as(&symbol, `(${symbols.ident(&symbol)} + ${room.spelled})`);
+        }
+    }
+    return Result::Ok(end);
+}
+
+/// The line that uploads the lengths `built` reads as values, which `arguments`
+/// then takes: the host's one length, which every row shares, or each row's own.
+fn uploaded_lengths(
+    built: &Built,
+    symbols: &mut Symbols,
+    grown: &List<GrownLength>,
+    lengths: &EntryLengths,
+    arguments: &mut ProgramArguments,
+) -> Result<String, EmitError> {
+    let [axes, extents] = if lengths matches { Apart(_) } {
+        ["[Slots]", "[pasts.len()]"];
+    } else if built.per_row {
+        ["[Slots]", "[1]"];
+    } else {
+        ["[]", "[]"];
+    };
+    let mut fields: List<String> = [];
+    for let symbol of built.read {
+        let ident = symbols.ident(&symbol);
+        let host = symbols.spell(&Poly::symbol(&symbol))?;
+        let data = match lengths {
+            _::Given | Room(_) => `[${host}]`,
+            Apart(a) => if moves_a_step(&symbol, &a.total, grown)? {
+                at_each_past(host, symbols.spell(&Poly::symbol(&a.past))?);
+            } else {
+                `List::<i64>::filled(pasts.len(), ${host})`;
+            },
+        };
+        fields.push(`${ident}: backend.upload(&Tensor::<i64, ${axes}> { data: ${data}, extents: ${extents} })`);
+        arguments.push(ProgramArgument {
+            crossed: Crossed::Length,
+            tensor: symbol,
+            ident,
+            element: ElementKind::I64,
+            axes,
+        });
+    }
+    return Result::Ok(`let lengths = ${LENGTHS}::<${BACKEND_PARAM}> { ${fields.join(", ")} };`);
 }
 
 /// An entry's body: the line `seed` that holds the seed, where it takes one,
