@@ -329,8 +329,8 @@ impl Frame {
         }
         let scan = Scan { parts, band, columns };
         for let [i, interval] of intervals.into_iter().enumerate() {
-            let first = i * each;
-            self.decode_interval(&scan, first..<i32::min(first + each, units), interval)?;
+            let start = i * each;
+            self.decode_interval(&scan, start..<i32::min(start + each, units), interval)?;
         }
         return Result::Ok(());
     }

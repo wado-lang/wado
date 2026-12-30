@@ -37,8 +37,9 @@ Each format has a module, and the larger ones a few beside it. `lib` tells the
 formats apart and calls one. They share the image itself, the numbers a file
 stores, and the planes a chroma is widened from.
 
-A reader answers `Option` where the file can only be damaged, and `Result` where
-it can also be too large, or of a kind that is not supported.
+What reads through a `Reader` or draws on the `Budget` answers `Result`. The
+decoders of bits and of compressed data answer `Option`, as their input can only
+be damaged.
 
 `tests/limit_test.wado` and `tests/time_test.wado` hold the files made to use up
 memory and time. `tests/damage_test.wado` decodes files damaged at random. After

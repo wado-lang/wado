@@ -2,7 +2,7 @@
 
 use { Color, Image, Sample, decode, encode_png } from "../src/lib.wado";
 use { hex } from "./hex.wado";
-use { codestream, joined, overlapping_strips, segment, tile_part, webp } from "./parts.wado";
+use { codestream, joined, oblong, overlapping_strips, segment, tile_part, webp } from "./parts.wado";
 
 fn is_too_large<S: Sample>(file: &ByteList, max_bytes: i64) -> bool {
     return decode::<S>(file, max_bytes) matches { Err(_::TooLarge) };
@@ -137,11 +137,7 @@ test "the resolution levels of a JPEG 2000 count where they are empty" {
 /// A JPEG 2000 of nothing but its size, of a gray image in one tile, with a
 /// decomposition level.
 fn empty(width: i32, height: i32) -> ByteList {
-    let mut size: ByteList = b"\x00\x00";
-    for let value of [width, height, 0, 0, width, height, 0, 0] as List<i32> {
-        size.push_be(value);
-    }
-    size.extend(&b"\x00\x01\x07\x01\x01");
+    let size = oblong([width, height], [width, height], [b"\x07\x01\x01"]);
     // Code-blocks of 4 by 1024, the long side along the image's.
     let block: ByteList = if width < height { b"\x00\x08" } else { b"\x08\x00" };
     let coding = joined([
