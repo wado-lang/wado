@@ -4,9 +4,10 @@
 //! One program and one level to a test: each needs a thread that has compiled
 //! nothing yet.
 
+use std::fs;
 use std::path::Path;
 
-use crate::common::compile_source_with_compiler_options;
+use crate::common::{compile_in_package, compile_source_with_compiler_options};
 use wado_compiler::{CompilerOptions, OptLevel};
 
 const COLLECTIONS: &str = r#"
@@ -107,4 +108,51 @@ fn variants_at_o0() {
 #[test]
 fn variants_at_o2() {
     assert_unmoved_by_snapshots(VARIANTS, OptLevel::O2);
+}
+
+/// A file a dependency includes is read again by each compile, though the
+/// module including it keeps its parse.
+#[test]
+fn an_edited_include_of_a_dependency_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = dir.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    write(
+        "greet/wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"lib.wado\"\n",
+    );
+    write(
+        "greet/lib.wado",
+        "pub fn hello() -> String { return #include_str(\"./hello.txt\"); }\n",
+    );
+    write(
+        "app/wado.toml",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n",
+    );
+    let source = r#"
+use { println, Stdout } from "core:cli";
+use { hello } from "lib:greet";
+export fn run() with Stdout { println(hello()); }
+"#;
+    let emitted = || {
+        compile_in_package(
+            &dir.path().join("app/main.wado"),
+            source,
+            CompilerOptions::default(),
+        )
+        .expect("the program compiles")
+        .wasm
+    };
+    write("greet/hello.txt", "the first text");
+    let first = emitted();
+    for _ in 0..2 {
+        assert!(emitted() == first, "the output differs on a snapshot");
+    }
+    write("greet/hello.txt", "the other text");
+    for _ in 0..3 {
+        assert!(emitted() != first, "the edited file is not read");
+    }
 }
