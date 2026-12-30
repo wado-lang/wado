@@ -142,4 +142,66 @@ theorem Fed.update {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y input : B
       rw [hYO, ByteArray.size_append, allowed, Nat.add_assoc]]
     exact hE'
 
+/-- `update` called on each piece in turn, each allowed its `more`, until one
+fails or ends the stream; the results it returned, and the stream. -/
+def feedAll (z : IS) : List (ByteArray × Nat) → M (List Ret × IS)
+  | [] => pure ([], z)
+  | (p, m) :: ps => do
+    let (r, z') ← «core:deflate/core:deflate/InflateStream::update$unchecked<core:prelude/bytes.wado/ByteSlice>» z
+      { repr := p.data, start := Int32.ofNat 0, «end» := Int32.ofNat p.size } (Int32.ofNat m)
+    match r, z'.part with
+    | .Ok o, .Body => do
+      let (rs, z'') ← feedAll z' ps
+      pure (.Ok o :: rs, z'')
+    | r, _ => pure ([r], z')
+
+/-- What each piece needs of `Fed.update`, fed after `P` past the frontier `fb`. -/
+def Fits (w F : Nat) : Nat → ByteArray → List (ByteArray × Nat) → Prop
+  | _, _, [] => True
+  | fb, P, (p, m) :: ps => 0 < p.size ∧ (P ++ p).size < 2 ^ 30 ∧ m < 2 ^ 31 ∧ nextFb fb w m P p < 2 ^ 32 ∧
+      2 * ((P ++ p).size * 8 + 2 ^ 16) < F ∧ Fits w F (nextFb fb w m P p) (P ++ p) ps
+
+/-- How `feedAll` leaves a stream fed `P` that returned `Y`, given its pieces:
+each call but the last returns the output `y` of all its piece and goes on; and
+the stream fed them all, or the last call ended it where the spec ends, all
+the spec wrote returned, or failed where the spec fails or passes the bound. -/
+def FeedOut (w : Nat) (E : List (Nat × Nat)) (Q : Nat) : Nat → ByteArray → ByteArray → List (ByteArray × Nat) →
+    List Ret × IS → Mem → Prop
+  | fb, P, Y, [], (rs, z), mem => rs = [] ∧ Fed w E Q fb P Y z mem
+  | fb, P, Y, (p, m) :: ps, (rs, z), mem => ∃ r rs', rs = r :: rs' ∧ match r with
+    | .Ok o => ∃ y, o.output = listOf y ∧
+        ((o.consumed = Int32.ofNat p.size ∧ FeedOut w E Q (nextFb fb w m P p) (P ++ p) (Y ++ y) ps (rs', z) mem) ∨
+        rs' = [] ∧ z.part = .End ∧ ∃ j st, j ≤ p.size ∧ inflateRun (P ++ p.extract 0 j) 0 w = .ok () st ∧
+          st.out = Y ++ y)
+    | .Err e => rs' = [] ∧ z.failed = true ∧ ∃ j m', j ≤ p.size ∧ m' ≤ m ∧
+        ErrOk (inflateRun (P ++ p.extract 0 j) 0 w) 0 (Y.size + m') e
+
+theorem Fed.part {w : Nat} {E : List (Nat × Nat)} {Q fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}
+    (h : Fed w E Q fb P Y z mem) : z.part = .Body :=
+  let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hP⟩ := h
+  hP.choose_spec.choose_spec.2.2.2.2.2.1
+
+/-- `feedAll` leaves a fed stream as `FeedOut` says, wherever its pieces `Fits`. -/
+theorem feedAll_ok {w : Nat} {E : List (Nat × Nat)} {Q F : Nat} (hw15 : w ≤ 2 ^ 15) (hFo : 2 ^ 31 < F) :
+    ∀ (ps : List (ByteArray × Nat)) {fb : Nat} {P Y : ByteArray} {z : IS} {mem : Mem}, Fed w E Q fb P Y z mem →
+      Fits w F fb P ps → ∃ res mem', feedAll z ps mem F = .ok (res, mem') ∧ FeedOut w E Q fb P Y ps res mem'
+  | [], _, _, _, _, _, h, _ => ⟨([], _), _, rfl, rfl, h⟩
+  | (p, m) :: ps, fb, P, Y, z, mem, h, ⟨hn0, hT, hm, hroom, hFd, hfits⟩ => by
+    have hsz : p.size ≤ (P ++ p).size := by simp only [ByteArray.size_append]; omega
+    obtain ⟨res, mem', e, hfo⟩ := Fed.update (a0 := 0) h hw15 p.data (fun j hj => by rw [Nat.zero_add]; simp [getElem!_pos, hj]; rfl)
+      (by omega) (by simp) hn0 hT hm hroom hFd hFo (by omega)
+    rw [Nat.zero_add] at e
+    simp only [feedAll]
+    rw [bind_ok _ _ _ _ _ _ e]
+    obtain ⟨rr | er, z'⟩ := res
+    · rcases hfo with ⟨y, hout, hcons, hF'⟩ | ⟨j, st, y, hj, hrun, hst, hout, hpart⟩
+      · obtain ⟨res', mem'', e', hfo'⟩ := feedAll_ok hw15 hFo ps hF' hfits
+        simp only [Fed.part hF']
+        rw [bind_ok _ _ _ _ _ _ e']
+        exact ⟨_, _, rfl, _, _, rfl, y, hout, .inl ⟨hcons, hfo'⟩⟩
+      · simp only [hpart]
+        exact ⟨_, _, rfl, _, _, rfl, y, hout, .inr ⟨rfl, hpart, j, st, hj, hrun, hst⟩⟩
+    · obtain ⟨j, m', hj, hm', hE, hf⟩ := hfo
+      exact ⟨_, _, rfl, _, _, rfl, rfl, hf, j, m', hj, hm', hE⟩
+
 end TranslatedInflateFeed
