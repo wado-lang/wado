@@ -1985,6 +1985,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 path,
                 fields,
                 has_rest,
+                has_trailing_comma: _,
                 span: pat_span,
             } => {
                 let (scrutinee_type, ref_binding) =

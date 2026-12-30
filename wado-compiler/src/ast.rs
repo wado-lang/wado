@@ -4666,6 +4666,9 @@ pub enum Pattern {
         path: Option<TypePath>,
         fields: Vec<StructPatternField>,
         has_rest: bool,
+        /// Whether the source ends the fields with a comma, which asks the
+        /// formatter for one field per line.
+        has_trailing_comma: bool,
         span: Span,
     },
     /// Or pattern: `Red | Blue` or `Some(x) | Other(x)`

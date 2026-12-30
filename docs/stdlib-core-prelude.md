@@ -25,9 +25,10 @@ assert decoded matches { Ok(s) && s == "Wado" };
 
 ## Functions
 
-### `pub fn ref_eq<T>(a: &Shared<T>, b: &Shared<T>) -> bool`
+### `pub fn ref_eq<affine T>(a: &T, b: &T) -> bool`
 
-Whether `a` and `b` are one cell, not merely two that hold equal values.
+Whether `a` and `b` point to one place, not merely to equal values. `==`
+on references compares the values.
 
 ### `pub fn eq_constant_time<A: AsByteSlice, B: AsByteSlice>(a: &A, b: &B) -> bool`
 
@@ -46,9 +47,13 @@ rather than making a guarantee.
 
 ### `pub fn panic(message: String) -> !`
 
+`#[compiler_item("panic")]`
+
 Writes a message to stderr and traps.
 
 ### `pub fn unreachable() -> !`
+
+`#[compiler_item("unreachable")]`
 
 Traps unconditionally, marking code no run reaches: no input, not even one
 that breaks a contract, leads here, so reaching it is a bug in the code
@@ -113,6 +118,19 @@ only an affine type implements it.
 
 `#[ambient(_)]`
 
+### `pub trait Ref with ()`
+
+Marker for reference-identity types: those whose value is a Wasm GC
+reference. Sealed and compiler-synthesized; user impls are rejected.
+See WEP 2026-01-20.
+
+### `pub trait RefMut: Ref with ()`
+
+Marker for in-place-mutable reference types: `Ref` minus the replace-on-assign
+ones (`variant`, `fn`), hence its supertrait. A `&mut` to one of these writes
+through to the stored value. Sealed and compiler-synthesized; user impls are
+rejected. See WEP 2026-01-20.
+
 ### `pub trait Resource with ()`
 
 Marker every resource holds, and nothing else. A resource names an object
@@ -133,24 +151,20 @@ Handles.
 ### `pub affine trait Backing with ()`
 
 What every resource offers: a handle is the host's object, or backed by a
-value of the guest. See WEP: Guest-Backed Resources.
+value of the guest. Only a `RefMut` type backs one: a reference to any other
+is a cell, which carries neither the value's identity nor its type. See WEP:
+Guest-Backed Resources.
 
-#### `fn backed_by<T>(value: T) -> Self`
+#### `fn backed_by<T: RefMut>(value: T) -> Self`
 
 A new handle holding `value`, which only the handle reaches from here
 on. Each call makes a handle equal to no other.
 
-#### `fn is_backed_by<T>(&self) -> bool`
+#### `fn backing<T: RefMut>(&self) -> Option<&mut T>`
 
-Whether this handle holds a `T`: false for the host's object, and for a
-handle holding a value of another type.
-
-#### `fn backing<T>(&self) -> &mut T`
-
-- `contract self.is_backed_by::<T>()`
-
-The value this handle holds, in place. It is `&mut` under `&self`
-because a resource is the object it names, not a place.
+The value this handle holds, in place: `None` for the host's object,
+and for a handle holding a value of another type. It is `&mut` under
+`&self` because a resource is the object it names, not a place.
 
 ### `pub trait AnyBits with ()`
 
@@ -1433,12 +1447,7 @@ Sets every element to a copy of `value`.
 #### `pub fn copy_from(&mut self, dst: i32, src: &Array<T>, src_off: i32, len: i32)`
 
 Copies `len` elements of `src` starting at `src_off` into self
-starting at `dst`.
-
-#### `pub fn copy_within(&mut self, dst: i32, src_off: i32, len: i32)`
-
-Copies the `len` elements starting at `src_off` to `dst` on, as if
-through a buffer, so the two runs may overlap.
+starting at `dst`, as if through a buffer, so `src` may be `self`.
 
 #### `pub fn contains(&self, value: &T) -> bool`
 
@@ -3963,8 +3972,8 @@ The specifier as written after the `:`, or `None` without one.
 
 #### `pub fn get_ref(&self, t: &T) -> &V`
 
-Lends the hole's value in `t`, which copies nothing, so it reaches a
-hole of an affine type as well.
+A reference to the hole's value in `t`, which copies nothing, so it
+reaches a hole of an affine type as well.
 
 #### `pub fn fmt(&self, t: &T, f: &mut Formatter)`
 
@@ -6026,20 +6035,6 @@ _Fields are private._
 
 The identity of `r`. A static function rather than a method, so it
 takes no name from any resource.
-
-### `pub struct Borrow<affine R: AffineResource>`
-
-What a WIT `borrow<R>` is inside a record, an option or a list, where no
-`&` goes: the handle of a resource, which owns nothing. A `borrow<R>` that is
-itself a parameter is a `&R`. The host traps on a `Borrow` whose resource is
-gone.
-
-_Fields are private._
-
-#### `pub fn of(r: &R) -> Borrow<R>`
-
-The handle of `r`. Traps where a guest value backs `r`, since the host
-knows no handle of it.
 
 ### `pub affine struct FutureReadCopy<affine T>`
 

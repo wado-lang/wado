@@ -219,30 +219,27 @@ sql`SELECT * FROM users WHERE id = ${id} AND name = ${user.name}`
 lowers to
 
 ```wado
-$tagged: {
-    sql($Tmpl_a3f1 {
-        h0: id, h1: &user.name,
-        s0: "SELECT * FROM users WHERE id = ", r0: "SELECT * FROM users WHERE id = ",
-        s1: " AND name = ", r1: " AND name = ",
-        s2: "", r2: "",
-    })
-}
+sql($Tmpl_a3f1 {
+    h0: id, h1: &user.name,
+    s0: "SELECT * FROM users WHERE id = ", r0: "SELECT * FROM users WHERE id = ",
+    s1: " AND name = ", r1: " AND name = ",
+    s2: "", r2: "",
+})
 ```
 
 `id` is an `i32`, so its hole holds the value; `user.name` is a `String`, so
 its hole holds the handle. `s{k}` is segment `k` with escapes processed, `r{k}`
-as written. A hole that names
-storage is read or referenced
-where it stands: a local, a global, or a field or element path rooted at one. Any
-other hole expression is evaluated once into a local of the block, which the
-literal then reads or references.
+as written. A hole that names storage is read or referenced where it stands: a
+local, a global, or a field or element path rooted at one. Any other hole
+expression is evaluated once, in its own field.
 
-The holes are evaluated in source order, the order an untagged template
-evaluates them, and the literal is built after the last of them. So a hole is
-read in situ only while nothing after it can write that storage. A hole that
-names storage and is followed by one that does not is bound at its own position
-too, and the tag then sees the value the storage held there. That is what holds
-`` String::format`${a} ${bump(&mut a)}` `` to what `` `${a} ${bump(&mut a)}` `` renders.
+The literal evaluates its fields in order, so the holes are evaluated in source
+order, the order an untagged template evaluates them. A hole is read in situ
+only while nothing after it can write that storage. A hole that names storage
+and is followed by one that does not is copied in its own field, after the holes
+before it have run, and the tag then sees the value the storage held there. So
+`` String::format`${a} ${bump(&mut a)}` `` renders what
+`` `${a} ${bump(&mut a)}` `` does.
 
 The struct literal is the only place the synthesized type is built. Passing it
 by value copies scalars and handles, never the storage a handle points at.
@@ -556,19 +553,17 @@ the tag's result type:
 
 ### Reify
 
-`reify_tagged_template` reifies each hole in order, binding one that is not a
-place to a `let $hole_{n}_{k}` local, and builds the `Call` the dispatch fact
-names over a `StructLiteral` whose field `h{k}` is the place or local,
-referenced when the field type is `&V_k`, and whose segment fields are string
-literals, cooked through `unescape_template_segment` and raw verbatim. With
-locals the call sits in a labeled block that
-breaks with its value. The `TirStruct` reaches the module through the pending
-list `reify` already drains.
+`reify_tagged_template` reifies each hole in order, copying a place that a later
+hole may write to a `let $hole_{n}_{k}` local in a block that is the field's
+value. It builds the `Call` the dispatch fact names over a `StructLiteral` whose
+field `h{k}` is the place or value, referenced when the field type is `&V_k`, and
+whose segment fields are string literals, cooked through
+`unescape_template_segment` and raw verbatim. The `TirStruct` reaches the module
+through the pending list `reify` already drains.
 
 `{n}` is `FunctionContext::fresh_serial`, taken before the holes are reified. The
 serial advances on read, so a template nested inside a hole mints its own
-`$hole_{n+1}_{k}` and `$tagged_{n+1}` instead of the enclosing template's names
-(issue #1987).
+`$hole_{n+1}_{k}` instead of the enclosing template's name (issue #1987).
 
 ### Reflect resolution (`elaborator/reflect.rs`, `solver_bridge.rs`, `trait_query.rs`)
 

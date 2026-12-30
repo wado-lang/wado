@@ -6,7 +6,7 @@ use { HashMap, HashSet } from "core:collections";
 use { CORE } from "./decompose.wado";
 use { TEXT_DTYPE, dtype_name } from "./element.wado";
 use { Extent } from "./extent.wado";
-use { BodyStep, Decomposed, FunctionBody, int_holder } from "./function/body.wado";
+use { BodyStep, Decomposed, FunctionBody, Operator, int_holder } from "./function/body.wado";
 use { det, einsum, grouped_mat_mul, inverse, pair_distances } from "./function/algebra.wado";
 use { attention } from "./function/attention.wado";
 use {
@@ -159,7 +159,10 @@ use {
     lp_normalization,
     lrn,
     mean_variance_normalization,
+    quantized_embed_layer_normalization,
     rms_normalization,
+    simplified_layer_normalization,
+    skip_group_norm,
     skip_layer_normalization,
     skip_rms_normalization,
 } from "./function/normalization.wado";
@@ -287,21 +290,25 @@ struct Function {
     write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
 }
 
+/// The function `write` writes of a node it reads as `T`, whose operands
+/// `stretched` its specification broadcasts unidirectionally to its first.
+fn typed<T: Operator>(
+    write: fn(T, &mut Decomposed, &mut FunctionBody) -> Result<(), String>,
+    stretched: List<i32> = [],
+) -> Function {
+    return Function {
+        op: T::op(),
+        needed: 0,
+        stretched,
+        write: |decomposed, body| write(T::read(decomposed)?, decomposed, body),
+    };
+}
+
 global FUNCTIONS: List<Function> = [
     Function { op: _::Gelu, needed: 1, stretched: [], write: gelu },
-    Function { op: _::SimplifiedLayerNormalization, needed: 2, stretched: [], write: rms_normalization },
-    Function {
-        op: _::ComMicrosoftSkipSimplifiedLayerNormalization,
-        needed: 3,
-        stretched: [1, 2, 3],
-        write: skip_rms_normalization,
-    },
-    Function {
-        op: _::ComMicrosoftSkipLayerNormalization,
-        needed: 3,
-        stretched: [1, 2, 3, 4],
-        write: skip_layer_normalization,
-    },
+    typed(simplified_layer_normalization),
+    typed(skip_rms_normalization, [1, 2, 3]),
+    typed(skip_layer_normalization, [1, 2, 3, 4]),
     Function { op: _::ComMicrosoftGelu, needed: 1, stretched: [], write: gelu },
     Function {
         op: _::ComMicrosoftBiasGelu,
@@ -330,18 +337,8 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::Size, needed: 1, stretched: [], write: size },
     Function { op: _::Sum, needed: 1, stretched: [], write: summed },
     Function { op: _::Mean, needed: 1, stretched: [], write: summed },
-    Function {
-        op: _::LayerNormalization,
-        needed: 2,
-        stretched: [1, 2],
-        write: layer_normalization,
-    },
-    Function {
-        op: _::RMSNormalization,
-        needed: 2,
-        stretched: [1],
-        write: rms_normalization,
-    },
+    typed(layer_normalization, [1, 2]),
+    typed(rms_normalization, [1]),
     Function {
         op: _::PRelu,
         needed: 2,
@@ -368,7 +365,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ReduceL2, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::ReduceLogSum, needed: 1, stretched: [], write: composite_reduction },
     Function { op: _::GlobalAveragePool, needed: 1, stretched: [], write: global_pool },
-    Function { op: _::MeanVarianceNormalization, needed: 1, stretched: [], write: mean_variance_normalization },
+    typed(mean_variance_normalization),
     Function { op: _::Not, needed: 1, stretched: [], write: negation },
     Function { op: _::BitwiseNot, needed: 1, stretched: [], write: bitwise_not },
     Function { op: _::BitShift, needed: 2, stretched: [], write: bit_shift },
@@ -402,10 +399,10 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::MaxUnpool, needed: 2, stretched: [], write: max_unpool },
     Function { op: _::GlobalMaxPool, needed: 1, stretched: [], write: global_pool },
     Function { op: _::GlobalLpPool, needed: 1, stretched: [], write: global_lp_pool },
-    Function { op: _::LpNormalization, needed: 1, stretched: [], write: lp_normalization },
-    Function { op: _::InstanceNormalization, needed: 3, stretched: [], write: instance_normalization },
-    Function { op: _::GroupNormalization, needed: 3, stretched: [], write: group_normalization },
-    Function { op: _::BatchNormalization, needed: 5, stretched: [], write: batch_normalization },
+    typed(lp_normalization),
+    typed(instance_normalization),
+    typed(group_normalization),
+    typed(batch_normalization),
     Function { op: _::DepthToSpace, needed: 1, stretched: [], write: depth_to_space },
     Function { op: _::SpaceToDepth, needed: 1, stretched: [], write: space_to_depth },
     Function { op: _::Pad, needed: 1, stretched: [], write: pad },
@@ -433,7 +430,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::OneHot, needed: 3, stretched: [], write: one_hot },
     Function { op: _::Trilu, needed: 1, stretched: [], write: trilu },
     Function { op: _::EyeLike, needed: 1, stretched: [], write: eye_like },
-    Function { op: _::LRN, needed: 1, stretched: [], write: lrn },
+    typed(lrn),
     Function { op: _::Resize, needed: 1, stretched: [], write: resize },
     Function { op: _::Upsample, needed: 1, stretched: [], write: upsample },
     Function { op: _::AffineGrid, needed: 2, stretched: [], write: affine_grid },
@@ -603,8 +600,7 @@ global FUNCTIONS: List<Function> = [
         stretched: [2, 3],
         write: q_ordered_layer_normalization,
     },
-    // Its second operand is optional, and the tables follow it.
-    Function { op: _::ComMicrosoftQEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
+    typed(quantized_embed_layer_normalization),
     Function { op: _::ComMicrosoftBiasAdd, needed: 3, stretched: [], write: bias_add },
     Function { op: _::ComMicrosoftBiasDropout, needed: 2, stretched: [], write: fused_dropout },
     Function { op: _::ComMicrosoftBitmaskBiasDropout, needed: 2, stretched: [], write: fused_dropout },
@@ -614,8 +610,8 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftGemmFastGelu, needed: 2, stretched: [], write: gemm_fast_gelu },
     Function { op: _::ComMicrosoftSwiGLU, needed: 1, stretched: [], write: contrib_swiglu },
     Function { op: _::ComMicrosoftRouterGateUpProj, needed: 2, stretched: [], write: router_gate_up_proj },
-    Function { op: _::ComMicrosoftGroupNorm, needed: 3, stretched: [], write: contrib_group_norm },
-    Function { op: _::ComMicrosoftSkipGroupNorm, needed: 4, stretched: [], write: contrib_group_norm },
+    typed(contrib_group_norm),
+    typed(skip_group_norm),
     Function { op: _::ComMicrosoftGemmaRotaryEmbedding, needed: 5, stretched: [], write: gemma_rotary_embedding },
     Function {
         op: _::ComMicrosoftGatedRelativePositionBias,
@@ -659,8 +655,7 @@ global FUNCTIONS: List<Function> = [
     Function { op: _::ComMicrosoftInverse, needed: 1, stretched: [], write: inverse },
     Function { op: _::ComMicrosoftMaxpoolWithMask, needed: 2, stretched: [], write: masked_max_pool },
     Function { op: _::ComMicrosoftWordConvEmbedding, needed: 4, stretched: [], write: word_conv_embedding },
-    // The operand after its first is optional, and the body checks the rest.
-    Function { op: _::ComMicrosoftEmbedLayerNormalization, needed: 1, stretched: [], write: embed_layer_normalization },
+    typed(embed_layer_normalization),
     Function { op: _::AiOnnxMlArrayFeatureExtractor, needed: 2, stretched: [], write: array_feature_extractor },
     Function { op: _::AiOnnxMlBinarizer, needed: 1, stretched: [], write: binarizer },
     Function { op: _::AiOnnxMlFeatureVectorizer, needed: 1, stretched: [], write: feature_vectorizer },

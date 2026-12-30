@@ -710,6 +710,10 @@ pub enum CompilerItem {
     FormatterWriteLiteral,
     /// `Formatter::write_str` — the text a derived `Inspect` body writes.
     FormatterWriteStr,
+    /// `core:rt::panic`.
+    Panic,
+    /// `core:rt::unreachable`.
+    Unreachable,
     /// `core:rt::assert_failed`.
     AssertFailed,
     /// `core:rt::assert_slot`.
@@ -1085,6 +1089,8 @@ impl CompilerItem {
         Self::DeserializeVariantEnd,
         Self::FormatterWriteLiteral,
         Self::FormatterWriteStr,
+        Self::Panic,
+        Self::Unreachable,
         Self::AssertFailed,
         Self::AssertSlot,
         Self::InspectSlot,
@@ -1368,6 +1374,8 @@ impl CompilerItem {
             Self::ReflectTemplateHashes => "reflect_template_hashes",
             Self::FormatterWriteLiteral => "formatter_write_literal",
             Self::FormatterWriteStr => "formatter_write_str",
+            Self::Panic => "panic",
+            Self::Unreachable => "unreachable",
             Self::AssertFailed => "assert_failed",
             Self::AssertSlot => "assert_slot",
             Self::InspectSlot => "inspect_slot",
@@ -1561,6 +1569,8 @@ impl CompilerItem {
         match self {
             // Always loaded — `core:prelude` is auto-imported, and `core:rt`
             // carries the CM ABI helpers the binding synthesis calls.
+            | Self::Panic
+            | Self::Unreachable
             | Self::AssertFailed
             | Self::AssertSlot
             | Self::InspectSlot
@@ -1959,7 +1969,9 @@ impl CompilerItem {
     pub fn expected_kind(self) -> CompilerItemKind {
         match self {
             Self::FormatterWriteLiteral | Self::FormatterWriteStr => CompilerItemKind::Method,
-            Self::AssertFailed
+            Self::Panic
+            | Self::Unreachable
+            | Self::AssertFailed
             | Self::AssertSlot
             | Self::InspectSlot
             | Self::InspectSlotValue
@@ -2924,6 +2936,15 @@ impl CompilerItems {
             Resolved::Method { def: Some(def), .. } => *def,
             Resolved::Method { .. } => panic!("compiler item `{item}` records no declaration"),
             other => kind_mismatch_ice(item, "Method", other),
+        }
+    }
+
+    /// The declaration of a [`CompilerItemKind::Function`] item.
+    pub fn function_def(&self, item: CompilerItem) -> DefId {
+        match self.require(item) {
+            Resolved::Function { def: Some(def), .. } => *def,
+            Resolved::Function { .. } => panic!("compiler item `{item}` records no declaration"),
+            other => kind_mismatch_ice(item, "Function", other),
         }
     }
 

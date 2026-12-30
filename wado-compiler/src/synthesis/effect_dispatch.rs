@@ -843,7 +843,7 @@ fn build_dispatch_wrapper_function(
             span,
         );
         else_stmts.push(TirStmt::new(
-            TirStmtKind::Expr(panic_call(message, span)),
+            TirStmtKind::Expr(panic_call(message, &type_table.borrow(), span)),
             span,
         ));
     }

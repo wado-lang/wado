@@ -4096,10 +4096,12 @@ impl Parser {
 
         let mut fields = Vec::new();
         let mut has_rest = false;
+        let mut has_trailing_comma = false;
 
         while !self.check(&TokenKind::RBrace) {
             if self.eat_rest()? {
                 has_rest = true;
+                has_trailing_comma = false;
                 break;
             }
 
@@ -4132,7 +4134,8 @@ impl Parser {
                 span: field_span,
             });
 
-            if !self.eat_comma() {
+            has_trailing_comma = self.eat_comma();
+            if !has_trailing_comma {
                 break;
             }
         }
@@ -4144,6 +4147,7 @@ impl Parser {
             path,
             fields,
             has_rest,
+            has_trailing_comma,
             span: start_span.merge(&end_span),
         })
     }

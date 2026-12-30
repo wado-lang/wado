@@ -30,9 +30,9 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
-    cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt,
-    let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
-    option_some, param_local, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
+    cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, let_mut_stmt, let_stmt,
+    linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none, option_some,
+    param_local, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
     synth_span, variant_payload, variant_test,
 };
 
@@ -156,10 +156,12 @@ fn lower_to_flat_inner(
         }
         ResolvedType::Struct { .. } if ctx.type_table.borrow().is_string(type_id) => {
             // String → cm_lower_string → packed i64, split to ptr(i32) and len(i32)
-            let packed = internal_call(
-                CompilerItem::CmLowerString.attr_name(),
+            let packed = rt_call(
+                &ctx.type_table.borrow(),
+                CompilerItem::CmLowerString,
                 vec![value],
                 TypeTable::I64,
+                synth_span(),
             );
             let packed_local = alloc_local(next_local, locals, TypeTable::I64);
             stmts.push(let_stmt("$packed", packed_local, TypeTable::I64, packed));
@@ -223,6 +225,7 @@ fn lower_to_flat_inner(
                 buffer_bytes(
                     local_ref(len_local, "$arr_len", TypeTable::I32),
                     elem_size as i32,
+                    &ctx.type_table.borrow(),
                 ),
             ));
 
@@ -724,6 +727,7 @@ pub(super) fn synthesize_lift_from_flat_params(
                 next_local,
                 stmts,
                 locals,
+                &type_table_cell.borrow(),
             );
             (lifted, 2)
         }
@@ -1565,7 +1569,7 @@ pub(super) fn synthesize_export_binding(
         ExportReturnStrategy::VoidTaskReturn { report_coverage } => {
             body_stmts.push(expr_stmt(call_user));
             if report_coverage {
-                body_stmts.push(coverage_report_stmt());
+                body_stmts.push(coverage_report_stmt(&env.type_table.borrow()));
             }
             body_stmts.push(expr_stmt(cm_canonical_call(
                 CanonicalIntrinsic::TaskReturn(String::new()),
@@ -1604,7 +1608,7 @@ pub(super) fn synthesize_export_binding(
             let value = if report_coverage {
                 let answer = alloc_local(&mut next_local, &mut locals, user_return_type);
                 body_stmts.push(let_stmt("$answer", answer, user_return_type, call_user));
-                body_stmts.push(coverage_report_stmt());
+                body_stmts.push(coverage_report_stmt(&env.type_table.borrow()));
                 local_ref(answer, "$answer", user_return_type)
             } else {
                 call_user
@@ -1627,11 +1631,13 @@ pub(super) fn synthesize_export_binding(
 }
 
 /// `core:rt::coverage_report()`, reporting the runs past each region's first.
-fn coverage_report_stmt() -> TirStmt {
-    expr_stmt(internal_call(
-        CompilerItem::CoverageReport.attr_name(),
+fn coverage_report_stmt(tt: &TypeTable) -> TirStmt {
+    expr_stmt(rt_call(
+        tt,
+        CompilerItem::CoverageReport,
         Vec::new(),
         TypeTable::UNIT,
+        synth_span(),
     ))
 }
 
@@ -1803,7 +1809,13 @@ pub(super) fn synthesize_post_return(
     let mut next_local = 1;
     let addr = local_ref(0, "$ret_ptr", TypeTable::I32);
 
-    let mut body = synthesize_free_cm_value(&shape, &addr, &mut next_local, &mut locals);
+    let mut body = synthesize_free_cm_value(
+        &shape,
+        &addr,
+        &env.type_table.borrow(),
+        &mut next_local,
+        &mut locals,
+    );
     let (size, align) = cm_layout_with_registry(ty, env.cm_interface_registry);
     body.push(linear_free(
         addr,
@@ -1940,6 +1952,7 @@ fn push_result_task_return_epilogue(
         return_ast,
         &FlatSlot::joined(&flat_locals, &flat_return_types),
         env.cm_interface_registry,
+        &env.type_table.borrow(),
         next_local,
         locals,
     ));

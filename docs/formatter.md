@@ -55,8 +55,8 @@ condition, so a construct never fits by ignoring what comes next.
 
 Four things force the wrapped form whatever the width allows.
 
-- A trailing comma in the source. Writing `S { x: 1, }` asks for one field per
-  line, and the request round-trips.
+- A trailing comma in the source. Writing `S { x: 1, }`, or the pattern
+  `{ x, }`, asks for one field per line, and the request round-trips.
 - A nested container: a struct literal or array holding another one.
 - More than one element bearing a call, which keeps a dense line readable.
 - A comment inside the construct that the compact form has no place for.

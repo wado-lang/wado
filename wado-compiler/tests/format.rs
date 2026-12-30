@@ -753,6 +753,44 @@ fn test_format_struct_literal_turbofish_roundtrips() {
     assert_eq!(formatted, formatted2, "format should be idempotent");
 }
 
+/// A struct pattern wraps as a struct literal does: past the width, for a
+/// trailing comma, and for a comment, which keeps its place. No comma follows
+/// `..`.
+#[test]
+fn test_format_wraps_a_struct_pattern() {
+    let source = concat!(
+        "fn f(p: P) {\n",
+        "    let { the_first_of_the_fields, the_second_of_the_fields, the_third_of_the_fields, the_fourth_of_the_fields: _, .. } = p;\n",
+        "    let { a, b, } = p;\n",
+        "    let P { a, b: { c, d } } = p;\n",
+        "    let {\n        a,\n        // Why nothing reads it.\n        b: _,\n        c: _, // Nor it.\n    } = p;\n",
+        "    let { a: { x, }, b, .. } = p;\n",
+        "    let { a: { x, } } = p;\n",
+        "}\n",
+    );
+    let expected = concat!(
+        "fn f(p: P) {\n",
+        "    let {\n",
+        "        the_first_of_the_fields,\n",
+        "        the_second_of_the_fields,\n",
+        "        the_third_of_the_fields,\n",
+        "        the_fourth_of_the_fields: _,\n",
+        "        ..\n",
+        "    } = p;\n",
+        "    let {\n        a,\n        b,\n    } = p;\n",
+        "    let P { a, b: { c, d } } = p;\n",
+        "    let {\n        a,\n        // Why nothing reads it.\n        b: _,\n        c: _,  // Nor it.\n    } = p;\n",
+        "    let {\n        a: {\n            x,\n        },\n        b,\n        ..\n    } = p;\n",
+        "    let { a: {\n        x,\n    } } = p;\n",
+        "}\n",
+    );
+    let formatted = wado_compiler::format(source).expect("format failed");
+    assert_eq!(formatted, expected);
+    assert_format_preserves_ast(source);
+    let formatted2 = wado_compiler::format(&formatted).expect("reformat failed");
+    assert_eq!(formatted, formatted2, "format should be idempotent");
+}
+
 /// A folded parameter list ends with a trailing comma, and the last parameter
 /// may carry a `with` clause. The effect list stopped at the enclosing list's
 /// terminator only for a following `ident:`, so the formatter's own output —

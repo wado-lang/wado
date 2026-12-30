@@ -27,7 +27,28 @@ export fn run() with Stdout {
     let plain_s = `${t} ${grow(&mut t)}`;
     println(tagged_s);
     assert tagged_s == plain_s;
+
+    // A place between two computed holes is read after the first wrote it and
+    // before the second does.
+    let mut c = 1;
+    println(`${bump(&mut c)} ${c} ${bump(&mut c)} ${c}`);
+    let mut u = "a";
+    println(`${grow(&mut u)} ${u} ${grow(&mut u)} ${u}`);
+    let mut p = Point { x: 1, tag: "p" };
+    println(`${p.moved()} ${p:?} ${p.x} ${p.moved()} ${p:?}`);
+    let mut xs: List<i32> = [1, 2];
+    println(`${bump(&mut xs[1])} ${xs[1]} ${bump(&mut xs[1])} ${xs:?}`);
+}
+
+struct Point { x: i32, tag: String }
+
+impl Point {
+    fn moved(&mut self) -> i32 {
+        self.x += 1;
+        self.tag.push_str(&"'");
+        return self.x;
+    }
 }
 
 __DATA__
-{"stdout": "1 11\na 0\n"}
+{"stdout": "1 11\na 0\n11 11 21 21\n0 a! 0 a!!\n2 Point { x: 2, tag: \"p'\" } 2 3 Point { x: 3, tag: \"p''\" }\n12 12 22 [1, 22]\n"}

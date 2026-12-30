@@ -6,13 +6,10 @@
 
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
-use crate::synthesis::common::unreachable_call;
-use crate::tir::{TemplateId, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
+use crate::synthesis::common::{rt_func_ref, unreachable_call};
+use crate::tir::{FunctionRef, TemplateId, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
-
-/// The real trap-with-message routine `assert_failed` wraps, in its module.
-const PANIC: &str = "panic";
 
 /// Lower every `assert_failed(..)` call in `flat`. With `bare_asserts`, each
 /// failure cold block becomes a bare trap; otherwise the call is rewritten to a
@@ -22,11 +19,14 @@ const PANIC: &str = "panic";
 /// dropped diagnostic reached, and ahead of `handler_context`, which gives each
 /// call the arguments its callee takes.
 pub fn lower(flat: &FlatPackage) {
-    let assert_failed =
-        (flat.type_table.borrow().compiler_items()).require_template(CompilerItem::AssertFailed);
-    let mut visitor = AssertLowering {
-        bare_asserts: flat.codegen_flags.bare_asserts,
-        assert_failed,
+    let mut visitor = {
+        let tt = flat.type_table.borrow();
+        let items = tt.compiler_items();
+        AssertLowering {
+            bare_asserts: flat.codegen_flags.bare_asserts,
+            assert_failed: items.require_template(CompilerItem::AssertFailed),
+            panic: rt_func_ref(items, CompilerItem::Panic),
+        }
     };
     flat.visit_bodies_mut(&mut visitor);
 }
@@ -35,6 +35,8 @@ struct AssertLowering {
     bare_asserts: bool,
     /// The registered `core:rt` marker.
     assert_failed: TemplateId,
+    /// The trap-with-message routine it wraps.
+    panic: FunctionRef,
 }
 
 impl TirMutVisitor for AssertLowering {
@@ -63,8 +65,7 @@ impl TirMutVisitor for AssertLowering {
             && let TirExprKind::Call { func, .. } = &mut expr.kind
             && func.instantiates(&self.assert_failed)
         {
-            func.name = PANIC.to_string();
-            func.template = None;
+            **func = self.panic.clone();
         }
         self.walk_expr(expr);
     }
