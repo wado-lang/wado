@@ -1,6 +1,7 @@
 //! The operator forms the reader checks nodes against.
 
 use { HashMap } from "core:collections";
+use fs from "core:fs";
 use { LOWERED } from "../src/function.wado";
 use { Decomposed, Operator, ints_holder } from "../src/function/body.wado";
 use { BatchNormalizationOp, LayerNormalizationOp, ReduceMeanOp, ResizeOp } from "../src/function/operators.wado";
@@ -622,4 +623,40 @@ test "an operator's fields are read from the places its version gives them" {
 
     let short = LayerNormalizationOp::read(&mut Decomposed::of(node(_::LayerNormalization, ["X", ""], []), 17));
     assert short matches { Err(e) && e == "Y = LayerNormalization: is given no operand 1, which it needs" };
+}
+
+/// Each function of `source` that reads its node as one of the structs
+/// `operators` declares, as its text from the parameter on.
+fn struct_bodies(source: &String, operators: &String) -> List<String> {
+    let mut bodies: List<String> = [];
+    for let function of source.split("\ninternal fn ") {
+        let Some([_, after]) = function.split_once("op: ") else {
+            continue;
+        };
+        if let Some([type, _]) = after.split_once(",") && operators.contains(`internal struct ${type} {`) {
+            bodies.push(after.to_string());
+        }
+    }
+    return bodies;
+}
+
+test "a body that reads its node as a struct names every field of it" {
+    // One it leaves out is an attribute, an operand or an output of the model's
+    // that Loam would drop unseen.
+    let operators = fs::read_to_string("src/function/operators.wado").unwrap();
+    let mut found = 0;
+    for let file of fs::glob("src/function/*.wado").unwrap() {
+        let path = file.unwrap().path;
+        for let body of struct_bodies(&fs::read_to_string(path).unwrap(), &operators) {
+            found += 1;
+            let Some([before, _]) = body.split_once("} = op;") else {
+                panic(`${path}: ${body.slice(0, 60)} does not take its operator apart`);
+            };
+            let [_, fields] = before.rsplit_once("let {").unwrap();
+            assert !fields.contains(".."), `${path}: ${fields}`;
+        }
+    }
+    // Each row the table reads as a struct is one of the bodies found.
+    let rows = fs::read_to_string("src/function.wado").unwrap().split("\n    typed(").count() - 1;
+    assert found == rows;
 }

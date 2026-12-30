@@ -269,8 +269,24 @@ internal fn batch_normalization(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
 ) -> Result<(), String> {
-    let { x, scale, b, input_mean, input_var, epsilon, training_mode, is_test, spatial, y, momentum: _, running_mean: _, running_var: _, saved_mean: _, saved_var: _ } = op;
-    // Only training reads or gives these.
+    let {
+        x,
+        scale,
+        b,
+        input_mean,
+        input_var,
+        epsilon,
+        training_mode,
+        is_test,
+        spatial,
+        y,
+        // Only training reads or gives these.
+        momentum: _,
+        running_mean: _,
+        running_var: _,
+        saved_mean: _,
+        saved_var: _,
+    } = op;
     let node = decomposed.node;
     let trains = is_test == Option::Some(0) || training_mode matches { Some(mode) && mode != 0 };
     if trains || node.outputs.len() > 1 {
@@ -386,8 +402,23 @@ internal fn embed_layer_normalization(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
 ) -> Result<(), String> {
-    let { input_ids, segment_ids, word_embedding, position_embedding, segment_embedding, gamma, beta, mask, position_ids, epsilon, output, mask_index, embedding_sum, mask_index_type: _ } = op;
-    // Only onnxruntime's shape inference reads it.
+    let {
+        input_ids,
+        segment_ids,
+        word_embedding,
+        position_embedding,
+        segment_embedding,
+        gamma,
+        beta,
+        mask,
+        position_ids,
+        epsilon,
+        output,
+        mask_index,
+        embedding_sum,
+        // Only onnxruntime's shape inference reads it.
+        mask_index_type: _,
+    } = op;
     let real = |given: String| Table { given, step: null };
     return Embedding {
         input_ids,
@@ -412,7 +443,29 @@ internal fn quantized_embed_layer_normalization(
     decomposed: &mut Decomposed,
     body: &mut FunctionBody,
 ) -> Result<(), String> {
-    let { input_ids, segment_ids, word_embedding_quant, position_embedding_quant, segment_embedding, gamma_quant, beta_quant, mask, word_embedding_scale, position_embedding_scale, segment_embedding_scale, gamma_scale, beta_scale, word_embedding_zero_point, position_embedding_zero_point, segment_embedding_zero_point, gamma_zero_point, beta_zero_point, epsilon, layernorm_out, mask_index_out } = op;
+    let {
+        input_ids,
+        segment_ids,
+        word_embedding_quant,
+        position_embedding_quant,
+        segment_embedding,
+        gamma_quant,
+        beta_quant,
+        mask,
+        word_embedding_scale,
+        position_embedding_scale,
+        segment_embedding_scale,
+        gamma_scale,
+        beta_scale,
+        word_embedding_zero_point,
+        position_embedding_zero_point,
+        segment_embedding_zero_point,
+        gamma_zero_point,
+        beta_zero_point,
+        epsilon,
+        layernorm_out,
+        mask_index_out,
+    } = op;
     let stepped = |given: String, scale: String, zero_point: Option<String>| Table {
         given,
         step: Option::Some([scale, zero_point]),
@@ -617,14 +670,15 @@ internal fn mean_variance_normalization(
     let spread = |body: &mut FunctionBody| -> String {
         return body.unary(_::Sqrt, &body.binary(_::ReduceMean, &body.binary(_::Mul, &centered, &centered), &over));
     };
-    let deviation = if let Some(e) = epsilon {
-        body.binary(_::Add, &spread(body), &body.constant(e));
-    } else if decomposed.since == 13 {
-        let square_mean = body.binary(_::ReduceMean, &body.binary(_::Mul, &real, &real), &over);
-        let variance = body.binary(_::Sub, &square_mean, &body.binary(_::Mul, &mean, &mean));
-        body.binary(_::Add, &body.unary(_::Sqrt, &variance), &body.constant(1e-9));
-    } else {
-        spread(body);
+    let deviation = match [decomposed.since, epsilon] {
+        [9, _] => spread(body),
+        [13, _] => {
+            let square_mean = body.binary(_::ReduceMean, &body.binary(_::Mul, &real, &real), &over);
+            let variance = body.binary(_::Sub, &square_mean, &body.binary(_::Mul, &mean, &mean));
+            body.binary(_::Add, &body.unary(_::Sqrt, &variance), &body.constant(1e-9));
+        },
+        [29, Some(e)] => body.binary(_::Add, &spread(body), &body.constant(e)),
+        _ => unreachable(),
     };
     body.output_as(body.binary(_::CastLike, &body.binary(_::Div, &centered, &deviation), &x), &y);
     return Result::Ok(());

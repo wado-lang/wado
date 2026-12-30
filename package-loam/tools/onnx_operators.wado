@@ -2,35 +2,33 @@
 //! defines as a struct of `Operator`, the trait `src/function/body.wado`
 //! declares.
 //!
-//! One struct serves every version of its operator. It is the case of `OnnxOp`
-//! with `Op` after it, since `Slice` alone is the prelude's. A field is named as the
-//! documentation names it, in snake case, and is an `Option` where some version
-//! lets a node leave it out or does not have it. The operand keeps the name
-//! where an attribute or an output has the same one: an attribute that later
-//! became an operand is `axes_attr`.
+//! One struct serves every version of its operator. Its name is the case of
+//! `OnnxOp` with `Op` after it, since `Slice` alone is the prelude's. A field is
+//! named as the documentation names it, in snake case. It is an `Option` where
+//! some version lets a node leave it out or does not have it. The operand keeps
+//! the name where an attribute or an output has the same one: an attribute that
+//! later became an operand is `axes_attr`.
 
 use { HashMap } from "core:collections";
 use { CodeWriter, is_keyword, wado } from "wado-lang:wadopoet";
-use { Attribute, Form, Slot, case_of } from "./onnx_schema.wado";
+use { Attribute, Count, Form, Slot, case_of } from "./onnx_schema.wado";
 
-/// The operands and outputs a later version calls by another name, each its
-/// operator, the earlier name and the later one.
+/// The operands a later version calls by another name: the operator, the
+/// earlier name and the later one.
 global RENAMED: List<[String, String, String]> = [
     ["BatchNormalization", "mean", "input_mean"],
     ["BatchNormalization", "var", "input_var"],
-    ["Split", "outputs...", "outputs"],
 ];
 
-/// `RENAMED` for the outputs, which `BatchNormalization` names as it does its
-/// operands.
+/// `RENAMED` for the outputs.
 global RENAMED_OUTPUTS: List<[String, String, String]> = [
     ["BatchNormalization", "mean", "running_mean"],
     ["BatchNormalization", "var", "running_var"],
     ["Split", "outputs...", "outputs"],
 ];
 
-/// Read of every operator, whose bodies have no use for it: a hint before opset
-/// 6 that changes nothing computed.
+/// The attribute that gets no field. Before opset 6 it let a kernel reuse an
+/// operand's memory, which changes nothing it computes.
 global HINT: String = "consumed_inputs";
 
 /// A field of an operator's struct, and the call on `Decomposed` that reads it.
@@ -42,6 +40,8 @@ struct Field {
 
 /// The struct of each operator `forms` define, in the order they first appear.
 internal fn written_operators(forms: &List<Form>, w: &mut CodeWriter) {
+    each_applies(&RENAMED, forms, &|form| form.inputs);
+    each_applies(&RENAMED_OUTPUTS, forms, &|form| form.outputs);
     let mut versions = HashMap::<String, List<Form>>::new();
     for let form of *forms {
         // A version that only deprecates its operator declares nothing.
@@ -119,7 +119,17 @@ fn newest_first(versions: &List<List<String>>) -> List<String> {
             }
         }
     }
+    // Holds each row of `names` to a slot some form lists among `slots`.
     return names;
+}
+
+fn each_applies(names: &List<[String, String, String]>, forms: &List<Form>, slots: &fn(Form) -> Count) {
+    for let [op, earlier, _] of names {
+        let applies = forms
+            .into_iter()
+            .any(&|f| f.name == *op && slots(f).listed.into_iter().any(&|s| s.name == *earlier));
+        assert applies, `${*op} has no ${*earlier} to rename`;
+    }
 }
 
 fn renamed(op: &String, slots: List<Slot>, names: &List<[String, String, String]>) -> List<Slot> {
