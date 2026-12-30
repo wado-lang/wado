@@ -1274,18 +1274,8 @@ pub fn inline_temp_name(label: &str, ordinal: usize) -> String {
     minted_name(&minted_what("temp", splice), ordinal)
 }
 
-/// What the block binding a template's holes before its tag's call is minted
-/// under.
-const TEMPLATE_BLOCK: &str = "template";
-
-/// The label of the block binding a template's holes before its tag's call.
-#[must_use]
-pub fn template_block_label(serial: u32) -> String {
-    minted_name(TEMPLATE_BLOCK, serial)
-}
-
-/// The local binding hole `k` of the template [`template_block_label`] labels
-/// with `serial`.
+/// The local holding a copy of hole `k`, a place, of the template `serial`
+/// numbers.
 #[must_use]
 pub fn template_hole_local(serial: u32, k: usize) -> String {
     format!("{INTERNAL_PREFIX}hole_{serial}_{k}")

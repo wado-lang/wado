@@ -258,7 +258,7 @@ fn shared_input(decomposed: &mut Decomposed, body: &mut FunctionBody, kept: i32)
     }
     decomposed.ranked(2, 1)?;
     decomposed.fitted([2, 0], [0, decomposed.last_axis(0)?], _::Equal)?;
-    let sum = residual(&node, body, [1], kept);
+    let sum = residual(body, &node.inputs[0], [decomposed.optional(1)], &decomposed.output(kept));
     return Result::Ok(rms_scaled(body, &sum, &body.ints([-1]), epsilon, &node.inputs[2]));
 }
 

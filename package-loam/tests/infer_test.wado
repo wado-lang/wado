@@ -996,7 +996,7 @@ test "a reduction axis outside the operand stops the build" {
 
 test "a function short of the operands its body reads stops the build" {
     assert refused(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`) == "Y = Gelu: reads 1 operand and was given 0";
-    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
+    assert refused(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`) == "Y = SimplifiedLayerNormalization: is given no operand 1, which it needs";
 }
 
 test "a skip or a bias broadcasts to the input, and not the input to it" {
@@ -3016,7 +3016,7 @@ test "a WordConvEmbedding refuses a size its weight does not have" {
 test "an EmbedLayerNormalization needs its tables, and segments with their ids" {
     let source = |operands: String| `g (int32[N, S] I, float[9, 4] W, float[6, 4] P, float[4] G) => (float[?, ?, ?] Y) { Y = com.microsoft.EmbedLayerNormalization (${operands}) }`;
     assert y_axes(source(`I, "", W, P, "", G, G`)).unwrap() == "N=N,S=S,W1=4";
-    assert refused(source(`I, "", W, P, "", "", G`)) == "Y = com.microsoft.EmbedLayerNormalization: is not given operand 5";
+    assert refused(source(`I, "", W, P, "", "", G`)) == "Y = com.microsoft.EmbedLayerNormalization: is given no operand 5, which it needs";
     assert refused(source(`I, I, W, P, "", G, G`)) == "Y = com.microsoft.EmbedLayerNormalization: is given one of segment_ids and segment_embedding, which go together";
 }
 

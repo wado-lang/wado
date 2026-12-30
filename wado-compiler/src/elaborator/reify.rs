@@ -86,8 +86,7 @@ use crate::name::{
     DeclaredHead, LocalMethodName, assert_capture_name, assert_seen_name, assert_text_name,
     capture_copy_name, capture_ref_name, constant_pattern_local_name, deref_capture_name,
     display_function_name, effect_default_impl_name, for_body_label, mangle_local_item_name,
-    minted_name, minted_what, range_local_name, template_block_label, template_hole_local,
-    test_function_name,
+    minted_name, minted_what, range_local_name, template_hole_local, test_function_name,
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
@@ -171,13 +170,6 @@ impl AssertReport {
                 )
             })
     }
-}
-
-/// The statements binding the holes a template literal cannot read where it
-/// stands, and the serial naming them.
-struct HoleBindings {
-    lets: Vec<TirStmt>,
-    serial: u32,
 }
 
 impl TemplatePieces {
@@ -5004,8 +4996,7 @@ impl<'a> Reify<'a> {
             .unzip();
         let shape = TemplateShape { holes, quote };
         let template_ty = self.reify_template_type(shape, span);
-        let (literal, holes) =
-            self.reify_template_literal(template_ty, values, &segments, span, ctx);
+        let literal = self.reify_template_literal(template_ty, values, &segments, span, ctx);
         let (func, type_args) = {
             let mut tt = self.tysys.type_table.borrow_mut();
             let mut func = method_ref(&tt, CompilerItem::StringFormat);
@@ -5019,7 +5010,7 @@ impl<'a> Reify<'a> {
                 .hole_types();
             (func, vec![template_ty, tt.make_tuple_of_each(&hole_types)])
         };
-        let call = TirExpr::new(
+        TirExpr::new(
             TirExprKind::Call {
                 type_args,
                 func: Box::new(func),
@@ -5027,8 +5018,7 @@ impl<'a> Reify<'a> {
             },
             string_type,
             span,
-        );
-        Self::bind_holes_around(call, holes, string_type, span)
+        )
     }
 
     /// The anonymous type `shape` denotes, minted on its first sighting in this
@@ -5084,8 +5074,7 @@ impl<'a> Reify<'a> {
             .into_iter()
             .map(|raw| [lowered_template_segment(&raw, tagged.template.quote), raw])
             .collect();
-        let (literal, holes) =
-            self.reify_template_literal(template_ty, values, &segments, span, ctx);
+        let literal = self.reify_template_literal(template_ty, values, &segments, span, ctx);
 
         // The template is the tag's one written argument; a trailing parameter
         // with a default is filled here, as it is for a spelled call.
@@ -5107,13 +5096,11 @@ impl<'a> Reify<'a> {
             recorded_type,
             span,
         );
-        let call = hoist_block(call, prelude);
-        Self::bind_holes_around(call, holes, recorded_type, span)
+        hoist_block(call, prelude)
     }
 
     /// The literal of `template_ty` over the reified holes and each segment's
-    /// cooked and raw text, and the statements binding the holes it cannot
-    /// read where it stands: a place that a later computed hole may write.
+    /// cooked and raw text.
     fn reify_template_literal(
         &self,
         template_ty: TypeId,
@@ -5121,7 +5108,7 @@ impl<'a> Reify<'a> {
         segments: &[[String; 2]],
         span: Span,
         ctx: &mut FunctionContext,
-    ) -> (TirExpr, HoleBindings) {
+    ) -> TirExpr {
         let (struct_name, shape, open) = {
             let tt = self.tysys.type_table.borrow();
             let ResolvedType::Struct {
@@ -5148,7 +5135,6 @@ impl<'a> Reify<'a> {
         assert_eq!(segments.len(), hole_types.len() + 1);
 
         let serial = ctx.fresh_serial();
-        let mut stmts: Vec<TirStmt> = Vec::new();
         let mut fields: Vec<TirStructField> = Vec::new();
         // The literal evaluates its fields in order, and a hole that computes
         // its value stays a temporary of the statement, dropped as it ends. The
@@ -5164,7 +5150,7 @@ impl<'a> Reify<'a> {
                 let name = template_hole_local(serial, k);
                 let local_index = ctx.add_local(name.clone(), hole_ty, false, None);
                 let hole_span = value.span;
-                stmts.push(TirStmt::new(
+                let copied = TirStmt::new(
                     TirStmtKind::Let {
                         name: name.clone(),
                         local_index,
@@ -5174,12 +5160,18 @@ impl<'a> Reify<'a> {
                         storage: LetStorage::Planned,
                     },
                     hole_span,
-                ));
-                value = TirExpr::new(
+                );
+                let copy = TirExpr::new(
                     TirExprKind::Local {
                         index: local_index,
                         name,
                     },
+                    hole_ty,
+                    hole_span,
+                );
+                let stmts = vec![copied, TirStmt::new(TirStmtKind::Expr(copy), hole_span)];
+                value = TirExpr::new(
+                    TirExprKind::Block(TirBlock::new(stmts, hole_span)),
                     hole_ty,
                     hole_span,
                 );
@@ -5213,54 +5205,13 @@ impl<'a> Reify<'a> {
             });
         }
 
-        let literal = TirExpr::new(
+        TirExpr::new(
             TirExprKind::StructLiteral {
                 struct_type: template_ty,
                 struct_name,
                 fields,
             },
             template_ty,
-            span,
-        );
-        (
-            literal,
-            HoleBindings {
-                lets: stmts,
-                serial,
-            },
-        )
-    }
-
-    /// `call` after the statements binding its template's holes, in a block of
-    /// its own where there are any.
-    fn bind_holes_around(
-        call: TirExpr,
-        holes: HoleBindings,
-        result_type: TypeId,
-        span: Span,
-    ) -> TirExpr {
-        let HoleBindings {
-            lets: mut stmts,
-            serial,
-        } = holes;
-        if stmts.is_empty() {
-            return call;
-        }
-        let label = template_block_label(serial);
-        stmts.push(TirStmt::new(
-            TirStmtKind::Break {
-                label: Some(label.clone()),
-                value: Some(call),
-            },
-            span,
-        ));
-        TirExpr::new(
-            TirExprKind::LabeledBlock {
-                label,
-                block: TirBlock::new(stmts, span),
-                result_type,
-            },
-            result_type,
             span,
         )
     }

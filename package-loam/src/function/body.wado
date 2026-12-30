@@ -16,7 +16,9 @@ use {
     Rank,
     TextTensor,
     ValueInfo,
+    absent,
     at_node,
+    default_attr,
     rank_apart,
 } from "../graph.wado";
 use { OnnxOp } from "../onnx_op.wado";
@@ -29,6 +31,38 @@ use { Opsets } from "../schema.wado";
 internal enum Fit {
     Equal,
     AtMost,
+}
+
+/// An operator's node, with a field for each operand, attribute and output its
+/// documentation gives it. `operators.wado` declares one for every operator. A
+/// body takes the fields apart without `..`, which `schema_test.wado` holds it
+/// to: a field it does not read is then an unused variable, or a `_` that says
+/// why.
+internal trait Operator with () {
+    fn op() -> OnnxOp;
+    /// Refused where the node leaves out what every version of it requires.
+    fn read(node: &mut Decomposed) -> Result<Self, String>;
+}
+
+/// An operand of a node, named by its index or by its tensor. Two operands that
+/// are one tensor are alike in all the build knows of them.
+internal trait Operand with () {
+    fn index_in(&self, node: &Node) -> i32;
+}
+
+impl Operand for i32 {
+    fn index_in(&self, _node: &Node) -> i32 {
+        return *self;
+    }
+}
+
+impl Operand for String {
+    fn index_in(&self, node: &Node) -> i32 {
+        let Some(index) = node.inputs.position(&|input| input == *self) else {
+            panic(`${*self} is no operand of ${node.site()}`);
+        };
+        return index;
+    }
 }
 
 /// A node as its decomposition reads it, keeping which attributes it read: one
@@ -95,6 +129,49 @@ impl Decomposed {
     }
 
     /// Refused where the node gives any of `operands`, each at its index and of
+    /// The tensor `operand` is.
+    internal fn tensor_of<O: Operand>(&self, operand: O) -> String {
+        return self.node.inputs[operand.index_in(&self.node)];
+    }
+
+    /// Operand `index`, where the node gives it.
+    internal fn optional(&self, index: i32) -> Option<String> {
+        return if index >= 0 && self.node.has_operand(index) { Option::Some(self.node.inputs[index]) } else { null };
+    }
+
+    /// The operands from `index` on.
+    internal fn operands_from(&self, index: i32) -> List<String> {
+        return self.node.inputs.into_iter().skip(index).collect();
+    }
+
+    /// Output `index`, where the node names it.
+    internal fn output(&self, index: i32) -> Option<String> {
+        return if self.node.has_output(index) { Option::Some(self.node.outputs[index]) } else { null };
+    }
+
+    /// The outputs from `index` on.
+    internal fn outputs_from(&self, index: i32) -> List<String> {
+        return self.node.outputs.into_iter().skip(index).collect();
+    }
+
+    /// The index the operator's version gives an operand. Each of `places` is a
+    /// version and the index from it on, -1 for none.
+    internal fn placed(&self, places: List<[i64, i32]>) -> i32 {
+        let mut index = -1;
+        for let [since, at] of places {
+            if since <= self.since {
+                index = at;
+            }
+        }
+        return index;
+    }
+
+    /// `value`, the attribute `name`, which the body needs though the
+    /// documentation does not call it required.
+    internal fn needed<T>(&self, name: String, value: Option<T>) -> Result<T, String> {
+        return value.ok_or(at_node(&self.node, absent(name)));
+    }
+
     /// its documented name, which the body does not read.
     internal fn refused(&self, operands: List<[i32, String]>) -> Result<(), String> {
         for let [index, name] of operands {
@@ -106,7 +183,8 @@ impl Decomposed {
     }
 
     /// Operand `index`'s element, which the body must be written for.
-    internal fn element_of(&self, index: i32) -> Result<ElementKind, String> {
+    internal fn element_of<O: Operand>(&self, operand: O) -> Result<ElementKind, String> {
+        let index = operand.index_in(&self.node);
         let input = self.node.inputs[index];
         return self.elements[index].ok_or(
             `${self.node.site()}: operand ${input} has no element type the build knows`,
@@ -114,14 +192,16 @@ impl Decomposed {
     }
 
     /// The extents of operand `index`, which the body must be written for.
-    internal fn extents_of(&self, index: i32) -> Result<List<Extent>, String> {
+    internal fn extents_of<O: Operand>(&self, operand: O) -> Result<List<Extent>, String> {
+        let index = operand.index_in(&self.node);
         let input = self.node.inputs[index];
         return self.extents[index].ok_or(`${self.node.site()}: operand ${input} has no shape the build knows`);
     }
 
     /// The extent of axis `axis` of operand `index`. Refused where it has no such
     /// axis.
-    internal fn extent_of(&self, index: i32, axis: i32) -> Result<Extent, String> {
+    internal fn extent_of<O: Operand>(&self, operand: O, axis: i32) -> Result<Extent, String> {
+        let index = operand.index_in(&self.node);
         let shape = self.extents_of(index)?;
         if !(0 <= axis < shape.len()) {
             return Result::Err(
@@ -146,7 +226,8 @@ impl Decomposed {
     }
 
     /// Refused where operand `index` is not of rank `needed`.
-    internal fn ranked(&self, index: i32, needed: i32) -> Result<(), String> {
+    internal fn ranked<O: Operand>(&self, operand: O, needed: i32) -> Result<(), String> {
+        let index = operand.index_in(&self.node);
         let rank = self.extents_of(index)?.len();
         if rank != needed {
             return Result::Err(`${self.node.site()}: ${rank_apart(index, rank, needed)}`);
@@ -217,14 +298,19 @@ impl Decomposed {
 
     /// Owes that `given`, an operand and an axis of it, is as long as `into` or
     /// at most, as `fit` says.
-    internal fn fitted(&mut self, given: [i32, i32], into: [i32, i32], fit: Fit) -> Result<(), String> {
+    internal fn fitted<A: Operand, B: Operand>(
+        &mut self,
+        given: [A, i32],
+        into: [B, i32],
+        fit: Fit,
+    ) -> Result<(), String> {
         let site = self.node.site();
         let [short, long] = [
             self.extent_of(given[0], given[1])?.poly(),
             self.extent_of(into[0], into[1])?.poly(),
         ];
         let [s, l] = [
-            `axis ${given[1]} of ${self.node.inputs[given[0]]}`, `axis ${into[1]} of ${self.node.inputs[into[0]]}`,
+            `axis ${given[1]} of ${self.tensor_of(given[0])}`, `axis ${into[1]} of ${self.tensor_of(into[0])}`,
         ];
         return match fit {
             _::Equal => owe_equal(&mut self.owed, &site, &long, &short, `${s} must be ${l}`).map_err(
@@ -242,13 +328,13 @@ impl Decomposed {
     }
 
     /// Owes that operand `index` has the shape of operand `whole`.
-    internal fn shaped_as(&mut self, index: i32, whole: i32) -> Result<(), String> {
+    internal fn shaped_as<A: Operand, B: Operand>(&mut self, index: A, whole: B) -> Result<(), String> {
         return self.spans(index, whole, (0..<self.extents_of(whole)?.len()).into_iter().collect());
     }
 
     /// Owes that the axes of operand `index` are, in order, the axes `axes` of
     /// operand `whole`.
-    internal fn spans(&mut self, index: i32, whole: i32, axes: List<i32>) -> Result<(), String> {
+    internal fn spans<A: Operand, B: Operand>(&mut self, index: A, whole: B, axes: List<i32>) -> Result<(), String> {
         self.ranked(index, axes.len())?;
         for let [own, axis] of axes.into_iter().enumerate() {
             self.fitted([index, own], [whole, axis], _::Equal)?;
@@ -275,16 +361,17 @@ impl Decomposed {
     }
 
     /// Owes that axis `place.1` of operand `place.0` is `needed` long.
-    internal fn extent_is(&mut self, place: [i32, i32], needed: &Poly) -> Result<(), String> {
+    internal fn extent_is<O: Operand>(&mut self, place: [O, i32], needed: &Poly) -> Result<(), String> {
         let site = self.node.site();
-        let [index, axis] = place;
+        let [operand, axis] = place;
+        let index = operand.index_in(&self.node);
         let given = self.extent_of(index, axis)?.poly();
         let condition = `axis ${axis} of ${self.node.inputs[index]} must be ${*needed}`;
         return owe_equal(&mut self.owed, &site, &given, needed, condition).map_err(&|reason| `${site}: ${reason}`);
     }
 
     /// Owes that operand `index` is a list of `count` elements.
-    internal fn lists(&mut self, index: i32, count: i64) -> Result<(), String> {
+    internal fn lists<O: Operand>(&mut self, index: O, count: i64) -> Result<(), String> {
         self.ranked(index, 1)?;
         return self.extent_is([index, 0], &Poly::constant(count));
     }
@@ -308,7 +395,11 @@ impl Decomposed {
 
     /// The attribute `name`, a count, which must be positive.
     internal fn count_attr(&mut self, name: String) -> Result<i64, String> {
-        let count = self.int_attr(name)?;
+        return self.positive(name, self.int_attr(name)?);
+    }
+
+    /// `count`, the attribute `name`, which must be positive.
+    internal fn positive(&self, name: String, count: i64) -> Result<i64, String> {
         if count <= 0 {
             return Result::Err(`${self.node.site()}: ${name} ${count} is not positive`);
         }
@@ -406,20 +497,57 @@ impl Decomposed {
         return self.noted(name, self.node.int_attr(name));
     }
 
-    /// The attribute `name`, where the node carries it.
-    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
-        if self.attr(name) matches { null } {
-            return Result::Ok(null);
-        }
-        return Result::Ok(Option::Some(self.int_attr(name)?));
+    /// The attribute `name`, whatever its kind.
+    internal fn held_attr(&mut self, name: String) -> Result<Attr, String> {
+        let held = self.held_given(name);
+        return self.needed(name, held);
     }
 
-    /// The attribute `name`, where the node carries it.
-    internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
-        if self.attr(name) matches { null } {
+    internal fn graph_attr(&mut self, name: String) -> Result<Graph<Node>, String> {
+        return self.noted(name, self.node.graph_attr(name));
+    }
+
+    /// The attribute `name` as the node gives it, or as the version of its
+    /// operator defaults it, or `None` where neither does.
+    internal fn held_given(&mut self, name: String) -> Option<Attr> {
+        let given = self.attr(name);
+        return if given matches { null } { default_attr(self.node.op, &name, Option::Some(self.since)) } else { given };
+    }
+
+    /// `held_given`, read as `read` reads it.
+    fn read_given<T>(&mut self, name: String, read: &fn(&Attr) -> Result<T, AttrError>) -> Result<Option<T>, String> {
+        let Some(held) = self.held_given(name) else {
             return Result::Ok(null);
-        }
-        return Result::Ok(Option::Some(self.float_attr(name)?));
+        };
+        return Result::Ok(Option::Some(self.noted(name, read(&held))?));
+    }
+
+    internal fn int_given(&mut self, name: String) -> Result<Option<i64>, String> {
+        return self.read_given(name, &|a| a.int());
+    }
+
+    internal fn ints_given(&mut self, name: String) -> Result<Option<List<i64>>, String> {
+        return self.read_given(name, &|a| a.ints());
+    }
+
+    internal fn float_given(&mut self, name: String) -> Result<Option<f32>, String> {
+        return self.read_given(name, &|a| a.float());
+    }
+
+    internal fn floats_given(&mut self, name: String) -> Result<Option<List<f32>>, String> {
+        return self.read_given(name, &|a| a.floats());
+    }
+
+    internal fn string_given(&mut self, name: String) -> Result<Option<String>, String> {
+        return self.read_given(name, &|a| a.string());
+    }
+
+    internal fn strings_given(&mut self, name: String) -> Result<Option<List<String>>, String> {
+        return self.read_given(name, &|a| a.strings());
+    }
+
+    internal fn graph_given(&mut self, name: String) -> Result<Option<Graph<Node>>, String> {
+        return self.read_given(name, &|a| a.subgraph());
     }
 
     internal fn float_attr(&mut self, name: String) -> Result<f32, String> {
@@ -1556,16 +1684,28 @@ impl FunctionBody {
     /// computed it last takes the name, or an `Identity` where it is an operand
     /// handed through.
     internal fn output(&mut self, y: String, function: &Node) {
-        let name = function.outputs[0];
+        self.output_as(y, &Option::Some(function.outputs[0]));
+    }
+
+    /// Names `y`, which nothing in the body reads, the output `name`, where the
+    /// node names it.
+    internal fn output_as(&mut self, y: String, name: &Option<String>) {
         let last = self.steps.len() - 1;
-        if last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
+        if let Some(named) = name && last >= 0 && let One(node) = self.steps[last] && node.outputs[0] == y {
             self.steps[last] = BodyStep::One(Node {
                 ..node,
-                outputs: [name],
+                outputs: [*named],
             });
             return;
         }
-        self.output_to(_::Identity, [y], name);
+        self.kept_as(&y, name);
+    }
+
+    /// `output_as` of a value the body goes on to read.
+    internal fn kept_as(&mut self, value: &String, name: &Option<String>) {
+        if let Some(named) = name {
+            self.output_to(_::Identity, [*value], *named);
+        }
     }
 
     /// Names `values` the outputs of `function` past its first, in order, each

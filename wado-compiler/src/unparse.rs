@@ -13,11 +13,11 @@ use crate::ast::{
     LabeledBlockExpr, LabeledBlockStmt, LetStmt, Literal, LiteralMember, LoopStmt, MatchArm,
     MatchExpr, MatchesExpr, MethodCallExpr, Module, Newtype, Param, PathScopes, Pattern,
     ResourceDecl, RestClause, ReturnStmt, SelfKind, StaticMethodCallExpr, Stmt, StrLit, StructDecl,
-    StructField, StructLiteralExpr, StructLiteralField, TaskReturnStmt, TemplatePart,
-    TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead, TupleComprehensionExpr,
-    TupleTypeDecl, Type, UnaryExpr, UnaryOp, UseDecl, UseItem, UseItemSimple, UseNameSpelling,
-    VariantCase, VariantDecl, Visibility, WhileStmt, WithHandlerExpr, WorldDecl, WorldExport,
-    written_params,
+    StructField, StructLiteralExpr, StructLiteralField, StructPatternField, TaskReturnStmt,
+    TemplatePart, TemplateStringExpr, TestDecl, TraitBound, TraitDecl, TraitHead,
+    TupleComprehensionExpr, TupleTypeDecl, Type, UnaryExpr, UnaryOp, UseDecl, UseItem,
+    UseItemSimple, UseNameSpelling, VariantCase, VariantDecl, Visibility, WhileStmt,
+    WithHandlerExpr, WorldDecl, WorldExport, written_params,
 };
 use crate::builtin_facts::BuiltinFacts;
 use crate::comment::{Comment, CommentKind, TriviaMap};
@@ -440,6 +440,9 @@ enum Trailing {
     Of(AstId),
     /// Pending comments on the line this span ends, for an entry with no id.
     After(Span),
+    /// The entry is a pattern's `..`, which ends the list with no comma after
+    /// it. A comment after it is left to the list.
+    Rest,
 }
 
 impl ListWriter for String {
@@ -638,13 +641,16 @@ impl<'a> Unparser<'a> {
             self.open_entry_line(lo, start.start);
             lo = start.start;
             emit(self, entry);
-            self.output.push(',');
+            if !matches!(trailing, Trailing::Rest) {
+                self.output.push(',');
+            }
             match trailing {
                 Trailing::Of(id) => self.emit_trailing_for_inline(id),
                 Trailing::After(end) => {
                     let next = anchored.get(i + 1).map(|(next, _)| *next);
                     self.emit_line_end_comments(end, next, span.end);
                 }
+                Trailing::Rest => {}
             }
             self.output.push('\n');
         }
@@ -1733,7 +1739,12 @@ impl<'a> Unparser<'a> {
             self.output.push_str("mut ");
         }
 
-        self.unparse_pattern(&l.pattern);
+        // A name has nowhere to wrap, so all of it follows on the line.
+        let follows = match &l.value {
+            Some(Expr::Ident(ident)) => " = ;".len() + ident.name.len(),
+            _ => " =".len(),
+        };
+        self.with_reserved_width(follows, |s| s.unparse_pattern(&l.pattern));
 
         if let Some(ty) = &l.ty {
             self.output.push_str(": ");
@@ -1812,7 +1823,7 @@ impl<'a> Unparser<'a> {
                 }
                 let snap = self.snapshot();
                 self.comma_sep_with(" && ", elements, Self::unparse_chain_element);
-                if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+                if !self.is_one_line_since(snap) {
                     self.rollback(snap);
                     self.unparse_chain_multiline(
                         "&&",
@@ -2091,7 +2102,7 @@ impl<'a> Unparser<'a> {
         if !has_comment && !has_container && call_elems <= 1 {
             let snap = self.snapshot();
             self.delimited("[", "]", elements, Unparser::unparse_expr);
-            if !self.added_since(snap).contains('\n') && !self.exceeds_width_since(snap) {
+            if self.is_one_line_since(snap) {
                 return;
             }
             self.rollback(snap);
@@ -2188,7 +2199,7 @@ impl<'a> Unparser<'a> {
         if b.op.is_short_circuit() {
             let snap = self.snapshot();
             self.unparse_binary_inline(b);
-            if !self.added_since(snap).contains('\n') && !self.exceeds_width_since(snap) {
+            if self.is_one_line_since(snap) {
                 return;
             }
             self.rollback(snap);
@@ -2605,7 +2616,7 @@ impl<'a> Unparser<'a> {
         });
         self.output.push_str(" }");
 
-        if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+        if !self.is_one_line_since(snap) {
             self.rollback(snap);
             return false;
         }
@@ -2676,7 +2687,7 @@ impl<'a> Unparser<'a> {
         self.output.push(' ');
         self.braced(&m.arms, Unparser::emit_match_arm_body);
 
-        if self.added_since(snap).contains('\n') || self.exceeds_width_since(snap) {
+        if !self.is_one_line_since(snap) {
             self.rollback(snap);
             return false;
         }
@@ -2782,28 +2793,44 @@ impl<'a> Unparser<'a> {
                 path,
                 fields,
                 has_rest,
-                ..
+                has_trailing_comma,
+                span,
             } => {
                 if let Some(path) = path {
                     self.output.push_str(&path.name);
                     self.output.push(' ');
                 }
                 // `None` is the `..` after the fields.
-                let entries = fields.iter().map(Some).chain(has_rest.then_some(None));
-                self.braced(entries, |s, entry| {
-                    let Some(field) = entry else {
-                        s.output.push_str("..");
+                let entries: Vec<Option<&StructPatternField>> = fields
+                    .iter()
+                    .map(Some)
+                    .chain(has_rest.then_some(None))
+                    .collect();
+                if !has_trailing_comma && !self.has_comment_in_range(span.start, span.end) {
+                    let snap = self.snapshot();
+                    self.braced(&entries, |s, entry| s.emit_struct_pattern_entry(*entry));
+                    // A field that wraps makes the whole pattern wrap. One that
+                    // ends in `..` keeps no trailing comma to ask for it, so
+                    // formatting its own output must decide the same.
+                    if entries.len() <= 1 || self.is_one_line_since(snap) {
                         return;
-                    };
-                    let bare_name = is_valid_ident(&field.field_name);
-                    s.output.push_str(&format_field_name(&field.field_name, field.quoted.as_ref()));
-                    let is_shorthand = bare_name
-                        && matches!(&field.pattern, Pattern::Ident { name: n, .. } if n == &field.field_name);
-                    if !is_shorthand {
-                        s.output.push_str(": ");
-                        s.unparse_pattern(&field.pattern);
                     }
-                });
+                    self.rollback(snap);
+                }
+                let rest_span = Span {
+                    start: span.end - 1,
+                    ..*span
+                };
+                self.emit_entries_per_line(
+                    ["{", "}"],
+                    *span,
+                    &entries,
+                    |entry| match entry {
+                        Some(field) => (field.span, Trailing::After(field.span)),
+                        None => (rest_span, Trailing::Rest),
+                    },
+                    |s, entry| s.emit_struct_pattern_entry(*entry),
+                );
             }
             Pattern::Or(alternatives) => {
                 self.comma_sep_with(" | ", alternatives, Unparser::unparse_pattern);
@@ -2827,6 +2854,22 @@ impl<'a> Unparser<'a> {
             // The formatter is fail-fast on syntax errors, so this placeholder
             // is never reached; emit nothing to keep the match total.
             Pattern::Error(_) => {}
+        }
+    }
+
+    /// A field of a struct pattern, or the `..` after them for `None`.
+    fn emit_struct_pattern_entry(&mut self, entry: Option<&StructPatternField>) {
+        let Some(field) = entry else {
+            self.output.push_str("..");
+            return;
+        };
+        self.output
+            .push_str(&format_field_name(&field.field_name, field.quoted.as_ref()));
+        let is_shorthand = is_valid_ident(&field.field_name)
+            && matches!(&field.pattern, Pattern::Ident { name: n, .. } if n == &field.field_name);
+        if !is_shorthand {
+            self.output.push_str(": ");
+            self.unparse_pattern(&field.pattern);
         }
     }
 
@@ -3184,6 +3227,11 @@ impl<'a> Unparser<'a> {
     /// The output written since `mark`.
     fn added_since(&self, mark: Mark) -> &str {
         &self.output[mark.output..]
+    }
+
+    /// Whether what was written since `mark` is one line that fits.
+    fn is_one_line_since(&self, mark: Mark) -> bool {
+        !self.added_since(mark).contains('\n') && !self.exceeds_width_since(mark)
     }
 
     /// Check if any line since snapshot exceeds `MAX_LINE_WIDTH`, counting
