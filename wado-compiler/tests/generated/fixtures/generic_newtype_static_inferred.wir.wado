@@ -36,28 +36,28 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<[u8,i32]> (mut ref "tuple//[u8, i32]");  // TypeId(7)
 
-struct tuple//[u8, i32] {  // TypeId(8)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(8)
+
+array Array<u8> (mut u8);  // TypeId(9)
+
+struct tuple//[u8, i32] {  // TypeId(10)
     0: u8,
     1: i32,
 }
-
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(9)
-
-array Array<[u8,i32]> (mut ref "tuple//[u8, i32]");  // TypeId(10)
 
 variant core:prelude/option.wado//Option<i64> {  // TypeId(11)
     None,
     Some(i64),
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(12)
-    value: i64,
+struct core:prelude//$Cell<core:prelude/option.wado/Option<i64>> {  // TypeId(12)
+    value: ref "core:prelude/option.wado//Option<i64>",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Option<i64>> {  // TypeId(13)
-    value: ref "core:prelude/option.wado//Option<i64>",
+struct core:prelude//$Cell<i64> {  // TypeId(13)
+    value: i64,
 }
 
 struct core:prelude/option.wado//Option<i64>::Some {  // TypeId(14)

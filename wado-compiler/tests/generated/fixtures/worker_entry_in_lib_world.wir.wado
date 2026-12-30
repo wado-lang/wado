@@ -118,49 +118,49 @@ enum core:serde//enum:SerializeErrorKind { UnsupportedValue = 0, Custom = 1 };  
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(21)
 
-array Array<u8> (mut u8);  // TypeId(22)
+array Array<core:message/types.wado/SharedBytes> (mut ref null "core:prelude//$Resource");  // TypeId(22)
 
-struct tuple//[u8, u8, u64, bool] {  // TypeId(23)
+array Array<u8> (mut u8);  // TypeId(23)
+
+struct tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(24)
+    0: i32,
+    1: u64,
+    2: ref null "core:serde//DeserializeError",
+}
+
+struct tuple//[u8, u8, u64, bool] {  // TypeId(25)
     0: u8,
     1: u8,
     2: u64,
     3: bool,
 }
 
-array Array<core:message/types.wado/SharedBytes> (mut ref null "core:prelude//$Resource");  // TypeId(24)
-
-struct tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(25)
-    0: i32,
-    1: u64,
-    2: ref null "core:serde//DeserializeError",
+variant core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError> {  // TypeId(26)
+    Ok(ref null "core:message/types.wado//Message"),
+    Err(ref "core:serde//SerializeError"),
 }
 
-variant core:worker/worker.wado//SpawnError {  // TypeId(26)
+variant core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError> {  // TypeId(27)
+    Ok(ref null "core:prelude//$Resource"),
+    Err(ref "core:worker/worker.wado//SpawnError"),
+}
+
+variant core:worker/worker.wado//SpawnError {  // TypeId(28)
     ResourceExhausted,
     NoRespond,
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError> {  // TypeId(27)
-    Ok(ref null "core:message/types.wado//Message"),
-    Err(ref "core:serde//SerializeError"),
-}
-
-variant core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError> {  // TypeId(28)
-    Ok(ref null "core:prelude//$Resource"),
-    Err(ref "core:worker/worker.wado//SpawnError"),
-}
-
-struct core:prelude//$Cell<i64> {  // TypeId(29)
-    value: i64,
+struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(29)
+    value: "core:serde//enum:DeserializeErrorKind",
 }
 
 struct core:prelude//$Cell<core:serde/SerializeErrorKind> {  // TypeId(30)
     value: "core:serde//enum:SerializeErrorKind",
 }
 
-struct core:prelude//$Cell<core:serde/DeserializeErrorKind> {  // TypeId(31)
-    value: "core:serde//enum:DeserializeErrorKind",
+struct core:prelude//$Cell<i64> {  // TypeId(31)
+    value: i64,
 }
 
 type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref null "core:message/types.wado//Message") -> ref null "core:message/types.wado//Message";  // TypeId(32)
@@ -170,29 +170,29 @@ struct canonical//CanonicalClosure_0 {  // TypeId(33)
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-struct core:worker/worker.wado//SpawnError::Other {  // TypeId(34)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok {  // TypeId(35)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Ok {  // TypeId(34)
     discriminant: i32,
     payload_0: ref null "core:message/types.wado//Message",
 }
 
-struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Err {  // TypeId(36)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:serde/SerializeError>::Err {  // TypeId(35)
     discriminant: i32,
     payload_0: ref "core:serde//SerializeError",
 }
 
-struct core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok {  // TypeId(37)
+struct core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok {  // TypeId(36)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Err {  // TypeId(38)
+struct core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Err {  // TypeId(37)
     discriminant: i32,
     payload_0: ref "core:worker/worker.wado//SpawnError",
+}
+
+struct core:worker/worker.wado//SpawnError::Other {  // TypeId(38)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(39)

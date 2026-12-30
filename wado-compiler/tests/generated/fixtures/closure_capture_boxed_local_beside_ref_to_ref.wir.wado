@@ -36,19 +36,19 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_1");  // TypeId(7)
 
-array Array<fn()->i32> (mut ref "canonical//CanonicalClosure_0");  // TypeId(8)
+array Array<u8> (mut u8);  // TypeId(8)
 
 struct core:prelude//$Cell<i32> {  // TypeId(9)
     mut value: i32,
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct) -> i32;  // TypeId(10)
+type "functype/$canonical_closure_fn_1" = fn(ref null struct) -> i32;  // TypeId(10)
 
-struct canonical//CanonicalClosure_0 {  // TypeId(11)
+struct canonical//CanonicalClosure_1 {  // TypeId(11)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_0",
+    func: ref "functype/$canonical_closure_fn_1",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(12)
@@ -169,10 +169,10 @@ fn "./closure_capture_boxed_local_beside_ref_to_ref.wado/run"() {
     let $load_61: i32;
     let i: ref "core:prelude//$Cell<i32>";
     let $sroa_fs_repr_53: ref Array<fn()->i32>;
-    let $indirect_call_1: ref null "canonical//CanonicalClosure_0";
+    let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
     let value_29: ref "./closure_capture_boxed_local_beside_ref_to_ref.wado//$Closure_1";
     let $sroa_write_back_56: ref "core:prelude/list.wado//List<fn()->i32>";
-    $sroa_fs_repr_53 = array.new_fixed<ref "canonical//CanonicalClosure_0">();
+    $sroa_fs_repr_53 = array.new_fixed<ref "canonical//CanonicalClosure_1">();
     $sroa_fs_used_54 = 0;
     i = struct.new "core:prelude//$Cell<i32>" { value: 0 };
     b0: block {
@@ -185,7 +185,7 @@ fn "./closure_capture_boxed_local_beside_ref_to_ref.wado/run"() {
                 "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(local.tee $sroa_write_back_56(struct.new "core:prelude/list.wado//List<fn()->i32>" { repr: $sroa_fs_repr_53, used: $sroa_fs_used_54 }));
                 $sroa_fs_repr_53 = $sroa_write_back_56.repr;
             }
-            builtin::array_set<ref "canonical//CanonicalClosure_0">($sroa_fs_repr_53, $sroa_fs_used_54, struct.new "canonical//CanonicalClosure_0" { env: value_29, func: ref.func "closure/./closure_capture_boxed_local_beside_ref_to_ref.wado/$closure_wrapper_0" });
+            builtin::array_set<ref "canonical//CanonicalClosure_1">($sroa_fs_repr_53, $sroa_fs_used_54, struct.new "canonical//CanonicalClosure_1" { env: value_29, func: ref.func "closure/./closure_capture_boxed_local_beside_ref_to_ref.wado/$closure_wrapper_0" });
             $sroa_fs_used_54 = $sroa_fs_used_54 + 1;
             local.tee i(struct.new "core:prelude//$Cell<i32>" { value: i.value }).value = i.value + 1;
             continue l1;
@@ -200,7 +200,7 @@ fn "./closure_capture_boxed_local_beside_ref_to_ref.wado/run"() {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(0, $sroa_fs_used_54, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./closure_capture_boxed_local_beside_ref_to_ref.wado:21"), used: 55 });
         unreachable;
-    }; call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(builtin::array_get_value<ref "canonical//CanonicalClosure_0">($sroa_fs_repr_53, 0)).env)) != 1) {
+    }; call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(builtin::array_get_value<ref "canonical//CanonicalClosure_1">($sroa_fs_repr_53, 0)).env)) != 1) {
         cold_path;
         "./closure_capture_boxed_local_beside_ref_to_ref.wado/run$cold2"($load_61);
         unreachable;
@@ -209,7 +209,7 @@ fn "./closure_capture_boxed_local_beside_ref_to_ref.wado/run"() {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>^core:prelude/traits.wado/Index<i32>::index$contract_report0"(1, $sroa_fs_used_54, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("./closure_capture_boxed_local_beside_ref_to_ref.wado:22"), used: 55 });
         unreachable;
-    }; call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1(builtin::array_get_value<ref "canonical//CanonicalClosure_0">($sroa_fs_repr_53, 1)).env)) != 3) {
+    }; call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1(builtin::array_get_value<ref "canonical//CanonicalClosure_1">($sroa_fs_repr_53, 1)).env)) != 3) {
         cold_path;
         "./closure_capture_boxed_local_beside_ref_to_ref.wado/run$cold1"($sroa_fs_used_54);
         unreachable;
@@ -588,7 +588,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 fn "core:prelude/list.wado/core:prelude/list.wado/List<fn()->i32>::grow"(self) {
     let new_repr: ref Array<fn()->i32>;
     let $load_5: ref Array<fn()->i32>;
-    builtin::array_copy<ref "canonical//CanonicalClosure_0">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_0">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
+    builtin::array_copy<ref "canonical//CanonicalClosure_1">(local.tee new_repr(builtin::array_new<ref "canonical//CanonicalClosure_1">("core:prelude/array.wado/grown_capacity"(builtin::array_len(local.tee $load_5(self.repr)), 4))), 0, $load_5, 0, self.used);
     self.repr = new_repr;
 }
 

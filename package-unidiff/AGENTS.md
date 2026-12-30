@@ -6,6 +6,10 @@ diff. The `wado-package-standard` skill says where each kind of file goes.
 
 - [`README.md`](./README.md) — the user manual.
 
+A change of behaviour starts in the specification among the tests, from what
+`git` or `diff` prints. It states what the package answers for every change, by
+writing the change as a diff.
+
 ## Architecture
 
 `diff_lines` is the one reader: it tells each line's `DiffLine` by its first

@@ -36,6 +36,10 @@ jobs:
           ref: ${{ github.head_ref }}
           # The final push uses a GitHub App token; don't keep the default creds.
           persist-credentials: false
+          # The history, to find where the branch parted from main. Without
+          # trees it is small, and git fetches the few it reads.
+          fetch-depth: 0
+          filter: tree:0
 
       # Skip the heavy steps when the latest commit is tidy's own output, so we
       # don't re-tidy idempotent output or spin up a push loop.
@@ -74,24 +78,41 @@ jobs:
           cargo build --bin wado --bin wado-dev-tools
           echo "WADO_PREBUILT=1" >> "$GITHUB_ENV"
 
+      # ci.yml's selection: `gates` is in it only where the change may reach
+      # anything, and `fuel` where it reaches a benchmark. A branch older than
+      # the task runs every step.
+      - name: Select what the change can move
+        id: select
+        if: steps.precheck.outputs.should-run == 'true'
+        run: |
+          if selected="$(mise run test-targets)"; then
+            targets="$(sed -n 's/^targets=//p' <<< "$selected")"
+          else
+            echo "::warning::Could not tell what the change reaches; running every step."
+            targets='["gates", "fuel"]'
+          fi
+          echo "$targets"
+          echo "all=$(jq 'index("gates") != null' <<< "$targets")" >> "$GITHUB_OUTPUT"
+          echo "fuel=$(jq 'index("fuel") != null' <<< "$targets")" >> "$GITHUB_OUTPUT"
+
       # Disjoint output trees → run concurrently via the `parallel` group, which
       # waits for all of its steps before the next step.
       - parallel:
           - name: Regenerate WIR golden fixtures
-            if: steps.precheck.outputs.should-run == 'true'
+            if: steps.select.outputs.all == 'true'
             run: mise run update-golden-fixtures
           - name: Regenerate format golden fixtures
-            if: steps.precheck.outputs.should-run == 'true'
+            if: steps.select.outputs.all == 'true'
             run: mise run update-golden-format-fixtures
           # The profiles' workloads run Gale as a generator, so they follow
           # the refresh rather than race it on Gale's kiln caches.
           - name: Refresh Gale kiln caches, then record the fuel baseline
-            if: steps.precheck.outputs.should-run == 'true'
+            if: steps.select.outputs.fuel == 'true'
             run: |
               tools/dev-bin.sh wado test -O0 --no-run package-gale
               mise run update-fuel
           - name: Regenerate stdlib docs
-            if: steps.precheck.outputs.should-run == 'true'
+            if: steps.select.outputs.all == 'true'
             run: mise run doc-stdlib
 
       # After the join: the index lists the stdlib docs `doc-stdlib` writes.
@@ -111,8 +132,9 @@ jobs:
             run: mise run format-wado
 
       # Last: a second compile, and rustfmt has to follow clippy-fix's rewrites.
+      # No package holds Rust of the workspaces the two read.
       - name: Clippy autofix and rustfmt
-        if: steps.precheck.outputs.should-run == 'true'
+        if: steps.select.outputs.all == 'true'
         run: |
           mise run clippy-fix
           mise run format-rust

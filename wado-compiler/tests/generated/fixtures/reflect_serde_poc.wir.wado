@@ -70,43 +70,7 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(12)
 
-array Array<u8> (mut u8);  // TypeId(13)
-
-array Array<./reflect_serde_poc.wado/Entry> (mut ref "./reflect_serde_poc.wado//Entry");  // TypeId(14)
-
-array Array<./reflect_serde_poc.wado/Node> (mut ref "./reflect_serde_poc.wado//Node");  // TypeId(15)
-
-struct tuple//[i32, i32, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(16)
-    0: i32,
-    1: i32,
-    2: ref null "./reflect_serde_poc.wado//WireError",
-}
-
-struct tuple//[i32, bool, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(17)
-    0: i32,
-    1: bool,
-    2: ref null "./reflect_serde_poc.wado//WireError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/string.wado/String>, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(18)
-    0: i32,
-    1: ref null "core:prelude/string.wado//String",
-    2: ref null "./reflect_serde_poc.wado//WireError",
-}
-
-struct tuple//[i32, u32, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(19)
-    0: i32,
-    1: u32,
-    2: ref null "./reflect_serde_poc.wado//WireError",
-}
-
-struct tuple//[i32, ./reflect_serde_poc.wado/Rank, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(20)
-    0: i32,
-    1: "./reflect_serde_poc.wado//enum:Rank",
-    2: ref null "./reflect_serde_poc.wado//WireError",
-}
-
-variant ./reflect_serde_poc.wado//Node {  // TypeId(21)
+variant ./reflect_serde_poc.wado//Node {  // TypeId(13)
     Int(i32),
     Text(ref "core:prelude/string.wado//String"),
     Flag(bool),
@@ -114,19 +78,55 @@ variant ./reflect_serde_poc.wado//Node {  // TypeId(21)
     Arr(ref "core:prelude/list.wado//List<./reflect_serde_poc.wado/Node>"),
 }
 
-variant ./reflect_serde_poc.wado//Payload {  // TypeId(22)
+variant ./reflect_serde_poc.wado//Payload {  // TypeId(14)
     Count(i32),
     Label(ref "core:prelude/string.wado//String"),
     Nothing,
 }
 
-variant core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError> {  // TypeId(23)
-    Ok(ref "./reflect_serde_poc.wado//Outer"),
+array Array<./reflect_serde_poc.wado/Entry> (mut ref "./reflect_serde_poc.wado//Entry");  // TypeId(15)
+
+array Array<./reflect_serde_poc.wado/Node> (mut ref "./reflect_serde_poc.wado//Node");  // TypeId(16)
+
+array Array<u8> (mut u8);  // TypeId(17)
+
+struct tuple//[i32, ./reflect_serde_poc.wado/Rank, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(18)
+    0: i32,
+    1: "./reflect_serde_poc.wado//enum:Rank",
+    2: ref null "./reflect_serde_poc.wado//WireError",
+}
+
+struct tuple//[i32, bool, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(19)
+    0: i32,
+    1: bool,
+    2: ref null "./reflect_serde_poc.wado//WireError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/string.wado/String>, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(20)
+    0: i32,
+    1: ref null "core:prelude/string.wado//String",
+    2: ref null "./reflect_serde_poc.wado//WireError",
+}
+
+struct tuple//[i32, i32, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(21)
+    0: i32,
+    1: i32,
+    2: ref null "./reflect_serde_poc.wado//WireError",
+}
+
+struct tuple//[i32, u32, core:prelude/option.wado/Option<./reflect_serde_poc.wado/WireError>] {  // TypeId(22)
+    0: i32,
+    1: u32,
+    2: ref null "./reflect_serde_poc.wado//WireError",
+}
+
+variant core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError> {  // TypeId(23)
+    Ok(ref "./reflect_serde_poc.wado//Inner"),
     Err(ref "./reflect_serde_poc.wado//WireError"),
 }
 
-variant core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError> {  // TypeId(24)
-    Ok(ref "./reflect_serde_poc.wado//Inner"),
+variant core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError> {  // TypeId(24)
+    Ok(ref "./reflect_serde_poc.wado//Outer"),
     Err(ref "./reflect_serde_poc.wado//WireError"),
 }
 
@@ -135,40 +135,40 @@ variant core:prelude/option.wado//Result<./reflect_serde_poc.wado/Payload,./refl
     Err(ref "./reflect_serde_poc.wado//WireError"),
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(26)
-    value: i32,
-}
-
-struct core:prelude//$Cell<u32> {  // TypeId(27)
-    value: u32,
-}
-
-struct core:prelude//$Cell<bool> {  // TypeId(28)
-    value: bool,
-}
-
-struct core:prelude//$Cell<./reflect_serde_poc.wado/Node> {  // TypeId(29)
+struct core:prelude//$Cell<./reflect_serde_poc.wado/Node> {  // TypeId(26)
     value: ref "./reflect_serde_poc.wado//Node",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>> {  // TypeId(30)
-    value: ref "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>> {  // TypeId(31)
-    value: ref "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>",
-}
-
-struct core:prelude//$Cell<./reflect_serde_poc.wado/Payload> {  // TypeId(32)
+struct core:prelude//$Cell<./reflect_serde_poc.wado/Payload> {  // TypeId(27)
     value: ref "./reflect_serde_poc.wado//Payload",
 }
 
-struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Payload,./reflect_serde_poc.wado/WireError>> {  // TypeId(33)
+struct core:prelude//$Cell<./reflect_serde_poc.wado/Rank> {  // TypeId(28)
+    value: "./reflect_serde_poc.wado//enum:Rank",
+}
+
+struct core:prelude//$Cell<bool> {  // TypeId(29)
+    value: bool,
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>> {  // TypeId(30)
+    value: ref "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>> {  // TypeId(31)
+    value: ref "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>",
+}
+
+struct core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Payload,./reflect_serde_poc.wado/WireError>> {  // TypeId(32)
     value: ref "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Payload,./reflect_serde_poc.wado/WireError>",
 }
 
-struct core:prelude//$Cell<./reflect_serde_poc.wado/Rank> {  // TypeId(34)
-    value: "./reflect_serde_poc.wado//enum:Rank",
+struct core:prelude//$Cell<i32> {  // TypeId(33)
+    value: i32,
+}
+
+struct core:prelude//$Cell<u32> {  // TypeId(34)
+    value: u32,
 }
 
 struct ./reflect_serde_poc.wado//Node::Int {  // TypeId(35)
@@ -206,22 +206,22 @@ struct ./reflect_serde_poc.wado//Payload::Label {  // TypeId(41)
     payload_0: ref "core:prelude/string.wado//String",
 }
 
-struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Ok {  // TypeId(42)
-    discriminant: i32,
-    payload_0: ref "./reflect_serde_poc.wado//Outer",
-}
-
-struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Err {  // TypeId(43)
-    discriminant: i32,
-    payload_0: ref "./reflect_serde_poc.wado//WireError",
-}
-
-struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>::Ok {  // TypeId(44)
+struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>::Ok {  // TypeId(42)
     discriminant: i32,
     payload_0: ref "./reflect_serde_poc.wado//Inner",
 }
 
-struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>::Err {  // TypeId(45)
+struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>::Err {  // TypeId(43)
+    discriminant: i32,
+    payload_0: ref "./reflect_serde_poc.wado//WireError",
+}
+
+struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Ok {  // TypeId(44)
+    discriminant: i32,
+    payload_0: ref "./reflect_serde_poc.wado//Outer",
+}
+
+struct core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Err {  // TypeId(45)
     discriminant: i32,
     payload_0: ref "./reflect_serde_poc.wado//WireError",
 }
@@ -404,13 +404,13 @@ type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_struct
 
 type "functype//core:rt/core:rt/inspect_slot_value<u32>" = fn(u32) -> ref "core:prelude/string.wado//String";  // TypeId(131)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Outer" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//Outer";  // TypeId(132)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Inner" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//Inner";  // TypeId(132)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//WireError";  // TypeId(133)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//WireError";  // TypeId(133)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Inner" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//Inner";  // TypeId(134)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Outer" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//Outer";  // TypeId(134)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//WireError";  // TypeId(135)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//WireError";  // TypeId(135)
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Payload,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<./reflect_serde_poc.wado/Payload,./reflect_serde_poc.wado/WireError>>", i32) -> ref "./reflect_serde_poc.wado//WireError";  // TypeId(136)
 
@@ -2419,28 +2419,6 @@ fn "core:rt/core:rt/inspect_slot_value<u32>"(value) {
     return f_1.buf;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Outer"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "./reflect_serde_poc.wado//Outer" {
-        ref.cast "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Ok"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "./reflect_serde_poc.wado//WireError" {
-        ref.cast "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Err"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Inner"(v, index) {
     if @unlikely(v.value.discriminant != index) {
         unreachable;
@@ -2458,6 +2436,28 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect
     }
     return (if @likely(index == 1) -> ref "./reflect_serde_poc.wado//WireError" {
         ref.cast "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Inner,./reflect_serde_poc.wado/WireError>::Err"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/Outer"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "./reflect_serde_poc.wado//Outer" {
+        ref.cast "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Ok"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>$./reflect_serde_poc.wado/WireError"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "./reflect_serde_poc.wado//WireError" {
+        ref.cast "core:prelude/option.wado//Result<./reflect_serde_poc.wado/Outer,./reflect_serde_poc.wado/WireError>::Err"(v.value).payload_0;
     } else {
         unreachable;
     });

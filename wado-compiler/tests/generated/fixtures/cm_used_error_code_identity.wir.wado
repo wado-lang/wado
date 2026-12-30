@@ -48,21 +48,20 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:process/types.wado//enum:Output { Null = 0, Inherit = 1, Piped = 2 };  // TypeId(8)
 
-array Array<u8> (mut u8);  // TypeId(9)
+array Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]> (mut ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]");  // TypeId(9)
 
-struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(10)
+array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(10)
+
+array Array<u8> (mut u8);  // TypeId(11)
+
+struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(12)
     0: ref "core:prelude/string.wado//String",
     1: ref "core:prelude/string.wado//String",
 }
 
-array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(11)
-
-array Array<[core:prelude/string.wado/String,core:prelude/string.wado/String]> (mut ref "tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String]");  // TypeId(12)
-
-variant core:process/types.wado//Input {  // TypeId(13)
-    Null,
-    Inherit,
-    Piped(ref null "core:prelude//$Resource"),
+variant core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor> {  // TypeId(13)
+    None,
+    Some(ref null "core:prelude//$Resource"),
 }
 
 variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  // TypeId(14)
@@ -70,7 +69,12 @@ variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:process/types.wado//ErrorCode {  // TypeId(15)
+variant core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode> {  // TypeId(15)
+    Ok(ref null "core:process/types.wado//Spawned"),
+    Err(ref "core:process/types.wado//ErrorCode"),
+}
+
+variant core:process/types.wado//ErrorCode {  // TypeId(16)
     NotFound,
     NotPermitted,
     NotExecutable,
@@ -81,25 +85,21 @@ variant core:process/types.wado//ErrorCode {  // TypeId(15)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor> {  // TypeId(16)
-    None,
-    Some(ref null "core:prelude//$Resource"),
+variant core:process/types.wado//Input {  // TypeId(17)
+    Null,
+    Inherit,
+    Piped(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode> {  // TypeId(17)
-    Ok(ref null "core:process/types.wado//Spawned"),
-    Err(ref "core:process/types.wado//ErrorCode"),
-}
-
-struct core:prelude//$Cell<core:process/types.wado/Input> {  // TypeId(18)
-    value: ref null "core:process/types.wado//Input",
-}
-
-struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Stream<u8>>> {  // TypeId(19)
+struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Stream<u8>>> {  // TypeId(18)
     mut value: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>",
 }
 
-struct core:process/types.wado//Input::Piped {  // TypeId(20)
+struct core:prelude//$Cell<core:process/types.wado/Input> {  // TypeId(19)
+    value: ref null "core:process/types.wado//Input",
+}
+
+struct core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor>::Some {  // TypeId(20)
     discriminant: i32,
     payload_0: ref null "core:prelude//$Resource",
 }
@@ -109,24 +109,24 @@ struct core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>::Som
     payload_0: ref null "core:prelude//$Resource",
 }
 
-struct core:process/types.wado//ErrorCode::Other {  // TypeId(22)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor>::Some {  // TypeId(23)
-    discriminant: i32,
-    payload_0: ref null "core:prelude//$Resource",
-}
-
-struct core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode>::Ok {  // TypeId(24)
+struct core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode>::Ok {  // TypeId(22)
     discriminant: i32,
     payload_0: ref null "core:process/types.wado//Spawned",
 }
 
-struct core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode>::Err {  // TypeId(25)
+struct core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode>::Err {  // TypeId(23)
     discriminant: i32,
     payload_0: ref "core:process/types.wado//ErrorCode",
+}
+
+struct core:process/types.wado//ErrorCode::Other {  // TypeId(24)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct core:process/types.wado//Input::Piped {  // TypeId(25)
+    discriminant: i32,
+    payload_0: ref null "core:prelude//$Resource",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(26)

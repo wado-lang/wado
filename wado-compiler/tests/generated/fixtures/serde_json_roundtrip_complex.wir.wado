@@ -276,29 +276,29 @@ enum core:prelude/traits.wado//enum:Ordering { Less = 0, Equal = 1, Greater = 2 
 
 enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 1, UnknownVariant = 2, DuplicateField = 3, InvalidValue = 4, Overflow = 5, MalformedInput = 6, TrailingData = 7, Eof = 8, Custom = 9, DepthLimitExceeded = 10 };  // TypeId(44)
 
-array Array<u8> (mut u8);  // TypeId(45)
+variant ./serde_json_roundtrip_complex.wado//Shape {  // TypeId(45)
+    Circle(f64),
+    Rectangle(ref "./serde_json_roundtrip_complex.wado//Inner"),
+    Point,
+}
 
-array Array<i32> (mut i32);  // TypeId(46)
+array Array<./serde_json_roundtrip_complex.wado/Direction> (mut "./serde_json_roundtrip_complex.wado//enum:Direction");  // TypeId(46)
 
-array Array<u64> (mut u64);  // TypeId(47)
+array Array<./serde_json_roundtrip_complex.wado/Inner> (mut ref "./serde_json_roundtrip_complex.wado//Inner");  // TypeId(47)
 
-array Array<u32> (mut u32);  // TypeId(48)
+array Array<bool> (mut bool);  // TypeId(48)
 
-array Array<bool> (mut bool);  // TypeId(49)
+array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(49)
 
 array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado//String");  // TypeId(50)
 
-array Array<./serde_json_roundtrip_complex.wado/Inner> (mut ref "./serde_json_roundtrip_complex.wado//Inner");  // TypeId(51)
+array Array<i32> (mut i32);  // TypeId(51)
 
-array Array<./serde_json_roundtrip_complex.wado/Direction> (mut "./serde_json_roundtrip_complex.wado//enum:Direction");  // TypeId(52)
+array Array<u32> (mut u32);  // TypeId(52)
 
-array Array<core:prelude/option.wado/Option<i32>> (mut ref "core:prelude/option.wado//Option<i32>");  // TypeId(53)
+array Array<u64> (mut u64);  // TypeId(53)
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonSeqSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(54)
-    0: i32,
-    1: ref null "core:json//JsonSeqSerializer",
-    2: ref null "core:serde//SerializeError",
-}
+array Array<u8> (mut u8);  // TypeId(54)
 
 struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonMapSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(55)
     0: i32,
@@ -306,79 +306,79 @@ struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonMapSerializer>
     2: ref null "core:serde//SerializeError",
 }
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(56)
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonSeqSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(56)
+    0: i32,
+    1: ref null "core:json//JsonSeqSerializer",
+    2: ref null "core:serde//SerializeError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonStructSerializer>, core:prelude/option.wado/Option<core:serde/SerializeError>] {  // TypeId(57)
     0: i32,
     1: ref null "core:json//JsonStructSerializer",
     2: ref null "core:serde//SerializeError",
 }
 
-struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(57)
+struct tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>] {  // TypeId(58)
     0: i32,
     1: ref null "core:json//JsonVariantAccess",
     2: ref null "core:serde//DeserializeError",
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(58)
-    None,
-    Some(i32),
-}
-
-variant ./serde_json_roundtrip_complex.wado//Shape {  // TypeId(59)
-    Circle(f64),
-    Rectangle(ref "./serde_json_roundtrip_complex.wado//Inner"),
-    Point,
-}
-
-variant core:prelude/option.wado//Result<i32,core:prelude/string.wado/String> {  // TypeId(60)
-    Ok(i32),
-    Err(ref "core:prelude/string.wado//String"),
-}
-
-variant core:prelude/option.wado//Option<f64> {  // TypeId(61)
+variant core:prelude/option.wado//Option<f64> {  // TypeId(59)
     None,
     Some(f64),
 }
 
-struct core:prelude//$Cell<char> {  // TypeId(62)
-    value: char,
+variant core:prelude/option.wado//Option<i32> {  // TypeId(60)
+    None,
+    Some(i32),
 }
 
-struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(63)
+variant core:prelude/option.wado//Result<i32,core:prelude/string.wado/String> {  // TypeId(61)
+    Ok(i32),
+    Err(ref "core:prelude/string.wado//String"),
+}
+
+struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(62)
     value: ref "core:prelude/string.wado//String",
+}
+
+struct core:prelude//$Cell<char> {  // TypeId(63)
+    value: char,
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>> {  // TypeId(64)
     value: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>",
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(65)
-    discriminant: i32,
-    payload_0: i32,
-}
-
-struct ./serde_json_roundtrip_complex.wado//Shape::Circle {  // TypeId(66)
+struct ./serde_json_roundtrip_complex.wado//Shape::Circle {  // TypeId(65)
     discriminant: i32,
     payload_0: f64,
 }
 
-struct ./serde_json_roundtrip_complex.wado//Shape::Rectangle {  // TypeId(67)
+struct ./serde_json_roundtrip_complex.wado//Shape::Rectangle {  // TypeId(66)
     discriminant: i32,
     payload_0: ref "./serde_json_roundtrip_complex.wado//Inner",
 }
 
-struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok {  // TypeId(68)
+struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(67)
+    discriminant: i32,
+    payload_0: f64,
+}
+
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(68)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err {  // TypeId(69)
+struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok {  // TypeId(69)
     discriminant: i32,
-    payload_0: ref "core:prelude/string.wado//String",
+    payload_0: i32,
 }
 
-struct core:prelude/option.wado//Option<f64>::Some {  // TypeId(70)
+struct core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err {  // TypeId(70)
     discriminant: i32,
-    payload_0: f64,
+    payload_0: ref "core:prelude/string.wado//String",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(71)

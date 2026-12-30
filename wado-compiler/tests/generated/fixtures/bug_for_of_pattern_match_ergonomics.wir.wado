@@ -37,36 +37,36 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(6)
 
-array Array<u8> (mut u8);  // TypeId(7)
+array Array<./bug_for_of_pattern_match_ergonomics.wado/Line> (mut ref "./bug_for_of_pattern_match_ergonomics.wado//Line");  // TypeId(7)
 
-struct tuple//[i32, i32] {  // TypeId(8)
-    0: i32,
-    1: i32,
-}
+array Array<./bug_for_of_pattern_match_ergonomics.wado/P> (mut ref "./bug_for_of_pattern_match_ergonomics.wado//P");  // TypeId(8)
 
-array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(9)
+array Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(9)
 
-array Array<./bug_for_of_pattern_match_ergonomics.wado/P> (mut ref "./bug_for_of_pattern_match_ergonomics.wado//P");  // TypeId(10)
+array Array<[i32,&./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[i32, &./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(10)
 
-array Array<./bug_for_of_pattern_match_ergonomics.wado/Line> (mut ref "./bug_for_of_pattern_match_ergonomics.wado//Line");  // TypeId(11)
+array Array<[i32,i32]> (mut ref "tuple//[i32, i32]");  // TypeId(11)
 
-struct tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(12)
+array Array<u8> (mut u8);  // TypeId(12)
+
+struct tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(13)
     0: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
     1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
 }
-
-array Array<[./bug_for_of_pattern_match_ergonomics.wado/P,./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[./bug_for_of_pattern_match_ergonomics.wado/P, ./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(13)
 
 struct tuple//[i32, &./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(14)
     0: i32,
     1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
 }
 
-array Array<[i32,&./bug_for_of_pattern_match_ergonomics.wado/P]> (mut ref "tuple//[i32, &./bug_for_of_pattern_match_ergonomics.wado/P]");  // TypeId(15)
-
-struct tuple//[i32, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(16)
+struct tuple//[i32, ./bug_for_of_pattern_match_ergonomics.wado/P] {  // TypeId(15)
     0: i32,
     1: ref "./bug_for_of_pattern_match_ergonomics.wado//P",
+}
+
+struct tuple//[i32, i32] {  // TypeId(16)
+    0: i32,
+    1: i32,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(17)

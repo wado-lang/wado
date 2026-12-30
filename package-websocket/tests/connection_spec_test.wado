@@ -1,0 +1,176 @@
+//! Holds `Connection` to the specification in `spec/connection.wado`: whatever
+//! happens in whatever state, the two answer alike.
+
+use { HashSet } from "core:collections";
+use { Rng, Seed, Seedable, Xoshiro256pp } from "core:prng";
+use { Connection, Event, Limits } from "../src/lib.wado";
+use { Answer, ClientFrame, Input, inputs, MAX_MESSAGE, Stage, START, State, step } from "./spec/connection.wado";
+
+/// A piece that holds any frame here.
+global WHOLE: i32 = 1024;
+
+/// The bytes of `frame` as the client writes them (§5.2).
+fn client_bytes(frame: &ClientFrame) -> ByteList {
+    let len = frame.payload.len();
+    let mark = if frame.masked { 0x80 as u8 } else { 0 as u8 };
+    let mut out: ByteList = [if frame.fin { 0x80 as u8 } else { 0 as u8 } | frame.reserved << 4 | frame.opcode];
+    if len < 126 {
+        out.push(mark | len as u8);
+    } else {
+        out.extend(&([mark | 126, (len >> 8) as u8, (len & 0xFF) as u8] as ByteList));
+    }
+    let key: ByteList = if frame.masked { [0x37, 0xFA, 0x21, 0x3D] } else { [0, 0, 0, 0] };
+    if frame.masked {
+        out.extend(&key);
+    }
+    for let i of 0..<len {
+        out.push(frame.payload[i] ^ key[i % 4]);
+    }
+    return out;
+}
+
+/// What the connection showed for one input.
+struct Seen {
+    sent: ByteList,
+    events: List<Event>,
+    refused: bool,
+    closed: bool,
+}
+
+/// Gives `input` to the connection, a frame's bytes `piece` at a time.
+fn give(connection: &mut Connection, input: &Input, piece: i32) -> Seen {
+    let mut events: List<Event> = [];
+    let mut refused = false;
+    match *input {
+        Receive(frame) => {
+            let bytes = client_bytes(&frame);
+            for let at of (0..<bytes.len()).into_iter().step_by(piece) {
+                let end = i32::min(at + piece, bytes.len());
+                connection.push(&(bytes.slice(at, end).to_list() as ByteList));
+                while let Some(event) = connection.next() {
+                    events.push(event);
+                }
+            }
+        },
+        _::End => if let Some(closure) = connection.receive_end() {
+            events.push(Event::Closed(closure));
+        },
+        SendText(text) => refused = connection.send_text(text).is_err(),
+        SendBinary(data) => refused = connection.send_binary(data).is_err(),
+        SendPing(data) => refused = connection.ping(data).is_err(),
+        SendClose([code, reason]) => refused = connection.close(code, reason).is_err(),
+    }
+    return Seen {
+        sent: connection.take_outgoing(),
+        events,
+        refused,
+        closed: connection.is_closed(),
+    };
+}
+
+/// Whether what was seen is `answer`, which leads to `after`.
+fn agrees(after: &State, answer: &Answer, seen: &Seen) -> bool {
+    if seen.refused != answer.refused || seen.closed != (after.stage == Stage::Closed) {
+        return false;
+    }
+    if let Some({ code, told }) = answer.failed {
+        let sent = if told {
+            let close = [(code >> 8) as u8, (code & 0xFF) as u8] as ByteList;
+            seen.sent.len() >= 4
+                && seen.sent[0] == 0x88
+                && seen.sent[1] as i32 == seen.sent.len() - 2
+                && seen.sent.slice(2, 4) == close.slice(0, 2);
+        } else {
+            seen.sent.is_empty();
+        };
+        return sent
+            && seen.events.len() == 1
+            && seen.events[0] matches { Closed(closure) && closure.code == code && !closure.clean };
+    }
+    let mut sent: ByteList = [];
+    for let [opcode, payload] of answer.sent {
+        sent.push(0x80 | opcode);
+        sent.push(payload.len() as u8);
+        sent.extend(&payload);
+    }
+    let events: List<Event> = if let Some(event) = answer.event {
+        [event];
+    } else {
+        [];
+    };
+    return seen.sent == sent && seen.events == events;
+}
+
+/// Takes `path` from the start, comparing every step.
+fn walk(path: &List<[String, Input]>, piece: i32) -> State {
+    let limits = Limits { max_frame: 125, max_message: MAX_MESSAGE };
+    let mut connection = Connection::new(limits);
+    let mut state = START;
+    let mut names = "";
+    for let [name, input] of *path {
+        names.push_str(` ${name}`);
+        let [next, answer] = step(&state, &input);
+        let seen = give(&mut connection, &input, piece);
+        assert agrees(&next, &answer, &seen), names;
+        state = next;
+    }
+    return state;
+}
+
+#[timeout(seconds = 60)]
+test "every input is answered alike in every state" {
+    let all = inputs();
+    let mut known = HashSet::<String>::new();
+    known.insert(`${START:?}`);
+    let mut paths: List<List<[String, Input]>> = [[]];
+    let mut at = 0;
+    while at < paths.len() {
+        for let input of all {
+            let mut path = paths[at];
+            path.push(input);
+            let reached = walk(&path, WHOLE);
+            walk(&path, 1);
+            if known.insert(`${reached:?}`) {
+                paths.push(path);
+            }
+        }
+        at += 1;
+    }
+    assert paths.len() > 100;
+}
+
+#[timeout(seconds = 60)]
+test "long walks are answered alike, however a frame's bytes arrive" {
+    let all = inputs();
+    let mut rng = Xoshiro256pp::from_seed(Seed::from_u64(1));
+    for let _ of 0..<5_000 {
+        let mut path: List<[String, Input]> = [];
+        let mut state = START;
+        // A walk that has closed goes on for a few steps: nothing may follow.
+        let mut left = 3;
+        while path.len() < 40 && left > 0 {
+            let next = rng.choose(&all).unwrap();
+            // Most inputs end the connection, so most of those are passed over.
+            let [reached, _] = step(&state, &next.1);
+            if state.stage != Stage::Closed && reached.stage == Stage::Closed && rng.random_range(0..<20) > 0 {
+                continue;
+            }
+            path.push(next);
+            state = reached;
+            if state.stage == Stage::Closed {
+                left -= 1;
+            }
+        }
+        walk(&path, rng.random_range(1..<10));
+    }
+}
+
+#[timeout(seconds = 60)]
+test "a client's Close is answered alike for every code" {
+    for let code of 0..=0xFFFF {
+        let payload: ByteList = [(code >> 8) as u8, (code & 0xFF) as u8];
+        walk(&[
+            [`close=${code}`, Input::Receive(ClientFrame { opcode: 0x8, payload })],
+        ], WHOLE);
+    }
+}

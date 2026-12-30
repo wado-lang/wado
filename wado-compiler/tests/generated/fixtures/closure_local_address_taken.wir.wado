@@ -10,26 +10,26 @@ struct ./closure_local_address_taken.wado//$Closure_0 {}  // TypeId(1)
 
 struct ./closure_local_address_taken.wado//$Closure_1 {}  // TypeId(2)
 
-struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(3)
+struct core:prelude//$Cell<fn(&mut ./closure_local_address_taken.wado/Pair)->()> {  // TypeId(3)
     value: ref "canonical//CanonicalClosure_0",
 }
 
-struct core:prelude//$Cell<fn(&mut ./closure_local_address_taken.wado/Pair)->()> {  // TypeId(4)
-    value: ref "canonical//CanonicalClosure_1",
+struct core:prelude//$Cell<fn(i32)->i32> {  // TypeId(4)
+    value: ref "canonical//CanonicalClosure_2",
 }
 
-type "functype/$canonical_closure_fn_0" = fn(ref null struct, i32) -> i32;  // TypeId(5)
+type "functype/$canonical_closure_fn_0" = fn(ref null struct, ref "./closure_local_address_taken.wado//Pair");  // TypeId(5)
 
 struct canonical//CanonicalClosure_0 {  // TypeId(6)
     env: ref null struct,
     func: ref "functype/$canonical_closure_fn_0",
 }
 
-type "functype/$canonical_closure_fn_1" = fn(ref null struct, ref "./closure_local_address_taken.wado//Pair");  // TypeId(7)
+type "functype/$canonical_closure_fn_2" = fn(ref null struct, i32) -> i32;  // TypeId(7)
 
-struct canonical//CanonicalClosure_1 {  // TypeId(8)
+struct canonical//CanonicalClosure_2 {  // TypeId(8)
     env: ref null struct,
-    func: ref "functype/$canonical_closure_fn_1",
+    func: ref "functype/$canonical_closure_fn_2",
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(9)
@@ -47,12 +47,12 @@ import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
 global global:core:builtin::$shared$./closure_local_address_taken.wado//$Closure_0$0: ref "./closure_local_address_taken.wado//$Closure_0" = struct.new "./closure_local_address_taken.wado//$Closure_0" {};
-global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "./closure_local_address_taken.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./closure_local_address_taken.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "./closure_local_address_taken.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/./closure_local_address_taken.wado/$closure_wrapper_1") };
 
 fn "./closure_local_address_taken.wado/$cm_export__run"() {
-    let bump: ref "canonical//CanonicalClosure_1";
-    drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$./closure_local_address_taken.wado//$Closure_0$0, func: ref.func "closure/./closure_local_address_taken.wado/$closure_wrapper_0" } }));
-    drop(black_box(struct.new "core:prelude//$Cell<fn(&mut ./closure_local_address_taken.wado/Pair)->()>" { value: local.tee bump(global:core:builtin::$shared$canonical//CanonicalClosure_1$1) }));
+    let bump: ref "canonical//CanonicalClosure_0";
+    drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: struct.new "canonical//CanonicalClosure_2" { env: global:core:builtin::$shared$./closure_local_address_taken.wado//$Closure_0$0, func: ref.func "closure/./closure_local_address_taken.wado/$closure_wrapper_0" } }));
+    drop(black_box(struct.new "core:prelude//$Cell<fn(&mut ./closure_local_address_taken.wado/Pair)->()>" { value: local.tee bump(global:core:builtin::$shared$canonical//CanonicalClosure_0$1) }));
     drop(black_box(struct.new "core:prelude//$Cell<fn(&mut ./closure_local_address_taken.wado/Pair)->()>" { value: bump }));
     "wasi/task-return"(0);
 }

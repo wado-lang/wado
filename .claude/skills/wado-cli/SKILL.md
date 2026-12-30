@@ -17,7 +17,7 @@ Usage: wado <command> [options]
 Commands:
   init [options]                                     Create a package in the current directory
   new <dir> [options]                                Create a directory and a package in it
-  workspace <init | new | add> [options]             Create a workspace, or add a package to its members
+  workspace <init | new | add | affected> [options]  Create or extend a workspace, or print what a change to it reaches
   update [options]                                   Resolve dependencies and write wado.lock
   fetch [options]                                    Download the project's dependencies and build-dependencies
   clean [options]                                    Evict derived cache state (git worktrees)
@@ -214,7 +214,16 @@ wado test --pgo                     # record the #[workload] tests into pgo/defa
 wado test --no-cache                # also rerun the files that passed before
 wado test --explain-cache           # say on stderr why each file missed or was not stored
 wado test --on wado-run-pjrt f.wado # run the tests on a runner's host, such as its device
+wado test --since origin/main       # only the workspace's packages the branch's change reaches
 ```
+
+`--since` follows path dependencies from the packages the branch changed since
+it parted from the revision, uncommitted edits included. It does not see a
+change to `wado` itself or to the stdlib, which reaches every package, so after
+one run without it.
+[What a Change Reaches](../../../docs/spec-testing.md#what-a-change-reaches)
+states the rule, and `wado workspace affected --since <revision>` prints the
+packages.
 
 A file that passed, or that runs no test, is skipped while nothing it read has
 changed: the summary names it on a `cached:` line. A file whose tests perform an

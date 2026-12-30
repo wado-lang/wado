@@ -1,0 +1,16 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+#![internal("./visibility_rule_from_a*.wado")]
+fn bounded_private() -> i32 { return 1; }
+internal("./visibility_rule_from_a*.wado") fn bounded_to_a() -> i32 { return 1; }
+internal("./visibility_rule_from_b*.wado") fn bounded_to_b() -> i32 { return 1; }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn bounded_to_ab() -> i32 { return 1; }
+internal fn bounded_internal() -> i32 { return 1; }
+
+test { }
+
+__DATA__
+{
+  "test": {}
+}

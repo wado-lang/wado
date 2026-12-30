@@ -25,33 +25,33 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(4)
 
-array Array<u8> (mut u8);  // TypeId(5)
+variant ./pattern_inferred_case_and_equal.wado//Shape {  // TypeId(5)
+    Circle(i32),
+    Dot,
+}
 
-struct tuple//[i32, i32] {  // TypeId(6)
+array Array<u8> (mut u8);  // TypeId(6)
+
+struct tuple//[i32, i32] {  // TypeId(7)
     0: i32,
     1: i32,
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(8)
     None,
     Some(i32),
-}
-
-variant ./pattern_inferred_case_and_equal.wado//Shape {  // TypeId(8)
-    Circle(i32),
-    Dot,
 }
 
 struct core:prelude//$Cell<i32> {  // TypeId(9)
     value: i32,
 }
 
-struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(10)
+struct ./pattern_inferred_case_and_equal.wado//Shape::Circle {  // TypeId(10)
     discriminant: i32,
     payload_0: i32,
 }
 
-struct ./pattern_inferred_case_and_equal.wado//Shape::Circle {  // TypeId(11)
+struct core:prelude/option.wado//Option<i32>::Some {  // TypeId(11)
     discriminant: i32,
     payload_0: i32,
 }

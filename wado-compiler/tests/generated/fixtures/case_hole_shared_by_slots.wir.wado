@@ -35,64 +35,64 @@ enum core:prelude/async.wado//enum:CopyResult { Completed = 0, Dropped = 1, Canc
 
 enum core:prelude/format.wado//enum:Alignment { Left = 0, Center = 1, Right = 2 };  // TypeId(5)
 
-array Array<u8> (mut u8);  // TypeId(6)
-
-struct tuple//[i64, i64] {  // TypeId(7)
-    0: i64,
-    1: i64,
-}
-
-struct tuple//[i32, bool] {  // TypeId(8)
-    0: i32,
-    1: bool,
-}
-
-variant ./case_hole_shared_by_slots.wado//Two<i64,i64> {  // TypeId(9)
-    Pair(ref "tuple//[i64, i64]"),
-    Left(i64),
-    Neither,
-}
-
-variant ./case_hole_shared_by_slots.wado//Two<i32,bool> {  // TypeId(10)
+variant ./case_hole_shared_by_slots.wado//Two<i32,bool> {  // TypeId(6)
     Pair(ref "tuple//[i32, bool]"),
     Left(i32),
     Neither,
 }
 
-struct core:prelude//$Cell<i32> {  // TypeId(11)
-    value: i32,
+variant ./case_hole_shared_by_slots.wado//Two<i64,i64> {  // TypeId(7)
+    Pair(ref "tuple//[i64, i64]"),
+    Left(i64),
+    Neither,
 }
 
-struct core:prelude//$Cell<i64> {  // TypeId(12)
-    value: i64,
+array Array<u8> (mut u8);  // TypeId(8)
+
+struct tuple//[i32, bool] {  // TypeId(9)
+    0: i32,
+    1: bool,
 }
 
-struct core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i32,bool>> {  // TypeId(13)
+struct tuple//[i64, i64] {  // TypeId(10)
+    0: i64,
+    1: i64,
+}
+
+struct core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i32,bool>> {  // TypeId(11)
     value: ref "./case_hole_shared_by_slots.wado//Two<i32,bool>",
 }
 
-struct core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i64,i64>> {  // TypeId(14)
+struct core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i64,i64>> {  // TypeId(12)
     value: ref "./case_hole_shared_by_slots.wado//Two<i64,i64>",
 }
 
-struct ./case_hole_shared_by_slots.wado//Two<i64,i64>::Pair {  // TypeId(15)
-    discriminant: i32,
-    payload_0: ref "tuple//[i64, i64]",
+struct core:prelude//$Cell<i32> {  // TypeId(13)
+    value: i32,
 }
 
-struct ./case_hole_shared_by_slots.wado//Two<i64,i64>::Left {  // TypeId(16)
-    discriminant: i32,
-    payload_0: i64,
+struct core:prelude//$Cell<i64> {  // TypeId(14)
+    value: i64,
 }
 
-struct ./case_hole_shared_by_slots.wado//Two<i32,bool>::Pair {  // TypeId(17)
+struct ./case_hole_shared_by_slots.wado//Two<i32,bool>::Pair {  // TypeId(15)
     discriminant: i32,
     payload_0: ref "tuple//[i32, bool]",
 }
 
-struct ./case_hole_shared_by_slots.wado//Two<i32,bool>::Left {  // TypeId(18)
+struct ./case_hole_shared_by_slots.wado//Two<i32,bool>::Left {  // TypeId(16)
     discriminant: i32,
     payload_0: i32,
+}
+
+struct ./case_hole_shared_by_slots.wado//Two<i64,i64>::Pair {  // TypeId(17)
+    discriminant: i32,
+    payload_0: ref "tuple//[i64, i64]",
+}
+
+struct ./case_hole_shared_by_slots.wado//Two<i64,i64>::Left {  // TypeId(18)
+    discriminant: i32,
+    payload_0: i64,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(19)
@@ -111,9 +111,9 @@ type "functype//./case_hole_shared_by_slots.wado/$cm_export__$test_1_the_expecte
 
 type "functype//./case_hole_shared_by_slots.wado/$cm_export__$test_2_a_slot_with_no_turbofish_is_inferred_apart_from_its_default" = fn();  // TypeId(26)
 
-type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$[i64,i64]" = fn(ref "core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i64,i64>>", i32) -> ref "tuple//[i64, i64]";  // TypeId(27)
+type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$[i32,bool]" = fn(ref "core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i32,bool>>", i32) -> ref "tuple//[i32, bool]";  // TypeId(27)
 
-type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$[i32,bool]" = fn(ref "core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i32,bool>>", i32) -> ref "tuple//[i32, bool]";  // TypeId(28)
+type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$[i64,i64]" = fn(ref "core:prelude//$Cell<./case_hole_shared_by_slots.wado/Two<i64,i64>>", i32) -> ref "tuple//[i64, i64]";  // TypeId(28)
 
 type "functype//./case_hole_shared_by_slots.wado/$test_0_the_payload_settles_both_slots$cold0" = fn(ref "./case_hole_shared_by_slots.wado//Two<i64,i64>");  // TypeId(29)
 
@@ -121,9 +121,9 @@ type "functype//./case_hole_shared_by_slots.wado/$test_2_a_slot_with_no_turbofis
 
 type "functype//./case_hole_shared_by_slots.wado/$test_2_a_slot_with_no_turbofish_is_inferred_apart_from_its_default$cold1" = fn(ref "./case_hole_shared_by_slots.wado//Two<i32,bool>");  // TypeId(31)
 
-type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$i32$sroa[v.value]" = fn(ref "./case_hole_shared_by_slots.wado//Two<i32,bool>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(32)
+type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$i64$sroa[v.value]" = fn(ref "./case_hole_shared_by_slots.wado//Two<i64,i64>", i32) -> ref "core:prelude//$Cell<i64>";  // TypeId(32)
 
-type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$i64$sroa[v.value]" = fn(ref "./case_hole_shared_by_slots.wado//Two<i64,i64>", i32) -> ref "core:prelude//$Cell<i64>";  // TypeId(33)
+type "functype//./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$i32$sroa[v.value]" = fn(ref "./case_hole_shared_by_slots.wado//Two<i32,bool>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(33)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(34)
 
@@ -344,23 +344,23 @@ fn "./case_hole_shared_by_slots.wado/$cm_export__$test_2_a_slot_with_no_turbofis
     "wasi/task-return"(0);
 }
 
-fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$[i64,i64]"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "tuple//[i64, i64]" {
-        ref.cast "./case_hole_shared_by_slots.wado//Two<i64,i64>::Pair"(v.value).payload_0;
-    } else {
-        unreachable;
-    });
-}
-
 fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$[i32,bool]"(v, index) {
     if @unlikely(v.value.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 0) -> ref "tuple//[i32, bool]" {
         ref.cast "./case_hole_shared_by_slots.wado//Two<i32,bool>::Pair"(v.value).payload_0;
+    } else {
+        unreachable;
+    });
+}
+
+fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$[i64,i64]"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "tuple//[i64, i64]" {
+        ref.cast "./case_hole_shared_by_slots.wado//Two<i64,i64>::Pair"(v.value).payload_0;
     } else {
         unreachable;
     });
@@ -390,23 +390,23 @@ two: "), used: 175 }, "core:rt/core:rt/inspect_slot_value<./case_hole_shared_by_
     unreachable;
 }
 
-fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./case_hole_shared_by_slots.wado//Two<i32,bool>::Left"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i64,i64>$i64$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<i64>" {
         struct.new "core:prelude//$Cell<i64>" { value: ref.cast "./case_hole_shared_by_slots.wado//Two<i64,i64>::Left"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./case_hole_shared_by_slots.wado/$case_ref$./case_hole_shared_by_slots.wado/Two<i32,bool>$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./case_hole_shared_by_slots.wado//Two<i32,bool>::Left"(v).payload_0 };
     } else {
         unreachable;
     });

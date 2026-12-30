@@ -1,0 +1,354 @@
+//! A server's end of an open WebSocket connection, as RFC 6455 states it: one
+//! [`step`] takes the state and what happened, and says what follows.
+//!
+//! It handles whole frames and small messages, and keeps every byte in plain
+//! lists. What a program can see is all it states: the frames sent, the event
+//! reported, and whether a send was refused.
+
+use { Closure, Event, Message } from "../../src/lib.wado";
+
+/// §7.1.3 and §7.1.4. `Closing` is this end having sent a Close and the client
+/// not: a client's Close is answered at once, so it goes straight to `Closed`.
+pub enum Stage {
+    Open,
+    Closing,
+    Closed,
+}
+
+/// The fragments so far of a message whose last has not come (§5.4).
+pub struct Unfinished {
+    pub text: bool,
+    pub data: ByteList,
+}
+
+pub struct State {
+    pub stage: Stage,
+    pub message: Option<Unfinished>,
+}
+
+pub global START: State = State { stage: Stage::Open, message: null };
+
+/// A frame as the client writes it (§5.2), breaking the rules where it will.
+pub struct ClientFrame {
+    pub fin: bool = true,
+    pub reserved: u8 = 0,
+    pub opcode: u8,
+    pub masked: bool = true,
+    pub payload: ByteList,
+}
+
+pub variant Input {
+    Receive(ClientFrame),
+    /// The transport delivers its last byte.
+    End,
+    SendText(String),
+    SendBinary(ByteList),
+    SendPing(ByteList),
+    SendClose([u16, String]),
+}
+
+pub struct Answer {
+    /// The frames sent, each its opcode and payload, all final and unmasked.
+    pub sent: List<[u8, ByteList]> = [],
+    pub event: Option<Event> = null,
+    /// The program's send is refused.
+    pub refused: bool = false,
+    pub failed: Option<Failure> = null,
+    /// The rule behind what is refused, failed or ignored.
+    pub why: String = "",
+}
+
+/// The connection fails (§7.1.7), and the closure reported is not clean. What
+/// the reason says, there and in the Close sent, is left open.
+pub struct Failure {
+    /// Where a frame breaks several rules, the code of the first one `step`
+    /// checks: §7.1.7 asks only for "an appropriate status code".
+    pub code: u16,
+    /// Whether a Close carrying the code is sent: this end sent none before.
+    pub told: bool,
+}
+
+/// The longest message taken, in bytes (§10.4).
+pub global MAX_MESSAGE: i32 = 3;
+
+global CONTINUATION: u8 = 0x0;
+global TEXT: u8 = 0x1;
+global BINARY: u8 = 0x2;
+global CLOSE: u8 = 0x8;
+global PING: u8 = 0x9;
+global PONG: u8 = 0xA;
+
+pub fn step(state: &State, input: &Input) -> [State, Answer] {
+    return match *input {
+        Receive(frame) => receive(state, &frame),
+        _::End => match state.stage {
+            _::Closed => ignored(state),
+            _ => [
+                closed(),
+                Answer {
+                    event: Option::Some(closure(1006, "", false)),
+                    why: "§7.1.5: no Close frame was received",
+                },
+            ],
+        },
+        SendText(text) => send(state, TEXT, text.bytes().collect(), state.stage),
+        SendBinary(data) => send(state, BINARY, data, state.stage),
+        SendPing(data) => send(state, PING, data, state.stage),
+        SendClose([code, reason]) => send(state, CLOSE, close_body(code, &reason), Stage::Closing),
+    };
+}
+
+/// A frame the program sends, and the stage it leaves the connection in.
+fn send(state: &State, opcode: u8, payload: ByteList, next: Stage) -> [State, Answer] {
+    if state.stage != Stage::Open {
+        let why = if opcode == PING && state.stage == Stage::Closing {
+            "this package's choice: §5.5.2 allows a Ping until the connection is closed";
+        } else {
+            "§5.5.1: a Close frame was sent or received";
+        };
+        return [
+            *state,
+            Answer { refused: true, why },
+        ];
+    }
+    return [
+        State { ..*state, stage: next },
+        Answer {
+            sent: [
+                [opcode, payload],
+            ],
+        },
+    ];
+}
+
+fn receive(state: &State, frame: &ClientFrame) -> [State, Answer] {
+    if state.stage == Stage::Closed {
+        return ignored(state);
+    }
+    let control = frame.opcode >= 0x8;
+    if !frame.masked {
+        return fail(state, 1002, "§5.1: a client's frame is masked");
+    }
+    if frame.reserved != 0 {
+        return fail(state, 1002, "§5.2: no extension defines the reserved bits");
+    }
+    if frame.opcode matches { 0x3..=0x7 | 0xB..=0xF } {
+        return fail(state, 1002, "§5.2: the opcode is reserved");
+    }
+    if control && (!frame.fin || frame.payload.len() > 125) {
+        return fail(state, 1002, "§5.5: a control frame is one fragment of at most 125 bytes");
+    }
+    return match frame.opcode {
+        == CLOSE => receive_close(state, &frame.payload),
+        == PING => [
+            *state,
+            Answer {
+                sent: [
+                    [PONG, frame.payload],
+                ],
+            },
+        ],
+        == PONG => [
+            *state,
+            Answer { event: Option::Some(Event::Pong(frame.payload)) },
+        ],
+        _ => receive_data(state, frame),
+    };
+}
+
+fn receive_data(state: &State, frame: &ClientFrame) -> [State, Answer] {
+    let mut message = Unfinished { text: frame.opcode == TEXT, data: [] };
+    if let Some(open) = state.message {
+        if frame.opcode != CONTINUATION {
+            return fail(state, 1002, "§5.4: a message starts inside another");
+        }
+        message = open;
+    } else if frame.opcode == CONTINUATION {
+        return fail(state, 1002, "§5.4: no message to continue");
+    }
+    message.data.extend(&frame.payload);
+    if message.data.len() > MAX_MESSAGE {
+        return fail(state, 1009, "§10.4: the message is too long");
+    }
+    if message.text && !if frame.fin { is_text(&message.data) } else { may_become_text(&message.data) } {
+        return fail(state, 1007, "§8.1: a text message is UTF-8");
+    }
+    if !frame.fin {
+        return [
+            State { ..*state, message: Option::Some(message) },
+            Answer {},
+        ];
+    }
+    let whole = if message.text {
+        Message::Text(String::from_utf8_lossy(message.data));
+    } else {
+        Message::Binary(message.data);
+    };
+    return [
+        State { ..*state, message: null },
+        Answer { event: Option::Some(Event::Message(whole)) },
+    ];
+}
+
+/// §5.5.1. The echo carries the code the client sent, and no reason.
+fn receive_close(state: &State, body: &ByteList) -> [State, Answer] {
+    if body.len() == 1 {
+        return fail(state, 1002, "§5.5.1: a Close's body starts with a 2-byte code");
+    }
+    let [mut code, mut reason, mut echo] = [1005 as u16, "", [] as ByteList];
+    if !body.is_empty() {
+        code = body[0] as u16 << 8 | body[1] as u16;
+        let rest: ByteList = body.slice(2, body.len()).to_list() as ByteList;
+        if !may_carry(code) {
+            return fail(state, 1002, "§7.4: a Close frame does not carry this code");
+        }
+        if !is_text(&rest) {
+            return fail(state, 1007, "§5.5.1: a Close's reason is UTF-8");
+        }
+        reason = String::from_utf8_lossy(rest);
+        if code != 1010 {
+            // §7.4.1: "this status code is not used by the server"
+            echo = close_body(code, &"");
+        }
+    }
+    let sent: List<[u8, ByteList]> = if state.stage == Stage::Open {
+        [
+            [CLOSE, echo],
+        ];
+    } else {
+        [];
+    };
+    return [
+        closed(),
+        Answer { sent, event: Option::Some(closure(code, reason, true)) },
+    ];
+}
+
+/// The codes a Close frame may carry: those §7.4.1 defines and does not reserve,
+/// the three IANA registers past them, and the ranges §7.4.2 leaves to others.
+pub fn may_carry(code: u16) -> bool {
+    return match code {
+        1000..=1003 | 1007..=1011 | 1012..=1014 | 3000..=4999 => true,
+        _ => false,
+    };
+}
+
+fn fail(state: &State, code: u16, why: String) -> [State, Answer] {
+    let told = state.stage == Stage::Open;
+    return [
+        closed(),
+        Answer { failed: Option::Some(Failure { code, told }), why },
+    ];
+}
+
+/// §7.1.7 and §5.5.1: nothing is read once the connection is closed.
+fn ignored(state: &State) -> [State, Answer] {
+    return [
+        *state,
+        Answer { why: "§7.1.7: the connection is closed" },
+    ];
+}
+
+fn closed() -> State {
+    return State { stage: Stage::Closed, message: null };
+}
+
+fn closure(code: u16, reason: String, clean: bool) -> Event {
+    return Event::Closed(Closure { code, reason, clean });
+}
+
+/// §5.5 allows 125 bytes, so a longer reason loses the characters that do not
+/// fit.
+fn close_body(code: u16, reason: &String) -> ByteList {
+    let mut fitting = "";
+    for let c of reason.chars() {
+        if fitting.len() + `${c}`.len() > 123 {
+            break;
+        }
+        fitting.push_str(`${c}`);
+    }
+    let mut body: ByteList = [(code >> 8) as u8, (code & 0xFF) as u8];
+    body.extend(&fitting.bytes().collect());
+    return body;
+}
+
+fn is_text(data: &ByteList) -> bool {
+    return String::try_from_utf8(*data).is_ok();
+}
+
+/// Whether some bytes after `data` would make it UTF-8. These are enough: each
+/// first byte RFC 3629 allows takes one of them, whole or its end.
+fn may_become_text(data: &ByteList) -> bool {
+    let endings: List<ByteList> = [b"", b"\x80", b"\x80\x80", b"\x80\x80\x80", b"\xA0\x80", b"\x90\x80\x80"];
+    return endings.into_iter().any(&|ending| {
+        let mut whole = *data;
+        whole.extend(&ending);
+        return is_text(&whole);
+    });
+}
+
+// --- what may happen ---
+
+/// Every kind of input that a state can tell apart, each by the name
+/// `tools/walk.wado` takes it by. A name ending in `..` leaves the message open.
+pub fn inputs() -> List<[String, Input]> {
+    let mut all: List<[String, Input]> = [];
+    let zeros = |n: i32| (0..<n).into_iter().map(|_| 0 as u8).collect() as ByteList;
+    let payloads: List<[String, ByteList]> = [
+        ["empty", b""],
+        ["a", b"a"],
+        ["C3", b"\xC3"],
+        ["A9", b"\xA9"],
+        ["C3A9", b"\xC3\xA9"],
+        ["FFa", b"\xFFa"],
+        ["E282AC", b"\xE2\x82\xAC"],
+        ["long", b"long"],
+        ["126", zeros(126)],
+    ];
+    for let [opcode, kind] of [
+        [TEXT, "text"],
+        [BINARY, "binary"],
+        [CONTINUATION, "more"],
+    ] as List<[u8, String]> {
+        for let [name, payload] of payloads {
+            for let fin of [true, false] {
+                let written = `${kind}=${name}${if fin { "" } else { ".." }}`;
+                all.push([written, Input::Receive(ClientFrame { fin, opcode, payload })]);
+            }
+        }
+    }
+    let bodies: List<[String, ByteList]> = [
+        ["close", b""],
+        ["close=1000", b"\x03\xE8"],
+        ["close=1000,bye", b"\x03\xE8bye"],
+        ["close=1000,FF", b"\x03\xE8\xFF"],
+        ["close=1005", b"\x03\xED"],
+        ["close=1005,FF", b"\x03\xED\xFF"],
+        ["close=1010", b"\x03\xF2"],
+        ["close=03", b"\x03"],
+    ];
+    for let [name, payload] of bodies {
+        all.push([name, Input::Receive(ClientFrame { opcode: CLOSE, payload })]);
+    }
+    all.extend(&([
+        ["ping", Input::Receive(ClientFrame { opcode: PING, payload: b"p" })],
+        ["ping=125", Input::Receive(ClientFrame { opcode: PING, payload: zeros(125) })],
+        ["pong", Input::Receive(ClientFrame { opcode: PONG, payload: b"p" })],
+        ["bad=unmasked", Input::Receive(ClientFrame { opcode: TEXT, masked: false, payload: b"a" })],
+        ["bad=rsv1", Input::Receive(ClientFrame { opcode: TEXT, reserved: 4, payload: b"a" })],
+        ["bad=rsv2", Input::Receive(ClientFrame { opcode: TEXT, reserved: 2, payload: b"a" })],
+        ["bad=rsv3", Input::Receive(ClientFrame { opcode: TEXT, reserved: 1, payload: b"a" })],
+        ["bad=opcode3", Input::Receive(ClientFrame { opcode: 0x3, payload: b"a" })],
+        ["bad=opcodeB", Input::Receive(ClientFrame { opcode: 0xB, payload: b"a" })],
+        ["bad=ping..", Input::Receive(ClientFrame { opcode: PING, fin: false, payload: b"p" })],
+        ["bad=close..", Input::Receive(ClientFrame { opcode: CLOSE, fin: false, payload: b"" })],
+        ["bad=ping126", Input::Receive(ClientFrame { opcode: PING, payload: zeros(126) })],
+        ["end", Input::End],
+        ["send-text", Input::SendText("hi")],
+        ["send-binary", Input::SendBinary(b"\xFF")],
+        ["send-ping", Input::SendPing(b"p")],
+        ["send-close", Input::SendClose([1001, "bye"])],
+        ["send-close=long", Input::SendClose([1001, "é".repeat(70)])],
+    ] as List<[String, Input]>));
+    return all;
+}

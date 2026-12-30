@@ -357,6 +357,21 @@ touch wado-compiler/tests/e2e.rs
 ./tools/exclusive.sh test cargo test
 """
 
+[tasks.test-targets]
+description = "Print the jobs of ci.yml, and the targets in them, that the change since <base> reaches (default: where the branch parted from origin/main), or every one with --all"
+run = """
+#!/usr/bin/env bash
+set -e -o pipefail
+if [ "${1:-}" = --all ]; then
+    exec tools/dev-bin.sh wado run tools/test_targets.wado -- --all
+fi
+base="$(git merge-base "${1:-origin/main}" HEAD)"
+mkdir -p build/test-targets
+tools/changed-code.sh "${base}" > build/test-targets/changed
+tools/dev-bin.sh wado workspace affected --since "${base}" > build/test-targets/affected
+exec tools/dev-bin.sh wado run tools/test_targets.wado -- build/test-targets/changed build/test-targets/affected
+"""
+
 [tasks.test-pjrt]
 description = "Run wado-run-pjrt's programs on XLA's CPU plugin and compile them for a TPU, both plugins fetched and pinned"
 run = """
@@ -580,6 +595,10 @@ run = "tools/dev-bin.sh wado run package-jade/tools/suite.wado"
 [tasks.gen-affine-matrix]
 description = "Regenerate the affine_matrix_* e2e fixtures: an affine value moved by each consumer in each context it runs in"
 run = "tools/dev-bin.sh wado run tools/affine_matrix/main.wado"
+
+[tasks.gen-visibility-fixtures]
+description = "Regenerate the visibility_rule_* e2e fixtures: every case of rules/visibility.wado, accepted or refused"
+run = "tools/dev-bin.sh wado run rules/visibility_fixtures.wado"
 
 [tasks.oracle-gale-typescript]
 description = "List where Gale's TypeScript parse tree for a file differs from the ANTLR4 jar's"

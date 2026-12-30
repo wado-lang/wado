@@ -61,9 +61,15 @@ rerun after a Wado edit tests only what the edit reached. A rebuilt `wado`
 binary reruns everything.
 
 The full run is `mise run test`, then `mise run test-wado`. It runs once,
-before the branch goes up for review, and CI runs it on every push. Neither
-compiles Loam's model programs, so a change to what the language accepts also
-runs `mise run -C package-loam check-programs`.
+before the branch goes up for review. Neither compiles Loam's model programs, so
+a change to what the language accepts also runs
+`mise run -C package-loam check-programs`.
+
+`mise run test-targets` prints what CI runs for the branch's pull request; the
+merge queue runs everything. Where `gates` is not among the targets,
+`wado test --since origin/main` replaces the full run, with
+`mise run test` before it if `rust` is. Rust code or a task that starts to read a
+package is declared in `tools/test_targets.wado`.
 
 Having invoked `/distill` on this branch earlier is not a reason to skip the
 next one, and answering review findings calls for another. The scope is the
@@ -217,7 +223,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `package-unidiff/` — reads a unified diff, such as `git diff` prints: what each line is, the files it touches, and the lines it adds or replaces.
 - `package-cm-catalog/` — a catalog of Wasm Component Model modules for demo and testing purposes.
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:deflate`, judged by a decoder written from the RFCs.
-- `rules/` — rules a WEP decides, as Wado functions, and tests that hold the compiler to them. `wado test rules` runs them, and `docs/AGENTS.md` § Rules as Functions says how to write one.
+- `rules/` — rules of the language as Wado functions, which the specification quotes or a WEP proposes, and what holds the compiler to them: generated e2e fixtures and tests. `wado test rules` runs them, and `docs/AGENTS.md` § Rules as Functions says how to write one.
 - `vendor/` — reference specs and runtimes, as git submodules; the `vendor-submodules` skill locates and syncs them.
 
 ## Related Repositories

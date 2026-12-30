@@ -18,16 +18,16 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, cm_raw_call,
-    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, internal_call,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
+    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, is_affine_resource,
+    let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, option_none,
+    option_some, return_stmt, rt_call, split_packed_ptr_len, struct_literal, synth_param,
     synth_span, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
 use super::lift::{lift_variant_from_disc, materialize_if_needed, synthesize_lift};
 use super::lower::{
-    buffer_bytes, list_element, list_len, synthesize_flatten_value_to_flat_args,
+    alloc_buffer, list_element, list_len, synthesize_flatten_value_to_flat_args,
     synthesize_lower_wasi_type_to_memory,
 };
 use super::types::{
@@ -292,10 +292,13 @@ fn lift_subtask(
         block(vec![expr_stmt(assign(result(), some))]),
         None,
     ));
-    let set = internal_call(
-        CompilerItem::CmCallSet.attr_name(),
+    let set_type = optional_set_type(type_table);
+    let set = rt_call(
+        &type_table.borrow(),
+        CompilerItem::CmCallSet,
         vec![handle()],
-        optional_set_type(type_table),
+        set_type,
+        synth_span(),
     );
     (result(), set)
 }
@@ -561,6 +564,7 @@ pub(super) fn synthesize_adapter(
             &local_ref(buf.local, "$params_buf", TypeTable::I32),
             buf,
             builder.lower_ctx.cm_interface_registry,
+            &builder.lower_ctx.type_table.borrow(),
             &mut builder.next_local,
             &mut builder.locals,
         )
@@ -763,6 +767,7 @@ fn buffered_arg_frees(
     base: &TirExpr,
     buf: OutptrBuffer,
     registry: &CmInterfaceRegistry,
+    tt: &TypeTable,
     next_local: &mut u32,
     locals: &mut Vec<TirLocal>,
 ) -> Vec<TirStmt> {
@@ -776,6 +781,7 @@ fn buffered_arg_frees(
         frees.extend(synthesize_free_cm_value(
             &cm_shape(plan.ty, registry),
             &offset_addr(base.clone(), offset),
+            tt,
             next_local,
             locals,
         ));
@@ -1015,6 +1021,7 @@ impl<'a> AdapterBuilder<'a> {
                 ty,
                 &slots,
                 self.lower_ctx.cm_interface_registry,
+                &self.lower_ctx.type_table.borrow(),
                 &mut self.next_local,
                 &mut self.locals,
             ));
@@ -1055,7 +1062,7 @@ impl<'a> AdapterBuilder<'a> {
                 TypeTable::UNIT,
             )));
         }
-        let release = self.push_release_function(|record, registry, next_local, locals| {
+        let release = self.push_release_function(|record, registry, tt, next_local, locals| {
             let mut frees = Vec::new();
             let mut index = 0u32;
             for (ty, slots) in &owning {
@@ -1077,7 +1084,7 @@ impl<'a> AdapterBuilder<'a> {
                     index += 1;
                 }
                 frees.extend(synthesize_free_cm_flat(
-                    ty, &loaded, registry, next_local, locals,
+                    ty, &loaded, registry, tt, next_local, locals,
                 ));
             }
             frees.push(linear_free(
@@ -1094,8 +1101,8 @@ impl<'a> AdapterBuilder<'a> {
     /// the params buffer `buf`: the buffer, which its release function frees
     /// with what the arguments in it own.
     fn buffered_arg_buffer(&mut self, plans: &[ParamPlan<'a>], buf: OutptrBuffer) -> TirExpr {
-        let release = self.push_release_function(|record, registry, next_local, locals| {
-            buffered_arg_frees(plans, &record, buf, registry, next_local, locals)
+        let release = self.push_release_function(|record, registry, tt, next_local, locals| {
+            buffered_arg_frees(plans, &record, buf, registry, tt, next_local, locals)
         });
         let ptr = local_ref(buf.local, "$params_buf", TypeTable::I32);
         arg_buffer(self.lower_ctx.type_table, Some((ptr, release)))
@@ -1106,7 +1113,13 @@ impl<'a> AdapterBuilder<'a> {
     /// it.
     fn push_release_function(
         &mut self,
-        frees: impl FnOnce(TirExpr, &CmInterfaceRegistry, &mut u32, &mut Vec<TirLocal>) -> Vec<TirStmt>,
+        frees: impl FnOnce(
+            TirExpr,
+            &CmInterfaceRegistry,
+            &TypeTable,
+            &mut u32,
+            &mut Vec<TirLocal>,
+        ) -> Vec<TirStmt>,
     ) -> TirExpr {
         let mut next_local = 0;
         let mut locals = Vec::new();
@@ -1115,6 +1128,7 @@ impl<'a> AdapterBuilder<'a> {
         let body = frees(
             local_ref(record, "$args", TypeTable::I32),
             self.lower_ctx.cm_interface_registry,
+            &self.lower_ctx.type_table.borrow(),
             &mut next_local,
             &mut locals,
         );
@@ -1187,10 +1201,12 @@ impl<'a> AdapterBuilder<'a> {
     fn emit_packed_ptr_len(&mut self, plan: &ParamPlan<'a>, helper: CompilerItem) {
         let packed_name = minted_name(plan.name, "packed");
         let packed_local = alloc_local(&mut self.next_local, &mut self.locals, TypeTable::I64);
-        let packed = internal_call(
-            helper.attr_name(),
+        let packed = rt_call(
+            &self.lower_ctx.type_table.borrow(),
+            helper,
             vec![self.param_ref(plan)],
             TypeTable::I64,
+            synth_span(),
         );
         self.body_stmts
             .push(let_stmt(&packed_name, packed_local, TypeTable::I64, packed));
@@ -1234,9 +1250,11 @@ impl<'a> AdapterBuilder<'a> {
             &base_name,
             base_local,
             TypeTable::I32,
-            linear_alloc(
-                i32_const(elem_align),
-                buffer_bytes(local_ref(len_local, &len_name, TypeTable::I32), elem_size),
+            alloc_buffer(
+                local_ref(len_local, &len_name, TypeTable::I32),
+                elem_size,
+                elem_align,
+                &self.lower_ctx.type_table.borrow(),
             ),
         ));
 

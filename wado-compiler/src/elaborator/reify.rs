@@ -23,7 +23,6 @@ use crate::name::{
     FqTypeName, Receiver, RefKind, TypeHead, contract_owner_name, global_init_function,
     global_name, unchecked_twin_name,
 };
-use crate::symbol::SymbolTable;
 use crate::tir::{
     self as tir, CallArg, CaptureSource, GlobalInit, InstancePattern, LetStorage, LocalFrame,
     PackWalk, ResolvedType, TirBinaryOp, TirBlock, TirCapture, TirEnum, TirEnumCase, TirExpr,
@@ -90,7 +89,6 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
-use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
     generic_rt_call, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
@@ -469,8 +467,6 @@ pub(crate) struct Reify<'a> {
     /// resolves in the callee's lexical scope (it may reference items
     /// private to the callee module).
     pub(crate) all_module_semantics: &'a IndexMap<ModuleSource, Rc<ModuleSemantics>>,
-    /// Symbol table from analyzer (cross-module).
-    pub(crate) symbols: &'a SymbolTable,
     /// All loaded modules. Used by cross-module lookups (e.g. resolving
     /// the AST of a function referenced by a `FunctionRef`).
     pub(crate) loaded_modules: &'a IndexMap<ModuleSource, Module>,
@@ -601,20 +597,6 @@ enum SitePart {
 }
 
 impl<'a> Reify<'a> {
-    /// The symbol row behind a reference site — see
-    /// `Elaborator::symbol_at`, which answers the same way from the same
-    /// table, so annotate and reify cannot disagree.
-    fn symbol_at(&self, site: AstId) -> Option<&'a Symbol> {
-        let def = self.tysys.resolutions.declared_if_walked(site)?;
-        self.symbols.get(&self.tysys.resolutions.defs().ast_id(def))
-    }
-
-    /// What a call of the function `site` names instantiates.
-    fn template_at(&self, site: AstId) -> Option<TemplateId> {
-        let def = self.tysys.resolutions.declared_if_walked(site)?;
-        Some(self.tysys.signatures.declared_template(def))
-    }
-
     /// Construct a per-module `Reify` for the orchestration driver. The `tysys`
     /// clone is the shallow one [`TypeSystem`] supports. `current_module_source`
     /// / `current_module_items` are placeholders here — [`Self::reify_module`]
@@ -624,7 +606,6 @@ impl<'a> Reify<'a> {
         tysys: TypeSystem,
         sem: &'a ModuleSemantics,
         all_module_semantics: &'a IndexMap<ModuleSource, Rc<ModuleSemantics>>,
-        symbols: &'a SymbolTable,
         loaded_modules: &'a IndexMap<ModuleSource, Module>,
         left_out: &'a IndexSet<ModuleSource>,
     ) -> Self {
@@ -633,7 +614,6 @@ impl<'a> Reify<'a> {
             sem,
             types: &sem.types,
             all_module_semantics,
-            symbols,
             loaded_modules,
             current_module_source: ModuleSource::entry_point_uninitialized(),
             emitted_module_source: ModuleSource::entry_point_uninitialized(),
@@ -4890,7 +4870,7 @@ impl<'a> Reify<'a> {
         span: Span,
     ) -> TirExpr {
         if self.tysys.compares_handles(op, left.type_id, right.type_id) {
-            return handle_comparison(op, left, right, span);
+            return handle_comparison(op, left, right, &self.tysys.type_table.borrow(), span);
         }
 
         if let Some(dispatch) = self.ann_operator_dispatch(id) {
@@ -8025,62 +8005,13 @@ impl<'a> Reify<'a> {
         if let ast::Expr::Ident(ident) = &call.callee
             && !ident.name.contains("::")
         {
-            let (callee_module, callee_name) = if self
-                .sem
-                .decls
-                .function_return_types
-                .contains_key(&ident.name)
-            {
-                (self.current_module_source.clone(), ident.name.clone())
-            } else if let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id) {
+            let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id) else {
+                // Annotate diagnosed the unresolved name.
+                return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, span);
+            };
+            let (callee_module, callee_name) = {
                 let defs = self.tysys.resolutions.defs();
                 (defs.module(def).clone(), defs.name(def).to_string())
-            } else {
-                // The callee resolves neither as a local fn-typed
-                // value (closure-call branch above) nor as a known
-                // free / imported function. The remaining shapes
-                // are namespaced calls (`ns::foo(x)`, with `ns`
-                // resolved via `sem.imports.namespace_imports`).
-                // Annotate has diagnosed truly-unresolved names.
-                if let Some(double_colon) = ident.name.find("::") {
-                    let ns_prefix = &ident.name[..double_colon];
-                    let rest = &ident.name[double_colon + 2..];
-                    if let Some(ns_source) =
-                        self.sem.imports.namespace_imports.get(ns_prefix).cloned()
-                        && !rest.contains("::")
-                    {
-                        // `resolve_call`'s free-function path records the
-                        // final `type_args` (turbofish + inferred) on
-                        // `generic_instantiations`; reify reads it.
-                        let type_args: Vec<TypeId> = self
-                            .ann_generic_instantiations(call.id)
-                            .map(|gi| gi.type_args)
-                            .unwrap_or_default();
-                        let arg_calls: Vec<CallArg> = call
-                            .args
-                            .iter()
-                            .map(|a| CallArg::new(self.reify_expr(a, ctx, None), false))
-                            .collect();
-                        return TirExpr::new(
-                            TirExprKind::Call {
-                                func: Box::new(tir::FunctionRef {
-                                    module_source: ns_source,
-                                    name: rest.to_string(),
-                                    template: None,
-                                    monomorph_info: None,
-                                    method_info: None,
-                                }),
-                                type_args,
-                                args: CallArgs::free(arg_calls),
-                            },
-                            recorded_type,
-                            span,
-                        );
-                    }
-                }
-                // Unresolved: emit recovery shape matching
-                // annotate's diagnostic path.
-                return TirExpr::new(TirExprKind::Unit, TypeTable::ERROR, span);
             };
 
             // Type args: `resolve_call` records the final `type_args`
@@ -8131,7 +8062,7 @@ impl<'a> Reify<'a> {
                     func: Box::new(tir::FunctionRef {
                         module_source: callee_module,
                         name: callee_name,
-                        template: self.template_at(ident.id),
+                        template: Some(self.tysys.signatures.declared_template(def)),
                         monomorph_info: None,
                         method_info: None,
                     }),
@@ -8505,27 +8436,6 @@ impl<'a> Reify<'a> {
         .0
     }
 
-    /// A reference to the function `name` in `module`, instantiated as
-    /// annotate recorded at `ident`.
-    fn ident_func_ref(
-        &self,
-        ident: &ast::IdentExpr,
-        recorded_type: TypeId,
-        module: ModuleSource,
-        name: String,
-        template: Option<TemplateId>,
-    ) -> TirExpr {
-        let type_args = self
-            .ann_generic_instantiations(ident.id)
-            .map(|gi| gi.type_args)
-            .unwrap_or_default();
-        TirExpr::new(
-            TirExprKind::func_ref(module, name, type_args, template),
-            recorded_type,
-            ident.span,
-        )
-    }
-
     /// Reify a bare identifier reference. Local lookup goes through
     /// the per-function context (`FunctionContext::lookup`, the walk-order
     /// invariant). Non-local idents (globals, function refs, enum / variant
@@ -8679,50 +8589,25 @@ impl<'a> Reify<'a> {
         //    the current module or imported via a `use` declaration.
         //    Emit `TirExprKind::FuncRef` with the recorded
         //    instantiation's type_args when present.
-        if self
-            .sem
-            .decls
-            .function_return_types
-            .contains_key(&ident.name)
-        {
-            let template = self.template_at(ident.id);
-            return self.ident_func_ref(
-                ident,
-                recorded_type,
-                self.current_module_source.clone(),
-                ident.name.clone(),
-                template,
-            );
-        }
         if let Some(def) = self.tysys.resolutions.declared_if_walked(ident.id) {
-            let (import_src, original_name) = {
-                let defs = self.tysys.resolutions.defs();
-                (defs.module(def).clone(), defs.name(def).to_string())
-            };
             // The scope answers for types and functions alike; the type /
             // variant / enum / flags / resource cases were already handled
             // above and would have returned. Anything left here is a
-            // function import.
-            let template = Some(self.tysys.signatures.declared_template(def));
-            return self.ident_func_ref(ident, recorded_type, import_src, original_name, template);
-        }
-
-        // 6b. Imported free function reference resolved through the symbol
-        //     table (covers namespace-import functions, whose `ns$fn` aliases
-        //     name functions rather than types). Mirrors annotate's
-        //     `resolve_func_ref_ident` → `lookup_func_ast_for_ref` and emits a
-        //     `FuncRef` keyed by the function's defining module + original name.
-        if self.sem.decls.imported_functions.contains(&ident.name)
-            && let Some(symbol) = self.symbol_at(ident.id)
-            && matches!(symbol.kind, SymbolKind::Function(_))
-        {
-            let template = self.template_at(ident.id);
-            return self.ident_func_ref(
-                ident,
+            // function.
+            let defs = self.tysys.resolutions.defs();
+            let type_args = self
+                .ann_generic_instantiations(ident.id)
+                .map(|gi| gi.type_args)
+                .unwrap_or_default();
+            return TirExpr::new(
+                TirExprKind::func_ref(
+                    defs.module(def).clone(),
+                    defs.name(def).to_string(),
+                    type_args,
+                    Some(self.tysys.signatures.declared_template(def)),
+                ),
                 recorded_type,
-                symbol.module_source().clone(),
-                symbol.name.clone(),
-                template,
+                ident.span,
             );
         }
 
@@ -9795,7 +9680,10 @@ impl<'a> Reify<'a> {
             target,
             span,
         );
-        let test = class_in(handle_class(handle), classes);
+        let test = class_in(
+            handle_class(handle, &self.tysys.type_table.borrow()),
+            classes,
+        );
         TirPattern::Narrow {
             name,
             local_index,
@@ -10666,8 +10554,14 @@ fn var_ref_expr(var_ref: VarRef, name: &str, span: Span) -> TirExpr {
 }
 
 /// `==` / `!=` on extern handles: whether the two are one object.
-fn handle_comparison(op: ast::BinaryOp, left: TirExpr, right: TirExpr, span: Span) -> TirExpr {
-    let same = handle_eq(left, right);
+fn handle_comparison(
+    op: ast::BinaryOp,
+    left: TirExpr,
+    right: TirExpr,
+    tt: &TypeTable,
+    span: Span,
+) -> TirExpr {
+    let same = handle_eq(left, right, tt);
     if op == ast::BinaryOp::Eq {
         same
     } else {

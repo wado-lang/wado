@@ -1,0 +1,434 @@
+#![generated(by = "rules/visibility_fixtures.wado")]
+// Regenerate with `mise run gen-visibility-fixtures`.
+
+struct Named_private { pub n: i32 }
+internal("./visibility_rule_from_a*.wado") struct Named_to_a { pub n: i32 }
+internal("./visibility_rule_from_b*.wado") struct Named_to_b { pub n: i32 }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Named_to_ab { pub n: i32 }
+internal struct Named_internal { pub n: i32 }
+pub struct Named_pub { pub n: i32 }
+export struct Named_export { pub n: i32 }
+struct Head_private { n: i32 }
+internal("./visibility_rule_from_a*.wado") struct Head_to_a { n: i32 }
+internal("./visibility_rule_from_b*.wado") struct Head_to_b { n: i32 }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Head_to_ab { n: i32 }
+internal struct Head_internal { n: i32 }
+pub struct Head_pub { n: i32 }
+fn takes_private_private(x: Named_private) { }
+struct Field_private_private_private { x: Named_private }
+impl Head_private { fn takes_private_private_private(x: Named_private) { } }
+struct Field_private_to_a_private { internal("./visibility_rule_from_a*.wado") x: Named_private }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_private(x: Named_private) { } }
+struct Field_private_to_b_private { internal("./visibility_rule_from_b*.wado") x: Named_private }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_private(x: Named_private) { } }
+struct Field_private_to_ab_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_private }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_private(x: Named_private) { } }
+struct Field_private_internal_private { internal x: Named_private }
+impl Head_private { internal fn takes_private_internal_private(x: Named_private) { } }
+struct Field_private_pub_private { pub x: Named_private }
+impl Head_private { pub fn takes_private_pub_private(x: Named_private) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_private { x: Named_private }
+impl Head_to_a { fn takes_to_a_private_private(x: Named_private) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_private { internal("./visibility_rule_from_b*.wado") x: Named_private }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_private(x: Named_private) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_private { x: Named_private }
+impl Head_to_b { fn takes_to_b_private_private(x: Named_private) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_private { internal("./visibility_rule_from_a*.wado") x: Named_private }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_private(x: Named_private) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_private { x: Named_private }
+impl Head_to_ab { fn takes_to_ab_private_private(x: Named_private) { } }
+internal struct Field_internal_private_private { x: Named_private }
+impl Head_internal { fn takes_internal_private_private(x: Named_private) { } }
+pub struct Field_pub_private_private { x: Named_private }
+impl Head_pub { fn takes_pub_private_private(x: Named_private) { } }
+fn takes_private_to_a(x: Named_to_a) { }
+internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a(x: Named_to_a) { }
+struct Field_private_private_to_a { x: Named_to_a }
+impl Head_private { fn takes_private_private_to_a(x: Named_to_a) { } }
+struct Field_private_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_to_a(x: Named_to_a) { } }
+struct Field_private_to_b_to_a { internal("./visibility_rule_from_b*.wado") x: Named_to_a }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_to_a(x: Named_to_a) { } }
+struct Field_private_to_ab_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_a }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_to_a(x: Named_to_a) { } }
+struct Field_private_internal_to_a { internal x: Named_to_a }
+impl Head_private { internal fn takes_private_internal_to_a(x: Named_to_a) { } }
+struct Field_private_pub_to_a { pub x: Named_to_a }
+impl Head_private { pub fn takes_private_pub_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_to_a { x: Named_to_a }
+impl Head_to_a { fn takes_to_a_private_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_to_a { internal("./visibility_rule_from_b*.wado") x: Named_to_a }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_ab_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_a }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_a_to_ab_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_internal_to_a { internal x: Named_to_a }
+impl Head_to_a { internal fn takes_to_a_internal_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_pub_to_a { pub x: Named_to_a }
+impl Head_to_a { pub fn takes_to_a_pub_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_to_a { x: Named_to_a }
+impl Head_to_b { fn takes_to_b_private_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_to_a { x: Named_to_a }
+impl Head_to_ab { fn takes_to_ab_private_to_a(x: Named_to_a) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado") fn takes_to_ab_to_a_to_a(x: Named_to_a) { } }
+internal struct Field_internal_private_to_a { x: Named_to_a }
+impl Head_internal { fn takes_internal_private_to_a(x: Named_to_a) { } }
+internal struct Field_internal_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_internal { internal("./visibility_rule_from_a*.wado") fn takes_internal_to_a_to_a(x: Named_to_a) { } }
+pub struct Field_pub_private_to_a { x: Named_to_a }
+impl Head_pub { fn takes_pub_private_to_a(x: Named_to_a) { } }
+pub struct Field_pub_to_a_to_a { internal("./visibility_rule_from_a*.wado") x: Named_to_a }
+impl Head_pub { internal("./visibility_rule_from_a*.wado") fn takes_pub_to_a_to_a(x: Named_to_a) { } }
+fn takes_private_to_b(x: Named_to_b) { }
+internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b(x: Named_to_b) { }
+struct Field_private_private_to_b { x: Named_to_b }
+impl Head_private { fn takes_private_private_to_b(x: Named_to_b) { } }
+struct Field_private_to_a_to_b { internal("./visibility_rule_from_a*.wado") x: Named_to_b }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_to_b(x: Named_to_b) { } }
+struct Field_private_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_to_b(x: Named_to_b) { } }
+struct Field_private_to_ab_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_to_b(x: Named_to_b) { } }
+struct Field_private_internal_to_b { internal x: Named_to_b }
+impl Head_private { internal fn takes_private_internal_to_b(x: Named_to_b) { } }
+struct Field_private_pub_to_b { pub x: Named_to_b }
+impl Head_private { pub fn takes_private_pub_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_to_b { x: Named_to_b }
+impl Head_to_a { fn takes_to_a_private_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_to_b { x: Named_to_b }
+impl Head_to_b { fn takes_to_b_private_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_to_b { internal("./visibility_rule_from_a*.wado") x: Named_to_b }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_to_b { internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_ab_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_b_to_ab_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_internal_to_b { internal x: Named_to_b }
+impl Head_to_b { internal fn takes_to_b_internal_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_pub_to_b { pub x: Named_to_b }
+impl Head_to_b { pub fn takes_to_b_pub_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_to_b { x: Named_to_b }
+impl Head_to_ab { fn takes_to_ab_private_to_b(x: Named_to_b) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_to_ab { internal("./visibility_rule_from_b*.wado") fn takes_to_ab_to_b_to_b(x: Named_to_b) { } }
+internal struct Field_internal_private_to_b { x: Named_to_b }
+impl Head_internal { fn takes_internal_private_to_b(x: Named_to_b) { } }
+internal struct Field_internal_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_internal { internal("./visibility_rule_from_b*.wado") fn takes_internal_to_b_to_b(x: Named_to_b) { } }
+pub struct Field_pub_private_to_b { x: Named_to_b }
+impl Head_pub { fn takes_pub_private_to_b(x: Named_to_b) { } }
+pub struct Field_pub_to_b_to_b { internal("./visibility_rule_from_b*.wado") x: Named_to_b }
+impl Head_pub { internal("./visibility_rule_from_b*.wado") fn takes_pub_to_b_to_b(x: Named_to_b) { } }
+fn takes_private_to_ab(x: Named_to_ab) { }
+internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_ab(x: Named_to_ab) { }
+internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_ab(x: Named_to_ab) { }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_to_ab(x: Named_to_ab) { }
+struct Field_private_private_to_ab { x: Named_to_ab }
+impl Head_private { fn takes_private_private_to_ab(x: Named_to_ab) { } }
+struct Field_private_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_to_ab(x: Named_to_ab) { } }
+struct Field_private_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_to_ab(x: Named_to_ab) { } }
+struct Field_private_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_to_ab(x: Named_to_ab) { } }
+struct Field_private_internal_to_ab { internal x: Named_to_ab }
+impl Head_private { internal fn takes_private_internal_to_ab(x: Named_to_ab) { } }
+struct Field_private_pub_to_ab { pub x: Named_to_ab }
+impl Head_private { pub fn takes_private_pub_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_to_ab { x: Named_to_ab }
+impl Head_to_a { fn takes_to_a_private_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_a_to_ab_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_internal_to_ab { internal x: Named_to_ab }
+impl Head_to_a { internal fn takes_to_a_internal_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_pub_to_ab { pub x: Named_to_ab }
+impl Head_to_a { pub fn takes_to_a_pub_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_to_ab { x: Named_to_ab }
+impl Head_to_b { fn takes_to_b_private_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_b { internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_b_to_ab_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_internal_to_ab { internal x: Named_to_ab }
+impl Head_to_b { internal fn takes_to_b_internal_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_pub_to_ab { pub x: Named_to_ab }
+impl Head_to_b { pub fn takes_to_b_pub_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_to_ab { x: Named_to_ab }
+impl Head_to_ab { fn takes_to_ab_private_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado") fn takes_to_ab_to_a_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_ab { internal("./visibility_rule_from_b*.wado") fn takes_to_ab_to_b_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_to_ab_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_internal_to_ab { internal x: Named_to_ab }
+impl Head_to_ab { internal fn takes_to_ab_internal_to_ab(x: Named_to_ab) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_pub_to_ab { pub x: Named_to_ab }
+impl Head_to_ab { pub fn takes_to_ab_pub_to_ab(x: Named_to_ab) { } }
+internal struct Field_internal_private_to_ab { x: Named_to_ab }
+impl Head_internal { fn takes_internal_private_to_ab(x: Named_to_ab) { } }
+internal struct Field_internal_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_internal { internal("./visibility_rule_from_a*.wado") fn takes_internal_to_a_to_ab(x: Named_to_ab) { } }
+internal struct Field_internal_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_internal { internal("./visibility_rule_from_b*.wado") fn takes_internal_to_b_to_ab(x: Named_to_ab) { } }
+internal struct Field_internal_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_internal_to_ab_to_ab(x: Named_to_ab) { } }
+pub struct Field_pub_private_to_ab { x: Named_to_ab }
+impl Head_pub { fn takes_pub_private_to_ab(x: Named_to_ab) { } }
+pub struct Field_pub_to_a_to_ab { internal("./visibility_rule_from_a*.wado") x: Named_to_ab }
+impl Head_pub { internal("./visibility_rule_from_a*.wado") fn takes_pub_to_a_to_ab(x: Named_to_ab) { } }
+pub struct Field_pub_to_b_to_ab { internal("./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_pub { internal("./visibility_rule_from_b*.wado") fn takes_pub_to_b_to_ab(x: Named_to_ab) { } }
+pub struct Field_pub_to_ab_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_to_ab }
+impl Head_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_pub_to_ab_to_ab(x: Named_to_ab) { } }
+fn takes_private_internal(x: Named_internal) { }
+internal("./visibility_rule_from_a*.wado") fn takes_to_a_internal(x: Named_internal) { }
+internal("./visibility_rule_from_b*.wado") fn takes_to_b_internal(x: Named_internal) { }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_internal(x: Named_internal) { }
+internal fn takes_internal_internal(x: Named_internal) { }
+struct Field_private_private_internal { x: Named_internal }
+impl Head_private { fn takes_private_private_internal(x: Named_internal) { } }
+struct Field_private_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_internal(x: Named_internal) { } }
+struct Field_private_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_internal(x: Named_internal) { } }
+struct Field_private_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_internal(x: Named_internal) { } }
+struct Field_private_internal_internal { internal x: Named_internal }
+impl Head_private { internal fn takes_private_internal_internal(x: Named_internal) { } }
+struct Field_private_pub_internal { pub x: Named_internal }
+impl Head_private { pub fn takes_private_pub_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_internal { x: Named_internal }
+impl Head_to_a { fn takes_to_a_private_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_a_to_ab_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_internal_internal { internal x: Named_internal }
+impl Head_to_a { internal fn takes_to_a_internal_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_pub_internal { pub x: Named_internal }
+impl Head_to_a { pub fn takes_to_a_pub_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_internal { x: Named_internal }
+impl Head_to_b { fn takes_to_b_private_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_b { internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_b_to_ab_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_internal_internal { internal x: Named_internal }
+impl Head_to_b { internal fn takes_to_b_internal_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_pub_internal { pub x: Named_internal }
+impl Head_to_b { pub fn takes_to_b_pub_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_internal { x: Named_internal }
+impl Head_to_ab { fn takes_to_ab_private_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado") fn takes_to_ab_to_a_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_ab { internal("./visibility_rule_from_b*.wado") fn takes_to_ab_to_b_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_to_ab_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_internal_internal { internal x: Named_internal }
+impl Head_to_ab { internal fn takes_to_ab_internal_internal(x: Named_internal) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_pub_internal { pub x: Named_internal }
+impl Head_to_ab { pub fn takes_to_ab_pub_internal(x: Named_internal) { } }
+internal struct Field_internal_private_internal { x: Named_internal }
+impl Head_internal { fn takes_internal_private_internal(x: Named_internal) { } }
+internal struct Field_internal_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_internal { internal("./visibility_rule_from_a*.wado") fn takes_internal_to_a_internal(x: Named_internal) { } }
+internal struct Field_internal_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_internal { internal("./visibility_rule_from_b*.wado") fn takes_internal_to_b_internal(x: Named_internal) { } }
+internal struct Field_internal_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_internal_to_ab_internal(x: Named_internal) { } }
+internal struct Field_internal_internal_internal { internal x: Named_internal }
+impl Head_internal { internal fn takes_internal_internal_internal(x: Named_internal) { } }
+internal struct Field_internal_pub_internal { pub x: Named_internal }
+impl Head_internal { pub fn takes_internal_pub_internal(x: Named_internal) { } }
+pub struct Field_pub_private_internal { x: Named_internal }
+impl Head_pub { fn takes_pub_private_internal(x: Named_internal) { } }
+pub struct Field_pub_to_a_internal { internal("./visibility_rule_from_a*.wado") x: Named_internal }
+impl Head_pub { internal("./visibility_rule_from_a*.wado") fn takes_pub_to_a_internal(x: Named_internal) { } }
+pub struct Field_pub_to_b_internal { internal("./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_pub { internal("./visibility_rule_from_b*.wado") fn takes_pub_to_b_internal(x: Named_internal) { } }
+pub struct Field_pub_to_ab_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_internal }
+impl Head_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_pub_to_ab_internal(x: Named_internal) { } }
+pub struct Field_pub_internal_internal { internal x: Named_internal }
+impl Head_pub { internal fn takes_pub_internal_internal(x: Named_internal) { } }
+fn takes_private_pub(x: Named_pub) { }
+internal("./visibility_rule_from_a*.wado") fn takes_to_a_pub(x: Named_pub) { }
+internal("./visibility_rule_from_b*.wado") fn takes_to_b_pub(x: Named_pub) { }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_pub(x: Named_pub) { }
+internal fn takes_internal_pub(x: Named_pub) { }
+pub fn takes_pub_pub(x: Named_pub) { }
+struct Field_private_private_pub { x: Named_pub }
+impl Head_private { fn takes_private_private_pub(x: Named_pub) { } }
+struct Field_private_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_pub(x: Named_pub) { } }
+struct Field_private_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_pub(x: Named_pub) { } }
+struct Field_private_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_pub(x: Named_pub) { } }
+struct Field_private_internal_pub { internal x: Named_pub }
+impl Head_private { internal fn takes_private_internal_pub(x: Named_pub) { } }
+struct Field_private_pub_pub { pub x: Named_pub }
+impl Head_private { pub fn takes_private_pub_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_pub { x: Named_pub }
+impl Head_to_a { fn takes_to_a_private_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_a_to_ab_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_internal_pub { internal x: Named_pub }
+impl Head_to_a { internal fn takes_to_a_internal_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_pub_pub { pub x: Named_pub }
+impl Head_to_a { pub fn takes_to_a_pub_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_pub { x: Named_pub }
+impl Head_to_b { fn takes_to_b_private_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_b { internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_b_to_ab_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_internal_pub { internal x: Named_pub }
+impl Head_to_b { internal fn takes_to_b_internal_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_pub_pub { pub x: Named_pub }
+impl Head_to_b { pub fn takes_to_b_pub_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_pub { x: Named_pub }
+impl Head_to_ab { fn takes_to_ab_private_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado") fn takes_to_ab_to_a_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_ab { internal("./visibility_rule_from_b*.wado") fn takes_to_ab_to_b_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_to_ab_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_internal_pub { internal x: Named_pub }
+impl Head_to_ab { internal fn takes_to_ab_internal_pub(x: Named_pub) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_pub_pub { pub x: Named_pub }
+impl Head_to_ab { pub fn takes_to_ab_pub_pub(x: Named_pub) { } }
+internal struct Field_internal_private_pub { x: Named_pub }
+impl Head_internal { fn takes_internal_private_pub(x: Named_pub) { } }
+internal struct Field_internal_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_internal { internal("./visibility_rule_from_a*.wado") fn takes_internal_to_a_pub(x: Named_pub) { } }
+internal struct Field_internal_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_internal { internal("./visibility_rule_from_b*.wado") fn takes_internal_to_b_pub(x: Named_pub) { } }
+internal struct Field_internal_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_internal_to_ab_pub(x: Named_pub) { } }
+internal struct Field_internal_internal_pub { internal x: Named_pub }
+impl Head_internal { internal fn takes_internal_internal_pub(x: Named_pub) { } }
+internal struct Field_internal_pub_pub { pub x: Named_pub }
+impl Head_internal { pub fn takes_internal_pub_pub(x: Named_pub) { } }
+pub struct Field_pub_private_pub { x: Named_pub }
+impl Head_pub { fn takes_pub_private_pub(x: Named_pub) { } }
+pub struct Field_pub_to_a_pub { internal("./visibility_rule_from_a*.wado") x: Named_pub }
+impl Head_pub { internal("./visibility_rule_from_a*.wado") fn takes_pub_to_a_pub(x: Named_pub) { } }
+pub struct Field_pub_to_b_pub { internal("./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_pub { internal("./visibility_rule_from_b*.wado") fn takes_pub_to_b_pub(x: Named_pub) { } }
+pub struct Field_pub_to_ab_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_pub }
+impl Head_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_pub_to_ab_pub(x: Named_pub) { } }
+pub struct Field_pub_internal_pub { internal x: Named_pub }
+impl Head_pub { internal fn takes_pub_internal_pub(x: Named_pub) { } }
+pub struct Field_pub_pub_pub { pub x: Named_pub }
+impl Head_pub { pub fn takes_pub_pub_pub(x: Named_pub) { } }
+fn takes_private_export(x: Named_export) { }
+internal("./visibility_rule_from_a*.wado") fn takes_to_a_export(x: Named_export) { }
+internal("./visibility_rule_from_b*.wado") fn takes_to_b_export(x: Named_export) { }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_export(x: Named_export) { }
+internal fn takes_internal_export(x: Named_export) { }
+pub fn takes_pub_export(x: Named_export) { }
+export fn takes_export_export(x: Named_export) { }
+struct Field_private_private_export { x: Named_export }
+impl Head_private { fn takes_private_private_export(x: Named_export) { } }
+struct Field_private_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_private { internal("./visibility_rule_from_a*.wado") fn takes_private_to_a_export(x: Named_export) { } }
+struct Field_private_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_private { internal("./visibility_rule_from_b*.wado") fn takes_private_to_b_export(x: Named_export) { } }
+struct Field_private_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_private { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_private_to_ab_export(x: Named_export) { } }
+struct Field_private_internal_export { internal x: Named_export }
+impl Head_private { internal fn takes_private_internal_export(x: Named_export) { } }
+struct Field_private_pub_export { pub x: Named_export }
+impl Head_private { pub fn takes_private_pub_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_private_export { x: Named_export }
+impl Head_to_a { fn takes_to_a_private_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado") fn takes_to_a_to_a_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_a { internal("./visibility_rule_from_b*.wado") fn takes_to_a_to_b_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_a { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_a_to_ab_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_internal_export { internal x: Named_export }
+impl Head_to_a { internal fn takes_to_a_internal_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado") struct Field_to_a_pub_export { pub x: Named_export }
+impl Head_to_a { pub fn takes_to_a_pub_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_private_export { x: Named_export }
+impl Head_to_b { fn takes_to_b_private_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado") fn takes_to_b_to_a_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_b { internal("./visibility_rule_from_b*.wado") fn takes_to_b_to_b_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_b { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_b_to_ab_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_internal_export { internal x: Named_export }
+impl Head_to_b { internal fn takes_to_b_internal_export(x: Named_export) { } }
+internal("./visibility_rule_from_b*.wado") struct Field_to_b_pub_export { pub x: Named_export }
+impl Head_to_b { pub fn takes_to_b_pub_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_private_export { x: Named_export }
+impl Head_to_ab { fn takes_to_ab_private_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado") fn takes_to_ab_to_a_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_ab { internal("./visibility_rule_from_b*.wado") fn takes_to_ab_to_b_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_to_ab { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_to_ab_to_ab_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_internal_export { internal x: Named_export }
+impl Head_to_ab { internal fn takes_to_ab_internal_export(x: Named_export) { } }
+internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") struct Field_to_ab_pub_export { pub x: Named_export }
+impl Head_to_ab { pub fn takes_to_ab_pub_export(x: Named_export) { } }
+internal struct Field_internal_private_export { x: Named_export }
+impl Head_internal { fn takes_internal_private_export(x: Named_export) { } }
+internal struct Field_internal_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_internal { internal("./visibility_rule_from_a*.wado") fn takes_internal_to_a_export(x: Named_export) { } }
+internal struct Field_internal_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_internal { internal("./visibility_rule_from_b*.wado") fn takes_internal_to_b_export(x: Named_export) { } }
+internal struct Field_internal_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_internal { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_internal_to_ab_export(x: Named_export) { } }
+internal struct Field_internal_internal_export { internal x: Named_export }
+impl Head_internal { internal fn takes_internal_internal_export(x: Named_export) { } }
+internal struct Field_internal_pub_export { pub x: Named_export }
+impl Head_internal { pub fn takes_internal_pub_export(x: Named_export) { } }
+pub struct Field_pub_private_export { x: Named_export }
+impl Head_pub { fn takes_pub_private_export(x: Named_export) { } }
+pub struct Field_pub_to_a_export { internal("./visibility_rule_from_a*.wado") x: Named_export }
+impl Head_pub { internal("./visibility_rule_from_a*.wado") fn takes_pub_to_a_export(x: Named_export) { } }
+pub struct Field_pub_to_b_export { internal("./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_pub { internal("./visibility_rule_from_b*.wado") fn takes_pub_to_b_export(x: Named_export) { } }
+pub struct Field_pub_to_ab_export { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") x: Named_export }
+impl Head_pub { internal("./visibility_rule_from_a*.wado", "./visibility_rule_from_b*.wado") fn takes_pub_to_ab_export(x: Named_export) { } }
+pub struct Field_pub_internal_export { internal x: Named_export }
+impl Head_pub { internal fn takes_pub_internal_export(x: Named_export) { } }
+pub struct Field_pub_pub_export { pub x: Named_export }
+impl Head_pub { pub fn takes_pub_pub_export(x: Named_export) { } }
+
+test { }
+
+__DATA__
+{
+  "test": {}
+}
