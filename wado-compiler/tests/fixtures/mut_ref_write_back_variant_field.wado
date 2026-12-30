@@ -205,9 +205,9 @@ fn set_to(p: &mut Payload, value: Payload) {
     p = value;
 }
 
-// The store back follows the place that was lent: a later argument rebinding
-// the cell or the index it went through does not move it.
-test "a later argument rebinding the place's cell does not move the store" {
+// The place is lent once every argument is evaluated, so the store back follows
+// a cell a later argument rebinds. An index is an operand, read where it stands.
+test "a later argument rebinding the place's cell moves the store" {
     let a = Shared::new(Bag { item: Payload::Empty, tick: 0 });
     let b = Shared::new(Bag { item: Payload::Empty, tick: 0 });
     let mut r = a;
@@ -215,8 +215,8 @@ test "a later argument rebinding the place's cell does not move the store" {
         r = b;
         Payload::Text(`ab`)
     });
-    assert a.value.item matches { Text(t) && t == `ab` };
-    assert b.value.item matches { _::Empty };
+    assert a.value.item matches { _::Empty };
+    assert b.value.item matches { Text(t) && t == `ab` };
 }
 
 test "a later argument rebinding the place's index does not move the store" {
