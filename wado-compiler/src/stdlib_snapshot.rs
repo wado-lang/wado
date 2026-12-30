@@ -140,8 +140,8 @@ pub fn prewarm(coverage: Option<CoverageScope>) {
     let _ = get_or_init_snapshot(coverage, None);
 }
 
-/// Every name `core:prelude` puts in scope in every module, with what it
-/// declares, sorted by name.
+/// Every name in scope without a `use` in a module that imports the prelude,
+/// with what it declares, sorted by name.
 ///
 /// # Panics
 /// If called from inside [`build_snapshot`].

@@ -271,17 +271,15 @@ pub struct SymbolTable {
     reexports: IndexMap<ModuleSource, IndexMap<String, ReExportTarget>>,
     /// Imported symbols, scoped per importing module: module → imported name →
     /// what it means. Each module sees only the names it explicitly
-    /// `use`s (plus the implicit prelude, resolved as a fallback in
-    /// [`Self::lookup`]). This is *not* a program-wide map: a name imported
+    /// `use`s. This is *not* a program-wide map: a name imported
     /// by one module is not visible to another, so same-named imports in
     /// different modules cannot collide.
     imports: IndexMap<ModuleSource, IndexMap<String, Import>>,
     /// Each `use` specifier naming what its source module exports under an
     /// alias, and that alias.
     specifier_aliases: IndexMap<AstId, AstId>,
-    /// Builtin type names declared anywhere in the prelude's implementation,
-    /// each with its declaring node. They are read without an import, so the
-    /// prelude tier takes them and [`Self::is_prelude_type`] reserves them.
+    /// Every `type Name;` in the prelude's implementation, with its declaring
+    /// node. [`Self::builtin_types`] says which are read without an import.
     prelude_builtin_types: IndexMap<String, AstId>,
     /// What every visibility reaches.
     reaches: Arc<Reaches>,
@@ -754,22 +752,30 @@ impl SymbolTable {
         symbol.kind.declares_type().then_some(symbol)
     }
 
-    /// Whether `name` names a type every module reads without importing it:
-    /// what `core:prelude` declares or `pub use`s, plus the builtin types.
+    /// Whether `name` names a type `core:prelude` exports: one it declares or
+    /// `pub use`s.
     pub fn is_prelude_type(&self, name: &str) -> bool {
-        let prelude = ModuleSource::prelude();
-        if let Some(symbol) = self.lookup_in_module(&prelude, name) {
-            return symbol.kind.declares_type() || matches!(symbol.kind, SymbolKind::BuiltinType);
-        }
-        self.prelude_builtin_types.contains_key(name)
+        self.lookup_in_module(&ModuleSource::prelude(), name)
+            .is_some_and(|symbol| {
+                symbol.kind.declares_type() || matches!(symbol.kind, SymbolKind::BuiltinType)
+            })
     }
 
-    /// The builtin type names in scope in every module, with their declaring
-    /// nodes.
-    pub fn prelude_builtin_types(&self) -> impl Iterator<Item = (&str, AstId)> {
+    /// The type every module reads as `name` without importing it, by its
+    /// declaring node. `core:prelude` exports none of these: one it exports,
+    /// as `Array`, is a prelude type like any other.
+    pub fn builtin_type(&self, name: &str) -> Option<AstId> {
+        let id = *self.prelude_builtin_types.get(name)?;
+        self.lookup_in_module(&ModuleSource::prelude(), name)
+            .is_none()
+            .then_some(id)
+    }
+
+    /// Every [`Self::builtin_type`], by name.
+    pub fn builtin_types(&self) -> impl Iterator<Item = (&str, AstId)> {
         self.prelude_builtin_types
-            .iter()
-            .map(|(name, id)| (name.as_str(), *id))
+            .keys()
+            .filter_map(|name| Some((name.as_str(), self.builtin_type(name)?)))
     }
 
     /// Get a symbol by its canonical key.

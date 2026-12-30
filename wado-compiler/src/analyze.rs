@@ -967,19 +967,13 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
         }
     }
 
-    /// Check for type names that collide with prelude-exported types.
+    /// Check for type names that collide with a type in scope without a `use`:
+    /// a builtin type, or a prelude type where the module imports the prelude.
     ///
     /// Runs after pub use processing so that `is_prelude_type` can resolve
-    /// re-exports from `core:prelude`. Skipped for modules carrying
-    /// `#![no_prelude]`: a module that opts out of the prelude auto-import
-    /// is also opting out of the prelude's name reservation, and the
-    /// bundled stdlib files that *implement* the prelude carry the
-    /// attribute precisely so they can define names like `Option`, `Eq`,
-    /// `List` without being flagged as collisions with themselves.
+    /// re-exports from `core:prelude`.
     fn check_prelude_collisions(&mut self, module: &Module, module_source: &ModuleSource) {
-        if module.has_no_prelude() {
-            return;
-        }
+        let imports_prelude = !module.has_no_prelude();
         for item in &module.items {
             let (name, span) = match item {
                 Item::Struct(d) => (&d.name, d.span),
@@ -990,7 +984,9 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                 Item::Flags(d) => (&d.name, d.span),
                 _ => continue,
             };
-            if self.symbols.is_prelude_type(name) {
+            if self.symbols.builtin_type(name).is_some()
+                || (imports_prelude && self.symbols.is_prelude_type(name))
+            {
                 let _ = self.logger.error_in(
                     module_source,
                     AnalyzeError::PreludeTypeCollision {

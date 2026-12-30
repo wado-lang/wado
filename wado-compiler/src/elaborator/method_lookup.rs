@@ -1340,7 +1340,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether impl block `def` offers `method_name` to a call: an inherent
     /// block declaring it, or a trait block whose trait declares it and is in
     /// scope, as the lookup order has it. A trait-qualified call is offered
-    /// only blocks of `required`'s trait.
+    /// only blocks of `required`'s trait, in scope or not.
     pub(super) fn impl_offers_method(
         &self,
         def: DefId,
@@ -1352,19 +1352,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let Some(trait_) = header.trait_def() else {
             return required.is_none() && declares(&header.methods);
         };
-        if required.is_some_and(|r| r.decl != Resolution::Def(trait_)) {
-            return false;
-        }
-        (declares(&header.methods)
-            || self
-                .tysys
-                .trait_env
-                .decl_header_of(&trait_)
-                .is_some_and(|decl| declares(&decl.methods)))
-            && self
+        let named = match required {
+            Some(required) => required.decl == Resolution::Def(trait_),
+            None => self
                 .tysys
                 .resolutions
-                .decl_in_scope(self.frame_module(), trait_)
+                .decl_in_scope(self.frame_module(), trait_),
+        };
+        named
+            && (declares(&header.methods)
+                || self
+                    .tysys
+                    .trait_env
+                    .decl_header_of(&trait_)
+                    .is_some_and(|decl| declares(&decl.methods)))
     }
 
     /// Report the bound that keeps the impls `offers` picks from answering

@@ -25,7 +25,17 @@ pub struct Candidates {
     pub out_of_scope: Vec<Candidate>,
 }
 
-/// Every impl that could answer a call of `method` on `receiver` made in
+/// Whose impls a call may be answered by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CallScope {
+    /// Those of every trait in scope in the calling module.
+    Module(ModuleId),
+    /// Those of the one trait the call names, or that its syntax stands for,
+    /// which needs no import.
+    Trait(TraitDeclId),
+}
+
+/// Every impl that could answer a call of `method` on `receiver` within
 /// `scope`, a trait-qualified call naming the trait's arguments `asked`, `None`
 /// at one it leaves open.
 #[must_use]
@@ -34,16 +44,25 @@ pub fn candidates(
     env: &Env,
     receiver: &SolverType,
     method: MethodId,
-    scope: ModuleId,
+    scope: CallScope,
     asked: &ParamArgs,
 ) -> Candidates {
-    let in_scope: &[TraitDeclId] = program
-        .scopes
-        .get(&scope)
-        .map_or(&[], |module| &module.traits_in_scope);
+    let in_scope: &[TraitDeclId] = match &scope {
+        CallScope::Module(module) => program
+            .scopes
+            .get(module)
+            .map_or(&[], |module| &module.traits_in_scope),
+        CallScope::Trait(trait_) => std::slice::from_ref(trait_),
+    };
+    // Another trait is no import to suggest to a call that names its own.
+    let may_answer = |trait_: TraitDeclId| match scope {
+        CallScope::Module(_) => true,
+        CallScope::Trait(named) => named == trait_,
+    };
     let decl = |trait_: TraitDeclId| program.traits.get(&trait_);
     let answered = collect(program, env, receiver, in_scope, asked, |trait_, own| {
-        decl(trait_).is_some_and(|d| d.methods.contains(&method)) || own.contains(&method)
+        may_answer(trait_)
+            && (decl(trait_).is_some_and(|d| d.methods.contains(&method)) || own.contains(&method))
     });
     if !answered.in_scope.is_empty() {
         return answered;
@@ -51,7 +70,7 @@ pub fn candidates(
     // A method the call site cannot name answers nothing, so an imported
     // reservation speaks before the "not imported" hint does.
     let reserved = collect(program, env, receiver, in_scope, asked, |trait_, _| {
-        decl(trait_).is_some_and(|d| d.reserved.contains(&method))
+        may_answer(trait_) && decl(trait_).is_some_and(|d| d.reserved.contains(&method))
     });
     if !reserved.in_scope.is_empty() || answered.out_of_scope.is_empty() {
         return reserved;
@@ -478,7 +497,7 @@ mod tests {
             &Env::default(),
             receiver,
             M,
-            HERE,
+            CallScope::Module(HERE),
             &ParamArgs::default(),
         )
     }
@@ -928,11 +947,34 @@ mod tests {
             &Env::default(),
             &decl(POINT),
             M,
-            ELSEWHERE,
+            CallScope::Module(ELSEWHERE),
             &ParamArgs::default(),
         );
         assert_eq!(found.in_scope, vec![]);
         assert_eq!(out_of_scope(&found), vec![TR]);
+    }
+
+    /// A call naming its trait asks no module, and no other trait answers it or
+    /// is suggested to it.
+    #[test]
+    fn a_named_trait_answers_alone_without_an_import() {
+        let p = program(
+            Builder::default()
+                .concrete(TR, decl(POINT))
+                .concrete(OTHER, decl(POINT)),
+        );
+        let ask = |trait_| {
+            candidates(
+                &p,
+                &Env::default(),
+                &decl(POINT),
+                M,
+                CallScope::Trait(trait_),
+                &ParamArgs::default(),
+            )
+        };
+        assert_eq!(selected(&ask(OTHER)), Some(ImplId(1)));
+        assert_eq!(ask(LIMIT), Candidates::default());
     }
 
     /// The recovery path: the unscoped search runs for the diagnostic alone, so
@@ -969,7 +1011,7 @@ mod tests {
             &Env::default(),
             &decl(POINT),
             M,
-            ModuleId(7),
+            CallScope::Module(ModuleId(7)),
             &ParamArgs::default(),
         );
         assert_eq!(found.in_scope, vec![]);
@@ -1008,7 +1050,7 @@ mod tests {
             &env,
             &SolverType::Param(0),
             M,
-            HERE,
+            CallScope::Module(HERE),
             &ParamArgs::default(),
         );
         assert_eq!(found.in_scope.len(), 1);
