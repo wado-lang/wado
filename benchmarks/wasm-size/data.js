@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798648930688,
+  "lastUpdate": 1798649888255,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -107417,6 +107417,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/83240292e16081528a86d5b0d01c3691bda26702"
         },
         "date": 1798648929580,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3426,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7541,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 30233,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 340758,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e09ed9419707901275cdb397a3321545807132bc",
+          "message": "Merge pull request #3422 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove update decodes a zlib stream paused in its body or trailer",
+          "timestamp": "2026-12-30T16:26:51Z",
+          "tree_id": "2ae664b8df21d41ce2b0c5c57bc368ec530dd91f",
+          "url": "https://github.com/wado-lang/wado/commit/e09ed9419707901275cdb397a3321545807132bc"
+        },
+        "date": 1798649887465,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
