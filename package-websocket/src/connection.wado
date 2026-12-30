@@ -166,7 +166,8 @@ pub affine struct Connection {
     data: ByteList,
     /// The text message being read, checked as far as it has arrived: the
     /// whole frames in `data`, and of the frame still arriving, its first
-    /// `arriving_checked` bytes.
+    /// `arriving_checked` bytes. A message ends only on a whole code point, so
+    /// the next one starts with no tail.
     text: Utf8Check,
     arriving_checked: i32,
     outgoing: ByteList,
@@ -320,9 +321,6 @@ impl Connection {
                         return Option::Some(failed);
                     },
                 };
-                if frame.opcode != Opcode::Continuation && checked == 0 {
-                    self.text = Utf8Check { tail: [] };
-                }
                 if !kind.compressed {
                     return self.add_fragment(kind, frame.fin, frame.payload, checked);
                 }
@@ -425,9 +423,6 @@ impl Connection {
         let Some(frame) = self.decoder.partial(self.arriving_checked) else {
             unreachable();
         };
-        if opcode == Opcode::Text && self.arriving_checked == 0 {
-            self.text = Utf8Check { tail: [] };
-        }
         self.arriving_checked += frame.payload.len();
         if !self.text.feed(&frame.payload) {
             return Option::Some(self.fail(INVALID_PAYLOAD, "a text message is not UTF-8"));
