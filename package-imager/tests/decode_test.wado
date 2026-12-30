@@ -759,6 +759,9 @@ test "a lossless WebP is exact" {
     let files: List<[String, String]> = [
         [WAVES_LOSSLESS, #include_str("./images/waves-lossless.rgb.hex")],
         [#include_str("./images/stripes-indexed.webp.hex"), #include_str("./images/stripes-indexed.rgb.hex")],
+        [#include_str("./images/stripes-2.webp.hex"), #include_str("./images/stripes-2.rgb.hex")],
+        [#include_str("./images/stripes-10.webp.hex"), #include_str("./images/stripes-10.rgb.hex")],
+        [#include_str("./images/averages.webp.hex"), #include_str("./images/averages.rgb.hex")],
         [#include_str("./images/random-lossless-1.webp.hex"), #include_str("./images/random-lossless-1.rgb.hex")],
         [#include_str("./images/random-lossless-2.webp.hex"), #include_str("./images/random-lossless-2.rgb.hex")],
         [#include_str("./images/random-lossless-3.webp.hex"), #include_str("./images/random-lossless-3.rgb.hex")],
@@ -1043,6 +1046,8 @@ test "a JPEG 2000 of each order, style and transformation" {
     let files: List<[String, String, i32]> = [
         [#include_str("./images/fading-tiles.jp2.hex"), #include_str("./images/fading.rgb.hex"), 0],
         [#include_str("./images/fading-styles.jp2.hex"), #include_str("./images/fading.rgb.hex"), 0],
+        [#include_str("./images/fading-bypass.jp2.hex"), #include_str("./images/fading.rgb.hex"), 0],
+        [#include_str("./images/fading-edges.jp2.hex"), #include_str("./images/fading-edges.rgb.hex"), 0],
         [#include_str("./images/fading-progressions.jp2.hex"), #include_str("./images/fading-progressions.rgb.hex"), 0],
         [#include_str("./images/fading-deep.jp2.hex"), #include_str("./images/fading-deep.rgb.hex"), 0],
         [#include_str("./images/fading-irreversible.jp2.hex"), #include_str("./images/fading-irreversible.rgb.hex"), 1],
@@ -1132,6 +1137,39 @@ test "what a tile states goes before what the image does" {
     let right = segment(0x5d, &b"\x00\x40\x40\x48\x48\x50");
     assert grays_of(&codestream(&COLUMN_SIZE, &COLUMN_CODING, [tile_part(0, &joined([right, doubled]), &data)])) == COLUMN;
     assert grays_of(&codestream(&COLUMN_SIZE, &joined([COLUMN_CODING, right]), [tile_part(0, &doubled, &data)])) == own;
+    // An image without decomposition levels, but for its one tile.
+    let coding = segment(0x52, &b"\x00\x00\x00\x01\x00\x01\x04\x04\x00\x01");
+    let undivided = joined([
+        segment(0x5c, &b"\x40\x40\x48\x48\x50"),
+        segment(0x52, &b"\x00\x00\x00\x01\x00\x00\x04\x04\x00\x01"),
+    ]);
+    assert grays_of(&codestream(&COLUMN_SIZE, &undivided, [tile_part(0, &b"", &data)])) != COLUMN;
+    assert grays_of(&codestream(&COLUMN_SIZE, &undivided, [tile_part(0, &coding, &data)])) == COLUMN;
+}
+
+test "a derived quantization step follows from that of the lowest sub-band" {
+    // A codestream of five decomposition levels, with `steps` for its own.
+    let requantized = |steps: ByteList| {
+        let file = hex(&#include_str("./images/fading-irreversible.jp2.hex"));
+        let place_of = |mark: ByteList| file
+            .windows(2)
+            .position(&|pair| pair as ByteSlice == mark.as_byte_slice())
+            .unwrap();
+        let at = place_of(b"\xff\x5c");
+        let after = at + 2 + file[at + 3] as i32;
+        return joined([
+            file.slice(place_of(b"\xff\x4f"), at).to_list() as ByteList,
+            segment(0x5c, &steps),
+            file.slice(after, file.len()).to_list() as ByteList,
+        ]);
+    };
+    // "(εb, μb) = (εo - NL + nb, μo)", with an exponent of 12 at first: 12 for
+    // the four sub-bands of level 5, and one less for the three of each after.
+    let derived = requantized(b"\x41\x67\x38");
+    let stated = requantized(
+        b"\x42\x67\x38\x67\x38\x67\x38\x67\x38\x5f\x38\x5f\x38\x5f\x38\x57\x38\x57\x38\x57\x38\x4f\x38\x4f\x38\x4f\x38\x47\x38\x47\x38\x47\x38",
+    );
+    assert rows(&derived) == rows(&stated);
 }
 
 fn file_box(kind: ByteList, content: &ByteList) -> ByteList {
@@ -1333,6 +1371,14 @@ test "a file of a kind that is not supported says which" {
     assert unsupported(&jpeg({
         components: [1, 2, 3, 4],
     })) == "a JPEG of the colors CMYK";
+    assert unsupported(&jpeg({
+        components: [1],
+        precision: 12,
+    })) == "a JPEG of 12-bit samples";
+    assert unsupported(&jpeg({
+        components: [1],
+        height: 0,
+    })) == "a JPEG that states its height after its first scan";
 
     let animated = webp([
         [b"VP8X", b"\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00"],
@@ -1341,7 +1387,9 @@ test "a file of a kind that is not supported says which" {
 
     let of = |field: [i32, i32]| unsupported(&tiff(3, 2, &b"\x01\x02\x03\x04\x05\x06", [field]));
     assert of([262, 5]) == "a TIFF of the colors CMYK";
+    assert of([262, 6]) == "a TIFF of the colors YCbCr";
     assert of([259, 4]) == "a TIFF in a compression of facsimiles";
+    assert of([259, 7]) == "a TIFF that holds a JPEG";
     assert of([339, 3]) == "a TIFF of samples that are not unsigned integers";
     assert of([266, 2]) == "a TIFF whose bytes hold their first pixel in their lowest bits";
 
@@ -1352,6 +1400,16 @@ test "a file of a kind that is not supported says which" {
     assert unsupported(&later) == "a JPEG 2000 of a later part of the standard";
     let other = jp2([file_box(b"colr", &b"\x01\x00\x00\x00\x00\x00\x0c")]);
     assert unsupported(&other) == "a JPEG 2000 of other colors than gray, sRGB and sYCC";
+    let signed = jp2([
+        file_box(b"colr", &GRAYSCALE),
+        file_box(b"pclr", &b"\x00\x01\x01\x87\x00"),
+    ]);
+    assert unsupported(&signed) == "a JPEG 2000 of a palette that is signed or of more than 16 bits";
+    // Seven guard bits and an exponent of 31 make 37 bit-planes.
+    let fine = joined([COLUMN_CODING, segment(0x5c, &b"\xe0\xf8\xf8\xf8\xf8")]);
+    let data = joined([COLUMN_HEADERS.0, COLUMN_BODIES.0]);
+    let deep = codestream(&COLUMN_SIZE, &fine, [tile_part(0, &b"", &data)]);
+    assert unsupported(&deep) == "a JPEG 2000 of more than 30 bit-planes in a code-block";
 }
 
 test "an error says why a file gives no image" {

@@ -158,6 +158,15 @@ test "the transformation of a long and narrow JPEG 2000 counts" {
     ] as List<[i32, i32]> {
         assert is_exact::<u8>(&empty(width, height), 1);
     }
+    // A side whose transformation holds more than an image of its own size may.
+    let side = 1 << 21;
+    for let file of [
+        empty(1, side),
+        empty(side, 1),
+    ] as List<ByteList> {
+        assert decode::<u8>(&file) matches { Ok(_) };
+        assert is_too_large::<u8>(&file, side as i64);
+    }
     // Whatever the caller allows, a side of this many samples is too long.
     let long = 1 << 25;
     for let most of [1 << 28, i64::MAX] as List<i64> {
