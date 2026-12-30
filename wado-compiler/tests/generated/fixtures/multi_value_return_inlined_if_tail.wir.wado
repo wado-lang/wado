@@ -104,23 +104,23 @@ array Array<i32> (mut i32);  // TypeId(20)
 
 array Array<u8> (mut u8);  // TypeId(21)
 
-variant core:uuid//ParseError {  // TypeId(22)
+struct tuple//[core:args/ArgsErrorKind, core:serde/DeserializeError] {  // TypeId(22)
+    0: "core:args//enum:ArgsErrorKind",
+    1: ref "core:serde//DeserializeError",
+}
+
+variant core:uuid//ParseError {  // TypeId(23)
     InvalidLength,
     InvalidGroups,
     InvalidCharacter,
 }
 
-struct tuple//[core:args/ArgsErrorKind, core:serde/DeserializeError] {  // TypeId(23)
-    0: "core:args//enum:ArgsErrorKind",
-    1: ref "core:serde//DeserializeError",
-}
-
-struct core:prelude//$Cell<char> {  // TypeId(24)
-    value: char,
-}
-
-struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(25)
+struct core:prelude//$Cell<core:prelude/string.wado/String> {  // TypeId(24)
     value: ref "core:prelude/string.wado//String",
+}
+
+struct core:prelude//$Cell<char> {  // TypeId(25)
+    value: char,
 }
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(26)

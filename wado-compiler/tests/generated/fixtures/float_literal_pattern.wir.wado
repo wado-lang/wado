@@ -301,9 +301,9 @@ type "functype//core:prelude/string.wado/&core:prelude/string.wado/String^core:p
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(126)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f32>", i32) -> ref "core:prelude//$Cell<f32>";  // TypeId(127)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f64>", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(127)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f64>", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(128)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<f32>", i32) -> ref "core:prelude//$Cell<f32>";  // TypeId(128)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<f32>$sroa[payload.value]" = fn(f32, ref "core:prelude/format.wado//Formatter");  // TypeId(129)
 
@@ -3844,23 +3844,23 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<f32>" {
-        struct.new "core:prelude//$Cell<f32>" { value: ref.cast "core:prelude/option.wado//Option<f32>::Some"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f64>$f64$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<f64>" {
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "core:prelude/option.wado//Option<f64>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<f32>$f32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<f32>" {
+        struct.new "core:prelude//$Cell<f32>" { value: ref.cast "core:prelude/option.wado//Option<f32>::Some"(v).payload_0 };
     } else {
         unreachable;
     });

@@ -120,9 +120,9 @@ type "functype//./match_or_pattern.wado/$cm_export__$test_6_or_pattern_nested_in
 
 type "functype//./match_or_pattern.wado/$cm_export__$test_7_range_nested_in_a_struct_or_tuple_pattern" = fn();  // TypeId(32)
 
-type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Expr", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(33)
+type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Shape", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(33)
 
-type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Shape", i32) -> ref "core:prelude//$Cell<f64>";  // TypeId(34)
+type "functype//./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]" = fn(ref "./match_or_pattern.wado//Expr", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(34)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(35)
 
@@ -605,19 +605,6 @@ fn "./match_or_pattern.wado/$cm_export__$test_7_range_nested_in_a_struct_or_tupl
     "wasi/task-return"(0);
 }
 
-fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Num"(v).payload_0 };
-    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Neg"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
@@ -628,6 +615,19 @@ fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Shape$f64$sroa[v.v
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "./match_or_pattern.wado//Shape::Square"(v).payload_0 };
     } else if @likely(index == 2) -> ref "core:prelude//$Cell<f64>" {
         struct.new "core:prelude//$Cell<f64>" { value: ref.cast "./match_or_pattern.wado//Shape::Triangle"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./match_or_pattern.wado/$case_ref$./match_or_pattern.wado/Expr$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if index == 0 -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Num"(v).payload_0 };
+    } else if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./match_or_pattern.wado//Expr::Neg"(v).payload_0 };
     } else {
         unreachable;
     });

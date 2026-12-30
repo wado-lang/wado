@@ -59,29 +59,29 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 
 array Array<u8> (mut u8);  // TypeId(13)
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(14)
-    None,
-    Some(i32),
-}
-
-struct tuple//[./match_nested_pattern.wado/Color, i32] {  // TypeId(15)
+struct tuple//[./match_nested_pattern.wado/Color, i32] {  // TypeId(14)
     0: "./match_nested_pattern.wado//enum:Color",
     1: i32,
 }
 
-struct tuple//[./match_nested_pattern.wado/Tree, ./match_nested_pattern.wado/Tree] {  // TypeId(16)
+struct tuple//[./match_nested_pattern.wado/Tree, ./match_nested_pattern.wado/Tree] {  // TypeId(15)
     0: ref "./match_nested_pattern.wado//Tree",
     1: ref "./match_nested_pattern.wado//Tree",
 }
 
-struct tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>] {  // TypeId(17)
+struct tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>] {  // TypeId(16)
     0: ref "core:prelude/option.wado//Option<i32>",
     1: ref "core:prelude/option.wado//Option<i32>",
 }
 
-struct tuple//[i32, i32] {  // TypeId(18)
+struct tuple//[i32, i32] {  // TypeId(17)
     0: i32,
     1: i32,
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(18)
+    None,
+    Some(i32),
 }
 
 struct core:prelude//$Cell<./match_nested_pattern.wado/Tree> {  // TypeId(19)
@@ -277,11 +277,11 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(105)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_nested_pattern.wado/Line>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(106)
 
-type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_nested_pattern.wado/Tagged>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(107)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(107)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]" = fn(ref null "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(108)
+type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_nested_pattern.wado/Tagged>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(108)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(109)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]" = fn(ref null "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(109)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_nested_pattern.wado/Point>$sroa[&mut(f.buf)]" = fn(ref "core:prelude/string.wado//String");  // TypeId(110)
 
@@ -2276,6 +2276,17 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
 }
 
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
 fn "core:prelude/traits.wado/core:prelude/traits.wado/write_struct_head<./match_nested_pattern.wado/Tagged>$sroa[&mut(f.buf)]"(f) {
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Tagged"), used: 6 });
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 });
@@ -2287,17 +2298,6 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prel
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" {
         struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" { value: ref.as_non_null(v) };
-    } else {
-        unreachable;
-    });
-}
-
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(v).payload_0 };
     } else {
         unreachable;
     });

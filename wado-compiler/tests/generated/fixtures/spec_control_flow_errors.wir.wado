@@ -185,7 +185,46 @@ array Array<core:prelude/string.wado/StrSlice> (mut ref "core:prelude/string.wad
 
 array Array<u8> (mut u8);  // TypeId(39)
 
-variant core:fs//FsErrorKind {  // TypeId(40)
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32] {  // TypeId(40)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+    2: i32,
+}
+
+struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(41)
+    0: ref null "core:prelude//$Resource",
+    1: ref null "core:prelude//$Resource",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(42)
+    0: i32,
+    1: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(43)
+    0: i32,
+    1: ref null "core:prelude/list.wado//List<u8>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(44)
+    0: i32,
+    1: ref null "core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>",
+    2: ref null "core:fs//FsError",
+}
+
+struct tuple//[u32, i32] {  // TypeId(45)
+    0: u32,
+    1: i32,
+}
+
+struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(46)
+    mut 0: ref null "core:prelude//$Resource",
+    1: ref "core:prelude/string.wado//String",
+}
+
+variant core:fs//FsErrorKind {  // TypeId(47)
     NoPreopen,
     NotFound,
     NotUtf8(ref "core:prelude/string.wado//Utf8Error"),
@@ -194,7 +233,7 @@ variant core:fs//FsErrorKind {  // TypeId(40)
     Io(ref "wasi:filesystem/types.wado//ErrorCode"),
 }
 
-variant core:fs//PathPatternError {  // TypeId(41)
+variant core:fs//PathPatternError {  // TypeId(48)
     Empty,
     EmptyComponent,
     DoubleStarInComponent(ref "core:prelude/string.wado//String"),
@@ -203,109 +242,70 @@ variant core:fs//PathPatternError {  // TypeId(41)
     InvalidEscape(ref "core:prelude/string.wado//String"),
 }
 
-variant core:prelude/async.wado//ReadyEvent {  // TypeId(42)
+variant core:prelude/async.wado//ReadyEvent {  // TypeId(49)
     Unreported,
     Call("core:prelude/async.wado//enum:CallState"),
     Copied("core:prelude/async.wado//enum:CopyResult"),
 }
 
-variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]> {  // TypeId(43)
+variant core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]> {  // TypeId(50)
     None,
     Some(ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32]"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(44)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  // TypeId(51)
     None,
     Some(ref null "core:prelude/async.wado//ArgBuffer"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(45)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/ResultBuffer> {  // TypeId(52)
     None,
     Some(ref null "core:prelude/async.wado//ResultBuffer"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(46)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Subtask> {  // TypeId(53)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(47)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/WaitableSet> {  // TypeId(54)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(48)
+variant core:prelude/option.wado//Option<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>> {  // TypeId(55)
     None,
     Some(ref null "wasi:filesystem/types.wado//ErrorCode"),
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(49)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(56)
     None,
     Some(i32),
 }
 
-variant core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor> {  // TypeId(50)
+variant core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor> {  // TypeId(57)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError> {  // TypeId(51)
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,core:fs/FsError> {  // TypeId(58)
     Ok(ref null "core:prelude//$Resource"),
     Err(ref "core:fs//FsError"),
 }
 
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(52)
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/Descriptor,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(59)
     Ok(ref null "core:prelude//$Resource"),
     Err(ref "wasi:filesystem/types.wado//ErrorCode"),
 }
 
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(53)
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorStat,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(60)
     Ok(ref "wasi:filesystem/types.wado//DescriptorStat"),
     Err(ref "wasi:filesystem/types.wado//ErrorCode"),
 }
 
-variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(54)
+variant core:prelude/option.wado//Result<wasi:filesystem/types.wado/DescriptorType,wasi:filesystem/types.wado/ErrorCode> {  // TypeId(61)
     Ok(ref "wasi:filesystem/types.wado//DescriptorType"),
     Err(ref "wasi:filesystem/types.wado//ErrorCode"),
-}
-
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>, i32] {  // TypeId(55)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
-    2: i32,
-}
-
-struct tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>] {  // TypeId(56)
-    0: ref null "core:prelude//$Resource",
-    1: ref null "core:prelude//$Resource",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(57)
-    0: i32,
-    1: ref null "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u8>,core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:filesystem/types.wado/ErrorCode>>,i32]>",
-    2: ref null "core:fs//FsError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(58)
-    0: i32,
-    1: ref null "core:prelude/list.wado//List<u8>",
-    2: ref null "core:fs//FsError",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<wasi:filesystem/types.wado/Descriptor>, core:prelude/option.wado/Option<core:fs/FsError>] {  // TypeId(59)
-    0: i32,
-    1: ref null "core:prelude/option.wado//Option<wasi:filesystem/types.wado/Descriptor>",
-    2: ref null "core:fs//FsError",
-}
-
-struct tuple//[u32, i32] {  // TypeId(60)
-    0: u32,
-    1: i32,
-}
-
-struct tuple//[wasi:filesystem/types.wado/Descriptor, core:prelude/string.wado/String] {  // TypeId(61)
-    mut 0: ref null "core:prelude//$Resource",
-    1: ref "core:prelude/string.wado//String",
 }
 
 variant wasi:filesystem/types.wado//DescriptorType {  // TypeId(62)

@@ -138,11 +138,11 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/inspect_text<c
 
 type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),()>$()" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<(),()>>", i32);  // TypeId(50)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,()>$()" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<u32,()>>", i32);  // TypeId(51)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:prelude/string.wado/String>$()" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<(),core:prelude/string.wado/String>>", i32);  // TypeId(51)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:prelude/string.wado/String>$()" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<(),core:prelude/string.wado/String>>", i32);  // TypeId(52)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:prelude/string.wado/String>$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<(),core:prelude/string.wado/String>>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(52)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:prelude/string.wado/String>$core:prelude/string.wado/String" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<(),core:prelude/string.wado/String>>", i32) -> ref "core:prelude/string.wado//String";  // TypeId(53)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,()>$()" = fn(ref "core:prelude//$Cell<core:prelude/option.wado/Result<u32,()>>", i32);  // TypeId(53)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(54)
 
@@ -882,16 +882,6 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),()>$()
     };
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,()>$()"(v, index) {
-    if @unlikely(v.value.discriminant != index) {
-        unreachable;
-    }
-    return if @likely(index == 1) {
-    } else {
-        unreachable;
-    };
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:prelude/string.wado/String>$()"(v, index) {
     if @unlikely((ref.is_null(v.value) == 0) != index) {
         unreachable;
@@ -911,6 +901,16 @@ fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<(),core:p
     } else {
         unreachable;
     });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Result<u32,()>$()"(v, index) {
+    if @unlikely(v.value.discriminant != index) {
+        unreachable;
+    }
+    return if @likely(index == 1) {
+    } else {
+        unreachable;
+    };
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::byte_at$contract_report0"(index, $v_1, $site) {

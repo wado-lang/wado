@@ -207,13 +207,52 @@ array Array<u32> (mut u32);  // TypeId(34)
 
 array Array<u8> (mut u8);  // TypeId(35)
 
-variant core:deflate//OpenBlock {  // TypeId(36)
+struct tuple//[bool, core:prelude/option.wado/Option<i32>] {  // TypeId(36)
+    0: bool,
+    1: ref "core:prelude/option.wado//Option<i32>",
+}
+
+struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError] {  // TypeId(37)
+    0: i32,
+    1: ref null "core:prelude/list.wado//List<u8>",
+    2: "core:deflate//enum:DeflateError",
+}
+
+struct tuple//[i32, i32, core:deflate/DeflateError] {  // TypeId(38)
+    0: i32,
+    1: i32,
+    2: "core:deflate//enum:DeflateError",
+}
+
+struct tuple//[i32, i32, i32] {  // TypeId(39)
+    mut 0: i32,
+    mut 1: i32,
+    mut 2: i32,
+}
+
+struct tuple//[i32, i32] {  // TypeId(40)
+    0: i32,
+    1: i32,
+}
+
+struct tuple//[u8, i32, u8] {  // TypeId(41)
+    0: u8,
+    1: i32,
+    2: u8,
+}
+
+struct tuple//[u8, u8] {  // TypeId(42)
+    0: u8,
+    1: u8,
+}
+
+variant core:deflate//OpenBlock {  // TypeId(43)
     None,
     Stored(i32),
     Coded,
 }
 
-variant core:deflate//Part {  // TypeId(37)
+variant core:deflate//Part {  // TypeId(44)
     Header,
     Fields(u8),
     Counted(ref "tuple//[u8, i32, u8]"),
@@ -223,48 +262,9 @@ variant core:deflate//Part {  // TypeId(37)
     End,
 }
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(38)
+variant core:prelude/option.wado//Option<i32> {  // TypeId(45)
     None,
     Some(i32),
-}
-
-struct tuple//[bool, core:prelude/option.wado/Option<i32>] {  // TypeId(39)
-    0: bool,
-    1: ref "core:prelude/option.wado//Option<i32>",
-}
-
-struct tuple//[i32, core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>, core:deflate/DeflateError] {  // TypeId(40)
-    0: i32,
-    1: ref null "core:prelude/list.wado//List<u8>",
-    2: "core:deflate//enum:DeflateError",
-}
-
-struct tuple//[i32, i32, core:deflate/DeflateError] {  // TypeId(41)
-    0: i32,
-    1: i32,
-    2: "core:deflate//enum:DeflateError",
-}
-
-struct tuple//[i32, i32, i32] {  // TypeId(42)
-    mut 0: i32,
-    mut 1: i32,
-    mut 2: i32,
-}
-
-struct tuple//[i32, i32] {  // TypeId(43)
-    0: i32,
-    1: i32,
-}
-
-struct tuple//[u8, i32, u8] {  // TypeId(44)
-    0: u8,
-    1: i32,
-    2: u8,
-}
-
-struct tuple//[u8, u8] {  // TypeId(45)
-    0: u8,
-    1: u8,
 }
 
 struct core:prelude//$Cell<bool> {  // TypeId(46)

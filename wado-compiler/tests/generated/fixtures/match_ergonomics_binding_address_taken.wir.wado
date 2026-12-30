@@ -39,12 +39,12 @@ variant core:prelude/option.wado//Option<i32> {  // TypeId(7)
     Some(i32),
 }
 
-struct core:prelude//$Cell<$Cell<i32>> {  // TypeId(8)
-    value: ref "core:prelude//$Cell<i32>",
+struct core:prelude//$Cell<./match_ergonomics_binding_address_taken.wado/P> {  // TypeId(8)
+    value: ref "./match_ergonomics_binding_address_taken.wado//P",
 }
 
-struct core:prelude//$Cell<./match_ergonomics_binding_address_taken.wado/P> {  // TypeId(9)
-    value: ref "./match_ergonomics_binding_address_taken.wado//P",
+struct core:prelude//$Cell<$Cell<i32>> {  // TypeId(9)
+    value: ref "core:prelude//$Cell<i32>",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<i32>> {  // TypeId(10)
@@ -114,9 +114,9 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(38)
 
 type "functype//core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i32>$sroa[payload.value]" = fn(i32, ref "core:prelude/format.wado//Formatter");  // TypeId(39)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]" = fn(ref null "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(40)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(40)
 
-type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]" = fn(ref "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(41)
+type "functype//core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]" = fn(ref null "core:prelude/option.wado//Option<i32>", i32) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";  // TypeId(41)
 
 type "functype//core:rt/core:rt/inspect_slot_value<&i32>$sroa[value.value]" = fn(i32) -> ref "core:prelude/string.wado//String";  // TypeId(42)
 
@@ -536,23 +536,23 @@ fn "core:prelude/traits.wado/core:prelude/traits.wado/inspect_variant_payload<i3
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"(f.buf, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(41), used: 1 });
 }
 
-fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]"(v, index) {
-    if @unlikely((ref.is_null(v) == 0) != index) {
-        unreachable;
-    }
-    return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" {
-        struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" { value: ref.as_non_null(v) };
-    } else {
-        unreachable;
-    });
-}
-
 fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<i32>$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 1) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "core:prelude/option.wado/$case_ref$core:prelude/option.wado/Option<core:prelude/option.wado/Option<i32>>$core:prelude/option.wado/Option<i32>$sroa[v.value]"(v, index) {
+    if @unlikely((ref.is_null(v) == 0) != index) {
+        unreachable;
+    }
+    return (if @likely(index == 1) -> ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" {
+        struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" { value: ref.as_non_null(v) };
     } else {
         unreachable;
     });

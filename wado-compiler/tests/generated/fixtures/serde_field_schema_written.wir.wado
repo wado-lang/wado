@@ -138,19 +138,19 @@ enum core:serde//enum:DeserializeErrorKind { UnexpectedType = 0, MissingField = 
 
 array Array<u8> (mut u8);  // TypeId(20)
 
-variant core:prelude/option.wado//Option<i32> {  // TypeId(21)
+struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(21)
+    0: bool,
+    1: ref "core:prelude/string.wado//StrSlice",
+}
+
+variant core:prelude/option.wado//Option<i32> {  // TypeId(22)
     None,
     Some(i32),
 }
 
-variant core:prelude/option.wado//Result<./serde_field_schema_written.wado/Point,core:serde/DeserializeError> {  // TypeId(22)
+variant core:prelude/option.wado//Result<./serde_field_schema_written.wado/Point,core:serde/DeserializeError> {  // TypeId(23)
     Ok(ref "./serde_field_schema_written.wado//Point"),
     Err(ref "core:serde//DeserializeError"),
-}
-
-struct tuple//[bool, core:prelude/string.wado/StrSlice] {  // TypeId(23)
-    0: bool,
-    1: ref "core:prelude/string.wado//StrSlice",
 }
 
 struct core:prelude//$Cell<char> {  // TypeId(24)

@@ -74,9 +74,9 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//./variant_qualified_pattern.wado/$cm_export__run" = fn();  // TypeId(17)
 
-type "functype//./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Maybe<i32>$i32$sroa[v.value]" = fn(ref "./variant_qualified_pattern.wado//Maybe<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
+type "functype//./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Op$i32$sroa[v.value]" = fn(ref "./variant_qualified_pattern.wado//Op", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(18)
 
-type "functype//./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Op$i32$sroa[v.value]" = fn(ref "./variant_qualified_pattern.wado//Op", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(19)
+type "functype//./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Maybe<i32>$i32$sroa[v.value]" = fn(ref "./variant_qualified_pattern.wado//Maybe<i32>", i32) -> ref "core:prelude//$Cell<i32>";  // TypeId(19)
 
 type "functype//core:prelude/array.wado/grown_capacity" = fn(i32, i32) -> i32;  // TypeId(20)
 
@@ -246,23 +246,23 @@ maybe_unwrap(Maybe::Some(8)): "), used: 31 }), "core:rt/core:rt/inspect_slot_val
     "wasi/task-return"(0);
 }
 
-fn "./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Maybe<i32>$i32$sroa[v.value]"(v, index) {
-    if @unlikely(v.discriminant != index) {
-        unreachable;
-    }
-    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
-        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./variant_qualified_pattern.wado//Maybe<i32>::Some"(v).payload_0 };
-    } else {
-        unreachable;
-    });
-}
-
 fn "./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Op$i32$sroa[v.value]"(v, index) {
     if @unlikely(v.discriminant != index) {
         unreachable;
     }
     return (if @likely(index == 2) -> ref "core:prelude//$Cell<i32>" {
         struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./variant_qualified_pattern.wado//Op::Token"(v).payload_0 };
+    } else {
+        unreachable;
+    });
+}
+
+fn "./variant_qualified_pattern.wado/$case_ref$./variant_qualified_pattern.wado/Maybe<i32>$i32$sroa[v.value]"(v, index) {
+    if @unlikely(v.discriminant != index) {
+        unreachable;
+    }
+    return (if @likely(index == 0) -> ref "core:prelude//$Cell<i32>" {
+        struct.new "core:prelude//$Cell<i32>" { value: ref.cast "./variant_qualified_pattern.wado//Maybe<i32>::Some"(v).payload_0 };
     } else {
         unreachable;
     });

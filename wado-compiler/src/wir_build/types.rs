@@ -132,7 +132,7 @@ fn wado_types(package: &NirPackage) -> Vec<(TypeId, String, Shape<'_>)> {
             ),
             ResolvedType::Variant { def, type_args } => {
                 let fq = variant_type_key(&tt, def, &type_args);
-                // It interns each payload.
+                // `variant_cases` interns the payloads.
                 drop(tt);
                 let cases = package
                     .variant_cases(def, &type_args)

@@ -54,22 +54,27 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 
 array Array<u8> (mut u8);  // TypeId(11)
 
-variant core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor> {  // TypeId(12)
+struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(12)
+    0: ref "core:prelude/string.wado//String",
+    1: ref "core:prelude/string.wado//String",
+}
+
+variant core:prelude/option.wado//Option<&wasi:filesystem/types.wado/Descriptor> {  // TypeId(13)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  // TypeId(13)
+variant core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>> {  // TypeId(14)
     None,
     Some(ref null "core:prelude//$Resource"),
 }
 
-variant core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode> {  // TypeId(14)
+variant core:prelude/option.wado//Result<core:process/types.wado/Spawned,core:process/types.wado/ErrorCode> {  // TypeId(15)
     Ok(ref null "core:process/types.wado//Spawned"),
     Err(ref "core:process/types.wado//ErrorCode"),
 }
 
-variant core:process/types.wado//ErrorCode {  // TypeId(15)
+variant core:process/types.wado//ErrorCode {  // TypeId(16)
     NotFound,
     NotPermitted,
     NotExecutable,
@@ -80,15 +85,10 @@ variant core:process/types.wado//ErrorCode {  // TypeId(15)
     Other(ref null "core:prelude/string.wado//String"),
 }
 
-variant core:process/types.wado//Input {  // TypeId(16)
+variant core:process/types.wado//Input {  // TypeId(17)
     Null,
     Inherit,
     Piped(ref null "core:prelude//$Resource"),
-}
-
-struct tuple//[core:prelude/string.wado/String, core:prelude/string.wado/String] {  // TypeId(17)
-    0: ref "core:prelude/string.wado//String",
-    1: ref "core:prelude/string.wado//String",
 }
 
 struct core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Stream<u8>>> {  // TypeId(18)
