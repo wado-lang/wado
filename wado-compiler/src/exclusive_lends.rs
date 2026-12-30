@@ -15,6 +15,7 @@ use crate::elaborator::util::literal_subscript;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::intrinsic::Intrinsic;
 use crate::module_source::ModuleSource;
+use crate::name::RefKind;
 use crate::semantics::Semantics;
 use crate::source_place;
 use crate::symbol::SymbolKind;
@@ -602,14 +603,12 @@ impl<'a> Checker<'a> {
 
 /// The place `expr` lends, and how.
 fn lend(expr: &Expr) -> Option<(Access, &Expr)> {
-    let Expr::Unary(unary) = expr.past_casts() else {
-        return None;
+    let (kind, place) = source_place::lent(expr)?;
+    let access = match kind {
+        RefKind::ImmutableReference => Access::Read,
+        RefKind::Mut => Access::Write,
     };
-    match unary.op {
-        UnaryOp::Ref => Some((Access::Read, &unary.expr)),
-        UnaryOp::MutRef => Some((Access::Write, &unary.expr)),
-        UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move => None,
-    }
+    Some((access, place))
 }
 
 /// The place `expr` moves out of.

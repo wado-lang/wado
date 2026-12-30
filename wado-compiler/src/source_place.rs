@@ -4,6 +4,7 @@
 //! root.
 
 use crate::ast::{AstId, Expr, IndexExpr, UnaryOp};
+use crate::name::RefKind;
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
@@ -98,11 +99,16 @@ impl<'e> Write<'e> {
     }
 }
 
-/// The place an argument `&mut place` lends, cast to another reference or not.
-pub fn lent(arg: &Expr) -> Option<&Expr> {
-    match arg.past_casts() {
-        Expr::Unary(unary) if unary.op == UnaryOp::MutRef => Some(&unary.expr),
-        _ => None,
+/// The place `expr`, a `&place` or a `&mut place`, lends and how, cast to
+/// another lend or not.
+pub fn lent(expr: &Expr) -> Option<(RefKind, &Expr)> {
+    let Expr::Unary(unary) = expr.past_casts() else {
+        return None;
+    };
+    match unary.op {
+        UnaryOp::Ref => Some((RefKind::ImmutableReference, &unary.expr)),
+        UnaryOp::MutRef => Some((RefKind::Mut, &unary.expr)),
+        UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot | UnaryOp::Vouched | UnaryOp::Move => None,
     }
 }
 
